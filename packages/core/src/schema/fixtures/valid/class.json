@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "kind": "class",
+  "direction": "TB",
+  "nodes": [
+    {
+      "id": "Repository",
+      "label": "Repository<T>",
+      "stereotype": "interface",
+      "group": "persistence",
+      "compartments": [
+        [],
+        ["+findById(UUID id) Optional<T>", "+save(T entity) T"]
+      ]
+    },
+    {
+      "id": "JpaRepository",
+      "label": "JpaRepository<T>",
+      "group": "persistence",
+      "compartments": [["-EntityManager em"]]
+    },
+    {
+      "id": "Employee",
+      "label": "Employee",
+      "compartments": [["+String name", "+Employee manager"], []],
+      "style": { "font": "mono", "fontSize": 13 }
+    },
+    { "id": "Auditable", "label": "Auditable", "shape": "lollipop" },
+    {
+      "id": "note1",
+      "label": "Managers are employees too",
+      "shape": "note"
+    }
+  ],
+  "edges": [
+    {
+      "id": "r1",
+      "from": "JpaRepository",
+      "to": "Repository",
+      "toHead": "triangle",
+      "dash": true,
+      "routing": "orthogonal"
+    },
+    {
+      "id": "r2",
+      "from": "Employee",
+      "to": "Employee",
+      "label": "manages",
+      "fromLabel": "0..1",
+      "toLabel": "*",
+      "toHead": "open",
+      "loopSide": "right"
+    },
+    {
+      "id": "r3",
+      "from": "Employee",
+      "to": "Auditable",
+      "fromHead": "none",
+      "toHead": "lollipop"
+    },
+    {
+      "id": "r4",
+      "from": "persistence",
+      "to": "Employee",
+      "fromHead": "diamondFilled",
+      "toHead": "none",
+      "label": "stores"
+    },
+    {
+      "id": "r5",
+      "from": "note1",
+      "to": "Employee",
+      "dash": true,
+      "toHead": "none"
+    }
+  ],
+  "groups": [{ "id": "persistence", "label": "Persistence" }]
+}

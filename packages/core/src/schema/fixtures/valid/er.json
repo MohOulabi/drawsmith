@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "kind": "er",
+  "direction": "LR",
+  "nodes": [
+    {
+      "id": "organization",
+      "label": "organization",
+      "stereotype": "table",
+      "compartments": [["PK id uuid", "name text", "created_at timestamptz"]],
+      "style": { "color": "slate" }
+    },
+    {
+      "id": "workspace",
+      "label": "workspace",
+      "stereotype": "table",
+      "compartments": [
+        ["PK id uuid", "FK organization_id uuid", "UK slug text"]
+      ],
+      "style": { "color": "teal" }
+    },
+    {
+      "id": "billing_account",
+      "label": "billing_account",
+      "stereotype": "table",
+      "compartments": [["PK id uuid", "FK organization_id uuid"]]
+    },
+    {
+      "id": "invoice",
+      "label": "invoice",
+      "stereotype": "table",
+      "compartments": [
+        ["PK id uuid", "FK billing_account_id uuid", "total_cents int"]
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "organization-workspace",
+      "from": "organization",
+      "to": "workspace",
+      "label": "owns",
+      "fromHead": "one",
+      "toHead": "zeroOrMany",
+      "routing": "orthogonal"
+    },
+    {
+      "id": "organization-billing",
+      "from": "organization",
+      "to": "billing_account",
+      "fromHead": "one",
+      "toHead": "zeroOrOne",
+      "routing": "orthogonal"
+    },
+    {
+      "id": "billing-invoice",
+      "from": "billing_account",
+      "to": "invoice",
+      "label": "is billed",
+      "fromHead": "one",
+      "toHead": "oneOrMany",
+      "dash": true,
+      "routing": "orthogonal"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. Give every rule its reason.",
+  "selfContained": [
+    {
+      "folder": "packages/core/src/text",
+      "allow": [],
+      "reason": "Deterministic text metrics. Imports nothing, so it can be published on its own."
+    },
+    {
+      "folder": "packages/core/src/router",
+      "allow": [],
+      "reason": "The interactive orthogonal edge router. Imports nothing, so it can be published on its own."
+    },
+    {
+      "folder": "packages/core/src/arrange",
+      "allow": [],
+      "reason": "The layout keeper. Imports nothing, so it can be published on its own."
+    },
+    {
+      "folder": "packages/core/src/mermaid-parser",
+      "allow": [],
+      "reason": "The tolerant Mermaid parser. Imports nothing, so it can be published on its own."
+    },
+    {
+      "folder": "packages/react/src/snap",
+      "allow": ["rbush"],
+      "reason": "Snapping and smart guides over an rbush index. Imports nothing else, so it can be published on its own."
+    }
+  ],
+  "forbidden": [
+    {
+      "folder": "packages/react/src/editor",
+      "imports": ["react", "react-dom"],
+      "reason": "the editor layer is framework-free, so it can move into its own package for the web component and other bindings"
+    },
+    {
+      "folder": "packages/core/src",
+      "imports": ["@drawsmith/react"],
+      "reason": "core never depends on a framework binding"
+    }
+  ],
+  "entries": [
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": [
+        "packages/core/src/ops",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "zod"
+      ],
+      "reason": "the main entry reads and draws a document; everything that changes one is behind @drawsmith/core/edit, and strict validation with zod is behind @drawsmith/core/validate"
+    }
+  ]
+}

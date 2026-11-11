@@ -1,0 +1,34 @@
+{
+  "corpusHash": "717c2857",
+  "labels": 9807,
+  "matrix": {
+    "sizes": [11, 12.5, 13, 14, 15],
+    "styles": [
+      {
+        "weight": 400,
+        "italic": false
+      },
+      {
+        "weight": 500,
+        "italic": false
+      },
+      {
+        "weight": 600,
+        "italic": false
+      },
+      {
+        "weight": 700,
+        "italic": false
+      },
+      {
+        "weight": 400,
+        "italic": true
+      }
+    ],
+    "maxWidths": [48, 80, 120, 160, 200, 280]
+  },
+  "widths": 245625,
+  "wraps": 1471050,
+  "widthHash": "8bf90f01",
+  "wrapHash": "49a4dc76"
+}

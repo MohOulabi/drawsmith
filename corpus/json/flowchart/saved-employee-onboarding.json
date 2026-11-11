@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "n_k2a91", "label": "Offer accepted", "x": 40, "y": 200, "w": 150, "h": 56, "shape": "stadium", "style": { "color": "slate" } },
+    { "id": "n_k2a92", "label": "Create HR record in Workday", "x": 260, "y": 120, "w": 190, "h": 64, "shape": "rect", "style": { "color": "teal" }, "group": "g_hr" },
+    { "id": "n_k2a93", "label": "Background check", "x": 260, "y": 280, "w": 190, "h": 64, "shape": "rect", "style": { "color": "teal" }, "group": "g_hr" },
+    { "id": "n_k2a94", "label": "Check passed?", "x": 520, "y": 266, "w": 150, "h": 92, "shape": "diamond", "style": { "color": "amber" }, "group": "g_hr" },
+    { "id": "n_k2a95", "label": "Provision Google Workspace account", "x": 760, "y": 60, "w": 210, "h": 64, "shape": "rect", "style": { "color": "indigo" }, "group": "g_it_accounts" },
+    { "id": "n_k2a96", "label": "Add to Okta groups by team", "x": 760, "y": 160, "w": 210, "h": 64, "shape": "rect", "style": { "color": "indigo" }, "group": "g_it_accounts" },
+    { "id": "n_k2a97", "label": "Ship MacBook with MDM profile", "x": 760, "y": 300, "w": 210, "h": 64, "shape": "rect", "style": { "color": "sky" }, "group": "g_it_hardware" },
+    { "id": "n_k2a98", "label": "Day one: welcome session", "x": 1040, "y": 200, "w": 180, "h": 64, "shape": "round", "style": { "color": "emerald" } },
+    { "id": "n_k2a99", "label": "Withdraw offer", "x": 760, "y": 420, "w": 160, "h": 56, "shape": "rect", "style": { "color": "rose", "fill": "#fff1f2" } },
+    { "id": "n_k2b00", "label": "Buddy assigned for the first 30 days", "x": 1040, "y": 330, "w": 180, "h": 80, "shape": "note", "style": { "color": "amber", "fontSize": 13 } }
+  ],
+  "edges": [
+    { "id": "e_q1", "from": "n_k2a91", "to": "n_k2a92", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" },
+    { "id": "e_q2", "from": "n_k2a91", "to": "n_k2a93", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" },
+    { "id": "e_q3", "from": "n_k2a93", "to": "n_k2a94", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e_q4", "from": "n_k2a94", "to": "n_k2a95", "label": "yes", "style": { "color": "emerald" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid", "waypoints": [{ "x": 700, "y": 92 }] },
+    { "id": "e_q5", "from": "n_k2a94", "to": "n_k2a97", "label": "yes", "style": { "color": "emerald" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e_q6", "from": "n_k2a94", "to": "n_k2a99", "label": "no", "style": { "color": "rose" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid", "dash": true },
+    { "id": "e_q7", "from": "n_k2a95", "to": "n_k2a96", "style": { "color": "indigo" }, "variant": "flow", "routing": "straight", "toHead": "solid" },
+    { "id": "e_q8", "from": "n_k2a96", "to": "n_k2a98", "style": { "color": "slate" }, "variant": "flow", "routing": "curved", "toHead": "solid" },
+    { "id": "e_q9", "from": "n_k2a97", "to": "n_k2a98", "style": { "color": "slate" }, "variant": "flow", "routing": "curved", "toHead": "solid" },
+    { "id": "e_q10", "from": "n_k2a92", "to": "n_k2a95", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "employee id" },
+    { "id": "e_q11", "from": "n_k2b00", "to": "n_k2a98", "style": { "color": "amber" }, "variant": "flow", "routing": "straight", "toHead": "none", "dash": true }
+  ],
+  "groups": [
+    { "id": "g_hr", "label": "People team", "frame": false },
+    { "id": "g_it_accounts", "label": "Accounts", "parent": "g_it", "frame": false },
+    { "id": "g_it_hardware", "label": "Hardware", "parent": "g_it", "frame": false },
+    { "id": "g_it", "label": "IT", "frame": false }
+  ],
+  "meta": { "editor": { "grid": "lines" } }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "class",
+  "direction": "TB",
+  "nodes": [
+    { "id": "u_animal", "label": "Animal", "shape": "rect", "style": { "color": "indigo" }, "compartments": [["- name: string", "- age: int"], ["+ eat(): void", "+ speak(): void"]] },
+    { "id": "u_dog", "label": "Dog", "shape": "rect", "style": { "color": "teal" }, "compartments": [["- breed: string"], ["+ speak(): void", "+ fetch(): void"]] },
+    { "id": "u_cat", "label": "Cat", "shape": "rect", "style": { "color": "emerald" }, "compartments": [["- indoor: bool"], ["+ speak(): void"]] },
+    { "id": "u_owner", "label": "Owner", "shape": "rect", "style": { "color": "amber" }, "compartments": [["- name: string"], ["+ adopt(a: Animal): void"]] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "u_animal", "to": "u_dog", "routing": "orthogonal", "toHead": "none", "fromHead": "triangle", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e2", "from": "u_animal", "to": "u_cat", "routing": "orthogonal", "toHead": "none", "fromHead": "triangle", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e3", "from": "u_owner", "to": "u_animal", "routing": "orthogonal", "toHead": "open", "fromHead": "diamond", "label": "owns 0..*", "fromPort": "bottom", "toPort": "top" }
+  ]
+}

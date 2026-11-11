@@ -1,0 +1,14 @@
+{
+  /* The dev scripts: font build, self-check, determinism and accuracy
+     checks. They run under Bun, drive Chrome (DOM types for the code that runs
+     in the page) and are never part of the published package. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "allowImportingTsExtensions": true,
+    "isolatedDeclarations": false,
+    "rootDir": "../.."
+  },
+  "include": [".", "../../src/text"]
+}

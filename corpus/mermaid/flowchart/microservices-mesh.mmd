@@ -1,0 +1,48 @@
+flowchart LR
+    subgraph clients["Clients"]
+        ios[iOS app]
+        android[Android app]
+        spa[React SPA]
+    end
+    subgraph edge["Edge"]
+        cf[Cloudflare]
+        kong[Kong gateway]
+    end
+    subgraph identity["Identity"]
+        keycloak[Keycloak]
+        users_svc[users-service]
+    end
+    subgraph commerce["Commerce"]
+        catalog[catalog-service]
+        cart_svc[cart-service]
+        order_svc[order-service]
+        pricing[pricing-service]
+    end
+    subgraph fulfilment["Fulfilment"]
+        inventory[inventory-service]
+        shipping[shipping-service]
+        warehouse[warehouse-adapter]
+    end
+    subgraph platform["Platform"]
+        nats[[NATS JetStream]]
+        otel[OpenTelemetry collector]
+        vault[HashiCorp Vault]
+    end
+
+    clients --> edge
+    ios & android & spa --> cf
+    cf --> kong
+    kong --> keycloak
+    kong --> catalog & cart_svc & order_svc
+    cart_svc --> pricing
+    order_svc --> pricing
+    order_svc --> users_svc
+    order_svc -- order.placed --> nats
+    nats -- order.placed --> inventory
+    inventory -- stock.reserved --> nats
+    nats -- stock.reserved --> shipping
+    shipping --> warehouse
+    commerce -.-> otel
+    fulfilment -.-> otel
+    identity -.-> vault
+    commerce -.-> vault

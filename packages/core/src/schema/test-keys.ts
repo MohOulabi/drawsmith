@@ -1,0 +1,176 @@
+/* Test support: the key tables that tie the model interfaces to the zod
+   schemas. Nothing in the package entry imports this. */
+
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  EdgeStyle,
+  FragmentBranch,
+  GroupStyle,
+  MessageRange,
+  NodeStyle,
+  Padding,
+  Point,
+} from '../model/types';
+import {
+  DocSchema,
+  EdgeSchema,
+  EdgeStyleSchema,
+  FragmentBranchSchema,
+  GroupSchema,
+  GroupStyleSchema,
+  MessageRangeSchema,
+  NodeSchema,
+  NodeStyleSchema,
+  PaddingSchema,
+  PointSchema,
+} from './schemas';
+
+/* The interfaces and the zod schemas are written separately. Each `Record<keyof T, true>` must list every key of the
+   interface and nothing else, or this file does not compile, and each test
+   checks that the schema has exactly those keys. */
+
+const DOC: Record<keyof DiagramDoc, true> = {
+  $schema: true,
+  version: true,
+  kind: true,
+  direction: true,
+  layout: true,
+  background: true,
+  nodes: true,
+  edges: true,
+  groups: true,
+  meta: true,
+};
+const NODE: Record<keyof DiagramNode, true> = {
+  id: true,
+  label: true,
+  shape: true,
+  x: true,
+  y: true,
+  w: true,
+  h: true,
+  group: true,
+  style: true,
+  icon: true,
+  compartments: true,
+  stereotype: true,
+  name: true,
+  link: true,
+  hidden: true,
+  locked: true,
+  stem: true,
+  createAt: true,
+  destroyAt: true,
+  lifeline: true,
+  messageRange: true,
+  guard: true,
+  branches: true,
+  meta: true,
+};
+const EDGE: Record<keyof DiagramEdge, true> = {
+  id: true,
+  from: true,
+  to: true,
+  variant: true,
+  label: true,
+  fromLabel: true,
+  toLabel: true,
+  fromPort: true,
+  toPort: true,
+  routing: true,
+  fromHead: true,
+  toHead: true,
+  dash: true,
+  waypoints: true,
+  style: true,
+  name: true,
+  hidden: true,
+  locked: true,
+  messageType: true,
+  y: true,
+  loopSide: true,
+  meta: true,
+};
+const GROUP: Record<keyof DiagramGroup, true> = {
+  id: true,
+  label: true,
+  parent: true,
+  frame: true,
+  collapsed: true,
+  hidden: true,
+  locked: true,
+  x: true,
+  y: true,
+  w: true,
+  h: true,
+  style: true,
+  name: true,
+  meta: true,
+};
+const NODE_STYLE: Record<keyof NodeStyle, true> = {
+  color: true,
+  fill: true,
+  textColor: true,
+  strokeWidth: true,
+  radius: true,
+  padding: true,
+  align: true,
+  valign: true,
+  font: true,
+  fontSize: true,
+  fontWeight: true,
+  iconColor: true,
+  iconSize: true,
+  iconGap: true,
+};
+const EDGE_STYLE: Record<keyof EdgeStyle, true> = {
+  color: true,
+  strokeWidth: true,
+  textColor: true,
+  font: true,
+  fontSize: true,
+  fontWeight: true,
+};
+const GROUP_STYLE: Record<keyof GroupStyle, true> = {
+  color: true,
+  fill: true,
+  textColor: true,
+  strokeWidth: true,
+  radius: true,
+  font: true,
+  fontSize: true,
+  fontWeight: true,
+};
+const PADDING: Record<keyof Padding, true> = {
+  t: true,
+  r: true,
+  b: true,
+  l: true,
+};
+const POINT: Record<keyof Point, true> = { x: true, y: true };
+const RANGE: Record<keyof MessageRange, true> = { from: true, to: true };
+const BRANCH: Record<keyof FragmentBranch, true> = { at: true, label: true };
+
+/** Every object type in the document: its name, its keys, its schema. */
+export const OBJECT_TYPES: readonly [string, readonly string[], unknown][] = [
+  ['DiagramDoc', Object.keys(DOC), DocSchema],
+  ['DiagramNode', Object.keys(NODE), NodeSchema],
+  ['DiagramEdge', Object.keys(EDGE), EdgeSchema],
+  ['DiagramGroup', Object.keys(GROUP), GroupSchema],
+  ['NodeStyle', Object.keys(NODE_STYLE), NodeStyleSchema],
+  ['EdgeStyle', Object.keys(EDGE_STYLE), EdgeStyleSchema],
+  ['GroupStyle', Object.keys(GROUP_STYLE), GroupStyleSchema],
+  ['Padding', Object.keys(PADDING), PaddingSchema],
+  ['Point', Object.keys(POINT), PointSchema],
+  ['MessageRange', Object.keys(RANGE), MessageRangeSchema],
+  ['FragmentBranch', Object.keys(BRANCH), FragmentBranchSchema],
+];
+
+/** The keys of a zod object schema, in declared order. */
+export function schemaKeys(schema: unknown): string[] {
+  const def = (schema as { _zod: { def: { shape?: object } } })._zod.def;
+  return Object.keys(def.shape ?? {});
+}

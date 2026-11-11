@@ -1,0 +1,43 @@
+flowchart LR
+  %% GitHub Actions style pipeline for a monorepo with preview and production deploys
+  classDef gate fill:#fff4e5,stroke:#f59e0b,color:#7c2d12
+  classDef prod fill:#fee2e2,stroke:#dc2626
+
+  push([git push]) --> trigger{Branch?}
+  trigger -->|feature/*| lint
+  trigger -->|main| lint
+  trigger -->|tag v*| release_build
+
+  subgraph build [Build and test]
+    direction TB
+    lint[ESLint + Prettier] --> typecheck[tsc --noEmit]
+    typecheck --> unit[Unit tests: vitest]
+    unit --> bundle[Build bundles]
+    bundle --> sizecheck{Size budget OK?}
+  end
+
+  subgraph preview [Preview]
+    deploy_preview[Deploy preview URL]
+    e2e[Playwright e2e]
+    deploy_preview --> e2e
+  end
+
+  subgraph production [Production]
+    release_build[Build release artefacts]
+    approve{{Manual approval}}
+    canary[Canary 5%]
+    rollout[Full rollout]
+    release_build ==> approve ==> canary
+    canary -- error rate below 0.1% --> rollout
+    canary -. rollback .-> release_build
+  end
+
+  sizecheck -->|yes| deploy_preview
+  sizecheck -->|no| fail[/Fail the check/]
+  e2e --> merge_ok([Ready to merge])
+  rollout --> notify[[Post to #releases]]
+
+  class approve,sizecheck gate
+  class canary,rollout prod
+  style fail stroke-dasharray: 5 5
+  linkStyle 0 stroke:#6366f1,stroke-width:2px

@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # vitest, attw and the determinism check run on Node; pin it rather
+      # than take the runner image's default.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run build
+      - run: bun run type-check
+      - run: bun run test
+      - run: bun run check:packages
+      - run: bun run check:size
+      - run: bun run check:licences
+      - run: bun run check:graph
+      # Text measurement: the tables against HarfBuzz on every corpus line,
+      # then the same widths and wraps in Node, Bun and headless Chrome
+      # (the Chrome leg skips, saying so, where there is no Chrome).
+      - run: bun run check:self
+        working-directory: packages/core
+      - run: bun run check:determinism
+        working-directory: packages/core
+
+  visual:
+    # Visual regression over the corpus: render it to PNG, compare with the
+    # approved snapshots, publish a diff report. Skipped until the SVG
+    # renderer exists.
+    if: false
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Visual regression arrives with the SVG renderer."

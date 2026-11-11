@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "kind": "state",
+  "direction": "TB",
+  "nodes": [
+    {
+      "id": "start",
+      "label": "",
+      "shape": "circle",
+      "w": 18,
+      "h": 18,
+      "style": { "fill": "slate" }
+    },
+    { "id": "Idle", "label": "Player idle", "shape": "round" },
+    { "id": "Loading", "label": "Loading manifest", "shape": "round" },
+    {
+      "id": "Active.start",
+      "label": "",
+      "shape": "circle",
+      "w": 14,
+      "h": 14,
+      "group": "Active"
+    },
+    {
+      "id": "Buffering",
+      "label": "Buffering",
+      "shape": "round",
+      "group": "Active"
+    },
+    {
+      "id": "Playing",
+      "label": "Playing",
+      "shape": "round",
+      "group": "Active"
+    },
+    { "id": "fork_teardown", "label": "", "shape": "bar", "w": 80, "h": 6 },
+    {
+      "id": "Error",
+      "label": "Error",
+      "shape": "round",
+      "style": { "color": "rose" }
+    },
+    { "id": "retry?", "label": "", "shape": "diamond", "w": 28, "h": 28 },
+    { "id": "end", "label": "", "shape": "final" }
+  ],
+  "edges": [
+    { "id": "t1", "from": "start", "to": "Idle" },
+    { "id": "t2", "from": "Idle", "to": "Loading", "label": "play(url)" },
+    {
+      "id": "t3",
+      "from": "Loading",
+      "to": "Active",
+      "label": "manifest parsed"
+    },
+    { "id": "t4", "from": "Active.start", "to": "Buffering" },
+    {
+      "id": "t5",
+      "from": "Buffering",
+      "to": "Playing",
+      "label": "buffer above 2 s"
+    },
+    { "id": "t6", "from": "Playing", "to": "Playing", "label": "tick" },
+    { "id": "t7", "from": "Active", "to": "fork_teardown", "label": "stop()" },
+    { "id": "t8", "from": "Loading", "to": "Error", "label": "404" },
+    { "id": "t9", "from": "Error", "to": "retry?" },
+    {
+      "id": "t10",
+      "from": "retry?",
+      "to": "Idle",
+      "label": "yes",
+      "fromPort": "true"
+    },
+    {
+      "id": "t11",
+      "from": "retry?",
+      "to": "end",
+      "label": "no",
+      "fromPort": "false",
+      "toPort": "left"
+    }
+  ],
+  "groups": [{ "id": "Active", "label": "Active" }]
+}

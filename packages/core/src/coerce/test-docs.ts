@@ -1,0 +1,482 @@
+/* Test support: seeded generators of valid documents and of model-style
+   garbage. Nothing in the package entry imports this. */
+
+import {
+  ALIGNS,
+  ARROW_HEADS,
+  BUILTIN_SHAPES,
+  DIAGRAM_KINDS,
+  DIRECTIONS,
+  EDGE_VARIANTS,
+  FONT_KEYS,
+  FONT_WEIGHTS,
+  LAYOUTS,
+  LIMITS,
+  LOOP_SIDES,
+  MESSAGE_TYPES,
+  PALETTE_KEYS,
+  ROUTINGS,
+  SIDES,
+  VALIGNS,
+} from '../model/constants';
+import type { DiagramDoc, JsonValue } from '../model/types';
+
+export type Rand = () => number;
+type Obj = Record<string, unknown>;
+
+/** A small seeded generator, so a failure reproduces. */
+export function mulberry32(seed: number): Rand {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function pick<T>(rand: Rand, xs: readonly T[]): T {
+  return xs[Math.floor(rand() * xs.length)] as T;
+}
+
+/** An object with its keys in random order, so key order is tested too. */
+function shuffled(rand: Rand, o: Obj): Obj {
+  const keys = Object.keys(o);
+  for (let i = keys.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [keys[i], keys[j]] = [keys[j] as string, keys[i] as string];
+  }
+  const out: Obj = {};
+  for (const k of keys) out[k] = o[k];
+  return out;
+}
+
+/** Fills `o` with each field of `fields` that the coin allows. */
+function some(rand: Rand, p: number, fields: Record<string, () => unknown>) {
+  const o: Obj = {};
+  for (const [k, make] of Object.entries(fields)) if (rand() < p) o[k] = make();
+  return o;
+}
+
+const STEMS = [
+  'a',
+  'n1',
+  'e_0',
+  'api',
+  'constructor',
+  'toString',
+  '__proto__x',
+  'طلب',
+  'a b/c',
+  '😀',
+  '0',
+  '-',
+];
+
+function texts(rand: Rand): string {
+  return pick(rand, [
+    '',
+    'Label',
+    'two\nlines',
+    'مراجعة الطلب',
+    '«x»',
+    ' ',
+    'x'.repeat(LIMITS.textLength),
+    '😀'.repeat(10),
+  ]);
+}
+
+function number(rand: Rand, min: number, max: number, int = false): number {
+  const r = rand();
+  if (r < 0.1) return min;
+  if (r < 0.2) return max;
+  const x = min + rand() * (max - min);
+  return int ? Math.floor(x) : x;
+}
+
+const coordinate = (rand: Rand) =>
+  number(rand, -LIMITS.coordinate, LIMITS.coordinate);
+const size = (rand: Rand) =>
+  rand() < 0.1 ? Number.MIN_VALUE : number(rand, 1, LIMITS.size);
+const inset = (rand: Rand) => number(rand, 0, LIMITS.inset);
+const index = (rand: Rand) => number(rand, 0, LIMITS.messageIndex, true);
+
+function color(rand: Rand): string {
+  return pick(rand, [...PALETTE_KEYS, '#fff', '#0EA5E9', '#0ea5e980']);
+}
+
+function font(rand: Rand): string {
+  return pick(rand, [...FONT_KEYS, '"IBM Plex Sans", sans-serif', 'Inter']);
+}
+
+function json(rand: Rand, depth: number): JsonValue {
+  const r = rand();
+  if (depth > 3 || r < 0.5)
+    return pick(rand, [null, true, false, 0, -1.5, 1e300, '', 's', '😀']);
+  if (r < 0.75)
+    return Array.from({ length: Math.floor(rand() * 4) }, () =>
+      json(rand, depth + 1)
+    );
+  const o: { [k: string]: JsonValue } = {};
+  const n = Math.floor(rand() * 4);
+  for (let i = 0; i < n; i++)
+    o[pick(rand, ['k', 'constructor', 'odd key', '', '$drawsmith', '0'])] =
+      json(rand, depth + 1);
+  return o;
+}
+
+function meta(rand: Rand): Obj {
+  const o = json(rand, 1);
+  const m: Obj = typeof o === 'object' && o && !Array.isArray(o) ? o : {};
+  // A document coerced before keeps what it could not read here.
+  if (rand() < 0.2) m.$drawsmith = { shape: 'blob', style: { shadow: true } };
+  if (rand() < 0.1) {
+    let deep: JsonValue = 1;
+    for (let i = 0; i < LIMITS.metaDepth - 1; i++) deep = [deep];
+    m.deep = deep;
+  }
+  return m;
+}
+
+function nodeStyle(rand: Rand): Obj {
+  return shuffled(
+    rand,
+    some(rand, 0.3, {
+      color: () => color(rand),
+      fill: () => color(rand),
+      textColor: () => color(rand),
+      strokeWidth: () => number(rand, 0, LIMITS.strokeWidth),
+      radius: () => inset(rand),
+      padding: () =>
+        rand() < 0.5
+          ? inset(rand)
+          : some(rand, 0.5, {
+              t: () => inset(rand),
+              r: () => inset(rand),
+              b: () => inset(rand),
+              l: () => inset(rand),
+            }),
+      align: () => pick(rand, ALIGNS),
+      valign: () => pick(rand, VALIGNS),
+      font: () => font(rand),
+      fontSize: () => number(rand, 1, LIMITS.fontSize),
+      fontWeight: () => pick(rand, FONT_WEIGHTS),
+      iconColor: () => color(rand),
+      iconSize: () => number(rand, 1, LIMITS.inset),
+      iconGap: () => inset(rand),
+    })
+  );
+}
+
+function edgeStyle(rand: Rand): Obj {
+  return some(rand, 0.4, {
+    color: () => color(rand),
+    strokeWidth: () => number(rand, 0.5, LIMITS.strokeWidth),
+    textColor: () => color(rand),
+    font: () => font(rand),
+    fontSize: () => number(rand, 1, LIMITS.fontSize),
+    fontWeight: () => pick(rand, FONT_WEIGHTS),
+  });
+}
+
+function groupStyle(rand: Rand): Obj {
+  return some(rand, 0.4, {
+    color: () => color(rand),
+    fill: () => color(rand),
+    textColor: () => color(rand),
+    strokeWidth: () => number(rand, 0, LIMITS.strokeWidth),
+    radius: () => inset(rand),
+    font: () => font(rand),
+    fontSize: () => number(rand, 1, LIMITS.fontSize),
+    fontWeight: () => pick(rand, FONT_WEIGHTS),
+  });
+}
+
+/**
+ * A random valid version 1 document. Every field of the format appears with
+ * some probability, values include the limits and explicit defaults, ids are
+ * awkward strings, and keys come in random order.
+ */
+export function validDoc(rand: Rand, scale = 12): DiagramDoc {
+  let serial = 0;
+  const newId = () => {
+    const stem = pick(rand, STEMS);
+    if (rand() < 0.02)
+      return `${serial++}`.padEnd(LIMITS.idLength, stem === '😀' ? 'x' : stem);
+    return `${stem}${serial++}`;
+  };
+  const nNodes = Math.floor(rand() * scale);
+  const nGroups = Math.floor(rand() * (scale / 3));
+  const nEdges = Math.floor(rand() * scale);
+
+  const groups: Obj[] = [];
+  for (let i = 0; i < nGroups; i++) {
+    const g: Obj = {
+      id: newId(),
+      ...some(rand, 0.3, {
+        label: () => texts(rand),
+        frame: () => rand() < 0.5,
+        collapsed: () => rand() < 0.5,
+        hidden: () => rand() < 0.5,
+        locked: () => rand() < 0.5,
+        style: () => groupStyle(rand),
+        name: () => texts(rand),
+        meta: () => meta(rand),
+      }),
+    };
+    // Parents come earlier, so nesting never loops.
+    if (i > 0 && rand() < 0.4)
+      g.parent = (groups[Math.floor(rand() * i)] as Obj).id;
+    if (rand() < 0.3)
+      Object.assign(g, {
+        x: coordinate(rand),
+        y: coordinate(rand),
+        w: size(rand),
+        h: size(rand),
+      });
+    groups.push(shuffled(rand, g));
+  }
+
+  const nodes: Obj[] = [];
+  const lifelines: unknown[] = [];
+  for (let i = 0; i < nNodes; i++) {
+    const n: Obj = {
+      id: newId(),
+      ...some(rand, 0.25, {
+        label: () => texts(rand),
+        shape: () =>
+          rand() < 0.1 ? 'custom:my-shape' : pick(rand, BUILTIN_SHAPES),
+        w: () => size(rand),
+        h: () => size(rand),
+        style: () => nodeStyle(rand),
+        icon: () => pick(rand, ['server', 'aws:lambda', 'a.b/c-d']),
+        compartments: () => [['+id: int', '+name: string'], [], ['+save()']],
+        stereotype: () => texts(rand),
+        name: () => texts(rand),
+        link: () =>
+          pick(rand, [
+            'https://example.com/a?b=1#c',
+            'mailto:a@b.c',
+            '/docs',
+            '#top',
+          ]),
+        hidden: () => rand() < 0.5,
+        locked: () => rand() < 0.5,
+        stem: () => size(rand),
+        createAt: () => index(rand),
+        destroyAt: () => index(rand),
+        guard: () => texts(rand),
+        branches: () => [
+          { label: 'else', at: index(rand) },
+          { at: 0, label: '' },
+        ],
+        meta: () => meta(rand),
+      }),
+    };
+    if (rand() < 0.4)
+      Object.assign(n, { x: coordinate(rand), y: coordinate(rand) });
+    if (groups.length && rand() < 0.4) n.group = pick(rand, groups).id;
+    if (lifelines.length && rand() < 0.2) n.lifeline = pick(rand, lifelines);
+    if (rand() < 0.2) {
+      const from = index(rand);
+      n.messageRange = { to: Math.min(LIMITS.messageIndex, from + 3), from };
+    }
+    if (n.shape === 'lifeline') lifelines.push(n.id);
+    nodes.push(shuffled(rand, n));
+  }
+
+  const ends = [...nodes, ...groups].map(e => e.id);
+  const edges: Obj[] = [];
+  for (let i = 0; i < nEdges && ends.length > 0; i++) {
+    const e: Obj = {
+      id: newId(),
+      from: pick(rand, ends),
+      to: pick(rand, ends),
+      ...some(rand, 0.25, {
+        variant: () => pick(rand, EDGE_VARIANTS),
+        label: () => texts(rand),
+        fromLabel: () => '1',
+        toLabel: () => '0..*',
+        fromPort: () =>
+          pick(rand, [...SIDES, 'false', 'out2', 'p'.repeat(64), '_x.y-z']),
+        toPort: () => pick(rand, [...SIDES, 'in']),
+        routing: () => pick(rand, ROUTINGS),
+        fromHead: () => pick(rand, ARROW_HEADS),
+        toHead: () => pick(rand, ARROW_HEADS),
+        dash: () => rand() < 0.5,
+        waypoints: () => [
+          { x: coordinate(rand), y: coordinate(rand) },
+          { y: 0, x: -0.5 },
+        ],
+        style: () => edgeStyle(rand),
+        name: () => texts(rand),
+        hidden: () => rand() < 0.5,
+        locked: () => rand() < 0.5,
+        messageType: () => pick(rand, MESSAGE_TYPES),
+        y: () => coordinate(rand),
+        loopSide: () => pick(rand, LOOP_SIDES),
+        meta: () => meta(rand),
+      }),
+    };
+    edges.push(shuffled(rand, e));
+  }
+
+  const doc: Obj = {
+    version: 1,
+    nodes,
+    edges,
+    ...some(rand, 0.4, {
+      $schema: () => 'https://example.com/document.schema.json',
+      kind: () => pick(rand, DIAGRAM_KINDS),
+      direction: () => pick(rand, DIRECTIONS),
+      layout: () => pick(rand, [...LAYOUTS, 'custom:force']),
+      background: () => color(rand),
+      groups: () => groups,
+      meta: () => meta(rand),
+    }),
+  };
+  if (groups.length && !doc.groups) doc.groups = groups;
+  if (!doc.groups) for (const n of nodes) delete n.group;
+  return shuffled(rand, doc) as unknown as DiagramDoc;
+}
+
+/* Model-style garbage, after the schema's fuzz test: wrong types, nulls,
+   deep nesting, huge strings, prototype keys, cycles, class instances. */
+
+const KEYS = [
+  'id',
+  'label',
+  'text',
+  'title',
+  'shape',
+  'x',
+  'y',
+  'w',
+  'h',
+  'group',
+  'parent',
+  'lifeline',
+  'style',
+  'padding',
+  'color',
+  'meta',
+  'from',
+  'to',
+  'source',
+  'target',
+  'nodes',
+  'edges',
+  'links',
+  'groups',
+  'version',
+  'messageRange',
+  'branches',
+  'compartments',
+  'waypoints',
+  'fromPort',
+  'toHead',
+  'routing',
+  '$drawsmith',
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'hasOwnProperty',
+  '',
+  '😀',
+];
+
+function deep(depth: number, array: boolean): unknown {
+  let v: unknown = 'bottom';
+  for (let i = 0; i < depth; i++) v = array ? [v] : { k: v };
+  return v;
+}
+
+const LEAVES: readonly unknown[] = [
+  null,
+  undefined,
+  0,
+  -0,
+  1,
+  -1,
+  1.5,
+  1e308,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  true,
+  false,
+  '',
+  'a',
+  'n1',
+  'n1',
+  'a -> b',
+  'auto',
+  'TD',
+  '12',
+  'true',
+  '#fff',
+  'teal',
+  'rect',
+  'lifeline',
+  'blob',
+  'custom:x',
+  'x'.repeat(20_000),
+  '-'.repeat(1_000),
+  '\u0000‮',
+  '\ud800',
+  10n,
+  Symbol('s'),
+  () => 1,
+  new Date(0),
+  /re/,
+  new Map(),
+  ['a', 'b'],
+  [1, 2],
+];
+
+export function garbage(rand: Rand, depth = 0): unknown {
+  const r = rand();
+  if (depth > 4 || r < 0.35) return pick(rand, LEAVES);
+  if (r < 0.42) return deep(Math.floor(rand() * 5_000), rand() < 0.5);
+  if (r < 0.65) {
+    const n = Math.floor(rand() * 6);
+    return Array.from({ length: n }, () => garbage(rand, depth + 1));
+  }
+  if (r < 0.7) {
+    const cyclic: Obj = { id: 'c' };
+    cyclic.self = cyclic;
+    cyclic.meta = { loop: cyclic, list: [cyclic] };
+    return cyclic;
+  }
+  const o: Obj = Object.create(rand() < 0.1 ? null : Object.prototype);
+  const n = Math.floor(rand() * 7);
+  for (let i = 0; i < n; i++)
+    Object.defineProperty(o, pick(rand, KEYS), {
+      value: garbage(rand, depth + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  return o;
+}
+
+/** Replaces a few values somewhere in `doc` with garbage. */
+export function mutate(rand: Rand, doc: unknown): unknown {
+  const copy = JSON.parse(JSON.stringify(doc)) as Obj;
+  for (let round = 0; round < 3; round++) {
+    let at: unknown = copy;
+    for (let i = 0; i < 5; i++) {
+      if (typeof at !== 'object' || at === null) break;
+      const keys = Object.keys(at);
+      if (keys.length === 0) break;
+      const key = rand() < 0.15 ? pick(rand, KEYS) : pick(rand, keys);
+      if (rand() < 0.35 || i === 4) {
+        (at as Obj)[key] = garbage(rand);
+        break;
+      }
+      at = (at as Obj)[key];
+    }
+  }
+  return copy;
+}

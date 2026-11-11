@@ -1,0 +1,24 @@
+flowchart TD
+    alert["PagerDuty alert fires for the checkout-api SLO burn rate (99.9% availability, 1h window burning at more than 14x the error budget)"]
+    ack{"Has the on-call engineer acknowledged the page within 5 minutes?"}
+    escalate["Escalate automatically to the secondary on-call, then to the engineering manager for the payments domain after a further 10 minutes"]
+    triage["Open an incident channel in Slack named #inc-YYYYMMDD-checkout, assign an incident commander, a communications lead and a scribe"]
+    sev{"Is customer impact confirmed?<br/>Check error rate, latency p99<br/>and the synthetic checkout probe"}
+    sev1["SEV-1: customers cannot pay.<br/>Update the public status page every 30 minutes<br/>and notify the support team lead"]
+    sev3["SEV-3: degraded but functional.<br/>Track in the incident channel only"]
+    mitigate["Mitigate first: roll back the last deploy, fail over to the secondary payment provider, or shed non-critical traffic with the feature flag kill switch"]
+    verify{"Have error rates returned to baseline for at least 15 consecutive minutes?"}
+    resolve(["Resolve the incident, hand over to the owning team, and schedule a blameless post-incident review within five working days"])
+    review[/"Write the post-incident review: timeline, contributing factors, what went well, what was hard, and action items with owners and due dates"/]
+
+    alert --> ack
+    ack -- "no" --> escalate --> triage
+    ack -- "yes" --> triage
+    triage --> sev
+    sev -- "confirmed, payments failing for more than 5% of sessions" --> sev1
+    sev -- "not confirmed or under 1% of sessions affected" --> sev3
+    sev1 --> mitigate
+    sev3 --> mitigate
+    mitigate --> verify
+    verify -- "no, still elevated after the mitigation has had time to take effect" --> mitigate
+    verify -- "yes" --> resolve --> review

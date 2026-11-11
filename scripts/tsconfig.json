@@ -1,0 +1,17 @@
+{
+  /* The repository scripts and the corpus scripts: run by Bun, their tests
+     by vitest under Node. Same strict flags as the packages, but nothing is
+     emitted and Bun's globals are in scope. Checked by `bun run type-check`. */
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["bun"],
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "emitDeclarationOnly": false,
+    "isolatedDeclarations": false,
+    "paths": {}
+  },
+  "include": [".", "../corpus/scripts"]
+}

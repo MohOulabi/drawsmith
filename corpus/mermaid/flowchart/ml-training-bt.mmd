@@ -1,0 +1,15 @@
+flowchart BT
+    raw[(Labelled images in S3)] --> prep[Preprocess: resize, augment]
+    prep --> split{Train / validation split}
+    split -->|80%| train[Fine-tune ViT-B/16 on 8x A100]
+    split -->|20%| val[Validation set]
+    train --> ckpt[(Checkpoints in W&B)]
+    ckpt --> eval[Evaluate: top-1, ECE, latency]
+    val --> eval
+    eval --> gate{Beats production by 1 point?}
+    gate -->|no| tune[Hyperparameter sweep with Optuna]
+    tune --> train
+    gate -->|yes| export[Export ONNX + TensorRT]
+    export --> registry[[Model registry]]
+    registry --> shadow[Shadow deploy for 48 h]
+    shadow --> promote([Promote to production])

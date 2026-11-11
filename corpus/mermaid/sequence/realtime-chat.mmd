@@ -1,0 +1,38 @@
+sequenceDiagram
+    participant A as Alice (web)
+    participant GW as WebSocket gateway
+    participant Chat as chat-service
+    participant DB as ScyllaDB
+    participant Push as push-service
+    participant B as Bob (iOS)
+
+    A->>GW: CONNECT wss://chat.example.com/v2 (JWT)
+    GW->>GW: Verify JWT, subscribe to room:42
+    A->>GW: SEND {room: 42, text: "lunch?"}
+    GW->>Chat: publish(room 42, message)
+    Chat->>DB: INSERT INTO messages
+    DB-->>Chat: ok (message_id, timestamp)
+    par fan out to online members
+        Chat-)GW: deliver to room:42 subscribers
+        GW-)A: ack + server timestamp
+    and notify offline members
+        Chat-)Push: Bob is offline
+        Push-)B: APNs notification "Alice: lunch?"
+    end
+    B->>GW: CONNECT (app opened from notification)
+    GW->>Chat: fetch history since last_seen
+    Chat->>DB: SELECT ... WHERE room = 42 AND ts > last_seen
+    DB-->>Chat: 1 message
+    Chat-->>GW: history
+    GW-->>B: history
+    B-)GW: typing...
+    GW-)A: Bob is typing
+    critical persist read receipt
+        B->>GW: READ message_id
+        GW->>Chat: markRead(Bob, message_id)
+    option database timeout
+        Chat->>Chat: queue receipt for retry
+    end
+    break Bob blocks Alice
+        Chat--xA: 403 cannot send to this room
+    end

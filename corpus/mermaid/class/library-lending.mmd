@@ -1,0 +1,50 @@
+classDiagram
+    direction TB
+    note "Public library lending model"
+    class Member {
+        +String cardNumber
+        +String name
+        +MembershipTier tier
+        +borrow(Copy c) Loan
+        +reserve(Title t) Reservation
+    }
+    class Title {
+        +String isbn
+        +String title
+        +String author
+        +int publicationYear
+    }
+    class Copy {
+        +String barcode
+        +Condition condition
+        +isAvailable() bool
+    }
+    class Loan {
+        +Date borrowedOn
+        +Date dueOn
+        +Date returnedOn
+        +renew() bool
+        +fine() Money
+    }
+    class Reservation {
+        +Date placedOn
+        +int queuePosition
+    }
+    class Branch {
+        +String name
+        +String address
+    }
+    class MembershipTier {
+        <<enumeration>>
+        STANDARD
+        STUDENT
+        SENIOR
+    }
+    Title "1" *-- "1..*" Copy : has
+    Branch "1" o-- "*" Copy : shelves
+    Member "1" --> "0..*" Loan : holds
+    Loan "*" --> "1" Copy : of
+    Member "1" --> "0..*" Reservation : places
+    Reservation "*" --> "1" Title : for
+    Member ..> MembershipTier
+    note for Loan "Fine is 1 SAR per day after dueOn"

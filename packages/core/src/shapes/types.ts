@@ -1,0 +1,110 @@
+import type { DiagramNode, Side } from '../model';
+
+/** A width and a height in canvas units. */
+export interface ShapeSize {
+  w: number;
+  h: number;
+}
+
+/** A rectangle in canvas units. Inside a definition it is in the node's own
+ *  coordinates, with the box's top-left corner at 0,0. */
+export interface ShapeBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * How a mark is painted, in terms of the node's two colours, so a definition
+ * never names a colour and every theme applies.
+ *
+ * - `body`: the node's fill, outlined in its stroke colour.
+ * - `line`: no fill, stroked; rules and fold lines.
+ * - `ink`: filled and stroked in the stroke colour; a solid bar.
+ * - `solid`: filled in the stroke colour, no outline; a dot.
+ * - `none`: not drawn (only for the outline).
+ */
+export type ShapePaint = 'body' | 'line' | 'ink' | 'solid' | 'none';
+
+/** A static mark that belongs to the shape, in the node's own coordinates. */
+export type ShapePart =
+  | {
+      type: 'path';
+      /** SVG path data. */
+      d: string;
+      /** Absent: `line`. */
+      paint?: ShapePaint;
+    }
+  | {
+      type: 'line';
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }
+  | {
+      type: 'text';
+      x: number;
+      y: number;
+      /** Plain text, drawn in the stroke colour. */
+      text: string;
+      /** Font size in canvas units. Absent: 12. */
+      size?: number;
+      /** Absent: `middle`. */
+      anchor?: 'start' | 'middle' | 'end';
+    };
+
+/**
+ * A named place where an edge can attach, declared by a shape. An edge names
+ * it in `fromPort` or `toPort`.
+ */
+export interface ShapePort {
+  /** 1 to 64 letters, digits, `_`, `.` or `-`, not starting with `.` or `-`;
+   *  never a side name or `auto`, in any case. */
+  name: string;
+  /** Position across the box, from 0 (left edge) to 1 (right edge). Put it on
+   *  the outline. */
+  x: number;
+  /** Position down the box, from 0 (top edge) to 1 (bottom edge). */
+  y: number;
+  /** The direction an edge should leave in. Absent: the router chooses. */
+  dir?: Side;
+}
+
+/**
+ * Everything a shape is, as data and pure functions of the node and its size.
+ * Built-in shapes and host shapes use the same type. Every function must be
+ * pure and deterministic: renderers on the server and in the browser call
+ * them independently and must agree.
+ */
+export interface ShapeDefinition {
+  /** A built-in name, or `custom:<name>` for a host shape. */
+  name: string;
+  /** Size of a new node, and the smallest size layout fits a label into. */
+  size: ShapeSize;
+  /** Smallest size a resize may make. Absent: 54 by 40, or `size` where that
+   *  is smaller. */
+  minSize?: ShapeSize;
+  /** False for glyphs and regions whose box does not grow to fit the label
+   *  (a fork bar, a junction, a fragment). Absent: true. */
+  fitLabel?: boolean;
+  /**
+   * The outline as SVG path data in the node's own coordinates, for a box of
+   * `w` by `h`. Every subpath is closed. It is what is drawn as the body and
+   * what hit testing, edge clipping and routing read; marks outside it, such
+   * as a lollipop's stem, are parts.
+   */
+  outline(w: number, h: number, node: DiagramNode): string;
+  /** How the outline is painted. `none` when the parts draw the body
+   *  themselves. Absent: `body`. */
+  outlinePaint?: ShapePaint;
+  /** Extra static marks, drawn above the outline in order. Absent: none. */
+  parts?(w: number, h: number, node: DiagramNode): readonly ShapePart[];
+  /** The box the label is laid out in, before padding, in the node's own
+   *  coordinates. Absent: the whole box. */
+  label?(w: number, h: number, node: DiagramNode): ShapeBox;
+  /** Named ports, or a function that computes them from the node (a switch
+   *  with one output per case). Absent: none; the four sides always exist. */
+  ports?: readonly ShapePort[] | ((node: DiagramNode) => readonly ShapePort[]);
+}

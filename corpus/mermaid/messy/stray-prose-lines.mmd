@@ -1,0 +1,11 @@
+flowchart LR
+Here is the refund process:
+    request[Customer requests refund] --> check{Within 30 days?}
+    check -->|yes| auto[Automatic refund to original card]
+    check -->|no| agent[Route to support agent]
+The agent can approve a store credit instead.
+    agent --> credit[Issue store credit]
+    agent --> deny[Decline with explanation]
+    auto --> notify[Email receipt]
+    credit --> notify
+I hope this helps!

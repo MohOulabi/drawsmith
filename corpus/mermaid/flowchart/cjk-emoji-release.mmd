@@ -1,0 +1,11 @@
+flowchart TD
+    idea["💡 新功能提案 (Feature proposal)"] --> spec["📝 仕様書を書く"]
+    spec --> design["🎨 디자인 검토"]
+    design --> build["🛠️ 开发 / 実装"]
+    build --> qa{"🧪 QA 通过了吗？"}
+    qa -->|"❌ 不通过"| build
+    qa -->|"✅ 通过"| beta["🚀 ベータ版リリース"]
+    beta --> feedback[("📊 사용자 피드백 수집")]
+    feedback --> ga(["🎉 正式发布 GA"])
+    ga --> retro["🔁 振り返り / Retro"]
+    retro -.-> idea

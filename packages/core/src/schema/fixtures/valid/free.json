@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "kind": "free",
+  "background": "slate",
+  "nodes": [
+    {
+      "id": "title",
+      "locked": true,
+      "label": "Q3 planning board",
+      "shape": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 420,
+      "h": 60,
+      "style": {
+        "color": "#0f172a",
+        "fill": "#ffffff",
+        "strokeWidth": 0,
+        "font": "\"IBM Plex Sans\", sans-serif",
+        "fontSize": 28,
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "middle",
+        "padding": 12
+      }
+    },
+    {
+      "id": "idea-1",
+      "label": "Faster onboarding\n(2 weeks to 3 days)",
+      "shape": "note",
+      "x": 40,
+      "y": 120,
+      "group": "ideas",
+      "style": { "color": "amber", "fontWeight": 500, "font": "rounded" }
+    },
+    {
+      "id": "idea-2",
+      "label": "Self-serve billing",
+      "shape": "callout",
+      "x": 260,
+      "y": 120,
+      "group": "ideas",
+      "style": { "color": "rose", "fontWeight": 400 }
+    },
+    {
+      "id": "goal",
+      "label": "Goal",
+      "shape": "star",
+      "x": 560,
+      "y": 140,
+      "w": 90,
+      "h": 90,
+      "link": "/okrs/q3#goal-1"
+    },
+    {
+      "id": "step-a",
+      "label": "Draft",
+      "shape": "step",
+      "x": 40,
+      "y": 320,
+      "group": "flow"
+    },
+    {
+      "id": "step-b",
+      "label": "Review",
+      "shape": "step",
+      "x": 200,
+      "y": 320,
+      "group": "flow"
+    }
+  ],
+  "edges": [
+    {
+      "id": "idea-goal",
+      "from": "idea-2",
+      "to": "goal",
+      "label": "feeds",
+      "name": "Billing feeds the goal",
+      "fromHead": "dot",
+      "toHead": "solid",
+      "style": {
+        "color": "slate",
+        "textColor": "#334155",
+        "font": "serif",
+        "fontSize": 12,
+        "fontWeight": 600
+      },
+      "meta": { "acme": { "ticket": "PLAN-12" } }
+    },
+    {
+      "id": "a-b",
+      "from": "step-a",
+      "to": "step-b",
+      "toHead": "open",
+      "locked": true
+    }
+  ],
+  "groups": [
+    {
+      "id": "ideas",
+      "label": "Ideas",
+      "name": "Idea pile",
+      "meta": { "acme": { "owner": "product" } }
+    },
+    { "id": "flow", "label": "Selection group", "frame": false },
+    {
+      "id": "parking",
+      "locked": true,
+      "label": "Parking lot (drawn empty)",
+      "x": 520,
+      "y": 300,
+      "w": 280,
+      "h": 160
+    },
+    {
+      "id": "old",
+      "label": "Old frame",
+      "hidden": true,
+      "x": 900,
+      "y": 0,
+      "w": 200,
+      "h": 120
+    }
+  ],
+  "meta": { "editor": { "grid": "none" } }
+}

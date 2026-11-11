@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "user", "label": "User", "shape": "lifeline", "group": "front" },
+    {
+      "id": "spa",
+      "label": "Single-page app",
+      "shape": "lifeline",
+      "group": "front"
+    },
+    { "id": "auth", "label": "Auth API", "shape": "lifeline", "stem": 480 },
+    { "id": "db", "label": "Users DB", "shape": "lifeline" },
+    {
+      "id": "otp",
+      "label": "OTP worker",
+      "shape": "lifeline",
+      "createAt": 5,
+      "destroyAt": 7
+    },
+    {
+      "id": "act_auth",
+      "label": "",
+      "name": "Activation",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "auth",
+      "messageRange": { "from": 1, "to": 8 },
+      "style": { "radius": 2 }
+    },
+    {
+      "id": "frag_mfa",
+      "label": "alt",
+      "shape": "fragment",
+      "messageRange": { "from": 4, "to": 8 },
+      "guard": "MFA enrolled",
+      "branches": [{ "at": 7, "label": "else no MFA" }],
+      "style": {
+        "align": "left",
+        "valign": "top",
+        "padding": { "t": 5, "r": 8, "b": 8, "l": 11 }
+      }
+    },
+    {
+      "id": "note_hash",
+      "label": "Passwords are hashed with Argon2id",
+      "shape": "note",
+      "messageRange": { "from": 3, "to": 3 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "user",
+      "to": "spa",
+      "variant": "message",
+      "label": "email + password"
+    },
+    {
+      "id": "m1",
+      "from": "spa",
+      "to": "auth",
+      "variant": "message",
+      "label": "POST /session"
+    },
+    {
+      "id": "m2",
+      "from": "auth",
+      "to": "db",
+      "variant": "message",
+      "label": "SELECT hash"
+    },
+    {
+      "id": "m3",
+      "from": "db",
+      "to": "auth",
+      "variant": "message",
+      "messageType": "return",
+      "label": "row"
+    },
+    {
+      "id": "m4",
+      "from": "auth",
+      "to": "auth",
+      "variant": "message",
+      "label": "check MFA",
+      "loopSide": "left"
+    },
+    {
+      "id": "m5",
+      "from": "auth",
+      "to": "otp",
+      "variant": "message",
+      "messageType": "async",
+      "label": "send code",
+      "y": 336
+    },
+    {
+      "id": "m6",
+      "from": "otp",
+      "to": "user",
+      "variant": "message",
+      "messageType": "async",
+      "toHead": "cross",
+      "label": "SMS (may be lost)"
+    },
+    {
+      "id": "m7",
+      "from": "auth",
+      "to": "otp",
+      "variant": "message",
+      "fromHead": "solid",
+      "toHead": "solid",
+      "dash": false,
+      "messageType": "return",
+      "label": "stop"
+    },
+    {
+      "id": "m8",
+      "from": "auth",
+      "to": "spa",
+      "variant": "message",
+      "messageType": "return",
+      "label": "200 Set-Cookie"
+    }
+  ],
+  "groups": [
+    {
+      "id": "front",
+      "label": "Browser",
+      "style": { "color": "sky", "fill": "#e0f2fe" }
+    }
+  ]
+}

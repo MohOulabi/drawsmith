@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "kind": "state",
+  "direction": "TB",
+  "nodes": [
+    { "id": "start", "label": "", "shape": "circle", "style": { "color": "slate" }, "w": 28, "h": 28 },
+    { "id": "draft", "label": "Draft", "shape": "round", "style": { "color": "slate" } },
+    { "id": "pending", "label": "Pending payment", "shape": "round", "style": { "color": "amber" } },
+    { "id": "paid", "label": "Paid", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "cancelled", "label": "Cancelled", "shape": "round", "style": { "color": "rose" } },
+    { "id": "stock_check", "label": "", "name": "In stock?", "shape": "diamond", "style": { "color": "amber" }, "w": 36, "h": 36 },
+    { "id": "backordered", "label": "Backordered", "shape": "round", "style": { "color": "amber" } },
+    { "id": "f_start", "label": "", "shape": "circle", "style": { "color": "slate" }, "w": 20, "h": 20, "group": "fulfilment" },
+    { "id": "picking", "label": "Picking", "shape": "round", "style": { "color": "indigo" }, "group": "fulfilment" },
+    { "id": "packing", "label": "Packing", "shape": "round", "style": { "color": "indigo" }, "group": "fulfilment" },
+    { "id": "awaiting", "label": "Awaiting courier", "shape": "round", "style": { "color": "indigo" }, "group": "fulfilment" },
+    { "id": "f_end", "label": "", "shape": "final", "style": { "color": "slate" }, "w": 24, "h": 24, "group": "fulfilment" },
+    { "id": "shipped", "label": "Shipped", "shape": "round", "style": { "color": "sky" } },
+    { "id": "delivered", "label": "Delivered", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "returning", "label": "Return requested", "shape": "round", "style": { "color": "rose" } },
+    { "id": "refunded", "label": "Refunded", "shape": "round", "style": { "color": "slate" } },
+    { "id": "end", "label": "", "shape": "final", "style": { "color": "slate" }, "w": 32, "h": 32 },
+    { "id": "note_backorder", "label": "Customer is emailed an estimated restock date", "shape": "note", "style": { "color": "amber" } }
+  ],
+  "edges": [
+    { "id": "e1", "from": "start", "to": "draft" },
+    { "id": "e2", "from": "draft", "to": "pending", "label": "checkout" },
+    { "id": "e3", "from": "pending", "to": "paid", "label": "payment captured" },
+    { "id": "e4", "from": "pending", "to": "cancelled", "label": "timeout 30 min" },
+    { "id": "e5", "from": "paid", "to": "stock_check" },
+    { "id": "e6", "from": "stock_check", "to": "fulfilment", "label": "all items in stock" },
+    { "id": "e7", "from": "stock_check", "to": "backordered", "label": "some items missing" },
+    { "id": "e8", "from": "backordered", "to": "fulfilment", "label": "restocked" },
+    { "id": "e9", "from": "f_start", "to": "picking" },
+    { "id": "e10", "from": "picking", "to": "packing" },
+    { "id": "e11", "from": "packing", "to": "awaiting" },
+    { "id": "e12", "from": "awaiting", "to": "f_end", "label": "handed over" },
+    { "id": "e13", "from": "fulfilment", "to": "shipped" },
+    { "id": "e14", "from": "shipped", "to": "delivered", "label": "proof of delivery" },
+    { "id": "e15", "from": "shipped", "to": "returning", "label": "customer opens return" },
+    { "id": "e16", "from": "delivered", "to": "returning", "label": "within 14 days" },
+    { "id": "e17", "from": "returning", "to": "refunded", "label": "item received" },
+    { "id": "e18", "from": "refunded", "to": "end" },
+    { "id": "e19", "from": "delivered", "to": "end" },
+    { "id": "e20", "from": "cancelled", "to": "end" },
+    { "id": "e21", "from": "note_backorder", "to": "backordered", "toHead": "none", "dash": true }
+  ],
+  "groups": [
+    { "id": "fulfilment", "label": "Fulfilment", "style": { "color": "indigo" } }
+  ]
+}

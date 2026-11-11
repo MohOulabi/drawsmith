@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "kind": "mindmap",
+  "layout": "radial",
+  "nodes": [
+    {
+      "id": "root",
+      "label": "Product launch",
+      "shape": "circle",
+      "style": { "fontWeight": 700 }
+    },
+    { "id": "mkt", "label": "Marketing", "icon": "chart" },
+    { "id": "mkt.blog", "label": "Launch blog post", "shape": "stadium" },
+    { "id": "mkt.social", "label": "Social campaign", "shape": "stadium" },
+    { "id": "eng", "label": "Engineering", "icon": "server" },
+    { "id": "eng.flags", "label": "Feature flags", "shape": "stadium" },
+    { "id": "eng.load", "label": "Load test", "shape": "stadium" },
+    { "id": "support", "label": "Support", "icon": "users" }
+  ],
+  "edges": [
+    { "id": "root-mkt", "from": "root", "to": "mkt", "toHead": "none" },
+    { "id": "mkt-blog", "from": "mkt", "to": "mkt.blog", "toHead": "none" },
+    { "id": "mkt-social", "from": "mkt", "to": "mkt.social", "toHead": "none" },
+    { "id": "root-eng", "from": "root", "to": "eng", "toHead": "none" },
+    { "id": "eng-flags", "from": "eng", "to": "eng.flags", "toHead": "none" },
+    { "id": "eng-load", "from": "eng", "to": "eng.load", "toHead": "none" },
+    { "id": "root-support", "from": "root", "to": "support", "toHead": "none" }
+  ]
+}

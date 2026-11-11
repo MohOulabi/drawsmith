@@ -1,0 +1,10 @@
+flowchart TB
+    subgraph office [Riyadh office LAN]
+        fw[FortiGate firewall] --> core[Core switch]
+        core --> wifi[Ubiquiti access points]
+        core --> nas[(Synology NAS)]
+        subgraph servers [Server room]
+            ad[Active Directory]
+            print[Print server]
+    core --> ad
+    core --> print

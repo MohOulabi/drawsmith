@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "direction": "RL",
+  "nodes": [
+    { "id": "طلب", "label": "طلب تمويل", "style": { "align": "right" } },
+    { "id": "مراجعة", "label": "مراجعة", "shape": "diamond" },
+    { "id": "a b/c", "label": "id with spaces and a slash" },
+    { "id": "__proto__x", "label": "" },
+    { "id": "constructor", "label": "constructor is just an id" },
+    { "id": "x", "x": -250.5, "y": 1e6, "w": 0.5, "h": 1000000 }
+  ],
+  "edges": [
+    { "id": "1", "from": "طلب", "to": "مراجعة", "label": "" },
+    { "id": "2", "from": "مراجعة", "to": "طلب", "label": "إعادة" },
+    { "id": "3", "from": "مراجعة", "to": "مراجعة" },
+    { "id": "4", "from": "a b/c", "to": "outer" },
+    { "id": "5", "from": "inner", "to": "outer" },
+    { "id": "6", "from": "constructor", "to": "constructor" },
+    { "id": "7", "from": "a b/c", "to": "constructor" },
+    { "id": "8", "from": "a b/c", "to": "constructor" }
+  ],
+  "groups": [
+    { "id": "outer", "label": "Outer" },
+    { "id": "middle", "parent": "outer" },
+    { "id": "inner", "label": "Inner", "parent": "middle" },
+    { "id": "empty", "label": "Empty, fitted, no bounds" }
+  ],
+  "meta": {
+    "deep": [[[[{ "a": [1, 2.5, -3e-9, true, false, null, "s"] }]]]],
+    "weird key": { "": "", "😀": "emoji key" }
+  }
+}

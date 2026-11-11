@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant U as User
+    participant App
+    participant IdP as Google
+    U->>App: Click "Sign in with Google"
+    App->>IdP: Redirect with client_id and state
+    1. The user then logs in -> consents to the scopes
+    IdP-->>App: Authorization code
+    App->>IdP: Exchange code for tokens
+    IdP-->>App: id_token + access_token
+    Finally the app -> creates a session cookie
+    App-->>U: Signed in

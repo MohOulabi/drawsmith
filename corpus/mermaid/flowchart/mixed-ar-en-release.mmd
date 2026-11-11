@@ -1,0 +1,22 @@
+flowchart LR
+    subgraph dev [فريق التطوير - Dev team]
+        pr[فتح Pull Request]
+        review{مراجعة الكود Code review}
+    end
+    subgraph ci [GitHub Actions]
+        build[بناء صورة Docker]
+        test[تشغيل اختبارات Jest و Cypress]
+        scan[فحص الثغرات عبر Trivy]
+    end
+    subgraph env [البيئات Environments]
+        staging[(Staging على AWS me-south-1)]
+        prod[(Production الإنتاج)]
+    end
+    pr --> review
+    review -->|طلب تعديلات| pr
+    review -->|Approved ✅| build
+    build --> test --> scan
+    scan -->|0 critical| staging
+    scan -->|ثغرة حرجة| block[إيقاف النشر وإشعار فريق الأمن]
+    staging -- اختبار القبول UAT --> prod
+    prod -.-> rollback[خطة التراجع Rollback plan]

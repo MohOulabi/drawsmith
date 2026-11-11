@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "web", "label": "Web app", "shape": "rect", "icon": "browser", "group": "client" },
+    { "id": "mobile", "label": "Mobile app", "shape": "rect", "icon": "mobile", "group": "client" },
+    { "id": "cdn", "label": "CDN", "shape": "rect", "icon": "globe", "group": "edge" },
+    { "id": "gateway", "label": "API gateway", "shape": "rect", "icon": "api", "group": "edge" },
+    { "id": "auth", "label": "Auth service", "shape": "rect", "group": "services" },
+    { "id": "orders", "label": "Orders service", "shape": "rect", "group": "services" },
+    { "id": "payments", "label": "Payments service", "shape": "rect", "group": "services" },
+    { "id": "notifications", "label": "Notifications", "shape": "rect", "group": "services" },
+    { "id": "postgres", "label": "Postgres", "shape": "cylinder", "group": "data" },
+    { "id": "redis", "label": "Redis cache", "shape": "cylinder", "group": "data" },
+    { "id": "queue", "label": "Event queue", "shape": "queue", "group": "data" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "web", "to": "cdn", "routing": "orthogonal" },
+    { "id": "e2", "from": "cdn", "to": "gateway", "routing": "orthogonal" },
+    { "id": "e3", "from": "mobile", "to": "gateway", "routing": "orthogonal" },
+    { "id": "e4", "from": "gateway", "to": "auth", "routing": "orthogonal" },
+    { "id": "e5", "from": "gateway", "to": "orders", "routing": "orthogonal" },
+    { "id": "e6", "from": "gateway", "to": "payments", "routing": "orthogonal" },
+    { "id": "e7", "from": "orders", "to": "postgres", "routing": "orthogonal" },
+    { "id": "e8", "from": "orders", "to": "redis", "routing": "orthogonal" },
+    { "id": "e9", "from": "orders", "to": "queue", "label": "order.created", "routing": "orthogonal" },
+    { "id": "e10", "from": "payments", "to": "postgres", "routing": "orthogonal" },
+    { "id": "e11", "from": "payments", "to": "queue", "label": "payment.settled", "routing": "orthogonal" },
+    { "id": "e12", "from": "queue", "to": "notifications", "routing": "orthogonal" },
+    { "id": "e13", "from": "auth", "to": "redis", "routing": "orthogonal" },
+    { "id": "e14", "from": "notifications", "to": "mobile", "label": "push", "dash": true, "routing": "orthogonal" }
+  ],
+  "groups": [
+    { "id": "client", "label": "Client" },
+    { "id": "edge", "label": "Edge" },
+    { "id": "services", "label": "Services" },
+    { "id": "data", "label": "Data" }
+  ]
+}

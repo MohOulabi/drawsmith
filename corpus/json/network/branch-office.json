@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "kind": "network",
+  "direction": "TB",
+  "nodes": [
+    { "id": "internet", "label": "Internet", "shape": "icon", "icon": "cloud", "style": { "color": "slate" } },
+    { "id": "isp_a", "label": "ISP A fibre 1 Gbps", "shape": "rect", "icon": "globe", "style": { "color": "slate" } },
+    { "id": "isp_b", "label": "ISP B 5G backup", "shape": "rect", "icon": "wifi", "style": { "color": "slate" } },
+    { "id": "fw", "label": "Firewall pair (HA)", "shape": "rect", "icon": "firewall", "style": { "color": "rose" }, "group": "dmz" },
+    { "id": "vpn", "label": "Site-to-site VPN to HQ", "shape": "rect", "icon": "lock", "style": { "color": "rose" }, "group": "dmz" },
+    { "id": "router", "label": "Edge router", "shape": "rect", "icon": "router", "style": { "color": "indigo" }, "group": "core_zone" },
+    { "id": "core_sw", "label": "Core switch stack", "shape": "rect", "icon": "switch", "style": { "color": "indigo" }, "group": "core_zone" },
+    { "id": "sw_floor1", "label": "Access switch floor 1", "shape": "rect", "icon": "switch", "style": { "color": "teal" }, "group": "vlan_staff" },
+    { "id": "sw_floor2", "label": "Access switch floor 2", "shape": "rect", "icon": "switch", "style": { "color": "teal" }, "group": "vlan_staff" },
+    { "id": "laptops", "label": "Staff laptops (~80)", "shape": "rect", "icon": "laptop", "style": { "color": "teal" }, "group": "vlan_staff" },
+    { "id": "printer", "label": "Floor printers", "shape": "rect", "icon": "printer", "style": { "color": "teal" }, "group": "vlan_staff" },
+    { "id": "ap_guest", "label": "Guest Wi-Fi APs", "shape": "rect", "icon": "wifi", "style": { "color": "amber" }, "group": "vlan_guest" },
+    { "id": "guest_devices", "label": "Visitor phones", "shape": "rect", "icon": "mobile", "style": { "color": "amber" }, "group": "vlan_guest" },
+    { "id": "nas", "label": "File server", "shape": "rect", "icon": "storage", "style": { "color": "violet" }, "group": "vlan_servers" },
+    { "id": "dc", "label": "Domain controller", "shape": "rect", "icon": "server", "style": { "color": "violet" }, "group": "vlan_servers" },
+    { "id": "cctv", "label": "CCTV recorder", "shape": "rect", "icon": "camera", "style": { "color": "violet" }, "group": "vlan_servers" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "internet", "to": "isp_a", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e2", "from": "internet", "to": "isp_b", "toHead": "none", "routing": "orthogonal", "dash": true },
+    { "id": "e3", "from": "isp_a", "to": "router", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e4", "from": "isp_b", "to": "router", "toHead": "none", "routing": "orthogonal", "dash": true, "label": "failover" },
+    { "id": "e5", "from": "router", "to": "fw", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e6", "from": "fw", "to": "vpn", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e7", "from": "fw", "to": "core_sw", "toHead": "none", "routing": "orthogonal", "label": "10G trunk" },
+    { "id": "e8", "from": "core_sw", "to": "sw_floor1", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e9", "from": "core_sw", "to": "sw_floor2", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e10", "from": "sw_floor1", "to": "laptops", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e11", "from": "sw_floor2", "to": "laptops", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e12", "from": "sw_floor2", "to": "printer", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e13", "from": "core_sw", "to": "ap_guest", "toHead": "none", "routing": "orthogonal", "label": "isolated" },
+    { "id": "e14", "from": "ap_guest", "to": "guest_devices", "toHead": "none", "routing": "orthogonal", "dash": true },
+    { "id": "e15", "from": "core_sw", "to": "nas", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e16", "from": "core_sw", "to": "dc", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e17", "from": "core_sw", "to": "cctv", "toHead": "none", "routing": "orthogonal" }
+  ],
+  "groups": [
+    { "id": "dmz", "label": "DMZ", "style": { "color": "rose" } },
+    { "id": "core_zone", "label": "Core", "style": { "color": "indigo" } },
+    { "id": "vlan_staff", "label": "VLAN 10 Staff", "style": { "color": "teal" } },
+    { "id": "vlan_guest", "label": "VLAN 30 Guest", "style": { "color": "amber" } },
+    { "id": "vlan_servers", "label": "VLAN 20 Servers", "style": { "color": "violet" } }
+  ]
+}

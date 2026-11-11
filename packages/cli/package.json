@@ -1,0 +1,53 @@
+{
+  "name": "@drawsmith/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drawsmith on the command line: render, convert, check and layout for files and globs.",
+  "license": "MIT",
+  "author": "Mohammed AlOulabi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohOulabi/drawsmith.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/MohOulabi/drawsmith#readme",
+  "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "bunup",
+    "dev": "bunup --watch",
+    "test": "vitest run --passWithNoTests",
+    "type-check": "tsc --build",
+    "check:package": "publint && attw --pack . --profile node16"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "bunup": "^0.16.32",
+    "publint": "^0.3.25",
+    "vitest": "^4.1.10"
+  }
+}

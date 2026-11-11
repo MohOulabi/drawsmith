@@ -1,0 +1,44 @@
+{
+  "about": "Gzipped size budgets, read by scripts/check-size.ts. 1 kB = 1024 bytes. `budgets` are per entry point a package exports; every other entry is measured and printed but not enforced. `mustNotLoad` names entries (`*` for one segment) whose files an entry must never load, whatever the sizes. `mustNotBundle` names packages that must never be in an entry's bundle. `modules` are for self-contained modules that have no entry point of their own: each is measured from its folder's index.ts, and a module whose folder does not exist yet is skipped until it appears. Change a budget only with a reason.",
+  "budgets": [
+    {
+      "entry": "@drawsmith/core",
+      "limitKb": 25,
+      "source": "the core entry stays under 25 kB and never loads a font table or zod: a page that measures text imports the faces it uses, and strict validation is its own entry, @drawsmith/core/validate",
+      "mustNotLoad": ["@drawsmith/core/text/faces/*"],
+      "mustNotBundle": ["zod"]
+    },
+    {
+      "entry": "@drawsmith/core/text",
+      "limitKb": 3,
+      "source": "the text runtime stays under 3 kB; each face's table is its own entry, measured but not held to this budget"
+    },
+    {
+      "entry": "@drawsmith/react",
+      "limitKb": 40,
+      "external": ["@drawsmith/core"],
+      "source": "the react viewer path stays under 40 kB on top of core, so core is left out of this measurement"
+    }
+  ],
+  "modules": [
+    {
+      "module": "router",
+      "folder": "packages/core/src/router",
+      "limitKb": 12,
+      "warnKb": 10,
+      "source": "the router has a 10 kB target and a 12 kB budget"
+    },
+    {
+      "module": "arrange",
+      "folder": "packages/core/src/arrange",
+      "limitKb": 6,
+      "source": "the layout keeper stays under 6 kB"
+    },
+    {
+      "module": "snap",
+      "folder": "packages/react/src/snap",
+      "limitKb": 4,
+      "source": "snapping and guides stay under 4 kB, rbush included"
+    }
+  ]
+}

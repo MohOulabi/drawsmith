@@ -1,0 +1,49 @@
+flowchart TB
+    user((User)) --> dns[Route 53]
+    dns --> alb[Application Load Balancer]
+
+    subgraph aws [AWS eu-central-1]
+        alb
+        subgraph vpc [VPC 10.0.0.0/16]
+            subgraph public [Public subnets]
+                alb
+                nat[NAT gateway]
+            end
+            subgraph eks [EKS cluster]
+                ingress[ingress-nginx]
+                subgraph ns_shop [namespace: shop]
+                    web[storefront Deployment]
+                    api[shop-api Deployment]
+                    worker[order-worker Deployment]
+                end
+                subgraph ns_obs [namespace: observability]
+                    prom[Prometheus]
+                    graf[Grafana]
+                    loki[Loki]
+                end
+            end
+            subgraph private [Private subnets]
+                rds[(RDS Postgres)]
+                redis[(ElastiCache Redis)]
+                sqs[[SQS orders queue]]
+            end
+        end
+        s3[(S3 assets bucket)]
+    end
+
+    alb --> ingress
+    ingress --> web
+    ingress --> api
+    web --> api
+    api --> rds
+    api --> redis
+    api --> sqs
+    sqs --> worker
+    worker --> rds
+    worker --> nat
+    nat --> stripe[Stripe API]
+    web -.-> s3
+    ns_shop -. scraped by .-> prom
+    prom --> graf
+    loki --> graf
+    eks -- logs --> loki

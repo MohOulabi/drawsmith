@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "sw_place", "label": "Place order", "shape": "round", "style": { "color": "indigo" }, "x": 26, "y": 60, "w": 130, "h": 56, "group": "sw_l0" },
+    { "id": "sw_credit", "label": "Check credit", "shape": "round", "style": { "color": "teal" }, "x": 194, "y": 208, "w": 130, "h": 56, "group": "sw_l1" },
+    { "id": "sw_appr", "label": "Approved?", "shape": "diamond", "style": { "color": "amber" }, "x": 362, "y": 197, "w": 130, "h": 78, "group": "sw_l1" },
+    { "id": "sw_decline", "label": "Order declined", "shape": "round", "style": { "color": "rose" }, "x": 530, "y": 60, "w": 130, "h": 56, "group": "sw_l0" },
+    { "id": "sw_pick", "label": "Pick items", "shape": "round", "style": { "color": "amber" }, "x": 530, "y": 356, "w": 130, "h": 56, "group": "sw_l2" },
+    { "id": "sw_ship", "label": "Ship order", "shape": "round", "style": { "color": "emerald" }, "x": 698, "y": 356, "w": 130, "h": 56, "group": "sw_l2" },
+    { "id": "sw_recv", "label": "Receive goods", "shape": "stadium", "style": { "color": "indigo" }, "x": 866, "y": 60, "w": 130, "h": 56, "group": "sw_l0" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "sw_place", "to": "sw_credit", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" },
+    { "id": "e2", "from": "sw_credit", "to": "sw_appr", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" },
+    { "id": "e3", "from": "sw_appr", "to": "sw_pick", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left", "label": "yes" },
+    { "id": "e4", "from": "sw_appr", "to": "sw_decline", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left", "label": "no" },
+    { "id": "e5", "from": "sw_pick", "to": "sw_ship", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" },
+    { "id": "e6", "from": "sw_ship", "to": "sw_recv", "routing": "orthogonal", "toHead": "solid", "fromPort": "right", "toPort": "left" }
+  ],
+  "groups": [
+    { "id": "sw_l0", "label": "Customer", "x": 0, "y": 0, "w": 1022, "h": 148, "style": { "color": "indigo" } },
+    { "id": "sw_l1", "label": "Sales", "x": 0, "y": 148, "w": 1022, "h": 148, "style": { "color": "teal" } },
+    { "id": "sw_l2", "label": "Warehouse", "x": 0, "y": 296, "w": 1022, "h": 148, "style": { "color": "amber" } }
+  ]
+}

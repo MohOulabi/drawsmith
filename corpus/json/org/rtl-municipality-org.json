@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "kind": "org",
+  "direction": "TB",
+  "nodes": [
+    { "id": "n_ceo", "label": "الرئيس التنفيذي", "x": 520, "y": 20, "w": 200, "h": 64, "shape": "rect", "style": { "color": "indigo" } },
+    { "id": "n_office", "label": "مكتب الرئيس التنفيذي", "x": 820, "y": 110, "w": 190, "h": 56, "shape": "rect", "style": { "color": "slate", "font": "sans" } },
+    { "id": "n_ops", "label": "قطاع العمليات", "x": 940, "y": 220, "w": 180, "h": 64, "shape": "rect", "style": { "color": "teal" } },
+    { "id": "n_tech", "label": "قطاع التقنية والتحول الرقمي", "x": 530, "y": 220, "w": 200, "h": 64, "shape": "rect", "style": { "color": "teal" } },
+    { "id": "n_fin", "label": "قطاع المالية والمشتريات", "x": 120, "y": 220, "w": 200, "h": 64, "shape": "rect", "style": { "color": "teal" } },
+    { "id": "n_ops_field", "label": "إدارة الرقابة الميدانية", "x": 1040, "y": 360, "w": 170, "h": 64, "shape": "round", "style": { "color": "emerald" } },
+    { "id": "n_ops_permits", "label": "إدارة الرخص التجارية", "x": 840, "y": 360, "w": 170, "h": 64, "shape": "round", "style": { "color": "emerald" } },
+    { "id": "n_tech_apps", "label": "إدارة التطبيقات والخدمات الإلكترونية", "x": 640, "y": 360, "w": 170, "h": 80, "shape": "round", "style": { "color": "sky" } },
+    { "id": "n_tech_data", "label": "إدارة البيانات والذكاء الاصطناعي", "x": 440, "y": 360, "w": 170, "h": 80, "shape": "round", "style": { "color": "sky" } },
+    { "id": "n_tech_cyber", "label": "إدارة الأمن السيبراني", "x": 440, "y": 480, "w": 170, "h": 64, "shape": "round", "style": { "color": "rose" } },
+    { "id": "n_fin_budget", "label": "إدارة الميزانية", "x": 220, "y": 360, "w": 160, "h": 64, "shape": "round", "style": { "color": "amber" } },
+    { "id": "n_fin_proc", "label": "إدارة المشتريات والعقود", "x": 20, "y": 360, "w": 170, "h": 64, "shape": "round", "style": { "color": "amber" } }
+  ],
+  "edges": [
+    { "id": "e_1", "from": "n_ceo", "to": "n_office", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "dash": true },
+    { "id": "e_2", "from": "n_ceo", "to": "n_ops", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_3", "from": "n_ceo", "to": "n_tech", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_4", "from": "n_ceo", "to": "n_fin", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_5", "from": "n_ops", "to": "n_ops_field", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_6", "from": "n_ops", "to": "n_ops_permits", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_7", "from": "n_tech", "to": "n_tech_apps", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_8", "from": "n_tech", "to": "n_tech_data", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_9", "from": "n_tech", "to": "n_tech_cyber", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_10", "from": "n_fin", "to": "n_fin_budget", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e_11", "from": "n_fin", "to": "n_fin_proc", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "none", "fromPort": "bottom", "toPort": "top" }
+  ]
+}

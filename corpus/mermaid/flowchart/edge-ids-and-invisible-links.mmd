@@ -1,0 +1,8 @@
+flowchart LR
+    browser[Browser] e1@--> cdn[Fastly]
+    cdn e2@--> origin[Origin: Next.js]
+    origin e3@--> api[GraphQL API]
+    api e4@--> db[(Postgres)]
+    e1@{ animate: true }
+    e3@{ animation: slow }
+    cdn ~~~ api

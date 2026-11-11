@@ -1,0 +1,31 @@
+stateDiagram-v2
+    state "Player idle" as Idle
+    state "Loading manifest" as Loading
+    [*] --> Idle
+    Idle --> Loading : play(url)
+    Loading --> Active : manifest parsed
+    Loading --> Error : 404 or DRM failure
+
+    state Active {
+        [*] --> Buffering
+        Buffering --> Playing : buffer above 2 s
+        Playing --> Buffering : buffer empty
+        Playing --> Paused : pause()
+        Paused --> Playing : resume()
+        --
+        [*] --> Muted
+        Muted --> Audible : unmute()
+        Audible --> Muted : mute()
+    }
+
+    state join_teardown <<join>>
+    state fork_teardown <<fork>>
+    Active --> fork_teardown : stop()
+    fork_teardown --> ReleaseDecoder
+    fork_teardown --> FlushAnalytics
+    ReleaseDecoder --> join_teardown
+    FlushAnalytics --> join_teardown
+    join_teardown --> Idle
+    Error --> Idle : retry
+    Error --> [*]
+    note left of Error : Shows a retry button and the error code

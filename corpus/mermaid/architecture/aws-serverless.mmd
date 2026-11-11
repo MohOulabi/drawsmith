@@ -1,0 +1,14 @@
+architecture-beta
+    group api(cloud)[API]
+
+    service gateway(internet)[API Gateway] in api
+    service fn(server)[Lambda functions] in api
+    service db(database)[DynamoDB] in api
+    service bucket(disk)[S3 uploads] in api
+    service queue(server)[SQS] in api
+
+    gateway:R --> L:fn
+    fn:B --> T:db
+    fn:R --> L:bucket
+    bucket:B --> T:queue
+    queue:L --> R:db

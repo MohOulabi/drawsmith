@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "kind": "network",
+  "direction": "LR",
+  "nodes": [
+    { "id": "nw_user", "label": "User", "shape": "rect", "style": { "color": "slate" }, "icon": "user" },
+    { "id": "nw_fw", "label": "Firewall", "shape": "rect", "style": { "color": "rose" }, "icon": "firewall" },
+    { "id": "nw_router", "label": "Router", "shape": "rect", "style": { "color": "indigo" }, "icon": "router" },
+    { "id": "nw_switch", "label": "Switch", "shape": "rect", "style": { "color": "indigo" }, "icon": "switch" },
+    { "id": "nw_web", "label": "Web Server", "shape": "rect", "style": { "color": "teal" }, "icon": "server" },
+    { "id": "nw_app", "label": "App Server", "shape": "rect", "style": { "color": "teal" }, "icon": "server" },
+    { "id": "nw_db", "label": "Database", "shape": "rect", "style": { "color": "amber" }, "icon": "database" },
+    { "id": "nw_cloud", "label": "Cloud / CDN", "shape": "rect", "style": { "color": "sky" }, "icon": "cloud" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "nw_user", "to": "nw_fw", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" },
+    { "id": "e2", "from": "nw_fw", "to": "nw_router", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" },
+    { "id": "e3", "from": "nw_router", "to": "nw_switch", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" },
+    { "id": "e4", "from": "nw_router", "to": "nw_cloud", "routing": "orthogonal", "toHead": "none", "dash": true, "label": "WAN", "fromPort": "right", "toPort": "left" },
+    { "id": "e5", "from": "nw_switch", "to": "nw_web", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" },
+    { "id": "e6", "from": "nw_switch", "to": "nw_app", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" },
+    { "id": "e7", "from": "nw_switch", "to": "nw_db", "routing": "orthogonal", "toHead": "none", "fromPort": "right", "toPort": "left" }
+  ]
+}

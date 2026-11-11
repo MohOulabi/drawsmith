@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "kind": "er",
+  "direction": "LR",
+  "nodes": [
+    { "id": "organization", "label": "organization", "shape": "rect", "style": { "color": "slate" }, "stereotype": "table", "compartments": [["PK  id              uuid", "    name            text", "    country_code    char(2)", "    created_at      timestamptz"]] },
+    { "id": "workspace", "label": "workspace", "shape": "rect", "style": { "color": "teal" }, "stereotype": "table", "compartments": [["PK  id              uuid", "FK  organization_id uuid", "UK  slug            text", "    region          text"]] },
+    { "id": "billing_account", "label": "billing_account", "shape": "rect", "style": { "color": "indigo" }, "stereotype": "table", "compartments": [["PK  id                 uuid", "FK  organization_id    uuid", "UK  stripe_customer_id text", "    currency           char(3)", "    tax_id             text"]] },
+    { "id": "plan", "label": "plan", "shape": "rect", "style": { "color": "violet" }, "stereotype": "table", "compartments": [["PK  code        text", "    name        text", "    seat_limit  int"]] },
+    { "id": "plan_price", "label": "plan_price", "shape": "rect", "style": { "color": "violet" }, "stereotype": "table", "compartments": [["PK  id                 uuid", "FK  plan_code          text", "    interval           text", "    unit_amount_cents  int", "    currency           char(3)"]] },
+    { "id": "subscription", "label": "subscription", "shape": "rect", "style": { "color": "emerald" }, "stereotype": "table", "compartments": [["PK  id                  uuid", "FK  billing_account_id  uuid", "FK  plan_code           text", "    status              text", "    current_period_end  timestamptz"]] },
+    { "id": "subscription_item", "label": "subscription_item", "shape": "rect", "style": { "color": "emerald" }, "stereotype": "table", "compartments": [["PK  id               uuid", "FK  subscription_id  uuid", "FK  plan_price_id    uuid", "    quantity         int"]] },
+    { "id": "invoice", "label": "invoice", "shape": "rect", "style": { "color": "amber" }, "stereotype": "table", "compartments": [["PK  id                  uuid", "FK  billing_account_id  uuid", "UK  number              text", "    total_cents         int", "    status              text", "    due_on              date"]] },
+    { "id": "invoice_line", "label": "invoice_line", "shape": "rect", "style": { "color": "amber" }, "stereotype": "table", "compartments": [["PK  id           uuid", "FK  invoice_id   uuid", "    description  text", "    amount_cents int"]] },
+    { "id": "payment", "label": "payment", "shape": "rect", "style": { "color": "rose" }, "stereotype": "table", "compartments": [["PK  id           uuid", "FK  invoice_id   uuid", "    method       text", "    amount_cents int", "    paid_at      timestamptz"]] },
+    { "id": "usage_event", "label": "usage_event", "shape": "rect", "style": { "color": "sky" }, "stereotype": "table", "compartments": [["PK  id                    bigint", "FK  workspace_id          uuid", "FK  subscription_item_id  uuid", "    metric                text", "    quantity              bigint", "    occurred_at           timestamptz"]] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "organization", "to": "workspace", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e2", "from": "organization", "to": "billing_account", "label": "1 — 1", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e3", "from": "billing_account", "to": "subscription", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e4", "from": "plan", "to": "subscription", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e5", "from": "plan", "to": "plan_price", "label": "1 — 1..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e6", "from": "subscription", "to": "subscription_item", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e7", "from": "plan_price", "to": "subscription_item", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e8", "from": "billing_account", "to": "invoice", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e9", "from": "invoice", "to": "invoice_line", "label": "1 — 1..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e10", "from": "invoice", "to": "payment", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e11", "from": "workspace", "to": "usage_event", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" },
+    { "id": "e12", "from": "subscription_item", "to": "usage_event", "label": "1 — 0..∞", "toHead": "none", "routing": "orthogonal" }
+  ]
+}

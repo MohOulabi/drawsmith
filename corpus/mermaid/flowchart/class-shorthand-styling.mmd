@@ -1,0 +1,11 @@
+flowchart LR
+    classDef healthy fill:#dcfce7,stroke:#16a34a
+    classDef degraded fill:#fef9c3,stroke:#ca8a04
+    classDef down fill:#fee2e2,stroke:#dc2626
+
+    lb[HAProxy]:::healthy --> app1[app-01]:::healthy
+    lb --> app2[app-02]:::degraded
+    lb --> app3[app-03]:::down
+    app1 & app2 --> primary[(pg-primary)]:::healthy
+    primary -- streaming replication --> replica[(pg-replica)]:::healthy
+    app3:::down -.-> replica

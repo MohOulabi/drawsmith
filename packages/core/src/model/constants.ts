@@ -1,0 +1,189 @@
+/**
+ * The closed vocabularies of the v1 document, as readonly tuples. Each union
+ * type in `types.ts` is derived from one of these, and the schema validates
+ * against the same tuples, so a value cannot be added to one and not the other.
+ *
+ * Adding a value to any of these lists changes the v1 contract: a document
+ * using the new value fails an older validator. Hosts extend the open ones
+ * (shapes, layouts) through the `custom:<name>` form instead.
+ */
+
+/** The document format version this package reads and writes. */
+export const SCHEMA_VERSION = 1 as const;
+
+/** What kind of diagram a document is: a hint for layout and defaults. */
+export const DIAGRAM_KINDS = [
+  'flowchart',
+  'sequence',
+  'class',
+  'er',
+  'state',
+  'mindmap',
+  'org',
+  'network',
+  'free',
+] as const;
+
+/** Flow axis and its sense. RL is the reading direction of Arabic and Hebrew
+ *  diagrams. */
+export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
+
+/** Built-in layout algorithms. Hosts add their own as `custom:<name>`. */
+export const LAYOUTS = ['layered', 'radial'] as const;
+
+/**
+ * The built-in shape catalogue: today's 53 shapes less `frame` (a frame is a
+ * group in v1, not a node), each pure geometry derived from the node's box.
+ * Hosts register more with `registerShape` and reference them as
+ * `custom:<name>`. Outlines, default sizes and ports live in the shape
+ * registry, not here.
+ */
+export const BUILTIN_SHAPES = [
+  // basic
+  'rect',
+  'round',
+  'stadium',
+  'diamond',
+  'ellipse',
+  'circle',
+  'hexagon',
+  'parallelogram',
+  'cylinder',
+  'document',
+  'note',
+  'icon',
+  // sequence, state and activity
+  'lifeline',
+  'fragment',
+  'bar',
+  'final',
+  'sendSignal',
+  'receiveSignal',
+  'hourglass',
+  // flowchart (ANSI and ISO 5807)
+  'predefined',
+  'manualInput',
+  'manualOp',
+  'delay',
+  'display',
+  'storedData',
+  'internalStorage',
+  'offPage',
+  'merge',
+  'or',
+  'summing',
+  'card',
+  'tape',
+  'multiDoc',
+  // UML
+  'package',
+  'component',
+  'lollipop',
+  'socket',
+  'boundary',
+  'control',
+  'entityCircle',
+  // general
+  'triangle',
+  'trapezoid',
+  'cross',
+  'star',
+  'cloud',
+  'callout',
+  'step',
+  'cube',
+  'queue',
+  'arrowRight',
+  'arrowLeft',
+  'arrowBi',
+] as const;
+
+/** Theme palette keys. A key resolves to a theme colour (`--ds-<key>`), so a
+ *  document that uses keys re-themes with the host; a hex colour does not. */
+export const PALETTE_KEYS = [
+  'teal',
+  'indigo',
+  'amber',
+  'rose',
+  'emerald',
+  'slate',
+  'violet',
+  'sky',
+] as const;
+
+/** Font keys. Each resolves to a font stack chosen by the renderer. */
+export const FONT_KEYS = ['sans', 'serif', 'mono', 'rounded'] as const;
+
+/** Font weights the bundled fonts ship (decision 14.5). */
+export const FONT_WEIGHTS = [400, 500, 600, 700] as const;
+
+/** Horizontal alignment of a node's content inside its box. */
+export const ALIGNS = ['left', 'center', 'right'] as const;
+
+/** Vertical alignment of a node's content inside its box. */
+export const VALIGNS = ['top', 'middle', 'bottom'] as const;
+
+/** A side of a node's box, used to pin an edge end. */
+export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+/** How an edge is drawn between its ends. */
+export const ROUTINGS = ['straight', 'orthogonal', 'curved'] as const;
+
+/** `flow` is an ordinary connector; `message` is a sequence-diagram message
+ *  drawn horizontally between two lifelines. */
+export const EDGE_VARIANTS = ['flow', 'message'] as const;
+
+/** Sequence message kinds. */
+export const MESSAGE_TYPES = ['sync', 'async', 'return'] as const;
+
+/** The side a self-loop bows out to. */
+export const LOOP_SIDES = ['left', 'right'] as const;
+
+/** Edge end markers. `ArrowHead` in `types.ts` says what each draws. */
+export const ARROW_HEADS = [
+  'none',
+  'solid',
+  'open',
+  'triangle',
+  'diamond',
+  'diamondFilled',
+  'circle',
+  'dot',
+  'cross',
+  'bar',
+  'lollipop',
+  'one',
+  'zeroOrOne',
+  'oneOrMany',
+  'zeroOrMany',
+] as const;
+
+/**
+ * Bounds the validator enforces. They exist so that a document cannot carry
+ * values no renderer can draw (NaN, 1e12-pixel boxes) or that cost unbounded
+ * memory; ordinary documents never come near them.
+ */
+export const LIMITS = {
+  /** Longest id, in UTF-16 code units. */
+  idLength: 256,
+  /** Longest label, row, guard or name. */
+  textLength: 10_000,
+  /** Largest absolute coordinate. */
+  coordinate: 10_000_000,
+  /** Largest width, height or lifeline stem. */
+  size: 1_000_000,
+  /** Largest font size. */
+  fontSize: 1_000,
+  /** Largest stroke width. */
+  strokeWidth: 100,
+  /** Largest radius, padding, icon size or icon gap. */
+  inset: 10_000,
+  /** Largest message index (`createAt`, `messageRange`, branch `at`). */
+  messageIndex: 1_000_000,
+  /** Longest link. */
+  linkLength: 2_048,
+  /** Longest port name. */
+  portNameLength: 64,
+  /** Deepest nesting of objects and arrays inside a `meta` value. */
+  metaDepth: 32,
+} as const;

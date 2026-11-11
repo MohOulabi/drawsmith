@@ -1,0 +1,29 @@
+sequenceDiagram
+    actor User
+    participant App as Mobile app
+    participant Browser as System browser
+    participant AS as Authorization server
+    participant API as Resource API
+
+    User->>App: Tap "Log in"
+    App->>App: Generate code_verifier and code_challenge = S256(code_verifier)
+    App->>Browser: Open /authorize?response_type=code&code_challenge=...&state=xyz
+    Browser->>AS: GET /authorize
+    AS-->>Browser: Login page
+    User->>Browser: Enter credentials and approve scopes
+    Browser->>AS: POST /login
+    AS-->>Browser: 302 to app.example://callback?code=abc&state=xyz
+    Browser-->>App: Deep link with code and state
+    App->>App: Check state matches
+    App->>AS: POST /token (code, code_verifier, redirect_uri)
+    AS->>AS: Verify S256(code_verifier) == code_challenge
+    AS-->>App: access_token, refresh_token, expires_in=3600
+    Note over App,AS: Tokens are stored in the Keychain / Android Keystore
+    loop Every API call
+        App->>API: GET /me (Authorization: Bearer access_token)
+        API-->>App: 200 profile
+    end
+    opt access token expired
+        App->>AS: POST /token (grant_type=refresh_token)
+        AS-->>App: New access_token (refresh token rotated)
+    end

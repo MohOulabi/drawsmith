@@ -1,0 +1,1571 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drawsmith.dev/schema/v1/ops.json",
+  "title": "Drawsmith ops, version 1",
+  "description": "A batch of ops for applyOps: changes to a Drawsmith document, applied in order, all or none. Each op names elements by id.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/Op"
+  },
+  "$defs": {
+    "AddOp": {
+      "description": "Adds one node, group or edge. Give exactly one of `node`, `group` and `edge`. References in it (`group`, `parent`, `lifeline`, `from`, `to`) must name elements that exist. Adding a message edge keeps every message index in the document pointing at the same messages (see `ReorderOp`).",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "add"
+        },
+        "node": {
+          "description": "The node to add.",
+          "$ref": "#/$defs/NodeContent"
+        },
+        "group": {
+          "description": "The group to add. A document without `groups` gets the list.",
+          "$ref": "#/$defs/GroupContent"
+        },
+        "edge": {
+          "description": "The edge to add. `connect` says the same thing more briefly.",
+          "$ref": "#/$defs/EdgeContent"
+        },
+        "at": {
+          "description": "Where in its list (`nodes`, `groups` or `edges`) the element goes, from 0 to the list's length. Array order is paint order, and for messages time order. Absent: at the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "ArrowHead": {
+      "description": "An edge end marker.\n\n- `none`: no marker.\n- `solid`: filled triangle, the ordinary arrow.\n- `open`: open V (barb); async messages, UML navigability.\n- `triangle`: hollow triangle; UML inheritance and realisation.\n- `diamond`: hollow diamond; UML aggregation.\n- `diamondFilled`: filled diamond; UML composition.\n- `circle`: hollow circle. `dot`: filled circle.\n- `cross`: an X; Mermaid `--x`, lost messages.\n- `bar`: a perpendicular tee.\n- `lollipop`: a small hollow circle on the line; UML provided interface (Mermaid class `()--`).\n- `one`, `zeroOrOne`, `oneOrMany`, `zeroOrMany`: crow's foot ends for ER (Mermaid `||`, `|o`, `}|`, `}o`).",
+      "type": "string",
+      "enum": [
+        "none",
+        "solid",
+        "open",
+        "triangle",
+        "diamond",
+        "diamondFilled",
+        "circle",
+        "dot",
+        "cross",
+        "bar",
+        "lollipop",
+        "one",
+        "zeroOrOne",
+        "oneOrMany",
+        "zeroOrMany"
+      ]
+    },
+    "Color": {
+      "description": "A colour: a palette key, which follows the theme, or a hex colour, which does not. Prefer keys so documents re-theme.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "teal",
+            "indigo",
+            "amber",
+            "rose",
+            "emerald",
+            "slate",
+            "violet",
+            "sky"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+        }
+      ]
+    },
+    "ConnectEdge": {
+      "description": "The edge's other fields (an `id`, a `label`, ports, a `variant`, ...), without `from` and `to`. Absent: none.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The new edge's id. Absent: minted (`e1`, `e2`, ... the first free).",
+          "$ref": "#/$defs/Id"
+        },
+        "variant": {
+          "description": "`flow` or `message`. Absent: `flow`.",
+          "type": "string",
+          "enum": [
+            "flow",
+            "message"
+          ]
+        },
+        "label": {
+          "description": "Label at the middle of the edge. Plain text; `\\n` breaks a line. An empty string is kept. Absent: no label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromLabel": {
+          "description": "Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "toLabel": {
+          "description": "Label at the `to` end. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromPort": {
+          "description": "Flow edges: where the edge leaves the `from` node, a side or a port of its shape. Ignored on messages and on edges that start at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "toPort": {
+          "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "routing": {
+          "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
+          "type": "string",
+          "enum": [
+            "straight",
+            "orthogonal",
+            "curved"
+          ]
+        },
+        "fromHead": {
+          "description": "Marker at the `from` end. Absent: `none`.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "toHead": {
+          "description": "Marker at the `to` end. Absent: `solid` for flow edges and sync messages, `open` for async and return messages.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "dash": {
+          "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
+          "type": "boolean"
+        },
+        "waypoints": {
+          "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "style": {
+          "description": "How the edge looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/EdgeStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "messageType": {
+          "description": "Messages only: what kind of message. Sets the default `toHead` and `dash`. Absent: `sync`.",
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "return"
+          ]
+        },
+        "y": {
+          "description": "Messages only: vertical position of the message line in canvas units. Absent: layout places it from the message order.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "loopSide": {
+          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ConnectOp": {
+      "description": "Adds an edge from one element to another: the same as `add` with an `edge`, written the way one says it. `{ \"op\": \"connect\", \"from\": \"api\", \"to\": \"queue\" }` draws an arrow from `api` to `queue` with a minted id.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "connect"
+        },
+        "from": {
+          "description": "Id of the node or group the edge starts at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Id of the node or group the edge ends at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "edge": {
+          "description": "The edge's other fields (an `id`, a `label`, ports, a `variant`, ...), without `from` and `to`. Absent: none.",
+          "$ref": "#/$defs/ConnectEdge"
+        },
+        "at": {
+          "description": "Where in `edges` the edge goes, from 0 to its length. Absent: at the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "op",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "DiagramEdge": {
+      "description": "An edge: a connector between two nodes or groups.\n\nA `flow` edge is an ordinary connector. A `message` edge is a sequence message, drawn horizontally between two lifelines. The time order of messages is their order among the message edges in `edges`. Self-loops (`from` equal to `to`) are valid for both.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "description": "Id of the node or group the edge starts at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Id of the node or group the edge ends at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "variant": {
+          "description": "`flow` or `message`. Absent: `flow`.",
+          "type": "string",
+          "enum": [
+            "flow",
+            "message"
+          ]
+        },
+        "label": {
+          "description": "Label at the middle of the edge. Plain text; `\\n` breaks a line. An empty string is kept. Absent: no label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromLabel": {
+          "description": "Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "toLabel": {
+          "description": "Label at the `to` end. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromPort": {
+          "description": "Flow edges: where the edge leaves the `from` node, a side or a port of its shape. Ignored on messages and on edges that start at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "toPort": {
+          "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "routing": {
+          "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
+          "type": "string",
+          "enum": [
+            "straight",
+            "orthogonal",
+            "curved"
+          ]
+        },
+        "fromHead": {
+          "description": "Marker at the `from` end. Absent: `none`.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "toHead": {
+          "description": "Marker at the `to` end. Absent: `solid` for flow edges and sync messages, `open` for async and return messages.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "dash": {
+          "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
+          "type": "boolean"
+        },
+        "waypoints": {
+          "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "style": {
+          "description": "How the edge looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/EdgeStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "messageType": {
+          "description": "Messages only: what kind of message. Sets the default `toHead` and `dash`. Absent: `sync`.",
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "return"
+          ]
+        },
+        "y": {
+          "description": "Messages only: vertical position of the message line in canvas units. Absent: layout places it from the message order.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "loopSide": {
+          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "DiagramGroup": {
+      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members point to their innermost group with `group`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required. Edges may end on a group.",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The frame's title. Absent: no title.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "parent": {
+          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+          "$ref": "#/$defs/Id"
+        },
+        "frame": {
+          "description": "Whether the group is drawn as a frame. A group that is not drawn still moves and selects as one unit and lays out as a cluster. Absent: true.",
+          "type": "boolean"
+        },
+        "collapsed": {
+          "description": "Collapsed in the viewer: drawn as a single box with the title, members and nested groups hidden. Absent: false.",
+          "type": "boolean"
+        },
+        "hidden": {
+          "description": "The frame is hidden from the canvas and exports, but kept and listed; members are not affected. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group as a unit, or move or resize its frame, through direct manipulation until it is unlocked; a drag that would carry the whole group is refused. Members are locked only if they say so themselves: an unlocked member can still be selected inside the group and moved on its own. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "x": {
+          "description": "Left edge of the frame in canvas units. `x`, `y`, `w` and `h` come together or not at all. Absent: the frame is fitted around its members. Present: the frame is drawn at these bounds, so a frame the user resized, or one with no members yet, keeps its shape.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge of the frame.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "style": {
+          "description": "How the frame looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/GroupStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "DiagramNode": {
+      "description": "A node: a box with a label, drawn as one of the shapes.\n\nSequence diagrams use nodes too: a participant is a `lifeline` node, a combined fragment is a `fragment` node, a note is a `note` node, and an activation bar is a narrow `rect` pinned to a lifeline. Class and ER boxes are nodes with `compartments`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required. Authored ids are kept verbatim; coercion mints one when input has none.",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The text drawn in the node. Plain text; `\\n` breaks a line. For a class or entity box it is the title; for a fragment, the operator (`alt`, `loop`). Absent: empty.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "shape": {
+          "description": "The node's outline. Absent: `rect`.",
+          "$ref": "#/$defs/ShapeName"
+        },
+        "x": {
+          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge in canvas units. Set together with `x`, or neither.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width in canvas units, greater than 0. Absent: fitted to the label and compartments, at least the shape's default width.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height in canvas units, greater than 0. Absent: fitted to the content, at least the shape's default height.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "group": {
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "$ref": "#/$defs/Id"
+        },
+        "style": {
+          "description": "How the node looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/NodeStyle"
+        },
+        "icon": {
+          "description": "An icon key drawn inside the box above the label, or the whole node for shape `icon`. Keys come from the icon set in use (built-in names such as `server`, or a host set's `prefix:name`). Absent: no icon.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        },
+        "compartments": {
+          "description": "UML and ER compartments: each inner array is one compartment's rows, drawn under the title and separated by rules. A class has fields and methods; an entity has one compartment of attribute rows. Present: the node is drawn as a class or entity box whatever its shape. Absent: no compartments.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          }
+        },
+        "stereotype": {
+          "description": "A stereotype drawn as `«text»` above the title, such as `interface` or `table`. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "link": {
+          "description": "A link opened when the node is clicked in the viewer: an `http`, `https` or `mailto` URL, or a relative reference. Absent: no link.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(?:(?:https?|mailto):|(?![A-Za-z][A-Za-z0-9+.-]*:))[^\\p{Cc}\\p{Z}]+$"
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed so it can be shown again. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "stem": {
+          "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. Absent: layout sizes it to the last message.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "createAt": {
+          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears; layout puts the header there instead of the top row. Absent: present from the start.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "destroyAt": {
+          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross. Absent: runs to the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "lifeline": {
+          "description": "Activation bars and destroy marks: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. Absent: not pinned.",
+          "$ref": "#/$defs/Id"
+        },
+        "messageRange": {
+          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.",
+          "$ref": "#/$defs/MessageRange"
+        },
+        "guard": {
+          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "branches": {
+          "description": "Fragments only: the later sections, in message order. Absent: a single section.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FragmentBranch"
+          }
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentOp": {
+      "description": "Changes the document's own fields (`kind`, `direction`, `layout`, `background`, `$schema`, `meta`), with the same `set` and `unset` as `update`. `version`, `nodes` and `edges` cannot be set; `groups` can only be set to `[]` when the document has none, and unset when it is empty.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "document"
+        },
+        "set": {
+          "description": "Fields to set, by name, with their new values.",
+          "$ref": "#/$defs/FieldValues"
+        },
+        "unset": {
+          "description": "Fields to clear, by name, or one level into `meta` (`meta.editor`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "order": {
+          "description": "The order the document's keys are left in. Listed keys come first, in this order; the rest follow in their current order. Inverses use it to restore the document's bytes exactly. Absent: keys keep their order, and a new key goes at the end.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "EdgeContent": {
+      "description": "An edge as an op gives it: a `DiagramEdge` whose `id` may be left out, in which case one is minted.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The new edge's id. Absent: minted (`e1`, `e2`, ... the first free).",
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "description": "Id of the node or group the edge starts at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Id of the node or group the edge ends at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "variant": {
+          "description": "`flow` or `message`. Absent: `flow`.",
+          "type": "string",
+          "enum": [
+            "flow",
+            "message"
+          ]
+        },
+        "label": {
+          "description": "Label at the middle of the edge. Plain text; `\\n` breaks a line. An empty string is kept. Absent: no label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromLabel": {
+          "description": "Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "toLabel": {
+          "description": "Label at the `to` end. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromPort": {
+          "description": "Flow edges: where the edge leaves the `from` node, a side or a port of its shape. Ignored on messages and on edges that start at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "toPort": {
+          "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "routing": {
+          "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
+          "type": "string",
+          "enum": [
+            "straight",
+            "orthogonal",
+            "curved"
+          ]
+        },
+        "fromHead": {
+          "description": "Marker at the `from` end. Absent: `none`.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "toHead": {
+          "description": "Marker at the `to` end. Absent: `solid` for flow edges and sync messages, `open` for async and return messages.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "dash": {
+          "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
+          "type": "boolean"
+        },
+        "waypoints": {
+          "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "style": {
+          "description": "How the edge looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/EdgeStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "messageType": {
+          "description": "Messages only: what kind of message. Sets the default `toHead` and `dash`. Absent: `sync`.",
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "return"
+          ]
+        },
+        "y": {
+          "description": "Messages only: vertical position of the message line in canvas units. Absent: layout places it from the message order.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "loopSide": {
+          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "EdgeStyle": {
+      "description": "How an edge looks. Every field is optional and falls back to the theme.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Line and arrowhead colour. Absent: the theme's default edge colour for flow edges, the sending lifeline's colour for messages.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Line thickness in canvas units, greater than 0 (hide an edge with `hidden`). Absent: the theme's edge width.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "textColor": {
+          "description": "Colour of the edge's labels. Absent: the theme's ink colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "font": {
+          "description": "Font of the edge's labels. Absent: `sans`.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Font size of the edge's labels. Absent: the theme's edge label size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Font weight of the edge's labels. Absent: the theme's edge label weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "FieldValues": {
+      "description": "The fields an `update` or `document` op sets, by name.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "FontName": {
+      "description": "A font: a font key, or a font family name the host provides (letters, digits, spaces, commas, quotes, dots, hyphens and underscores only).",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "sans",
+            "serif",
+            "mono",
+            "rounded"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9\"'][A-Za-z0-9 ,'\"._-]{0,127}$"
+        }
+      ]
+    },
+    "FragmentBranch": {
+      "description": "A later section of a sequence fragment (`else`, `and`, `option`).",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Index of the message where the section starts; layout draws a dashed separator above it. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "label": {
+          "description": "The section's label, such as `else no MFA`. Required; may be empty.",
+          "type": "string",
+          "maxLength": 10000
+        }
+      },
+      "required": [
+        "at",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "GroupContent": {
+      "description": "A group as an op gives it: a `DiagramGroup` whose `id` may be left out, in which case one is minted.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The new group's id. Absent: minted (`g1`, `g2`, ... the first free).",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The frame's title. Absent: no title.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "parent": {
+          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+          "$ref": "#/$defs/Id"
+        },
+        "frame": {
+          "description": "Whether the group is drawn as a frame. A group that is not drawn still moves and selects as one unit and lays out as a cluster. Absent: true.",
+          "type": "boolean"
+        },
+        "collapsed": {
+          "description": "Collapsed in the viewer: drawn as a single box with the title, members and nested groups hidden. Absent: false.",
+          "type": "boolean"
+        },
+        "hidden": {
+          "description": "The frame is hidden from the canvas and exports, but kept and listed; members are not affected. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group as a unit, or move or resize its frame, through direct manipulation until it is unlocked; a drag that would carry the whole group is refused. Members are locked only if they say so themselves: an unlocked member can still be selected inside the group and moved on its own. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "x": {
+          "description": "Left edge of the frame in canvas units. `x`, `y`, `w` and `h` come together or not at all. Absent: the frame is fitted around its members. Present: the frame is drawn at these bounds, so a frame the user resized, or one with no members yet, keeps its shape.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge of the frame.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "style": {
+          "description": "How the frame looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/GroupStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "additionalProperties": false
+    },
+    "GroupOp": {
+      "description": "Puts nodes and groups into a new group. Each listed node's `group`, and each listed group's `parent`, becomes the new group. The new group nests where the content's `parent` says, or, without one, where the listed elements already were when they were all in the same place (so grouping inside a group stays inside it), or at the top level. To move elements into a group that exists, `update` their `group` or `parent`.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "group"
+        },
+        "ids": {
+          "description": "The nodes and groups to put in the new group. At least one; no edges.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "group": {
+          "description": "The new group's fields. Absent: a group with a minted id and nothing else.",
+          "$ref": "#/$defs/GroupContent"
+        },
+        "at": {
+          "description": "Where in `groups` the new group goes. Absent: at the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "op",
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "GroupStyle": {
+      "description": "How a group's frame looks. Every field is optional and falls back to the theme.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Frame outline and title colour, tinted to make the fill when `fill` is absent. Absent: the theme's default frame colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "fill": {
+          "description": "Frame background, used as given. Absent: a soft tint of `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "textColor": {
+          "description": "Title text colour. Absent: `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Frame outline thickness; 0 draws no outline. Absent: 1.6.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "radius": {
+          "description": "Frame corner radius. Absent: 12.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "font": {
+          "description": "Title font. Absent: `sans`.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Title font size. Absent: the theme's frame title size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Title font weight. Absent: the theme's frame title weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Id": {
+      "description": "An element id: any non-empty string up to 256 characters, kept verbatim. Unique across nodes, groups and edges.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "MessageRange": {
+      "description": "An inclusive range of message indices. A message's index is its position among the document's message edges, in `edges` order.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "First message covered, 0-based. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "to": {
+          "description": "Last message covered, inclusive; not less than `from`. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "Meta": {
+      "description": "Host data: a JSON object the engine never interprets and always preserves. Numbers must be finite, nesting is at most 32 levels deep, and the key `__proto__` is not allowed. By convention a host namespaces its keys (`{ \"acme\": { ... } }`).",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "const": "__proto__"
+        }
+      }
+    },
+    "MoveOp": {
+      "description": "Moves elements by an offset, as one rigid piece.\n\n- A listed node must have a position.\n- A listed group moves its frame (when it has bounds), its nested groups, and every member node that has a position; members without one are left to layout.\n- Nodes pinned through `lifeline` to a moved node move with it.\n- An edge whose two ends both move keeps its shape: its `waypoints` and its `y` move too. Other edges are left as they are.\n- Every resulting coordinate must stay within the format's limits.\n\nTo put a single node at a given place, `update` its `x` and `y`.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "move"
+        },
+        "ids": {
+          "description": "The nodes and groups to move. At least one; no edges.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "by": {
+          "description": "The offset, in canvas units.",
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "op",
+        "ids",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "NodeContent": {
+      "description": "A node as an op gives it: a `DiagramNode` whose `id` may be left out, in which case one is minted.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The new node's id. Absent: minted (`n1`, `n2`, ... the first free).",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The text drawn in the node. Plain text; `\\n` breaks a line. For a class or entity box it is the title; for a fragment, the operator (`alt`, `loop`). Absent: empty.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "shape": {
+          "description": "The node's outline. Absent: `rect`.",
+          "$ref": "#/$defs/ShapeName"
+        },
+        "x": {
+          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge in canvas units. Set together with `x`, or neither.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width in canvas units, greater than 0. Absent: fitted to the label and compartments, at least the shape's default width.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height in canvas units, greater than 0. Absent: fitted to the content, at least the shape's default height.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "group": {
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "$ref": "#/$defs/Id"
+        },
+        "style": {
+          "description": "How the node looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/NodeStyle"
+        },
+        "icon": {
+          "description": "An icon key drawn inside the box above the label, or the whole node for shape `icon`. Keys come from the icon set in use (built-in names such as `server`, or a host set's `prefix:name`). Absent: no icon.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        },
+        "compartments": {
+          "description": "UML and ER compartments: each inner array is one compartment's rows, drawn under the title and separated by rules. A class has fields and methods; an entity has one compartment of attribute rows. Present: the node is drawn as a class or entity box whatever its shape. Absent: no compartments.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          }
+        },
+        "stereotype": {
+          "description": "A stereotype drawn as `«text»` above the title, such as `interface` or `table`. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "link": {
+          "description": "A link opened when the node is clicked in the viewer: an `http`, `https` or `mailto` URL, or a relative reference. Absent: no link.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(?:(?:https?|mailto):|(?![A-Za-z][A-Za-z0-9+.-]*:))[^\\p{Cc}\\p{Z}]+$"
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed so it can be shown again. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "stem": {
+          "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. Absent: layout sizes it to the last message.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "createAt": {
+          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears; layout puts the header there instead of the top row. Absent: present from the start.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "destroyAt": {
+          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross. Absent: runs to the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "lifeline": {
+          "description": "Activation bars and destroy marks: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. Absent: not pinned.",
+          "$ref": "#/$defs/Id"
+        },
+        "messageRange": {
+          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.",
+          "$ref": "#/$defs/MessageRange"
+        },
+        "guard": {
+          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "branches": {
+          "description": "Fragments only: the later sections, in message order. Absent: a single section.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FragmentBranch"
+          }
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "additionalProperties": false
+    },
+    "NodeStyle": {
+      "description": "How a node looks. Every field is optional and falls back to the theme, so an empty or absent style draws the node in the theme's default look. Set by the author or the editor's style controls; importers map Mermaid `style` and `classDef` here.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Accent colour: drawn as the outline, and tinted to make the fill when `fill` is absent. Absent: the theme's default node colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "fill": {
+          "description": "Background fill, used as given. Absent: a soft tint of `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "textColor": {
+          "description": "Label text colour. Absent: the theme's ink colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Outline thickness in canvas units; 0 draws no outline. Absent: 1.6.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "radius": {
+          "description": "Corner radius for shapes with corners. Absent: the shape's default.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "padding": {
+          "description": "Inset of the label from the box edge: one number for every side, or per side. Absent: 8 on every side.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "$ref": "#/$defs/Padding"
+            }
+          ]
+        },
+        "align": {
+          "description": "Horizontal alignment of the label. Absent: `center`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "valign": {
+          "description": "Vertical alignment of the label. Absent: `middle`, or `bottom` when the node has an icon.",
+          "type": "string",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ]
+        },
+        "font": {
+          "description": "Label font. Absent: `sans`, the bundled default font.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Label font size in canvas units. Absent: the theme's label size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Label font weight. Absent: the theme's label weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        },
+        "iconColor": {
+          "description": "Icon glyph colour. Absent: `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "iconSize": {
+          "description": "Icon glyph box size in canvas units. Absent: derived from the node's size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "iconGap": {
+          "description": "Gap between the icon and the top of the box, in canvas units. Absent: 9.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "Op": {
+      "description": "One change to a document.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddOp"
+        },
+        {
+          "$ref": "#/$defs/ConnectOp"
+        },
+        {
+          "$ref": "#/$defs/UpdateOp"
+        },
+        {
+          "$ref": "#/$defs/ReplaceOp"
+        },
+        {
+          "$ref": "#/$defs/RemoveOp"
+        },
+        {
+          "$ref": "#/$defs/MoveOp"
+        },
+        {
+          "$ref": "#/$defs/GroupOp"
+        },
+        {
+          "$ref": "#/$defs/UngroupOp"
+        },
+        {
+          "$ref": "#/$defs/ReorderOp"
+        },
+        {
+          "$ref": "#/$defs/DocumentOp"
+        }
+      ]
+    },
+    "Padding": {
+      "description": "Inset on each side, in canvas units. A missing side uses the default.",
+      "type": "object",
+      "properties": {
+        "t": {
+          "description": "Top inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "r": {
+          "description": "Right inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "b": {
+          "description": "Bottom inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "l": {
+          "description": "Left inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "Point": {
+      "description": "A point in canvas units.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "description": "Horizontal position. Required.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Vertical position. Required.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "PortName": {
+      "description": "Where an edge attaches to a node: one of the four sides, or the name of a port the node's shape defines (such as `false` on a decision, or `out2` on a host shape). The side names are reserved and always mean the side, and `auto` is not a name (leave the port out instead). A name is 1 to 64 letters, digits, `_`, `.` or `-`, and does not start with `.` or `-`. A name the node's shape does not define is not an error: the router picks the attachment, as if the port were absent.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?!auto$)[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+        }
+      ]
+    },
+    "RemoveOp": {
+      "description": "Removes one element, with what depends on it:\n\n- a node takes with it the edges that start or end at it, and the nodes pinned to it through `lifeline` (with their edges, and so on);\n- a group is dissolved as `ungroup` does: its members and nested groups stay, one level up, and only the edges that end on the group itself go;\n- an edge goes alone; removing a message keeps every message index pointing at the same messages, and an index that named the removed message names the one that takes its place.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "remove"
+        },
+        "id": {
+          "description": "The element to remove.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ReorderOp": {
+      "description": "Moves one element to another place in its own list. For nodes and edges this is paint order. For a message edge it is also time order: every message index in the document (`createAt`, `destroyAt`, `messageRange`, fragment `branches`) keeps pointing at the same messages. A range keeps the messages it covered; the moved message is inside a range exactly when it lands between the range's first and last message.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "reorder"
+        },
+        "id": {
+          "description": "The element to move.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Its new index in its list, from 0 to the list's length less one.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "ReplaceOp": {
+      "description": "Replaces one element with new content, keeping its place in its list. Give exactly one of `node`, `group` and `edge`, with the id of an element of that kind. Fields the content leaves out are cleared. Unlike `update`, it applies no rule about ports: the content is taken as given. Inverses use it to put an element back exactly as it was.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "replace"
+        },
+        "node": {
+          "description": "The node's new content, `id` included.",
+          "$ref": "#/$defs/DiagramNode"
+        },
+        "group": {
+          "description": "The group's new content, `id` included.",
+          "$ref": "#/$defs/DiagramGroup"
+        },
+        "edge": {
+          "description": "The edge's new content, `id` included.",
+          "$ref": "#/$defs/DiagramEdge"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "ShapeName": {
+      "description": "A node shape: built-in, or `custom:<name>` for one a host registered with `registerShape`. A custom shape that is not registered where the document is drawn falls back to `rect`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rect",
+            "round",
+            "stadium",
+            "diamond",
+            "ellipse",
+            "circle",
+            "hexagon",
+            "parallelogram",
+            "cylinder",
+            "document",
+            "note",
+            "icon",
+            "lifeline",
+            "fragment",
+            "bar",
+            "final",
+            "sendSignal",
+            "receiveSignal",
+            "hourglass",
+            "predefined",
+            "manualInput",
+            "manualOp",
+            "delay",
+            "display",
+            "storedData",
+            "internalStorage",
+            "offPage",
+            "merge",
+            "or",
+            "summing",
+            "card",
+            "tape",
+            "multiDoc",
+            "package",
+            "component",
+            "lollipop",
+            "socket",
+            "boundary",
+            "control",
+            "entityCircle",
+            "triangle",
+            "trapezoid",
+            "cross",
+            "star",
+            "cloud",
+            "callout",
+            "step",
+            "cube",
+            "queue",
+            "arrowRight",
+            "arrowLeft",
+            "arrowBi"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        }
+      ]
+    },
+    "UngroupOp": {
+      "description": "Dissolves a group: its member nodes and nested groups move one level up (to the group's own `parent`, or out of any group), the edges that end on the group itself are removed, and the group goes. The same as `remove` on a group.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "ungroup"
+        },
+        "id": {
+          "description": "The group to dissolve.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "UpdateOp": {
+      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it.\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "update"
+        },
+        "id": {
+          "description": "The element to change.",
+          "$ref": "#/$defs/Id"
+        },
+        "set": {
+          "description": "Fields to set, by name, with their new values.",
+          "$ref": "#/$defs/FieldValues"
+        },
+        "unset": {
+          "description": "Fields to clear, by name: `label`, or one level into `style` or `meta` (`style.fill`, `meta.acme`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

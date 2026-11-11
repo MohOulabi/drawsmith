@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "direction": "LR",
+  "nodes": [
+    { "id": "cp_sock", "label": "IOrder", "shape": "socket", "style": { "color": "slate" }, "x": 61, "y": 40, "w": 58, "h": 76 },
+    { "id": "cp_ui", "label": "Web UI", "shape": "component", "style": { "color": "teal" }, "x": 20, "y": 116, "w": 140, "h": 66 },
+    { "id": "cp_ball", "label": "IOrder", "shape": "lollipop", "style": { "color": "slate" }, "x": 277, "y": 40, "w": 58, "h": 76 },
+    { "id": "cp_api", "label": "Order API", "shape": "component", "style": { "color": "indigo" }, "x": 230, "y": 116, "w": 152, "h": 66 },
+    { "id": "cp_ball2", "label": "IAuth", "shape": "lollipop", "style": { "color": "slate" }, "x": 486, "y": 40, "w": 58, "h": 76 },
+    { "id": "cp_auth", "label": "Auth", "shape": "component", "style": { "color": "violet" }, "x": 450, "y": 116, "w": 130, "h": 66 },
+    { "id": "cp_repo", "label": "Order Repository", "shape": "component", "style": { "color": "indigo" }, "x": 220, "y": 250, "w": 172, "h": 66 },
+    { "id": "cp_db", "label": "PostgreSQL", "shape": "cylinder", "style": { "color": "amber" }, "x": 450, "y": 244, "w": 122, "h": 78 }
+  ],
+  "edges": [
+    { "id": "e1", "from": "cp_ui", "to": "cp_api", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«use»", "fromPort": "right", "toPort": "left" },
+    { "id": "e2", "from": "cp_api", "to": "cp_auth", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«use»", "fromPort": "right", "toPort": "left" },
+    { "id": "e3", "from": "cp_api", "to": "cp_repo", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«use»", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e4", "from": "cp_repo", "to": "cp_db", "routing": "orthogonal", "toHead": "none", "label": "SQL", "fromPort": "right", "toPort": "left" }
+  ]
+}

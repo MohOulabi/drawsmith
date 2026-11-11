@@ -1,0 +1,14 @@
+classDiagram
+    class Invoice {
+        +String number
+        +Date issuedOn
+        +Money total()
+    class LineItem {
+        +int quantity
+        +Money unitPrice
+    }
+    class Customer {
+        +String name
+    }
+    Customer "1" --> "*" Invoice : billed
+    Invoice "1" *-- "1..*" LineItem

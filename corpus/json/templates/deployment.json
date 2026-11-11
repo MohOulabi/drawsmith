@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "direction": "LR",
+  "nodes": [
+    { "id": "dp_client", "label": "Client Device", "shape": "cube", "style": { "color": "slate" }, "x": 40, "y": 40, "w": 148, "h": 96 },
+    { "id": "dp_client_a", "label": "spa.js", "shape": "component", "style": { "color": "slate" }, "x": 44, "y": 200, "w": 140, "h": 62 },
+    { "id": "dp_web", "label": "Web Server", "shape": "cube", "style": { "color": "teal" }, "x": 240, "y": 40, "w": 148, "h": 96 },
+    { "id": "dp_web_a", "label": "nginx", "shape": "component", "style": { "color": "teal" }, "x": 244, "y": 200, "w": 140, "h": 62 },
+    { "id": "dp_app", "label": "App Server", "shape": "cube", "style": { "color": "indigo" }, "x": 440, "y": 40, "w": 148, "h": 96 },
+    { "id": "dp_app_a", "label": "orders.jar", "shape": "component", "style": { "color": "indigo" }, "x": 444, "y": 200, "w": 140, "h": 62 },
+    { "id": "dp_db", "label": "DB Server", "shape": "cube", "style": { "color": "amber" }, "x": 640, "y": 40, "w": 148, "h": 96 },
+    { "id": "dp_db_a", "label": "PostgreSQL", "shape": "cylinder", "style": { "color": "amber" }, "x": 652, "y": 196, "w": 122, "h": 78 }
+  ],
+  "edges": [
+    { "id": "e1", "from": "dp_client_a", "to": "dp_client", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«deploy»", "fromPort": "top", "toPort": "bottom" },
+    { "id": "e2", "from": "dp_client", "to": "dp_web", "routing": "orthogonal", "toHead": "none", "label": "HTTPS", "fromPort": "right", "toPort": "left" },
+    { "id": "e3", "from": "dp_web_a", "to": "dp_web", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«deploy»", "fromPort": "top", "toPort": "bottom" },
+    { "id": "e4", "from": "dp_web", "to": "dp_app", "routing": "orthogonal", "toHead": "none", "label": "AJP", "fromPort": "right", "toPort": "left" },
+    { "id": "e5", "from": "dp_app_a", "to": "dp_app", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«deploy»", "fromPort": "top", "toPort": "bottom" },
+    { "id": "e6", "from": "dp_app", "to": "dp_db", "routing": "orthogonal", "toHead": "none", "label": "TCP 5432", "fromPort": "right", "toPort": "left" },
+    { "id": "e7", "from": "dp_db_a", "to": "dp_db", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "«deploy»", "fromPort": "top", "toPort": "bottom" }
+  ]
+}

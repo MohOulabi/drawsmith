@@ -1,0 +1,891 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drawsmith.dev/schema/v1/document.json",
+  "title": "Drawsmith document, version 1",
+  "description": "A Drawsmith document, format version 1: a diagram as nodes, edges and groups.\n\nRules that hold for the whole document:\n\n- **Optional means defaulted.** Every optional field has the default its comment states, and leaving it out means exactly that default. Drawsmith never adds a field only to state its default, and keeps one an author wrote out, so a valid document passes through loading and saving unchanged.\n- **Missing positions mean \"lay me out\".** A node without `x` and `y` is placed by layout; a document without any positions is valid.\n- **One id namespace.** Node, group and edge ids are unique across the whole document, so an id names exactly one thing and ops, selection and links can address it without a type tag. Ids are kept verbatim and never encode what they name.\n- **Fields that apply only to some shapes are ignored elsewhere,** never an error, so changing a node's shape never makes a document invalid.\n- **`meta` is for hosts.** Any JSON value the schema does not know goes in `meta`, on the document, a node, an edge or a group. The engine carries it through every edit and never reads it to draw or lay out. The one convention is `meta.editor` on the document, where the editor's default UI keeps its view settings (the grid style).\n- **Array order is paint order.** Later nodes are drawn above earlier ones; groups are drawn beneath all nodes, outer groups beneath inner ones.\n- **Adding fields and values after v1.** Later 1.x releases may add new optional fields, and new values to the closed lists (a new shape or arrowhead), and `version` stays 1. Strict validation rejects a key or a value it does not know, so a reader that may meet documents written by a newer Drawsmith loads them through `coerceDoc`. It keeps unknown fields under `meta` instead of failing, and for an unknown value it uses the field's default and keeps the original under `meta`. Only a change to the meaning of existing fields gets a new version and a `migrate()` step.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "A JSON Schema URL for editors with JSON support. Ignored by Drawsmith and never written by it. Absent: none.",
+      "type": "string",
+      "maxLength": 2048
+    },
+    "version": {
+      "description": "Format version. Always `1`. Required; `coerceDoc` adds it to input that has none.",
+      "type": "number",
+      "const": 1
+    },
+    "kind": {
+      "description": "What kind of diagram this is. A hint for layout, routing and defaults; it never changes what is valid. Absent: `free`.",
+      "type": "string",
+      "enum": [
+        "flowchart",
+        "sequence",
+        "class",
+        "er",
+        "state",
+        "mindmap",
+        "org",
+        "network",
+        "free"
+      ]
+    },
+    "direction": {
+      "description": "Flow direction for layout. Absent: `TB`.",
+      "type": "string",
+      "enum": [
+        "TB",
+        "BT",
+        "LR",
+        "RL"
+      ]
+    },
+    "layout": {
+      "description": "The layout algorithm to run when positions are missing or the user asks for a re-layout. Absent: `radial` for mind maps, `layered` otherwise.",
+      "$ref": "#/$defs/LayoutName"
+    },
+    "background": {
+      "description": "Canvas background, drawn in the editor and in exports. Absent: the theme's background.",
+      "$ref": "#/$defs/Color"
+    },
+    "nodes": {
+      "description": "The nodes, in paint order. Required; may be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiagramNode"
+      }
+    },
+    "edges": {
+      "description": "The edges, in paint order; message edges also in time order. Required; may be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiagramEdge"
+      }
+    },
+    "groups": {
+      "description": "The groups. Absent: none.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiagramGroup"
+      }
+    },
+    "meta": {
+      "description": "Host data, and the editor's view settings under `meta.editor` (such as the grid style). Absent: none.",
+      "$ref": "#/$defs/Meta"
+    }
+  },
+  "required": [
+    "version",
+    "nodes",
+    "edges"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ArrowHead": {
+      "description": "An edge end marker.\n\n- `none`: no marker.\n- `solid`: filled triangle, the ordinary arrow.\n- `open`: open V (barb); async messages, UML navigability.\n- `triangle`: hollow triangle; UML inheritance and realisation.\n- `diamond`: hollow diamond; UML aggregation.\n- `diamondFilled`: filled diamond; UML composition.\n- `circle`: hollow circle. `dot`: filled circle.\n- `cross`: an X; Mermaid `--x`, lost messages.\n- `bar`: a perpendicular tee.\n- `lollipop`: a small hollow circle on the line; UML provided interface (Mermaid class `()--`).\n- `one`, `zeroOrOne`, `oneOrMany`, `zeroOrMany`: crow's foot ends for ER (Mermaid `||`, `|o`, `}|`, `}o`).",
+      "type": "string",
+      "enum": [
+        "none",
+        "solid",
+        "open",
+        "triangle",
+        "diamond",
+        "diamondFilled",
+        "circle",
+        "dot",
+        "cross",
+        "bar",
+        "lollipop",
+        "one",
+        "zeroOrOne",
+        "oneOrMany",
+        "zeroOrMany"
+      ]
+    },
+    "Color": {
+      "description": "A colour: a palette key, which follows the theme, or a hex colour, which does not. Prefer keys so documents re-theme.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "teal",
+            "indigo",
+            "amber",
+            "rose",
+            "emerald",
+            "slate",
+            "violet",
+            "sky"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+        }
+      ]
+    },
+    "DiagramEdge": {
+      "description": "An edge: a connector between two nodes or groups.\n\nA `flow` edge is an ordinary connector. A `message` edge is a sequence message, drawn horizontally between two lifelines. The time order of messages is their order among the message edges in `edges`. Self-loops (`from` equal to `to`) are valid for both.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "description": "Id of the node or group the edge starts at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Id of the node or group the edge ends at. Required.",
+          "$ref": "#/$defs/Id"
+        },
+        "variant": {
+          "description": "`flow` or `message`. Absent: `flow`.",
+          "type": "string",
+          "enum": [
+            "flow",
+            "message"
+          ]
+        },
+        "label": {
+          "description": "Label at the middle of the edge. Plain text; `\\n` breaks a line. An empty string is kept. Absent: no label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromLabel": {
+          "description": "Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "toLabel": {
+          "description": "Label at the `to` end. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "fromPort": {
+          "description": "Flow edges: where the edge leaves the `from` node, a side or a port of its shape. Ignored on messages and on edges that start at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "toPort": {
+          "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
+          "$ref": "#/$defs/PortName"
+        },
+        "routing": {
+          "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
+          "type": "string",
+          "enum": [
+            "straight",
+            "orthogonal",
+            "curved"
+          ]
+        },
+        "fromHead": {
+          "description": "Marker at the `from` end. Absent: `none`.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "toHead": {
+          "description": "Marker at the `to` end. Absent: `solid` for flow edges and sync messages, `open` for async and return messages.",
+          "$ref": "#/$defs/ArrowHead"
+        },
+        "dash": {
+          "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
+          "type": "boolean"
+        },
+        "waypoints": {
+          "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "style": {
+          "description": "How the edge looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/EdgeStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "messageType": {
+          "description": "Messages only: what kind of message. Sets the default `toHead` and `dash`. Absent: `sync`.",
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "return"
+          ]
+        },
+        "y": {
+          "description": "Messages only: vertical position of the message line in canvas units. Absent: layout places it from the message order.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "loopSide": {
+          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "DiagramGroup": {
+      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members point to their innermost group with `group`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required. Edges may end on a group.",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The frame's title. Absent: no title.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "parent": {
+          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+          "$ref": "#/$defs/Id"
+        },
+        "frame": {
+          "description": "Whether the group is drawn as a frame. A group that is not drawn still moves and selects as one unit and lays out as a cluster. Absent: true.",
+          "type": "boolean"
+        },
+        "collapsed": {
+          "description": "Collapsed in the viewer: drawn as a single box with the title, members and nested groups hidden. Absent: false.",
+          "type": "boolean"
+        },
+        "hidden": {
+          "description": "The frame is hidden from the canvas and exports, but kept and listed; members are not affected. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group as a unit, or move or resize its frame, through direct manipulation until it is unlocked; a drag that would carry the whole group is refused. Members are locked only if they say so themselves: an unlocked member can still be selected inside the group and moved on its own. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "x": {
+          "description": "Left edge of the frame in canvas units. `x`, `y`, `w` and `h` come together or not at all. Absent: the frame is fitted around its members. Present: the frame is drawn at these bounds, so a frame the user resized, or one with no members yet, keeps its shape.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge of the frame.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height of the frame, greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "style": {
+          "description": "How the frame looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/GroupStyle"
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "DiagramNode": {
+      "description": "A node: a box with a label, drawn as one of the shapes.\n\nSequence diagrams use nodes too: a participant is a `lifeline` node, a combined fragment is a `fragment` node, a note is a `note` node, and an activation bar is a narrow `rect` pinned to a lifeline. Class and ER boxes are nodes with `compartments`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique id across nodes, groups and edges. Required. Authored ids are kept verbatim; coercion mints one when input has none.",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "The text drawn in the node. Plain text; `\\n` breaks a line. For a class or entity box it is the title; for a fragment, the operator (`alt`, `loop`). Absent: empty.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "shape": {
+          "description": "The node's outline. Absent: `rect`.",
+          "$ref": "#/$defs/ShapeName"
+        },
+        "x": {
+          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Top edge in canvas units. Set together with `x`, or neither.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "w": {
+          "description": "Width in canvas units, greater than 0. Absent: fitted to the label and compartments, at least the shape's default width.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "description": "Height in canvas units, greater than 0. Absent: fitted to the content, at least the shape's default height.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "group": {
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "$ref": "#/$defs/Id"
+        },
+        "style": {
+          "description": "How the node looks. Absent: the theme's default look.",
+          "$ref": "#/$defs/NodeStyle"
+        },
+        "icon": {
+          "description": "An icon key drawn inside the box above the label, or the whole node for shape `icon`. Keys come from the icon set in use (built-in names such as `server`, or a host set's `prefix:name`). Absent: no icon.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        },
+        "compartments": {
+          "description": "UML and ER compartments: each inner array is one compartment's rows, drawn under the title and separated by rules. A class has fields and methods; an entity has one compartment of attribute rows. Present: the node is drawn as a class or entity box whatever its shape. Absent: no compartments.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          }
+        },
+        "stereotype": {
+          "description": "A stereotype drawn as `«text»` above the title, such as `interface` or `table`. Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "name": {
+          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "link": {
+          "description": "A link opened when the node is clicked in the viewer: an `http`, `https` or `mailto` URL, or a relative reference. Absent: no link.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(?:(?:https?|mailto):|(?![A-Za-z][A-Za-z0-9+.-]*:))[^\\p{Cc}\\p{Z}]+$"
+        },
+        "hidden": {
+          "description": "Hidden from the canvas and from exports, but kept and listed so it can be shown again. Absent: false.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "stem": {
+          "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. Absent: layout sizes it to the last message.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "createAt": {
+          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears; layout puts the header there instead of the top row. Absent: present from the start.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "destroyAt": {
+          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross. Absent: runs to the end.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "lifeline": {
+          "description": "Activation bars and destroy marks: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. Absent: not pinned.",
+          "$ref": "#/$defs/Id"
+        },
+        "messageRange": {
+          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.",
+          "$ref": "#/$defs/MessageRange"
+        },
+        "guard": {
+          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "branches": {
+          "description": "Fragments only: the later sections, in message order. Absent: a single section.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FragmentBranch"
+          }
+        },
+        "meta": {
+          "description": "Host data. Absent: none.",
+          "$ref": "#/$defs/Meta"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "EdgeStyle": {
+      "description": "How an edge looks. Every field is optional and falls back to the theme.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Line and arrowhead colour. Absent: the theme's default edge colour for flow edges, the sending lifeline's colour for messages.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Line thickness in canvas units, greater than 0 (hide an edge with `hidden`). Absent: the theme's edge width.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "textColor": {
+          "description": "Colour of the edge's labels. Absent: the theme's ink colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "font": {
+          "description": "Font of the edge's labels. Absent: `sans`.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Font size of the edge's labels. Absent: the theme's edge label size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Font weight of the edge's labels. Absent: the theme's edge label weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "FontName": {
+      "description": "A font: a font key, or a font family name the host provides (letters, digits, spaces, commas, quotes, dots, hyphens and underscores only).",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "sans",
+            "serif",
+            "mono",
+            "rounded"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9\"'][A-Za-z0-9 ,'\"._-]{0,127}$"
+        }
+      ]
+    },
+    "FragmentBranch": {
+      "description": "A later section of a sequence fragment (`else`, `and`, `option`).",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Index of the message where the section starts; layout draws a dashed separator above it. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "label": {
+          "description": "The section's label, such as `else no MFA`. Required; may be empty.",
+          "type": "string",
+          "maxLength": 10000
+        }
+      },
+      "required": [
+        "at",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "GroupStyle": {
+      "description": "How a group's frame looks. Every field is optional and falls back to the theme.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Frame outline and title colour, tinted to make the fill when `fill` is absent. Absent: the theme's default frame colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "fill": {
+          "description": "Frame background, used as given. Absent: a soft tint of `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "textColor": {
+          "description": "Title text colour. Absent: `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Frame outline thickness; 0 draws no outline. Absent: 1.6.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "radius": {
+          "description": "Frame corner radius. Absent: 12.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "font": {
+          "description": "Title font. Absent: `sans`.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Title font size. Absent: the theme's frame title size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Title font weight. Absent: the theme's frame title weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Id": {
+      "description": "An element id: any non-empty string up to 256 characters, kept verbatim. Unique across nodes, groups and edges.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "LayoutName": {
+      "description": "A layout algorithm: built-in, or `custom:<name>` for one a host registered with `registerLayout`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "layered",
+            "radial"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        }
+      ]
+    },
+    "MessageRange": {
+      "description": "An inclusive range of message indices. A message's index is its position among the document's message edges, in `edges` order.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "First message covered, 0-based. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "to": {
+          "description": "Last message covered, inclusive; not less than `from`. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "Meta": {
+      "description": "Host data: a JSON object the engine never interprets and always preserves. Numbers must be finite, nesting is at most 32 levels deep, and the key `__proto__` is not allowed. By convention a host namespaces its keys (`{ \"acme\": { ... } }`).",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "const": "__proto__"
+        }
+      }
+    },
+    "NodeStyle": {
+      "description": "How a node looks. Every field is optional and falls back to the theme, so an empty or absent style draws the node in the theme's default look. Set by the author or the editor's style controls; importers map Mermaid `style` and `classDef` here.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Accent colour: drawn as the outline, and tinted to make the fill when `fill` is absent. Absent: the theme's default node colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "fill": {
+          "description": "Background fill, used as given. Absent: a soft tint of `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "textColor": {
+          "description": "Label text colour. Absent: the theme's ink colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "strokeWidth": {
+          "description": "Outline thickness in canvas units; 0 draws no outline. Absent: 1.6.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "radius": {
+          "description": "Corner radius for shapes with corners. Absent: the shape's default.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "padding": {
+          "description": "Inset of the label from the box edge: one number for every side, or per side. Absent: 8 on every side.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "$ref": "#/$defs/Padding"
+            }
+          ]
+        },
+        "align": {
+          "description": "Horizontal alignment of the label. Absent: `center`.",
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "valign": {
+          "description": "Vertical alignment of the label. Absent: `middle`, or `bottom` when the node has an icon.",
+          "type": "string",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ]
+        },
+        "font": {
+          "description": "Label font. Absent: `sans`, the bundled default font.",
+          "$ref": "#/$defs/FontName"
+        },
+        "fontSize": {
+          "description": "Label font size in canvas units. Absent: the theme's label size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "fontWeight": {
+          "description": "Label font weight. Absent: the theme's label weight.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        },
+        "iconColor": {
+          "description": "Icon glyph colour. Absent: `color`.",
+          "$ref": "#/$defs/Color"
+        },
+        "iconSize": {
+          "description": "Icon glyph box size in canvas units. Absent: derived from the node's size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "iconGap": {
+          "description": "Gap between the icon and the top of the box, in canvas units. Absent: 9.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "Padding": {
+      "description": "Inset on each side, in canvas units. A missing side uses the default.",
+      "type": "object",
+      "properties": {
+        "t": {
+          "description": "Top inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "r": {
+          "description": "Right inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "b": {
+          "description": "Bottom inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "l": {
+          "description": "Left inset. Absent: the default inset.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "Point": {
+      "description": "A point in canvas units.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "description": "Horizontal position. Required.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "y": {
+          "description": "Vertical position. Required.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "PortName": {
+      "description": "Where an edge attaches to a node: one of the four sides, or the name of a port the node's shape defines (such as `false` on a decision, or `out2` on a host shape). The side names are reserved and always mean the side, and `auto` is not a name (leave the port out instead). A name is 1 to 64 letters, digits, `_`, `.` or `-`, and does not start with `.` or `-`. A name the node's shape does not define is not an error: the router picks the attachment, as if the port were absent.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?!auto$)[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+        }
+      ]
+    },
+    "ShapeName": {
+      "description": "A node shape: built-in, or `custom:<name>` for one a host registered with `registerShape`. A custom shape that is not registered where the document is drawn falls back to `rect`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rect",
+            "round",
+            "stadium",
+            "diamond",
+            "ellipse",
+            "circle",
+            "hexagon",
+            "parallelogram",
+            "cylinder",
+            "document",
+            "note",
+            "icon",
+            "lifeline",
+            "fragment",
+            "bar",
+            "final",
+            "sendSignal",
+            "receiveSignal",
+            "hourglass",
+            "predefined",
+            "manualInput",
+            "manualOp",
+            "delay",
+            "display",
+            "storedData",
+            "internalStorage",
+            "offPage",
+            "merge",
+            "or",
+            "summing",
+            "card",
+            "tape",
+            "multiDoc",
+            "package",
+            "component",
+            "lollipop",
+            "socket",
+            "boundary",
+            "control",
+            "entityCircle",
+            "triangle",
+            "trapezoid",
+            "cross",
+            "star",
+            "cloud",
+            "callout",
+            "step",
+            "cube",
+            "queue",
+            "arrowRight",
+            "arrowLeft",
+            "arrowBi"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        }
+      ]
+    }
+  }
+}

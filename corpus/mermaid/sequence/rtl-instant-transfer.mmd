@@ -1,0 +1,24 @@
+sequenceDiagram
+    actor C as العميل
+    participant App as تطبيق البنك
+    participant Core as النظام المصرفي الأساسي
+    participant Sarie as نظام سريع
+    participant Bene as بنك المستفيد
+
+    C->>App: تحويل 2,500 ريال إلى حساب أخي
+    App->>App: التحقق من رمز التحقق المرسل بالجوال
+    App->>Core: طلب خصم المبلغ من الحساب الجاري
+    activate Core
+    Core->>Core: التأكد من كفاية الرصيد وحد التحويل اليومي
+    Core->>Sarie: إرسال أمر الدفع الفوري
+    Sarie->>Bene: إشعار بالتحويل الوارد
+    Bene-->>Sarie: تم قيد المبلغ في حساب المستفيد
+    Sarie-->>Core: تأكيد التسوية
+    Core-->>App: نجحت العملية
+    deactivate Core
+    alt تمت العملية خلال ثوانٍ
+        App-->>C: تم التحويل بنجاح، رقم المرجع 8841207
+    else انتهت المهلة
+        App-->>C: العملية قيد المعالجة، سنرسل لك إشعاراً عند اكتمالها
+    end
+    Note over C,App: يصل إشعار نصي للعميل والمستفيد في الحالتين

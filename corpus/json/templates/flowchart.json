@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "fc_start", "label": "Start", "shape": "stadium", "style": { "color": "slate" } },
+    { "id": "fc_input", "label": "Enter order", "shape": "manualInput", "style": { "color": "teal" } },
+    { "id": "fc_valid", "label": "Details valid?", "shape": "diamond", "style": { "color": "amber" } },
+    { "id": "fc_errors", "label": "Show errors", "shape": "display", "style": { "color": "rose" } },
+    { "id": "fc_reserve", "label": "Reserve stock", "shape": "predefined", "style": { "color": "indigo" } },
+    { "id": "fc_stock", "label": "In stock?", "shape": "diamond", "style": { "color": "amber" } },
+    { "id": "fc_wait", "label": "Backorder", "shape": "delay", "style": { "color": "rose" } },
+    { "id": "fc_invoice", "label": "Invoice", "shape": "document", "style": { "color": "violet" } },
+    { "id": "fc_save", "label": "Order store", "shape": "storedData", "style": { "color": "emerald" } },
+    { "id": "fc_end", "label": "Done", "shape": "stadium", "style": { "color": "slate" } }
+  ],
+  "edges": [
+    { "id": "e1", "from": "fc_start", "to": "fc_input", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e2", "from": "fc_input", "to": "fc_valid", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e3", "from": "fc_valid", "to": "fc_reserve", "routing": "orthogonal", "toHead": "solid", "label": "yes" },
+    { "id": "e4", "from": "fc_valid", "to": "fc_errors", "routing": "orthogonal", "toHead": "solid", "label": "no" },
+    { "id": "e5", "from": "fc_errors", "to": "fc_input", "routing": "orthogonal", "toHead": "solid", "dash": true, "label": "retry" },
+    { "id": "e6", "from": "fc_reserve", "to": "fc_stock", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e7", "from": "fc_stock", "to": "fc_invoice", "routing": "orthogonal", "toHead": "solid", "label": "yes" },
+    { "id": "e8", "from": "fc_stock", "to": "fc_wait", "routing": "orthogonal", "toHead": "solid", "label": "no" },
+    { "id": "e9", "from": "fc_wait", "to": "fc_reserve", "routing": "orthogonal", "toHead": "solid", "dash": true },
+    { "id": "e10", "from": "fc_invoice", "to": "fc_save", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e11", "from": "fc_save", "to": "fc_end", "routing": "orthogonal", "toHead": "solid" }
+  ]
+}

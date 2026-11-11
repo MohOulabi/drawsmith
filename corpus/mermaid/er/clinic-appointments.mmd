@@ -1,0 +1,56 @@
+erDiagram
+    PATIENT {
+        int id PK
+        string national_id UK
+        string full_name
+        date date_of_birth
+        string phone
+    }
+    DOCTOR {
+        int id PK
+        string license_no UK
+        string full_name
+        int specialty_id FK
+    }
+    SPECIALTY {
+        int id PK
+        string name
+    }
+    CLINIC {
+        int id PK
+        string name
+        string city
+    }
+    SCHEDULE_SLOT {
+        int id PK
+        int doctor_id FK
+        int clinic_id FK
+        datetime starts_at
+        int duration_min
+    }
+    APPOINTMENT {
+        int id PK
+        int patient_id FK
+        int slot_id FK, UK
+        string status
+        string reason
+    }
+    PRESCRIPTION {
+        int id PK
+        int appointment_id FK
+        string drug_name
+        string dosage
+    }
+    INSURANCE_POLICY {
+        int id PK
+        int patient_id FK
+        string provider
+        date expires_on
+    }
+    SPECIALTY ||--o{ DOCTOR : "practised by"
+    DOCTOR ||--o{ SCHEDULE_SLOT : offers
+    CLINIC ||--o{ SCHEDULE_SLOT : hosts
+    SCHEDULE_SLOT |o--o| APPOINTMENT : "booked as"
+    PATIENT ||--o{ APPOINTMENT : books
+    APPOINTMENT ||--o{ PRESCRIPTION : produces
+    PATIENT ||--o{ INSURANCE_POLICY : "covered by"

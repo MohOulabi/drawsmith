@@ -1,0 +1,87 @@
+erDiagram
+    ORGANIZATION ||--o{ WORKSPACE : owns
+    ORGANIZATION ||--|| BILLING_ACCOUNT : "billed through"
+    BILLING_ACCOUNT ||--o{ SUBSCRIPTION : has
+    SUBSCRIPTION }o--|| PLAN : "is on"
+    PLAN ||--|{ PLAN_PRICE : "priced as"
+    SUBSCRIPTION ||--o{ SUBSCRIPTION_ITEM : includes
+    SUBSCRIPTION_ITEM }o--|| PLAN_PRICE : uses
+    BILLING_ACCOUNT ||--o{ INVOICE : receives
+    INVOICE ||--|{ INVOICE_LINE : contains
+    INVOICE ||--o{ PAYMENT : "settled by"
+    WORKSPACE ||--o{ USAGE_EVENT : emits
+    USAGE_EVENT }o--|| SUBSCRIPTION_ITEM : "metered against"
+
+    ORGANIZATION {
+        uuid id PK
+        string name
+        string country_code
+        timestamptz created_at
+    }
+    WORKSPACE {
+        uuid id PK
+        uuid organization_id FK
+        string slug UK
+        string region
+    }
+    BILLING_ACCOUNT {
+        uuid id PK
+        uuid organization_id FK, UK
+        string stripe_customer_id UK
+        string currency "ISO 4217"
+        string tax_id
+    }
+    PLAN {
+        string code PK "e.g. team_monthly"
+        string name
+        int seat_limit
+    }
+    PLAN_PRICE {
+        uuid id PK
+        string plan_code FK
+        string interval "month or year"
+        int unit_amount_cents
+        string currency
+    }
+    SUBSCRIPTION {
+        uuid id PK
+        uuid billing_account_id FK
+        string plan_code FK
+        string status "trialing, active, past_due, canceled"
+        timestamptz current_period_end
+    }
+    SUBSCRIPTION_ITEM {
+        uuid id PK
+        uuid subscription_id FK
+        uuid plan_price_id FK
+        int quantity
+    }
+    INVOICE {
+        uuid id PK
+        uuid billing_account_id FK
+        string number UK
+        int total_cents
+        string status
+        date due_on
+    }
+    INVOICE_LINE {
+        uuid id PK
+        uuid invoice_id FK
+        string description
+        int amount_cents
+    }
+    PAYMENT {
+        uuid id PK
+        uuid invoice_id FK
+        string method
+        int amount_cents
+        timestamptz paid_at
+    }
+    USAGE_EVENT {
+        bigint id PK
+        uuid workspace_id FK
+        uuid subscription_item_id FK
+        string metric
+        bigint quantity
+        timestamptz occurred_at
+    }

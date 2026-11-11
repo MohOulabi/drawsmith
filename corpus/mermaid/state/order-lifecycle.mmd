@@ -1,0 +1,31 @@
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> PendingPayment : checkout
+    PendingPayment --> Paid : payment captured
+    PendingPayment --> Cancelled : timeout 30 min
+    state paid_check <<choice>>
+    Paid --> paid_check
+    paid_check --> Fulfilment : all items in stock
+    paid_check --> Backordered : some items missing
+    Backordered --> Fulfilment : restocked
+
+    state Fulfilment {
+        [*] --> Picking
+        Picking --> Packing
+        Packing --> AwaitingCourier
+        AwaitingCourier --> [*] : handed over
+    }
+
+    Fulfilment --> Shipped
+    Shipped --> Delivered : proof of delivery
+    Shipped --> ReturnRequested : customer opens return
+    Delivered --> ReturnRequested : within 14 days
+    ReturnRequested --> Refunded : item received
+    Refunded --> [*]
+    Delivered --> [*]
+    Cancelled --> [*]
+
+    note right of Backordered
+        Customer is emailed an
+        estimated restock date
+    end note

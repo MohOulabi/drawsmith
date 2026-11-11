@@ -1,0 +1,10 @@
+flowchart TD
+    rfc["`**RFC-142**
+    Move sessions from Redis to DynamoDB`"]
+    review["`Architecture review
+    _owners: platform team_`"]
+    decision{"Approved?"}
+    impl["Implement behind #quot;sessions_v2#quot; flag"]
+    rfc --> review --> decision
+    decision -->|"`**yes**`"| impl
+    decision -->|"`_needs work_`"| rfc

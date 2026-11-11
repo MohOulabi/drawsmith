@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "kind": "network",
+  "direction": "LR",
+  "nodes": [
+    { "id": "users", "label": "Users", "shape": "icon", "icon": "users", "style": { "color": "slate" } },
+    { "id": "route53", "label": "Route 53", "shape": "rect", "icon": "globe", "style": { "color": "violet" } },
+    { "id": "cloudfront", "label": "CloudFront + WAF", "shape": "rect", "icon": "shield", "style": { "color": "violet" } },
+    { "id": "alb", "label": "Application Load Balancer", "shape": "rect", "icon": "loadbalancer", "style": { "color": "indigo" }, "group": "vpc" },
+    { "id": "web_a", "label": "Web tier (ECS) A", "shape": "rect", "icon": "container", "style": { "color": "teal" }, "group": "az_a" },
+    { "id": "web_b", "label": "Web tier (ECS) B", "shape": "rect", "icon": "container", "style": { "color": "teal" }, "group": "az_b" },
+    { "id": "app_a", "label": "App tier (ECS) A", "shape": "rect", "icon": "container", "style": { "color": "sky" }, "group": "az_a" },
+    { "id": "app_b", "label": "App tier (ECS) B", "shape": "rect", "icon": "container", "style": { "color": "sky" }, "group": "az_b" },
+    { "id": "db_primary", "label": "Aurora primary", "shape": "cylinder", "style": { "color": "amber" }, "group": "az_a" },
+    { "id": "db_standby", "label": "Aurora replica", "shape": "cylinder", "style": { "color": "amber" }, "group": "az_b" },
+    { "id": "s3", "label": "S3 static assets", "shape": "rect", "icon": "storage", "style": { "color": "emerald" } },
+    { "id": "secrets", "label": "Secrets Manager", "shape": "rect", "icon": "key", "style": { "color": "rose" } },
+    { "id": "cw", "label": "CloudWatch", "shape": "rect", "icon": "chart", "style": { "color": "slate" } }
+  ],
+  "edges": [
+    { "id": "e1", "from": "users", "to": "route53", "routing": "orthogonal" },
+    { "id": "e2", "from": "route53", "to": "cloudfront", "routing": "orthogonal" },
+    { "id": "e3", "from": "cloudfront", "to": "s3", "routing": "orthogonal", "label": "/static/*" },
+    { "id": "e4", "from": "cloudfront", "to": "alb", "routing": "orthogonal", "label": "/api/*" },
+    { "id": "e5", "from": "alb", "to": "web_a", "routing": "orthogonal" },
+    { "id": "e6", "from": "alb", "to": "web_b", "routing": "orthogonal" },
+    { "id": "e7", "from": "web_a", "to": "app_a", "routing": "orthogonal" },
+    { "id": "e8", "from": "web_b", "to": "app_b", "routing": "orthogonal" },
+    { "id": "e9", "from": "app_a", "to": "db_primary", "routing": "orthogonal" },
+    { "id": "e10", "from": "app_b", "to": "db_primary", "routing": "orthogonal" },
+    { "id": "e11", "from": "db_primary", "to": "db_standby", "routing": "orthogonal", "dash": true, "label": "replication" },
+    { "id": "e12", "from": "app_a", "to": "secrets", "routing": "orthogonal", "dash": true, "toHead": "open" },
+    { "id": "e13", "from": "app_b", "to": "secrets", "routing": "orthogonal", "dash": true, "toHead": "open" },
+    { "id": "e14", "from": "vpc", "to": "cw", "routing": "orthogonal", "dash": true, "toHead": "open", "label": "logs and metrics" }
+  ],
+  "groups": [
+    { "id": "region", "label": "AWS me-central-1", "style": { "color": "slate" } },
+    { "id": "vpc", "label": "VPC 10.20.0.0/16", "parent": "region", "style": { "color": "indigo" } },
+    { "id": "az_a", "label": "Availability zone A", "parent": "vpc", "style": { "color": "teal" } },
+    { "id": "az_b", "label": "Availability zone B", "parent": "vpc", "style": { "color": "teal" } }
+  ]
+}

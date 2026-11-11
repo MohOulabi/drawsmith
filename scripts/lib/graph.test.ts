@@ -1,0 +1,280 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  type Fixture,
+  makeFixture,
+  ROOT_MANIFEST,
+  workspacePackage,
+} from './fixture';
+import {
+  checkGraph,
+  importsOf,
+  type ModuleBoundaries,
+  packageName,
+} from './graph';
+
+describe('importsOf', () => {
+  it('finds static, dynamic, type-only and re-export specifiers', () => {
+    const source = [
+      "import { a } from '@drawsmith/core';",
+      "import type { B } from '@drawsmith/svg/types';",
+      "export * from './local';",
+      "const lazy = () => import('elkjs');",
+      "// import nope from '@drawsmith/commented';",
+      'const text = "import x from \'@drawsmith/in-a-string\'";',
+    ].join('\n');
+    expect(importsOf(source)).toEqual([
+      '@drawsmith/core',
+      '@drawsmith/svg/types',
+      './local',
+      'elkjs',
+    ]);
+  });
+
+  it('names packages, scoped or not, ignoring subpaths', () => {
+    expect(packageName('@drawsmith/core/schema')).toBe('@drawsmith/core');
+    expect(packageName('zod/mini')).toBe('zod');
+    expect(packageName('./x')).toBeUndefined();
+    expect(packageName('node:fs')).toBeUndefined();
+  });
+});
+
+describe('checkGraph: packages', () => {
+  let fixture: Fixture | undefined;
+  afterEach(() => fixture?.remove());
+
+  function repo(files: Record<string, string | object>): Fixture {
+    return makeFixture({
+      'package.json': ROOT_MANIFEST,
+      'packages/core/package.json': workspacePackage('@drawsmith/core'),
+      'packages/core/src/index.ts': 'export {};\n',
+      ...files,
+    });
+  }
+
+  it('passes declared imports', () => {
+    fixture = repo({
+      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+        dependencies: { '@drawsmith/core': 'workspace:*' },
+      }),
+      'packages/react/src/index.ts': "export * from '@drawsmith/core';\n",
+    });
+    expect(checkGraph(fixture.root).problems).toEqual([]);
+  });
+
+  it('fails an undeclared import, but lets tests use devDependencies', () => {
+    fixture = repo({
+      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+        devDependencies: { '@drawsmith/core': 'workspace:*' },
+      }),
+      'packages/react/src/index.ts': "export * from '@drawsmith/core/x';\n",
+      'packages/react/src/index.test.ts': "import '@drawsmith/core';\n",
+    });
+    expect(checkGraph(fixture.root).problems).toEqual([
+      {
+        pkg: '@drawsmith/react',
+        file: 'packages/react/src/index.ts',
+        message:
+          'imports "@drawsmith/core/x" but @drawsmith/core is not declared in its package.json',
+      },
+    ]);
+  });
+
+  it('fails an import from apps/, by path or by name', () => {
+    fixture = repo({
+      'package.json': {
+        ...ROOT_MANIFEST,
+        workspaces: ['packages/*', 'apps/*'],
+      },
+      'apps/docs/package.json': workspacePackage('@drawsmith/docs'),
+      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+        dependencies: { '@drawsmith/docs': 'workspace:*' },
+      }),
+      'packages/react/src/index.ts': [
+        "import '../../../apps/docs/src/page';",
+        "import '@drawsmith/docs';",
+      ].join('\n'),
+    });
+    expect(checkGraph(fixture.root).problems.map(p => p.message)).toEqual([
+      'imports "../../../apps/docs/src/page", which is inside apps/',
+      'imports "@drawsmith/docs", which is an app',
+    ]);
+  });
+});
+
+describe('checkGraph: module boundaries', () => {
+  let fixture: Fixture | undefined;
+  afterEach(() => fixture?.remove());
+
+  const RULES: ModuleBoundaries = {
+    selfContained: [
+      { folder: 'packages/core/src/text', allow: [], reason: 'test' },
+      { folder: 'packages/core/src/router', allow: [], reason: 'test' },
+      { folder: 'packages/react/src/snap', allow: ['rbush'], reason: 'test' },
+    ],
+    forbidden: [
+      {
+        folder: 'packages/react/src/editor',
+        imports: ['react', 'react-dom'],
+        reason: 'no React in the editor',
+      },
+      {
+        folder: 'packages/core/src',
+        imports: ['@drawsmith/react'],
+        reason: 'no binding in core',
+      },
+    ],
+  };
+
+  function repo(files: Record<string, string | object>): Fixture {
+    return makeFixture({
+      'package.json': ROOT_MANIFEST,
+      'packages/core/package.json': workspacePackage('@drawsmith/core', {
+        dependencies: { zod: '^4' },
+        devDependencies: { vitest: '^4' },
+      }),
+      'packages/core/src/index.ts': "export * from './text';\n",
+      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+        dependencies: { '@drawsmith/core': 'workspace:*', rbush: '^4' },
+        peerDependencies: { react: '^19' },
+      }),
+      'packages/react/src/index.ts': "export * from './snap';\n",
+      ...files,
+    });
+  }
+
+  function messages(root: string): string[] {
+    return checkGraph(root, RULES).problems.map(p => `${p.file}: ${p.message}`);
+  }
+
+  it('passes a module that stays in its folder', () => {
+    fixture = repo({
+      'packages/core/src/text/index.ts': "export * from './wrap';\n",
+      'packages/core/src/text/wrap.ts': 'export const wrap = 1;\n',
+      'packages/core/src/text/faces/400.ts':
+        "import type {} from '../index';\n",
+      'packages/core/src/text/wrap.test.ts':
+        "import { it } from 'vitest';\nimport 'node:fs';\n",
+      'packages/react/src/snap/index.ts': "import RBush from 'rbush';\n",
+    });
+    const result = checkGraph(fixture.root, RULES);
+    expect(result.problems).toEqual([]);
+    expect(result.applied).toEqual([
+      'packages/core/src/text',
+      'packages/react/src/snap',
+      'packages/core/src',
+    ]);
+  });
+
+  it('fails a relative import that leaves the module', () => {
+    fixture = repo({
+      'packages/core/src/text/index.ts': "import { LIMITS } from '../model';\n",
+      'packages/core/src/model/index.ts': 'export const LIMITS = 1;\n',
+    });
+    expect(messages(fixture.root)).toEqual([
+      'packages/core/src/text/index.ts: is a self-contained module but imports "../model", which is outside its folder',
+    ]);
+  });
+
+  it('fails a package import that is not on the allowlist', () => {
+    fixture = repo({
+      'packages/core/src/text/index.ts': [
+        "import '@drawsmith/core';",
+        "import 'zod/mini';",
+        "import { readFileSync } from 'node:fs';",
+      ].join('\n'),
+      'packages/react/src/snap/index.ts': [
+        "import RBush from 'rbush';",
+        "import Flatbush from 'flatbush';",
+      ].join('\n'),
+    });
+    expect(messages(fixture.root)).toEqual([
+      'packages/core/src/text/index.ts: is a self-contained module but imports "@drawsmith/core" (it may import nothing outside its folder)',
+      'packages/core/src/text/index.ts: is a self-contained module but imports "zod/mini" (it may import nothing outside its folder)',
+      'packages/core/src/text/index.ts: is a self-contained module but imports "node:fs" (it may import nothing outside its folder)',
+      'packages/react/src/snap/index.ts: is a self-contained module but imports "flatbush" (it may import only rbush)',
+    ]);
+  });
+
+  it('lets tests import test tooling but not the rest of the package', () => {
+    fixture = repo({
+      'packages/core/src/text/wrap.test.ts': [
+        "import { it } from 'vitest';",
+        "import { validateDoc } from '../schema';",
+      ].join('\n'),
+    });
+    expect(messages(fixture.root)).toEqual([
+      'packages/core/src/text/wrap.test.ts: is a self-contained module but imports "../schema", which is outside its folder',
+    ]);
+  });
+
+  it('fails React in the editor and the React binding in core', () => {
+    fixture = repo({
+      'packages/react/src/editor/gestures.ts': [
+        "import { useEffect } from 'react';",
+        "import { createPortal } from 'react-dom/client';",
+        "import { wrap } from '@drawsmith/core';",
+      ].join('\n'),
+      'packages/core/src/svg/index.ts':
+        "import '@drawsmith/react/styles.css';\n",
+    });
+    expect(messages(fixture.root)).toEqual([
+      'packages/core/src/svg/index.ts: imports "@drawsmith/react/styles.css" but @drawsmith/react is not declared in its package.json',
+      'packages/react/src/editor/gestures.ts: must not import react but imports "react" (no React in the editor)',
+      'packages/react/src/editor/gestures.ts: must not import react-dom but imports "react-dom/client" (no React in the editor)',
+      'packages/core/src/svg/index.ts: must not import @drawsmith/react but imports "@drawsmith/react/styles.css" (no binding in core)',
+    ]);
+  });
+
+  const ENTRY_RULES: ModuleBoundaries = {
+    selfContained: [],
+    forbidden: [],
+    entries: [
+      {
+        entry: 'packages/core/src/index.ts',
+        mustNotReach: ['packages/core/src/ops', 'zod'],
+        reason: 'reading only',
+      },
+    ],
+  };
+
+  it('passes an entry point that reaches nothing it must not', () => {
+    fixture = repo({
+      'packages/core/src/index.ts': "export * from './model';\n",
+      'packages/core/src/model/index.ts': 'export const version = 1;\n',
+      'packages/core/src/edit.ts': "export * from './ops';\n",
+      'packages/core/src/ops/index.ts': "import 'zod/mini';\n",
+    });
+    expect(checkGraph(fixture.root, ENTRY_RULES).problems).toEqual([]);
+  });
+
+  it('fails an entry point that reaches a forbidden folder or package, however far', () => {
+    fixture = repo({
+      'packages/core/src/index.ts': "export * from './model';\n",
+      'packages/core/src/model/index.ts': "export * from './deep';\n",
+      'packages/core/src/model/deep.ts': [
+        "import { apply } from '../ops/apply';",
+        "import * as z from 'zod/mini';",
+      ].join('\n'),
+      'packages/core/src/ops/apply.ts': 'export const apply = 1;\n',
+    });
+    const problems = checkGraph(fixture.root, ENTRY_RULES).problems.map(
+      p => `${p.file}: ${p.message}`
+    );
+    expect(problems).toEqual([
+      'packages/core/src/model/deep.ts: reaches packages/core/src/ops/apply.ts, which is under packages/core/src/ops (reading only)',
+      'packages/core/src/model/deep.ts: reaches the package zod through "zod/mini" (reading only)',
+    ]);
+  });
+
+  it('skips rules for folders that do not exist yet', () => {
+    fixture = repo({});
+    const result = checkGraph(fixture.root, RULES);
+    expect(result.problems).toEqual([]);
+    expect(result.skipped).toEqual([
+      'packages/core/src/text',
+      'packages/core/src/router',
+      'packages/react/src/snap',
+      'packages/react/src/editor',
+    ]);
+  });
+});

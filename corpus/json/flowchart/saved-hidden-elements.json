@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "n_h1", "label": "Request arrives", "x": 200, "y": 40, "w": 160, "h": 56, "shape": "stadium", "style": { "color": "slate" } },
+    { "id": "n_h2", "label": "Rate limiter", "x": 200, "y": 150, "w": 160, "h": 64, "shape": "rect", "style": { "color": "indigo" } },
+    { "id": "n_h3", "label": "Over quota?", "x": 205, "y": 270, "w": 150, "h": 92, "shape": "diamond", "style": { "color": "amber" } },
+    { "id": "n_h4", "label": "429 Too Many Requests", "x": 420, "y": 284, "w": 180, "h": 64, "shape": "rect", "style": { "color": "rose" } },
+    { "id": "n_h5", "label": "Handler", "x": 200, "y": 420, "w": 160, "h": 64, "shape": "rect", "style": { "color": "teal" } },
+    { "id": "n_h6", "label": "Legacy shadow path (hidden while we migrate)", "x": -80, "y": 420, "w": 200, "h": 64, "shape": "rect", "style": { "color": "slate" }, "hidden": true }
+  ],
+  "edges": [
+    { "id": "e_h1", "from": "n_h1", "to": "n_h2", "style": { "color": "slate" }, "variant": "flow", "routing": "straight", "toHead": "solid" },
+    { "id": "e_h2", "from": "n_h2", "to": "n_h3", "style": { "color": "slate" }, "variant": "flow", "routing": "straight", "toHead": "solid" },
+    { "id": "e_h3", "from": "n_h3", "to": "n_h4", "label": "yes", "style": { "color": "rose" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid" },
+    { "id": "e_h4", "from": "n_h3", "to": "n_h5", "label": "no", "style": { "color": "slate" }, "variant": "flow", "routing": "straight", "toHead": "solid" },
+    { "id": "e_h5", "from": "n_h2", "to": "n_h6", "style": { "color": "slate" }, "variant": "flow", "routing": "orthogonal", "toHead": "solid", "dash": true, "hidden": true }
+  ]
+}

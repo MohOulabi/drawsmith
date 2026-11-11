@@ -1,0 +1,3814 @@
+erDiagram
+    iam_users {
+        bigint id PK
+        bigint product_id FK
+        timestamptz deleted_at
+        varchar status
+        int position
+        boolean is_active
+        timestamptz created_at
+    }
+    iam_roles {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        timestamptz starts_at
+        numeric score
+        timestamptz created_at
+    }
+    iam_permissions {
+        bigint id PK
+        bigint user_id FK
+        bigint file_id FK
+        char currency
+        jsonb metadata
+        timestamptz created_at
+    }
+    iam_user_roles {
+        bigint id PK
+        bigint user_id FK
+        bigint permission_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        varchar email
+        boolean is_active
+        timestamptz created_at
+    }
+    iam_role_permissions {
+        bigint id PK
+        bigint user_id FK
+        bigint permission_id FK
+        timestamptz deleted_at
+        text description
+        boolean is_active
+        text notes
+        timestamptz created_at
+    }
+    iam_sessions {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        timestamptz starts_at
+        text description
+        int position
+        varchar locale
+        int quantity
+        timestamptz created_at
+    }
+    iam_api_keys {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        jsonb metadata
+        bigint amount_cents
+        boolean is_active
+        varchar external_ref
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    iam_mfa_devices {
+        bigint id PK
+        bigint user_id FK
+        char currency
+        varchar external_ref
+        timestamptz created_at
+    }
+    iam_password_resets {
+        bigint id PK
+        bigint user_id FK
+        bigint role_permission_id FK
+        timestamptz starts_at
+        bigint amount_cents
+        timestamptz created_at
+    }
+    iam_login_attempts {
+        bigint id PK
+        bigint user_id FK
+        bigint role_permission_id FK
+        text description
+        char currency
+        varchar external_ref
+        varchar status
+        timestamptz created_at
+    }
+    iam_oauth_clients {
+        bigint id PK
+        bigint user_id FK
+        bigint api_key_id FK
+        bigint organization_id FK
+        bigint file_id FK
+        int quantity
+        varchar email
+        boolean is_active
+        int position
+        timestamptz created_at
+    }
+    iam_oauth_tokens {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        text notes
+        timestamptz ends_at
+        varchar status
+        timestamptz created_at
+    }
+    org_organizations {
+        bigint id PK
+        bigint user_id FK
+        text notes
+        timestamptz deleted_at
+        varchar external_ref
+        text description
+        bigint amount_cents
+        timestamptz created_at
+    }
+    org_teams {
+        bigint id PK
+        bigint organization_id FK
+        bigint parent_id FK "self reference"
+        varchar name
+        varchar external_ref
+        varchar email
+        text description
+        timestamptz created_at
+    }
+    org_team_members {
+        bigint id PK
+        bigint organization_id FK
+        bigint user_id FK
+        int position
+        varchar name
+        int quantity
+        timestamptz created_at
+    }
+    org_invitations {
+        bigint id PK
+        bigint organization_id FK
+        bigint team_id FK
+        varchar status
+        timestamptz starts_at
+        varchar email
+        text notes
+        varchar locale
+        timestamptz created_at
+    }
+    org_org_settings {
+        bigint id PK
+        bigint organization_id FK
+        bigint user_id FK
+        varchar name
+        text notes
+        timestamptz ends_at
+        varchar locale
+        timestamptz created_at
+    }
+    org_domains {
+        bigint id PK
+        bigint organization_id FK
+        bigint invitation_id FK
+        bigint product_id FK
+        boolean is_active
+        varchar name
+        varchar locale
+        text notes
+        timestamptz created_at
+    }
+    org_sso_connections {
+        bigint id PK
+        bigint organization_id FK
+        bigint account_id FK
+        text description
+        bigint amount_cents
+        varchar status
+        char currency
+        timestamptz created_at
+    }
+    org_seats {
+        bigint id PK
+        bigint organization_id FK
+        bigint invitation_id FK
+        bigint user_id FK
+        jsonb metadata
+        bigint amount_cents
+        numeric score
+        timestamptz created_at
+    }
+    org_org_audit_events {
+        bigint id PK
+        bigint organization_id FK
+        bigint sso_connection_id FK
+        bigint user_id FK
+        jsonb metadata
+        boolean is_active
+        timestamptz created_at
+    }
+    org_departments {
+        bigint id PK
+        bigint organization_id FK
+        bigint amount_cents
+        varchar email
+        timestamptz created_at
+    }
+    org_cost_centres {
+        bigint id PK
+        bigint organization_id FK
+        bigint domain_id FK
+        varchar status
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    org_locations {
+        bigint id PK
+        bigint organization_id FK
+        bigint team_id FK
+        bigint user_id FK
+        text description
+        bigint amount_cents
+        timestamptz created_at
+    }
+    catalog_products {
+        bigint id PK
+        bigint user_id FK
+        char currency
+        jsonb metadata
+        text notes
+        varchar email
+        timestamptz created_at
+    }
+    catalog_product_variants {
+        bigint id PK
+        bigint product_id FK
+        int quantity
+        varchar email
+        char currency
+        text description
+        timestamptz created_at
+    }
+    catalog_categories {
+        bigint id PK
+        bigint product_id FK
+        int position
+        varchar locale
+        varchar external_ref
+        timestamptz ends_at
+        boolean is_active
+        timestamptz created_at
+    }
+    catalog_product_categories {
+        bigint id PK
+        bigint product_id FK
+        bigint product_variant_id FK
+        jsonb metadata
+        int position
+        text description
+        bigint amount_cents
+        timestamptz ends_at
+        numeric score
+        timestamptz created_at
+    }
+    catalog_brands {
+        bigint id PK
+        bigint product_id FK
+        bigint category_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        numeric score
+        varchar name
+        timestamptz deleted_at
+        varchar status
+        text notes
+        timestamptz created_at
+    }
+    catalog_attributes {
+        bigint id PK
+        bigint product_id FK
+        varchar email
+        varchar code
+        char currency
+        timestamptz created_at
+    }
+    catalog_attribute_values {
+        bigint id PK
+        bigint product_id FK
+        bigint product_category_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar email
+        varchar locale
+        char currency
+        boolean is_active
+        numeric score
+        timestamptz created_at
+    }
+    catalog_variant_attributes {
+        bigint id PK
+        bigint product_id FK
+        bigint organization_id FK
+        bigint calendar_id FK
+        int quantity
+        varchar name
+        varchar code
+        numeric score
+        timestamptz created_at
+    }
+    catalog_product_images {
+        bigint id PK
+        bigint product_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        text notes
+        int quantity
+        timestamptz deleted_at
+        varchar code
+        char currency
+        timestamptz created_at
+    }
+    catalog_product_reviews {
+        bigint id PK
+        bigint product_id FK
+        bigint file_id FK
+        boolean is_active
+        jsonb metadata
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    catalog_review_votes {
+        bigint id PK
+        bigint product_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint search_index_id FK
+        jsonb metadata
+        timestamptz deleted_at
+        varchar code
+        timestamptz created_at
+    }
+    catalog_bundles {
+        bigint id PK
+        bigint product_id FK
+        bigint product_image_id FK
+        bigint user_id FK
+        text notes
+        varchar external_ref
+        varchar name
+        int position
+        varchar locale
+        timestamptz created_at
+    }
+    pricing_price_lists {
+        bigint id PK
+        bigint order_id FK
+        timestamptz ends_at
+        text notes
+        timestamptz created_at
+    }
+    pricing_prices {
+        bigint id PK
+        bigint price_list_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        char currency
+        text notes
+        varchar email
+        timestamptz created_at
+    }
+    pricing_discounts {
+        bigint id PK
+        bigint price_list_id FK
+        bigint user_id FK
+        bigint search_index_id FK
+        char currency
+        text description
+        text notes
+        timestamptz created_at
+    }
+    pricing_coupons {
+        bigint id PK
+        bigint price_list_id FK
+        bigint discount_id FK
+        bigint user_id FK
+        varchar locale
+        int quantity
+        text notes
+        varchar external_ref
+        timestamptz created_at
+    }
+    pricing_coupon_redemptions {
+        bigint id PK
+        bigint price_list_id FK
+        text description
+        varchar external_ref
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    pricing_promotions {
+        bigint id PK
+        bigint price_list_id FK
+        bigint discount_id FK
+        timestamptz ends_at
+        bigint amount_cents
+        numeric score
+        timestamptz created_at
+    }
+    pricing_promotion_rules {
+        bigint id PK
+        bigint price_list_id FK
+        bigint promotion_id FK
+        bigint user_id FK
+        bigint amount_cents
+        text notes
+        timestamptz created_at
+    }
+    pricing_tax_rates {
+        bigint id PK
+        bigint price_list_id FK
+        bigint organization_id FK
+        text description
+        char currency
+        varchar email
+        timestamptz created_at
+    }
+    pricing_tax_zones {
+        bigint id PK
+        bigint price_list_id FK
+        bigint promotion_id FK
+        bigint user_id FK
+        int position
+        varchar locale
+        varchar status
+        timestamptz created_at
+    }
+    pricing_currency_rates {
+        bigint id PK
+        bigint price_list_id FK
+        bigint file_id FK
+        varchar email
+        varchar code
+        timestamptz created_at
+    }
+    pricing_price_overrides {
+        bigint id PK
+        bigint price_list_id FK
+        bigint coupon_id FK
+        varchar status
+        char currency
+        timestamptz created_at
+    }
+    pricing_volume_tiers {
+        bigint id PK
+        bigint price_list_id FK
+        bigint coupon_id FK
+        bigint user_id FK
+        jsonb metadata
+        int quantity
+        varchar name
+        bigint amount_cents
+        text notes
+        timestamptz created_at
+    }
+    sales_orders {
+        bigint id PK
+        bigint user_id FK
+        bigint product_id FK
+        jsonb metadata
+        char currency
+        varchar external_ref
+        boolean is_active
+        timestamptz created_at
+    }
+    sales_order_lines {
+        bigint id PK
+        bigint order_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        text notes
+        varchar name
+        int position
+        text description
+        timestamptz created_at
+    }
+    sales_order_status_history {
+        bigint id PK
+        bigint order_id FK
+        bigint user_id FK
+        varchar email
+        varchar status
+        varchar code
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    sales_carts {
+        bigint id PK
+        bigint order_id FK
+        bigint order_status_history_id FK
+        bigint user_id FK
+        bigint product_id FK
+        timestamptz deleted_at
+        boolean is_active
+        text description
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    sales_cart_items {
+        bigint id PK
+        bigint order_id FK
+        int quantity
+        text description
+        jsonb metadata
+        int position
+        bigint amount_cents
+        timestamptz created_at
+    }
+    sales_quotes {
+        bigint id PK
+        bigint order_id FK
+        bigint cart_id FK
+        bigint user_id FK
+        jsonb metadata
+        int position
+        varchar email
+        bigint amount_cents
+        timestamptz created_at
+    }
+    sales_quote_lines {
+        bigint id PK
+        bigint order_id FK
+        bigint cart_item_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        numeric score
+        int position
+        varchar status
+        timestamptz created_at
+    }
+    sales_order_notes {
+        bigint id PK
+        bigint order_id FK
+        bigint cart_item_id FK
+        bigint user_id FK
+        int position
+        numeric score
+        timestamptz created_at
+    }
+    sales_order_tags {
+        bigint id PK
+        bigint order_id FK
+        bigint quote_line_id FK
+        timestamptz starts_at
+        boolean is_active
+        bigint amount_cents
+        int position
+        timestamptz created_at
+    }
+    sales_gift_messages {
+        bigint id PK
+        bigint order_id FK
+        bigint order_status_history_id FK
+        varchar email
+        boolean is_active
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    sales_checkout_sessions {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id FK
+        jsonb metadata
+        varchar name
+        numeric score
+        boolean is_active
+        int quantity
+        timestamptz created_at
+    }
+    sales_abandoned_carts {
+        bigint id PK
+        bigint order_id FK
+        bigint cart_id FK
+        bigint user_id FK
+        char currency
+        varchar name
+        varchar email
+        timestamptz created_at
+    }
+    payments_payments {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint page_id FK
+        int position
+        text description
+        varchar name
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    payments_payment_methods {
+        bigint id PK
+        bigint payment_id FK
+        bigint organization_id FK
+        bigint ticket_id FK
+        timestamptz deleted_at
+        char currency
+        jsonb metadata
+        timestamptz created_at
+    }
+    payments_payment_attempts {
+        bigint id PK
+        bigint payment_id FK
+        bigint organization_id FK
+        timestamptz starts_at
+        varchar email
+        text notes
+        timestamptz created_at
+    }
+    payments_refunds {
+        bigint id PK
+        bigint payment_id FK
+        bigint payment_method_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar name
+        varchar code
+        varchar locale
+        bigint amount_cents
+        timestamptz created_at
+    }
+    payments_chargebacks {
+        bigint id PK
+        bigint payment_id FK
+        bigint payment_attempt_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        boolean is_active
+        varchar code
+        timestamptz created_at
+    }
+    payments_payouts {
+        bigint id PK
+        bigint payment_id FK
+        bigint payment_attempt_id FK
+        bigint payment_method_id FK
+        bigint amount_cents
+        boolean is_active
+        timestamptz created_at
+    }
+    payments_payout_items {
+        bigint id PK
+        bigint payment_id FK
+        bigint shipment_id FK
+        jsonb metadata
+        char currency
+        timestamptz created_at
+    }
+    payments_wallets {
+        bigint id PK
+        bigint payment_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    payments_wallet_transactions {
+        bigint id PK
+        bigint payment_id FK
+        bigint order_id FK
+        varchar status
+        timestamptz starts_at
+        int quantity
+        timestamptz created_at
+    }
+    payments_payment_webhooks {
+        bigint id PK
+        bigint payment_id FK
+        bigint user_id FK
+        bigint amount_cents
+        int position
+        int quantity
+        timestamptz created_at
+    }
+    payments_fraud_scores {
+        bigint id PK
+        bigint payment_id FK
+        bigint wallet_transaction_id FK
+        bigint organization_id FK
+        text notes
+        boolean is_active
+        bigint amount_cents
+        int quantity
+        varchar status
+        timestamptz created_at
+    }
+    payments_three_ds_challenges {
+        bigint id PK
+        bigint payment_id FK
+        bigint file_id FK
+        varchar locale
+        text notes
+        timestamptz created_at
+    }
+    billing_subscriptions {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        timestamptz ends_at
+        varchar status
+        int position
+        text notes
+        jsonb metadata
+        timestamptz created_at
+    }
+    billing_subscription_items {
+        bigint id PK
+        bigint subscription_id FK
+        text description
+        varchar code
+        varchar email
+        jsonb metadata
+        timestamptz created_at
+    }
+    billing_plans {
+        bigint id PK
+        bigint subscription_id FK
+        varchar status
+        boolean is_active
+        varchar external_ref
+        timestamptz starts_at
+        text notes
+        timestamptz created_at
+    }
+    billing_plan_prices {
+        bigint id PK
+        bigint subscription_id FK
+        bigint subscription_item_id FK
+        bigint user_id FK
+        numeric score
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    billing_invoices {
+        bigint id PK
+        bigint subscription_id FK
+        bigint plan_id FK
+        char currency
+        timestamptz ends_at
+        timestamptz deleted_at
+        jsonb metadata
+        varchar status
+        timestamptz created_at
+    }
+    billing_invoice_lines {
+        bigint id PK
+        bigint subscription_id FK
+        bigint user_id FK
+        bigint file_id FK
+        char currency
+        varchar email
+        text description
+        timestamptz deleted_at
+        int position
+        text notes
+        timestamptz created_at
+    }
+    billing_credit_notes {
+        bigint id PK
+        bigint subscription_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        bigint file_id FK
+        varchar status
+        boolean is_active
+        timestamptz created_at
+    }
+    billing_usage_records {
+        bigint id PK
+        bigint subscription_id FK
+        bigint user_id FK
+        bigint account_id FK
+        varchar name
+        numeric score
+        timestamptz created_at
+    }
+    billing_billing_accounts {
+        bigint id PK
+        bigint subscription_id FK
+        varchar locale
+        boolean is_active
+        timestamptz created_at
+    }
+    billing_dunning_attempts {
+        bigint id PK
+        bigint subscription_id FK
+        bigint usage_record_id FK
+        bigint subscription_item_id FK
+        bigint user_id FK
+        timestamptz deleted_at
+        varchar external_ref
+        boolean is_active
+        varchar name
+        timestamptz created_at
+    }
+    billing_tax_ids {
+        bigint id PK
+        bigint subscription_id FK
+        bigint order_id FK
+        int quantity
+        varchar external_ref
+        varchar status
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    billing_billing_contacts {
+        bigint id PK
+        bigint subscription_id FK
+        bigint dunning_attempt_id FK
+        bigint organization_id FK
+        bigint amount_cents
+        varchar email
+        varchar code
+        boolean is_active
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    inventory_warehouses {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        jsonb metadata
+        int position
+        timestamptz deleted_at
+        numeric score
+        text description
+        timestamptz created_at
+    }
+    inventory_stock_levels {
+        bigint id PK
+        bigint warehous_id FK
+        varchar code
+        timestamptz ends_at
+        char currency
+        varchar external_ref
+        jsonb metadata
+        timestamptz created_at
+    }
+    inventory_stock_movements {
+        bigint id PK
+        bigint warehous_id FK
+        bigint user_id FK
+        varchar external_ref
+        timestamptz ends_at
+        char currency
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    inventory_bins {
+        bigint id PK
+        bigint warehous_id FK
+        bigint stock_level_id FK
+        text description
+        numeric score
+        bigint amount_cents
+        varchar name
+        timestamptz created_at
+    }
+    inventory_bin_contents {
+        bigint id PK
+        bigint warehous_id FK
+        bigint user_id FK
+        int position
+        varchar locale
+        timestamptz created_at
+    }
+    inventory_purchase_orders {
+        bigint id PK
+        bigint warehous_id FK
+        bigint bin_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        int position
+        text notes
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    inventory_purchase_order_lines {
+        bigint id PK
+        bigint warehous_id FK
+        bigint account_id FK
+        varchar email
+        boolean is_active
+        bigint amount_cents
+        int quantity
+        timestamptz created_at
+    }
+    inventory_suppliers {
+        bigint id PK
+        bigint warehous_id FK
+        char currency
+        timestamptz ends_at
+        int quantity
+        timestamptz created_at
+    }
+    inventory_supplier_products {
+        bigint id PK
+        bigint warehous_id FK
+        bigint purchase_order_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        timestamptz deleted_at
+        jsonb metadata
+        char currency
+        int position
+        varchar status
+        timestamptz created_at
+    }
+    inventory_stock_reservations {
+        bigint id PK
+        bigint warehous_id FK
+        bigint product_id FK
+        boolean is_active
+        bigint amount_cents
+        numeric score
+        varchar name
+        timestamptz created_at
+    }
+    inventory_cycle_counts {
+        bigint id PK
+        bigint warehous_id FK
+        bigint user_id FK
+        varchar email
+        bigint amount_cents
+        varchar external_ref
+        timestamptz created_at
+    }
+    inventory_cycle_count_lines {
+        bigint id PK
+        bigint warehous_id FK
+        bigint stock_movement_id FK
+        bigint stock_level_id FK
+        bigint user_id FK
+        varchar status
+        char currency
+        text description
+        varchar code
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    shipping_shipments {
+        bigint id PK
+        bigint user_id FK
+        varchar external_ref
+        varchar code
+        varchar name
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    shipping_shipment_items {
+        bigint id PK
+        bigint shipment_id FK
+        boolean is_active
+        timestamptz deleted_at
+        varchar external_ref
+        varchar locale
+        int position
+        timestamptz created_at
+    }
+    shipping_carriers {
+        bigint id PK
+        bigint shipment_id FK
+        jsonb metadata
+        varchar name
+        bigint amount_cents
+        timestamptz deleted_at
+        numeric score
+        timestamptz created_at
+    }
+    shipping_carrier_services {
+        bigint id PK
+        bigint shipment_id FK
+        bigint carrier_id FK
+        bigint product_id FK
+        bigint search_index_id FK
+        varchar locale
+        timestamptz starts_at
+        bigint amount_cents
+        int position
+        varchar email
+        timestamptz created_at
+    }
+    shipping_tracking_events {
+        bigint id PK
+        bigint shipment_id FK
+        bigint carrier_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        text description
+        numeric score
+        timestamptz created_at
+    }
+    shipping_parcels {
+        bigint id PK
+        bigint shipment_id FK
+        bigint carrier_id FK
+        bigint file_id FK
+        varchar email
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    shipping_shipping_labels {
+        bigint id PK
+        bigint shipment_id FK
+        bigint carrier_id FK
+        bigint tracking_event_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        bigint ticket_id FK
+        varchar external_ref
+        varchar email
+        jsonb metadata
+        text description
+        varchar locale
+        timestamptz created_at
+    }
+    shipping_delivery_slots {
+        bigint id PK
+        bigint shipment_id FK
+        bigint shipment_item_id FK
+        bigint user_id FK
+        varchar name
+        numeric score
+        timestamptz starts_at
+        text notes
+        bigint amount_cents
+        timestamptz created_at
+    }
+    shipping_pickup_points {
+        bigint id PK
+        bigint shipment_id FK
+        bigint parcel_id FK
+        bigint shipment_item_id FK
+        int position
+        timestamptz starts_at
+        numeric score
+        boolean is_active
+        timestamptz created_at
+    }
+    shipping_returns {
+        bigint id PK
+        bigint shipment_id FK
+        bigint carrier_service_id FK
+        bigint user_id FK
+        bigint account_id FK
+        bigint order_id FK
+        text notes
+        int quantity
+        varchar code
+        varchar external_ref
+        timestamptz created_at
+    }
+    shipping_return_items {
+        bigint id PK
+        bigint shipment_id FK
+        bigint user_id FK
+        bigint amount_cents
+        varchar external_ref
+        timestamptz deleted_at
+        varchar status
+        varchar email
+        varchar code
+        timestamptz created_at
+    }
+    shipping_return_reasons {
+        bigint id PK
+        bigint shipment_id FK
+        bigint parcel_id FK
+        bigint amount_cents
+        int position
+        jsonb metadata
+        varchar status
+        timestamptz created_at
+    }
+    support_tickets {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        varchar name
+        varchar status
+        varchar locale
+        int position
+        timestamptz created_at
+    }
+    support_ticket_messages {
+        bigint id PK
+        bigint ticket_id FK
+        bigint user_id FK
+        bigint parent_id FK "self reference"
+        int quantity
+        timestamptz ends_at
+        bigint amount_cents
+        varchar email
+        varchar external_ref
+        timestamptz created_at
+    }
+    support_ticket_tags {
+        bigint id PK
+        bigint ticket_id FK
+        bigint user_id FK
+        varchar email
+        boolean is_active
+        varchar name
+        timestamptz created_at
+    }
+    support_ticket_assignments {
+        bigint id PK
+        bigint ticket_id FK
+        bigint order_id FK
+        varchar name
+        char currency
+        varchar locale
+        boolean is_active
+        jsonb metadata
+        timestamptz created_at
+    }
+    support_macros {
+        bigint id PK
+        bigint ticket_id FK
+        text description
+        boolean is_active
+        timestamptz created_at
+    }
+    support_sla_policies {
+        bigint id PK
+        bigint ticket_id FK
+        bigint ticket_tag_id FK
+        timestamptz ends_at
+        varchar code
+        timestamptz starts_at
+        numeric score
+        int quantity
+        varchar external_ref
+        timestamptz created_at
+    }
+    support_sla_breaches {
+        bigint id PK
+        bigint ticket_id FK
+        bigint macro_id FK
+        bigint organization_id FK
+        varchar external_ref
+        text notes
+        text description
+        varchar name
+        timestamptz created_at
+    }
+    support_csat_surveys {
+        bigint id PK
+        bigint ticket_id FK
+        bigint macro_id FK
+        bigint ticket_assignment_id FK
+        bigint account_id FK
+        boolean is_active
+        int position
+        varchar email
+        timestamptz created_at
+    }
+    support_csat_responses {
+        bigint id PK
+        bigint ticket_id FK
+        bigint ticket_tag_id FK
+        bigint organization_id FK
+        char currency
+        varchar external_ref
+        int position
+        numeric score
+        timestamptz created_at
+    }
+    support_kb_articles {
+        bigint id PK
+        bigint ticket_id FK
+        bigint macro_id FK
+        bigint user_id FK
+        jsonb metadata
+        timestamptz ends_at
+        varchar email
+        int quantity
+        timestamptz starts_at
+        varchar status
+        timestamptz created_at
+    }
+    support_kb_article_versions {
+        bigint id PK
+        bigint ticket_id FK
+        bigint csat_survey_id FK
+        bigint user_id FK
+        varchar name
+        jsonb metadata
+        varchar code
+        varchar locale
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    support_support_queues {
+        bigint id PK
+        bigint ticket_id FK
+        bigint kb_article_id FK
+        bigint user_id FK
+        int position
+        timestamptz starts_at
+        varchar locale
+        char currency
+        varchar name
+        timestamptz created_at
+    }
+    marketing_campaigns {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar code
+        varchar external_ref
+        timestamptz created_at
+    }
+    marketing_campaign_audiences {
+        bigint id PK
+        bigint campaign_id FK
+        bigint organization_id FK
+        varchar name
+        boolean is_active
+        timestamptz starts_at
+        char currency
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    marketing_segments {
+        bigint id PK
+        bigint campaign_id FK
+        bigint account_id FK
+        varchar status
+        text description
+        varchar external_ref
+        boolean is_active
+        text notes
+        timestamptz created_at
+    }
+    marketing_segment_members {
+        bigint id PK
+        bigint campaign_id FK
+        bigint campaign_audience_id FK
+        bigint user_id FK
+        varchar locale
+        varchar external_ref
+        timestamptz created_at
+    }
+    marketing_email_templates {
+        bigint id PK
+        bigint campaign_id FK
+        bigint segment_id FK
+        bigint product_id FK
+        varchar locale
+        varchar status
+        boolean is_active
+        timestamptz created_at
+    }
+    marketing_email_sends {
+        bigint id PK
+        bigint campaign_id FK
+        bigint segment_member_id FK
+        bigint user_id FK
+        text description
+        boolean is_active
+        char currency
+        timestamptz starts_at
+        timestamptz ends_at
+        numeric score
+        timestamptz created_at
+    }
+    marketing_email_events {
+        bigint id PK
+        bigint campaign_id FK
+        bigint email_send_id FK
+        bigint segment_id FK
+        bigint user_id FK
+        bigint file_id FK
+        numeric score
+        varchar external_ref
+        timestamptz starts_at
+        text notes
+        timestamptz created_at
+    }
+    marketing_utm_links {
+        bigint id PK
+        bigint campaign_id FK
+        varchar status
+        varchar email
+        timestamptz created_at
+    }
+    marketing_landing_pages {
+        bigint id PK
+        bigint campaign_id FK
+        numeric score
+        varchar external_ref
+        timestamptz created_at
+    }
+    marketing_ab_tests {
+        bigint id PK
+        bigint campaign_id FK
+        timestamptz deleted_at
+        varchar external_ref
+        timestamptz created_at
+    }
+    marketing_ab_test_variants {
+        bigint id PK
+        bigint campaign_id FK
+        bigint user_id FK
+        varchar status
+        int position
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    marketing_unsubscribes {
+        bigint id PK
+        bigint campaign_id FK
+        bigint amount_cents
+        char currency
+        timestamptz starts_at
+        varchar locale
+        varchar code
+        timestamptz created_at
+    }
+    crm_accounts {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint parent_id FK "self reference"
+        timestamptz ends_at
+        int position
+        timestamptz created_at
+    }
+    crm_contacts {
+        bigint id PK
+        bigint account_id FK
+        bigint organization_id FK
+        bigint search_index_id FK
+        int quantity
+        int position
+        timestamptz starts_at
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    crm_leads {
+        bigint id PK
+        bigint account_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        timestamptz deleted_at
+        boolean is_active
+        text description
+        timestamptz ends_at
+        numeric score
+        timestamptz created_at
+    }
+    crm_opportunities {
+        bigint id PK
+        bigint account_id FK
+        bigint contact_id FK
+        bigint user_id FK
+        varchar status
+        bigint amount_cents
+        jsonb metadata
+        timestamptz created_at
+    }
+    crm_opportunity_stages {
+        bigint id PK
+        bigint account_id FK
+        bigint contact_id FK
+        varchar email
+        char currency
+        timestamptz created_at
+    }
+    crm_activities {
+        bigint id PK
+        bigint account_id FK
+        bigint product_id FK
+        bigint page_id FK
+        int position
+        text notes
+        text description
+        varchar locale
+        timestamptz created_at
+    }
+    crm_tasks {
+        bigint id PK
+        bigint account_id FK
+        bigint opportunity_id FK
+        bigint amount_cents
+        int quantity
+        timestamptz deleted_at
+        int position
+        varchar status
+        timestamptz created_at
+    }
+    crm_notes {
+        bigint id PK
+        bigint account_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        boolean is_active
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    crm_pipelines {
+        bigint id PK
+        bigint account_id FK
+        bigint note_id FK
+        bigint task_id FK
+        bigint user_id FK
+        bigint product_id FK
+        text description
+        jsonb metadata
+        timestamptz deleted_at
+        varchar code
+        int position
+        timestamptz created_at
+    }
+    crm_account_owners {
+        bigint id PK
+        bigint account_id FK
+        bigint product_id FK
+        text notes
+        jsonb metadata
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    crm_lead_sources {
+        bigint id PK
+        bigint account_id FK
+        bigint lead_id FK
+        bigint file_id FK
+        char currency
+        bigint amount_cents
+        text notes
+        timestamptz created_at
+    }
+    crm_contact_roles {
+        bigint id PK
+        bigint account_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        timestamptz starts_at
+        varchar external_ref
+        char currency
+        numeric score
+        varchar status
+        varchar code
+        timestamptz created_at
+    }
+    cms_pages {
+        bigint id PK
+        bigint organization_id FK
+        bigint integration_id FK
+        numeric score
+        timestamptz starts_at
+        varchar status
+        text notes
+        timestamptz created_at
+    }
+    cms_page_versions {
+        bigint id PK
+        bigint page_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint amount_cents
+        char currency
+        timestamptz deleted_at
+        int quantity
+        timestamptz starts_at
+        boolean is_active
+        timestamptz created_at
+    }
+    cms_blocks {
+        bigint id PK
+        bigint page_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        jsonb metadata
+        varchar name
+        varchar locale
+        timestamptz created_at
+    }
+    cms_media_assets {
+        bigint id PK
+        bigint page_id FK
+        bigint organization_id FK
+        varchar code
+        int position
+        varchar email
+        timestamptz created_at
+    }
+    cms_menus {
+        bigint id PK
+        bigint page_id FK
+        bigint block_id FK
+        bigint user_id FK
+        bigint file_id FK
+        varchar code
+        jsonb metadata
+        timestamptz created_at
+    }
+    cms_menu_items {
+        bigint id PK
+        bigint page_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        timestamptz starts_at
+        numeric score
+        varchar status
+        timestamptz created_at
+    }
+    cms_redirects {
+        bigint id PK
+        bigint page_id FK
+        bigint organization_id FK
+        varchar locale
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    cms_locales {
+        bigint id PK
+        bigint page_id FK
+        bigint menu_item_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        int quantity
+        text notes
+        varchar locale
+        varchar name
+        varchar code
+        timestamptz created_at
+    }
+    cms_translations {
+        bigint id PK
+        bigint page_id FK
+        bigint locale_id FK
+        bigint organization_id FK
+        int quantity
+        varchar code
+        varchar locale
+        bigint amount_cents
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    cms_seo_metadata {
+        bigint id PK
+        bigint page_id FK
+        bigint menu_item_id FK
+        varchar external_ref
+        varchar email
+        numeric score
+        timestamptz created_at
+    }
+    cms_authors {
+        bigint id PK
+        bigint page_id FK
+        text notes
+        jsonb metadata
+        varchar status
+        varchar external_ref
+        int quantity
+        timestamptz created_at
+    }
+    cms_publish_schedules {
+        bigint id PK
+        bigint page_id FK
+        bigint translation_id FK
+        bigint price_list_id FK
+        char currency
+        varchar locale
+        timestamptz created_at
+    }
+    search_search_indexes {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        text notes
+        varchar locale
+        bigint amount_cents
+        varchar status
+        numeric score
+        timestamptz created_at
+    }
+    search_index_documents {
+        bigint id PK
+        bigint search_index_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        boolean is_active
+        char currency
+        varchar status
+        int quantity
+        varchar locale
+        timestamptz created_at
+    }
+    search_synonyms {
+        bigint id PK
+        bigint search_index_id FK
+        char currency
+        timestamptz starts_at
+        varchar email
+        timestamptz ends_at
+        varchar status
+        timestamptz created_at
+    }
+    search_stopwords {
+        bigint id PK
+        bigint search_index_id FK
+        bigint index_document_id FK
+        bigint user_id FK
+        text notes
+        varchar external_ref
+        varchar status
+        timestamptz created_at
+    }
+    search_search_queries {
+        bigint id PK
+        bigint search_index_id FK
+        int quantity
+        varchar email
+        numeric score
+        timestamptz created_at
+    }
+    search_query_clicks {
+        bigint id PK
+        bigint search_index_id FK
+        bigint stopword_id FK
+        bigint user_id FK
+        int position
+        numeric score
+        jsonb metadata
+        char currency
+        varchar name
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    search_boost_rules {
+        bigint id PK
+        bigint search_index_id FK
+        bigint search_query_id FK
+        char currency
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    search_facets {
+        bigint id PK
+        bigint search_index_id FK
+        bigint boost_rule_id FK
+        bigint query_click_id FK
+        varchar email
+        varchar name
+        timestamptz created_at
+    }
+    search_facet_values {
+        bigint id PK
+        bigint search_index_id FK
+        bigint synonym_id FK
+        bigint product_id FK
+        varchar email
+        char currency
+        timestamptz created_at
+    }
+    search_search_experiments {
+        bigint id PK
+        bigint search_index_id FK
+        bigint user_id FK
+        varchar external_ref
+        bigint amount_cents
+        text description
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    search_zero_result_queries {
+        bigint id PK
+        bigint search_index_id FK
+        bigint stopword_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        bigint price_list_id FK
+        varchar code
+        varchar status
+        text description
+        timestamptz created_at
+    }
+    search_autocomplete_terms {
+        bigint id PK
+        bigint search_index_id FK
+        bigint account_id FK
+        timestamptz starts_at
+        boolean is_active
+        timestamptz created_at
+    }
+    analytics_events {
+        bigint id PK
+        bigint user_id FK
+        timestamptz starts_at
+        varchar locale
+        timestamptz created_at
+    }
+    analytics_event_properties {
+        bigint id PK
+        bigint event_id FK
+        bigint organization_id FK
+        numeric score
+        int position
+        jsonb metadata
+        varchar external_ref
+        varchar locale
+        timestamptz created_at
+    }
+    analytics_page_views {
+        bigint id PK
+        bigint event_id FK
+        bigint organization_id FK
+        varchar locale
+        timestamptz deleted_at
+        int quantity
+        timestamptz created_at
+    }
+    analytics_sessions_daily {
+        bigint id PK
+        bigint event_id FK
+        bigint event_property_id FK
+        varchar locale
+        char currency
+        bigint amount_cents
+        text notes
+        timestamptz created_at
+    }
+    analytics_funnels {
+        bigint id PK
+        bigint event_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        text notes
+        varchar external_ref
+        varchar locale
+        timestamptz created_at
+    }
+    analytics_funnel_steps {
+        bigint id PK
+        bigint event_id FK
+        bigint sessions_daily_id FK
+        bigint user_id FK
+        varchar external_ref
+        boolean is_active
+        bigint amount_cents
+        jsonb metadata
+        timestamptz created_at
+    }
+    analytics_cohorts {
+        bigint id PK
+        bigint event_id FK
+        bigint sessions_daily_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        numeric score
+        char currency
+        varchar status
+        timestamptz created_at
+    }
+    analytics_cohort_members {
+        bigint id PK
+        bigint event_id FK
+        int position
+        timestamptz ends_at
+        jsonb metadata
+        varchar email
+        varchar code
+        timestamptz created_at
+    }
+    analytics_dashboards {
+        bigint id PK
+        bigint event_id FK
+        bigint user_id FK
+        bigint account_id FK
+        timestamptz starts_at
+        timestamptz deleted_at
+        varchar status
+        char currency
+        timestamptz created_at
+    }
+    analytics_dashboard_widgets {
+        bigint id PK
+        bigint event_id FK
+        bigint funnel_id FK
+        int quantity
+        char currency
+        jsonb metadata
+        timestamptz created_at
+    }
+    analytics_saved_queries {
+        bigint id PK
+        bigint event_id FK
+        bigint funnel_id FK
+        bigint user_id FK
+        jsonb metadata
+        timestamptz deleted_at
+        int quantity
+        boolean is_active
+        varchar email
+        timestamptz created_at
+    }
+    analytics_metric_definitions {
+        bigint id PK
+        bigint event_id FK
+        bigint cohort_member_id FK
+        bigint cohort_id FK
+        bigint user_id FK
+        varchar code
+        int position
+        timestamptz created_at
+    }
+    notifications_notification_templates {
+        bigint id PK
+        bigint user_id FK
+        bigint product_id FK
+        char currency
+        varchar name
+        boolean is_active
+        varchar status
+        int position
+        timestamptz created_at
+    }
+    notifications_notifications {
+        bigint id PK
+        bigint notification_template_id FK
+        varchar email
+        boolean is_active
+        timestamptz starts_at
+        varchar status
+        timestamptz created_at
+    }
+    notifications_notification_preferences {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        jsonb metadata
+        int position
+        timestamptz created_at
+    }
+    notifications_push_tokens {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint notification_id FK
+        text description
+        varchar code
+        bigint amount_cents
+        jsonb metadata
+        timestamptz created_at
+    }
+    notifications_sms_messages {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint organization_id FK
+        text notes
+        boolean is_active
+        varchar locale
+        varchar code
+        timestamptz created_at
+    }
+    notifications_email_messages {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint notification_preference_id FK
+        numeric score
+        boolean is_active
+        timestamptz ends_at
+        bigint amount_cents
+        timestamptz created_at
+    }
+    notifications_in_app_messages {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint email_message_id FK
+        bigint user_id FK
+        bigint amount_cents
+        varchar status
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    notifications_delivery_attempts {
+        bigint id PK
+        bigint notification_template_id FK
+        boolean is_active
+        text description
+        varchar email
+        text notes
+        char currency
+        timestamptz created_at
+    }
+    notifications_digest_schedules {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint product_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    notifications_channels {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint notification_preference_id FK
+        bigint sms_message_id FK
+        bigint user_id FK
+        bigint amount_cents
+        varchar code
+        varchar external_ref
+        jsonb metadata
+        timestamptz created_at
+    }
+    notifications_quiet_hours {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint in_app_message_id FK
+        bigint organization_id FK
+        bigint account_id FK
+        int quantity
+        varchar name
+        varchar status
+        timestamptz created_at
+    }
+    notifications_notification_events {
+        bigint id PK
+        bigint notification_template_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        varchar name
+        char currency
+        timestamptz created_at
+    }
+    hr_employees {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        bigint parent_id FK "self reference"
+        jsonb metadata
+        numeric score
+        char currency
+        boolean is_active
+        timestamptz starts_at
+        varchar external_ref
+        timestamptz created_at
+    }
+    hr_positions {
+        bigint id PK
+        bigint employee_id FK
+        varchar external_ref
+        timestamptz ends_at
+        varchar status
+        int quantity
+        timestamptz created_at
+    }
+    hr_employments {
+        bigint id PK
+        bigint employee_id FK
+        int position
+        varchar locale
+        varchar status
+        timestamptz created_at
+    }
+    hr_leave_requests {
+        bigint id PK
+        bigint employee_id FK
+        bigint employment_id FK
+        bigint user_id FK
+        varchar status
+        varchar email
+        timestamptz created_at
+    }
+    hr_leave_balances {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_request_id FK
+        bigint loyalty_program_id FK
+        varchar locale
+        timestamptz deleted_at
+        varchar external_ref
+        varchar email
+        int position
+        timestamptz created_at
+    }
+    hr_payroll_runs {
+        bigint id PK
+        bigint employee_id FK
+        bigint position_id FK
+        bigint user_id FK
+        timestamptz starts_at
+        text description
+        numeric score
+        timestamptz created_at
+    }
+    hr_payslips {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_balance_id FK
+        bigint user_id FK
+        bigint warehous_id FK
+        text description
+        int quantity
+        jsonb metadata
+        varchar name
+        timestamptz created_at
+    }
+    hr_benefits {
+        bigint id PK
+        bigint employee_id FK
+        bigint position_id FK
+        bigint user_id FK
+        timestamptz ends_at
+        varchar name
+        varchar external_ref
+        int position
+        char currency
+        timestamptz created_at
+    }
+    hr_benefit_enrolments {
+        bigint id PK
+        bigint employee_id FK
+        bigint position_id FK
+        varchar external_ref
+        varchar email
+        timestamptz created_at
+    }
+    hr_performance_reviews {
+        bigint id PK
+        bigint employee_id FK
+        varchar name
+        jsonb metadata
+        bigint amount_cents
+        int quantity
+        timestamptz created_at
+    }
+    hr_review_goals {
+        bigint id PK
+        bigint employee_id FK
+        bigint performance_review_id FK
+        varchar external_ref
+        jsonb metadata
+        bigint amount_cents
+        varchar status
+        text description
+        timestamptz created_at
+    }
+    hr_onboarding_tasks {
+        bigint id PK
+        bigint employee_id FK
+        bigint benefit_enrolment_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        timestamptz ends_at
+        varchar name
+        bigint amount_cents
+        jsonb metadata
+        varchar external_ref
+        timestamptz created_at
+    }
+    finance_ledger_accounts {
+        bigint id PK
+        bigint organization_id FK
+        varchar external_ref
+        char currency
+        varchar email
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    finance_journal_entries {
+        bigint id PK
+        bigint ledger_account_id FK
+        text notes
+        varchar email
+        varchar status
+        varchar name
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    finance_journal_lines {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint organization_id FK
+        varchar email
+        jsonb metadata
+        text description
+        timestamptz created_at
+    }
+    finance_fiscal_periods {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint journal_line_id FK
+        text description
+        boolean is_active
+        varchar name
+        timestamptz created_at
+    }
+    finance_bank_accounts {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint fiscal_period_id FK
+        boolean is_active
+        char currency
+        int quantity
+        varchar email
+        timestamptz created_at
+    }
+    finance_bank_transactions {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint journal_line_id FK
+        bigint organization_id FK
+        varchar email
+        timestamptz starts_at
+        varchar code
+        bigint amount_cents
+        jsonb metadata
+        timestamptz created_at
+    }
+    finance_reconciliations {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint organization_id FK
+        bigint amount_cents
+        timestamptz deleted_at
+        varchar locale
+        varchar email
+        int position
+        int quantity
+        timestamptz created_at
+    }
+    finance_expense_reports {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint journal_entry_id FK
+        bigint user_id FK
+        int quantity
+        varchar code
+        bigint amount_cents
+        varchar email
+        timestamptz created_at
+    }
+    finance_expense_lines {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint bank_account_id FK
+        bigint user_id FK
+        boolean is_active
+        varchar status
+        numeric score
+        int quantity
+        jsonb metadata
+        timestamptz created_at
+    }
+    finance_vendors {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint bank_account_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        timestamptz ends_at
+        varchar status
+        text description
+        varchar locale
+        timestamptz created_at
+    }
+    finance_vendor_bills {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint journal_line_id FK
+        boolean is_active
+        varchar email
+        timestamptz created_at
+    }
+    finance_budgets {
+        bigint id PK
+        bigint ledger_account_id FK
+        bigint journal_line_id FK
+        bigint user_id FK
+        numeric score
+        char currency
+        boolean is_active
+        timestamptz created_at
+    }
+    loyalty_loyalty_programs {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        numeric score
+        boolean is_active
+        varchar email
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    loyalty_loyalty_members {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar locale
+        boolean is_active
+        varchar code
+        varchar email
+        jsonb metadata
+        timestamptz created_at
+    }
+    loyalty_point_transactions {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint organization_id FK
+        varchar email
+        boolean is_active
+        varchar status
+        char currency
+        timestamptz created_at
+    }
+    loyalty_tiers {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint loyalty_member_id FK
+        varchar name
+        text description
+        int quantity
+        timestamptz ends_at
+        varchar email
+        timestamptz created_at
+    }
+    loyalty_tier_benefits {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint loyalty_member_id FK
+        text notes
+        varchar external_ref
+        varchar locale
+        timestamptz created_at
+    }
+    loyalty_rewards {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint organization_id FK
+        varchar external_ref
+        timestamptz ends_at
+        int quantity
+        timestamptz created_at
+    }
+    loyalty_reward_redemptions {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint point_transaction_id FK
+        bigint user_id FK
+        varchar external_ref
+        timestamptz ends_at
+        boolean is_active
+        timestamptz created_at
+    }
+    loyalty_referral_codes {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar name
+        numeric score
+        int position
+        timestamptz created_at
+    }
+    loyalty_referrals {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint referral_code_id FK
+        bigint organization_id FK
+        varchar email
+        numeric score
+        timestamptz created_at
+    }
+    loyalty_badges {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint reward_redemption_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar code
+        text description
+        varchar email
+        timestamptz created_at
+    }
+    loyalty_member_badges {
+        bigint id PK
+        bigint loyalty_program_id FK
+        timestamptz starts_at
+        boolean is_active
+        timestamptz created_at
+    }
+    loyalty_point_expiries {
+        bigint id PK
+        bigint loyalty_program_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint account_id FK
+        varchar locale
+        jsonb metadata
+        text notes
+        varchar status
+        timestamptz created_at
+    }
+    marketplace_sellers {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        numeric score
+        varchar status
+        timestamptz ends_at
+        text description
+        timestamptz created_at
+    }
+    marketplace_seller_listings {
+        bigint id PK
+        bigint seller_id FK
+        bigint user_id FK
+        bigint event_id FK
+        varchar external_ref
+        varchar code
+        varchar locale
+        int position
+        bigint amount_cents
+        timestamptz created_at
+    }
+    marketplace_seller_payout_accounts {
+        bigint id PK
+        bigint seller_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint calendar_id FK
+        timestamptz deleted_at
+        boolean is_active
+        varchar code
+        timestamptz created_at
+    }
+    marketplace_seller_ratings {
+        bigint id PK
+        bigint seller_id FK
+        bigint seller_listing_id FK
+        bigint user_id FK
+        text description
+        varchar external_ref
+        int position
+        varchar status
+        timestamptz created_at
+    }
+    marketplace_commissions {
+        bigint id PK
+        bigint seller_id FK
+        bigint seller_listing_id FK
+        bigint product_id FK
+        varchar status
+        int quantity
+        varchar email
+        timestamptz created_at
+    }
+    marketplace_commission_rules {
+        bigint id PK
+        bigint seller_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        numeric score
+        varchar email
+        varchar code
+        bigint amount_cents
+        varchar external_ref
+        timestamptz created_at
+    }
+    marketplace_seller_documents {
+        bigint id PK
+        bigint seller_id FK
+        bigint amount_cents
+        numeric score
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    marketplace_listing_moderation {
+        bigint id PK
+        bigint seller_id FK
+        bigint commission_rule_id FK
+        bigint organization_id FK
+        varchar email
+        varchar status
+        bigint amount_cents
+        varchar code
+        text description
+        timestamptz created_at
+    }
+    marketplace_seller_orders {
+        bigint id PK
+        bigint seller_id FK
+        bigint seller_listing_id FK
+        bigint order_id FK
+        varchar email
+        numeric score
+        int position
+        varchar external_ref
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    marketplace_seller_returns {
+        bigint id PK
+        bigint seller_id FK
+        bigint user_id FK
+        text notes
+        jsonb metadata
+        timestamptz created_at
+    }
+    marketplace_seller_messages {
+        bigint id PK
+        bigint seller_id FK
+        bigint commission_rule_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        text notes
+        numeric score
+        varchar email
+        boolean is_active
+        timestamptz created_at
+    }
+    marketplace_seller_tiers {
+        bigint id PK
+        bigint seller_id FK
+        bigint listing_moderation_id FK
+        bigint commission_rule_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar name
+        numeric score
+        timestamptz created_at
+    }
+    content_moderation_reports {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        bigint account_id FK
+        timestamptz starts_at
+        varchar external_ref
+        varchar code
+        bigint amount_cents
+        timestamptz created_at
+    }
+    content_moderation_report_reasons {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint account_id FK
+        varchar external_ref
+        varchar name
+        text description
+        varchar locale
+        varchar status
+        timestamptz created_at
+    }
+    content_moderation_moderation_actions {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint user_id FK
+        int quantity
+        timestamptz ends_at
+        char currency
+        varchar locale
+        text description
+        bigint amount_cents
+        timestamptz created_at
+    }
+    content_moderation_moderators {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_moderation_action_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar code
+        varchar name
+        timestamptz created_at
+    }
+    content_moderation_appeals {
+        bigint id PK
+        bigint moderation_report_id FK
+        char currency
+        timestamptz ends_at
+        bigint amount_cents
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    content_moderation_appeal_decisions {
+        bigint id PK
+        bigint moderation_report_id FK
+        text description
+        int quantity
+        timestamptz created_at
+    }
+    content_moderation_banned_terms {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint organization_id FK
+        varchar external_ref
+        int quantity
+        bigint amount_cents
+        numeric score
+        timestamptz created_at
+    }
+    content_moderation_ml_flags {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_appeal_decision_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        int quantity
+        varchar external_ref
+        timestamptz created_at
+    }
+    content_moderation_review_queues {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_moderation_action_id FK
+        timestamptz starts_at
+        text description
+        int position
+        timestamptz created_at
+    }
+    content_moderation_queue_assignments {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_appeal_decision_id FK
+        bigint event_id FK
+        varchar status
+        varchar code
+        timestamptz created_at
+    }
+    content_moderation_policy_versions {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_review_queue_id FK
+        bigint user_id FK
+        timestamptz starts_at
+        varchar locale
+        text notes
+        timestamptz created_at
+    }
+    content_moderation_strikes {
+        bigint id PK
+        bigint moderation_report_id FK
+        bigint moderation_queue_assignment_id FK
+        varchar locale
+        text notes
+        varchar code
+        varchar name
+        varchar email
+        timestamptz created_at
+    }
+    scheduling_calendars {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        int quantity
+        jsonb metadata
+        varchar status
+        timestamptz created_at
+    }
+    scheduling_calendar_events {
+        bigint id PK
+        bigint calendar_id FK
+        bigint organization_id FK
+        timestamptz starts_at
+        timestamptz deleted_at
+        bigint amount_cents
+        varchar email
+        timestamptz created_at
+    }
+    scheduling_event_attendees {
+        bigint id PK
+        bigint calendar_id FK
+        bigint user_id FK
+        varchar code
+        text description
+        timestamptz created_at
+    }
+    scheduling_availability_rules {
+        bigint id PK
+        bigint calendar_id FK
+        bigint account_id FK
+        char currency
+        boolean is_active
+        jsonb metadata
+        text description
+        varchar status
+        timestamptz created_at
+    }
+    scheduling_bookings {
+        bigint id PK
+        bigint calendar_id FK
+        varchar locale
+        text description
+        char currency
+        timestamptz created_at
+    }
+    scheduling_booking_reminders {
+        bigint id PK
+        bigint calendar_id FK
+        bigint availability_rule_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint product_id FK
+        varchar locale
+        jsonb metadata
+        varchar code
+        numeric score
+        timestamptz created_at
+    }
+    scheduling_resources {
+        bigint id PK
+        bigint calendar_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint amount_cents
+        text notes
+        varchar locale
+        timestamptz deleted_at
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    scheduling_resource_bookings {
+        bigint id PK
+        bigint calendar_id FK
+        bigint user_id FK
+        numeric score
+        text notes
+        timestamptz created_at
+    }
+    scheduling_time_slots {
+        bigint id PK
+        bigint calendar_id FK
+        varchar code
+        timestamptz ends_at
+        char currency
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    scheduling_holidays {
+        bigint id PK
+        bigint calendar_id FK
+        bigint resource_id FK
+        numeric score
+        bigint amount_cents
+        timestamptz created_at
+    }
+    scheduling_recurrence_rules {
+        bigint id PK
+        bigint calendar_id FK
+        bigint user_id FK
+        char currency
+        varchar external_ref
+        timestamptz created_at
+    }
+    scheduling_waitlists {
+        bigint id PK
+        bigint calendar_id FK
+        bigint holiday_id FK
+        bigint user_id FK
+        bigint order_id FK
+        numeric score
+        varchar email
+        timestamptz deleted_at
+        text notes
+        int position
+        boolean is_active
+        timestamptz created_at
+    }
+    files_files {
+        bigint id PK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        varchar name
+        jsonb metadata
+        timestamptz created_at
+    }
+    files_file_versions {
+        bigint id PK
+        bigint file_id FK
+        varchar email
+        bigint amount_cents
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    files_folders {
+        bigint id PK
+        bigint file_id FK
+        bigint user_id FK
+        bigint parent_id FK "self reference"
+        text description
+        bigint amount_cents
+        varchar status
+        timestamptz created_at
+    }
+    files_folder_permissions {
+        bigint id PK
+        bigint file_id FK
+        bigint folder_id FK
+        varchar locale
+        char currency
+        varchar email
+        timestamptz created_at
+    }
+    files_share_links {
+        bigint id PK
+        bigint file_id FK
+        bigint file_version_id FK
+        bigint account_id FK
+        varchar name
+        bigint amount_cents
+        jsonb metadata
+        timestamptz created_at
+    }
+    files_upload_sessions {
+        bigint id PK
+        bigint file_id FK
+        int position
+        bigint amount_cents
+        timestamptz created_at
+    }
+    files_virus_scans {
+        bigint id PK
+        bigint file_id FK
+        bigint file_version_id FK
+        char currency
+        timestamptz deleted_at
+        varchar external_ref
+        varchar name
+        timestamptz created_at
+    }
+    files_thumbnails {
+        bigint id PK
+        bigint file_id FK
+        bigint share_link_id FK
+        bigint file_version_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        text description
+        int position
+        timestamptz created_at
+    }
+    files_file_tags {
+        bigint id PK
+        bigint file_id FK
+        bigint order_id FK
+        varchar name
+        varchar email
+        timestamptz created_at
+    }
+    files_storage_quotas {
+        bigint id PK
+        bigint file_id FK
+        bigint folder_permission_id FK
+        bigint order_id FK
+        int quantity
+        jsonb metadata
+        timestamptz created_at
+    }
+    files_retention_policies {
+        bigint id PK
+        bigint file_id FK
+        bigint warehous_id FK
+        varchar email
+        numeric score
+        varchar status
+        timestamptz created_at
+    }
+    files_legal_holds {
+        bigint id PK
+        bigint file_id FK
+        bigint file_tag_id FK
+        bigint organization_id FK
+        bigint order_id FK
+        int quantity
+        bigint amount_cents
+        timestamptz created_at
+    }
+    integrations_integrations {
+        bigint id PK
+        bigint user_id FK
+        bigint file_id FK
+        timestamptz deleted_at
+        int position
+        timestamptz created_at
+    }
+    integrations_integration_accounts {
+        bigint id PK
+        bigint integration_id FK
+        bigint organization_id FK
+        jsonb metadata
+        timestamptz starts_at
+        varchar status
+        varchar external_ref
+        timestamptz created_at
+    }
+    integrations_webhooks {
+        bigint id PK
+        bigint integration_id FK
+        bigint organization_id FK
+        varchar email
+        varchar external_ref
+        timestamptz starts_at
+        int position
+        bigint amount_cents
+        timestamptz created_at
+    }
+    integrations_webhook_deliveries {
+        bigint id PK
+        bigint integration_id FK
+        boolean is_active
+        timestamptz deleted_at
+        bigint amount_cents
+        timestamptz created_at
+    }
+    integrations_sync_jobs {
+        bigint id PK
+        bigint integration_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint file_id FK
+        bigint amount_cents
+        char currency
+        int quantity
+        boolean is_active
+        timestamptz created_at
+    }
+    integrations_sync_job_runs {
+        bigint id PK
+        bigint integration_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        varchar status
+        timestamptz starts_at
+        jsonb metadata
+        boolean is_active
+        timestamptz created_at
+    }
+    integrations_field_mappings {
+        bigint id PK
+        bigint integration_id FK
+        bigint webhook_delivery_id FK
+        bigint user_id FK
+        varchar email
+        timestamptz starts_at
+        int quantity
+        varchar name
+        boolean is_active
+        timestamptz deleted_at
+        timestamptz created_at
+    }
+    integrations_oauth_grants {
+        bigint id PK
+        bigint integration_id FK
+        char currency
+        varchar name
+        timestamptz created_at
+    }
+    integrations_rate_limits {
+        bigint id PK
+        bigint integration_id FK
+        bigint user_id FK
+        bigint order_id FK
+        char currency
+        text notes
+        varchar external_ref
+        timestamptz created_at
+    }
+    integrations_connector_versions {
+        bigint id PK
+        bigint integration_id FK
+        bigint integration_account_id FK
+        int quantity
+        varchar external_ref
+        varchar code
+        text notes
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    integrations_import_batches {
+        bigint id PK
+        bigint integration_id FK
+        bigint oauth_grant_id FK
+        char currency
+        varchar locale
+        bigint amount_cents
+        boolean is_active
+        timestamptz created_at
+    }
+    integrations_import_rows {
+        bigint id PK
+        bigint integration_id FK
+        bigint webhook_delivery_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        bigint account_id FK
+        text notes
+        varchar locale
+        char currency
+        varchar name
+        timestamptz created_at
+    }
+    compliance_data_subject_requests {
+        bigint id PK
+        bigint user_id FK
+        int position
+        timestamptz ends_at
+        text notes
+        boolean is_active
+        varchar external_ref
+        timestamptz created_at
+    }
+    compliance_consents {
+        bigint id PK
+        bigint data_subject_request_id FK
+        varchar code
+        jsonb metadata
+        int quantity
+        varchar locale
+        timestamptz created_at
+    }
+    compliance_consent_versions {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint user_id FK
+        bigint organization_id FK
+        int position
+        varchar external_ref
+        timestamptz created_at
+    }
+    compliance_processing_activities {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint user_id FK
+        varchar name
+        text description
+        varchar locale
+        jsonb metadata
+        timestamptz ends_at
+        timestamptz created_at
+    }
+    compliance_dpias {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint user_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        text notes
+        timestamptz created_at
+    }
+    compliance_retention_schedules {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint consent_version_id FK
+        bigint account_id FK
+        boolean is_active
+        varchar email
+        timestamptz starts_at
+        varchar locale
+        timestamptz created_at
+    }
+    compliance_audit_logs {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint processing_activity_id FK
+        bigint user_id FK
+        text description
+        varchar locale
+        int quantity
+        boolean is_active
+        numeric score
+        timestamptz starts_at
+        timestamptz created_at
+    }
+    compliance_access_reviews {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint dpia_id FK
+        bigint user_id FK
+        bigint account_id FK
+        numeric score
+        varchar locale
+        timestamptz created_at
+    }
+    compliance_access_review_items {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint consent_version_id FK
+        bigint product_id FK
+        boolean is_active
+        varchar locale
+        timestamptz starts_at
+        varchar code
+        int quantity
+        bigint amount_cents
+        timestamptz created_at
+    }
+    compliance_policy_acknowledgements {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint audit_log_id FK
+        int position
+        timestamptz starts_at
+        numeric score
+        int quantity
+        varchar name
+        varchar email
+        timestamptz created_at
+    }
+    compliance_vendor_assessments {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint user_id FK
+        boolean is_active
+        text notes
+        numeric score
+        varchar name
+        varchar external_ref
+        timestamptz created_at
+    }
+    compliance_incidents {
+        bigint id PK
+        bigint data_subject_request_id FK
+        bigint policy_acknowledgement_id FK
+        text description
+        varchar locale
+        timestamptz created_at
+    }
+    catalog_products ||--o{ iam_users : "product_id"
+    iam_users ||--o{ iam_roles : "user_id"
+    org_organizations ||--o{ iam_roles : "organization_id"
+    iam_users ||--o{ iam_permissions : "user_id"
+    files_files ||--o{ iam_permissions : "file_id"
+    iam_users ||--o{ iam_user_roles : "user_id"
+    iam_permissions ||--o{ iam_user_roles : "permission_id"
+    org_organizations |o--o{ iam_user_roles : "organization_id"
+    sales_orders ||--o{ iam_user_roles : "order_id"
+    iam_users ||--o{ iam_role_permissions : "user_id"
+    iam_permissions ||--o{ iam_role_permissions : "permission_id"
+    iam_users ||--o{ iam_sessions : "user_id"
+    org_organizations ||--o{ iam_sessions : "organization_id"
+    iam_users ||--o{ iam_api_keys : "user_id"
+    org_organizations ||--o{ iam_api_keys : "organization_id"
+    iam_users ||--o{ iam_mfa_devices : "user_id"
+    iam_users ||--o{ iam_password_resets : "user_id"
+    iam_role_permissions |o--o{ iam_password_resets : "role_permission_id"
+    iam_users ||--o{ iam_login_attempts : "user_id"
+    iam_role_permissions ||--o{ iam_login_attempts : "role_permission_id"
+    iam_users ||--o{ iam_oauth_clients : "user_id"
+    iam_api_keys ||--o{ iam_oauth_clients : "api_key_id"
+    org_organizations ||--o{ iam_oauth_clients : "organization_id"
+    files_files ||--o{ iam_oauth_clients : "file_id"
+    iam_users ||--o{ iam_oauth_tokens : "user_id"
+    org_organizations ||--o{ iam_oauth_tokens : "organization_id"
+    iam_users ||--o{ org_organizations : "user_id"
+    org_organizations ||--o{ org_teams : "organization_id"
+    org_teams |o--o{ org_teams : "parent_id"
+    org_organizations ||--o{ org_team_members : "organization_id"
+    iam_users ||--o{ org_team_members : "user_id"
+    org_organizations ||--o{ org_invitations : "organization_id"
+    org_teams ||--o{ org_invitations : "team_id"
+    org_organizations ||--o{ org_org_settings : "organization_id"
+    iam_users ||--o{ org_org_settings : "user_id"
+    org_organizations ||--o{ org_domains : "organization_id"
+    org_invitations ||--o{ org_domains : "invitation_id"
+    catalog_products ||--o{ org_domains : "product_id"
+    org_organizations ||--o{ org_sso_connections : "organization_id"
+    crm_accounts ||--o{ org_sso_connections : "account_id"
+    org_organizations ||--o{ org_seats : "organization_id"
+    org_invitations |o--o{ org_seats : "invitation_id"
+    iam_users ||--o{ org_seats : "user_id"
+    org_organizations ||--o{ org_org_audit_events : "organization_id"
+    org_sso_connections |o--o{ org_org_audit_events : "sso_connection_id"
+    iam_users ||--o{ org_org_audit_events : "user_id"
+    org_organizations ||--o{ org_departments : "organization_id"
+    org_organizations ||--o{ org_cost_centres : "organization_id"
+    org_domains ||--o{ org_cost_centres : "domain_id"
+    org_organizations ||--o{ org_locations : "organization_id"
+    org_teams ||--o{ org_locations : "team_id"
+    iam_users ||--o{ org_locations : "user_id"
+    iam_users |o--o{ catalog_products : "user_id"
+    catalog_products ||--o{ catalog_product_variants : "product_id"
+    catalog_products ||--o{ catalog_categories : "product_id"
+    catalog_products ||--o{ catalog_product_categories : "product_id"
+    catalog_product_variants ||--o{ catalog_product_categories : "product_variant_id"
+    catalog_products ||--o{ catalog_brands : "product_id"
+    catalog_categories ||--o{ catalog_brands : "category_id"
+    iam_users |o--o{ catalog_brands : "user_id"
+    catalog_products ||--o{ catalog_attributes : "product_id"
+    catalog_products ||--o{ catalog_attribute_values : "product_id"
+    catalog_product_categories ||--o{ catalog_attribute_values : "product_category_id"
+    iam_users ||--o{ catalog_attribute_values : "user_id"
+    org_organizations ||--o{ catalog_attribute_values : "organization_id"
+    catalog_products ||--o{ catalog_variant_attributes : "product_id"
+    org_organizations ||--o{ catalog_variant_attributes : "organization_id"
+    scheduling_calendars |o--o{ catalog_variant_attributes : "calendar_id"
+    catalog_products ||--o{ catalog_product_images : "product_id"
+    org_organizations ||--o{ catalog_product_images : "organization_id"
+    sales_orders |o--o{ catalog_product_images : "order_id"
+    catalog_products ||--o{ catalog_product_reviews : "product_id"
+    files_files ||--o{ catalog_product_reviews : "file_id"
+    catalog_products ||--o{ catalog_review_votes : "product_id"
+    iam_users ||--o{ catalog_review_votes : "user_id"
+    org_organizations ||--o{ catalog_review_votes : "organization_id"
+    search_search_indexes |o--o{ catalog_review_votes : "search_index_id"
+    catalog_products ||--o{ catalog_bundles : "product_id"
+    catalog_product_images ||--o{ catalog_bundles : "product_image_id"
+    iam_users ||--o{ catalog_bundles : "user_id"
+    sales_orders ||--o{ pricing_price_lists : "order_id"
+    pricing_price_lists ||--o{ pricing_prices : "price_list_id"
+    iam_users ||--o{ pricing_prices : "user_id"
+    org_organizations |o--o{ pricing_prices : "organization_id"
+    pricing_price_lists ||--o{ pricing_discounts : "price_list_id"
+    iam_users |o--o{ pricing_discounts : "user_id"
+    search_search_indexes |o--o{ pricing_discounts : "search_index_id"
+    pricing_price_lists ||--o{ pricing_coupons : "price_list_id"
+    pricing_discounts ||--o{ pricing_coupons : "discount_id"
+    iam_users |o--o{ pricing_coupons : "user_id"
+    pricing_price_lists ||--o{ pricing_coupon_redemptions : "price_list_id"
+    pricing_price_lists ||--o{ pricing_promotions : "price_list_id"
+    pricing_discounts ||--o{ pricing_promotions : "discount_id"
+    pricing_price_lists ||--o{ pricing_promotion_rules : "price_list_id"
+    pricing_promotions ||--o{ pricing_promotion_rules : "promotion_id"
+    iam_users ||--o{ pricing_promotion_rules : "user_id"
+    pricing_price_lists ||--o{ pricing_tax_rates : "price_list_id"
+    org_organizations |o--o{ pricing_tax_rates : "organization_id"
+    pricing_price_lists ||--o{ pricing_tax_zones : "price_list_id"
+    pricing_promotions ||--o{ pricing_tax_zones : "promotion_id"
+    iam_users ||--o{ pricing_tax_zones : "user_id"
+    pricing_price_lists ||--o{ pricing_currency_rates : "price_list_id"
+    files_files ||--o{ pricing_currency_rates : "file_id"
+    pricing_price_lists ||--o{ pricing_price_overrides : "price_list_id"
+    pricing_coupons ||--o{ pricing_price_overrides : "coupon_id"
+    pricing_price_lists ||--o{ pricing_volume_tiers : "price_list_id"
+    pricing_coupons ||--o{ pricing_volume_tiers : "coupon_id"
+    iam_users ||--o{ pricing_volume_tiers : "user_id"
+    iam_users |o--o{ sales_orders : "user_id"
+    catalog_products ||--o{ sales_orders : "product_id"
+    sales_orders ||--o{ sales_order_lines : "order_id"
+    iam_users ||--o{ sales_order_lines : "user_id"
+    org_organizations |o--o{ sales_order_lines : "organization_id"
+    sales_orders ||--o{ sales_order_status_history : "order_id"
+    iam_users |o--o{ sales_order_status_history : "user_id"
+    sales_orders ||--o{ sales_carts : "order_id"
+    sales_order_status_history |o--o{ sales_carts : "order_status_history_id"
+    iam_users |o--o{ sales_carts : "user_id"
+    catalog_products ||--o{ sales_carts : "product_id"
+    sales_orders ||--o{ sales_cart_items : "order_id"
+    sales_orders ||--o{ sales_quotes : "order_id"
+    sales_carts ||--o{ sales_quotes : "cart_id"
+    iam_users |o--o{ sales_quotes : "user_id"
+    sales_orders ||--o{ sales_quote_lines : "order_id"
+    sales_cart_items |o--o{ sales_quote_lines : "cart_item_id"
+    iam_users ||--o{ sales_quote_lines : "user_id"
+    org_organizations |o--o{ sales_quote_lines : "organization_id"
+    sales_orders ||--o{ sales_order_notes : "order_id"
+    sales_cart_items |o--o{ sales_order_notes : "cart_item_id"
+    iam_users ||--o{ sales_order_notes : "user_id"
+    sales_orders ||--o{ sales_order_tags : "order_id"
+    sales_quote_lines ||--o{ sales_order_tags : "quote_line_id"
+    sales_orders ||--o{ sales_gift_messages : "order_id"
+    sales_order_status_history |o--o{ sales_gift_messages : "order_status_history_id"
+    sales_orders ||--o{ sales_checkout_sessions : "order_id"
+    catalog_products ||--o{ sales_checkout_sessions : "product_id"
+    sales_orders ||--o{ sales_abandoned_carts : "order_id"
+    sales_carts ||--o{ sales_abandoned_carts : "cart_id"
+    iam_users ||--o{ sales_abandoned_carts : "user_id"
+    iam_users |o--o{ payments_payments : "user_id"
+    org_organizations ||--o{ payments_payments : "organization_id"
+    cms_pages |o--o{ payments_payments : "page_id"
+    payments_payments ||--o{ payments_payment_methods : "payment_id"
+    org_organizations ||--o{ payments_payment_methods : "organization_id"
+    support_tickets |o--o{ payments_payment_methods : "ticket_id"
+    payments_payments ||--o{ payments_payment_attempts : "payment_id"
+    org_organizations |o--o{ payments_payment_attempts : "organization_id"
+    payments_payments ||--o{ payments_refunds : "payment_id"
+    payments_payment_methods ||--o{ payments_refunds : "payment_method_id"
+    iam_users ||--o{ payments_refunds : "user_id"
+    org_organizations ||--o{ payments_refunds : "organization_id"
+    payments_payments ||--o{ payments_chargebacks : "payment_id"
+    payments_payment_attempts ||--o{ payments_chargebacks : "payment_attempt_id"
+    iam_users |o--o{ payments_chargebacks : "user_id"
+    org_organizations |o--o{ payments_chargebacks : "organization_id"
+    catalog_products ||--o{ payments_chargebacks : "product_id"
+    payments_payments ||--o{ payments_payouts : "payment_id"
+    payments_payment_attempts ||--o{ payments_payouts : "payment_attempt_id"
+    payments_payment_methods |o--o{ payments_payouts : "payment_method_id"
+    payments_payments ||--o{ payments_payout_items : "payment_id"
+    shipping_shipments |o--o{ payments_payout_items : "shipment_id"
+    payments_payments ||--o{ payments_wallets : "payment_id"
+    iam_users ||--o{ payments_wallets : "user_id"
+    payments_payments ||--o{ payments_wallet_transactions : "payment_id"
+    sales_orders |o--o{ payments_wallet_transactions : "order_id"
+    payments_payments ||--o{ payments_payment_webhooks : "payment_id"
+    iam_users |o--o{ payments_payment_webhooks : "user_id"
+    payments_payments ||--o{ payments_fraud_scores : "payment_id"
+    payments_wallet_transactions |o--o{ payments_fraud_scores : "wallet_transaction_id"
+    org_organizations ||--o{ payments_fraud_scores : "organization_id"
+    payments_payments ||--o{ payments_three_ds_challenges : "payment_id"
+    files_files |o--o{ payments_three_ds_challenges : "file_id"
+    iam_users ||--o{ billing_subscriptions : "user_id"
+    org_organizations |o--o{ billing_subscriptions : "organization_id"
+    billing_subscriptions ||--o{ billing_subscription_items : "subscription_id"
+    billing_subscriptions ||--o{ billing_plans : "subscription_id"
+    billing_subscriptions ||--o{ billing_plan_prices : "subscription_id"
+    billing_subscription_items ||--o{ billing_plan_prices : "subscription_item_id"
+    iam_users |o--o{ billing_plan_prices : "user_id"
+    billing_subscriptions ||--o{ billing_invoices : "subscription_id"
+    billing_plans |o--o{ billing_invoices : "plan_id"
+    billing_subscriptions ||--o{ billing_invoice_lines : "subscription_id"
+    iam_users ||--o{ billing_invoice_lines : "user_id"
+    files_files ||--o{ billing_invoice_lines : "file_id"
+    billing_subscriptions ||--o{ billing_credit_notes : "subscription_id"
+    org_organizations |o--o{ billing_credit_notes : "organization_id"
+    catalog_products ||--o{ billing_credit_notes : "product_id"
+    files_files ||--o{ billing_credit_notes : "file_id"
+    billing_subscriptions ||--o{ billing_usage_records : "subscription_id"
+    iam_users |o--o{ billing_usage_records : "user_id"
+    crm_accounts ||--o{ billing_usage_records : "account_id"
+    billing_subscriptions ||--o{ billing_billing_accounts : "subscription_id"
+    billing_subscriptions ||--o{ billing_dunning_attempts : "subscription_id"
+    billing_usage_records ||--o{ billing_dunning_attempts : "usage_record_id"
+    billing_subscription_items |o--o{ billing_dunning_attempts : "subscription_item_id"
+    iam_users ||--o{ billing_dunning_attempts : "user_id"
+    billing_subscriptions ||--o{ billing_tax_ids : "subscription_id"
+    sales_orders ||--o{ billing_tax_ids : "order_id"
+    billing_subscriptions ||--o{ billing_billing_contacts : "subscription_id"
+    billing_dunning_attempts |o--o{ billing_billing_contacts : "dunning_attempt_id"
+    org_organizations ||--o{ billing_billing_contacts : "organization_id"
+    iam_users ||--o{ inventory_warehouses : "user_id"
+    org_organizations ||--o{ inventory_warehouses : "organization_id"
+    inventory_warehouses ||--o{ inventory_stock_levels : "warehous_id"
+    inventory_warehouses ||--o{ inventory_stock_movements : "warehous_id"
+    iam_users |o--o{ inventory_stock_movements : "user_id"
+    inventory_warehouses ||--o{ inventory_bins : "warehous_id"
+    inventory_stock_levels ||--o{ inventory_bins : "stock_level_id"
+    inventory_warehouses ||--o{ inventory_bin_contents : "warehous_id"
+    iam_users |o--o{ inventory_bin_contents : "user_id"
+    inventory_warehouses ||--o{ inventory_purchase_orders : "warehous_id"
+    inventory_bins |o--o{ inventory_purchase_orders : "bin_id"
+    iam_users ||--o{ inventory_purchase_orders : "user_id"
+    org_organizations ||--o{ inventory_purchase_orders : "organization_id"
+    catalog_products |o--o{ inventory_purchase_orders : "product_id"
+    inventory_warehouses ||--o{ inventory_purchase_order_lines : "warehous_id"
+    crm_accounts ||--o{ inventory_purchase_order_lines : "account_id"
+    inventory_warehouses ||--o{ inventory_suppliers : "warehous_id"
+    inventory_warehouses ||--o{ inventory_supplier_products : "warehous_id"
+    inventory_purchase_orders |o--o{ inventory_supplier_products : "purchase_order_id"
+    iam_users ||--o{ inventory_supplier_products : "user_id"
+    org_organizations ||--o{ inventory_supplier_products : "organization_id"
+    catalog_products |o--o{ inventory_supplier_products : "product_id"
+    inventory_warehouses ||--o{ inventory_stock_reservations : "warehous_id"
+    catalog_products |o--o{ inventory_stock_reservations : "product_id"
+    inventory_warehouses ||--o{ inventory_cycle_counts : "warehous_id"
+    iam_users |o--o{ inventory_cycle_counts : "user_id"
+    inventory_warehouses ||--o{ inventory_cycle_count_lines : "warehous_id"
+    inventory_stock_movements ||--o{ inventory_cycle_count_lines : "stock_movement_id"
+    inventory_stock_levels |o--o{ inventory_cycle_count_lines : "stock_level_id"
+    iam_users |o--o{ inventory_cycle_count_lines : "user_id"
+    iam_users ||--o{ shipping_shipments : "user_id"
+    shipping_shipments ||--o{ shipping_shipment_items : "shipment_id"
+    shipping_shipments ||--o{ shipping_carriers : "shipment_id"
+    shipping_shipments ||--o{ shipping_carrier_services : "shipment_id"
+    shipping_carriers ||--o{ shipping_carrier_services : "carrier_id"
+    catalog_products ||--o{ shipping_carrier_services : "product_id"
+    search_search_indexes |o--o{ shipping_carrier_services : "search_index_id"
+    shipping_shipments ||--o{ shipping_tracking_events : "shipment_id"
+    shipping_carriers ||--o{ shipping_tracking_events : "carrier_id"
+    org_organizations |o--o{ shipping_tracking_events : "organization_id"
+    catalog_products ||--o{ shipping_tracking_events : "product_id"
+    shipping_shipments ||--o{ shipping_parcels : "shipment_id"
+    shipping_carriers ||--o{ shipping_parcels : "carrier_id"
+    files_files ||--o{ shipping_parcels : "file_id"
+    shipping_shipments ||--o{ shipping_shipping_labels : "shipment_id"
+    shipping_carriers ||--o{ shipping_shipping_labels : "carrier_id"
+    shipping_tracking_events |o--o{ shipping_shipping_labels : "tracking_event_id"
+    org_organizations ||--o{ shipping_shipping_labels : "organization_id"
+    catalog_products ||--o{ shipping_shipping_labels : "product_id"
+    support_tickets |o--o{ shipping_shipping_labels : "ticket_id"
+    shipping_shipments ||--o{ shipping_delivery_slots : "shipment_id"
+    shipping_shipment_items ||--o{ shipping_delivery_slots : "shipment_item_id"
+    iam_users ||--o{ shipping_delivery_slots : "user_id"
+    shipping_shipments ||--o{ shipping_pickup_points : "shipment_id"
+    shipping_parcels ||--o{ shipping_pickup_points : "parcel_id"
+    shipping_shipment_items |o--o{ shipping_pickup_points : "shipment_item_id"
+    shipping_shipments ||--o{ shipping_returns : "shipment_id"
+    shipping_carrier_services ||--o{ shipping_returns : "carrier_service_id"
+    iam_users |o--o{ shipping_returns : "user_id"
+    crm_accounts ||--o{ shipping_returns : "account_id"
+    sales_orders |o--o{ shipping_returns : "order_id"
+    shipping_shipments ||--o{ shipping_return_items : "shipment_id"
+    iam_users ||--o{ shipping_return_items : "user_id"
+    shipping_shipments ||--o{ shipping_return_reasons : "shipment_id"
+    shipping_parcels |o--o{ shipping_return_reasons : "parcel_id"
+    iam_users |o--o{ support_tickets : "user_id"
+    org_organizations ||--o{ support_tickets : "organization_id"
+    catalog_products ||--o{ support_tickets : "product_id"
+    support_tickets ||--o{ support_ticket_messages : "ticket_id"
+    iam_users ||--o{ support_ticket_messages : "user_id"
+    support_ticket_messages |o--o{ support_ticket_messages : "parent_id"
+    support_tickets ||--o{ support_ticket_tags : "ticket_id"
+    iam_users |o--o{ support_ticket_tags : "user_id"
+    support_tickets ||--o{ support_ticket_assignments : "ticket_id"
+    sales_orders ||--o{ support_ticket_assignments : "order_id"
+    support_tickets ||--o{ support_macros : "ticket_id"
+    support_tickets ||--o{ support_sla_policies : "ticket_id"
+    support_ticket_tags ||--o{ support_sla_policies : "ticket_tag_id"
+    support_tickets ||--o{ support_sla_breaches : "ticket_id"
+    support_macros ||--o{ support_sla_breaches : "macro_id"
+    org_organizations ||--o{ support_sla_breaches : "organization_id"
+    support_tickets ||--o{ support_csat_surveys : "ticket_id"
+    support_macros |o--o{ support_csat_surveys : "macro_id"
+    support_ticket_assignments |o--o{ support_csat_surveys : "ticket_assignment_id"
+    crm_accounts |o--o{ support_csat_surveys : "account_id"
+    support_tickets ||--o{ support_csat_responses : "ticket_id"
+    support_ticket_tags |o--o{ support_csat_responses : "ticket_tag_id"
+    org_organizations |o--o{ support_csat_responses : "organization_id"
+    support_tickets ||--o{ support_kb_articles : "ticket_id"
+    support_macros ||--o{ support_kb_articles : "macro_id"
+    iam_users ||--o{ support_kb_articles : "user_id"
+    support_tickets ||--o{ support_kb_article_versions : "ticket_id"
+    support_csat_surveys ||--o{ support_kb_article_versions : "csat_survey_id"
+    iam_users ||--o{ support_kb_article_versions : "user_id"
+    support_tickets ||--o{ support_support_queues : "ticket_id"
+    support_kb_articles ||--o{ support_support_queues : "kb_article_id"
+    iam_users ||--o{ support_support_queues : "user_id"
+    iam_users ||--o{ marketing_campaigns : "user_id"
+    org_organizations ||--o{ marketing_campaigns : "organization_id"
+    marketing_campaigns ||--o{ marketing_campaign_audiences : "campaign_id"
+    org_organizations |o--o{ marketing_campaign_audiences : "organization_id"
+    marketing_campaigns ||--o{ marketing_segments : "campaign_id"
+    crm_accounts ||--o{ marketing_segments : "account_id"
+    marketing_campaigns ||--o{ marketing_segment_members : "campaign_id"
+    marketing_campaign_audiences ||--o{ marketing_segment_members : "campaign_audience_id"
+    iam_users ||--o{ marketing_segment_members : "user_id"
+    marketing_campaigns ||--o{ marketing_email_templates : "campaign_id"
+    marketing_segments |o--o{ marketing_email_templates : "segment_id"
+    catalog_products ||--o{ marketing_email_templates : "product_id"
+    marketing_campaigns ||--o{ marketing_email_sends : "campaign_id"
+    marketing_segment_members ||--o{ marketing_email_sends : "segment_member_id"
+    iam_users ||--o{ marketing_email_sends : "user_id"
+    marketing_campaigns ||--o{ marketing_email_events : "campaign_id"
+    marketing_email_sends ||--o{ marketing_email_events : "email_send_id"
+    marketing_segments |o--o{ marketing_email_events : "segment_id"
+    iam_users ||--o{ marketing_email_events : "user_id"
+    files_files |o--o{ marketing_email_events : "file_id"
+    marketing_campaigns ||--o{ marketing_utm_links : "campaign_id"
+    marketing_campaigns ||--o{ marketing_landing_pages : "campaign_id"
+    marketing_campaigns ||--o{ marketing_ab_tests : "campaign_id"
+    marketing_campaigns ||--o{ marketing_ab_test_variants : "campaign_id"
+    iam_users ||--o{ marketing_ab_test_variants : "user_id"
+    marketing_campaigns ||--o{ marketing_unsubscribes : "campaign_id"
+    iam_users ||--o{ crm_accounts : "user_id"
+    org_organizations ||--o{ crm_accounts : "organization_id"
+    crm_accounts |o--o{ crm_accounts : "parent_id"
+    crm_accounts ||--o{ crm_contacts : "account_id"
+    org_organizations ||--o{ crm_contacts : "organization_id"
+    search_search_indexes |o--o{ crm_contacts : "search_index_id"
+    crm_accounts ||--o{ crm_leads : "account_id"
+    iam_users |o--o{ crm_leads : "user_id"
+    org_organizations |o--o{ crm_leads : "organization_id"
+    crm_accounts ||--o{ crm_opportunities : "account_id"
+    crm_contacts ||--o{ crm_opportunities : "contact_id"
+    iam_users |o--o{ crm_opportunities : "user_id"
+    crm_accounts ||--o{ crm_opportunity_stages : "account_id"
+    crm_contacts |o--o{ crm_opportunity_stages : "contact_id"
+    crm_accounts ||--o{ crm_activities : "account_id"
+    catalog_products ||--o{ crm_activities : "product_id"
+    cms_pages |o--o{ crm_activities : "page_id"
+    crm_accounts ||--o{ crm_tasks : "account_id"
+    crm_opportunities ||--o{ crm_tasks : "opportunity_id"
+    crm_accounts ||--o{ crm_notes : "account_id"
+    iam_users ||--o{ crm_notes : "user_id"
+    org_organizations ||--o{ crm_notes : "organization_id"
+    crm_accounts ||--o{ crm_pipelines : "account_id"
+    crm_notes ||--o{ crm_pipelines : "note_id"
+    crm_tasks |o--o{ crm_pipelines : "task_id"
+    iam_users ||--o{ crm_pipelines : "user_id"
+    catalog_products ||--o{ crm_pipelines : "product_id"
+    crm_accounts ||--o{ crm_account_owners : "account_id"
+    catalog_products ||--o{ crm_account_owners : "product_id"
+    crm_accounts ||--o{ crm_lead_sources : "account_id"
+    crm_leads ||--o{ crm_lead_sources : "lead_id"
+    files_files ||--o{ crm_lead_sources : "file_id"
+    crm_accounts ||--o{ crm_contact_roles : "account_id"
+    org_organizations ||--o{ crm_contact_roles : "organization_id"
+    catalog_products ||--o{ crm_contact_roles : "product_id"
+    org_organizations |o--o{ cms_pages : "organization_id"
+    integrations_integrations |o--o{ cms_pages : "integration_id"
+    cms_pages ||--o{ cms_page_versions : "page_id"
+    iam_users ||--o{ cms_page_versions : "user_id"
+    org_organizations |o--o{ cms_page_versions : "organization_id"
+    cms_pages ||--o{ cms_blocks : "page_id"
+    org_organizations ||--o{ cms_blocks : "organization_id"
+    catalog_products ||--o{ cms_blocks : "product_id"
+    cms_pages ||--o{ cms_media_assets : "page_id"
+    org_organizations ||--o{ cms_media_assets : "organization_id"
+    cms_pages ||--o{ cms_menus : "page_id"
+    cms_blocks |o--o{ cms_menus : "block_id"
+    iam_users ||--o{ cms_menus : "user_id"
+    files_files ||--o{ cms_menus : "file_id"
+    cms_pages ||--o{ cms_menu_items : "page_id"
+    iam_users ||--o{ cms_menu_items : "user_id"
+    org_organizations ||--o{ cms_menu_items : "organization_id"
+    catalog_products ||--o{ cms_menu_items : "product_id"
+    cms_pages ||--o{ cms_redirects : "page_id"
+    org_organizations ||--o{ cms_redirects : "organization_id"
+    cms_pages ||--o{ cms_locales : "page_id"
+    cms_menu_items |o--o{ cms_locales : "menu_item_id"
+    iam_users |o--o{ cms_locales : "user_id"
+    org_organizations ||--o{ cms_locales : "organization_id"
+    sales_orders ||--o{ cms_locales : "order_id"
+    cms_pages ||--o{ cms_translations : "page_id"
+    cms_locales ||--o{ cms_translations : "locale_id"
+    org_organizations |o--o{ cms_translations : "organization_id"
+    cms_pages ||--o{ cms_seo_metadata : "page_id"
+    cms_menu_items ||--o{ cms_seo_metadata : "menu_item_id"
+    cms_pages ||--o{ cms_authors : "page_id"
+    cms_pages ||--o{ cms_publish_schedules : "page_id"
+    cms_translations ||--o{ cms_publish_schedules : "translation_id"
+    pricing_price_lists |o--o{ cms_publish_schedules : "price_list_id"
+    iam_users |o--o{ search_search_indexes : "user_id"
+    org_organizations ||--o{ search_search_indexes : "organization_id"
+    search_search_indexes ||--o{ search_index_documents : "search_index_id"
+    iam_users ||--o{ search_index_documents : "user_id"
+    org_organizations |o--o{ search_index_documents : "organization_id"
+    catalog_products |o--o{ search_index_documents : "product_id"
+    search_search_indexes ||--o{ search_synonyms : "search_index_id"
+    search_search_indexes ||--o{ search_stopwords : "search_index_id"
+    search_index_documents ||--o{ search_stopwords : "index_document_id"
+    iam_users ||--o{ search_stopwords : "user_id"
+    search_search_indexes ||--o{ search_search_queries : "search_index_id"
+    search_search_indexes ||--o{ search_query_clicks : "search_index_id"
+    search_stopwords |o--o{ search_query_clicks : "stopword_id"
+    iam_users ||--o{ search_query_clicks : "user_id"
+    search_search_indexes ||--o{ search_boost_rules : "search_index_id"
+    search_search_queries |o--o{ search_boost_rules : "search_query_id"
+    search_search_indexes ||--o{ search_facets : "search_index_id"
+    search_boost_rules ||--o{ search_facets : "boost_rule_id"
+    search_query_clicks |o--o{ search_facets : "query_click_id"
+    search_search_indexes ||--o{ search_facet_values : "search_index_id"
+    search_synonyms ||--o{ search_facet_values : "synonym_id"
+    catalog_products ||--o{ search_facet_values : "product_id"
+    search_search_indexes ||--o{ search_search_experiments : "search_index_id"
+    iam_users ||--o{ search_search_experiments : "user_id"
+    search_search_indexes ||--o{ search_zero_result_queries : "search_index_id"
+    search_stopwords ||--o{ search_zero_result_queries : "stopword_id"
+    org_organizations |o--o{ search_zero_result_queries : "organization_id"
+    sales_orders |o--o{ search_zero_result_queries : "order_id"
+    pricing_price_lists |o--o{ search_zero_result_queries : "price_list_id"
+    search_search_indexes ||--o{ search_autocomplete_terms : "search_index_id"
+    crm_accounts ||--o{ search_autocomplete_terms : "account_id"
+    iam_users |o--o{ analytics_events : "user_id"
+    analytics_events ||--o{ analytics_event_properties : "event_id"
+    org_organizations ||--o{ analytics_event_properties : "organization_id"
+    analytics_events ||--o{ analytics_page_views : "event_id"
+    org_organizations |o--o{ analytics_page_views : "organization_id"
+    analytics_events ||--o{ analytics_sessions_daily : "event_id"
+    analytics_event_properties |o--o{ analytics_sessions_daily : "event_property_id"
+    analytics_events ||--o{ analytics_funnels : "event_id"
+    iam_users ||--o{ analytics_funnels : "user_id"
+    analytics_events ||--o{ analytics_funnel_steps : "event_id"
+    analytics_sessions_daily |o--o{ analytics_funnel_steps : "sessions_daily_id"
+    iam_users |o--o{ analytics_funnel_steps : "user_id"
+    analytics_events ||--o{ analytics_cohorts : "event_id"
+    analytics_sessions_daily ||--o{ analytics_cohorts : "sessions_daily_id"
+    iam_users ||--o{ analytics_cohorts : "user_id"
+    analytics_events ||--o{ analytics_cohort_members : "event_id"
+    analytics_events ||--o{ analytics_dashboards : "event_id"
+    iam_users ||--o{ analytics_dashboards : "user_id"
+    crm_accounts |o--o{ analytics_dashboards : "account_id"
+    analytics_events ||--o{ analytics_dashboard_widgets : "event_id"
+    analytics_funnels |o--o{ analytics_dashboard_widgets : "funnel_id"
+    analytics_events ||--o{ analytics_saved_queries : "event_id"
+    analytics_funnels ||--o{ analytics_saved_queries : "funnel_id"
+    iam_users |o--o{ analytics_saved_queries : "user_id"
+    analytics_events ||--o{ analytics_metric_definitions : "event_id"
+    analytics_cohort_members ||--o{ analytics_metric_definitions : "cohort_member_id"
+    analytics_cohorts |o--o{ analytics_metric_definitions : "cohort_id"
+    iam_users |o--o{ analytics_metric_definitions : "user_id"
+    iam_users ||--o{ notifications_notification_templates : "user_id"
+    catalog_products ||--o{ notifications_notification_templates : "product_id"
+    notifications_notification_templates ||--o{ notifications_notifications : "notification_template_id"
+    notifications_notification_templates ||--o{ notifications_notification_preferences : "notification_template_id"
+    iam_users |o--o{ notifications_notification_preferences : "user_id"
+    org_organizations ||--o{ notifications_notification_preferences : "organization_id"
+    notifications_notification_templates ||--o{ notifications_push_tokens : "notification_template_id"
+    notifications_notifications |o--o{ notifications_push_tokens : "notification_id"
+    notifications_notification_templates ||--o{ notifications_sms_messages : "notification_template_id"
+    org_organizations ||--o{ notifications_sms_messages : "organization_id"
+    notifications_notification_templates ||--o{ notifications_email_messages : "notification_template_id"
+    notifications_notification_preferences |o--o{ notifications_email_messages : "notification_preference_id"
+    notifications_notification_templates ||--o{ notifications_in_app_messages : "notification_template_id"
+    notifications_email_messages ||--o{ notifications_in_app_messages : "email_message_id"
+    iam_users ||--o{ notifications_in_app_messages : "user_id"
+    notifications_notification_templates ||--o{ notifications_delivery_attempts : "notification_template_id"
+    notifications_notification_templates ||--o{ notifications_digest_schedules : "notification_template_id"
+    catalog_products ||--o{ notifications_digest_schedules : "product_id"
+    iam_users |o--o{ notifications_digest_schedules : "user_id"
+    notifications_notification_templates ||--o{ notifications_channels : "notification_template_id"
+    notifications_notification_preferences ||--o{ notifications_channels : "notification_preference_id"
+    notifications_sms_messages |o--o{ notifications_channels : "sms_message_id"
+    iam_users ||--o{ notifications_channels : "user_id"
+    notifications_notification_templates ||--o{ notifications_quiet_hours : "notification_template_id"
+    notifications_in_app_messages ||--o{ notifications_quiet_hours : "in_app_message_id"
+    org_organizations ||--o{ notifications_quiet_hours : "organization_id"
+    crm_accounts ||--o{ notifications_quiet_hours : "account_id"
+    notifications_notification_templates ||--o{ notifications_notification_events : "notification_template_id"
+    iam_users ||--o{ notifications_notification_events : "user_id"
+    org_organizations |o--o{ notifications_notification_events : "organization_id"
+    sales_orders ||--o{ notifications_notification_events : "order_id"
+    iam_users ||--o{ hr_employees : "user_id"
+    org_organizations ||--o{ hr_employees : "organization_id"
+    sales_orders ||--o{ hr_employees : "order_id"
+    hr_employees |o--o{ hr_employees : "parent_id"
+    hr_employees ||--o{ hr_positions : "employee_id"
+    hr_employees ||--o{ hr_employments : "employee_id"
+    hr_employees ||--o{ hr_leave_requests : "employee_id"
+    hr_employments ||--o{ hr_leave_requests : "employment_id"
+    iam_users ||--o{ hr_leave_requests : "user_id"
+    hr_employees ||--o{ hr_leave_balances : "employee_id"
+    hr_leave_requests |o--o{ hr_leave_balances : "leave_request_id"
+    loyalty_loyalty_programs |o--o{ hr_leave_balances : "loyalty_program_id"
+    hr_employees ||--o{ hr_payroll_runs : "employee_id"
+    hr_positions |o--o{ hr_payroll_runs : "position_id"
+    iam_users ||--o{ hr_payroll_runs : "user_id"
+    hr_employees ||--o{ hr_payslips : "employee_id"
+    hr_leave_balances ||--o{ hr_payslips : "leave_balance_id"
+    iam_users ||--o{ hr_payslips : "user_id"
+    inventory_warehouses |o--o{ hr_payslips : "warehous_id"
+    hr_employees ||--o{ hr_benefits : "employee_id"
+    hr_positions ||--o{ hr_benefits : "position_id"
+    iam_users ||--o{ hr_benefits : "user_id"
+    hr_employees ||--o{ hr_benefit_enrolments : "employee_id"
+    hr_positions ||--o{ hr_benefit_enrolments : "position_id"
+    hr_employees ||--o{ hr_performance_reviews : "employee_id"
+    hr_employees ||--o{ hr_review_goals : "employee_id"
+    hr_performance_reviews ||--o{ hr_review_goals : "performance_review_id"
+    hr_employees ||--o{ hr_onboarding_tasks : "employee_id"
+    hr_benefit_enrolments ||--o{ hr_onboarding_tasks : "benefit_enrolment_id"
+    iam_users ||--o{ hr_onboarding_tasks : "user_id"
+    org_organizations ||--o{ hr_onboarding_tasks : "organization_id"
+    org_organizations ||--o{ finance_ledger_accounts : "organization_id"
+    finance_ledger_accounts ||--o{ finance_journal_entries : "ledger_account_id"
+    finance_ledger_accounts ||--o{ finance_journal_lines : "ledger_account_id"
+    org_organizations ||--o{ finance_journal_lines : "organization_id"
+    finance_ledger_accounts ||--o{ finance_fiscal_periods : "ledger_account_id"
+    finance_journal_lines ||--o{ finance_fiscal_periods : "journal_line_id"
+    finance_ledger_accounts ||--o{ finance_bank_accounts : "ledger_account_id"
+    finance_fiscal_periods |o--o{ finance_bank_accounts : "fiscal_period_id"
+    finance_ledger_accounts ||--o{ finance_bank_transactions : "ledger_account_id"
+    finance_journal_lines ||--o{ finance_bank_transactions : "journal_line_id"
+    org_organizations ||--o{ finance_bank_transactions : "organization_id"
+    finance_ledger_accounts ||--o{ finance_reconciliations : "ledger_account_id"
+    org_organizations ||--o{ finance_reconciliations : "organization_id"
+    finance_ledger_accounts ||--o{ finance_expense_reports : "ledger_account_id"
+    finance_journal_entries ||--o{ finance_expense_reports : "journal_entry_id"
+    iam_users |o--o{ finance_expense_reports : "user_id"
+    finance_ledger_accounts ||--o{ finance_expense_lines : "ledger_account_id"
+    finance_bank_accounts ||--o{ finance_expense_lines : "bank_account_id"
+    iam_users ||--o{ finance_expense_lines : "user_id"
+    finance_ledger_accounts ||--o{ finance_vendors : "ledger_account_id"
+    finance_bank_accounts ||--o{ finance_vendors : "bank_account_id"
+    org_organizations ||--o{ finance_vendors : "organization_id"
+    catalog_products ||--o{ finance_vendors : "product_id"
+    finance_ledger_accounts ||--o{ finance_vendor_bills : "ledger_account_id"
+    finance_journal_lines |o--o{ finance_vendor_bills : "journal_line_id"
+    finance_ledger_accounts ||--o{ finance_budgets : "ledger_account_id"
+    finance_journal_lines ||--o{ finance_budgets : "journal_line_id"
+    iam_users ||--o{ finance_budgets : "user_id"
+    iam_users |o--o{ loyalty_loyalty_programs : "user_id"
+    org_organizations ||--o{ loyalty_loyalty_programs : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_loyalty_members : "loyalty_program_id"
+    iam_users |o--o{ loyalty_loyalty_members : "user_id"
+    org_organizations |o--o{ loyalty_loyalty_members : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_point_transactions : "loyalty_program_id"
+    org_organizations |o--o{ loyalty_point_transactions : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_tiers : "loyalty_program_id"
+    loyalty_loyalty_members |o--o{ loyalty_tiers : "loyalty_member_id"
+    loyalty_loyalty_programs ||--o{ loyalty_tier_benefits : "loyalty_program_id"
+    loyalty_loyalty_members ||--o{ loyalty_tier_benefits : "loyalty_member_id"
+    loyalty_loyalty_programs ||--o{ loyalty_rewards : "loyalty_program_id"
+    org_organizations |o--o{ loyalty_rewards : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_reward_redemptions : "loyalty_program_id"
+    loyalty_point_transactions ||--o{ loyalty_reward_redemptions : "point_transaction_id"
+    iam_users |o--o{ loyalty_reward_redemptions : "user_id"
+    loyalty_loyalty_programs ||--o{ loyalty_referral_codes : "loyalty_program_id"
+    iam_users ||--o{ loyalty_referral_codes : "user_id"
+    org_organizations ||--o{ loyalty_referral_codes : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_referrals : "loyalty_program_id"
+    loyalty_referral_codes ||--o{ loyalty_referrals : "referral_code_id"
+    org_organizations ||--o{ loyalty_referrals : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_badges : "loyalty_program_id"
+    loyalty_reward_redemptions ||--o{ loyalty_badges : "reward_redemption_id"
+    iam_users ||--o{ loyalty_badges : "user_id"
+    org_organizations ||--o{ loyalty_badges : "organization_id"
+    loyalty_loyalty_programs ||--o{ loyalty_member_badges : "loyalty_program_id"
+    loyalty_loyalty_programs ||--o{ loyalty_point_expiries : "loyalty_program_id"
+    iam_users |o--o{ loyalty_point_expiries : "user_id"
+    org_organizations ||--o{ loyalty_point_expiries : "organization_id"
+    crm_accounts ||--o{ loyalty_point_expiries : "account_id"
+    iam_users |o--o{ marketplace_sellers : "user_id"
+    org_organizations ||--o{ marketplace_sellers : "organization_id"
+    catalog_products ||--o{ marketplace_sellers : "product_id"
+    marketplace_sellers ||--o{ marketplace_seller_listings : "seller_id"
+    iam_users ||--o{ marketplace_seller_listings : "user_id"
+    analytics_events |o--o{ marketplace_seller_listings : "event_id"
+    marketplace_sellers ||--o{ marketplace_seller_payout_accounts : "seller_id"
+    iam_users ||--o{ marketplace_seller_payout_accounts : "user_id"
+    org_organizations ||--o{ marketplace_seller_payout_accounts : "organization_id"
+    scheduling_calendars |o--o{ marketplace_seller_payout_accounts : "calendar_id"
+    marketplace_sellers ||--o{ marketplace_seller_ratings : "seller_id"
+    marketplace_seller_listings ||--o{ marketplace_seller_ratings : "seller_listing_id"
+    iam_users ||--o{ marketplace_seller_ratings : "user_id"
+    marketplace_sellers ||--o{ marketplace_commissions : "seller_id"
+    marketplace_seller_listings |o--o{ marketplace_commissions : "seller_listing_id"
+    catalog_products ||--o{ marketplace_commissions : "product_id"
+    marketplace_sellers ||--o{ marketplace_commission_rules : "seller_id"
+    iam_users ||--o{ marketplace_commission_rules : "user_id"
+    org_organizations ||--o{ marketplace_commission_rules : "organization_id"
+    marketplace_sellers ||--o{ marketplace_seller_documents : "seller_id"
+    marketplace_sellers ||--o{ marketplace_listing_moderation : "seller_id"
+    marketplace_commission_rules ||--o{ marketplace_listing_moderation : "commission_rule_id"
+    org_organizations |o--o{ marketplace_listing_moderation : "organization_id"
+    marketplace_sellers ||--o{ marketplace_seller_orders : "seller_id"
+    marketplace_seller_listings |o--o{ marketplace_seller_orders : "seller_listing_id"
+    sales_orders ||--o{ marketplace_seller_orders : "order_id"
+    marketplace_sellers ||--o{ marketplace_seller_returns : "seller_id"
+    iam_users |o--o{ marketplace_seller_returns : "user_id"
+    marketplace_sellers ||--o{ marketplace_seller_messages : "seller_id"
+    marketplace_commission_rules ||--o{ marketplace_seller_messages : "commission_rule_id"
+    iam_users ||--o{ marketplace_seller_messages : "user_id"
+    org_organizations |o--o{ marketplace_seller_messages : "organization_id"
+    sales_orders ||--o{ marketplace_seller_messages : "order_id"
+    marketplace_sellers ||--o{ marketplace_seller_tiers : "seller_id"
+    marketplace_listing_moderation ||--o{ marketplace_seller_tiers : "listing_moderation_id"
+    marketplace_commission_rules |o--o{ marketplace_seller_tiers : "commission_rule_id"
+    iam_users ||--o{ marketplace_seller_tiers : "user_id"
+    org_organizations ||--o{ marketplace_seller_tiers : "organization_id"
+    iam_users ||--o{ content_moderation_reports : "user_id"
+    org_organizations |o--o{ content_moderation_reports : "organization_id"
+    catalog_products ||--o{ content_moderation_reports : "product_id"
+    crm_accounts |o--o{ content_moderation_reports : "account_id"
+    content_moderation_reports ||--o{ content_moderation_report_reasons : "moderation_report_id"
+    iam_users |o--o{ content_moderation_report_reasons : "user_id"
+    org_organizations ||--o{ content_moderation_report_reasons : "organization_id"
+    crm_accounts |o--o{ content_moderation_report_reasons : "account_id"
+    content_moderation_reports ||--o{ content_moderation_moderation_actions : "moderation_report_id"
+    iam_users |o--o{ content_moderation_moderation_actions : "user_id"
+    content_moderation_reports ||--o{ content_moderation_moderators : "moderation_report_id"
+    content_moderation_moderation_actions |o--o{ content_moderation_moderators : "moderation_moderation_action_id"
+    iam_users ||--o{ content_moderation_moderators : "user_id"
+    org_organizations |o--o{ content_moderation_moderators : "organization_id"
+    content_moderation_reports ||--o{ content_moderation_appeals : "moderation_report_id"
+    content_moderation_reports ||--o{ content_moderation_appeal_decisions : "moderation_report_id"
+    content_moderation_reports ||--o{ content_moderation_banned_terms : "moderation_report_id"
+    org_organizations ||--o{ content_moderation_banned_terms : "organization_id"
+    content_moderation_reports ||--o{ content_moderation_ml_flags : "moderation_report_id"
+    content_moderation_appeal_decisions ||--o{ content_moderation_ml_flags : "moderation_appeal_decision_id"
+    iam_users ||--o{ content_moderation_ml_flags : "user_id"
+    org_organizations |o--o{ content_moderation_ml_flags : "organization_id"
+    content_moderation_reports ||--o{ content_moderation_review_queues : "moderation_report_id"
+    content_moderation_moderation_actions |o--o{ content_moderation_review_queues : "moderation_moderation_action_id"
+    content_moderation_reports ||--o{ content_moderation_queue_assignments : "moderation_report_id"
+    content_moderation_appeal_decisions ||--o{ content_moderation_queue_assignments : "moderation_appeal_decision_id"
+    analytics_events |o--o{ content_moderation_queue_assignments : "event_id"
+    content_moderation_reports ||--o{ content_moderation_policy_versions : "moderation_report_id"
+    content_moderation_review_queues ||--o{ content_moderation_policy_versions : "moderation_review_queue_id"
+    iam_users ||--o{ content_moderation_policy_versions : "user_id"
+    content_moderation_reports ||--o{ content_moderation_strikes : "moderation_report_id"
+    content_moderation_queue_assignments ||--o{ content_moderation_strikes : "moderation_queue_assignment_id"
+    iam_users ||--o{ scheduling_calendars : "user_id"
+    org_organizations ||--o{ scheduling_calendars : "organization_id"
+    scheduling_calendars ||--o{ scheduling_calendar_events : "calendar_id"
+    org_organizations ||--o{ scheduling_calendar_events : "organization_id"
+    scheduling_calendars ||--o{ scheduling_event_attendees : "calendar_id"
+    iam_users ||--o{ scheduling_event_attendees : "user_id"
+    scheduling_calendars ||--o{ scheduling_availability_rules : "calendar_id"
+    crm_accounts |o--o{ scheduling_availability_rules : "account_id"
+    scheduling_calendars ||--o{ scheduling_bookings : "calendar_id"
+    scheduling_calendars ||--o{ scheduling_booking_reminders : "calendar_id"
+    scheduling_availability_rules ||--o{ scheduling_booking_reminders : "availability_rule_id"
+    iam_users ||--o{ scheduling_booking_reminders : "user_id"
+    org_organizations ||--o{ scheduling_booking_reminders : "organization_id"
+    catalog_products ||--o{ scheduling_booking_reminders : "product_id"
+    scheduling_calendars ||--o{ scheduling_resources : "calendar_id"
+    iam_users ||--o{ scheduling_resources : "user_id"
+    org_organizations ||--o{ scheduling_resources : "organization_id"
+    scheduling_calendars ||--o{ scheduling_resource_bookings : "calendar_id"
+    iam_users |o--o{ scheduling_resource_bookings : "user_id"
+    scheduling_calendars ||--o{ scheduling_time_slots : "calendar_id"
+    scheduling_calendars ||--o{ scheduling_holidays : "calendar_id"
+    scheduling_resources ||--o{ scheduling_holidays : "resource_id"
+    scheduling_calendars ||--o{ scheduling_recurrence_rules : "calendar_id"
+    iam_users ||--o{ scheduling_recurrence_rules : "user_id"
+    scheduling_calendars ||--o{ scheduling_waitlists : "calendar_id"
+    scheduling_holidays ||--o{ scheduling_waitlists : "holiday_id"
+    iam_users ||--o{ scheduling_waitlists : "user_id"
+    sales_orders ||--o{ scheduling_waitlists : "order_id"
+    iam_users |o--o{ files_files : "user_id"
+    org_organizations ||--o{ files_files : "organization_id"
+    sales_orders ||--o{ files_files : "order_id"
+    files_files ||--o{ files_file_versions : "file_id"
+    files_files ||--o{ files_folders : "file_id"
+    iam_users ||--o{ files_folders : "user_id"
+    files_folders |o--o{ files_folders : "parent_id"
+    files_files ||--o{ files_folder_permissions : "file_id"
+    files_folders |o--o{ files_folder_permissions : "folder_id"
+    files_files ||--o{ files_share_links : "file_id"
+    files_file_versions ||--o{ files_share_links : "file_version_id"
+    crm_accounts ||--o{ files_share_links : "account_id"
+    files_files ||--o{ files_upload_sessions : "file_id"
+    files_files ||--o{ files_virus_scans : "file_id"
+    files_file_versions ||--o{ files_virus_scans : "file_version_id"
+    files_files ||--o{ files_thumbnails : "file_id"
+    files_share_links ||--o{ files_thumbnails : "share_link_id"
+    files_file_versions |o--o{ files_thumbnails : "file_version_id"
+    iam_users ||--o{ files_thumbnails : "user_id"
+    org_organizations |o--o{ files_thumbnails : "organization_id"
+    files_files ||--o{ files_file_tags : "file_id"
+    sales_orders ||--o{ files_file_tags : "order_id"
+    files_files ||--o{ files_storage_quotas : "file_id"
+    files_folder_permissions ||--o{ files_storage_quotas : "folder_permission_id"
+    sales_orders |o--o{ files_storage_quotas : "order_id"
+    files_files ||--o{ files_retention_policies : "file_id"
+    inventory_warehouses |o--o{ files_retention_policies : "warehous_id"
+    files_files ||--o{ files_legal_holds : "file_id"
+    files_file_tags ||--o{ files_legal_holds : "file_tag_id"
+    org_organizations ||--o{ files_legal_holds : "organization_id"
+    sales_orders ||--o{ files_legal_holds : "order_id"
+    iam_users ||--o{ integrations_integrations : "user_id"
+    files_files |o--o{ integrations_integrations : "file_id"
+    integrations_integrations ||--o{ integrations_integration_accounts : "integration_id"
+    org_organizations |o--o{ integrations_integration_accounts : "organization_id"
+    integrations_integrations ||--o{ integrations_webhooks : "integration_id"
+    org_organizations ||--o{ integrations_webhooks : "organization_id"
+    integrations_integrations ||--o{ integrations_webhook_deliveries : "integration_id"
+    integrations_integrations ||--o{ integrations_sync_jobs : "integration_id"
+    iam_users ||--o{ integrations_sync_jobs : "user_id"
+    org_organizations ||--o{ integrations_sync_jobs : "organization_id"
+    files_files |o--o{ integrations_sync_jobs : "file_id"
+    integrations_integrations ||--o{ integrations_sync_job_runs : "integration_id"
+    iam_users ||--o{ integrations_sync_job_runs : "user_id"
+    org_organizations ||--o{ integrations_sync_job_runs : "organization_id"
+    integrations_integrations ||--o{ integrations_field_mappings : "integration_id"
+    integrations_webhook_deliveries ||--o{ integrations_field_mappings : "webhook_delivery_id"
+    iam_users ||--o{ integrations_field_mappings : "user_id"
+    integrations_integrations ||--o{ integrations_oauth_grants : "integration_id"
+    integrations_integrations ||--o{ integrations_rate_limits : "integration_id"
+    iam_users ||--o{ integrations_rate_limits : "user_id"
+    sales_orders ||--o{ integrations_rate_limits : "order_id"
+    integrations_integrations ||--o{ integrations_connector_versions : "integration_id"
+    integrations_integration_accounts |o--o{ integrations_connector_versions : "integration_account_id"
+    integrations_integrations ||--o{ integrations_import_batches : "integration_id"
+    integrations_oauth_grants |o--o{ integrations_import_batches : "oauth_grant_id"
+    integrations_integrations ||--o{ integrations_import_rows : "integration_id"
+    integrations_webhook_deliveries ||--o{ integrations_import_rows : "webhook_delivery_id"
+    iam_users ||--o{ integrations_import_rows : "user_id"
+    org_organizations ||--o{ integrations_import_rows : "organization_id"
+    crm_accounts ||--o{ integrations_import_rows : "account_id"
+    iam_users ||--o{ compliance_data_subject_requests : "user_id"
+    compliance_data_subject_requests ||--o{ compliance_consents : "data_subject_request_id"
+    compliance_data_subject_requests ||--o{ compliance_consent_versions : "data_subject_request_id"
+    iam_users |o--o{ compliance_consent_versions : "user_id"
+    org_organizations ||--o{ compliance_consent_versions : "organization_id"
+    compliance_data_subject_requests ||--o{ compliance_processing_activities : "data_subject_request_id"
+    iam_users ||--o{ compliance_processing_activities : "user_id"
+    compliance_data_subject_requests ||--o{ compliance_dpias : "data_subject_request_id"
+    iam_users ||--o{ compliance_dpias : "user_id"
+    compliance_data_subject_requests ||--o{ compliance_retention_schedules : "data_subject_request_id"
+    compliance_consent_versions ||--o{ compliance_retention_schedules : "consent_version_id"
+    crm_accounts ||--o{ compliance_retention_schedules : "account_id"
+    compliance_data_subject_requests ||--o{ compliance_audit_logs : "data_subject_request_id"
+    compliance_processing_activities ||--o{ compliance_audit_logs : "processing_activity_id"
+    iam_users ||--o{ compliance_audit_logs : "user_id"
+    compliance_data_subject_requests ||--o{ compliance_access_reviews : "data_subject_request_id"
+    compliance_dpias ||--o{ compliance_access_reviews : "dpia_id"
+    iam_users ||--o{ compliance_access_reviews : "user_id"
+    crm_accounts |o--o{ compliance_access_reviews : "account_id"
+    compliance_data_subject_requests ||--o{ compliance_access_review_items : "data_subject_request_id"
+    compliance_consent_versions ||--o{ compliance_access_review_items : "consent_version_id"
+    catalog_products |o--o{ compliance_access_review_items : "product_id"
+    compliance_data_subject_requests ||--o{ compliance_policy_acknowledgements : "data_subject_request_id"
+    compliance_audit_logs ||--o{ compliance_policy_acknowledgements : "audit_log_id"
+    compliance_data_subject_requests ||--o{ compliance_vendor_assessments : "data_subject_request_id"
+    iam_users ||--o{ compliance_vendor_assessments : "user_id"
+    compliance_data_subject_requests ||--o{ compliance_incidents : "data_subject_request_id"
+    compliance_policy_acknowledgements ||--o{ compliance_incidents : "policy_acknowledgement_id"

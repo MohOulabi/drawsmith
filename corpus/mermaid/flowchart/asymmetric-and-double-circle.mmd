@@ -1,0 +1,7 @@
+flowchart LR
+    signup>Signup form submitted] --> verify[Send verification email]
+    verify --> clicked{Link clicked within 24 h?}
+    clicked -->|yes| active(((Active account)))
+    clicked -->|no| reminder>Reminder email]
+    reminder --> clicked
+    active --> onboarding[Onboarding checklist]

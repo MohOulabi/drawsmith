@@ -1,0 +1,6 @@
+flowchart LR
+    client[Mobile client] --> gw[API gateway]
+    gw --> auth[Auth service]
+    gw --> feed[Feed service]
+    feed --> cache[(Redis)]
+    feed --> ranker[Ranking mod

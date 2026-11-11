@@ -1,0 +1,16 @@
+Sure! Here is a flowchart of the password reset flow you described:
+
+```mermaid
+flowchart TD
+    A[User clicks "Forgot password"] --> B[Enter email address]
+    B --> C{Account exists?}
+    C -->|Yes| D[Send reset link valid for 30 minutes]
+    C -->|No| E[Show the same confirmation message]
+    D --> F[User opens link]
+    F --> G{Token valid and unused?}
+    G -->|Yes| H[Set new password]
+    G -->|No| I[Show expired link page]
+    H --> J[Invalidate all other sessions]
+```
+
+Note that step E deliberately shows the same message as step D so attackers cannot enumerate accounts. Let me know if you want me to add rate limiting to the diagram.

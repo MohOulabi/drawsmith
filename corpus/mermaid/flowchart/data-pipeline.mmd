@@ -1,0 +1,38 @@
+graph LR
+  %% Batch + streaming analytics pipeline (lakehouse)
+  subgraph sources [Sources]
+    pg[(Postgres OLTP)]
+    mongo[(MongoDB events)]
+    s3raw[(S3 partner drops)]
+    segment[Segment webhooks]
+  end
+
+  subgraph ingest [Ingestion]
+    debezium[Debezium CDC]
+    kafka[[Kafka]]
+    airbyte[Airbyte]
+  end
+
+  subgraph lake [Lakehouse]
+    bronze[(Bronze: raw Delta)]
+    silver[(Silver: cleaned)]
+    gold[(Gold: marts)]
+  end
+
+  subgraph consumers [Consumers]
+    looker[Looker dashboards]
+    feast[Feast feature store]
+    reverse_etl[Hightouch reverse ETL]
+  end
+
+  pg --> debezium --> kafka
+  mongo & segment --> kafka
+  s3raw --> airbyte
+  kafka -->|Spark Structured Streaming| bronze
+  airbyte -->|nightly| bronze
+  bronze -->|dbt models| silver -->|dbt models| gold
+  gold --> looker & reverse_etl
+  silver --> feast
+  reverse_etl -.->|sync audiences| hubspot[HubSpot]
+  gold ---|data contract| contracts{{Great Expectations suite}}
+  silver --- contracts

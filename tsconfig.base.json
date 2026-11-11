@@ -1,0 +1,48 @@
+{
+  /* Shared by every package under packages/. The strict flags are
+     load-bearing: keep them. Packages that must stay free of the DOM narrow
+     `lib` to ["ES2023"] in their own tsconfig. */
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "useDefineForClassFields": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    /* No ambient @types: a package that needs Node or Bun globals asks for
+       them in its own tsconfig. */
+    "types": [],
+    /* Project references: `tsc --build` checks packages in dependency order.
+       It only emits declarations, into .tsbuild/, never into dist/ (bunup
+       owns dist/). */
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    /* bunup writes the published .d.ts files from source alone, without the
+       type checker. Exports it cannot see through get wrong types silently,
+       so every export must carry its own types. */
+    "isolatedDeclarations": true,
+    "outDir": "${configDir}/.tsbuild",
+    /* Internal imports resolve to source, so type-checking never waits for
+       a build. A subpath entry point of a package is listed on its own. */
+    "paths": {
+      "@drawsmith/*": ["./packages/*/src/index.ts"],
+      "@drawsmith/core/edit": ["./packages/core/src/edit.ts"],
+      "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
+      "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
+      "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"]
+    }
+  }
+}

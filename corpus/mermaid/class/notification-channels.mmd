@@ -1,0 +1,58 @@
+classDiagram
+    class NotificationService {
+        -List~Channel~ channels
+        -TemplateRenderer renderer
+        +send(Notification n) DeliveryReport
+        -pickChannels(User u, Priority p) List~Channel~
+    }
+    class Channel {
+        <<abstract>>
+        #String name
+        +deliver(Message m)* DeliveryResult
+        +supports(Priority p) bool
+    }
+    class EmailChannel {
+        -SesClient ses
+        +deliver(Message m) DeliveryResult
+    }
+    class SmsChannel {
+        -TwilioClient twilio
+        +deliver(Message m) DeliveryResult
+    }
+    class PushChannel {
+        -FcmClient fcm
+        -ApnsClient apns
+        +deliver(Message m) DeliveryResult
+    }
+    class TemplateRenderer {
+        +render(String key, Map vars, Locale locale) Message
+    }
+    class Notification {
+        +String templateKey
+        +Map vars
+        +Priority priority
+    }
+    class Priority {
+        <<enumeration>>
+        LOW
+        NORMAL
+        URGENT
+    }
+    class Retryable {
+        <<interface>>
+        +maxAttempts() int
+    }
+    class User
+    User : +String locale
+    User : +bool smsOptIn
+
+    EmailChannel --|> Channel
+    SmsChannel --|> Channel
+    PushChannel --|> Channel
+    SmsChannel ..|> Retryable
+    PushChannel ..|> Retryable
+    NotificationService --* TemplateRenderer
+    NotificationService --o Channel : channels
+    Notification <-- NotificationService : consumes
+    Priority <.. Notification
+    NotificationService ..> User : reads preferences

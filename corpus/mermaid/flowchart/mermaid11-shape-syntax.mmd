@@ -1,0 +1,15 @@
+flowchart TD
+    %% Mermaid 11 expanded node shapes (shape: keyword syntax)
+    upload@{ shape: lean-r, label: "Upload invoice PDF" }
+    ocr@{ shape: rect, label: "OCR with Textract" }
+    valid@{ shape: diam, label: "Totals match line items?" }
+    store@{ shape: cyl, label: "Invoices DB" }
+    queue@{ shape: das, label: "Manual review queue" }
+    docs@{ shape: docs, label: "Supporting documents" }
+    done@{ shape: stadium, label: "Ready for payment run" }
+
+    upload --> ocr --> valid
+    valid -->|yes| store --> done
+    valid -->|no| queue
+    docs --> queue
+    queue --> store

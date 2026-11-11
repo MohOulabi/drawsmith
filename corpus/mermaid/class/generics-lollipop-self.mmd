@@ -1,0 +1,23 @@
+classDiagram
+    namespace Persistence {
+        class Repository~T~ {
+            <<interface>>
+            +findById(UUID id) Optional~T~
+            +save(T entity) T
+        }
+        class JpaRepository~T~ {
+            -EntityManager em
+        }
+    }
+    class Employee {
+        +String name
+        +Employee manager
+    }
+    class EmployeeRepository
+    class Auditable
+
+    Repository~T~ <|.. JpaRepository~T~
+    JpaRepository~T~ <|-- EmployeeRepository
+    Employee "0..1" --> "*" Employee : manages
+    Auditable ()-- Employee
+    note for Employee "Managers are employees too"

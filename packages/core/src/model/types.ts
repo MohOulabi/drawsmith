@@ -1,0 +1,523 @@
+/**
+ * The Drawsmith document, version 1.
+ *
+ * These interfaces are the documentation of the format. The schema in
+ * `../schema` validates exactly this shape, and the published JSON Schema
+ * carries these comments as its descriptions, so write them for a reader of
+ * the format, not of this code. The rules that hold for the whole document
+ * are on `DiagramDoc`, at the end.
+ */
+
+import type {
+  ALIGNS,
+  ARROW_HEADS,
+  BUILTIN_SHAPES,
+  DIAGRAM_KINDS,
+  DIRECTIONS,
+  EDGE_VARIANTS,
+  FONT_KEYS,
+  FONT_WEIGHTS,
+  LAYOUTS,
+  LOOP_SIDES,
+  MESSAGE_TYPES,
+  PALETTE_KEYS,
+  ROUTINGS,
+  SIDES,
+  VALIGNS,
+} from './constants';
+
+/** What kind of diagram a document is. */
+export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+/** Flow axis and its sense: top to bottom, bottom to top, left to right,
+ *  right to left. */
+export type Direction = (typeof DIRECTIONS)[number];
+/** A built-in layout algorithm. */
+export type BuiltinLayout = (typeof LAYOUTS)[number];
+/** A layout algorithm: built-in, or `custom:<name>` for one a host registered
+ *  with `registerLayout`. */
+export type LayoutName = BuiltinLayout | `custom:${string}`;
+/** A shape from the built-in catalogue. */
+export type BuiltinShape = (typeof BUILTIN_SHAPES)[number];
+/** A node shape: built-in, or `custom:<name>` for one a host registered with
+ *  `registerShape`. A custom shape that is not registered where the document
+ *  is drawn falls back to `rect`. */
+export type ShapeName = BuiltinShape | `custom:${string}`;
+/** A theme palette key. */
+export type PaletteKey = (typeof PALETTE_KEYS)[number];
+/** A hex colour: `#rgb`, `#rrggbb` or `#rrggbbaa`. */
+export type HexColor = `#${string}`;
+/** A colour: a palette key, which follows the theme, or a hex colour, which
+ *  does not. Prefer keys so documents re-theme. */
+export type Color = PaletteKey | HexColor;
+/** A font key, resolved to a font stack by the renderer. */
+export type FontKey = (typeof FONT_KEYS)[number];
+/** A font: a font key, or a font family name the host provides (letters,
+ *  digits, spaces, commas, quotes, dots, hyphens and underscores only). */
+export type FontName = FontKey | (string & {});
+/** A CSS font weight the bundled fonts ship. */
+export type FontWeight = (typeof FONT_WEIGHTS)[number];
+/** Horizontal alignment. */
+export type Align = (typeof ALIGNS)[number];
+/** Vertical alignment. */
+export type VAlign = (typeof VALIGNS)[number];
+/** A side of a node's box. */
+export type Side = (typeof SIDES)[number];
+/**
+ * Where an edge attaches to a node: one of the four sides, or the name of a
+ * port the node's shape defines (such as `false` on a decision, or `out2` on
+ * a host shape). The side names are reserved and always mean the side, and
+ * `auto` is not a name (leave the port out instead). A name is 1 to 64
+ * letters, digits, `_`, `.` or `-`, and does not start with `.` or `-`. A
+ * name the node's shape does not define
+ * is not an error: the router picks the attachment, as if the port were
+ * absent.
+ */
+export type PortName = Side | (string & {});
+/** Edge routing style. */
+export type Routing = (typeof ROUTINGS)[number];
+/** Edge variant. */
+export type EdgeVariant = (typeof EDGE_VARIANTS)[number];
+/** Sequence message kind. */
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+/** The side a self-loop bows out to. */
+export type LoopSide = (typeof LOOP_SIDES)[number];
+/**
+ * An edge end marker.
+ *
+ * - `none`: no marker.
+ * - `solid`: filled triangle, the ordinary arrow.
+ * - `open`: open V (barb); async messages, UML navigability.
+ * - `triangle`: hollow triangle; UML inheritance and realisation.
+ * - `diamond`: hollow diamond; UML aggregation.
+ * - `diamondFilled`: filled diamond; UML composition.
+ * - `circle`: hollow circle. `dot`: filled circle.
+ * - `cross`: an X; Mermaid `--x`, lost messages.
+ * - `bar`: a perpendicular tee.
+ * - `lollipop`: a small hollow circle on the line; UML provided interface
+ *   (Mermaid class `()--`).
+ * - `one`, `zeroOrOne`, `oneOrMany`, `zeroOrMany`: crow's foot ends for ER
+ *   (Mermaid `||`, `|o`, `}|`, `}o`).
+ */
+export type ArrowHead = (typeof ARROW_HEADS)[number];
+
+/** An element id: any non-empty string up to 256 characters, kept verbatim.
+ *  Unique across nodes, groups and edges. */
+export type Id = string;
+
+/** Any JSON value. */
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+/**
+ * Host data: a JSON object the engine never interprets and always preserves.
+ * Numbers must be finite, nesting is at most 32 levels deep, and the key
+ * `__proto__` is not allowed. By convention a host namespaces its keys
+ * (`{ "acme": { ... } }`).
+ */
+export interface Meta {
+  [key: string]: JsonValue;
+}
+
+/** A point in canvas units. */
+export interface Point {
+  /** Horizontal position. Required. */
+  x: number;
+  /** Vertical position. Required. */
+  y: number;
+}
+
+/** Inset on each side, in canvas units. A missing side uses the default. */
+export interface Padding {
+  /** Top inset. Absent: the default inset. */
+  t?: number;
+  /** Right inset. Absent: the default inset. */
+  r?: number;
+  /** Bottom inset. Absent: the default inset. */
+  b?: number;
+  /** Left inset. Absent: the default inset. */
+  l?: number;
+}
+
+/**
+ * How a node looks. Every field is optional and falls back to the theme, so an
+ * empty or absent style draws the node in the theme's default look. Set by the
+ * author or the editor's style controls; importers map Mermaid `style` and
+ * `classDef` here.
+ */
+export interface NodeStyle {
+  /** Accent colour: drawn as the outline, and tinted to make the fill when
+   *  `fill` is absent. Absent: the theme's default node colour. */
+  color?: Color;
+  /** Background fill, used as given. Absent: a soft tint of `color`. */
+  fill?: Color;
+  /** Label text colour. Absent: the theme's ink colour. */
+  textColor?: Color;
+  /** Outline thickness in canvas units; 0 draws no outline. Absent: 1.6. */
+  strokeWidth?: number;
+  /** Corner radius for shapes with corners. Absent: the shape's default. */
+  radius?: number;
+  /** Inset of the label from the box edge: one number for every side, or per
+   *  side. Absent: 8 on every side. */
+  padding?: number | Padding;
+  /** Horizontal alignment of the label. Absent: `center`. */
+  align?: Align;
+  /** Vertical alignment of the label. Absent: `middle`, or `bottom` when the
+   *  node has an icon. */
+  valign?: VAlign;
+  /** Label font. Absent: `sans`, the bundled default font. */
+  font?: FontName;
+  /** Label font size in canvas units. Absent: the theme's label size. */
+  fontSize?: number;
+  /** Label font weight. Absent: the theme's label weight. */
+  fontWeight?: FontWeight;
+  /** Icon glyph colour. Absent: `color`. */
+  iconColor?: Color;
+  /** Icon glyph box size in canvas units. Absent: derived from the node's
+   *  size. */
+  iconSize?: number;
+  /** Gap between the icon and the top of the box, in canvas units. Absent:
+   *  9. */
+  iconGap?: number;
+}
+
+/** How an edge looks. Every field is optional and falls back to the theme. */
+export interface EdgeStyle {
+  /** Line and arrowhead colour. Absent: the theme's default edge colour for
+   *  flow edges, the sending lifeline's colour for messages. */
+  color?: Color;
+  /** Line thickness in canvas units, greater than 0 (hide an edge with
+   *  `hidden`). Absent: the theme's edge width. */
+  strokeWidth?: number;
+  /** Colour of the edge's labels. Absent: the theme's ink colour. */
+  textColor?: Color;
+  /** Font of the edge's labels. Absent: `sans`. */
+  font?: FontName;
+  /** Font size of the edge's labels. Absent: the theme's edge label size. */
+  fontSize?: number;
+  /** Font weight of the edge's labels. Absent: the theme's edge label
+   *  weight. */
+  fontWeight?: FontWeight;
+}
+
+/** How a group's frame looks. Every field is optional and falls back to the
+ *  theme. */
+export interface GroupStyle {
+  /** Frame outline and title colour, tinted to make the fill when `fill` is
+   *  absent. Absent: the theme's default frame colour. */
+  color?: Color;
+  /** Frame background, used as given. Absent: a soft tint of `color`. */
+  fill?: Color;
+  /** Title text colour. Absent: `color`. */
+  textColor?: Color;
+  /** Frame outline thickness; 0 draws no outline. Absent: 1.6. */
+  strokeWidth?: number;
+  /** Frame corner radius. Absent: 12. */
+  radius?: number;
+  /** Title font. Absent: `sans`. */
+  font?: FontName;
+  /** Title font size. Absent: the theme's frame title size. */
+  fontSize?: number;
+  /** Title font weight. Absent: the theme's frame title weight. */
+  fontWeight?: FontWeight;
+}
+
+/** An inclusive range of message indices. A message's index is its position
+ *  among the document's message edges, in `edges` order. */
+export interface MessageRange {
+  /** First message covered, 0-based. Required. */
+  from: number;
+  /** Last message covered, inclusive; not less than `from`. Required. */
+  to: number;
+}
+
+/** A later section of a sequence fragment (`else`, `and`, `option`). */
+export interface FragmentBranch {
+  /** Index of the message where the section starts; layout draws a dashed
+   *  separator above it. Required. */
+  at: number;
+  /** The section's label, such as `else no MFA`. Required; may be empty. */
+  label: string;
+}
+
+/**
+ * A node: a box with a label, drawn as one of the shapes.
+ *
+ * Sequence diagrams use nodes too: a participant is a `lifeline` node, a
+ * combined fragment is a `fragment` node, a note is a `note` node, and an
+ * activation bar is a narrow `rect` pinned to a lifeline. Class and ER boxes
+ * are nodes with `compartments`.
+ */
+export interface DiagramNode {
+  /** Unique id across nodes, groups and edges. Required. Authored ids are
+   *  kept verbatim; coercion mints one when input has none. */
+  id: Id;
+  /** The text drawn in the node. Plain text; `\n` breaks a line. For a class or
+   *  entity box it is the title; for a fragment, the operator (`alt`,
+   *  `loop`). Absent: empty. */
+  label?: string;
+  /** The node's outline. Absent: `rect`. */
+  shape?: ShapeName;
+  /** Left edge in canvas units. Set together with `y`, or neither. Absent:
+   *  layout places the node. Written by layout or by the editor when the node
+   *  is moved. */
+  x?: number;
+  /** Top edge in canvas units. Set together with `x`, or neither. */
+  y?: number;
+  /** Width in canvas units, greater than 0. Absent: fitted to the label and
+   *  compartments, at least the shape's default width. */
+  w?: number;
+  /** Height in canvas units, greater than 0. Absent: fitted to the content, at
+   *  least the shape's default height. */
+  h?: number;
+  /** Id of the innermost group this node belongs to. A node is in at most one
+   *  group; nesting is expressed by the group's `parent`. Absent: in no
+   *  group. */
+  group?: Id;
+  /** How the node looks. Absent: the theme's default look. */
+  style?: NodeStyle;
+  /** An icon key drawn inside the box above the label, or the whole node for
+   *  shape `icon`. Keys come from the icon set in use (built-in names such as
+   *  `server`, or a host set's `prefix:name`). Absent: no icon. */
+  icon?: string;
+  /** UML and ER compartments: each inner array is one compartment's rows,
+   *  drawn under the title and separated by rules. A class has fields and
+   *  methods; an entity has one compartment of attribute rows. Present: the
+   *  node is drawn as a class or entity box whatever its shape. Absent: no
+   *  compartments. */
+  compartments?: string[][];
+  /** A stereotype drawn as `«text»` above the title, such as `interface` or
+   *  `table`. Absent: none. */
+  stereotype?: string;
+  /** A display name for lists such as the layers panel. It does not change
+   *  what is drawn. Absent: the label. */
+  name?: string;
+  /** A link opened when the node is clicked in the viewer: an `http`, `https`
+   *  or `mailto` URL, or a relative reference. Absent: no link. */
+  link?: string;
+  /** Hidden from the canvas and from exports, but kept and listed so it can be
+   *  shown again. Absent: false. */
+  hidden?: boolean;
+  /** Locked: the editor does not move, resize, restyle or delete the node
+   *  through direct manipulation until it is unlocked. Ops and host code are
+   *  not restricted by it. Absent: false. */
+  locked?: boolean;
+  /** Lifelines only: length of the dashed stem below the header box, in canvas
+   *  units. Absent: layout sizes it to the last message. */
+  stem?: number;
+  /** Lifelines only (Mermaid `create`): index of the message at which this
+   *  participant appears; layout puts the header there instead of the top
+   *  row. Absent: present from the start. */
+  createAt?: number;
+  /** Lifelines only (Mermaid `destroy`): index of the message at which the
+   *  lifeline ends with a cross. Absent: runs to the end. */
+  destroyAt?: number;
+  /** Activation bars and destroy marks: id of the lifeline node this node is
+   *  pinned to. Must name a node whose shape is `lifeline`. Absent: not
+   *  pinned. */
+  lifeline?: Id;
+  /** Fragments, notes and activation bars: the messages this node spans.
+   *  Layout places and sizes the node from it. Absent: the node keeps the
+   *  geometry the author gave it. */
+  messageRange?: MessageRange;
+  /** Fragments only: the guard of the first section, drawn next to the
+   *  operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none. */
+  guard?: string;
+  /** Fragments only: the later sections, in message order. Absent: a single
+   *  section. */
+  branches?: FragmentBranch[];
+  /** Host data. Absent: none. */
+  meta?: Meta;
+}
+
+/**
+ * An edge: a connector between two nodes or groups.
+ *
+ * A `flow` edge is an ordinary connector. A `message` edge is a sequence
+ * message, drawn horizontally between two lifelines. The time order of
+ * messages is their order among the message edges in `edges`. Self-loops
+ * (`from` equal to `to`) are valid for both.
+ */
+export interface DiagramEdge {
+  /** Unique id across nodes, groups and edges. Required. */
+  id: Id;
+  /** Id of the node or group the edge starts at. Required. */
+  from: Id;
+  /** Id of the node or group the edge ends at. Required. */
+  to: Id;
+  /** `flow` or `message`. Absent: `flow`. */
+  variant?: EdgeVariant;
+  /** Label at the middle of the edge. Plain text; `\n` breaks a line. An empty
+   *  string is kept. Absent: no label. */
+  label?: string;
+  /** Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent:
+   *  none. */
+  fromLabel?: string;
+  /** Label at the `to` end. Absent: none. */
+  toLabel?: string;
+  /** Flow edges: where the edge leaves the `from` node, a side or a port of
+   *  its shape. Ignored on messages and on edges that start at a group.
+   *  Absent, or a port the shape does not define: the router picks. */
+  fromPort?: PortName;
+  /** Flow edges: where the edge arrives at the `to` node, a side or a port of
+   *  its shape. Ignored on messages and on edges that end at a group.
+   *  Absent, or a port the shape does not define: the router picks. */
+  toPort?: PortName;
+  /** Flow edges: how the line is drawn. Only `orthogonal` edges are routed
+   *  around nodes. Absent: `curved` when the document's layout is `radial`
+   *  (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal`
+   *  otherwise. */
+  routing?: Routing;
+  /** Marker at the `from` end. Absent: `none`. */
+  fromHead?: ArrowHead;
+  /** Marker at the `to` end. Absent: `solid` for flow edges and sync
+   *  messages, `open` for async and return messages. */
+  toHead?: ArrowHead;
+  /** Dashed line. Absent: false for flow edges, sync and async messages; true
+   *  for return messages. */
+  dash?: boolean;
+  /** Flow edges: bend points the line passes through, in order, in canvas
+   *  units. Written by the editor when the user bends an edge. Absent: the
+   *  router decides. */
+  waypoints?: Point[];
+  /** How the edge looks. Absent: the theme's default look. */
+  style?: EdgeStyle;
+  /** A display name for lists such as the layers panel. Absent: the label. */
+  name?: string;
+  /** Hidden from the canvas and from exports, but kept and listed. Absent:
+   *  false. */
+  hidden?: boolean;
+  /** Locked: the editor does not reconnect, bend, restyle or delete the edge
+   *  through direct manipulation until it is unlocked. Ops and host code are
+   *  not restricted by it. Absent: false. */
+  locked?: boolean;
+  /** Messages only: what kind of message. Sets the default `toHead` and
+   *  `dash`. Absent: `sync`. */
+  messageType?: MessageType;
+  /** Messages only: vertical position of the message line in canvas units.
+   *  Absent: layout places it from the message order. */
+  y?: number;
+  /** Self-loops only: the side the loop bows out to. Absent: `right`. */
+  loopSide?: LoopSide;
+  /** Host data. Absent: none. */
+  meta?: Meta;
+}
+
+/**
+ * A group: nodes that belong together, with nesting. It is drawn as a frame (a
+ * labelled region behind its members) unless `frame` is false. Mermaid
+ * subgraphs, composite states, sequence `box` blocks and network zones are
+ * groups. Members point to their innermost group with `group`.
+ */
+export interface DiagramGroup {
+  /** Unique id across nodes, groups and edges. Required. Edges may end on a
+   *  group. */
+  id: Id;
+  /** The frame's title. Absent: no title. */
+  label?: string;
+  /** Id of the group this one is nested in. The nesting must not form a
+   *  cycle. Absent: a top-level group. */
+  parent?: Id;
+  /** Whether the group is drawn as a frame. A group that is not drawn still
+   *  moves and selects as one unit and lays out as a cluster. Absent: true. */
+  frame?: boolean;
+  /** Collapsed in the viewer: drawn as a single box with the title, members
+   *  and nested groups hidden. Absent: false. */
+  collapsed?: boolean;
+  /** The frame is hidden from the canvas and exports, but kept and listed;
+   *  members are not affected. Absent: false. */
+  hidden?: boolean;
+  /** Locked: the editor does not move, resize, restyle, ungroup or delete the
+   *  group as a unit, or move or resize its frame, through direct
+   *  manipulation until it is unlocked; a drag that would carry the whole
+   *  group is refused. Members are locked only if they say so themselves: an
+   *  unlocked member can still be selected inside the group and moved on its
+   *  own. Ops and host code are not restricted by it. Absent: false. */
+  locked?: boolean;
+  /** Left edge of the frame in canvas units. `x`, `y`, `w` and `h` come
+   *  together or not at all. Absent: the frame is fitted around its members.
+   *  Present: the frame is drawn at these bounds, so a frame the user resized,
+   *  or one with no members yet, keeps its shape. */
+  x?: number;
+  /** Top edge of the frame. */
+  y?: number;
+  /** Width of the frame, greater than 0. */
+  w?: number;
+  /** Height of the frame, greater than 0. */
+  h?: number;
+  /** How the frame looks. Absent: the theme's default look. */
+  style?: GroupStyle;
+  /** A display name for lists such as the layers panel. Absent: the label. */
+  name?: string;
+  /** Host data. Absent: none. */
+  meta?: Meta;
+}
+
+/**
+ * A Drawsmith document, format version 1: a diagram as nodes, edges and
+ * groups.
+ *
+ * Rules that hold for the whole document:
+ *
+ * - **Optional means defaulted.** Every optional field has the default its
+ *   comment states, and leaving it out means exactly that default. Drawsmith
+ *   never adds a field only to state its default, and keeps one an author
+ *   wrote out, so a valid document passes through loading and saving
+ *   unchanged.
+ * - **Missing positions mean "lay me out".** A node without `x` and `y` is
+ *   placed by layout; a document without any positions is valid.
+ * - **One id namespace.** Node, group and edge ids are unique across the whole
+ *   document, so an id names exactly one thing and ops, selection and links
+ *   can address it without a type tag. Ids are kept verbatim and never encode
+ *   what they name.
+ * - **Fields that apply only to some shapes are ignored elsewhere,** never an
+ *   error, so changing a node's shape never makes a document invalid.
+ * - **`meta` is for hosts.** Any JSON value the schema does not know goes in
+ *   `meta`, on the document, a node, an edge or a group. The engine carries it
+ *   through every edit and never reads it to draw or lay out. The one
+ *   convention is `meta.editor` on the document, where the editor's default
+ *   UI keeps its view settings (the grid style).
+ * - **Array order is paint order.** Later nodes are drawn above earlier ones;
+ *   groups are drawn beneath all nodes, outer groups beneath inner ones.
+ * - **Adding fields and values after v1.** Later 1.x releases may add new
+ *   optional fields, and new values to the closed lists (a new shape or
+ *   arrowhead), and `version` stays 1. Strict validation rejects a key or a
+ *   value it does not know, so a reader that may meet documents written by a
+ *   newer Drawsmith loads them through `coerceDoc`. It keeps unknown fields
+ *   under `meta` instead of failing, and for an unknown value it uses the
+ *   field's default and keeps the original under `meta`. Only a change to the
+ *   meaning of existing fields gets a new version and a `migrate()` step.
+ */
+export interface DiagramDoc {
+  /** A JSON Schema URL for editors with JSON support. Ignored by Drawsmith and
+   *  never written by it. Absent: none. */
+  $schema?: string;
+  /** Format version. Always `1`. Required; `coerceDoc` adds it to input that
+   *  has none. */
+  version: 1;
+  /** What kind of diagram this is. A hint for layout, routing and defaults; it
+   *  never changes what is valid. Absent: `free`. */
+  kind?: DiagramKind;
+  /** Flow direction for layout. Absent: `TB`. */
+  direction?: Direction;
+  /** The layout algorithm to run when positions are missing or the user asks
+   *  for a re-layout. Absent: `radial` for mind maps, `layered` otherwise. */
+  layout?: LayoutName;
+  /** Canvas background, drawn in the editor and in exports. Absent: the
+   *  theme's background. */
+  background?: Color;
+  /** The nodes, in paint order. Required; may be empty. */
+  nodes: DiagramNode[];
+  /** The edges, in paint order; message edges also in time order. Required;
+   *  may be empty. */
+  edges: DiagramEdge[];
+  /** The groups. Absent: none. */
+  groups?: DiagramGroup[];
+  /** Host data, and the editor's view settings under `meta.editor` (such as
+   *  the grid style). Absent: none. */
+  meta?: Meta;
+}

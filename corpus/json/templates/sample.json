@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "direction": "LR",
+  "nodes": [
+    { "id": "n_a", "label": "Discover", "x": 80, "y": 150, "w": 138, "h": 56, "shape": "round", "style": { "color": "teal" } },
+    { "id": "n_b", "label": "Design", "x": 320, "y": 150, "w": 138, "h": 56, "shape": "round", "style": { "color": "indigo" } },
+    { "id": "n_c", "label": "Build", "x": 560, "y": 70, "w": 138, "h": 56, "shape": "round", "style": { "color": "amber" } },
+    { "id": "n_d", "label": "Ship it?", "x": 566, "y": 250, "w": 124, "h": 84, "shape": "diamond", "style": { "color": "rose" } },
+    { "id": "n_e", "label": "Launch", "x": 820, "y": 150, "w": 138, "h": 56, "shape": "round", "style": { "color": "emerald" } },
+    { "id": "n_l1", "label": "User", "x": 140, "y": 470, "w": 132, "h": 46, "stem": 320, "shape": "lifeline", "style": { "color": "slate" } },
+    { "id": "n_l2", "label": "App", "x": 350, "y": 470, "w": 132, "h": 46, "stem": 320, "shape": "lifeline", "style": { "color": "teal" } },
+    { "id": "n_l3", "label": "Auth", "x": 560, "y": 470, "w": 132, "h": 46, "stem": 320, "shape": "lifeline", "style": { "color": "indigo" } },
+    { "id": "n_l4", "label": "Database", "x": 770, "y": 470, "w": 132, "h": 46, "stem": 320, "shape": "lifeline", "style": { "color": "amber" } }
+  ],
+  "edges": [
+    { "id": "e_1", "from": "n_a", "to": "n_b", "variant": "flow", "routing": "curved", "style": { "color": "slate" }, "toHead": "solid" },
+    { "id": "e_2", "from": "n_b", "to": "n_c", "variant": "flow", "routing": "curved", "style": { "color": "slate" }, "toHead": "solid" },
+    { "id": "e_3", "from": "n_b", "to": "n_d", "variant": "flow", "routing": "curved", "style": { "color": "slate" }, "toHead": "solid" },
+    { "id": "e_4", "from": "n_c", "to": "n_e", "variant": "flow", "routing": "curved", "style": { "color": "slate" }, "toHead": "solid" },
+    { "id": "e_5", "from": "n_d", "to": "n_e", "variant": "flow", "routing": "curved", "style": { "color": "slate" }, "toHead": "solid", "label": "yes" },
+    { "id": "e_m1", "from": "n_l1", "to": "n_l2", "label": "submit request", "style": { "color": "slate" }, "variant": "message", "messageType": "sync", "y": 560 },
+    { "id": "e_m2", "from": "n_l2", "to": "n_l3", "label": "verify token", "style": { "color": "teal" }, "variant": "message", "messageType": "sync", "y": 622 },
+    { "id": "e_m3", "from": "n_l3", "to": "n_l2", "label": "ok", "style": { "color": "indigo" }, "variant": "message", "messageType": "return", "y": 684 },
+    { "id": "e_m4", "from": "n_l2", "to": "n_l4", "label": "insert row", "style": { "color": "teal" }, "variant": "message", "messageType": "async", "y": 746 }
+  ]
+}

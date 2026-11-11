@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "kind": "org",
+  "direction": "TB",
+  "nodes": [
+    {
+      "id": "cto",
+      "label": "Layla Haddad\nCTO",
+      "icon": "user",
+      "x": 320,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "style": {
+        "color": "indigo",
+        "textColor": "#1e1b4b",
+        "fontWeight": 600,
+        "iconColor": "indigo",
+        "iconSize": 28,
+        "iconGap": 10
+      }
+    },
+    {
+      "id": "platform",
+      "label": "Omar Saleh\nHead of Platform",
+      "icon": "user",
+      "x": 80,
+      "y": 160,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "product",
+      "label": "Sara Nasser\nHead of Product Engineering",
+      "icon": "user",
+      "x": 560,
+      "y": 160,
+      "w": 200,
+      "h": 96
+    }
+  ],
+  "edges": [
+    {
+      "id": "cto-platform",
+      "from": "cto",
+      "to": "platform",
+      "routing": "orthogonal",
+      "fromPort": "bottom",
+      "toPort": "top",
+      "toHead": "none"
+    },
+    {
+      "id": "cto-product",
+      "from": "cto",
+      "to": "product",
+      "routing": "orthogonal",
+      "fromPort": "bottom",
+      "toPort": "top",
+      "toHead": "none"
+    }
+  ]
+}

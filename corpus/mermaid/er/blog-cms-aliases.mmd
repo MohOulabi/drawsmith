@@ -1,0 +1,33 @@
+erDiagram
+    author["Author"] {
+        bigint id PK
+        varchar email UK "login email"
+        varchar display_name
+    }
+    post["Blog post"] {
+        bigint id PK
+        bigint author_id FK
+        varchar slug UK
+        text body_markdown
+        timestamp published_at "null while draft"
+    }
+    tag {
+        int id PK
+        varchar name UK
+    }
+    post_tag {
+        bigint post_id PK, FK
+        int tag_id PK, FK
+    }
+    comment {
+        bigint id PK
+        bigint post_id FK
+        bigint parent_id FK "threaded replies"
+        text body
+    }
+    author ||--o{ post : writes
+    post ||--o{ post_tag : ""
+    tag ||--o{ post_tag : ""
+    post ||--o{ comment : has
+    comment |o--o{ comment : "replies to"
+    author }|..|{ author : follows

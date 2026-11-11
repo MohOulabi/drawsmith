@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client
+    participant LB as Load balancer
+    participant Api as Search API
+    participant ES as Elasticsearch
+    Client->>+LB: GET /search?q=red+trainers
+    LB->>+Api: forward
+    Api->>+ES: multi_match query
+    ES-->>-Api: 128 hits
+    Api->>Api: rerank with click-through model
+    Api-->>-LB: 200 JSON
+    LB-->>-Client: 200 JSON

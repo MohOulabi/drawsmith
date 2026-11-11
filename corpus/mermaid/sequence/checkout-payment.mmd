@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    actor C as Customer
+    participant W as Web checkout
+    participant O as Order service
+    participant P as Payment service
+    participant S as Stripe
+    participant K as Kafka
+
+    C->>W: Place order
+    W->>O: POST /orders
+    activate O
+    O->>O: Validate cart and reserve stock
+    O->>P: createPaymentIntent(orderId, amount)
+    activate P
+    P->>S: POST /v1/payment_intents
+    S-->>P: requires_action (3-D Secure)
+    P-->>O: client_secret
+    deactivate P
+    O-->>W: 201 Created + client_secret
+    deactivate O
+    W->>S: confirmCardPayment(client_secret)
+    Note over C,S: The customer completes the 3-D Secure challenge in the bank's iframe
+    alt payment succeeded
+        S-)P: webhook payment_intent.succeeded
+        P->>O: markPaid(orderId)
+        O-)K: order.paid
+        W-->>C: Show confirmation page
+    else card declined
+        S-)P: webhook payment_intent.payment_failed
+        P->>O: markPaymentFailed(orderId, reason)
+        O->>O: Release reserved stock
+        W-->>C: Show decline reason and retry button
+    end
+    opt customer opted in to SMS
+        K-)O: order.paid consumed by notifier
+        Note right of O: SMS is sent by the notifications worker, not shown here
+    end

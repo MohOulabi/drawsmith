@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    box rgb(230, 240, 255) GitHub
+        participant GH as GitHub Actions
+    end
+    box Our infrastructure
+        participant Ctl as Runner controller
+        participant K8s as Kubernetes API
+    end
+    GH-)Ctl: workflow_job queued (labels: linux, arm64)
+    Ctl->>K8s: create Pod runner-arm64-7f3c
+    create participant Runner as Ephemeral runner
+    K8s->>Runner: start container
+    Runner->>GH: register with JIT token
+    GH-->>Runner: job payload
+    Runner->>Runner: checkout, build, test
+    Runner-->>GH: job completed (success)
+    Ctl->>K8s: delete Pod runner-arm64-7f3c
+    destroy Runner
+    K8s-xRunner: SIGTERM
+    Note over Ctl,K8s: Pods never run a second job, so state cannot leak between jobs

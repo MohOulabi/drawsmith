@@ -1,0 +1,22 @@
+flowchart LR
+  %% Contract approval workflow that uses every classic Mermaid shape and link style
+  request([Sales rep submits contract]) --> intake[Legal intake form]
+  intake --> template{Standard template?}
+  template -- yes --> autoapprove(Auto-approve clause set)
+  template -- no --> review[[Clause review subroutine]]
+  review --> redlines[/Upload redlines/]
+  redlines --> negotiate[\Negotiation call\]
+  negotiate --> terms{{Terms acceptable?}}
+  terms ==>|yes| sign[/E-signature in DocuSign\]
+  terms --x|walk away| lost((Deal lost))
+  terms --o|counter offer| negotiate
+  autoapprove --> sign
+  sign --> archive[(Contract repository)]
+  sign -.-> crm[\Update Salesforce opportunity/]
+  archive <--> search[Clause search index]
+  archive --- retention[Retention policy: 7 years]
+  crm x--x billing[Billing system]
+  billing o--o finance(Finance review)
+  archive -.- audit[Audit log]
+  finance ===> closed([Closed won])
+  closed -----> report[Quarterly bookings report]

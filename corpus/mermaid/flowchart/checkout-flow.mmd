@@ -1,0 +1,26 @@
+flowchart TD
+    start([Customer clicks Checkout]) --> cart{Cart empty?}
+    cart -->|Yes| empty[Show empty cart message]
+    cart -->|No| auth{Signed in?}
+    auth -->|No| guest[/Enter email and shipping address/]
+    auth -->|Yes| saved[(Load saved addresses)]
+    guest --> ship[Choose shipping method]
+    saved --> ship
+    ship --> tax[[Tax service: calculate VAT]]
+    tax --> summary[Order summary]
+    summary --> pay{Payment method}
+    pay -->|Card| card[3-D Secure challenge]
+    pay -->|Apple Pay| wallet[Wallet sheet]
+    pay -->|Cash on delivery| cod[Mark as COD]
+    card --> authz{Authorised?}
+    wallet --> authz
+    authz -->|Declined| retry[Show decline reason]
+    retry --> pay
+    authz -->|Approved| reserve[Reserve stock]
+    cod --> reserve
+    reserve --> stock{All items in stock?}
+    stock -->|No| partial[Offer partial shipment or refund]
+    partial --> summary
+    stock -->|Yes| create[(Create order row)]
+    create --> email(Send confirmation email)
+    create --> done([Show thank-you page])

@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "kind": "network",
+  "direction": "TB",
+  "layout": "custom:acme.zones",
+  "nodes": [
+    {
+      "id": "internet",
+      "label": "Internet",
+      "shape": "icon",
+      "icon": "globe",
+      "x": 360,
+      "y": 0
+    },
+    {
+      "id": "fw",
+      "label": "Firewall",
+      "icon": "firewall",
+      "group": "dmz",
+      "x": 340,
+      "y": 140
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "icon": "loadbalancer",
+      "group": "dmz",
+      "x": 340,
+      "y": 240
+    },
+    {
+      "id": "web1",
+      "label": "web-1",
+      "icon": "server",
+      "group": "app",
+      "x": 220,
+      "y": 420
+    },
+    {
+      "id": "web2",
+      "label": "web-2",
+      "icon": "server",
+      "group": "app",
+      "x": 460,
+      "y": 420
+    },
+    {
+      "id": "lambda",
+      "label": "Thumbnailer",
+      "shape": "custom:aws.lambda",
+      "icon": "aws:lambda",
+      "group": "app",
+      "x": 700,
+      "y": 420,
+      "meta": {
+        "aws": {
+          "arn": "arn:aws:lambda:eu-west-1:000000000000:function:thumb",
+          "memoryMb": 512
+        }
+      }
+    },
+    {
+      "id": "db",
+      "label": "Primary DB",
+      "shape": "cylinder",
+      "group": "data",
+      "x": 340,
+      "y": 620
+    }
+  ],
+  "edges": [
+    { "id": "n1", "from": "internet", "to": "fw", "routing": "straight" },
+    { "id": "n2", "from": "fw", "to": "lb", "routing": "straight" },
+    {
+      "id": "n3",
+      "from": "lb",
+      "to": "app",
+      "routing": "orthogonal",
+      "label": "443"
+    },
+    {
+      "id": "n4",
+      "from": "app",
+      "to": "db",
+      "routing": "orthogonal",
+      "label": "5432"
+    }
+  ],
+  "groups": [
+    {
+      "id": "vpc",
+      "label": "VPC eu-west-1",
+      "x": 160,
+      "y": 100,
+      "w": 760,
+      "h": 640,
+      "style": {
+        "color": "emerald",
+        "fill": "#ecfdf5",
+        "textColor": "#065f46",
+        "strokeWidth": 1,
+        "radius": 16,
+        "font": "sans",
+        "fontSize": 14,
+        "fontWeight": 600
+      }
+    },
+    { "id": "dmz", "label": "DMZ", "parent": "vpc" },
+    { "id": "app", "label": "App subnet", "parent": "vpc" },
+    { "id": "data", "label": "Data subnet", "parent": "vpc", "collapsed": true }
+  ]
+}

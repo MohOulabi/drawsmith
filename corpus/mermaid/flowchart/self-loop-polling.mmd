@@ -1,0 +1,7 @@
+flowchart TD
+    submit[Submit export job] --> poll{Job finished?}
+    poll -->|not yet, wait 5 s| poll
+    poll -->|failed| backoff[Exponential backoff]
+    backoff --> backoff
+    backoff --> submit
+    poll -->|done| download[Download CSV from signed URL]

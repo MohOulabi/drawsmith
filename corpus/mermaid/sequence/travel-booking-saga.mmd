@@ -1,0 +1,35 @@
+sequenceDiagram
+    participant Orch as Booking orchestrator
+    participant Flights as Flight service
+    participant Hotels as Hotel service
+    participant Cars as Car rental service
+    participant Pay as Payment service
+
+    Orch->>Flights: reserveSeat(trip 7781)
+    activate Flights
+    Flights-->>Orch: seat held 15 min
+    deactivate Flights
+    Orch->>Hotels: reserveRoom(trip 7781)
+    activate Hotels
+    Hotels-->>Orch: room held
+    deactivate Hotels
+    rect rgb(255, 245, 230)
+        Note over Orch,Cars: Optional leg, only when the traveller asked for a car
+        Orch->>Cars: reserveCar(trip 7781)
+        Cars-->>Orch: no cars available at DXB
+    end
+    Orch->>Pay: charge(trip 7781, 1 840.00 AED)
+    alt charge succeeded
+        Pay-->>Orch: captured
+        Orch->>Flights: confirmSeat
+        Orch->>Hotels: confirmRoom
+    else charge failed
+        Pay-->>Orch: declined
+        loop compensate in reverse order, retry up to 3 times
+            Orch->>Hotels: cancelRoom
+            Hotels-->>Orch: cancelled
+            Orch->>Flights: releaseSeat
+            Flights-->>Orch: released
+        end
+        Note right of Orch: Trip marked FAILED and the traveller is emailed
+    end

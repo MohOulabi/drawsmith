@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "kind": "class",
+  "direction": "TB",
+  "nodes": [
+    { "id": "aggregate", "label": "AggregateRoot", "shape": "rect", "style": { "color": "indigo" }, "stereotype": "abstract", "compartments": [["#UUID id", "#long version", "-List<DomainEvent> pending"], ["#apply(DomainEvent e)", "+uncommitted() List<DomainEvent>", "+markCommitted()"]] },
+    { "id": "account", "label": "BankAccount", "shape": "rect", "style": { "color": "teal" }, "compartments": [["-Money balance", "-AccountStatus status"], ["+open(Money initial)", "+deposit(Money amount)", "+withdraw(Money amount)", "+close()"]] },
+    { "id": "event", "label": "DomainEvent", "shape": "rect", "style": { "color": "violet" }, "stereotype": "interface", "compartments": [["+aggregateId() UUID", "+occurredAt() Instant"]] },
+    { "id": "opened", "label": "AccountOpened", "shape": "rect", "style": { "color": "violet" }, "compartments": [["+Money initialDeposit"]] },
+    { "id": "deposited", "label": "MoneyDeposited", "shape": "rect", "style": { "color": "violet" }, "compartments": [["+Money amount"]] },
+    { "id": "withdrawn", "label": "MoneyWithdrawn", "shape": "rect", "style": { "color": "violet" }, "compartments": [["+Money amount"]] },
+    { "id": "store", "label": "EventStore", "shape": "rect", "style": { "color": "amber" }, "stereotype": "interface", "compartments": [["+append(UUID id, long expectedVersion, List<DomainEvent> events)", "+load(UUID id) List<DomainEvent>"]] },
+    { "id": "pgstore", "label": "PostgresEventStore", "shape": "rect", "style": { "color": "amber" }, "compartments": [["-DataSource ds"], ["+append(...)", "+load(UUID id)"]] },
+    { "id": "repo", "label": "AccountRepository", "shape": "rect", "style": { "color": "emerald" }, "compartments": [["-EventStore store"], ["+get(UUID id) BankAccount", "+save(BankAccount a)"]] },
+    { "id": "projection", "label": "BalanceProjection", "shape": "rect", "style": { "color": "sky" }, "compartments": [["+on(MoneyDeposited e)", "+on(MoneyWithdrawn e)"]] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "account", "to": "aggregate", "toHead": "triangle", "routing": "orthogonal" },
+    { "id": "e2", "from": "opened", "to": "event", "toHead": "triangle", "dash": true, "routing": "orthogonal" },
+    { "id": "e3", "from": "deposited", "to": "event", "toHead": "triangle", "dash": true, "routing": "orthogonal" },
+    { "id": "e4", "from": "withdrawn", "to": "event", "toHead": "triangle", "dash": true, "routing": "orthogonal" },
+    { "id": "e5", "from": "aggregate", "to": "event", "toHead": "none", "fromHead": "diamondFilled", "label": "pending 0..*", "routing": "orthogonal" },
+    { "id": "e6", "from": "pgstore", "to": "store", "toHead": "triangle", "dash": true, "routing": "orthogonal" },
+    { "id": "e7", "from": "repo", "to": "store", "toHead": "open", "dash": true, "label": "uses", "routing": "orthogonal" },
+    { "id": "e8", "from": "repo", "to": "account", "toHead": "open", "dash": true, "label": "rehydrates", "routing": "orthogonal" },
+    { "id": "e9", "from": "projection", "to": "deposited", "toHead": "open", "dash": true, "routing": "orthogonal" },
+    { "id": "e10", "from": "projection", "to": "withdrawn", "toHead": "open", "dash": true, "routing": "orthogonal" }
+  ]
+}

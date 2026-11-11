@@ -1,0 +1,84 @@
+{
+  "$schema": "https://drawsmith.dev/schema/v1/document.json",
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "layout": "layered",
+  "background": "#fafafa",
+  "nodes": [
+    { "id": "web", "label": "Web app", "shape": "rect", "group": "client" },
+    { "id": "mobile", "label": "Mobile app", "group": "client" },
+    { "id": "cdn", "label": "CDN", "shape": "cloud", "group": "edge" },
+    {
+      "id": "gw",
+      "label": "API gateway",
+      "shape": "hexagon",
+      "group": "edge",
+      "link": "https://example.com/runbooks/gateway"
+    },
+    {
+      "id": "orders",
+      "label": "Orders\nservice",
+      "group": "services",
+      "style": { "color": "indigo" }
+    },
+    {
+      "id": "notify",
+      "label": "Notifications",
+      "group": "services",
+      "style": { "color": "violet" }
+    },
+    {
+      "id": "pg",
+      "label": "Postgres",
+      "shape": "cylinder",
+      "group": "data",
+      "style": { "color": "amber" }
+    },
+    {
+      "id": "legacy",
+      "label": "Legacy shadow path",
+      "hidden": true,
+      "name": "Legacy (hidden while we migrate)"
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "web", "to": "cdn" },
+    { "id": "e2", "from": "mobile", "to": "gw", "label": "HTTPS" },
+    { "id": "e3", "from": "cdn", "to": "gw", "routing": "orthogonal" },
+    {
+      "id": "e4",
+      "from": "gw",
+      "to": "services",
+      "label": "REST",
+      "routing": "orthogonal",
+      "fromPort": "right",
+      "toPort": "left"
+    },
+    { "id": "e5", "from": "orders", "to": "pg", "routing": "straight" },
+    {
+      "id": "e6",
+      "from": "notify",
+      "to": "mobile",
+      "label": "push",
+      "dash": true,
+      "routing": "curved",
+      "waypoints": [{ "x": 620, "y": -40 }, { "x": 80, "y": -40 }],
+      "style": { "color": "rose", "strokeWidth": 2.5 }
+    },
+    {
+      "id": "e7",
+      "from": "gw",
+      "to": "legacy",
+      "dash": true,
+      "hidden": true
+    }
+  ],
+  "groups": [
+    { "id": "client", "label": "Client" },
+    { "id": "edge", "label": "Edge" },
+    { "id": "services", "label": "Services" },
+    { "id": "data", "label": "Data", "parent": "services" }
+  ],
+  "meta": { "editor": { "grid": "lines" }, "source": "architecture.mmd" }
+}

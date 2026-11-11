@@ -1,0 +1,403 @@
+flowchart TD
+    s000([Intake: receive claim])
+    s001["Intake: deduplicate"]
+    s002["Intake: classify"]
+    s003["Intake: extract fields with OCR"]
+    s004["Intake: validate policy number"]
+    s005["Intake: receive claim (pass 2)"]
+    s006["Intake: deduplicate (pass 2)"]
+    s007["Intake: classify (pass 2)"]
+    s008["Intake: extract fields with OCR (pass 2)"]
+    s009["Intake: validate policy number (pass 2)"]
+    s010["Intake: receive claim (pass 3)"]
+    s011["Intake: deduplicate (pass 3)"]
+    s012["Intake: classify (pass 3)"]
+    s013["Intake: extract fields with OCR (pass 3)"]
+    s014["Intake: validate policy number (pass 3)"]
+    s015["Intake: receive claim (pass 4)"]
+    s016["Intake: deduplicate (pass 4)"]
+    s017["Intake: classify (pass 4)"]
+    s018["Intake: extract fields with OCR (pass 4)"]
+    s019([Coverage: check policy active])
+    s020["Coverage: check coverage limits"]
+    s021["Coverage: check exclusions"]
+    s022["Coverage: request missing documents"]
+    s023["Coverage: confirm coverage"]
+    s024["Coverage: check policy active (pass 2)"]
+    s025["Coverage: check coverage limits (pass 2)"]
+    s026["Coverage: check exclusions (pass 2)"]
+    s027["Coverage: request missing documents (pass 2)"]
+    s028["Coverage: confirm coverage (pass 2)"]
+    s029["Coverage: check policy active (pass 3)"]
+    s030["Coverage: check coverage limits (pass 3)"]
+    s031["Coverage: check exclusions (pass 3)"]
+    s032["Coverage: request missing documents (pass 3)"]
+    s033["Coverage: confirm coverage (pass 3)"]
+    s034["Coverage: check policy active (pass 4)"]
+    s035["Coverage: check coverage limits (pass 4)"]
+    s036["Coverage: check exclusions (pass 4)"]
+    s037["Coverage: request missing documents (pass 4)"]
+    s038([Fraud: score with model])
+    s039["Fraud: rules engine"]
+    s040["Fraud: manual fraud review"]
+    s041["Fraud: request statement"]
+    s042["Fraud: clear fraud flag"]
+    s043["Fraud: score with model (pass 2)"]
+    s044["Fraud: rules engine (pass 2)"]
+    s045["Fraud: manual fraud review (pass 2)"]
+    s046["Fraud: request statement (pass 2)"]
+    s047["Fraud: clear fraud flag (pass 2)"]
+    s048["Fraud: score with model (pass 3)"]
+    s049["Fraud: rules engine (pass 3)"]
+    s050["Fraud: manual fraud review (pass 3)"]
+    s051["Fraud: request statement (pass 3)"]
+    s052["Fraud: clear fraud flag (pass 3)"]
+    s053["Fraud: score with model (pass 4)"]
+    s054["Fraud: rules engine (pass 4)"]
+    s055["Fraud: manual fraud review (pass 4)"]
+    s056["Fraud: request statement (pass 4)"]
+    s057([Assessment: assign adjuster])
+    s058["Assessment: schedule inspection"]
+    s059["Assessment: inspect damage"]
+    s060["Assessment: estimate repair cost"]
+    s061["Assessment: second opinion"]
+    s062["Assessment: assign adjuster (pass 2)"]
+    s063["Assessment: schedule inspection (pass 2)"]
+    s064["Assessment: inspect damage (pass 2)"]
+    s065["Assessment: estimate repair cost (pass 2)"]
+    s066["Assessment: second opinion (pass 2)"]
+    s067["Assessment: assign adjuster (pass 3)"]
+    s068["Assessment: schedule inspection (pass 3)"]
+    s069["Assessment: inspect damage (pass 3)"]
+    s070["Assessment: estimate repair cost (pass 3)"]
+    s071["Assessment: second opinion (pass 3)"]
+    s072["Assessment: assign adjuster (pass 4)"]
+    s073["Assessment: schedule inspection (pass 4)"]
+    s074["Assessment: inspect damage (pass 4)"]
+    s075["Assessment: estimate repair cost (pass 4)"]
+    s076([Negotiation: draft offer])
+    s077["Negotiation: send offer"]
+    s078["Negotiation: customer counter-offer"]
+    s079["Negotiation: revise offer"]
+    s080["Negotiation: offer accepted"]
+    s081["Negotiation: draft offer (pass 2)"]
+    s082["Negotiation: send offer (pass 2)"]
+    s083["Negotiation: customer counter-offer (pass 2)"]
+    s084["Negotiation: revise offer (pass 2)"]
+    s085["Negotiation: offer accepted (pass 2)"]
+    s086["Negotiation: draft offer (pass 3)"]
+    s087["Negotiation: send offer (pass 3)"]
+    s088["Negotiation: customer counter-offer (pass 3)"]
+    s089["Negotiation: revise offer (pass 3)"]
+    s090["Negotiation: offer accepted (pass 3)"]
+    s091["Negotiation: draft offer (pass 4)"]
+    s092["Negotiation: send offer (pass 4)"]
+    s093["Negotiation: customer counter-offer (pass 4)"]
+    s094["Negotiation: revise offer (pass 4)"]
+    s095([Approval: team lead approval])
+    s096["Approval: finance approval"]
+    s097["Approval: director approval"]
+    s098["Approval: reinsurer notice"]
+    s099["Approval: approval recorded"]
+    s100["Approval: team lead approval (pass 2)"]
+    s101["Approval: finance approval (pass 2)"]
+    s102["Approval: director approval (pass 2)"]
+    s103["Approval: reinsurer notice (pass 2)"]
+    s104["Approval: approval recorded (pass 2)"]
+    s105["Approval: team lead approval (pass 3)"]
+    s106["Approval: finance approval (pass 3)"]
+    s107["Approval: director approval (pass 3)"]
+    s108["Approval: reinsurer notice (pass 3)"]
+    s109["Approval: approval recorded (pass 3)"]
+    s110["Approval: team lead approval (pass 4)"]
+    s111["Approval: finance approval (pass 4)"]
+    s112["Approval: director approval (pass 4)"]
+    s113["Approval: reinsurer notice (pass 4)"]
+    s114([Payment: create payment])
+    s115["Payment: bank validation"]
+    s116["Payment: payment sent"]
+    s117["Payment: payment bounced"]
+    s118["Payment: payment confirmed"]
+    s119["Payment: create payment (pass 2)"]
+    s120["Payment: bank validation (pass 2)"]
+    s121["Payment: payment sent (pass 2)"]
+    s122["Payment: payment bounced (pass 2)"]
+    s123["Payment: payment confirmed (pass 2)"]
+    s124["Payment: create payment (pass 3)"]
+    s125["Payment: bank validation (pass 3)"]
+    s126["Payment: payment sent (pass 3)"]
+    s127["Payment: payment bounced (pass 3)"]
+    s128["Payment: payment confirmed (pass 3)"]
+    s129["Payment: create payment (pass 4)"]
+    s130["Payment: bank validation (pass 4)"]
+    s131["Payment: payment sent (pass 4)"]
+    s132([Closure: close claim])
+    s133["Closure: customer survey"]
+    s134["Closure: reopen request"]
+    s135["Closure: archive"]
+    s136["Closure: retention hold"]
+    s137["Closure: close claim (pass 2)"]
+    s138["Closure: customer survey (pass 2)"]
+    s139["Closure: reopen request (pass 2)"]
+    s140["Closure: archive (pass 2)"]
+    s141["Closure: retention hold (pass 2)"]
+    s142["Closure: close claim (pass 3)"]
+    s143["Closure: customer survey (pass 3)"]
+    s144["Closure: reopen request (pass 3)"]
+    s145["Closure: archive (pass 3)"]
+    s146["Closure: retention hold (pass 3)"]
+    s147["Closure: close claim (pass 4)"]
+    s148["Closure: customer survey (pass 4)"]
+    s149["Closure: reopen request (pass 4)"]
+    s000 --> s001
+    s001 --> s002
+    s001 -- fast track --> s005
+    s002 --> s003
+    s003 --> s004
+    s003 -- fast track --> s006
+    s004 --> s005
+    s004 -- fast track --> s008
+    s005 --> s006
+    s006 --> s007
+    s006 -- fast track --> s010
+    s007 --> s008
+    s007 -- fast track --> s009
+    s008 --> s009
+    s008 -- fast track --> s012
+    s009 --> s010
+    s010 --> s011
+    s010 -- fast track --> s012
+    s011 --> s012
+    s012 --> s013
+    s013 --> s014
+    s014 --> s015
+    s014 -- fast track --> s018
+    s015 --> s016
+    s015 -- fast track --> s018
+    s016 --> s017
+    s017 --> s018
+    s018 --> s019
+    s018 -- fast track --> s020
+    s019 --> s020
+    s019 -- fast track --> s023
+    s020 --> s021
+    s020 -- fast track --> s022
+    s021 --> s022
+    s021 -- fast track --> s024
+    s022 --> s023
+    s023 --> s024
+    s024 --> s025
+    s025 --> s026
+    s025 -- fast track --> s029
+    s026 --> s027
+    s026 -- fast track --> s029
+    s027 --> s028
+    s028 --> s029
+    s028 -- fast track --> s031
+    s029 --> s030
+    s030 --> s031
+    s031 --> s032
+    s031 -- fast track --> s033
+    s032 --> s033
+    s032 -- fast track --> s036
+    s033 --> s034
+    s034 --> s035
+    s035 --> s036
+    s035 -- fast track --> s039
+    s036 --> s037
+    s036 -- fast track --> s040
+    s037 --> s038
+    s038 --> s039
+    s038 -- fast track --> s042
+    s039 --> s040
+    s040 --> s041
+    s040 -- fast track --> s044
+    s041 --> s042
+    s041 -- fast track --> s044
+    s042 --> s043
+    s043 --> s044
+    s043 -- fast track --> s046
+    s044 --> s045
+    s045 --> s046
+    s045 -- fast track --> s048
+    s046 --> s047
+    s047 --> s048
+    s047 -- fast track --> s050
+    s048 --> s049
+    s049 --> s050
+    s050 --> s051
+    s051 --> s052
+    s052 --> s053
+    s052 -- fast track --> s054
+    s053 --> s054
+    s054 --> s055
+    s054 -- fast track --> s056
+    s055 --> s056
+    s056 --> s057
+    s056 -- fast track --> s059
+    s057 --> s058
+    s058 --> s059
+    s059 --> s060
+    s059 -- fast track --> s062
+    s060 --> s061
+    s060 -- fast track --> s063
+    s061 --> s062
+    s061 -- fast track --> s064
+    s062 --> s063
+    s063 --> s064
+    s064 --> s065
+    s065 --> s066
+    s066 --> s067
+    s066 -- fast track --> s070
+    s067 --> s068
+    s067 -- fast track --> s069
+    s068 --> s069
+    s069 --> s070
+    s070 --> s071
+    s071 --> s072
+    s072 --> s073
+    s072 -- fast track --> s075
+    s073 --> s074
+    s074 --> s075
+    s075 --> s076
+    s076 --> s077
+    s076 -- fast track --> s079
+    s077 --> s078
+    s078 --> s079
+    s079 --> s080
+    s080 --> s081
+    s080 -- fast track --> s084
+    s081 --> s082
+    s081 -- fast track --> s083
+    s082 --> s083
+    s082 -- fast track --> s085
+    s083 --> s084
+    s083 -- fast track --> s086
+    s084 --> s085
+    s084 -- fast track --> s088
+    s085 --> s086
+    s085 -- fast track --> s088
+    s086 --> s087
+    s087 --> s088
+    s088 --> s089
+    s088 -- fast track --> s090
+    s089 --> s090
+    s089 -- fast track --> s093
+    s090 --> s091
+    s091 --> s092
+    s091 -- fast track --> s095
+    s092 --> s093
+    s093 --> s094
+    s094 --> s095
+    s094 -- fast track --> s097
+    s095 --> s096
+    s095 -- fast track --> s098
+    s096 --> s097
+    s097 --> s098
+    s098 --> s099
+    s098 -- fast track --> s101
+    s099 --> s100
+    s100 --> s101
+    s101 --> s102
+    s102 --> s103
+    s102 -- fast track --> s105
+    s103 --> s104
+    s104 --> s105
+    s104 -- fast track --> s106
+    s105 --> s106
+    s105 -- fast track --> s108
+    s106 --> s107
+    s107 --> s108
+    s108 --> s109
+    s109 --> s110
+    s109 -- fast track --> s113
+    s110 --> s111
+    s111 --> s112
+    s112 --> s113
+    s113 --> s114
+    s114 --> s115
+    s114 -- fast track --> s116
+    s115 --> s116
+    s115 -- fast track --> s119
+    s116 --> s117
+    s117 --> s118
+    s117 -- fast track --> s121
+    s118 --> s119
+    s119 --> s120
+    s119 -- fast track --> s121
+    s120 --> s121
+    s121 --> s122
+    s122 --> s123
+    s123 --> s124
+    s124 --> s125
+    s125 --> s126
+    s126 --> s127
+    s127 --> s128
+    s127 -- fast track --> s130
+    s128 --> s129
+    s129 --> s130
+    s129 -- fast track --> s133
+    s130 --> s131
+    s131 --> s132
+    s132 --> s133
+    s133 --> s134
+    s134 --> s135
+    s135 --> s136
+    s135 -- fast track --> s137
+    s136 --> s137
+    s137 --> s138
+    s137 -- fast track --> s140
+    s138 --> s139
+    s139 --> s140
+    s139 -- fast track --> s143
+    s140 --> s141
+    s141 --> s142
+    s141 -- fast track --> s144
+    s142 --> s143
+    s143 --> s144
+    s144 --> s145
+    s145 --> s146
+    s146 --> s147
+    s146 -- fast track --> s148
+    s147 --> s148
+    s148 --> s149
+    s012 -. rework .-> s000
+    s016 -. rework .-> s002
+    s021 -. rework .-> s009
+    s022 -. rework .-> s013
+    s026 -. rework .-> s022
+    s027 -. rework .-> s022
+    s032 -. rework .-> s028
+    s033 -. rework .-> s027
+    s034 -. rework .-> s030
+    s035 -. rework .-> s010
+    s043 -. rework .-> s034
+    s049 -. rework .-> s039
+    s050 -. rework .-> s026
+    s051 -. rework .-> s037
+    s054 -. rework .-> s035
+    s057 -. rework .-> s052
+    s059 -. rework .-> s044
+    s060 -. rework .-> s051
+    s061 -. rework .-> s043
+    s066 -. rework .-> s048
+    s067 -. rework .-> s049
+    s068 -. rework .-> s061
+    s070 -. rework .-> s052
+    s073 -. rework .-> s051
+    s074 -. rework .-> s061
+    s075 -. rework .-> s064
+    s081 -. rework .-> s060
+    s089 -. rework .-> s082
+    s097 -. rework .-> s091
+    s106 -. rework .-> s102
+    s116 -. rework .-> s106
+    s130 -. rework .-> s113
+    s131 -. rework .-> s109
+    s134 -. rework .-> s120
+    s138 -. rework .-> s116
+    s139 -. rework .-> s125
+    s142 -. rework .-> s129
+    s144 -. rework .-> s135
+    s145 -. rework .-> s135
+    s147 -. rework .-> s132

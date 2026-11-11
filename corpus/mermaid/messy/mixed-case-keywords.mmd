@@ -1,0 +1,11 @@
+Graph TD
+  Subgraph Frontend
+    ui[Vue 3 app] --> store[Pinia store]
+  END
+  SUBGRAPH Backend
+    api[Laravel API] --> queue[Horizon queue]
+    queue --> mailer[Mailgun]
+  End
+  store --> api
+  STYLE ui fill:#42b883
+  ClassDef slow stroke:#f00

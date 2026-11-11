@@ -1,0 +1,38 @@
+{
+  "name": "drawsmith-monorepo",
+  "private": true,
+  "description": "A headless SVG diagram engine for React that AI can write and people can edit.",
+  "license": "MIT",
+  "author": "Mohammed AlOulabi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohOulabi/drawsmith.git"
+  },
+  "homepage": "https://github.com/MohOulabi/drawsmith#readme",
+  "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "bun run --filter './packages/*' build",
+    "test": "bun run --filter './packages/*' test && bun run test:scripts",
+    "test:scripts": "vitest run --dir scripts",
+    "type-check": "tsc --build && tsc -p scripts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check:packages": "bun run --filter './packages/*' check:package",
+    "check:size": "bun scripts/check-size.ts",
+    "check:licences": "bun scripts/check-licences.ts",
+    "check:graph": "bun scripts/check-graph.ts",
+    "changeset": "changeset"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6",
+    "@changesets/cli": "^3.0.3",
+    "@types/bun": "^1.4.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

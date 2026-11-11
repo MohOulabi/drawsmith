@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "ac_start", "label": "", "shape": "circle", "style": { "color": "slate", "fill": "slate" }, "w": 34, "h": 34 },
+    { "id": "ac_recv", "label": "Receive order", "shape": "round", "style": { "color": "teal" } },
+    { "id": "ac_check", "label": "In stock?", "shape": "diamond", "style": { "color": "amber" } },
+    { "id": "ac_fork", "label": "", "shape": "bar", "style": { "color": "slate" } },
+    { "id": "ac_pack", "label": "Pack items", "shape": "round", "style": { "color": "teal" } },
+    { "id": "ac_invoice", "label": "Generate invoice", "shape": "round", "style": { "color": "teal" } },
+    { "id": "ac_join", "label": "", "shape": "bar", "style": { "color": "slate" } },
+    { "id": "ac_ship", "label": "Ship order", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "ac_back", "label": "Backorder", "shape": "round", "style": { "color": "rose" } },
+    { "id": "ac_end", "label": "", "shape": "final", "style": { "color": "slate" }, "w": 40, "h": 40 }
+  ],
+  "edges": [
+    { "id": "e1", "from": "ac_start", "to": "ac_recv", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e2", "from": "ac_recv", "to": "ac_check", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e3", "from": "ac_check", "to": "ac_fork", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top", "label": "yes" },
+    { "id": "e4", "from": "ac_check", "to": "ac_back", "toHead": "solid", "routing": "orthogonal", "fromPort": "right", "toPort": "top", "label": "no" },
+    { "id": "e5", "from": "ac_fork", "to": "ac_pack", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e6", "from": "ac_fork", "to": "ac_invoice", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e7", "from": "ac_pack", "to": "ac_join", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e8", "from": "ac_invoice", "to": "ac_join", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e9", "from": "ac_join", "to": "ac_ship", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e10", "from": "ac_ship", "to": "ac_end", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e11", "from": "ac_back", "to": "ac_end", "toHead": "solid", "routing": "orthogonal", "fromPort": "bottom", "toPort": "top" }
+  ]
+}

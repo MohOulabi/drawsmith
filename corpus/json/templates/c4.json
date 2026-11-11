@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "direction": "TB",
+  "nodes": [
+    { "id": "c4_user", "label": "Customer", "shape": "icon", "icon": "actor", "style": { "color": "slate" }, "w": 64, "h": 96 },
+    { "id": "c4_spa", "label": "Single-Page App", "shape": "rect", "style": { "color": "teal" }, "stereotype": "container", "compartments": [["[JavaScript, React]", "Renders the storefront"]] },
+    { "id": "c4_api", "label": "API Application", "shape": "rect", "style": { "color": "indigo" }, "stereotype": "container", "compartments": [["[Java, Spring Boot]", "Handles order processing"]] },
+    { "id": "c4_db", "label": "Database", "shape": "rect", "style": { "color": "amber" }, "stereotype": "container", "compartments": [["[PostgreSQL]", "Stores orders and users"]] },
+    { "id": "c4_mail", "label": "E-mail System", "shape": "rect", "style": { "color": "slate" }, "stereotype": "external system", "compartments": [["[SendGrid]", "Sends notifications"]] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "c4_user", "to": "c4_spa", "routing": "orthogonal", "toHead": "open", "label": "Uses [HTTPS]", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e2", "from": "c4_spa", "to": "c4_api", "routing": "orthogonal", "toHead": "open", "label": "Calls [JSON/HTTPS]", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e3", "from": "c4_api", "to": "c4_db", "routing": "orthogonal", "toHead": "open", "label": "Reads/writes [JDBC]", "fromPort": "bottom", "toPort": "top" },
+    { "id": "e4", "from": "c4_api", "to": "c4_mail", "routing": "orthogonal", "toHead": "open", "dash": true, "label": "Sends via [SMTP]", "fromPort": "right", "toPort": "left" }
+  ]
+}

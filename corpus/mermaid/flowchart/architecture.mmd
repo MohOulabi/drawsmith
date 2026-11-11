@@ -1,0 +1,33 @@
+flowchart LR
+  subgraph Client
+    W[Web app]
+    M[Mobile app]
+  end
+  subgraph Edge
+    CDN[CDN]
+    GW[API gateway]
+  end
+  subgraph Services
+    AUTH[Auth service]
+    ORD[Orders service]
+    PAY[Payments service]
+    NOTIF[Notifications]
+  end
+  subgraph Data
+    PG[(Postgres)]
+    RD[(Redis cache)]
+    Q[[Event queue]]
+  end
+  W --> CDN --> GW
+  M --> GW
+  GW --> AUTH
+  GW --> ORD
+  GW --> PAY
+  ORD --> PG
+  ORD --> RD
+  ORD -- order.created --> Q
+  PAY --> PG
+  PAY -- payment.settled --> Q
+  Q --> NOTIF
+  AUTH --> RD
+  NOTIF -. push .-> M

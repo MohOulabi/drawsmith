@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "direction": "LR",
+  "nodes": [
+    { "id": "uc_cust", "label": "Customer", "shape": "icon", "icon": "actor", "style": { "color": "slate" }, "w": 64, "h": 96 },
+    { "id": "uc_admin", "label": "Admin", "shape": "icon", "icon": "actor", "style": { "color": "indigo" }, "w": 64, "h": 96 },
+    { "id": "uc_browse", "label": "Browse catalog", "shape": "ellipse", "style": { "color": "teal" } },
+    { "id": "uc_cart", "label": "Manage cart", "shape": "ellipse", "style": { "color": "teal" } },
+    { "id": "uc_checkout", "label": "Checkout", "shape": "ellipse", "style": { "color": "emerald" } },
+    { "id": "uc_pay", "label": "Process payment", "shape": "ellipse", "style": { "color": "emerald" } },
+    { "id": "uc_manage", "label": "Manage products", "shape": "ellipse", "style": { "color": "amber" } }
+  ],
+  "edges": [
+    { "id": "e1", "from": "uc_cust", "to": "uc_browse", "toHead": "none", "routing": "straight", "fromPort": "right", "toPort": "left" },
+    { "id": "e2", "from": "uc_cust", "to": "uc_cart", "toHead": "none", "routing": "straight", "fromPort": "right", "toPort": "left" },
+    { "id": "e3", "from": "uc_cust", "to": "uc_checkout", "toHead": "none", "routing": "straight", "fromPort": "right", "toPort": "left" },
+    { "id": "e4", "from": "uc_checkout", "to": "uc_pay", "toHead": "open", "dash": true, "label": "«include»", "routing": "straight", "fromPort": "right", "toPort": "left" },
+    { "id": "e5", "from": "uc_admin", "to": "uc_manage", "toHead": "none", "routing": "straight", "fromPort": "right", "toPort": "left" }
+  ]
+}

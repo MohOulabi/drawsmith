@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "kind": "er",
+  "direction": "LR",
+  "nodes": [
+    { "id": "e_users", "label": "users", "shape": "rect", "style": { "color": "emerald" }, "stereotype": "table", "compartments": [["PK  id            bigint", "    email         varchar", "    created_at    timestamptz"]] },
+    { "id": "e_orders", "label": "orders", "shape": "rect", "style": { "color": "amber" }, "stereotype": "table", "compartments": [["PK  id            bigint", "FK  user_id       bigint", "    total_cents   int"]] },
+    { "id": "e_items", "label": "order_items", "shape": "rect", "style": { "color": "indigo" }, "stereotype": "table", "compartments": [["PK  id            bigint", "FK  order_id      bigint", "    qty           int"]] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "e_users", "to": "e_orders", "label": "1 — ∞", "toHead": "none", "routing": "orthogonal", "style": { "color": "slate" }, "fromPort": "right", "toPort": "left" },
+    { "id": "e2", "from": "e_orders", "to": "e_items", "label": "1 — ∞", "toHead": "none", "routing": "orthogonal", "style": { "color": "slate" }, "fromPort": "right", "toPort": "left" }
+  ]
+}
