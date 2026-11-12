@@ -15,6 +15,7 @@ export {
   type DrawOptions,
   drawDiagram,
   preloadDiagram,
+  sharesMost,
 } from './draw';
 export {
   isSafeLink,
@@ -26,6 +27,16 @@ export {
   type SceneSvgProps,
 } from './scene';
 export type { DiagramTheme } from './theme';
+export {
+  type Drawing,
+  fadeOut,
+  type Movements,
+  planTransition,
+  prefersReducedMotion,
+  type Shift,
+  startTransition,
+  type TransitionPlan,
+} from './transition';
 export {
   type DiagramLoading,
   type DiagramSceneOptions,

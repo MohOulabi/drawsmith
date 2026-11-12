@@ -176,7 +176,7 @@ export async function StaticDiagram(
         data-theme={themeAttr}
         data-status={p.status}
       >
-        <StateView state={{ ...p, pending: false }} props={{}} />
+        <StateView state={p} props={{}} />
       </div>
     );
   const vb = p.scene.viewBox;

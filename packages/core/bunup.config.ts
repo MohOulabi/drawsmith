@@ -124,6 +124,42 @@ const routingOnDemand: BunPlugin = {
   },
 };
 
+/* Layout loads the layout keeper only for documents where some nodes have
+   a place and some do not, by a dynamic `import('./arranged')`. Built, that
+   import names the published entry, `@drawsmith/core/layout/arranged`, as
+   routing's does. */
+const arrangedOnDemand: BunPlugin = {
+  name: 'arranged-on-demand',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/arranged$/ }, args =>
+      args.importer.endsWith('/layout/layout-doc.ts')
+        ? { path: '@drawsmith/core/layout/arranged', external: true }
+        : undefined
+    );
+  },
+};
+
+/* Layout loads the sequence and radial layouts only for the documents that
+   use them, by a dynamic `import('./sequence')` and `import('./radial')`.
+   Built, those imports name the published entries,
+   `@drawsmith/core/layout/sequence` and `@drawsmith/core/layout/radial`, as
+   routing's does, so a page that draws only flowcharts never loads them. */
+const PART_ENTRIES: Record<string, string> = {
+  './sequence': '@drawsmith/core/layout/sequence',
+  './radial': '@drawsmith/core/layout/radial',
+};
+const partsOnDemand: BunPlugin = {
+  name: 'layout-parts-on-demand',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/(sequence|radial)$/ }, args => {
+      const published = PART_ENTRIES[args.path];
+      return published && args.importer.endsWith('/layout/layout-doc.ts')
+        ? { path: published, external: true }
+        : undefined;
+    });
+  },
+};
+
 export default defineConfig({
   /* The text module is its own entry point, and so is each font face, so a
      page that uses one weight loads one table. The main entry never loads a
@@ -134,13 +170,22 @@ export default defineConfig({
      worker is an entry of its own so a bundler can start it as a worker.
      Routing over placed boxes is its own entry, which layout loads on
      demand, and the router kept for editing another (`./routing/edit`), so a
-     read-only page never loads it. */
+     read-only page never loads it. The layout keeper, for documents where
+     only some nodes have a place, is another entry layout loads on demand
+     (`./layout/arranged`), and so are the sequence and radial layouts
+     (`./layout/sequence`, `./layout/radial`). Hit testing and culling over a spatial index are
+     their own entry (`./geometry`), so a page that shows a small diagram
+     loads them only when it needs them. */
   entry: [
     'src/index.ts',
     'src/edit.ts',
     'src/schema/index.ts',
+    'src/geometry/query.ts',
     'src/layout/index.ts',
     'src/layout/elk-worker.ts',
+    'src/layout/arranged.ts',
+    'src/layout/sequence/index.ts',
+    'src/layout/radial/index.ts',
     'src/mermaid/index.ts',
     'src/mermaid/write/index.ts',
     'src/routing/index.ts',
@@ -163,6 +208,6 @@ export default defineConfig({
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
   target: 'browser',
-  plugins: [noSourcePaths, routingOnDemand],
+  plugins: [noSourcePaths, routingOnDemand, arrangedOnDemand, partsOnDemand],
   onSuccess: writeGenerated,
 });

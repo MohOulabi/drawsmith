@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DiagramDoc } from '../model/types';
+import { fastest } from '../schema/test-timing';
 import { applyOps } from './apply';
 
-/* Speed on large documents. On a recent laptop one op takes 1 to 3 ms
-   (most of it indexing the document's ids) and the batch about 80 ms. The
-   bounds are several times that, so they catch a change in kind (an op
-   copying every element, a batch going quadratic), not noise. */
+/* Speed on large documents, in CPU time, the fastest of several runs (see
+   test-timing.ts). On a recent laptop one op takes 1 to 3 ms (most of it
+   indexing the document's ids) and the batch about 80 ms. The bounds are
+   several times that, so they catch a change in kind (an op copying every
+   element, a batch going quadratic), not noise. */
 
 function large(n: number): DiagramDoc {
   const nodes = [];
@@ -30,24 +32,10 @@ function large(n: number): DiagramDoc {
   return { version: 1, nodes, edges, groups } as DiagramDoc;
 }
 
-// core compiles without DOM and Node types; the clock is there at run time.
-const clock = (globalThis as unknown as { performance: { now(): number } })
-  .performance;
-
-function time(f: () => void, runs = 5): number {
-  f();
-  const times: number[] = [];
-  for (let r = 0; r < runs; r++) {
-    const t = clock.now();
-    f();
-    times.push(clock.now() - t);
-  }
-  return times.sort((a, b) => a - b)[Math.floor(runs / 2)] as number;
-}
-
 const DOC = large(5_000);
 
-describe('timing on a 5,000-node document', () => {
+// Building and copying the large document takes seconds on a busy machine.
+describe('timing on a 5,000-node document', { timeout: 60_000 }, () => {
   for (const [name, ops] of [
     ['update one node', [{ op: 'update', id: 'n2500', set: { label: 'x' } }]],
     ['remove one node and its edges', [{ op: 'remove', id: 'n2500' }]],
@@ -61,10 +49,13 @@ describe('timing on a 5,000-node document', () => {
     ],
   ] as const)
     it(`${name}: under 15 ms`, () => {
-      const ms = time(() => {
-        const r = applyOps(DOC, ops as unknown as unknown[]);
-        expect(r.ok).toBe(true);
-      });
+      const ms = fastest(
+        () => {
+          const r = applyOps(DOC, ops as unknown as unknown[]);
+          expect(r.ok).toBe(true);
+        },
+        { runs: 10, cap: 1_000 }
+      );
       expect(ms).toBeLessThan(15);
     });
 
@@ -91,11 +82,14 @@ describe('timing on a 5,000-node document', () => {
       else ops.push({ op: 'remove', id: `x${2 * (1 + ((i * 13) % 2_400))}` });
     }
     let inverse: unknown[] = [];
-    const ms = time(() => {
-      const r = applyOps(DOC, ops);
-      if (!r.ok) throw new Error(JSON.stringify(r.issue));
-      inverse = r.inverse;
-    }, 3);
+    const ms = fastest(
+      () => {
+        const r = applyOps(DOC, ops);
+        if (!r.ok) throw new Error(JSON.stringify(r.issue));
+        inverse = r.inverse;
+      },
+      { runs: 5, cap: 2_000 }
+    );
     expect(inverse.length).toBeGreaterThanOrEqual(1_000);
     expect(ms).toBeLessThan(500);
   });

@@ -16,7 +16,9 @@ import lifecycle from '../../../corpus/mermaid/state/order-lifecycle.mmd?raw';
 export interface Sample {
   id: string;
   name: string;
-  text: string;
+  /** The Mermaid text, or a way to load it for a sample too large to
+   *  ship with the page. */
+  text: string | (() => Promise<string>);
 }
 
 const GANTT = `gantt
@@ -44,4 +46,15 @@ export const SAMPLES: Sample[] = [
   { id: 'launch', name: 'Mind map', text: launch },
   { id: 'reply', name: "A model's reply", text: reply },
   { id: 'gantt', name: 'Gantt (not yet)', text: GANTT },
+  {
+    /* 2,000 services in 42 subgraphs with 5,065 calls, from the stress
+       corpus. Layout takes a few seconds; once drawn, only what is in view
+       is kept in the page. Loaded when chosen. */
+    id: 'large',
+    name: 'Large: 2,000 services',
+    text: () =>
+      import('../../../corpus/stress/services-2000.mmd?raw').then(
+        m => m.default
+      ),
+  },
 ];

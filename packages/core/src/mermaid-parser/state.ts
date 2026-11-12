@@ -338,8 +338,11 @@ export function parseState(src: Source, sc: Scan): StateDiagram {
   );
 
   const held = src.streaming && sc.reachesEnd;
-  if (note) finishNote(lastEnd);
-  if (note && !held)
+  // While streaming, a note still waiting for "end note" is held back
+  // whole, so its box arrives once with all its text.
+  if (note && held) body().pop();
+  else if (note) {
+    finishNote(lastEnd);
     warn(
       src,
       'unclosed-block',
@@ -347,6 +350,7 @@ export function parseState(src: Source, sc: Scan): StateDiagram {
       'A note is never closed with "end note"; it was closed at the end of the diagram.',
       (note as StateNote).span
     );
+  }
   for (let i = stack.length - 1; i >= 0; i--) {
     const d = stack[i] as StateDecl;
     d.span = span(src, d.span.start, Math.max(d.span.end, lastEnd));

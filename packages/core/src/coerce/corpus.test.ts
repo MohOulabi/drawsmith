@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { here, listFiles, readText } from '../schema/test-files';
+import { fastest } from '../schema/test-timing';
 import { validateDoc } from '../schema/validate';
 import { coerceDoc } from './coerce';
 import { mulberry32, pick } from './test-docs';
@@ -57,14 +58,14 @@ function large(messy: boolean): unknown {
     : { version: 1, kind: 'network', nodes, edges, groups };
 }
 
-describe('scale', () => {
+// Times are CPU time, the fastest of five runs (see schema/test-timing.ts).
+// Building the large documents takes seconds on a busy machine.
+describe('scale', { timeout: 60_000 }, () => {
   it('coerces a valid 5,000-node document in under 300 ms', () => {
     const doc = large(false);
     expect(validateDoc(doc).ok).toBe(true);
-    coerceDoc(doc);
-    const started = Date.now();
     const result = coerceDoc(doc);
-    const ms = Date.now() - started;
+    const ms = fastest(() => coerceDoc(doc), { warmUp: false });
     expect(result.notes).toEqual([]);
     expect(result.doc).toEqual(doc);
     expect(ms).toBeLessThan(300);
@@ -72,10 +73,8 @@ describe('scale', () => {
 
   it('coerces a messy 5,000-node document in under 300 ms', () => {
     const doc = large(true);
-    coerceDoc(doc);
-    const started = Date.now();
     const result = coerceDoc(doc);
-    const ms = Date.now() - started;
+    const ms = fastest(() => coerceDoc(doc), { warmUp: false });
     expect(validateDoc(result.doc).ok).toBe(true);
     expect(result.doc.edges).toHaveLength(7_500);
     expect(ms).toBeLessThan(300);

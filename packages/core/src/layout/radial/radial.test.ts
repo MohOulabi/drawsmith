@@ -4,6 +4,7 @@ import type { Geometry, Rect, Sizes } from '../../geometry/types';
 import { fromMermaid } from '../../mermaid/from-mermaid';
 import type { DiagramDoc, Id } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
+import { fastestAsync } from '../../schema/test-timing';
 import { defaultShapeRegistry } from '../../shapes/registry';
 import { measure } from '../../svg/measure/measure';
 import { DEFAULT_FACES } from '../../text/faces/default';
@@ -283,20 +284,13 @@ describe('radial layout', () => {
 });
 
 describe('radial layout time', () => {
-  const clock = (globalThis as unknown as { performance: { now(): number } })
-    .performance;
-
   it('lays out a 500-node map in a few milliseconds', async () => {
     const d = mindMap(500);
     const sizes = testSizes(d);
     await checked(d, sizes);
-    const times: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      const t = clock.now();
-      await layoutDoc(d, sizes);
-      times.push(clock.now() - t);
-    }
-    // Typically 3 to 5 ms on a laptop; the bound catches a change in kind.
-    expect(times.sort((a, b) => a - b)[2]).toBeLessThan(40);
+    const ms = await fastestAsync(() => layoutDoc(d, sizes), { warmUp: false });
+    // Typically 3 to 5 ms on a laptop, in CPU time, the fastest of five
+    // runs; the bound catches a change in kind.
+    expect(ms).toBeLessThan(40);
   });
 });

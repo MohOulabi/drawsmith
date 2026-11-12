@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { drawDiagram } from './draw';
 import {
   type DiagramSceneOptions,
   type DiagramState,
@@ -178,5 +179,167 @@ describe('useDiagramScene', () => {
     expect(result.current.status === 'ready' && result.current.scene).toBe(
       drawn
     );
+  });
+});
+
+const FLOW =
+  'flowchart LR\n  a[Start] --> b[Check]\n  b --> c[Done]\n  b --> d[Retry]\n  d --> b\n';
+
+function geometryOf(state: DiagramState): string {
+  return state.status === 'ready' ? JSON.stringify(state.geometry) : '';
+}
+
+async function freshGeometry(source: string): Promise<string> {
+  const r = await drawDiagram({ source }, { worker: false });
+  return r?.status === 'ready' ? JSON.stringify(r.geometry) : '';
+}
+
+describe('useDiagramScene with text still arriving', () => {
+  it('shows loading, not empty, while the text is not a diagram yet', async () => {
+    const reply = 'Here is the flow:\n\n```mermaid\nflowchart LR\n  a --> b';
+    const { result, rerender, seen } = track({
+      source: 'Here is',
+      streaming: true,
+    });
+    for (const n of [12, 24, 36, reply.length]) {
+      rerender({ source: reply.slice(0, n), streaming: true });
+      await new Promise(r => setTimeout(r, 40));
+    }
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(seen.every(s => s.status === 'loading')).toBe(true);
+    expect(result.current.streaming).toBe(true);
+    // The last line is complete once its newline arrives.
+    rerender({ source: `${reply}\n`, streaming: true });
+    await waitFor(() => expect(nodeIds(result.current)).toEqual(['a', 'b']));
+  });
+
+  it('shows empty once a closed fence held no diagram', async () => {
+    const { result, rerender, seen } = track({
+      source: 'Here is the flow:\n```mermaid\n',
+      streaming: true,
+    });
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(seen.every(s => s.status === 'loading')).toBe(true);
+    rerender({
+      source: 'Here is the flow:\n```mermaid\n```\nSorry, ',
+      streaming: true,
+    });
+    await waitFor(() => expect(result.current.status).toBe('empty'));
+  });
+
+  it('says a type cannot be drawn as soon as its header is in', async () => {
+    const { result } = track({ source: 'pie\n', streaming: true });
+    await waitFor(() => expect(result.current.status).toBe('unsupported'));
+  });
+
+  it('grows from the drawing on screen, then lays the whole text out afresh', async () => {
+    const lines = FLOW.split('\n');
+    const { result, rerender, seen } = track({
+      source: `${lines[0]}\n`,
+      streaming: true,
+    });
+    for (let k = 2; k <= lines.length; k++) {
+      rerender({
+        source: `${lines.slice(0, k).join('\n')}\n`,
+        streaming: true,
+      });
+      await waitFor(() => expect(result.current.pending).toBe(false));
+    }
+    const grown = seen.filter(s => s.status === 'ready' && s.grown);
+    expect(grown.length).toBeGreaterThan(0);
+    rerender({ source: FLOW, streaming: false });
+    await waitFor(() =>
+      expect(result.current.streaming || result.current.pending).toBe(false)
+    );
+    expect(
+      result.current.status === 'ready' && result.current.grown
+    ).toBeFalsy();
+    expect(geometryOf(result.current)).toBe(await freshGeometry(FLOW));
+  });
+
+  it('keeps what grew when asked to', async () => {
+    const { result, rerender } = track({
+      source: 'flowchart LR\n  a --> b\n',
+      streaming: true,
+      settle: 'keep',
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    rerender({ source: FLOW, streaming: true, settle: 'keep' });
+    await waitFor(() => expect(nodeIds(result.current)).toHaveLength(4));
+    const grown = geometryOf(result.current);
+    rerender({ source: FLOW, streaming: false, settle: 'keep' });
+    await waitFor(() => expect(result.current.streaming).toBe(false));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(geometryOf(result.current)).toBe(grown);
+    // And lays it out afresh when the host asks.
+    result.current.relayout();
+    await waitFor(async () =>
+      expect(geometryOf(result.current)).toBe(await freshGeometry(FLOW))
+    );
+  });
+
+  it('infers a stream from text that grows at its end, and settles when it stops', async () => {
+    const start = FLOW.slice(0, FLOW.indexOf('\n', 14) + 1);
+    const { result, rerender } = track({ source: start, settleAfter: 400 });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.streaming).toBe(false);
+    rerender({ source: FLOW, settleAfter: 400 });
+    await waitFor(() => expect(result.current.streaming).toBe(true));
+    await waitFor(() => expect(result.current.streaming).toBe(false), {
+      timeout: 2000,
+    });
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(geometryOf(result.current)).toBe(await freshGeometry(FLOW));
+  });
+
+  it('draws an edit that is not an append at once, without holding a line back', async () => {
+    const { result, rerender } = track({ source: FLOW, settleAfter: 5000 });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const edited = FLOW.replace('Start', 'Begin').trimEnd();
+    rerender({ source: edited, settleAfter: 5000 });
+    await waitFor(() =>
+      expect(JSON.stringify(result.current)).toContain('Begin')
+    );
+    expect(result.current.streaming).toBe(false);
+    expect(nodeIds(result.current)).toHaveLength(4);
+  });
+});
+
+describe('useDiagramScene with a document that changes', () => {
+  const doc = (n: number) => ({
+    nodes: Array.from({ length: n }, (_, i) => ({
+      id: `n${i}`,
+      label: `N${i}`,
+    })),
+    edges: Array.from({ length: n - 1 }, (_, i) => ({
+      id: `e${i}`,
+      from: `n${i}`,
+      to: `n${i + 1}`,
+    })),
+  });
+
+  it('keeps the nodes in place when most of them stay', async () => {
+    const { result, rerender } = track({ doc: doc(6) });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const before =
+      result.current.status === 'ready' ? result.current.geometry.nodes : [];
+    rerender({ doc: doc(7) });
+    await waitFor(() => expect(nodeIds(result.current)).toHaveLength(7));
+    const now = result.current;
+    expect(now.status === 'ready' && now.grown).toBe(true);
+    const after = new Map(
+      (now.status === 'ready' ? now.geometry.nodes : []).map(n => [n.id, n])
+    );
+    for (const n of before)
+      expect([after.get(n.id)?.x, after.get(n.id)?.y]).toEqual([n.x, n.y]);
+  });
+
+  it('lays a mostly new document out afresh', async () => {
+    const { result, rerender } = track({ doc: doc(2) });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    rerender({ doc: doc(8) });
+    await waitFor(() => expect(nodeIds(result.current)).toHaveLength(8));
+    const now = result.current;
+    expect(now.status === 'ready' && now.grown).toBeFalsy();
   });
 });

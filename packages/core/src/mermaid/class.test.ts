@@ -318,10 +318,16 @@ describe('class diagrams', () => {
     ]);
   });
 
-  it('says nothing about a body still open while streaming', () => {
-    const r = read('  class A {\n    +int x\n', true);
-    expect(node(r, 'A')?.compartments).toEqual([['+int x']]);
+  it('holds back a body still open while streaming, and says nothing', () => {
+    const r = read('  B <|-- A\n  class A {\n    +int x\n', true);
+    // A is known from the relation, but its members wait for the "}".
+    expect(node(r, 'A')?.compartments).toBeUndefined();
     expect(r.warnings).toEqual([]);
+    const whole = read(
+      '  B <|-- A\n  class A {\n    +int x\n    +f()\n  }\n',
+      true
+    );
+    expect(node(whole, 'A')?.compartments).toEqual([['+int x'], ['+f()']]);
     expect(codes(read('  class A {\n    +int x\n'))).toEqual([
       'unclosed-block',
     ]);

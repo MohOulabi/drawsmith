@@ -70,6 +70,7 @@ function timingText(t: Timing | null): string {
 }
 
 function statusText(state: DiagramState | null, t: Timing | null): string {
+  if (state?.streaming) return 'Arriving…';
   if (!state || state.status === 'loading') return 'Drawing…';
   if (state.pending) return 'Drawing…';
   switch (state.status) {
@@ -86,17 +87,76 @@ function statusText(state: DiagramState | null, t: Timing | null): string {
   }
 }
 
+/** Speeds a reply can stream at, in tokens a second. Models write roughly
+ *  30 to 80 tokens a second. */
+const SPEEDS = [
+  { tokens: 30, name: 'Slow' },
+  { tokens: 60, name: 'Typical' },
+  { tokens: 80, name: 'Fast' },
+] as const;
+
+/** Feeds `text` to `onText` a token at a time, three to six characters
+ *  each, as a model's reply arrives; calls `onDone` at the end. Returns a
+ *  function that stops it. */
+function streamText(
+  text: string,
+  tokensPerSecond: number,
+  onText: (sofar: string) => void,
+  onDone: () => void
+): () => void {
+  let at = 0;
+  let seed = 7;
+  let timer = 0;
+  const step = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    at = Math.min(text.length, at + 3 + (seed % 4));
+    onText(text.slice(0, at));
+    if (at < text.length)
+      timer = window.setTimeout(step, 1000 / tokensPerSecond);
+    else onDone();
+  };
+  timer = window.setTimeout(step, 1000 / tokensPerSecond);
+  return () => window.clearTimeout(timer);
+}
+
 export function App() {
   const [theme, setTheme] = useState<PageTheme>('auto');
   const [sample, setSample] = useState(SAMPLES[0]?.id ?? '');
-  const [text, setText] = useState(SAMPLES[0]?.text ?? '');
+  const [text, setText] = useState(() => {
+    const first = SAMPLES[0]?.text;
+    return typeof first === 'string' ? first : '';
+  });
   const [state, setState] = useState<DiagramState | null>(null);
   const [zoom, setZoom] = useState(1);
   const [timing, setTiming] = useState<Timing | null>(null);
   const drawnOnce = useRef(false);
   const diagram = useRef<DiagramHandle>(null);
   const started = useRef(performance.now());
+  // A stream in progress: the text so far is the diagram's source, and the
+  // editor shows it growing.
+  const [speed, setSpeed] = useState<number>(60);
+  const [streaming, setStreaming] = useState(false);
+  const stopStream = useRef<(() => void) | null>(null);
   usePageTheme(theme);
+
+  const stream = () => {
+    stopStream.current?.();
+    const full = text;
+    setStreaming(true);
+    setText('');
+    stopStream.current = streamText(full, speed, setText, () => {
+      stopStream.current = null;
+      setStreaming(false);
+    });
+  };
+
+  const stop = () => {
+    stopStream.current?.();
+    stopStream.current = null;
+    setStreaming(false);
+  };
+
+  useEffect(() => () => stopStream.current?.(), []);
 
   const edit = (next: string) => {
     started.current = performance.now();
@@ -153,16 +213,44 @@ export function App() {
                   type='button'
                   className={sample === s.id ? 'chip on' : 'chip'}
                   onClick={() => {
+                    stop();
                     setSample(s.id);
-                    edit(s.text);
+                    if (typeof s.text === 'string') edit(s.text);
+                    else s.text().then(edit);
                   }}
                 >
                   {s.name}
                 </button>
               ))}
             </div>
+            <div className='stream'>
+              <button
+                type='button'
+                className='chip'
+                data-testid='stream'
+                onClick={streaming ? stop : stream}
+                disabled={!streaming && text.trim() === ''}
+              >
+                {streaming ? 'Stop' : 'Stream it'}
+              </button>
+              <label>
+                <span>Speed</span>
+                <select
+                  value={speed}
+                  data-testid='speed'
+                  onChange={e => setSpeed(Number(e.target.value))}
+                >
+                  {SPEEDS.map(s => (
+                    <option key={s.tokens} value={s.tokens}>
+                      {s.name}, {s.tokens} tokens a second
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <textarea
               value={text}
+              readOnly={streaming}
               spellCheck={false}
               aria-label='Mermaid text'
               onChange={e => {
@@ -189,6 +277,9 @@ export function App() {
               ref={diagram}
               className='canvas-diagram'
               source={text}
+              /* Said outright, so typing in the editor is drawn at once
+                 and only "Stream it" is treated as a reply arriving. */
+              streaming={streaming}
               icons={builtinIcons}
               /* This panel is a canvas of its own, so a swipe always pans it.
                The diagrams in the article below keep the default, which

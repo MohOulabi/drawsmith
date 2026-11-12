@@ -19,7 +19,8 @@
     "./dist/layout/elk-worker.cjs"
   ],
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -55,6 +56,16 @@
         "default": "./dist/schema/index.cjs"
       }
     },
+    "./geometry": {
+      "import": {
+        "types": "./dist/geometry/query.d.ts",
+        "default": "./dist/geometry/query.js"
+      },
+      "require": {
+        "types": "./dist/geometry/query.d.cts",
+        "default": "./dist/geometry/query.cjs"
+      }
+    },
     "./layout": {
       "import": {
         "types": "./dist/layout/index.d.ts",
@@ -73,6 +84,36 @@
       "require": {
         "types": "./dist/layout/elk-worker.d.cts",
         "default": "./dist/layout/elk-worker.cjs"
+      }
+    },
+    "./layout/arranged": {
+      "import": {
+        "types": "./dist/layout/arranged.d.ts",
+        "default": "./dist/layout/arranged.js"
+      },
+      "require": {
+        "types": "./dist/layout/arranged.d.cts",
+        "default": "./dist/layout/arranged.cjs"
+      }
+    },
+    "./layout/sequence": {
+      "import": {
+        "types": "./dist/layout/sequence/index.d.ts",
+        "default": "./dist/layout/sequence/index.js"
+      },
+      "require": {
+        "types": "./dist/layout/sequence/index.d.cts",
+        "default": "./dist/layout/sequence/index.cjs"
+      }
+    },
+    "./layout/radial": {
+      "import": {
+        "types": "./dist/layout/radial/index.d.ts",
+        "default": "./dist/layout/radial/index.js"
+      },
+      "require": {
+        "types": "./dist/layout/radial/index.d.cts",
+        "default": "./dist/layout/radial/index.cjs"
       }
     },
     "./mermaid": {
@@ -169,6 +210,7 @@
   },
   "dependencies": {
     "elkjs": "0.12.1",
+    "flatbush": "4.7.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

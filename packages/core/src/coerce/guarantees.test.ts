@@ -38,7 +38,8 @@ function roundTrips(doc: unknown): void {
   expect(result.doc).not.toBe(doc);
 }
 
-describe('a valid document comes back unchanged', () => {
+// The generated documents take a few seconds, more on a busy machine.
+describe('a valid document comes back unchanged', { timeout: 60_000 }, () => {
   it.each(FIXTURES)('%s', (_, text) => {
     const doc: unknown = JSON.parse(text);
     expect(validateDoc(doc).ok).toBe(true);

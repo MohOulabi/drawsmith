@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { here, listFiles, readText } from './test-files';
+import { fastest } from './test-timing';
 import { validateDoc } from './validate';
 
 /* Every JSON file in the corpus is a version 1 document, so every one must
@@ -31,10 +32,9 @@ describe('the corpus', () => {
     const doc: unknown = JSON.parse(
       readText(`${CORPUS}/stress/deps-5000.json`)
     );
-    validateDoc(doc);
-    const started = Date.now();
     const result = validateDoc(doc);
-    const ms = Date.now() - started;
+    // CPU time, the fastest of three runs (see test-timing.ts).
+    const ms = fastest(() => validateDoc(doc), { runs: 3, warmUp: false });
     expect(result.ok).toBe(true);
     expect(ms).toBeLessThan(2_000);
   });

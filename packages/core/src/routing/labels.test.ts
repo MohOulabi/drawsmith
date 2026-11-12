@@ -91,6 +91,45 @@ describe('middle labels', () => {
     expect(box.y > 50 || box.y + box.h < 50).toBe(true);
   });
 
+  it('cross a frame border rather than cover a node when nothing is free', () => {
+    const paths: EdgePath[] = [
+      {
+        id: 'e',
+        points: [
+          { x: 0, y: 0 },
+          { x: 60, y: 0 },
+        ],
+      },
+    ];
+    // The frame's right border runs across every spot the label may take,
+    // and the node covers the line itself.
+    placeMiddleLabels(paths, [{ id: 'e', size: SIZE, nearStart: false }], {
+      nodes: [{ x: 10, y: -5, w: 40, h: 10 }],
+      frames: [{ x: -1000, y: -1000, w: 1030, h: 2000 }],
+      titles: [],
+    });
+    // Just beside the line, clear of the node.
+    expect(centre(paths[0]?.label)).toEqual({ x: 30, y: 19 });
+  });
+
+  it('stay in the middle of the line when every place covers a node', () => {
+    const paths: EdgePath[] = [
+      {
+        id: 'e',
+        points: [
+          { x: 0, y: 0 },
+          { x: 60, y: 0 },
+        ],
+      },
+    ];
+    placeMiddleLabels(paths, [{ id: 'e', size: SIZE, nearStart: false }], {
+      nodes: [{ x: -500, y: -500, w: 1000, h: 1000 }],
+      frames: [],
+      titles: [],
+    });
+    expect(centre(paths[0]?.label)).toEqual({ x: 30, y: 0 });
+  });
+
   it('give each branch of a decision its own label by its branch', async () => {
     const doc: DiagramDoc = {
       version: 1,

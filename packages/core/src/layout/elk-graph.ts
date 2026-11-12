@@ -180,7 +180,8 @@ export function buildElkGraph(
     doc.kind,
     doc.direction,
     p.nodes.length,
-    maxStroke || undefined
+    maxStroke || undefined,
+    p.edges.length
   );
   const spacing: Record<string, string> = {};
   for (const [k, v] of Object.entries(root))

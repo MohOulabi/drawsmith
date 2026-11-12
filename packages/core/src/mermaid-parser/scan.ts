@@ -35,7 +35,8 @@ export interface Scan {
   /** Whether any text was seen that could have held a diagram. */
   sawText: boolean;
   /** The body runs to the end of the input: no fence closes it, so in
-   *  streaming mode more of it may still arrive. */
+   *  streaming mode more of it may still arrive. With no header, the same
+   *  of the text searched for one. */
   reachesEnd: boolean;
 }
 
@@ -236,6 +237,10 @@ export function scan(src: Source): Scan {
     }
     break;
   }
+
+  // Until a body says otherwise, the region runs to the end of the text
+  // unless a fence closes it.
+  out.reachesEnd = !closedFence;
 
   // 2. Streaming: hold back an unfinished last line.
   if (src.streaming && !closedFence && !src.text.endsWith('\n') && to > from) {

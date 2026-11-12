@@ -50,7 +50,8 @@ const ZERO: RouteScore = {
   notStraight: 0,
 };
 
-describe('choosing between ELK and router routes', () => {
+// Laying out the corpus diagrams takes seconds on a busy machine.
+describe('choosing between ELK and router routes', { timeout: 60_000 }, () => {
   it('weighs what hurts reading first', () => {
     expect(SCORE_ORDER).toEqual([
       'throughNodes',

@@ -11,6 +11,7 @@ import type {
   CoerceNote,
   DiagramDescription,
   DiagramDoc,
+  Geometry,
 } from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid';
@@ -36,6 +37,19 @@ export interface DrawOptions {
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
    *  Absent: none, and nodes are drawn as if they had no icon. */
   icons?: IconSet;
+  /** The text is the start of a longer text still arriving, such as a
+   *  model's reply being streamed: an unfinished last line is held back, so
+   *  nothing half-written is drawn, and ids keep their meaning as text is
+   *  appended (see `fromMermaid`). With `previous`, the drawing always
+   *  grows from it. Default false. */
+  streaming?: boolean;
+  /** The geometry of the drawing on screen, for a diagram that changes:
+   *  nodes it holds keep their place, moving only to make room, and new
+   *  ones are placed beside their neighbours (see `layoutDoc`). While
+   *  `streaming`, always used; otherwise only when the document shares
+   *  most of its nodes with it (see `sharesMost`), since a document that
+   *  is mostly new is better laid out afresh. */
+  previous?: Geometry;
 }
 
 /** What was said about the input on its way to a picture. */
@@ -54,9 +68,16 @@ export interface DiagramReady extends DiagramReport {
   scene: Scene;
   /** The document drawn, for looking up what was clicked. */
   doc: DiagramDoc;
+  /** Where layout put everything, for hit testing and for drawing only
+   *  what is in view (see `createDiagramIndex` in
+   *  `@drawsmith/core/geometry`). */
+  geometry: Geometry;
   /** The diagram in words, for screen readers and as a text alternative,
    *  with the nodes in reading order; see `describeDoc`. */
   description: DiagramDescription;
+  /** Present when the drawing grew from `previous` rather than being laid
+   *  out afresh: what was there kept its place. */
+  grown?: true;
 }
 
 /** A Mermaid type, or a document kind, that cannot be drawn yet. */
@@ -78,6 +99,11 @@ export interface DiagramEmpty extends DiagramReport {
   /** `empty`: no text, or a document with nothing in it. `not-mermaid`:
    *  text with no Mermaid diagram in it. */
   reason: 'empty' | 'not-mermaid';
+  /** Only for text read as `streaming`: it is not a diagram yet but may
+   *  become one as more arrives (prose before the fence, a fence half
+   *  written, a header with nothing under it). Absent, it is final; see
+   *  `MermaidEmpty` in `@drawsmith/core/mermaid`. */
+  partial?: true;
 }
 
 /** The input could not be drawn. */
@@ -212,13 +238,18 @@ async function draw(
   const { signal } = options;
   let warnings: MermaidWarning[] = [];
   let given: unknown;
+  // Text that may still become a diagram, or more of one.
+  let partial: { partial?: true } = {};
 
   if (typeof input.source === 'string') {
     // Both loads start at once, so Mermaid does not wait for the engine.
     const [{ fromMermaid }] = await Promise.all([loadMermaid(), loadEngine()]);
     if (signal?.aborted) return null;
-    const read = fromMermaid(input.source);
+    const read = fromMermaid(input.source, {
+      streaming: options.streaming === true,
+    });
     warnings = read.warnings;
+    if (read.partial) partial = { partial: true };
     if (read.status === 'unsupported')
       return {
         status: 'unsupported',
@@ -228,7 +259,12 @@ async function draw(
         ...report({ warnings }),
       };
     if (read.status === 'empty')
-      return { status: 'empty', reason: read.reason, ...report({ warnings }) };
+      return {
+        status: 'empty',
+        reason: read.reason,
+        ...partial,
+        ...report({ warnings }),
+      };
     given = read.doc;
   } else if (input.doc === undefined || input.doc === null) {
     return { status: 'empty', reason: 'empty', ...report() };
@@ -251,15 +287,25 @@ async function draw(
       ...report({ warnings, notes }),
     };
   if (doc.nodes.length === 0 && (doc.groups ?? []).length === 0)
-    return { status: 'empty', reason: 'empty', ...report({ warnings, notes }) };
+    return {
+      status: 'empty',
+      reason: 'empty',
+      ...partial,
+      ...report({ warnings, notes }),
+    };
 
   const measured = e.measure(doc, {
     shapes: e.shapes,
     measurer: e.measurer,
     icons: options.icons,
   });
+  const previous =
+    options.previous && (options.streaming || sharesMost(doc, options.previous))
+      ? options.previous
+      : undefined;
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes: e.shapes,
+    ...(previous ? { previous } : {}),
     ...(signal ? { signal } : {}),
     ...(options.worker !== undefined ? { worker: options.worker } : {}),
   });
@@ -289,7 +335,27 @@ async function draw(
     status: 'ready',
     scene,
     doc,
+    geometry: laid.geometry,
     description: e.describeDoc(doc),
+    ...(previous && laid.method === 'arranged' ? { grown: true as const } : {}),
     ...report({ warnings, notes, layoutNotes }),
   };
+}
+
+/**
+ * Whether a document and an earlier drawing are mostly the same diagram:
+ * at least half the visible nodes of each are in the other. One node
+ * added to ten, or one of ten removed, is the same diagram changed; a
+ * document that doubled, or that kept two of ten nodes, is a new one.
+ */
+export function sharesMost(doc: DiagramDoc, previous: Geometry): boolean {
+  const before = new Set(previous.nodes.map(n => n.id));
+  let now = 0;
+  let shared = 0;
+  for (const n of doc.nodes) {
+    if (n.hidden) continue;
+    now++;
+    if (before.has(n.id)) shared++;
+  }
+  return shared > 0 && 2 * shared >= Math.max(now, before.size);
 }

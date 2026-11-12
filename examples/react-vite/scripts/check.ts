@@ -20,82 +20,13 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { Cdp, findChrome } from './chrome.ts';
 
 const HERE = join(import.meta.dir, '..');
-const CANDIDATES = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-];
-
-function findChrome(): string | undefined {
-  const env = process.env.CHROME_PATH;
-  if (env) return existsSync(env) ? env : undefined;
-  return CANDIDATES.find(p => existsSync(p));
-}
 
 function argument(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
-interface Pending {
-  resolve: (value: Record<string, unknown>) => void;
-  reject: (error: Error) => void;
-}
-
-type Listener = (params: Record<string, unknown>) => void;
-
-/** The smallest DevTools protocol client that does the job, with events. */
-class Cdp {
-  private id = 0;
-  private pending = new Map<number, Pending>();
-  private listeners = new Map<string, Listener[]>();
-  private socket: WebSocket;
-  private constructor(socket: WebSocket) {
-    this.socket = socket;
-    socket.addEventListener('message', event => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.method) {
-        for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params);
-        return;
-      }
-      const p = this.pending.get(msg.id);
-      if (!p) return;
-      this.pending.delete(msg.id);
-      if (msg.error) p.reject(new Error(JSON.stringify(msg.error)));
-      else p.resolve(msg.result ?? {});
-    });
-  }
-
-  static open(url: string): Promise<Cdp> {
-    return new Promise((resolve, reject) => {
-      const socket = new WebSocket(url);
-      socket.addEventListener('open', () => resolve(new Cdp(socket)));
-      socket.addEventListener('error', () => reject(new Error('no socket')));
-    });
-  }
-
-  on(method: string, fn: Listener): void {
-    this.listeners.set(method, [...(this.listeners.get(method) ?? []), fn]);
-  }
-
-  send(
-    method: string,
-    params: Record<string, unknown> = {}
-  ): Promise<Record<string, unknown>> {
-    const id = ++this.id;
-    this.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
-  }
-
-  close(): void {
-    this.socket.close();
-  }
 }
 
 const chromePath = findChrome();
@@ -530,6 +461,109 @@ try {
     `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === 'Light').click()`
   );
 
+  /** Where two texts first differ, with a little of each. */
+  const difference = (a: string, b: string): string => {
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return `at ${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 60))} vs ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 60))}`;
+  };
+
+  // Streaming: "Stream it" feeds the sample to the diagram a few characters
+  // at a time, at 60 tokens a second, as a model's reply arrives. Every
+  // node's place on screen is read every frame: nothing may jump between
+  // two frames, and the picture at the end must be the one drawn from the
+  // whole text at once.
+  console.log('\nstreaming');
+  const streamFrames: number[] = [];
+  for (const [id, label] of [
+    ['architecture', 'Architecture'],
+    ['checkout', 'Checkout flow'],
+    ['payment', 'Sequence: payment'],
+  ] as const) {
+    await evaluate(
+      `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
+    );
+    await until(
+      `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+    );
+    await evaluate(`document.querySelector('.zoom .fit').click()`);
+    await Bun.sleep(500);
+    await settle();
+    const picture = `(() => { const g = document.querySelector('${PLAY} svg > g'); return g.getAttribute('transform') + '\\n' + g.innerHTML; })()`;
+    const whole = await evaluate<string>(picture);
+    const run = await evaluate<{
+      frames: number[];
+      jump: number;
+      at: string;
+      drawn: number;
+    }>(`new Promise(resolve => {
+      const root = document.querySelector('${PLAY}');
+      const button = document.querySelector('[data-testid=stream]');
+      // A node's place is its top left corner: a box that grows as text
+      // arrives (a fragment taking another message) grows from there.
+      const places = () => {
+        const out = new Map();
+        for (const g of root.querySelectorAll('[data-kind="node"]')) {
+          const r = g.getBoundingClientRect();
+          out.set(g.dataset.id, [r.left, r.top]);
+        }
+        return out;
+      };
+      const frames = [];
+      let last = 0;
+      let before = places();
+      let jump = 0;
+      let at = '';
+      let quietSince = 0;
+      let drawn = 0;
+      const tick = now => {
+        if (last) frames.push(now - last);
+        last = now;
+        const here = places();
+        // A frame the browser dropped carries two frames' movement; count
+        // the movement per sixtieth of a second.
+        const per = Math.max(1, (frames.at(-1) ?? 16.7) / 16.7);
+        for (const [id, [x, y]] of here) {
+          const p = before.get(id);
+          if (!p) continue;
+          const d = Math.hypot(x - p[0], y - p[1]) / per;
+          if (d > jump) { jump = d; at = id + ' at frame ' + frames.length + ', ' + (frames.at(-1) ?? 0).toFixed(0) + ' ms after the one before'; }
+        }
+        drawn = Math.max(drawn, here.size);
+        before = here;
+        const done = button.textContent === 'Stream it' && !root.hasAttribute('aria-busy');
+        if (!done) quietSince = 0;
+        else if (!quietSince) quietSince = now;
+        // The last drawing's movement, and the view's, last under two
+        // seconds.
+        if (quietSince && now - quietSince > 2500) return resolve({ frames, jump, at, drawn });
+        requestAnimationFrame(tick);
+      };
+      button.click();
+      requestAnimationFrame(tick);
+    })`);
+    streamFrames.push(...run.frames);
+    // A node that glides moves at most about 14 pixels a frame (see
+    // transition.ts), and the view following the diagram adds a little;
+    // twenty-four is a jump.
+    check(
+      `${id}: no node jumps while it streams`,
+      run.jump <= 24,
+      `largest move between two frames ${run.jump.toFixed(1)} px (${run.at}), ${run.frames.length} frames`
+    );
+    const after = await evaluate<string>(picture);
+    check(
+      `${id}: the streamed picture ends as the whole text drawn at once`,
+      after === whole,
+      after === whole ? '' : difference(after, whole)
+    );
+  }
+  streamFrames.sort((x, y) => x - y);
+  console.log(
+    `     frames while streaming: median ${(streamFrames[Math.floor(streamFrames.length / 2)] ?? 0).toFixed(1)} ms, p95 ${(streamFrames[Math.ceil(streamFrames.length * 0.95) - 1] ?? 0).toFixed(1)} ms, worst ${(streamFrames.at(-1) ?? 0).toFixed(1)} ms over ${streamFrames.length} frames`
+  );
+  await shot('14-streamed');
+
   // Bad input.
   console.log('\nbad input');
   await type('this is not a diagram {{{ ]]] -->');
@@ -665,6 +699,110 @@ try {
       `typing into ${n} nodes never shows an older drawing after a newer one`,
       order,
       typedOnly.join(' | ')
+    );
+  }
+
+  // A large diagram: 2,000 services, laid out in the worker. At 100% only
+  // what is near the view is kept in the page, and a pan holds 60 frames a
+  // second. The bar is loose (a median frame
+  // of 17.5 ms and one frame in twenty dropped), since headless Chrome on a
+  // busy machine is noisy; scripts/bench.ts measures it properly.
+  console.log('\nlarge diagram');
+  await evaluate(
+    `[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Large: 2,000 services').click()`
+  );
+  const largeDrawn = await until(
+    `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy') && !!document.querySelector('${PLAY} [data-id="web_bff"]')`,
+    120_000
+  );
+  check('the large sample is drawn', largeDrawn);
+  if (largeDrawn) {
+    await settle();
+    // The 1 key on a focused node shows it at 100%, with its neighbours
+    // round it (the middle of a diagram this size may be empty).
+    await evaluate(
+      `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
+    );
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await cdp.send('Input.dispatchKeyEvent', {
+        type,
+        key: '1',
+        code: 'Digit1',
+        windowsVirtualKeyCode: 49,
+      });
+    await Bun.sleep(600);
+    await settle();
+    const nearNodes = await nodeCount(PLAY);
+    check(
+      'at 100%, only the nodes near the view are drawn',
+      nearNodes > 0 && nearNodes < 500,
+      `${nearNodes} of 2000`
+    );
+    const frames = await evaluate<number[]>(`new Promise(resolve => {
+      const svg = document.querySelector('${PLAY} svg');
+      const r = svg.getBoundingClientRect();
+      const times = [];
+      let last = 0;
+      let i = 0;
+      const tick = now => {
+        if (last) times.push(now - last);
+        last = now;
+        if (i >= 240) return resolve(times);
+        const t = (i++ / 240) * 2 * Math.PI;
+        svg.dispatchEvent(new WheelEvent('wheel', {
+          deltaX: Math.cos(t) * 30, deltaY: Math.sin(t) * 30,
+          clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+          bubbles: true, cancelable: true,
+        }));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })`);
+    frames.sort((x, y) => x - y);
+    const median = frames[Math.floor(frames.length / 2)] ?? 0;
+    const p95 = frames[Math.ceil(frames.length * 0.95) - 1] ?? 0;
+    check(
+      'panning 2,000 nodes at 100% holds 60 frames a second',
+      median <= 17.5 && p95 <= 34,
+      `median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, worst ${(frames.at(-1) ?? 0).toFixed(1)} ms over ${frames.length} frames`
+    );
+    await shot('13-large-at-100');
+    // Fit shows all of it, at a zoom far below the usual lowest: every
+    // item is in view, so nothing is culled. Time a slow pan there.
+    await evaluate(`document.querySelector('.zoom .fit').click()`);
+    await Bun.sleep(600);
+    await settle();
+    const all = await nodeCount(PLAY);
+    const fit = await view(PLAY);
+    check(
+      'Fit shows all 2,000 services',
+      all === 2000 && fit.zoom < 0.1,
+      `${all} nodes drawn at zoom ${fit.zoom.toFixed(4)}`
+    );
+    await shot('15-large-fitted');
+    const whole = await evaluate<number[]>(`new Promise(resolve => {
+      const svg = document.querySelector('${PLAY} svg');
+      const r = svg.getBoundingClientRect();
+      const times = [];
+      let last = 0;
+      let i = 0;
+      const tick = now => {
+        if (last) times.push(now - last);
+        last = now;
+        if (i >= 120) return resolve(times);
+        const t = (i++ / 120) * 2 * Math.PI;
+        svg.dispatchEvent(new WheelEvent('wheel', {
+          deltaX: Math.cos(t) * 4, deltaY: Math.sin(t) * 4,
+          clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+          bubbles: true, cancelable: true,
+        }));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })`);
+    whole.sort((x, y) => x - y);
+    console.log(
+      `     panning all 2,000 services, fitted: median ${(whole[Math.floor(whole.length / 2)] ?? 0).toFixed(1)} ms, p95 ${(whole[Math.ceil(whole.length * 0.95) - 1] ?? 0).toFixed(1)} ms, worst ${(whole.at(-1) ?? 0).toFixed(1)} ms over ${whole.length} frames`
     );
   }
 

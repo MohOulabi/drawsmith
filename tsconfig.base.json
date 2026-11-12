@@ -40,7 +40,17 @@
     "paths": {
       "@drawsmith/*": ["./packages/*/src/index.ts"],
       "@drawsmith/core/edit": ["./packages/core/src/edit.ts"],
+      "@drawsmith/core/geometry": ["./packages/core/src/geometry/query.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
+      "@drawsmith/core/layout/arranged": [
+        "./packages/core/src/layout/arranged.ts"
+      ],
+      "@drawsmith/core/layout/radial": [
+        "./packages/core/src/layout/radial/index.ts"
+      ],
+      "@drawsmith/core/layout/sequence": [
+        "./packages/core/src/layout/sequence/index.ts"
+      ],
       "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
       "@drawsmith/core/mermaid/write": [
         "./packages/core/src/mermaid/write/index.ts"

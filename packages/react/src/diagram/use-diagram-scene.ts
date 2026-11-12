@@ -1,3 +1,4 @@
+import type { Geometry } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { IconSet } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,8 +17,28 @@ export interface DiagramSceneOptions {
   source?: string;
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
    *  one; it is repaired by `coerceDoc`. A document that is a new object
-   *  with the same content is not drawn again. */
+   *  with the same content is not drawn again. A new document that shares
+   *  most of its nodes with the one on screen grows from it: what was
+   *  drawn keeps its place (see `sharesMost`). */
   doc?: unknown;
+  /** Whether `source` is still arriving, as a model's reply does token by
+   *  token. While true, an unfinished last line is held back, each drawing
+   *  grows from the one before, and nothing on screen moves more than it
+   *  must; when it turns false the text is drawn as `settle` says. Absent:
+   *  inferred, so a host that knows nothing of streams still gets this.
+   *  Text that grows only at its end counts as arriving, and as complete
+   *  once it has not changed for `settleAfter` ms; any other change is an
+   *  edit and is drawn afresh at once. */
+  streaming?: boolean;
+  /** What happens when the text stops arriving. `fresh` (default): it is
+   *  laid out once more from scratch, since a layout that grew line by line
+   *  is rarely the best one, and a viewer moves everything to its new place
+   *  in one transition. `keep`: what grew stays where it is. */
+  settle?: 'fresh' | 'keep';
+  /** With no `streaming` flag, how long text must stay unchanged before it
+   *  counts as complete, in ms. Default 1000: a reply rarely pauses that
+   *  long inside a diagram, and a reader does not notice a second. */
+  settleAfter?: number;
   /** Where layout runs; see `DrawOptions.worker`. Read when an input is
    *  drawn, so changing it alone draws nothing again. */
   worker?: LayoutWorkerFactory | false;
@@ -43,7 +64,9 @@ export type PreparedDiagram = DiagramResult & {
   themeCss?: { id: string; css: string };
 };
 
-/** Nothing drawn yet. */
+/** Nothing drawn yet. Also the state while text is arriving that is not
+ *  yet a diagram (prose before the fence, a header with nothing under
+ *  it). */
 export interface DiagramLoading extends DiagramReport {
   status: 'loading';
 }
@@ -57,15 +80,46 @@ export interface DiagramLoading extends DiagramReport {
 export type DiagramState = (DiagramLoading | DiagramResult) & {
   /** True while a newer input than the one shown is being drawn. */
   pending: boolean;
+  /** True while the text is still arriving (by the `streaming` flag, or
+   *  inferred). The diagram has settled when this and `pending` are both
+   *  false: the last drawing of the whole text is on screen. */
+  streaming: boolean;
+  /** Lays the current input out afresh, ignoring where things are now; a
+   *  viewer moves them to their new places. For a host that keeps what
+   *  grew (`settle: 'keep'`), or a document an editor changed many times.
+   *  The same function on every render. */
+  relayout: () => void;
 };
 
-const LOADING: DiagramState = {
+/** The state without its function, as it is kept. */
+type Kept = (DiagramLoading | DiagramResult) & {
+  pending: boolean;
+  streaming: boolean;
+};
+
+const LOADING: Kept = {
   status: 'loading',
   pending: true,
+  streaming: false,
   warnings: [],
   notes: [],
   layoutNotes: [],
 };
+
+/** How long text with no `streaming` flag must stay unchanged to count as
+ *  complete, in ms. */
+const SETTLE_AFTER = 1000;
+
+/** Calls `fn` at the next animation frame, or soon where there are none
+ *  (a server, a test without them); returns a function that cancels it. */
+function nextFrame(fn: () => void): () => void {
+  if (typeof requestAnimationFrame === 'function') {
+    const id = requestAnimationFrame(fn);
+    return () => cancelAnimationFrame(id);
+  }
+  const id = setTimeout(fn, 16);
+  return () => clearTimeout(id);
+}
 
 /** A number for each icon set seen, so a new set makes a new key. */
 const ICON_SETS = new WeakMap<IconSet, number>();
@@ -83,10 +137,19 @@ function iconsKey(icons: IconSet | undefined): string {
 
 /** One input waiting to be drawn, with what it is drawn with. */
 interface Job {
+  /** What the drawing on screen is compared with: the input, its icons
+   *  and how it is laid out. */
   key: string;
   input: DiagramInput;
   worker: LayoutWorkerFactory | false | undefined;
   icons: IconSet | undefined;
+  /** The text is still arriving: hold back its last line, grow from the
+   *  drawing on screen, and start at most once a frame. */
+  arriving: boolean;
+  /** Grow from the drawing on screen if it is mostly the same diagram. */
+  keep: boolean;
+  /** Drawn even if the same input is on screen or in flight. */
+  force?: boolean;
 }
 
 /** What the hook is drawing now and what waits for it. */
@@ -98,15 +161,39 @@ interface Queue {
   /** The newest input that arrived while one was in flight. Older waiting
    *  inputs are dropped: only the most recent is worth drawing. */
   waiting: Job | null;
+  /** Cancels the frame a drawing of arriving text waits for, while one
+   *  does. */
+  frame: (() => void) | null;
 }
 
-function jobOf(key: string, options: DiagramSceneOptions): Job {
+/** Whether a source still arriving is being read: by the flag, or for a
+ *  host with none, by how the text changes. */
+interface Arrival {
+  arriving: boolean;
+  /** The source as last seen, to tell an append from an edit. */
+  last: string | undefined;
+  /** Cancels the timer that declares inferred text complete. */
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+function jobOf(
+  baseKey: string,
+  options: DiagramSceneOptions,
+  arriving: boolean
+): Job {
   const { source, doc, worker, icons } = options;
+  const isSource = typeof source === 'string';
+  // A document is always worth keeping in place when it is mostly the
+  // same; text only while it arrives, or when the host keeps what grew.
+  const keep = !isSource || options.settle === 'keep';
+  const mode = arriving ? 's' : keep ? 'k' : 'f';
   return {
-    key,
-    input: typeof source === 'string' ? { source } : { doc },
+    key: `${mode}${baseKey}`,
+    input: isSource ? { source } : { doc },
     worker,
     icons,
+    arriving: arriving && isSource,
+    keep,
   };
 }
 
@@ -124,30 +211,70 @@ function jobOf(key: string, options: DiagramSceneOptions): Job {
  * Restarting the layout on every key would instead show nothing until the
  * typing paused. A drawing is cancelled only when the component unmounts.
  * On the server it returns `loading` and does nothing.
+ *
+ * Text that is still arriving (see `streaming`) is read at most once a
+ * frame however fast it comes, each drawing grows from the one on screen,
+ * and text that is not a diagram yet (an `empty` result that is `partial`)
+ * stays `loading` rather than `empty`.
+ * A type that cannot be drawn shows as `unsupported` as soon as its header
+ * is complete.
  */
 export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
   const { source, doc, icons } = options;
-  const key = useMemo(
+  const baseKey = useMemo(
     () => iconsKey(icons) + inputKey(source, doc),
     [source, doc, icons]
   );
   // A prepared drawing of this very input is the first state, here and on
   // the server alike, so hydration finds nothing to change.
-  const [state, setState] = useState<DiagramState>(() => {
+  const [state, setState] = useState<Kept>(() => {
     const p = options.prepared;
     if (!p || p.key !== inputFingerprint(source, doc)) return LOADING;
     const { key: _, themeCss: __, ...result } = p;
-    return { ...result, pending: false };
+    return { ...result, pending: false, streaming: false };
   });
-  // The key of the input on screen, so the same input is not drawn again.
-  const shown = useRef<string | null>(state.status === 'loading' ? null : key);
+  // The key of the input on screen, so the same input is not drawn again,
+  // and the geometry on screen, which arriving text grows from.
+  const shown = useRef<string | null>(
+    state.status === 'loading'
+      ? null
+      : jobOf(baseKey, options, options.streaming === true).key
+  );
+  const geometry = useRef<Geometry | null>(
+    state.status === 'ready' ? state.geometry : null
+  );
+  // The text of the drawing on screen, to tell text that carries on from
+  // it from text that starts again.
+  const text = useRef<string | undefined>(
+    state.status === 'ready' ? source : undefined
+  );
   // The input and options as of the latest render, read by the effects so
   // they depend on the key alone.
   const latest = useRef(options);
   latest.current = options;
-  const latestKey = useRef(key);
-  latestKey.current = key;
-  const queue = useRef<Queue>({ alive: null, running: null, waiting: null });
+  const latestKey = useRef(baseKey);
+  latestKey.current = baseKey;
+  const queue = useRef<Queue>({
+    alive: null,
+    running: null,
+    waiting: null,
+    frame: null,
+  });
+  const arrival = useRef<Arrival>({
+    arriving: options.streaming === true && typeof source === 'string',
+    last: source,
+    timer: null,
+  });
+
+  /** Marks the state pending, and arriving or not, without a new result. */
+  const mark = (pending: boolean): void => {
+    const streaming = arrival.current.arriving;
+    setState(prev =>
+      prev.pending === pending && prev.streaming === streaming
+        ? prev
+        : { ...prev, pending, streaming }
+    );
+  };
 
   /** Draws `job`, then whatever arrived meanwhile. */
   const start = (job: Job): void => {
@@ -155,11 +282,15 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
     const alive = q.alive;
     if (!alive) return;
     q.running = job.key;
-    setState(prev => (prev.pending ? prev : { ...prev, pending: true }));
+    mark(true);
+    const previous =
+      (job.arriving || job.keep) && !job.force ? geometry.current : null;
     drawDiagram(job.input, {
       signal: alive.signal,
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
       ...(job.icons ? { icons: job.icons } : {}),
+      ...(job.arriving ? { streaming: true } : {}),
+      ...(previous ? { previous } : {}),
     }).then(result => {
       // Unmounted (or remounted, under StrictMode): this drawing belongs
       // to a queue that no longer exists.
@@ -170,9 +301,63 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
       // Newer than what is on screen, since drawings run one at a time.
       if (result) {
         shown.current = job.key;
-        setState({ ...result, pending: next !== null });
+        const pending = next !== null;
+        const streaming = arrival.current.arriving;
+        if (result.status === 'empty' && result.partial) {
+          // Text that is not a diagram yet (prose before the fence, a
+          // header alone) is a diagram on its way, not an empty one; one
+          // that is final (a closed fence with nothing in it) shows as
+          // empty. A drawing already on screen stays: text seen complete a
+          // moment ago, and drawn so, may have its last line held back now.
+          if (
+            geometry.current &&
+            text.current !== undefined &&
+            job.input.source?.startsWith(text.current)
+          )
+            mark(pending);
+          else {
+            geometry.current = null;
+            text.current = undefined;
+            setState({
+              ...LOADING,
+              warnings: result.warnings,
+              pending,
+              streaming,
+            });
+          }
+        } else {
+          const ready = result.status === 'ready';
+          geometry.current = ready ? result.geometry : null;
+          text.current = ready ? job.input.source : undefined;
+          setState({ ...result, pending, streaming });
+        }
       }
-      if (next) start(next);
+      if (next) go(next);
+    });
+  };
+
+  /** Starts `job` now, or for arriving text at the next frame, so text
+   *  is read at most once a frame however fast it comes. */
+  const go = (job: Job): void => {
+    const q = queue.current;
+    if (job.key === shown.current && !job.force) {
+      mark(false);
+      return;
+    }
+    if (!job.arriving) {
+      start(job);
+      return;
+    }
+    q.waiting = job;
+    mark(true);
+    if (q.frame) return;
+    q.frame = nextFrame(() => {
+      q.frame = null;
+      const next = q.waiting;
+      q.waiting = null;
+      if (!next || !q.alive) return;
+      if (next.key === shown.current && !next.force) mark(false);
+      else start(next);
     });
   };
 
@@ -180,20 +365,12 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
   const request = (job: Job): void => {
     const q = queue.current;
     if (!q.alive) return;
-    if (q.running === null) {
-      // Already on screen: nothing to draw, and nothing pending.
-      if (job.key === shown.current) {
-        q.waiting = null;
-        setState(prev => (prev.pending ? { ...prev, pending: false } : prev));
-        return;
-      }
-      start(job);
-    }
+    if (q.running === null && q.frame === null) go(job);
     // The drawing in flight is already this input: nothing needs to wait.
-    else if (q.running === job.key) q.waiting = null;
+    else if (q.running === job.key && !job.force) q.waiting = null;
     else {
       q.waiting = job;
-      setState(prev => (prev.pending ? prev : { ...prev, pending: true }));
+      mark(true);
     }
   };
 
@@ -206,19 +383,58 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
     q.alive = alive;
     q.running = null;
     q.waiting = null;
-    request(jobOf(latestKey.current, latest.current));
+    request(jobOf(latestKey.current, latest.current, arrival.current.arriving));
     return () => {
       alive.abort();
       q.alive = null;
       q.running = null;
       q.waiting = null;
+      q.frame?.();
+      q.frame = null;
+      const a = arrival.current;
+      if (a.timer) clearTimeout(a.timer);
+      a.timer = null;
     };
   }, []);
 
+  // A new input, or a new word on whether it is still arriving.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the input
   useEffect(() => {
-    request(jobOf(key, latest.current));
-  }, [key]);
+    const o = latest.current;
+    const a = arrival.current;
+    const text = o.source;
+    if (a.timer) clearTimeout(a.timer);
+    a.timer = null;
+    if (typeof text !== 'string') a.arriving = false;
+    else if (o.streaming !== undefined) a.arriving = o.streaming;
+    else {
+      // No flag: text that grew at its end is arriving, any other change
+      // is an edit, and unchanged text (new icons) is as it was.
+      if (text !== a.last)
+        a.arriving = typeof a.last === 'string' && text.startsWith(a.last);
+      if (a.arriving)
+        a.timer = setTimeout(() => {
+          a.timer = null;
+          a.arriving = false;
+          request(jobOf(latestKey.current, latest.current, false));
+        }, o.settleAfter ?? SETTLE_AFTER);
+    }
+    a.last = text;
+    request(jobOf(baseKey, o, a.arriving));
+  }, [baseKey, options.streaming, options.settle]);
 
-  return state;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads refs only
+  const relayout = useMemo(
+    () => (): void => {
+      const job = jobOf(
+        latestKey.current,
+        latest.current,
+        arrival.current.arriving
+      );
+      request({ ...job, force: true });
+    },
+    []
+  );
+
+  return useMemo(() => ({ ...state, relayout }), [state, relayout]);
 }

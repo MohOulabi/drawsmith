@@ -206,6 +206,52 @@ describe('fit and resize', () => {
     c.setBounds({ x: 0, y: 0, width: 800, height: 600 });
     expect(c.get().zoom).toBeCloseTo(0.5, 9);
   });
+
+  it('fits content too large for the lowest zoom, and zooms out no further', () => {
+    const huge = { x: 0, y: 0, width: 127_000, height: 3_000 };
+    const c = make({ padding: 0, bounds: huge });
+    expect(c.get().zoom).toBeCloseTo(400 / 127_000, 12);
+    expect(drawn(c.get(), 127_000, 0)[0]).toBeCloseTo(400, 6);
+    c.zoomBy(0.5);
+    expect(c.get().zoom).toBeCloseTo(400 / 127_000, 12);
+    c.zoomBy(10);
+    expect(c.get().zoom).toBeCloseTo(4_000 / 127_000, 12);
+    c.fit();
+    expect(c.get().zoom).toBeCloseTo(400 / 127_000, 12);
+  });
+
+  it('glides to new bounds when asked, and follows a resize on the way', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const c = make({ padding: 0, animate: true });
+    c.setBounds({ x: 0, y: 0, width: 800, height: 600 }, { animate: true });
+    expect(c.get().zoom).toBe(1);
+    // A frame at a time: the view heads for half size...
+    const zooms: number[] = [];
+    for (let t = 16; t <= 160; t += 16) {
+      const batch = [...frames.values()];
+      frames.clear();
+      for (const fn of batch) fn(t);
+      zooms.push(c.get().zoom);
+    }
+    expect(zooms.every((z, i) => z < (zooms[i - 1] ?? 1))).toBe(true);
+    // ...until the element grows to hold it all, and it turns back.
+    resize(800, 600);
+    for (let t = 176; t <= 3000; t += 16) {
+      const batch = [...frames.values()];
+      frames.clear();
+      for (const fn of batch) fn(t);
+    }
+    expect(c.get().zoom).toBe(1);
+    expect(drawn(c.get(), 800, 600)).toEqual([800, 600]);
+    expect(c.isFitted()).toBe(true);
+  });
+
+  it('leaves a view the reader moved where it is when the bounds change', () => {
+    const c = make({ mode: 'full-page', padding: 0 });
+    c.set({ x: -30, y: -20, zoom: 2 });
+    c.setBounds({ x: 0, y: 0, width: 800, height: 600 }, { animate: true });
+    expect(c.get()).toEqual({ x: -30, y: -20, zoom: 2 });
+  });
 });
 
 describe('subscribe', () => {
@@ -240,6 +286,17 @@ describe('coordinates', () => {
     const p = c.toContent(LEFT + 130, TOP + 240);
     expect(p).toEqual({ x: 50, y: 100 });
     expect(c.toClient(p.x, p.y)).toEqual({ x: LEFT + 130, y: TOP + 240 });
+  });
+
+  it('gives the part of the content in view', () => {
+    const c = make({ mode: 'full-page' });
+    c.set({ x: 30, y: 40, zoom: 2 });
+    expect(c.visibleRect()).toEqual({
+      x: -15,
+      y: -20,
+      width: size.width / 2,
+      height: size.height / 2,
+    });
   });
 });
 

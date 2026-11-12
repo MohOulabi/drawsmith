@@ -8,6 +8,11 @@ const core = (path: string): string =>
   fileURLToPath(new URL(`../core/src/${path}`, import.meta.url));
 
 export default defineConfig({
+  test: {
+    setupFiles: ['./src/test-setup.ts'],
+    // Room for the longer waits that test-setup.ts allows.
+    testTimeout: 30_000,
+  },
   resolve: {
     alias: [
       {

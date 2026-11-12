@@ -84,6 +84,27 @@ export function zoomAbout(
 }
 
 /**
+ * The lowest zoom the view may take: the configured minimum, or less when
+ * showing the whole content needs less. A very large diagram (a hundred
+ * thousand units across) needs a zoom far below any sensible fixed floor
+ * to be seen whole, and "fit" must still fit it.
+ */
+export function lowestZoom(
+  min: number,
+  bounds: Rect | null,
+  size: Size,
+  padding: number
+): number {
+  if (!bounds || !(size.width > 0 && size.height > 0)) return min;
+  const pad = Math.min(padding, size.width / 4, size.height / 4);
+  const fit = Math.min(
+    (size.width - 2 * pad) / Math.max(bounds.width, 1),
+    (size.height - 2 * pad) / Math.max(bounds.height, 1)
+  );
+  return fit > 0 && fit < min ? fit : min;
+}
+
+/**
  * The viewport that shows `bounds` whole and centred in an element of `size`,
  * with `padding` around it, never zoomed in beyond `fitMax`. Returns null for
  * an element that has no size yet, so nothing divides by zero.

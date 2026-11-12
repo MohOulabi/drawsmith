@@ -3,14 +3,21 @@
 // of its own `type` with its other keys as props; nothing here knows what a
 // node or an edge looks like.
 
-import type { Id } from '@drawsmith/core';
+import type { Id, Rect } from '@drawsmith/core';
 import type {
   Scene,
   SceneElement,
   SceneItem,
   SceneKind,
 } from '@drawsmith/core/svg';
-import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react';
+import {
+  type CSSProperties,
+  memo,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { clipEdgeElements } from './clip-line';
 
 /** The font settings every drawing uses: the theme's font, with the
  *  ligatures and contextual forms the text tables do not measure turned
@@ -75,6 +82,13 @@ export interface SceneItemsProps {
    *  one), and every other item is hidden from assistive technology, since
    *  the nodes and the description say what it shows. */
   focus?: ReadonlyMap<Id, SceneFocus>;
+  /** Positions in `scene.items` of the items to draw, for a view that
+   *  draws only what is in sight. Absent: every item. Items keep their
+   *  paint order whatever the order of the set. */
+  visible?: ReadonlySet<number>;
+  /** Edge items, by position in `scene.items`, to draw cut to `box`: the
+   *  same picture inside the box, for lines that reach far outside it. */
+  cut?: { box: Rect; items: ReadonlySet<number> };
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -96,6 +110,72 @@ function itemKey(item: SceneItem, index: number): string {
     : `${item.part}:${item.kind}:${item.id}`;
 }
 
+interface ItemProps {
+  item: SceneItem;
+  /** A link to open, already checked. */
+  href: string | undefined;
+  pointer: boolean;
+  /** How the item is reached by keyboard, when it is. */
+  reach: SceneFocus | undefined;
+  /** Hidden from assistive technology. */
+  hidden: boolean;
+}
+
+/** One item. Memoised, so a view that draws again when the set of items in
+ *  sight changes only creates the items that came into it. */
+const Item = memo(
+  function Item(props: ItemProps): ReactElement {
+    const { item, href, pointer, reach, hidden } = props;
+    const children: ReactNode = item.elements.map((el, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
+      <SceneNode key={i} el={el} />
+    ));
+    const safe = href !== undefined;
+    // The focusable element carries the name; its drawing is not read.
+    // The viewer draws its own ring, which a browser's outline around an
+    // SVG element would only double.
+    const target = reach && {
+      tabIndex: reach.tabIndex,
+      'aria-label': reach.label,
+      'data-focus': item.id,
+      style: { outline: 'none' },
+    };
+    return (
+      <g
+        className={`ds-${item.part}`}
+        data-kind={item.kind}
+        data-id={item.id}
+        aria-hidden={hidden || undefined}
+        {...(target && !safe ? { ...target, role: reach.role } : {})}
+        style={
+          pointer || (target && !safe)
+            ? {
+                ...(pointer ? { cursor: 'pointer' } : {}),
+                ...(target && !safe ? target.style : {}),
+              }
+            : undefined
+        }
+      >
+        {safe ? (
+          <a href={href} {...(target ?? {})}>
+            {children}
+          </a>
+        ) : (
+          children
+        )}
+      </g>
+    );
+  },
+  (a, b) =>
+    a.item === b.item &&
+    a.href === b.href &&
+    a.pointer === b.pointer &&
+    a.hidden === b.hidden &&
+    a.reach?.label === b.reach?.label &&
+    a.reach?.tabIndex === b.reach?.tabIndex &&
+    a.reach?.role === b.reach?.role
+);
+
 /**
  * The items of a scene, in paint order, for use inside an `<svg>` of the
  * host's own. Each item is a `<g>` carrying `data-kind` and `data-id` (and
@@ -103,66 +183,38 @@ function itemKey(item: SceneItem, index: number): string {
  * what was clicked with `closest('[data-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
-  const { scene, links, clickable, focus } = props;
-  const items =
-    props.background === false
-      ? scene.items.filter(i => i.part !== 'background')
-      : scene.items;
-  return (
-    <>
-      {items.map((item, index) => {
-        const children: ReactNode = item.elements.map((el, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-          <SceneNode key={i} el={el} />
-        ));
-        const href =
-          item.kind === 'node' && item.id !== undefined
-            ? links?.get(item.id)
-            : undefined;
-        const safe = href !== undefined && isSafeLink(href);
-        const pointer = safe || (clickable?.includes(item.kind) ?? false);
-        const reach =
-          item.kind === 'node' && item.id !== undefined
-            ? focus?.get(item.id)
-            : undefined;
-        // The focusable element carries the name; its drawing is not read.
-        // The viewer draws its own ring, which a browser's outline around
-        // an SVG element would only double.
-        const target = reach && {
-          tabIndex: reach.tabIndex,
-          'aria-label': reach.label,
-          'data-focus': item.id,
-          style: { outline: 'none' },
-        };
-        return (
-          <g
-            key={itemKey(item, index)}
-            className={`ds-${item.part}`}
-            data-kind={item.kind}
-            data-id={item.id}
-            aria-hidden={focus && !reach ? true : undefined}
-            {...(target && !safe ? { ...target, role: reach.role } : {})}
-            style={
-              pointer || (target && !safe)
-                ? {
-                    ...(pointer ? { cursor: 'pointer' } : {}),
-                    ...(target && !safe ? target.style : {}),
-                  }
-                : undefined
-            }
-          >
-            {safe ? (
-              <a href={href} {...(target ?? {})}>
-                {children}
-              </a>
-            ) : (
-              children
-            )}
-          </g>
-        );
-      })}
-    </>
-  );
+  const { scene, links, clickable, focus, visible, cut } = props;
+  const out: ReactElement[] = [];
+  scene.items.forEach((item, index) => {
+    if (props.background === false && item.part === 'background') return;
+    if (visible && !visible.has(index)) return;
+    const link =
+      item.kind === 'node' && item.id !== undefined
+        ? links?.get(item.id)
+        : undefined;
+    const href = link !== undefined && isSafeLink(link) ? link : undefined;
+    const pointer =
+      href !== undefined || (clickable?.includes(item.kind) ?? false);
+    const reach =
+      item.kind === 'node' && item.id !== undefined
+        ? focus?.get(item.id)
+        : undefined;
+    const drawn =
+      cut?.items.has(index) && item.kind === 'edge'
+        ? { ...item, elements: clipEdgeElements(item.elements, cut.box) }
+        : item;
+    out.push(
+      <Item
+        key={itemKey(item, index)}
+        item={drawn}
+        href={href}
+        pointer={pointer}
+        reach={reach}
+        hidden={focus !== undefined && reach === undefined}
+      />
+    );
+  });
+  return <>{out}</>;
 }
 
 /** Props of `SceneSvg`. */

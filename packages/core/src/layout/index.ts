@@ -2,6 +2,7 @@
    geometry out. ELK is loaded on demand, never bundled here. */
 
 export type { Geometry, Sizes } from '../geometry';
+export type { Arranged } from './arranged';
 export type {
   LayoutSignal,
   LayoutWorker,

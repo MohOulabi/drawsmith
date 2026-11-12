@@ -145,14 +145,24 @@ describe('layered layout', () => {
     expect(byId(bt.nodes, 'b').y).toBeLessThan(byId(bt.nodes, 'a').y);
   });
 
-  it('ignores positions when some nodes have none', async () => {
+  it('ignores positions when some nodes have none and asked to', async () => {
     const d = doc({
       ...CHAIN,
       nodes: [{ id: 'a', x: 5000, y: 5000 }, ...CHAIN.nodes.slice(1)],
     });
-    const out = await layoutDoc(d, testSizes(d));
+    const out = await layoutDoc(d, testSizes(d), { positions: 'fresh' });
     expect(out.ok && out.method).toBe('layered');
     expect(out.ok && byId(out.geometry.nodes, 'a').x).toBeLessThan(1000);
+  });
+
+  it('keeps positions when some nodes have none', async () => {
+    const d = doc({
+      ...CHAIN,
+      nodes: [{ id: 'a', x: 5000, y: 5000 }, ...CHAIN.nodes.slice(1)],
+    });
+    const out = await layoutDoc(d, testSizes(d), { elk: NO_ELK });
+    expect(out.ok && out.method).toBe('arranged');
+    expect(out.ok && byId(out.geometry.nodes, 'a').x).toBe(5000);
   });
 
   it('gives every label a box', async () => {

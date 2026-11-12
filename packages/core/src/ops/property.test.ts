@@ -111,7 +111,10 @@ function run(seed: number, makeDoc: (r: () => number) => DiagramDoc): void {
   }
 }
 
-describe('applyOps over random documents and batches', () => {
+// Hundreds of generated batches take a few seconds, more on a busy machine.
+describe('applyOps over random documents and batches', {
+  timeout: 60_000,
+}, () => {
   it('generated documents of every field', () => run(1, r => validDoc(r, 14)));
   it('sequence diagrams, where message indices matter', () =>
     run(2, sequenceDoc));

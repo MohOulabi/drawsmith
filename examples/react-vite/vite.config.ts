@@ -5,6 +5,16 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 3142, strictPort: true },
   preview: { port: 3142, strictPort: true },
+  /* bench.html is a bare page that scripts/bench.ts times the viewer
+     with; it is built beside the app but nothing links to it. */
+  build: {
+    rolldownOptions: {
+      input: {
+        main: 'index.html',
+        bench: 'bench.html',
+      },
+    },
+  },
   /* Drawsmith lays diagrams out in a Web Worker that sits next to its
      layout module and is started with `new URL('./elk-worker.js',
      import.meta.url)`. Vite's dev server moves pre-bundled packages into its

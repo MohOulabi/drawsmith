@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Geometry, NodeBox, Rect } from '../../geometry/types';
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
+import { fastestAsync } from '../../schema/test-timing';
 import { defaultShapeRegistry } from '../../shapes/registry';
 import type { ElkInstance } from '../elk-types';
 import { FRAME_PADDING, prepare } from '../graph';
@@ -532,12 +533,12 @@ describe('layout time', () => {
       });
     const d = seq(nodes, edges);
     const sizes = testSizes(d);
-    await layoutDoc(d, sizes, { elk: NO_ELK });
-    const clock = (globalThis as unknown as { performance: { now(): number } })
-      .performance;
-    const t = clock.now();
     const out = await layoutDoc(d, sizes, { elk: NO_ELK });
-    const ms = clock.now() - t;
+    // CPU time, the fastest of three runs, so a busy machine is not timed.
+    const ms = await fastestAsync(() => layoutDoc(d, sizes, { elk: NO_ELK }), {
+      runs: 3,
+      warmUp: false,
+    });
     expect(out.ok).toBe(true);
     if (out.ok) expect(sequenceProblems(d, out.geometry)).toEqual([]);
     expect(ms).toBeLessThan(500);

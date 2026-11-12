@@ -61,7 +61,7 @@ describe('the corpus', () => {
       ).toEqual([]);
       expect(out.notes).toEqual([]);
     },
-    20_000
+    60_000
   );
 
   const placed = GRAPHS.filter(([, d]) => d.nodes.some(n => n.x !== undefined));

@@ -478,8 +478,13 @@ export function parseClass(src: Source, sc: Scan): ClassDiagram {
         at
       );
   };
-  if (open)
+  // While streaming, a class still open at the end is held back whole, as
+  // an ER entity is, so its box arrives once with all its members. It is
+  // the last statement of the innermost namespace.
+  if (open) {
+    if (src.streaming && sc.reachesEnd) body().pop();
     unclosed(`Class "${(open as ClassDecl).ref.id}"`, (open as ClassDecl).span);
+  }
   for (let i = spaces.length - 1; i >= 0; i--) {
     const ns = spaces[i] as ClassNamespace;
     ns.span = span(src, ns.span.start, Math.max(ns.span.end, lastEnd));

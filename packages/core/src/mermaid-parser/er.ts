@@ -362,14 +362,21 @@ export function parseEr(src: Source, sc: Scan): ErDiagram {
     line
   );
 
-  if (open && !(src.streaming && sc.reachesEnd))
-    warn(
-      src,
-      'unclosed-block',
-      'warning',
-      `Entity "${(open as ErEntity).id}" is never closed with "}"; it was closed at the end of the diagram.`,
-      (open as ErEntity).span
-    );
+  // While streaming, an entity still open at the end is held back whole,
+  // as an unfinished line is: it arrives once, with all its attributes,
+  // rather than growing a row at a time and pushing its neighbours each
+  // time. It is the last statement, since everything after it went in it.
+  if (open) {
+    if (src.streaming && sc.reachesEnd) body.pop();
+    else
+      warn(
+        src,
+        'unclosed-block',
+        'warning',
+        `Entity "${(open as ErEntity).id}" is never closed with "}"; it was closed at the end of the diagram.`,
+        (open as ErEntity).span
+      );
+  }
 
   return { type: 'er', ...base(src, sc, directives), body };
 }

@@ -13,6 +13,9 @@
     },
     {
       "path": "./scripts/router"
+    },
+    {
+      "path": "./scripts/arrange"
     }
   ]
 }

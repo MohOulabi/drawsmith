@@ -60,6 +60,29 @@ const LARGE: ElkOptions = {
 
 const HUGE: ElkOptions = { 'elk.layered.thoroughness': '1' };
 
+/** Above this many edges (hidden ones included), the channels between
+ *  layers, not the nodes, set a graph's size: each edge that changes height
+ *  between two layers takes a track of its own there, 12 units from the
+ *  next. On a 2,000-node service map with 5,065 edges in 42 groups that
+ *  made the drawing about 127,000 by 103,000 units, under 0.2 percent of it
+ *  nodes; narrower tracks (`CROWDED`) make it about 102,000 by 94,000, and
+ *  halve the height of a 5,000-node dependency graph with 10,844 edges.
+ *  The largest diagrams in the test corpus other than those two have under
+ *  800 edges, so 2,000 leaves them, and anything drawn by hand, as they
+ *  were. Placing nodes in linear segments as well made the service map
+ *  smaller still (98,000 by 71,000) but took the dependency graph from 36 s
+ *  to more than half an hour, so placement is left alone. */
+export const CROWDED_GRAPH_EDGES = 2_000;
+
+/** For graphs above `CROWDED_GRAPH_EDGES`: parallel lines 6 to 8 units
+ *  apart instead of 12 to 14, still apart at any zoom a reader can use.
+ *  Groups take these from the root, as they take all its spacing (see
+ *  `elk-graph.ts`). */
+const CROWDED: ElkOptions = {
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '6',
+  'elk.spacing.edgeEdge': '8',
+};
+
 const BRANDES_KOEPF: ElkOptions = {
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
@@ -109,7 +132,8 @@ export function rootOptions(
   kind: DiagramKind | undefined,
   direction: Direction | undefined,
   nodes: number,
-  maxStroke = HEAD_STROKE
+  maxStroke = HEAD_STROKE,
+  edges = 0
 ): ElkOptions {
   const room = edgeRoom(maxStroke);
   return {
@@ -117,6 +141,7 @@ export function rootOptions(
     ...(kind ? BY_KIND[kind] : undefined),
     ...(nodes > LARGE_GRAPH_NODES ? LARGE : undefined),
     ...(nodes > HUGE_GRAPH_NODES ? HUGE : undefined),
+    ...(edges > CROWDED_GRAPH_EDGES ? CROWDED : undefined),
     'elk.layered.spacing.edgeNodeBetweenLayers': String(room),
     'elk.direction': ELK_DIRECTION[direction ?? 'TB'],
   };

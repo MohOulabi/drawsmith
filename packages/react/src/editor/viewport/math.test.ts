@@ -6,6 +6,7 @@ import {
   clampZoom,
   type Frame,
   fitView,
+  lowestZoom,
   touchActionFor,
   type Viewport,
   wheelPixels,
@@ -116,6 +117,29 @@ describe('fitView', () => {
       1
     );
     expect(v && [v.x, v.y, v.zoom].every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('lowestZoom', () => {
+  it('is the minimum for content that fits at it', () => {
+    expect(lowestZoom(0.1, BOUNDS, { width: 400, height: 300 }, 20)).toBe(0.1);
+  });
+
+  it('goes below the minimum to what fitting very large content needs', () => {
+    const huge = { x: 0, y: 0, width: 127_000, height: 9_000 };
+    const z = lowestZoom(0.1, huge, { width: 1_000, height: 600 }, 20);
+    expect(z).toBeCloseTo(960 / 127_000, 12);
+    const v = fitView(huge, { width: 1_000, height: 600 }, 20, z, 8, 1);
+    expect(v?.zoom).toBeCloseTo(z, 12);
+    const [left] = v ? toElement(v, 0, 0) : [0];
+    const [right] = v ? toElement(v, 127_000, 0) : [0];
+    expect(left).toBeCloseTo(20, 6);
+    expect(right).toBeCloseTo(980, 6);
+  });
+
+  it('is the minimum without bounds or a size', () => {
+    expect(lowestZoom(0.1, null, { width: 400, height: 300 }, 20)).toBe(0.1);
+    expect(lowestZoom(0.1, BOUNDS, { width: 0, height: 0 }, 20)).toBe(0.1);
   });
 });
 

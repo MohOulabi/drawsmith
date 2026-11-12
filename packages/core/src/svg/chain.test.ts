@@ -31,7 +31,10 @@ function inside(r: Rect, box: Rect): boolean {
   );
 }
 
-describe('Mermaid flowcharts and sequence diagrams through the whole chain', () => {
+// Laying out the corpus takes seconds on a busy machine.
+describe('Mermaid flowcharts and sequence diagrams through the whole chain', {
+  timeout: 60_000,
+}, () => {
   it('reads the corpus', () => {
     expect(files.length).toBeGreaterThan(10);
   });

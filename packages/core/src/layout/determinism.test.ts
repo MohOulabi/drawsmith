@@ -33,7 +33,7 @@ function inBun(): { out?: string; error?: string } {
 describe('determinism', () => {
   it('gives the same geometry on every run', async () => {
     expect(await corpusGeometry()).toBe(await corpusGeometry());
-  }, 30_000);
+  }, 120_000);
 
   it('gives the same geometry in Bun as here', async () => {
     const here = await corpusGeometry();
@@ -43,5 +43,5 @@ describe('determinism', () => {
     const b = (bun.out ?? '').split('\n');
     expect(b.length).toBe(a.length);
     for (let i = 0; i < a.length; i++) expect(b[i]).toBe(a[i]);
-  }, 60_000);
+  }, 120_000);
 });

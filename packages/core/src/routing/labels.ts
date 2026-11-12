@@ -21,8 +21,11 @@
    is taken only when every spot does, and then a spot just beside the line
    comes first; one that touches its neighbours
    with no room between only after that. When no spot on the line is free,
-   the label moves off the line to the nearest free place beside it; if
-   there is none, it stays at its first spot.
+   the label moves off the line to the nearest free place beside it. If
+   there is none, it may touch another label or cross a frame's border but
+   never covers a node: its first spot if that is clear of nodes, else the
+   first spot on the line, just beside it or further off it that is. Only
+   when every one of those covers a node does it stay at its first spot.
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
@@ -304,7 +307,11 @@ export function placeMiddleLabels(
   obstacles: LabelObstacles
 ): void {
   const solid = grid<Rect>();
-  for (const n of obstacles.nodes) solid.add(n, n);
+  const nodes = grid<Rect>();
+  for (const n of obstacles.nodes) {
+    solid.add(n, n);
+    nodes.add(n, n);
+  }
   for (const t of obstacles.titles) solid.add(t, t);
   for (const p of paths)
     for (const k of ['fromLabel', 'toLabel'] as const) {
@@ -338,6 +345,12 @@ export function placeMiddleLabels(
           if (s.edge !== label.id && cuts(s, box)) return false;
       return true;
     };
+    // Clear of every node, whatever else it touches.
+    const bare = (c: Point): boolean => {
+      const box = centred(c, label.size);
+      for (const r of nodes.near(box)) if (overlaps(box, r)) return false;
+      return true;
+    };
     const { on, off, close } = spots(path.points, label);
     const pick =
       on.find(c => free(centred(c, label.size), true)) ??
@@ -348,6 +361,9 @@ export function placeMiddleLabels(
       // Touching what is beside it, still on the line, before leaving it.
       on.find(c => free(centred(c, label.size), false, 0)) ??
       off.find(c => free(centred(c, label.size), false)) ??
+      // Nowhere free: over another label or a frame's border rather than
+      // over a node, on the line first.
+      [...on, ...close, ...off].find(bare) ??
       (on[0] as Point);
     const box = centred(pick, label.size);
     path.label = box;

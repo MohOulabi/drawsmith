@@ -66,6 +66,12 @@ export function parseMermaid(
 
 function parse(src: Source): ParseResult {
   const sc = scan(src);
+  const r = read(src, sc);
+  if (src.streaming && sc.reachesEnd) r.partial = true;
+  return r;
+}
+
+function read(src: Source, sc: Scan): ParseResult {
   const h = sc.header;
   if (!h) {
     if (!sc.sawText && !src.warnings.length && !sc.pending)

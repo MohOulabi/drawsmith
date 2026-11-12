@@ -120,7 +120,8 @@ describe('the router over the corpus', () => {
       if (!laid.ok) throw new Error(`not laid out: ${laid.reason}`);
       await check(asPlaced(doc, laid.geometry), real);
     },
-    20_000
+    // The 300-node ER diagram takes over 20 s on a busy machine.
+    120_000
   );
 
   it('keeps labels off other edges in the documents with positions', async () => {

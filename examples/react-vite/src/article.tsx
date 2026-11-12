@@ -5,7 +5,8 @@ import { Diagram } from '@drawsmith/react';
 import { SAMPLES } from './samples';
 
 function text(id: string): string {
-  return SAMPLES.find(s => s.id === id)?.text ?? '';
+  const found = SAMPLES.find(s => s.id === id)?.text;
+  return typeof found === 'string' ? found : '';
 }
 
 const SMALL = `flowchart LR

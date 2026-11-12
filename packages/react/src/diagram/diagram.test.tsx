@@ -349,3 +349,52 @@ describe('Diagram by keyboard', () => {
     expect(ref.current?.focusNode('nope')).toBe(false);
   });
 });
+
+describe('Diagram with text still arriving', () => {
+  it('keeps its description until the text is complete, then says so once', async () => {
+    const lines = [
+      'flowchart LR',
+      '  a[Start] --> b[Check]',
+      '  b --> c[Done]',
+    ];
+    const at = (k: number) => `${lines.slice(0, k).join('\n')}\n`;
+    const { container, rerender } = render(
+      <Diagram source={at(2)} streaming worker={false} />
+    );
+    await drawn(container);
+    const root = container.querySelector('.ds-view') as HTMLElement;
+    const describedBy = () =>
+      document.getElementById(root.getAttribute('aria-describedby') ?? '')
+        ?.textContent ?? '';
+    const status = () =>
+      container.querySelector('.ds-view > [role="status"]')?.textContent;
+    expect(describedBy()).toContain('still being drawn');
+    expect(root.getAttribute('aria-busy')).toBe('true');
+    rerender(<Diagram source={at(3)} streaming worker={false} />);
+    await waitFor(() =>
+      expect(container.querySelector('[data-id="c"]')).not.toBeNull()
+    );
+    expect(describedBy()).toContain('still being drawn');
+    expect(status()).toBe('');
+    rerender(<Diagram source={at(3)} streaming={false} worker={false} />);
+    await waitFor(() => expect(status()).toContain('Diagram complete.'));
+    expect(describedBy()).not.toContain('still being drawn');
+    expect(root.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('lays out afresh through its handle', async () => {
+    const ref = createRef<DiagramHandle>();
+    const source = 'flowchart LR\n  a --> b\n';
+    const { container } = render(
+      <Diagram ref={ref} source={source} worker={false} />
+    );
+    await drawn(container);
+    act(() => ref.current?.relayout());
+    await waitFor(() =>
+      expect(
+        container.querySelector('.ds-view')?.hasAttribute('aria-busy')
+      ).toBe(false)
+    );
+    expect(container.querySelector('[data-id="b"]')).not.toBeNull();
+  });
+});

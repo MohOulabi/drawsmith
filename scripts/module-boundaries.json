@@ -65,6 +65,35 @@
       "reason": "sizing, the scene, the SVG string renderer and the theme are @drawsmith/core/svg; the main entry keeps only the shape records of svg/shapes"
     },
     {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": [
+        "packages/core/src/geometry/diagram-index.ts",
+        "packages/core/src/geometry/box-index.ts",
+        "flatbush"
+      ],
+      "reason": "hit testing, culling and the spatial index are @drawsmith/core/geometry, so a page that only shows a diagram never loads them; the main entry keeps only the geometry records"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": ["flatbush"],
+      "reason": "drawing never needs the spatial index"
+    },
+    {
+      "entry": "packages/core/src/geometry/query.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/router",
+        "packages/core/src/mermaid",
+        "packages/core/src/svg/measure",
+        "packages/core/src/svg/render",
+        "packages/core/src/theme",
+        "elkjs",
+        "zod"
+      ],
+      "reason": "questions about where things are drawn need the geometry, the document and the shapes, never layout, Mermaid, sizing or the theme, so the entry stays small enough to load beside a viewer"
+    },
+    {
       "entry": "packages/core/src/routing/index.ts",
       "mustNotReach": [
         "packages/core/src/layout",
@@ -104,6 +133,62 @@
       "entry": "packages/core/src/svg/index.ts",
       "mustNotReach": ["packages/core/src/routing", "packages/core/src/router"],
       "reason": "the edge router is reached only through @drawsmith/core/routing, which layout loads on demand, so the main, Mermaid and drawing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": [
+        "packages/core/src/arrange",
+        "packages/core/src/layout/arranged.ts"
+      ],
+      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/mermaid/index.ts",
+      "mustNotReach": [
+        "packages/core/src/arrange",
+        "packages/core/src/layout/arranged.ts"
+      ],
+      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": [
+        "packages/core/src/arrange",
+        "packages/core/src/layout/arranged.ts"
+      ],
+      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/routing/index.ts",
+      "mustNotReach": [
+        "packages/core/src/arrange",
+        "packages/core/src/layout/arranged.ts"
+      ],
+      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/mermaid/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/sequence",
+        "packages/core/src/layout/radial"
+      ],
+      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/sequence",
+        "packages/core/src/layout/radial"
+      ],
+      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+    },
+    {
+      "entry": "packages/core/src/routing/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/sequence",
+        "packages/core/src/layout/radial"
+      ],
+      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     }
   ]
 }

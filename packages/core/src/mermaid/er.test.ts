@@ -149,10 +149,16 @@ describe('ER diagrams', () => {
     ]);
   });
 
-  it('says nothing about a block still open while streaming', () => {
-    const r = read('  A {\n    int id PK\n', true);
-    expect(node(r, 'A')?.compartments).toEqual([['PK  id  int']]);
+  it('holds back a block still open while streaming, and says nothing', () => {
+    const r = read('  A ||--o{ B : has\n  A {\n    int id PK\n', true);
+    // A is known from the relationship, but its rows wait for the "}".
+    expect(node(r, 'A')?.compartments).toBeUndefined();
     expect(r.warnings).toEqual([]);
+    expect(node(read('  A {\n    int id PK\n', true), 'A')).toBeUndefined();
+    const whole = read('  A {\n    int id PK\n    string name\n  }\n', true);
+    expect(node(whole, 'A')?.compartments).toEqual([
+      ['PK  id    int', '    name  string'],
+    ]);
     expect(codes(read('  A {\n    int id PK\n'))).toEqual(['unclosed-block']);
   });
 

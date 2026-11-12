@@ -23,9 +23,13 @@ export function Example() {
 }
 ```
 
-- Mermaid flowcharts and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input.
+- Mermaid flowcharts, sequence, class, ER and state diagrams, mind maps and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input. A document can be written back as Mermaid.
 - Layout by ELK in a Web Worker, drawn as plain SVG, with light and dark themes through CSS variables.
-- Pan and zoom that leave the page's own scrolling alone.
+- A diagram that arrives a little at a time, as a model's reply does, grows on screen without jumping, and settles into its best layout once when the text is complete.
+- Pan and zoom that leave the page's own scrolling alone, and stay smooth on diagrams of thousands of nodes.
+- Drawn on a server too: as a Server Component, as markup with no script, or as an SVG string.
+- Described in words for screen readers, with the nodes reachable from the keyboard.
+- Icons from the built-in set, an Iconify set or the cloud vendors' own files.
 - Bad input never throws. Other Mermaid diagram types are recognised and reported as not supported yet, with the cleaned source handed back to you.
 - The engine has no React and no DOM, so the same steps run in Node, Bun and workers and give the same SVG bytes.
 
@@ -35,11 +39,12 @@ To try it:
 bun install
 bun run build
 bun run --cwd examples/react-vite dev   # http://localhost:3142
+bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the server
 ```
 
 ## Where it is going
 
-Sequence, class, ER and state diagrams, mind maps, org charts and network diagrams. An editor in the same component, where everything it can do is a function or a hook, and the toolbar, palette and inspector are an optional kit you can restyle or replace with your own. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; the packages below that are not `core` or `react` are empty shells.
+Org charts and network diagrams. An editor in the same component, where everything it can do is a function or a hook, and the toolbar, palette and inspector are an optional kit you can restyle or replace with your own. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; of the packages below, only `core`, `react` and `icons` hold anything.
 
 ## Packages
 

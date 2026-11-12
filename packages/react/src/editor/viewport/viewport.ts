@@ -8,6 +8,7 @@ import {
   clampView,
   type Frame,
   fitView,
+  lowestZoom,
   overflow,
   type Point,
   type Rect,
@@ -35,7 +36,8 @@ export interface ViewportOptions {
   /** Space around the content when fitted or scrolled to an edge, in pixels.
    *  Default 24. */
   padding?: number;
-  /** Default 0.1. */
+  /** Default 0.1. A content too large to be shown whole at this zoom lowers
+   *  it to the zoom that fits, so "fit" always shows everything. */
   minZoom?: number;
   /** Default 8. */
   maxZoom?: number;
@@ -62,6 +64,10 @@ export interface ZoomOptions {
   animate?: boolean;
 }
 
+export interface MoveOptions {
+  animate?: boolean;
+}
+
 export interface ViewportController {
   /** The current viewport. */
   get(): Viewport;
@@ -74,14 +80,20 @@ export interface ViewportController {
   zoomBy(factor: number, options?: ZoomOptions): void;
   /** Moves the content by (dx, dy) element pixels. */
   panBy(dx: number, dy: number): void;
-  /** New content bounds; a fitted view fits them. */
-  setBounds(bounds: Rect | null): void;
+  /** New content bounds; a fitted view fits them. With `animate` (unless
+   *  the user prefers reduced motion) it glides there, and bounds that
+   *  change again on the way, as a diagram growing line by line does, bend
+   *  the glide rather than restart it. */
+  setBounds(bounds: Rect | null, options?: MoveOptions): void;
   /** Whether the view is still the fitted one. */
   isFitted(): boolean;
   /** A client point (as on a mouse event) in content coordinates. */
   toContent(clientX: number, clientY: number): Point;
   /** A content point in client coordinates. */
   toClient(x: number, y: number): Point;
+  /** The part of the content the element shows, in content coordinates.
+   *  Reads no layout, so it is cheap enough to ask every frame. */
+  visibleRect(): Rect;
   /** Called at most once per frame after the viewport changes. */
   subscribe(listener: (view: Viewport) => void): () => void;
   /** Removes every listener and observer and restores the element. */
@@ -93,6 +105,11 @@ const WHEEL_GESTURE_GAP = 200;
 const KEY_PAN = 40;
 const KEY_ZOOM = 1.25;
 const ANIMATION_MS = 200;
+/** How briskly a fitted view follows bounds that change, as the angular
+ *  frequency of a critically damped spring, per second: it settles in
+ *  about half a second and never overshoots, and a jump of 300 pixels is
+ *  spread so that no frame moves more than about 17. */
+const FOLLOW_RATE = 6;
 
 /** Safari's trackpad pinch, which is not in the DOM types. */
 interface GestureEvent extends UIEvent {
@@ -149,8 +166,14 @@ export function createViewport(
     options.keyboard !== false && !element.hasAttribute('tabindex');
   if (addedTabIndex) element.setAttribute('tabindex', '0');
 
+  /** The lowest zoom allowed now: the minimum, or the fitting zoom of
+   *  content too large to be seen whole at the minimum. */
+  function floor(): number {
+    return lowestZoom(minZoom, bounds, size, padding);
+  }
+
   function frame(): Frame {
-    return { bounds, size, padding, mode, minZoom, maxZoom };
+    return { bounds, size, padding, mode, minZoom: floor(), maxZoom };
   }
 
   /** The element's inner size. `clientWidth` is rounded to whole pixels,
@@ -192,15 +215,31 @@ export function createViewport(
     for (const fn of listeners) fn(view);
   }
 
+  /** Tells the listeners now. An animation step already runs in a frame;
+   *  asking for another to tell them would draw only every other frame. */
+  function flushNow(): void {
+    if (frameId) win.cancelAnimationFrame(frameId);
+    flush();
+  }
+
   function commit(next: Viewport, keepFitted = false): void {
     view = clampView(next, frame());
     if (!keepFitted) fitted = false;
     schedule();
   }
 
+  // A fitted view following bounds that change: where it is heading and
+  // how fast it is moving (x and y in pixels, the zoom on a log scale, per
+  // second), so a new target bends the path instead of starting over.
+  let followTarget: Viewport | null = null;
+  let velocity = { x: 0, y: 0, z: 0 };
+  let followLast = 0;
+
   function stopAnimation(): void {
     if (animationId) win.cancelAnimationFrame(animationId);
     animationId = 0;
+    followTarget = null;
+    velocity = { x: 0, y: 0, z: 0 };
   }
 
   function reducedMotion(): boolean {
@@ -211,7 +250,9 @@ export function createViewport(
    *  interpolated on a log scale so zooming in and out feel the same. */
   function moveTo(target: Viewport, animate: boolean, keepFitted: boolean) {
     stopAnimation();
-    if (!animate || options.animate === false || reducedMotion()) {
+    const there =
+      target.x === view.x && target.y === view.y && target.zoom === view.zoom;
+    if (there || !animate || options.animate === false || reducedMotion()) {
       commit(target, keepFitted);
       return;
     }
@@ -232,21 +273,84 @@ export function createViewport(
           zoom: from.zoom * (target.zoom / from.zoom) ** e,
         };
       }
-      schedule();
+      flushNow();
     };
     animationId = win.requestAnimationFrame(step);
   }
 
-  function fitNow(animate: boolean): void {
+  /** Glides a fitted view towards `target` on a critically damped spring,
+   *  keeping its speed when the target changes on the way. */
+  function follow(target: Viewport): void {
+    if (options.animate === false || reducedMotion()) {
+      stopAnimation();
+      commit(target, true);
+      return;
+    }
+    if (followTarget === null) {
+      stopAnimation();
+      followLast = 0;
+      animationId = win.requestAnimationFrame(stepFollow);
+    }
+    followTarget = target;
+  }
+
+  function stepFollow(now: number): void {
+    const target = followTarget;
+    if (!target) return;
+    // Seconds since the last step, with a long pause counted as a short
+    // one so a stalled page does not fling the view.
+    const dt = followLast
+      ? Math.min(Math.max((now - followLast) / 1000, 0), 0.05)
+      : 1 / 60;
+    followLast = now;
+    const k = FOLLOW_RATE;
+    const spring = (at: number, to: number, speed: number): number[] => {
+      const v = speed + (-2 * k * speed - k * k * (at - to)) * dt;
+      return [at + v * dt, v];
+    };
+    const [x, vx] = spring(view.x, target.x, velocity.x) as [number, number];
+    const [y, vy] = spring(view.y, target.y, velocity.y) as [number, number];
+    const [z, vz] = spring(
+      Math.log(view.zoom),
+      Math.log(target.zoom),
+      velocity.z
+    ) as [number, number];
+    // Within half a pixel, and a zoom off by less than a pixel across a
+    // thousand: the rest is not seen, and waiting for it keeps frames busy.
+    const near =
+      Math.abs(x - target.x) < 0.5 &&
+      Math.abs(y - target.y) < 0.5 &&
+      Math.abs(z - Math.log(target.zoom)) < 5e-4 &&
+      Math.abs(vx) + Math.abs(vy) < 20 &&
+      Math.abs(vz) < 2e-2;
+    if (near) {
+      view = target;
+      followTarget = null;
+      velocity = { x: 0, y: 0, z: 0 };
+      animationId = 0;
+    } else {
+      view = { x, y, zoom: Math.exp(z) };
+      velocity = { x: vx, y: vy, z: vz };
+      animationId = win.requestAnimationFrame(stepFollow);
+    }
+    flushNow();
+  }
+
+  /** Fits the bounds: at once, by the usual animation, or, for bounds
+   *  that keep changing, by following them. */
+  function fitNow(animate: boolean | 'follow'): void {
     fitted = true;
     if (!bounds) return;
-    const next = fitView(bounds, size, padding, minZoom, maxZoom, fitMaxZoom);
+    const next = fitView(bounds, size, padding, floor(), maxZoom, fitMaxZoom);
     // An element with no size yet: stay fitted and fit on the first resize.
-    if (next) moveTo(clampView(next, frame()), animate, true);
+    if (!next) return;
+    const target = clampView(next, frame());
+    if (animate === 'follow') follow(target);
+    else moveTo(target, animate, true);
   }
 
   function zoomAt(zoom: number, at: Point, animate = false): void {
-    const next = zoomAbout(view, zoom, at.x, at.y, minZoom, maxZoom);
+    const next = zoomAbout(view, zoom, at.x, at.y, floor(), maxZoom);
     moveTo(clampView(next, frame()), animate, false);
   }
 
@@ -383,7 +487,7 @@ export function createViewport(
       };
       const zoom = (view.zoom * distance) / pinch.distance;
       pinch = { distance, mid };
-      commit(zoomAbout(moved, zoom, mid.x, mid.y, minZoom, maxZoom));
+      commit(zoomAbout(moved, zoom, mid.x, mid.y, floor(), maxZoom));
       return;
     }
     if (!press || press.id !== e.pointerId) return;
@@ -481,8 +585,15 @@ export function createViewport(
     size = measure();
     if (prev.width === size.width && prev.height === size.height) return;
     if (fitted) {
-      stopAnimation();
-      fitNow(false);
+      // A fitted view on its way to new bounds (a diagram that grew, and
+      // the element with it) carries on from where it is towards the new
+      // fit, rather than jumping there.
+      if (followTarget) fitNow('follow');
+      else {
+        const moving = animationId !== 0;
+        stopAnimation();
+        fitNow(moving);
+      }
     } else if (prev.width > 0 && prev.height > 0) {
       // A view the user moved keeps the same content at its centre.
       commit({
@@ -546,9 +657,9 @@ export function createViewport(
       zoomAt(view.zoom * factor, at, o?.animate ?? false);
     },
     panBy: pan,
-    setBounds(next) {
+    setBounds(next, o) {
       bounds = next;
-      if (fitted) fitNow(false);
+      if (fitted) fitNow(o?.animate ? 'follow' : false);
       else commit(view);
     },
     isFitted: () => fitted,
@@ -563,6 +674,12 @@ export function createViewport(
         y: y * view.zoom + view.y + r.top + element.clientTop,
       };
     },
+    visibleRect: () => ({
+      x: -view.x / view.zoom,
+      y: -view.y / view.zoom,
+      width: size.width / view.zoom,
+      height: size.height / view.zoom,
+    }),
     subscribe(fn) {
       listeners.add(fn);
       return () => {

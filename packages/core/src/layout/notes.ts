@@ -30,6 +30,11 @@ export const LAYOUT_CODES = [
   /** A custom layout engine left some visible nodes without a position. It
    *  was laid out layered instead. */
   'custom-layout-incomplete',
+  /** A graph document where some visible nodes had a place and some did
+   *  not: the nodes without one were placed beside their neighbours, and
+   *  nodes kept from an earlier layout may have moved to make room. The
+   *  outcome's `arranged` lists both. */
+  'nodes-placed',
   /** Some visible nodes had no entry in the sizes given; the author's
    *  size, or the shape's default size, was used for them. */
   'missing-size',

@@ -170,10 +170,15 @@ describe('state diagrams', () => {
     expect(codes(r)).toEqual(['unsupported-feature']);
   });
 
-  it('keeps an open note while streaming, and warns about one never closed', () => {
-    const r = read('  note right of A\n    first\n', true);
-    expect(node(r, 'note:0')?.label).toBe('first');
-    expect(codes(r)).toEqual(['unsupported-feature']);
+  it('holds back an open note while streaming, and warns about one never closed', () => {
+    const r = read('  A --> B\n  note right of A\n    first\n', true);
+    expect(node(r, 'note:0')).toBeUndefined();
+    expect(codes(r)).toEqual([]);
+    const whole = read(
+      '  A --> B\n  note right of A\n    first\n    second\n  end note\n',
+      true
+    );
+    expect(node(whole, 'note:0')?.label).toBe('first\nsecond');
     expect(codes(read('  note right of A\n    first\n'))).toContain(
       'unclosed-block'
     );

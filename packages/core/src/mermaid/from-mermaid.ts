@@ -50,6 +50,8 @@ export interface MermaidImported {
   warnings: MermaidWarning[];
   /** The parse tree, with every statement's place in the source. */
   tree: MermaidTree;
+  /** See `MermaidEmpty`. */
+  partial?: true;
 }
 
 /** A parse tree of a type `fromMermaid` reads into a document. */
@@ -73,6 +75,8 @@ export interface MermaidUnsupported {
    *  it, ready to hand to Mermaid itself. */
   source: string;
   warnings: MermaidWarning[];
+  /** See `MermaidEmpty`. */
+  partial?: true;
 }
 
 /** No diagram: no text, or no Mermaid header in it. */
@@ -82,6 +86,16 @@ export interface MermaidEmpty {
    *  `not-mermaid` when there is text but no diagram header. */
   reason: 'empty' | 'not-mermaid';
   warnings: MermaidWarning[];
+  /**
+   * Only with `streaming`: the text may still become a diagram, or more of
+   * one, because the diagram (or the search for one) runs to the end of
+   * the text with no fence closing it. So prose before the fence, a fence
+   * half written and a header with nothing under it are `empty` and
+   * `partial`: not a diagram yet. Absent, the result is final: the text
+   * was read as complete, or a closed fence held no diagram, and more
+   * text would not change it. Every result carries it the same way.
+   */
+  partial?: true;
 }
 
 /** What `fromMermaid` returns. */
@@ -147,6 +161,16 @@ export function fromMermaid(
 }
 
 function convert(
+  parsed: ParseResult,
+  own: Warnings,
+  streaming: boolean
+): MermaidImport {
+  const r = read(parsed, own, streaming);
+  if (parsed.partial) r.partial = true;
+  return r;
+}
+
+function read(
   parsed: ParseResult,
   own: Warnings,
   streaming: boolean

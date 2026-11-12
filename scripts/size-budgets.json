@@ -5,8 +5,16 @@
       "entry": "@drawsmith/core",
       "limitKb": 25,
       "source": "the core entry stays under 25 kB and never loads a font table or zod: a page that measures text imports the faces it uses, and strict validation is its own entry, @drawsmith/core/validate",
-      "mustNotLoad": ["@drawsmith/core/text/faces/*"],
-      "mustNotBundle": ["zod"]
+      "mustNotLoad": [
+        "@drawsmith/core/text/faces/*",
+        "@drawsmith/core/geometry"
+      ],
+      "mustNotBundle": ["zod", "flatbush"]
+    },
+    {
+      "entry": "@drawsmith/core/geometry",
+      "limitKb": 10,
+      "source": "hit testing, selection by rectangle and culling over a flatbush index, 8.8 kB measured on its own when built: flatbush with its queue about 2.5 kB, and the rest mostly the shape catalogue, the outline flattener and the edge lines it shares with the main entry and the scene, which a page drawing a diagram has loaded already; only a page that hit tests or culls loads it"
     },
     {
       "entry": "@drawsmith/core/edit",
@@ -15,9 +23,15 @@
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 26,
-      "external": ["elkjs", "@drawsmith/core/routing"],
-      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout; 25.9 kB once documents with positions were routed by the edge router, which it loads on demand from @drawsmith/core/routing and never bundles (left out here, as elkjs is), the 0.4 kB added being the label slots, end labels and the arrowhead runs the plain line shares; 26.0 kB once fresh layouts were routed both ways by default and the better kept, the choosing itself in @drawsmith/core/routing; at the budget, so the next addition to layout should move something out or raise it with a reason",
+      "limitKb": 19,
+      "external": [
+        "elkjs",
+        "@drawsmith/core/routing",
+        "@drawsmith/core/layout/arranged",
+        "@drawsmith/core/layout/sequence",
+        "@drawsmith/core/layout/radial"
+      ],
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout; 25.9 kB once documents with positions were routed by the edge router, which it loads on demand from @drawsmith/core/routing and never bundles (left out here, as elkjs is), the 0.4 kB added being the label slots, end labels and the arrowhead runs the plain line shares; 26.0 kB once fresh layouts were routed both ways by default and the better kept, the choosing itself in @drawsmith/core/routing; 26.1 kB once a partly positioned document kept its positions, the keeper itself being loaded on demand from @drawsmith/core/layout/arranged; raised from 26 to 27 kB for those 0.1 kB; 18.0 kB once the sequence and radial layouts were loaded on demand from @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial (left out here, as the keeper is), so a page drawing only flowcharts never loads them, and the budget brought down to 19 kB",
       "mustNotBundle": ["elkjs"]
     },
     {
@@ -42,8 +56,25 @@
       "source": "the router kept for editing, with everything @drawsmith/core/routing holds, 24.8 kB measured on its own when built; only an editing page loads it"
     },
     {
+      "entry": "@drawsmith/core/layout/arranged",
+      "limitKb": 9,
+      "source": "the layout keeper (src/arrange, 5.6 kB on its own) and its wiring to documents, which layout loads on demand for documents where only some nodes have a place: 7.7 kB, with its own copies of the small parts of layout it shares (preparing the graph, the final rounding), and routing loaded on demand as layout loads it",
+      "external": ["@drawsmith/core/routing"]
+    },
+    {
+      "entry": "@drawsmith/core/layout/sequence",
+      "limitKb": 12,
+      "source": "the sequence layout, which layout loads on demand for sequence documents: 11.3 kB measured on its own when built, of which about 6 kB is the part of layout it shares (the shape catalogue and outlines, the plain line, preparing the graph, the final rounding), which the ESM build keeps in shared files a page has already loaded with layout, so on top of layout it adds 5.4 kB"
+    },
+    {
+      "entry": "@drawsmith/core/layout/radial",
+      "limitKb": 7,
+      "source": "the radial layout, which layout loads on demand for mind maps and radial documents: 6.1 kB measured on its own when built, of which about 3 kB is the part of layout it shares (outlines and edge clipping, preparing the graph, fitting frames), which the ESM build keeps in shared files a page has already loaded with layout, so on top of layout it adds 2.9 kB"
+    },
+    {
       "entry": "@drawsmith/core/svg",
       "limitKb": 21,
+      "mustNotBundle": ["flatbush"],
       "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer; 20.3 kB once icons were drawn, about 1.5 kB of it reading, checking and placing the glyphs of an icon set",
       "mustNotLoad": ["@drawsmith/core/text/faces/*"]
     },
@@ -99,7 +130,7 @@
       "module": "arrange",
       "folder": "packages/core/src/arrange",
       "limitKb": 6,
-      "source": "the layout keeper stays under 6 kB"
+      "source": "the layout keeper stays under 6 kB: 5.2 kB with placement, the VPSC solver ported from WebCola, overlap removal and frames; 5.6 kB once a new box between two that may move went in line and pushed what follows along the flow"
     },
     {
       "module": "snap",

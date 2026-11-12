@@ -13,6 +13,7 @@ import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
 import type { ShapeRegistry } from '../shapes/registry';
 import { defaultShapeRegistry } from '../shapes/registry';
+import type { Arranged } from './arranged';
 import { buildElkGraph, readElkGraph } from './elk-graph';
 import {
   type LayoutSignal,
@@ -24,8 +25,6 @@ import { finish } from './finish';
 import { isSequence, type Prepared, prepare } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
 import { allPlaced, placeAsGiven } from './positioned';
-import { layoutRadial } from './radial/layout-radial';
-import { layoutSequence } from './sequence/layout-sequence';
 
 /** Options for `layoutDoc`. All optional. */
 export interface LayoutDocOptions {
@@ -52,6 +51,21 @@ export interface LayoutDocOptions {
    *  Absent: `auto`. Documents whose nodes all have positions are always
    *  routed by the router. */
   routes?: EdgeRoutes;
+  /** What to do with a graph document where only some visible nodes have
+   *  positions (or a place in `previous`). `keep`: those nodes stay where
+   *  they are and the others are placed beside their neighbours (method
+   *  `arranged`). `fresh`: every position is ignored and the document is
+   *  laid out afresh. Absent: `keep`. A document whose visible nodes all
+   *  have positions is always drawn as given; sequence documents, radial
+   *  documents and custom layouts do not read this. */
+  positions?: 'keep' | 'fresh';
+  /** The geometry of an earlier version of this diagram, for a diagram
+   *  that grows (one edited, or arriving line by line in a model's reply).
+   *  Nodes it holds keep their place, moving only to make room when they
+   *  have grown, and nodes new since are placed beside their neighbours,
+   *  so nothing that was drawn jumps. Read only for graph documents laid
+   *  out layered, and not with `positions: 'fresh'`. */
+  previous?: Geometry;
 }
 
 /** Who routes the edges of a freshly laid-out document. */
@@ -64,12 +78,14 @@ export type EdgeRoutes = 'auto' | 'elk' | 'router';
  *  760. Above it ELK's routes are kept and the router is never loaded. */
 export const AUTO_ROUTE_LIMIT = 300;
 
-/** How the geometry was made: from the document's own positions, by ELK's
- *  layered layout, by the sequence layout (lifelines across, messages down,
+/** How the geometry was made: from the document's own positions, from
+ *  the positions some nodes had with the rest placed by the layout keeper
+ *  (`arranged`), by ELK's layered layout, by the sequence layout (lifelines across, messages down,
  *  no engine), by the radial layout (a mind map round its root, no engine),
  *  or by a host's custom layout. */
 export type LayoutMethod =
   | 'positions'
+  | 'arranged'
   | 'layered'
   | 'sequence'
   | 'radial'
@@ -85,6 +101,9 @@ export interface LaidOut {
   /** Layered layouts only: whose routes the edges have, ELK's or the
    *  edge router's. */
   routes?: 'elk' | 'router';
+  /** For method `arranged`: the nodes that were given a place and the
+   *  nodes that moved, so a host can save their new positions. */
+  arranged?: Arranged;
 }
 
 /** A layout that gave no geometry. */
@@ -115,6 +134,12 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Why a layout loaded on demand could not be used: its file did not load,
+ *  as can happen in a page whose network dropped. */
+function notLoaded(name: string, error: unknown): string {
+  return `The ${name} layout could not be loaded: ${messageOf(error)}`;
+}
+
 /**
  * Lays out a document: where every visible node, frame, edge and label is
  * drawn, given the size of each.
@@ -123,10 +148,14 @@ function messageOf(error: unknown): string {
  *   where the document says, frames take their bounds or fit their members,
  *   and orthogonal edges are routed around the nodes by the edge router,
  *   loaded on first use. No layout engine is loaded.
+ * - When only some visible nodes have positions (or some were placed in
+ *   `previous`), those keep their place and the others are placed beside
+ *   their neighbours by the layout keeper, overlaps are removed, frames
+ *   are fitted and edges are routed by the edge router. No layout engine
+ *   is loaded. `positions: 'fresh'` lays such a document out afresh.
  * - Otherwise everything is laid out with ELK's layered layout, behind a
- *   cycle-breaking pass of our own. Positions already in the document are
- *   not kept. Edges take ELK's routes, or the edge router's over ELK's
- *   boxes with `routes: 'router'`.
+ *   cycle-breaking pass of our own. Edges take ELK's routes, or the edge
+ *   router's over ELK's boxes with `routes: 'router'`.
  * - `custom:<name>` layouts run the engine registered under that name in
  *   `options.layouts`, if there is one.
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
@@ -164,8 +193,19 @@ async function run(
   const shapes = o.shapes ?? defaultShapeRegistry;
   if (o.signal?.aborted) return aborted(notes);
   if (isSequence(doc)) {
+    // The sequence layout is its own entry
+    // (`@drawsmith/core/layout/sequence`), loaded on first use.
+    let sequence: typeof import('./sequence');
+    try {
+      sequence = await import('./sequence');
+    } catch (error) {
+      return failed(notes, notLoaded('sequence', error));
+    }
+    if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
-    const geometry = finish(layoutSequence(doc, p, sizes, shapes, notes));
+    const geometry = finish(
+      sequence.layoutSequence(doc, p, sizes, shapes, notes)
+    );
     return { ok: true, method: 'sequence', geometry, notes };
   }
 
@@ -183,12 +223,33 @@ async function run(
   }
 
   const asked = doc.layout ?? (doc.kind === 'mindmap' ? 'radial' : 'layered');
+  if (
+    o.positions !== 'fresh' &&
+    asked === 'layered' &&
+    (o.previous || doc.nodes.some(n => n.x !== undefined))
+  ) {
+    // Some nodes may have a place: the layout keeper, its own entry
+    // (`@drawsmith/core/layout/arranged`) loaded on first use, places the
+    // rest, or gives nothing when no visible node has one after all.
+    const { layoutKept } = await import('./arranged');
+    const out = await layoutKept(doc, sizes, shapes, o, notes, routed);
+    if (out) return out;
+  }
   if (asked.startsWith('custom:')) {
     const custom = await runCustom(doc, sizes, o, shapes, asked, notes);
     if (custom) return custom;
   } else if (asked === 'radial') {
+    // The radial layout is its own entry (`@drawsmith/core/layout/radial`),
+    // loaded on first use.
+    let radial: typeof import('./radial');
+    try {
+      radial = await import('./radial');
+    } catch (error) {
+      return failed(notes, notLoaded('radial', error));
+    }
+    if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
-    const geometry = finish(layoutRadial(doc, p, shapes, notes));
+    const geometry = finish(radial.layoutRadial(doc, p, shapes, notes));
     return { ok: true, method: 'radial', geometry, notes };
   }
   if (o.signal?.aborted) return aborted(notes);

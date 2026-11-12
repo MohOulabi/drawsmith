@@ -1,0 +1,668 @@
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  Id,
+  Point,
+  Routing,
+} from '../model/types';
+import { flattenPath, insideOutline } from '../shapes/outline';
+import type { ShapeRegistry } from '../shapes/registry';
+import {
+  along,
+  cleanPoints,
+  edgePathData,
+  midpoint,
+} from '../svg/scene/edge-path';
+import { visibility } from '../svg/visibility';
+import { type BoxIndex, type BoxIndexFactory, packBoxes } from './box-index';
+import {
+  boxesTouch,
+  boxInside,
+  distanceToLine,
+  distanceToSegment,
+  lineTouchesBox,
+  roundedBoxDistance,
+  segmentTouchesBox,
+} from './measure';
+import type { EdgePath, Geometry, NodeBox, Rect, Sizes } from './types';
+
+/** The kind of document element a hit or an item is. */
+export type IndexKind = 'node' | 'edge' | 'group';
+
+/** Which drawn part of an element an item is, named as the scene names
+ *  its items. */
+export type IndexPart =
+  | 'frame'
+  | 'collapsed'
+  | 'frame-title'
+  | 'band'
+  | 'stem'
+  | 'edge'
+  | 'edge-label'
+  | 'node';
+
+/** A document element, by kind and id. */
+export interface ElementRef {
+  kind: IndexKind;
+  id: Id;
+}
+
+/** One drawn part of one element: what a point lands on. */
+export interface Hit extends ElementRef {
+  part: IndexPart;
+}
+
+/** One drawn part of one element, with the box it is drawn in. */
+export interface IndexedItem extends Hit {
+  /** Everything the part draws lies in this box, in canvas units. */
+  box: Rect;
+}
+
+/** How close a point must come to count as on something. */
+export interface HitOptions {
+  /** Slack around lines and outlines, in screen pixels. Default 4. */
+  tolerance?: number;
+  /** Screen pixels per canvas unit, so the slack is the same on screen at
+   *  every zoom. Default 1. */
+  zoom?: number;
+}
+
+/** What counts as in a rectangle. */
+export interface RectOptions {
+  /** `touch` (default): any part of the element meets the rectangle.
+   *  `inside`: every part of it lies inside. */
+  mode?: 'touch' | 'inside';
+}
+
+/** The sizes and stroke widths the scene draws with, where an index needs
+ *  them. Defaults are the default theme's. */
+export interface IndexTheme {
+  /** An edge's stroke width. Default 1.6. */
+  edgeStrokeWidth: number;
+  /** How far round an orthogonal edge's corners are. Default 8. */
+  edgeCornerRadius: number;
+  /** A node's stroke width. Default 1.6. */
+  nodeStrokeWidth: number;
+  /** A frame's stroke width. Default 1.6. */
+  frameStrokeWidth: number;
+  /** A frame's corner radius. Default 12. */
+  frameRadius: number;
+  /** A frame title's inset from the frame's corner. Default 12. */
+  frameTitleInset: number;
+  /** A lifeline stem's width. Default 1.4. */
+  stemWidth: number;
+  /** Half the size of the cross ending a destroyed lifeline. Default 8. */
+  destroySize: number;
+  /** How large arrowheads are drawn. Default 1. */
+  arrowScale: number;
+}
+
+/** Defaults that match the default theme (checked by a test). */
+export const INDEX_THEME: IndexTheme = {
+  edgeStrokeWidth: 1.6,
+  edgeCornerRadius: 8,
+  nodeStrokeWidth: 1.6,
+  frameStrokeWidth: 1.6,
+  frameRadius: 12,
+  frameTitleInset: 12,
+  stemWidth: 1.4,
+  destroySize: 8,
+  arrowScale: 1,
+};
+
+/** Options for `createDiagramIndex`. */
+export interface DiagramIndexOptions {
+  /** The shapes the document was drawn with. */
+  shapes: ShapeRegistry;
+  /** The sizes the document was laid out from, for the room frame titles
+   *  take and where edge labels go that layout gave no box. Without them a
+   *  title is taken to span its frame's top, and such labels are left out
+   *  (layout places every label it was given a size for). */
+  sizes?: Sizes;
+  /** Theme values the drawing used, where they differ from the default. */
+  theme?: Partial<IndexTheme>;
+  /** Builds the box index. Default: `packBoxes`, a static packed index. */
+  index?: BoxIndexFactory;
+}
+
+/**
+ * Questions about where things are drawn, answered from a diagram's
+ * geometry without looking at every element.
+ */
+export interface DiagramIndex {
+  /** Every drawn part, in paint order (first is painted lowest). */
+  readonly items: readonly IndexedItem[];
+  /** The topmost part drawn under `point`, or undefined. Nodes count where
+   *  their outline is, not their box; lines, outlines and frame borders
+   *  count within the tolerance. */
+  hitTest(point: Point, options?: HitOptions): Hit | undefined;
+  /** Every part drawn under `point`, topmost first. */
+  hitTestAll(point: Point, options?: HitOptions): Hit[];
+  /** The elements in `rect`, each once, in paint order of the lowest of
+   *  their parts. */
+  inRect(rect: Rect, options?: RectOptions): ElementRef[];
+  /** The positions in `items` (ascending, so in paint order) of the parts
+   *  whose box meets `view` grown by `margin` on every side. */
+  inView(view: Rect, margin?: number): number[];
+}
+
+/** How one item is tested exactly, once its box says it may be hit. */
+interface Shape {
+  /** Distance from the drawn ink, or 0 inside a filled area. */
+  distance(p: Point): number;
+  /** Whether the item's drawing meets a rectangle. */
+  touches(r: Rect): boolean;
+}
+
+interface Entry extends IndexedItem {
+  /** Half the stroke width, added to the tolerance. */
+  half: number;
+  shape: Shape;
+  /** Smaller boxes that together hold the part, indexed in place of its
+   *  box: one per stretch of an edge, so a long edge that bends round
+   *  much of the diagram is found only near its line. */
+  pieces?: Rect[];
+}
+
+function grow(r: Rect, d: number): Rect {
+  return { x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d };
+}
+
+function boundsOf(points: readonly Point[]): Rect {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    if (p.x < x0) x0 = p.x;
+    if (p.y < y0) y0 = p.y;
+    if (p.x > x1) x1 = p.x;
+    if (p.y > y1) y1 = p.y;
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function union(boxes: readonly Rect[]): Rect {
+  const corners: Point[] = [];
+  for (const b of boxes)
+    corners.push({ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h });
+  return boundsOf(corners);
+}
+
+/** Computes something on first use and keeps it. */
+function lazy<T>(make: () => T): () => T {
+  let value: T | undefined;
+  let made = false;
+  return () => {
+    if (!made) {
+      value = make();
+      made = true;
+    }
+    return value as T;
+  };
+}
+
+/** A filled outline: the node's shape, flattened to polygons. */
+function outlineShape(polygons: () => Point[][]): Shape {
+  return {
+    distance(p) {
+      const polys = polygons();
+      if (insideOutline(polys, p)) return 0;
+      let best = Number.POSITIVE_INFINITY;
+      for (const poly of polys)
+        for (let i = 0; i < poly.length; i++) {
+          const d = distanceToSegment(
+            p,
+            poly[i] as Point,
+            poly[(i + 1) % poly.length] as Point
+          );
+          if (d < best) best = d;
+        }
+      return best;
+    },
+    touches(r) {
+      const polys = polygons();
+      for (const poly of polys)
+        for (let i = 0; i < poly.length; i++)
+          if (
+            segmentTouchesBox(
+              poly[i] as Point,
+              poly[(i + 1) % poly.length] as Point,
+              r
+            )
+          )
+            return true;
+      // The rectangle may lie wholly inside the outline.
+      return insideOutline(polys, { x: r.x, y: r.y });
+    },
+  };
+}
+
+/** A filled box, or several. */
+function boxesShape(boxes: readonly Rect[], radius = 0): Shape {
+  return {
+    distance(p) {
+      let best = Number.POSITIVE_INFINITY;
+      for (const b of boxes)
+        best = Math.min(best, Math.max(0, roundedBoxDistance(p, b, radius)));
+      return best;
+    },
+    touches: r => boxes.some(b => boxesTouch(b, r)),
+  };
+}
+
+/** The outline of a box and nothing inside it: frames and fragments. */
+function borderShape(box: Rect, radius: number, half: number): Shape {
+  const inner = grow(box, -half);
+  return {
+    distance: p => Math.abs(roundedBoxDistance(p, box, radius)),
+    touches: r =>
+      boxesTouch(box, r) &&
+      !(inner.w > 0 && inner.h > 0 && boxInside(r, inner)),
+  };
+}
+
+/** An open line. */
+function lineShape(points: () => Point[]): Shape {
+  return {
+    distance: p => distanceToLine(p, points()),
+    touches: r => lineTouchesBox(points(), r),
+  };
+}
+
+function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
+  if (edge.routing) return edge.routing;
+  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
+    ? 'curved'
+    : 'orthogonal';
+}
+
+/** The boxes a drawn edge stays in, one per stretch between two of its
+ *  points; for a curve each holds the control points the scene's spline is
+ *  drawn with (a Bézier stays inside them). Rounded corners stay inside
+ *  the boxes of the stretches they join. */
+function edgePieces(points: readonly Point[], routing: Routing): Rect[] {
+  const out: Rect[] = [];
+  const curved = routing === 'curved' && points.length >= 3;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p1 = points[i] as Point;
+    const p2 = points[i + 1] as Point;
+    if (!curved) {
+      out.push(boundsOf([p1, p2]));
+      continue;
+    }
+    const p0 = points[i - 1] ?? p1;
+    const p3 = points[i + 2] ?? p2;
+    out.push(
+      boundsOf([
+        p1,
+        p2,
+        { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
+        { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 },
+      ])
+    );
+  }
+  // A curve through two points is an S between them, inside their box.
+  return out;
+}
+
+/** Room around an edge's points for its arrowheads, which reach past the
+ *  line's end across it. */
+const HEAD_ROOM = 8;
+
+/** Text that starts right to left, whose title sits at the frame's right. */
+const RTL_START = /^[^A-Za-z]*[֐-ࣿיִ-﷿ﹰ-﻿]/;
+
+/**
+ * An index of where a diagram's parts are drawn, from its document, its
+ * geometry and the shapes it was drawn with, for hit testing, selection by
+ * rectangle and culling.
+ *
+ * The parts are those the scene draws (frames, collapsed groups, frame
+ * titles, sequence bands, lifeline stems, edges, edge labels, nodes) in
+ * the scene's paint order, and only for elements the scene draws: hidden
+ * ones, and ones inside a collapsed group, have no parts. Shapes are
+ * flattened the first time a query comes near them, so building the index
+ * costs one box per part.
+ */
+export function createDiagramIndex(
+  doc: DiagramDoc,
+  geometry: Geometry,
+  options: DiagramIndexOptions
+): DiagramIndex {
+  const th: IndexTheme = { ...INDEX_THEME, ...options.theme };
+  const vis = visibility(doc);
+  const nodeBoxes = new Map<Id, NodeBox>();
+  for (const b of geometry.nodes)
+    if (!nodeBoxes.has(b.id)) nodeBoxes.set(b.id, b);
+  const groupBoxes = new Map<Id, Rect>();
+  for (const b of geometry.groups)
+    if (!groupBoxes.has(b.id)) groupBoxes.set(b.id, b);
+  const edgePaths = new Map<Id, EdgePath>();
+  for (const p of geometry.edges)
+    if (!edgePaths.has(p.id)) edgePaths.set(p.id, p);
+  const titleSizes = new Map(
+    (options.sizes?.groupTitles ?? []).map(t => [t.id, t])
+  );
+  const labelSizes = new Map(
+    (options.sizes?.edgeLabels ?? []).map(t => [t.id, t])
+  );
+  const bottom =
+    geometry.bounds.w > 0 || geometry.bounds.h > 0
+      ? geometry.bounds.y + geometry.bounds.h
+      : 0;
+
+  // Built in the scene's paint order: frames (outer first) and collapsed
+  // groups, bands, stems, edges, frame titles, edge labels, nodes.
+  const frames: Entry[] = [];
+  const titles: Entry[] = [];
+  const bands: Entry[] = [];
+  const stems: Entry[] = [];
+  const lines: Entry[] = [];
+  const labels: Entry[] = [];
+  const nodes: Entry[] = [];
+  const done = new Set<Id>();
+
+  const groups = (doc.groups ?? [])
+    .map((g, i) => ({ g, i, depth: vis.depth.get(g.id) ?? 0 }))
+    .sort((a, b) => a.depth - b.depth || a.i - b.i);
+  for (const { g } of groups) {
+    const box = groupBoxes.get(g.id);
+    if (!box || done.has(g.id)) continue;
+    done.add(g.id);
+    if (vis.frames.has(g.id)) frameEntries(g, box);
+    else if (vis.collapsed.has(g.id)) {
+      // A second card peeks out 5 units below and right of the box.
+      const cards = [box, { ...box, x: box.x + 5, y: box.y + 5 }];
+      const sw = g.style?.strokeWidth ?? th.frameStrokeWidth;
+      frames.push({
+        kind: 'group',
+        id: g.id,
+        part: 'collapsed',
+        box: grow(union(cards), sw / 2),
+        half: sw / 2,
+        shape: boxesShape(cards, g.style?.radius ?? th.frameRadius),
+      });
+    }
+  }
+
+  for (const n of doc.nodes) {
+    const box = nodeBoxes.get(n.id);
+    if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
+    done.add(n.id);
+    nodeEntries(n, box);
+  }
+
+  for (const e of doc.edges) {
+    const path = edgePaths.get(e.id);
+    if (!path || !vis.edges.has(e.id) || done.has(e.id)) continue;
+    done.add(e.id);
+    edgeEntries(e, path);
+  }
+
+  const entries: Entry[] = [
+    ...frames,
+    ...bands,
+    ...stems,
+    ...lines,
+    ...titles,
+    ...labels,
+    ...nodes,
+  ];
+  // The boxes indexed, and the part each belongs to.
+  const boxes: Rect[] = [];
+  const owners: number[] = [];
+  entries.forEach((e, i) => {
+    for (const b of e.pieces ?? [e.box]) {
+      boxes.push(b);
+      owners.push(i);
+    }
+  });
+  const tree: BoxIndex = (options.index ?? packBoxes)(boxes);
+  /** Positions of the parts with a box that meets the rectangle, each
+   *  once, in paint order. */
+  const search = (
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+  ): number[] => {
+    const found = tree.search(minX, minY, maxX, maxY);
+    const parts = found.map(b => owners[b] as number).sort((a, b) => a - b);
+    return parts.filter((v, i) => i === 0 || v !== parts[i - 1]);
+  };
+  const keyOf = (e: Entry): string => `${e.kind}\u0000${e.id}`;
+  /** How many parts each element has. */
+  const partsOf = new Map<string, number>();
+  for (const e of entries)
+    partsOf.set(keyOf(e), (partsOf.get(keyOf(e)) ?? 0) + 1);
+
+  function frameEntries(g: DiagramGroup, box: Rect): void {
+    const sw = g.style?.strokeWidth ?? th.frameStrokeWidth;
+    const radius = g.style?.radius ?? th.frameRadius;
+    frames.push({
+      kind: 'group',
+      id: g.id,
+      part: 'frame',
+      box: grow(box, sw / 2),
+      half: sw / 2,
+      shape: borderShape(box, radius, sw / 2),
+    });
+    if (!g.label?.trim()) return;
+    const size = titleSizes.get(g.id);
+    const inset = th.frameTitleInset;
+    const top = box.y + Math.round(inset * 0.6);
+    const h = Math.min(size?.h ?? 2 * inset, box.y + box.h - top);
+    let title: Rect = { x: box.x, y: top, w: box.w, h };
+    if (size) {
+      const w = Math.min(box.w, size.w);
+      title = RTL_START.test(g.label)
+        ? { x: box.x + box.w - w, y: top, w, h }
+        : { x: box.x, y: top, w, h };
+    }
+    if (title.h > 0)
+      titles.push({
+        kind: 'group',
+        id: g.id,
+        part: 'frame-title',
+        box: title,
+        half: 0,
+        shape: boxesShape([title]),
+      });
+  }
+
+  function nodeEntries(n: DiagramNode, box: NodeBox): void {
+    const shape = n.compartments !== undefined ? 'rect' : n.shape;
+    const def = options.shapes.get(shape);
+    const sw = n.style?.strokeWidth ?? th.nodeStrokeWidth;
+    const half = sw / 2;
+    if (def.name === 'fragment') {
+      // A fragment, or a highlighted band (a fragment with no operator),
+      // covers the messages it spans; only its outline is its own.
+      const band = !n.label?.trim();
+      (band ? bands : nodes).push({
+        kind: 'node',
+        id: n.id,
+        part: band ? 'band' : 'node',
+        box: grow(box, half),
+        half,
+        shape: borderShape(box, n.style?.radius ?? 0, half),
+      });
+      return;
+    }
+    if (def.name === 'lifeline') {
+      const x = box.x + box.w / 2;
+      const y1 = box.y + box.h;
+      const length = box.stem ?? n.stem;
+      const y2 = length !== undefined ? y1 + length : bottom;
+      if (y2 > y1) {
+        const d = n.destroyAt !== undefined ? th.destroySize : 0;
+        const stem = [
+          { x, y: y1 },
+          { x, y: y2 },
+        ];
+        stems.push({
+          kind: 'node',
+          id: n.id,
+          part: 'stem',
+          box: { x: x - d - 1, y: y1, w: 2 * d + 2, h: y2 - y1 + d + 1 },
+          half: Math.max(th.stemWidth / 2, d),
+          shape: lineShape(() => stem),
+        });
+      }
+    }
+    const polygons = lazy(() =>
+      flattenPath(def.outline(box.w, box.h, n)).map(poly =>
+        poly.map(p => ({ x: p.x + box.x, y: p.y + box.y }))
+      )
+    );
+    nodes.push({
+      kind: 'node',
+      id: n.id,
+      part: 'node',
+      box: grow(box, half),
+      half,
+      shape: outlineShape(polygons),
+    });
+  }
+
+  function edgeEntries(e: DiagramEdge, path: EdgePath): void {
+    const points = cleanPoints(path.points);
+    if (points.length < 2) return;
+    const routing = routingOf(doc, e);
+    const sw = e.style?.strokeWidth ?? th.edgeStrokeWidth;
+    const half = sw / 2;
+    // The line as the scene draws it: rounded corners and curves included.
+    const drawn = lazy(
+      () =>
+        flattenPath(edgePathData(points, routing, th.edgeCornerRadius))[0] ??
+        points
+    );
+    const pieces = edgePieces(points, routing).map(r =>
+      grow(r, half + HEAD_ROOM)
+    );
+    lines.push({
+      kind: 'edge',
+      id: e.id,
+      part: 'edge',
+      box: union(pieces),
+      half,
+      shape: lineShape(drawn),
+      ...(pieces.length > 1 ? { pieces } : {}),
+    });
+    const rects: Rect[] = [];
+    const sized = labelSizes.get(e.id);
+    for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
+      const placed = path[key];
+      const size = sized?.[key];
+      if (placed) rects.push(placed);
+      else if (size) {
+        /* Layout gave no box: the scene puts the middle label on the middle
+           of the line and the end labels beside it a little way along from
+           each end. */
+        const scale = th.arrowScale * Math.max(1, Math.sqrt(sw / 1.6));
+        const at =
+          key === 'label'
+            ? midpoint(points)
+            : along(
+                key === 'fromLabel' ? points : [...points].reverse(),
+                18 * scale
+              );
+        const side = key === 'label' ? 0 : 1;
+        const cx = at.p.x - at.dir.y * side * (size.w / 2 + 4);
+        const cy = at.p.y + at.dir.x * side * (size.h / 2 + 4);
+        rects.push({
+          x: cx - size.w / 2,
+          y: cy - size.h / 2,
+          w: size.w,
+          h: size.h,
+        });
+      }
+    }
+    if (rects.length)
+      labels.push({
+        kind: 'edge',
+        id: e.id,
+        part: 'edge-label',
+        box: union(rects),
+        half: 0,
+        shape: boxesShape(rects),
+      });
+  }
+
+  function slack(o: HitOptions | undefined): number {
+    return (o?.tolerance ?? 4) / (o?.zoom && o.zoom > 0 ? o.zoom : 1);
+  }
+
+  /** Positions of entries under `p`, topmost first. */
+  function under(
+    p: Point,
+    o: HitOptions | undefined,
+    first: boolean
+  ): number[] {
+    const t = slack(o);
+    const found = search(p.x - t, p.y - t, p.x + t, p.y + t).reverse();
+    const out: number[] = [];
+    for (const i of found) {
+      const e = entries[i] as Entry;
+      if (e.shape.distance(p) <= t + e.half) {
+        out.push(i);
+        if (first) break;
+      }
+    }
+    return out;
+  }
+
+  const hitOf = (i: number): Hit => {
+    const e = entries[i] as Entry;
+    return { kind: e.kind, id: e.id, part: e.part };
+  };
+
+  return {
+    items: entries.map(({ kind, id, part, box }) => ({ kind, id, part, box })),
+    hitTest(point, o) {
+      const [i] = under(point, o, true);
+      return i === undefined ? undefined : hitOf(i);
+    },
+    hitTestAll: (point, o) => under(point, o, false).map(hitOf),
+    inRect(rect, o) {
+      const inside = o?.mode === 'inside';
+      const found = search(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+      // An element is in when one part touches, or (inside) when every
+      // part of it lies inside, so all its parts are looked at.
+      const verdict = new Map<string, { ref: ElementRef; ok: boolean }>();
+      for (const i of found) {
+        const e = entries[i] as Entry;
+        const k = keyOf(e);
+        const ok = inside ? boxInside(e.box, rect) : e.shape.touches(rect);
+        const seen = verdict.get(k);
+        if (!seen) verdict.set(k, { ref: { kind: e.kind, id: e.id }, ok });
+        else seen.ok = inside ? seen.ok && ok : seen.ok || ok;
+      }
+      if (inside) {
+        // A part the search did not find lies outside the rectangle.
+        const count = new Map<string, number>();
+        for (const i of found) {
+          const k = keyOf(entries[i] as Entry);
+          count.set(k, (count.get(k) ?? 0) + 1);
+        }
+        for (const [k, v] of verdict)
+          if (v.ok && (count.get(k) ?? 0) !== (partsOf.get(k) ?? 0))
+            v.ok = false;
+      }
+      const out: ElementRef[] = [];
+      for (const v of verdict.values()) if (v.ok) out.push(v.ref);
+      return out;
+    },
+    inView(view, margin = 0) {
+      return search(
+        view.x - margin,
+        view.y - margin,
+        view.x + view.w + margin,
+        view.y + view.h + margin
+      );
+    },
+  };
+}

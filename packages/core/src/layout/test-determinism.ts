@@ -6,6 +6,7 @@ import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { layoutDoc } from './layout-doc';
 import { mindMap, radialFixtures } from './radial/test-maps';
+import { erdWithTen } from './test-arranged';
 import { testSizes } from './test-sizes';
 
 const CORPUS = here('../../../../corpus');
@@ -24,7 +25,7 @@ export function determinismFiles(): string[] {
 /** One line per document: its path, then its layout outcome as JSON. The
  *  radial fixtures and a made-up 500-node mind map follow the files, then
  *  the graph documents of `corpus/json` again with the router's routes in
- *  place of ELK's. */
+ *  place of ELK's, and last a laid-out ERD with ten tables added. */
 export async function corpusGeometry(): Promise<string> {
   const lines: string[] = [];
   for (const file of determinismFiles()) {
@@ -49,5 +50,9 @@ export async function corpusGeometry(): Promise<string> {
       `router/${file.slice(CORPUS.length + 1)} ${JSON.stringify(out)}`
     );
   }
+  const erd = erdWithTen();
+  lines.push(
+    `arranged/erd-300-and-10 ${JSON.stringify(await layoutDoc(erd, testSizes(erd)))}`
+  );
   return lines.join('\n');
 }

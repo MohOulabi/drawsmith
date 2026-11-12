@@ -134,6 +134,10 @@ interface ResultBase {
   /** Problems found, in source order; at most 200, then one
    *  `too-many-warnings`. */
   warnings: ParseWarning[];
+  /** Streaming only: the diagram, or the search for one, runs to the end
+   *  of the text with no fence closing it, so more text may still change
+   *  this result. Absent when the result is final. */
+  partial?: true;
 }
 
 /** The diagram types the parser recognises by their header. */

@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   createViewport,
   type Rect,
@@ -27,10 +28,20 @@ import {
   type ViewportController,
   type ViewportMode,
 } from '../editor/viewport';
+import { useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { HIDDEN, StateView } from './states';
 import { type DiagramTheme, useThemeAttribute } from './theme';
+import {
+  type Drawing,
+  fadeOut,
+  type Movements,
+  planTransition,
+  prefersReducedMotion,
+  startTransition,
+  type TransitionPlan,
+} from './transition';
 import {
   type DiagramSceneOptions,
   type DiagramState,
@@ -55,6 +66,9 @@ export interface DiagramHandle {
   /** Moves keyboard focus to a node, by id; to the first node in reading
    *  order without one. False when there is no such node. */
   focusNode(id?: Id): boolean;
+  /** Lays the diagram out afresh and moves everything to its new place;
+   *  see `DiagramState.relayout`. Works without `interactive` too. */
+  relayout(): void;
 }
 
 /** The event that activated a node: a click, or Enter or Space on it. */
@@ -105,6 +119,10 @@ const ZOOM_STEP = 1.25;
 const FOCUS_MARGIN = 24;
 /** Room between a focused node and its ring, in canvas units. */
 const RING_GAP = 4;
+/** How near a click must come to a node or an edge that it missed, in
+ *  pixels, to count as on it: a thin edge seen from far out is hard to
+ *  hit exactly. */
+const CLICK_SLACK = 6;
 
 function toRect(r: SceneRect): Rect {
   return { x: r.x, y: r.y, width: r.w, height: r.h };
@@ -161,6 +179,16 @@ const MOVES = new Set([
  * first and last, and Enter or Space activates the node (its link, or
  * `onNodeClick`). Shift with an arrow pans; + and - zoom, 0 fits, 1 is the
  * natural size.
+ *
+ * Text that arrives a little at a time, as a model's reply does, grows on
+ * screen without jumping: pass `streaming` while it arrives (or nothing,
+ * and it is inferred; see `DiagramSceneOptions.streaming`). What is drawn
+ * stays where it is, new nodes fade in beside what they connect to, and a
+ * view the reader has not moved keeps the whole diagram in sight. When the
+ * text is complete the diagram is laid out afresh once and everything moves
+ * to its new place in one slow transition. Every movement is skipped for a
+ * reader who prefers reduced motion. A screen reader hears the diagram's
+ * summary once, when it is complete, not at every line.
  */
 export function Diagram(props: DiagramProps): ReactElement {
   const {
@@ -192,8 +220,25 @@ export function Diagram(props: DiagramProps): ReactElement {
   callbacks.current = props;
 
   const ready = state.status === 'ready' ? state : null;
-  const scene = ready?.scene ?? null;
   const live = ready !== null && interactive && mounted;
+
+  // From one drawing of the diagram to the next: which items move, which
+  // fade in and out. Planned against what is on screen, which the layout
+  // effect below records once the plan is in the page.
+  const onScreen = useRef<Drawing | null>(null);
+  const moving = useRef<Movements>(new WeakMap());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a plan per drawing; motion is read when it is made
+  const plan = useMemo<TransitionPlan | null>(() => {
+    if (!ready) return null;
+    const next = { scene: ready.scene, geometry: ready.geometry };
+    const animate = mounted && !prefersReducedMotion();
+    return planTransition(animate ? onScreen.current : null, next);
+  }, [ready?.scene]);
+  const scene = plan?.scene ?? null;
+  const [faded, setFaded] = useState<TransitionPlan | null>(null);
+  const leaving =
+    plan?.before && plan.leaving.size > 0 && faded !== plan ? plan : null;
+  const leavingRef = useRef<SVGGElement>(null);
 
   const elements = useMemo(() => {
     const nodes = new Map<Id, DiagramNode>();
@@ -236,8 +281,20 @@ export function Diagram(props: DiagramProps): ReactElement {
     return map;
   }, [interactive, order, active, onNodeClick]);
 
+  const cull = useCulling({
+    scene,
+    doc: ready?.doc,
+    geometry: ready?.geometry,
+    live,
+    wantIndex: onNodeClick !== undefined || onEdgeClick !== undefined,
+    pinned: [active, current],
+  });
+
   const apply = (v: Viewport): void => {
     groupRef.current?.setAttribute('transform', transformOf(v));
+    const seen = viewport.current?.visibleRect();
+    if (seen)
+      cull.view({ x: seen.x, y: seen.y, w: seen.width, h: seen.height });
     callbacks.current.onViewportChange?.(v);
   };
 
@@ -263,23 +320,66 @@ export function Diagram(props: DiagramProps): ReactElement {
     };
   }, [live, mode]);
 
-  // A new drawing of the same diagram: a fitted view fits it, a view the
-  // reader moved stays where it is.
+  // A new drawing of the same diagram: a fitted view follows it, gliding
+  // along with the items, and a view the reader moved stays where it is.
+  // The items set off from where they were before the first paint.
   // biome-ignore lint/correctness/useExhaustiveDependencies: apply only touches refs
   useLayoutEffect(() => {
+    if (!plan || !ready) return;
+    // The same picture again (text that added nothing drawable yet): the
+    // view keeps whatever movement it is making.
+    if (onScreen.current?.scene === plan.scene) return;
+    const group = groupRef.current;
+    if (group && plan.before)
+      startTransition(
+        group,
+        plan,
+        moving.current,
+        viewport.current?.get().zoom ?? 1
+      );
+    const fading = leavingRef.current;
+    if (fading && leaving) fadeOut(fading, () => setFaded(plan));
+    onScreen.current = { scene: plan.scene, geometry: ready.geometry };
     const vp = viewport.current;
-    if (!vp || !scene) return;
-    vp.setBounds(toRect(scene.viewBox));
+    if (!vp) return;
+    vp.setBounds(toRect(plan.scene.viewBox), {
+      animate: plan.before !== null,
+    });
     apply(vp.get());
-  }, [scene]);
+  }, [plan]);
 
-  // A new drawing has new nodes: forget the way back and the ring.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new scene only
+  // A new diagram has new nodes: forget the way back and the ring. The
+  // same diagram grown or rearranged keeps them, with the ring drawn
+  // round the focused node where it now is.
   useEffect(() => {
+    if (plan?.before) {
+      setRing(r => (r ? ringOf(svgRef.current) : r));
+      return;
+    }
     trail.current = [];
     branch.current.clear();
     setRing(null);
-  }, [scene]);
+  }, [plan]);
+
+  // What a screen reader is told: the description of the diagram as it
+  // was when its text was last complete, so it is not rebuilt at every
+  // line while text arrives, and the summary said once when it settles.
+  const told = useRef(ready?.description ?? null);
+  if (ready && !state.streaming) told.current = ready.description;
+  const [news, setNews] = useState('');
+  // Owed from the moment text stops arriving until its last drawing is
+  // on screen.
+  const owed = useRef(false);
+  const wasStreaming = useRef(state.streaming);
+  useEffect(() => {
+    if (wasStreaming.current && !state.streaming) owed.current = true;
+    wasStreaming.current = state.streaming;
+    if (state.streaming) owed.current = false;
+    if (owed.current && !state.pending) {
+      owed.current = false;
+      if (ready) setNews(`Diagram complete. ${ready.description.summary}`);
+    }
+  }, [state.streaming, state.pending, ready]);
 
   useEffect(() => {
     callbacks.current.onStateChange?.(state);
@@ -317,6 +417,9 @@ export function Diagram(props: DiagramProps): ReactElement {
   };
 
   const moveTo = (id: Id): boolean => {
+    // A node out of view may not be drawn: draw it first, so it can take
+    // focus and be scrolled into view.
+    if (!targetOf(id) && byId.has(id)) flushSync(() => setCurrent(id));
     const el = targetOf(id);
     if (!el) return false;
     setCurrent(id);
@@ -343,13 +446,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       setRing(null);
       return;
     }
-    const b = node.getBBox();
-    setRing({
-      x: b.x - RING_GAP,
-      y: b.y - RING_GAP,
-      w: b.width + 2 * RING_GAP,
-      h: b.height + 2 * RING_GAP,
-    });
+    setRing(boxRing(node));
   };
 
   const onBlur = (event: FocusEvent): void => {
@@ -430,8 +527,9 @@ export function Diagram(props: DiagramProps): ReactElement {
         const target = id ?? order?.[0]?.id;
         return target !== undefined && moveTo(target);
       },
+      relayout: () => state.relayout(),
     }),
-    [order]
+    [order, state.relayout]
   );
 
   /** One listener for every node and edge: the item's `<g>` says what it
@@ -440,10 +538,26 @@ export function Diagram(props: DiagramProps): ReactElement {
   const onClick = (event: MouseEvent<SVGSVGElement>): void => {
     const target = event.target as Element;
     const item = target.closest?.('[data-kind]');
-    if (!item || !event.currentTarget.contains(item)) return;
-    const id = item.getAttribute('data-id');
+    let kind = item?.getAttribute('data-kind') ?? null;
+    let id = item?.getAttribute('data-id') ?? null;
+    if (item && !event.currentTarget.contains(item)) return;
+    // A click that missed every node and edge (on the background or inside
+    // a frame) may still be within a few pixels of one: ask the index.
+    const vp = viewport.current;
+    if (kind !== 'node' && kind !== 'edge' && cull.index && vp) {
+      const hit = cull.index.hitTest(
+        vp.toContent(event.clientX, event.clientY),
+        {
+          zoom: vp.get().zoom,
+          tolerance: CLICK_SLACK,
+        }
+      );
+      if (hit && hit.kind !== 'group') {
+        kind = hit.kind;
+        id = hit.id;
+      }
+    }
     if (id === null) return;
-    const kind = item.getAttribute('data-kind');
     if (kind === 'node') {
       const node = elements.nodes.get(id);
       if (node) onNodeClick?.(id, node, event);
@@ -453,10 +567,35 @@ export function Diagram(props: DiagramProps): ReactElement {
     }
   };
 
-  const clickable = [
-    ...(onNodeClick ? (['node'] as const) : []),
-    ...(onEdgeClick ? (['edge'] as const) : []),
-  ];
+  const clickNodes = onNodeClick !== undefined;
+  const clickEdges = onEdgeClick !== undefined;
+  // The items are drawn again only when what they show changes, not on
+  // every render of the view (a host re-rendering as the view moves).
+  const items = useMemo(
+    () =>
+      scene ? (
+        <SceneItems
+          scene={scene}
+          links={elements.links}
+          clickable={[
+            ...(clickNodes ? (['node'] as const) : []),
+            ...(clickEdges ? (['edge'] as const) : []),
+          ]}
+          {...(focus ? { focus } : {})}
+          {...(cull.visible ? { visible: cull.visible } : {})}
+          {...(cull.cut ? { cut: cull.cut } : {})}
+        />
+      ) : null,
+    [
+      scene,
+      elements.links,
+      clickNodes,
+      clickEdges,
+      focus,
+      cull.visible,
+      cull.cut,
+    ]
+  );
 
   const prepared = props.prepared;
   // A server that drew this diagram for `theme="auto"` sent the colours of
@@ -500,7 +639,11 @@ export function Diagram(props: DiagramProps): ReactElement {
           display: 'block',
           ...SCENE_STYLE,
         };
-    const d = ready.description;
+    const d = told.current ?? {
+      summary: 'The diagram is still being drawn.',
+      lines: [],
+      more: 0,
+    };
     body = (
       <>
         {autoCss ? <style>{autoCss.css}</style> : null}
@@ -549,12 +692,20 @@ export function Diagram(props: DiagramProps): ReactElement {
           onBlur={onBlur}
         >
           <g ref={groupRef}>
-            <SceneItems
-              scene={scene}
-              links={elements.links}
-              clickable={clickable}
-              {...(focus ? { focus } : {})}
-            />
+            {leaving?.before ? (
+              // What the last drawing had and this one does not, fading
+              // out beneath it. Drawn without links or focus targets, so
+              // nothing in it can take focus.
+              // biome-ignore lint/a11y/noAriaHiddenOnFocusable: see above
+              <g ref={leavingRef} aria-hidden='true' pointerEvents='none'>
+                <SceneItems
+                  scene={leaving.before}
+                  visible={leaving.leaving}
+                  background={false}
+                />
+              </g>
+            ) : null}
+            {items}
             {ring ? (
               <rect
                 className='ds-focus-ring'
@@ -585,7 +736,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       style={rootStyle}
       data-theme={themeAttr}
       data-status={state.status}
-      aria-busy={state.pending || undefined}
+      aria-busy={state.pending || state.streaming || undefined}
       {...(ready
         ? {
             role: 'figure',
@@ -595,6 +746,29 @@ export function Diagram(props: DiagramProps): ReactElement {
         : {})}
     >
       {body}
+      <div role='status' style={HIDDEN}>
+        {news}
+      </div>
     </div>
   );
+}
+
+/** The ring round a node's drawing, in the scene's units: its box as
+ *  drawn, before any movement. */
+function boxRing(node: SVGGraphicsElement): Box {
+  const b = node.getBBox();
+  return {
+    x: b.x - RING_GAP,
+    y: b.y - RING_GAP,
+    w: b.width + 2 * RING_GAP,
+    h: b.height + 2 * RING_GAP,
+  };
+}
+
+/** The ring round the node that has keyboard focus, if one does. */
+function ringOf(svg: SVGSVGElement | null): Box | null {
+  const el = svg?.ownerDocument.activeElement;
+  if (!svg || !el || !svg.contains(el)) return null;
+  const node = el.closest('[data-kind="node"]') as SVGGraphicsElement | null;
+  return node && typeof node.getBBox === 'function' ? boxRing(node) : null;
 }

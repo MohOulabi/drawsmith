@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce';
 import { mulberry32, pick } from '../coerce/test-docs';
 import { validateDoc } from '../schema';
+import { fastestOf } from '../schema/test-timing';
 import { fromMermaid } from './from-mermaid';
 import { noteOrderProblem } from './test-helpers';
 
@@ -364,33 +365,23 @@ const ADVERSARIAL: [string, (n: number) => string][] = [
   ],
 ];
 
-/** The high-resolution clock; core compiles without DOM or Node types. */
-const clock = (globalThis as unknown as { performance: { now(): number } })
-  .performance;
-
-function time(text: string): number {
-  // The fastest of five runs: the others mostly measure the machine.
-  let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 5; i++) {
-    const t0 = clock.now();
-    fromMermaid(text);
-    best = Math.min(best, clock.now() - t0);
-  }
-  return best;
-}
-
 describe('adversarial input', { timeout: 60_000 }, () => {
   it.each(ADVERSARIAL)('%s: no throw, and linear time', (_, make) => {
     const small = make(40_000);
     const large = make(160_000);
     expect(problem(small, false)).toBeNull();
     expect(problem(large, true)).toBeNull();
-    const a = time(small);
-    const b = time(large);
-    // Four times the input may cost about four times the time; a quadratic
-    // path would cost sixteen. Tiny times are too noisy to compare.
+    // CPU time, the fastest of up to seven runs of each, the two sizes
+    // taking turns so that a busy spell slows both alike.
+    const [a, b] = fastestOf(
+      [() => fromMermaid(small), () => fromMermaid(large)],
+      { runs: 7, cap: 3_000 }
+    ) as [number, number];
+    // Four times the input costs four to six times the time (the larger
+    // inputs churn more memory); a quadratic path would cost sixteen.
+    // Below 25 ms the two are too close to the timer to compare.
     expect(b, `${a.toFixed(2)} ms, then ${b.toFixed(2)} ms`).toBeLessThan(
-      Math.max(100, a * 10)
+      Math.max(25, a * 10)
     );
     expect(b).toBeLessThan(2_000);
   });

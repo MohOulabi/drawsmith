@@ -4,7 +4,8 @@
 
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import type { DiagramProps } from './diagram';
-import type { DiagramState } from './use-diagram-scene';
+import type { DiagramResult } from './draw';
+import type { DiagramLoading } from './use-diagram-scene';
 
 const BOX: CSSProperties = {
   boxSizing: 'border-box',
@@ -82,7 +83,7 @@ export function StateView({
   state,
   props,
 }: {
-  state: DiagramState;
+  state: DiagramLoading | DiagramResult;
   props: DiagramProps;
 }): ReactNode {
   switch (state.status) {

@@ -91,6 +91,65 @@ describe('every prefix of every corpus file', { timeout: 60_000 }, () => {
   });
 });
 
+/** How many statements in `text` give `id` rows: each `{ }` block that
+ *  opens on a line starting with the id (or `class <id>`), and each
+ *  `<id> : member` line. Close enough for the corpus files. */
+function rowStatements(text: string, id: string): number {
+  let n = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const head = line.startsWith(`class ${id}`)
+      ? line.slice(6 + id.length)
+      : line.startsWith(id)
+        ? line.slice(id.length)
+        : null;
+    if (head === null || /^[\w-]/.test(head)) continue;
+    if (head.includes('{') || /^\s*:/.test(head)) n++;
+  }
+  return n;
+}
+
+describe('boxes whose rows arrive in a block, while streaming', {
+  timeout: 60_000,
+}, () => {
+  /* An ER entity's or a class's `{ }` block, and a state note running to
+     `end note`, are held back until they close, so a box never shows part
+     of one: its rows change only once per statement that gives it rows,
+     and a note's text, once shown, is all of it. */
+  it.each([
+    ...mermaidFiles('class'),
+    ...mermaidFiles('er'),
+    ...mermaidFiles('state'),
+  ])('%s', (_, text) => {
+    const rows = new Map<string, string>();
+    const changes = new Map<string, number>();
+    const notes = new Map<string, string>();
+    const failures: string[] = [];
+    for (let k = 0; k <= text.length; k++) {
+      const r = fromMermaid(text.slice(0, k), { streaming: true });
+      if (r.status !== 'ok') continue;
+      for (const n of r.doc.nodes) {
+        const now = JSON.stringify(n.compartments ?? null);
+        if (now !== (rows.get(n.id) ?? 'null')) {
+          rows.set(n.id, now);
+          changes.set(n.id, (changes.get(n.id) ?? 0) + 1);
+        }
+        if (n.shape !== 'note') continue;
+        const was = notes.get(n.id);
+        if (was !== undefined && was !== n.label)
+          failures.push(`${k}: ${n.id} was "${was}", now "${n.label}"`);
+        notes.set(n.id, n.label ?? '');
+      }
+    }
+    for (const [id, n] of changes) {
+      const most = rowStatements(text, id.replace(/^"(.*)"$/, '$1'));
+      if (n > most)
+        failures.push(`${id}: rows changed ${n} times, ${most} statements`);
+    }
+    expect(failures.slice(0, 5)).toEqual([]);
+  });
+});
+
 describe('every line prefix of the generated flowcharts', {
   timeout: 60_000,
 }, () => {
