@@ -3,7 +3,7 @@ import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LABELS, mergeLabels } from '../labels';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 
 // What the session tells its listeners and its getters say: the node being
 // placed, the selection said again in new words, and the theme its
@@ -22,7 +22,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let host: HTMLDivElement;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {

@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import { Root } from '../parts/root';
 import { doc } from './test-root';
 import { useBox, useBoxes } from './use-box';
@@ -28,7 +28,7 @@ const D = doc({
 });
 
 const seen: {
-  editor: Editor | null;
+  editor: EditorSession | null;
   box: Rect | null;
   boxes: Readonly<Record<string, Rect>>;
   renders: number;
@@ -87,7 +87,7 @@ describe('useBox', () => {
   it('does not render on hover, a tool or a selection, only when its box changes', async () => {
     const { store, view } = await setup();
     const svg = view.container.querySelector('svg') as SVGSVGElement;
-    const editor = seen.editor as Editor;
+    const editor = seen.editor as EditorSession;
     let told = 0;
     const off = editor.subscribe(() => told++);
     // A hover, a change of tool and a selection all tell the session's

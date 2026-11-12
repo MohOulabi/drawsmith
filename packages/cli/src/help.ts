@@ -1,0 +1,147 @@
+/* Every help text the command prints, in one place. */
+
+export const TOOL_HELP: string = `drawsmith: draw, convert, check and lay out diagrams.
+
+Usage:
+  drawsmith <command> [options] <files...>
+
+Commands:
+  render    Draw Mermaid files and Drawsmith documents as SVG files.
+  convert   Turn Mermaid into a Drawsmith document, or a document into Mermaid.
+  check     Check files for problems without writing anything.
+  layout    Work out where every node goes and save it in the document.
+
+Files may be paths or glob patterns such as 'docs/**/*.mmd'. Quote a
+pattern so it is read the same way on every system. Use - for standard input.
+
+Options for every command:
+  -h, --help      Show help for the command.
+  -q, --quiet     Print only problems.
+      --json      Print one JSON object describing the run, for scripts.
+      --verbose   Also print notes, and details when something unexpected fails.
+  -v, --version   Print the version.
+
+Exit codes:
+  0  Everything went well.
+  1  At least one input could not be read, was invalid or failed.
+  2  The command was called wrongly, for example with an unknown option.
+
+Examples:
+  drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
+  drawsmith check 'docs/**/*.drawsmith.json'
+
+Run drawsmith <command> --help for the options of one command.
+`;
+
+export const RENDER_HELP: string = `drawsmith render: draw diagrams as SVG files.
+
+Usage:
+  drawsmith render [options] <files...>
+
+Reads Mermaid files (.mmd, .mermaid) and Drawsmith documents (.json,
+.drawsmith.json) and writes one SVG for each, named after the input
+(flow.mmd gives flow.svg). The same input and options always give the same
+bytes. With - the diagram is read from standard input and the SVG written
+to standard output.
+
+Options:
+  -o, --out <folder>      Where to write. Default: beside each input. Inputs
+                          in different folders keep their folders below it,
+                          counted from the folder they all share.
+      --theme <list>      Which colours to draw with, as a comma-separated list.
+                          One file is written per theme: with light,dark,
+                          flow.light.svg and flow.dark.svg; with one theme,
+                          flow.svg. Default: auto.
+          light   Fixed light colours. Use this, or dark, for an image in a
+                  README or anywhere the page's styles do not reach it.
+          dark    Fixed dark colours.
+          auto    Both sets, chosen by the reader's light or dark setting.
+          none    No colours of its own: the page's theme stylesheet
+                  (@drawsmith/core/theme.css) colours it. For an SVG placed
+                  inline in a web page that loads that stylesheet.
+      --no-background     Leave the background transparent.
+      --direction <dir>   Flow direction instead of the diagram's own: TB, BT,
+                          LR or RL.
+      --title <text>      The accessible name of each picture.
+      --format <format>   svg (the default) or png.
+      --scale <number>    For png: pixels per unit. Default: 1.
+      --strict            Count a Mermaid type that is not drawn yet as a
+                          failure instead of skipping it with a warning.
+
+Examples:
+  drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
+  cat flow.mmd | drawsmith render - --theme light > flow.svg
+`;
+
+export const CONVERT_HELP: string = `drawsmith convert: turn Mermaid into a document, or a document into Mermaid.
+
+Usage:
+  drawsmith convert --to <mermaid|json> [options] <files...>
+
+With --to json, Mermaid files become Drawsmith documents (flow.mmd gives
+flow.drawsmith.json). With --to mermaid, documents become Mermaid text
+(flow.drawsmith.json gives flow.mmd). Mermaid cannot hold everything a
+document can, so whatever is left out is listed as a warning.
+
+Options:
+      --to <format>     mermaid or json. Required.
+  -o, --out <folder>    Where to write. Without it, a single input is written
+                        to standard output; several inputs need a folder.
+      --strict          Count a Mermaid type that cannot be read yet as a
+                        failure instead of skipping it with a warning.
+
+Examples:
+  drawsmith convert flow.mmd --to json > flow.drawsmith.json
+  drawsmith convert 'diagrams/*.drawsmith.json' --to mermaid --out mermaid
+`;
+
+export const CHECK_HELP: string = `drawsmith check: look for problems without writing anything.
+
+Usage:
+  drawsmith check [options] <files...>
+
+A Drawsmith document is checked strictly against the schema, and every
+problem is listed at once with the line and column where it is. Mermaid
+files are read and anything the reader had to skip or guess is listed as a
+warning. A Mermaid type that is not drawn yet is a warning too.
+
+Exits with 1 when any file is invalid, so a build can stop on it.
+
+Options:
+      --strict    Count a Mermaid type that is not drawn yet as a failure.
+
+Examples:
+  drawsmith check 'docs/**/*.drawsmith.json'
+  drawsmith check 'docs/**/*.{mmd,json}' --json > report.json
+`;
+
+export const LAYOUT_HELP: string = `drawsmith layout: save where every node goes in the document.
+
+Usage:
+  drawsmith layout [options] <files...>
+
+Lays out each Drawsmith document and writes each node's position (x and y,
+in whole units) into it, so a repository can keep laid-out documents and
+review moved nodes as changes to the file. Running it again on its own
+output changes nothing.
+
+A document whose nodes all have positions is left as it is. When only some
+nodes have positions, those stay exactly where they are and the others are
+placed beside their neighbours. Use --fresh to lay out every node again.
+Sequence diagrams and mind maps are laid out the same way every time, so no
+positions are written for them.
+
+A Mermaid file is read into a document first; write it with --out.
+
+Options:
+  -w, --write           Write each document back to its own file. Files that
+                        would not change are not touched.
+  -o, --out <folder>    Write to this folder instead. Without --write or --out,
+                        a single input is written to standard output.
+      --fresh           Ignore the positions in the document and lay out every
+                        node again.
+
+Examples:
+  drawsmith layout 'diagrams/**/*.drawsmith.json' --write
+  drawsmith layout flow.mmd --out diagrams
+`;

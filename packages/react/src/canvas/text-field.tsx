@@ -12,7 +12,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
-import type { Editor, FieldEvent, TextField } from '../editor/session';
+import type { EditorSession, FieldEvent, TextField } from '../editor/session';
 import type { Viewport } from '../editor/viewport';
 
 const LAYER: CSSProperties = {
@@ -34,7 +34,7 @@ const KEEP_CLEAR = 16;
 
 /** Pans the canvas so the field stays in what the page shows when an
  *  on-screen keyboard covers part of it. */
-function keepInView(editor: Editor, field: HTMLElement): void {
+function keepInView(editor: EditorSession, field: HTMLElement): void {
   const vv = field.ownerDocument.defaultView?.visualViewport;
   if (!vv) return;
   const r = field.getBoundingClientRect();
@@ -83,7 +83,10 @@ export function fieldStyle(field: TextField): CSSProperties {
   };
 }
 
-function Field(props: { editor: Editor; field: TextField }): ReactElement {
+function Field(props: {
+  editor: EditorSession;
+  field: TextField;
+}): ReactElement {
   const { editor, field } = props;
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -167,7 +170,7 @@ function Field(props: { editor: Editor; field: TextField }): ReactElement {
  * follows the view as the drawing does, without rendering.
  */
 export function TextFieldLayer(props: {
-  editor: Editor | null;
+  editor: EditorSession | null;
   field: TextField | null;
 }): ReactElement | null {
   const { editor, field } = props;

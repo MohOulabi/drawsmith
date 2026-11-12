@@ -1,0 +1,196 @@
+/* `drawsmith render`: each input laid out once with prepareRender, one file per
+   theme. */
+
+import type { PreparedDiagram, RenderResult } from '@drawsmith/core/render';
+import type { RenderOptions } from '../args';
+import { type Encoder, loadEncoder } from '../encode';
+import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
+import type { FileReport, Problem } from '../report';
+import {
+  atPath,
+  emptyProblem,
+  failed,
+  markUnsupported,
+  mermaidProblem,
+  readJson,
+  readSource,
+} from '../source';
+import type { Context } from './context';
+import { writePlanned } from './write';
+
+/** The file name for an input drawn in one theme: `flow.svg` for a single
+ *  theme, `flow.light.svg` when there are several. */
+export function renderName(
+  stem: string,
+  theme: string,
+  themes: number,
+  format: 'svg' | 'png'
+): string {
+  return themes > 1 ? `${stem}.${theme}.${format}` : `${stem}.${format}`;
+}
+
+export async function render(
+  options: RenderOptions,
+  ctx: Context
+): Promise<FileReport[]> {
+  const encode = await loadEncoder(options.format);
+  // Loaded here, not at the top, so commands that draw nothing start fast.
+  const { prepareRender, writePrepared } = await import(
+    '@drawsmith/core/render'
+  );
+  const plan = new OutputPlan(ctx.inputs);
+  const base = commonFolder(ctx.inputs);
+  const reports: FileReport[] = [];
+  for (const input of ctx.inputs) {
+    const report = await renderOne(
+      input,
+      options,
+      ctx,
+      { encode, prepareRender, writePrepared },
+      plan,
+      base
+    );
+    ctx.printer.file(report);
+    reports.push(report);
+  }
+  return reports;
+}
+
+interface Tools {
+  encode: Encoder;
+  prepareRender: typeof import('@drawsmith/core/render').prepareRender;
+  writePrepared: typeof import('@drawsmith/core/render').writePrepared;
+}
+
+async function renderOne(
+  input: Input,
+  options: RenderOptions,
+  ctx: Context,
+  { encode, prepareRender, writePrepared }: Tools,
+  plan: OutputPlan,
+  base: string | undefined
+): Promise<FileReport> {
+  const source = await readSource(input, ctx.io);
+  if (!source.ok) return source.report;
+  let given: string | Record<string, unknown> = source.text;
+  let locate:
+    | ((path: string) => { line: number; column: number } | undefined)
+    | undefined;
+  if (source.kind === 'json') {
+    const json = readJson(source.text);
+    if (!json.ok) return failed(input, [json.problem]);
+    if (
+      json.value === null ||
+      typeof json.value !== 'object' ||
+      Array.isArray(json.value)
+    )
+      return failed(input, [
+        {
+          severity: 'error',
+          code: 'not-a-document',
+          message:
+            'A Drawsmith document is a JSON object; this file holds something else.',
+        },
+      ]);
+    given = json.value as Record<string, unknown>;
+    locate = json.locate;
+  }
+
+  const problems: Problem[] = [];
+  const outputs: string[] = [];
+  let status: FileReport['status'] = 'ok';
+  // Laying out is the slow part: it is done once and written per theme.
+  let prepared: PreparedDiagram | undefined;
+  for (const [index, theme] of options.themes.entries()) {
+    const write = {
+      colors: theme,
+      background: options.background,
+      ...(options.title !== undefined ? { title: options.title } : {}),
+    };
+    let result: RenderResult;
+    if (prepared) {
+      const { scene: _scene, geometry: _geometry, ...rest } = prepared;
+      result = { ...rest, svg: writePrepared(prepared, write) };
+    } else {
+      const first = await prepareRender(given, {
+        format: source.kind,
+        ...write,
+        ...(options.direction ? { direction: options.direction } : {}),
+      });
+      if (first.status === 'ok') {
+        prepared = first;
+        const { scene: _scene, geometry: _geometry, ...rest } = first;
+        result = { ...rest, svg: writePrepared(first, write) };
+      } else result = first;
+    }
+    // Every theme reads the same input, so its warnings are said once.
+    if (index === 0)
+      for (const w of result.warnings) {
+        if (w.from === 'mermaid') problems.push(mermaidProblem(w));
+        else if (w.from === 'document')
+          problems.push(
+            atPath(
+              { severity: 'warning', code: w.code, message: w.message },
+              w.path ?? '',
+              locate
+            )
+          );
+        else
+          problems.push({
+            severity: 'warning',
+            code: w.code,
+            message: w.message,
+            ...(w.id !== undefined ? { id: w.id } : {}),
+          });
+      }
+    if (result.status === 'unsupported') {
+      markUnsupported(problems, result.keyword, options.strict);
+      return {
+        file: input.shown,
+        status: options.strict ? 'failed' : 'skipped',
+        outputs: [],
+        problems,
+      };
+    }
+    if (result.status === 'empty') {
+      problems.push(emptyProblem(result.reason));
+      return failed(input, problems);
+    }
+    if (result.status === 'invalid') {
+      problems.push({
+        severity: 'error',
+        code: 'invalid',
+        message: result.reason,
+      });
+      return failed(input, problems);
+    }
+
+    let bytes: string | Uint8Array;
+    try {
+      bytes = await encode(result, {
+        format: options.format,
+        scale: options.scale ?? 1,
+        mode: theme === 'dark' ? 'dark' : 'light',
+      });
+    } catch (error) {
+      problems.push({
+        severity: 'error',
+        code: 'encode-failed',
+        message: `The ${options.format.toUpperCase()} could not be made: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return failed(input, problems, outputs);
+    }
+    const path = input.path
+      ? outputPath(
+          input,
+          renderName(input.stem, theme, options.themes.length, options.format),
+          options.out,
+          base,
+          ctx.io.cwd
+        )
+      : undefined;
+    if (!(await writePlanned(ctx, plan, input, path, bytes, outputs, problems)))
+      status = 'failed';
+  }
+  return { file: input.shown, status, outputs, problems };
+}

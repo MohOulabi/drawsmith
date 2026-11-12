@@ -5,7 +5,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderNode } from '../diagram/content';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import { Canvas, type CanvasHandle } from './canvas';
 
 const DOC: DiagramDoc = {
@@ -104,11 +104,11 @@ async function open(renderNode: RenderNode, doc: DiagramDoc = DOC) {
   await waitFor(() =>
     expect(view.container.querySelectorAll('[data-card]').length).toBe(2)
   );
-  const editor = ref.current?.getEditor() as Editor;
+  const editor = ref.current?.getEditor() as EditorSession;
   return { ...view, store, editor };
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return editor.viewport.toClient(b.x + b.w / 2, b.y + b.h / 2);

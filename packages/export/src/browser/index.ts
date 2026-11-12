@@ -1,0 +1,215 @@
+/*
+ * `@drawsmith/export/browser`: PNG in a page, drawn by the browser itself.
+ * The flat SVG, with the faces it uses embedded as data, is drawn into a
+ * canvas through an image, so the engine that draws the diagram on screen
+ * draws the PNG too. No dependency beyond core.
+ */
+
+import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
+import { renderSvg, type Scene } from '@drawsmith/core/svg';
+import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
+import { type PngOptions, preparePng, sizedSvg } from '../png/prepare';
+import { selectionScene } from '../png/selection';
+import {
+  embeddedFaces,
+  type FontFaceSource,
+  pageFaces,
+  usedFaces,
+} from './fonts';
+
+export {
+  DEFAULT_MAX_PIXELS,
+  MAX_SIDE,
+  type PngOptions,
+} from '../png/prepare';
+export { type SelectionOptions, selectionScene } from '../png/selection';
+export type { FontFaceSource } from './fonts';
+
+/** Options for the browser's `renderPng`. */
+export interface BrowserPngOptions extends PngOptions {
+  /**
+   * The faces to embed: `page` (the default) takes those the page's own
+   * stylesheets declare with `@font-face` for the families the SVG names,
+   * such as `@drawsmith/core/fonts.css`; a list gives them outright; false
+   * embeds none, and the browser then draws with the fonts installed on
+   * the reader's machine. Only the weights and styles the SVG draws in
+   * are embedded.
+   */
+  fonts?: 'page' | readonly FontFaceSource[] | false;
+}
+
+/** The flat SVG with its faces inside it, sized to the PNG. */
+async function drawableSvg(
+  svg: string,
+  options: BrowserPngOptions
+): Promise<{ svg: string; width: number; height: number; fill?: string }> {
+  const prepared = preparePng(svg, options);
+  let out = sizedSvg(prepared);
+  const fonts = options.fonts ?? 'page';
+  if (fonts !== false) {
+    const used = usedFaces(out);
+    const css = await embeddedFaces(
+      fonts === 'page' ? pageFaces(used) : fonts,
+      used
+    );
+    if (css) {
+      const nodes = parseXml(out);
+      const root = nodes.find(
+        (n): n is XmlElement => n.kind === 'element' && n.name === 'svg'
+      ) as XmlElement;
+      root.children.unshift({
+        kind: 'element',
+        name: 'style',
+        attrs: [],
+        children: [{ kind: 'text', text: css }],
+      });
+      out = writeXml(nodes);
+    }
+  }
+  return {
+    svg: out,
+    width: prepared.width,
+    height: prepared.height,
+    ...(prepared.fill !== undefined ? { fill: prepared.fill } : {}),
+  };
+}
+
+/**
+ * The SVG that `renderPng` draws, for a look at what is embedded: the
+ * flat SVG at the PNG's size with a `<style>` of `@font-face` rules
+ * holding the faces as data.
+ */
+export async function svgForPng(
+  svg: string,
+  options: BrowserPngOptions = {}
+): Promise<string> {
+  return (await drawableSvg(svg, options)).svg;
+}
+
+/**
+ * Draws an SVG from `renderSvg` or `renderDiagram` as a PNG in the page:
+ * flattened for `mode` and `background`, with the faces it uses embedded,
+ * drawn into a canvas at `scale` and given back as a PNG `Blob`. Needs a
+ * page (`document`); in a worker use `@drawsmith/export/wasm`.
+ */
+export async function renderPng(
+  svg: string,
+  options: BrowserPngOptions = {}
+): Promise<Blob> {
+  if (typeof document === 'undefined')
+    throw new Error(
+      '@drawsmith/export/browser draws in a page; in a worker use @drawsmith/export/wasm'
+    );
+  const drawable = await drawableSvg(svg, options);
+  const url = URL.createObjectURL(
+    new Blob([drawable.svg], { type: 'image/svg+xml' })
+  );
+  try {
+    const image = new Image(drawable.width, drawable.height);
+    image.decoding = 'sync';
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = drawable.width;
+    canvas.height = drawable.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('renderPng: no 2D canvas in this page');
+    if (drawable.fill !== undefined) {
+      context.fillStyle = drawable.fill;
+      context.fillRect(0, 0, drawable.width, drawable.height);
+    }
+    context.drawImage(image, 0, 0, drawable.width, drawable.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        b => (b ? resolve(b) : reject(new Error('renderPng: no PNG made'))),
+        'image/png'
+      )
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** What a PNG format reads from an export: the shape of the kit's
+ *  `ExportContext`, so the kit's dialog can be given the format without
+ *  this package knowing React. */
+export interface PngExportContext {
+  readonly doc: DiagramDoc;
+  readonly editor: {
+    getScene(): Scene | null;
+    getGeometry(): Geometry | null;
+    readonly store: {
+      getState(): { readonly selection: readonly Id[] };
+    };
+  } | null;
+  readonly theme: 'light' | 'dark';
+}
+
+/** A PNG format, as the kit's `ExportDialog` takes it in `formats`. */
+export interface PngExportFormat {
+  readonly id: string;
+  readonly label: string;
+  readonly extension: string;
+  readonly type: string;
+  create(context: PngExportContext): Promise<Blob>;
+}
+
+/** Options for `pngFormat`. */
+export interface PngFormatOptions extends BrowserPngOptions {
+  /** Unique among the dialog's formats. Absent: `png`. */
+  id?: string;
+  /** What the dialog shows. Absent: `PNG picture`. */
+  label?: string;
+  /**
+   * What to draw: `selection`, the whole `diagram`, or `auto`, the
+   * selection when anything is selected and else the whole diagram.
+   * Absent: `auto`.
+   */
+  of?: 'auto' | 'selection' | 'diagram';
+  /** Room round a selection, in diagram units. Absent: 24. */
+  margin?: number;
+  /** What the format says when there is nothing to draw. */
+  nothing?: string;
+}
+
+/**
+ * A PNG format for the kit's export dialog, which a host passes in:
+ *
+ *   <ExportButton formats={d => [...d, pngFormat({ scale: 2 })]} />
+ *
+ * It draws the canvas's scene, the selection or the whole diagram, in the
+ * theme the canvas draws with unless `mode` says otherwise.
+ */
+export function pngFormat(options: PngFormatOptions = {}): PngExportFormat {
+  const { id, label, of, margin, nothing, ...png } = options;
+  return {
+    id: id ?? 'png',
+    label: label ?? 'PNG picture',
+    extension: 'png',
+    type: 'image/png',
+    async create(context: PngExportContext): Promise<Blob> {
+      const nothingHere = nothing ?? 'There is nothing to draw.';
+      const editor = context.editor;
+      const whole = editor?.getScene();
+      if (!editor || !whole || whole.items.length <= 1)
+        throw new Error(nothingHere);
+      const selected = editor.store.getState().selection;
+      const wantSelection =
+        of === 'selection' || (of !== 'diagram' && selected.length > 0);
+      let scene: Scene | null = whole;
+      if (wantSelection) {
+        const geometry = editor.getGeometry();
+        scene = selectionScene(whole, context.doc, selected, {
+          ...(margin !== undefined ? { margin } : {}),
+          ...(geometry ? { geometry } : {}),
+        });
+      }
+      if (!scene) throw new Error(nothingHere);
+      const mode = png.mode ?? context.theme;
+      return renderPng(renderSvg(scene, { colors: mode }), {
+        ...png,
+        mode,
+      });
+    },
+  };
+}

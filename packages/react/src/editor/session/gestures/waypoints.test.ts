@@ -7,7 +7,11 @@ import {
 } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BendMark } from '../overlay';
-import { createEditor, type Editor, type EditorOptions } from '../session';
+import {
+  createEditor,
+  type EditorOptions,
+  type EditorSession,
+} from '../session';
 import { bendMarks, dragPlain, slideSegments, tidy } from './waypoints';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
@@ -31,7 +35,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -72,7 +76,7 @@ afterEach(() => {
 async function open(
   doc: DiagramDoc = DOC,
   options: Partial<EditorOptions> = {}
-): Promise<{ store: DiagramStore; editor: Editor }> {
+): Promise<{ store: DiagramStore; editor: EditorSession }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false, ...options });
   editors.push(editor);
@@ -101,14 +105,14 @@ function pointer(
   );
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
 /** Presses at `from`, moves to `to` a frame at a time, and lets go unless
  *  `release` is false. */
 function drag(
-  editor: Editor,
+  editor: EditorSession,
   from: Point,
   to: Point,
   { release = true, alt = false } = {}
@@ -127,7 +131,7 @@ function drag(
   runFrames();
 }
 
-function dblclick(editor: Editor, at: Point): void {
+function dblclick(editor: EditorSession, at: Point): void {
   const c = screen(editor, at);
   for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'])
     pointer(type === 'pointerup' ? window : svg, type, c);
@@ -142,13 +146,13 @@ function dblclick(editor: Editor, at: Point): void {
   );
 }
 
-function route(editor: Editor, id: string): Point[] {
+function route(editor: EditorSession, id: string): Point[] {
   const p = editor.getGeometry()?.edges.find(e => e.id === id);
   if (!p) throw new Error(`no path for ${id}`);
   return p.points.map(q => ({ x: q.x, y: q.y }));
 }
 
-function bends(editor: Editor): readonly BendMark[] {
+function bends(editor: EditorSession): readonly BendMark[] {
   return editor.getOverlay().bends;
 }
 
@@ -160,7 +164,7 @@ function orthogonal(points: readonly Point[]): boolean {
 }
 
 /** Whether `p` lies on the outline of the box of node `id`. */
-function onBox(editor: Editor, id: string, p: Point): boolean {
+function onBox(editor: EditorSession, id: string, p: Point): boolean {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) return false;
   const within = (v: number, lo: number, hi: number) =>
@@ -174,7 +178,7 @@ function onBox(editor: Editor, id: string, p: Point): boolean {
 
 /** Waits for the session to draw the document again after a change it did
  *  not make. */
-async function redrawn(editor: Editor, was: Point[], id: string) {
+async function redrawn(editor: EditorSession, was: Point[], id: string) {
   await vi.waitFor(() => expect(route(editor, id)).not.toEqual(was));
   runFrames();
 }

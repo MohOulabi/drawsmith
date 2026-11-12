@@ -3,7 +3,7 @@ import { createDiagramStore, moveBy, relabel } from '@drawsmith/core/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import { Root } from '../parts/root';
 import { row } from './test-root';
 import { useDiagram, useNode } from './use-diagram';
@@ -116,7 +116,7 @@ describe('re-renders', () => {
   });
 });
 
-let editor: Editor | null = null;
+let editor: EditorSession | null = null;
 
 function ZoomView() {
   const { zoom } = useViewport();

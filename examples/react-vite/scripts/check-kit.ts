@@ -1552,6 +1552,269 @@ try {
     );
   }
 
+  // Exporting a PNG.
+  {
+    const errorsBefore = errors.length;
+    const js = (v: unknown) => JSON.stringify(v);
+    const svgSel = '.ds-ui-editor-stage svg.ds-diagram';
+    /** Room the format leaves round a selection, in diagram units. */
+    const MARGIN = 24;
+    /* The canvas and an image drawn into a canvas set glyph edges with a
+       slightly different contrast, so text drawn light on dark looks a
+       shade heavier in the PNG. What is held: on average the drawn
+       pixels are within MEAN of the screenshot a channel, and at most
+       SHARE percent of them differ by more than CHANNEL, which a shape
+       or a glyph out of place would. */
+    const MEAN = 6;
+    const CHANNEL = 128;
+    const SHARE = 0.5;
+
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
+    check('the kit page draws its sample for a PNG', await ready());
+    if (await evaluate<boolean>("document.documentElement.lang === 'ar'")) {
+      const lang = await boxOf('.kit-language');
+      if (lang) await click(middle(lang));
+      await until("document.documentElement.lang === 'en'");
+    }
+    // The checkout flow, which has no frames behind its nodes.
+    await evaluate(
+      `(() => { const s = document.querySelector('.kit-sample select'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'checkout'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`
+    );
+    await until(
+      `${ED}.getStatus() === 'ready' && (${ED}.getGeometry()?.groups.length ?? 1) === 0`
+    );
+    await theme('dark');
+    await settle();
+
+    // Two nodes with an edge between them, selected.
+    const pair = await evaluate<{ from: string; to: string; edge: string }>(
+      `(() => { const d = ${STORE}.getState().doc; const e = d.edges.find(e => e.from !== e.to && d.nodes.some(n => n.id === e.from && n.label) && d.nodes.some(n => n.id === e.to && n.label)); return { from: e.from, to: e.to, edge: e.id }; })()`
+    );
+    await evaluate(`${STORE}.select(${js([pair.from, pair.to])})`);
+    await settle();
+
+    /** The box round what the canvas draws for the selection: the two
+     *  nodes and the edge between them, in diagram units. */
+    const drawnBox = await evaluate<Box>(`(() => {
+      const ids = ${js([pair.from, pair.to, pair.edge])};
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const g of document.querySelectorAll(${js(`${svgSel} [data-id]`)})) {
+        if (!ids.includes(g.getAttribute('data-id'))) continue;
+        const b = g.getBBox();
+        x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+        x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+      }
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    })()`);
+
+    // The export dialog's PNG, at 2x, dark and transparent, caught as it
+    // is downloaded.
+    await evaluate(`(() => {
+      window.kitPng = null;
+      const make = URL.createObjectURL;
+      URL.createObjectURL = function (b) {
+        if (b instanceof Blob && b.type === 'image/png') window.kitPng = b;
+        return make.call(URL, b);
+      };
+    })()`);
+    const exportButton = await boxOf('.ds-ui-editor-export');
+    if (exportButton) await click(middle(exportButton));
+    await until("!!document.querySelector('dialog[open] .ds-ui-choice')");
+    const pngChoice = await evaluate<Box | null>(
+      `(() => { const l = [...document.querySelectorAll('dialog[open] .ds-ui-choice')].find(l => l.textContent.trim() === 'PNG picture'); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+    );
+    check('the export dialog offers a PNG', pngChoice !== null);
+    if (pngChoice) await click(middle(pngChoice));
+    await until(
+      'document.querySelector(\'dialog[open] input[value="png"]\')?.checked === true'
+    );
+    const download = 'dialog[open] .ds-ui-dialog-primary';
+    const ready2 = await until(
+      `!document.querySelector(${js(download)})?.disabled`,
+      30_000
+    );
+    if (ready2) {
+      const b = await boxOf(download);
+      if (b) await click(middle(b));
+    }
+    const caught = await until('window.kitPng !== null', 30_000);
+    check('Download gives a PNG file', caught);
+    await key('Escape', 'Escape', 27);
+    await until("!document.querySelector('dialog[open]')");
+
+    // The PNG decoded in the page.
+    const png = await evaluate<{
+      w: number;
+      h: number;
+      corner: number[];
+    }>(`(async () => {
+      const bitmap = await createImageBitmap(window.kitPng);
+      const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const g = c.getContext('2d');
+      g.drawImage(bitmap, 0, 0);
+      window.kitPngPixels = g.getImageData(0, 0, bitmap.width, bitmap.height);
+      return { w: bitmap.width, h: bitmap.height, corner: [...g.getImageData(0, 0, 1, 1).data] };
+    })()`);
+    /* The format rounds the box out to whole units after adding the
+       margin; the canvas's box leaves out strokes, so a unit either way
+       on each side is allowed. */
+    const wantW = 2 * (drawnBox.w + 2 * MARGIN);
+    const wantH = 2 * (drawnBox.h + 2 * MARGIN);
+    check(
+      'the PNG is twice the size of the selection with its margin',
+      Math.abs(png.w - wantW) <= 4 && Math.abs(png.h - wantH) <= 4,
+      `${png.w} by ${png.h}, the selection with its margin at 2x ${wantW.toFixed(1)} by ${wantH.toFixed(1)}`
+    );
+    check(
+      'its corner is transparent',
+      png.corner[3] === 0,
+      `rgba ${png.corner.join(', ')}`
+    );
+
+    // The same region of the canvas, drawn at twice the pixels with
+    // nothing selected or hovered, the box's corner on a whole pixel.
+    const view = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>(`(() => {
+      const ed = ${ED};
+      const g = ed.getGeometry();
+      const ids = ${js([pair.from, pair.to])};
+      const boxes = g.nodes.filter(n => ids.includes(n.id));
+      const pts = g.edges.find(e => e.id === ${js(pair.edge)})?.points ?? [];
+      const xs = [...boxes.flatMap(b => [b.x, b.x + b.w]), ...pts.map(p => p.x)];
+      const ys = [...boxes.flatMap(b => [b.y, b.y + b.h]), ...pts.map(p => p.y)];
+      const x = Math.floor(Math.min(...xs) - ${MARGIN});
+      const y = Math.floor(Math.min(...ys) - ${MARGIN});
+      return { x, y, w: Math.ceil(Math.max(...xs) + ${MARGIN}) - x, h: Math.ceil(Math.max(...ys) + ${MARGIN}) - y };
+    })()`);
+    /* The PNG's own box, from its size. Its corner is where the format
+       put it, which may be a unit away from this one where an arrowhead
+       or a curve reaches past the boxes, so a region two units larger
+       each way is taken and the PNG is laid where it fits best. */
+    const SLACK = 2;
+    const box = {
+      x: view.x - SLACK,
+      y: view.y - SLACK,
+      w: png.w / 2 + 2 * SLACK,
+      h: png.h / 2 + 2 * SLACK,
+    };
+    await evaluate(`${STORE}.clearSelection()`);
+    await mouse('mouseMoved', { x: 2, y: 2 });
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1400,
+      height: 900,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await settle();
+    const stage = await boxOf('.ds-ui-editor-stage .ds-canvas');
+    if (!stage) throw new Error('no canvas');
+    await evaluate(`(() => {
+      const ed = ${ED};
+      ed.viewport.set({ x: 0, y: 0, zoom: 1 });
+      const at = ed.viewport.toClient(${box.x}, ${box.y});
+      const want = { x: Math.round(${stage.x + stage.w / 2 - box.w / 2}), y: Math.round(${stage.y + stage.h / 2 - box.h / 2}) };
+      ed.viewport.panBy(want.x - at.x, want.y - at.y);
+    })()`);
+    await settle();
+    await Bun.sleep(300);
+    await settle();
+    const at = await evaluate<Point>(
+      `(() => { const p = ${ED}.viewport.toClient(${box.x}, ${box.y}); return { x: p.x, y: p.y }; })()`
+    );
+    const shotOf = (await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { x: at.x, y: at.y, width: box.w, height: box.h, scale: 1 },
+    })) as { data: string };
+    await Bun.write(
+      join(shots, '23-png-canvas.png'),
+      Buffer.from(shotOf.data, 'base64')
+    );
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1400,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await evaluate(
+      `window.kitPng.arrayBuffer().then(b => { window.kitPngBytes = new Uint8Array(b); })`
+    );
+    const pngBase64 = await evaluate<string>(
+      `(() => { let s = ''; const b = window.kitPngBytes; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })()`
+    );
+    await Bun.write(
+      join(shots, '24-png-export.png'),
+      Buffer.from(pngBase64, 'base64')
+    );
+
+    // Every pixel the PNG draws, over the canvas's own background, against
+    // the screenshot, with the PNG laid where it fits best. Where the PNG
+    // draws nothing the canvas may show what was not selected.
+    const compared = await evaluate<{
+      w: number;
+      h: number;
+      differ: number;
+      at: string;
+      drawn: number;
+      mean: number;
+    }>(`(async () => {
+      const bytes = Uint8Array.from(atob(${js(shotOf.data)}), c => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const g = c.getContext('2d');
+      g.drawImage(bitmap, 0, 0);
+      const shot = g.getImageData(0, 0, bitmap.width, bitmap.height);
+      const png = window.kitPngPixels;
+      const bg = shot.data.subarray(0, 3);
+      const count = (ox, oy) => {
+        let differ = 0;
+        let drawn = 0;
+        let sum = 0;
+        for (let y = 0; y < png.height; y++)
+          for (let x = 0; x < png.width; x++) {
+            const i = (y * png.width + x) * 4;
+            const a = png.data[i + 3] / 255;
+            if (a === 0) continue;
+            drawn++;
+            const j = ((y + oy) * shot.width + x + ox) * 4;
+            let most = 0;
+            for (let k = 0; k < 3; k++)
+              most = Math.max(most, Math.abs(png.data[i + k] * a + bg[k] * (1 - a) - shot.data[j + k]));
+            sum += most;
+            if (most > ${CHANNEL}) differ++;
+          }
+        return { differ, drawn, mean: sum / Math.max(1, drawn) };
+      };
+      let best = { differ: Infinity, drawn: 0, mean: 0, ox: 0, oy: 0 };
+      for (let oy = 0; oy <= ${4 * SLACK}; oy += 2)
+        for (let ox = 0; ox <= ${4 * SLACK}; ox += 2) {
+          if (ox + png.width > shot.width || oy + png.height > shot.height) continue;
+          const r = count(ox, oy);
+          if (r.mean + r.differ < best.mean + best.differ) best = { ...r, ox, oy };
+        }
+      return { w: shot.width, h: shot.height, differ: best.differ, drawn: best.drawn, mean: best.mean, at: (best.ox / 2 - ${SLACK}) + ', ' + (best.oy / 2 - ${SLACK}) };
+    })()`);
+    const share = (100 * compared.differ) / Math.max(1, compared.drawn);
+    check(
+      `the PNG matches the canvas: drawn pixels within ${MEAN}/255 on average, ${SHARE}% or fewer off by more than ${CHANNEL}/255`,
+      compared.w === png.w + 4 * SLACK &&
+        compared.h === png.h + 4 * SLACK &&
+        compared.drawn > 0 &&
+        compared.mean <= MEAN &&
+        share <= SHARE,
+      `mean ${compared.mean.toFixed(2)}/255; ${compared.differ} of ${compared.drawn} pixels off (${share.toFixed(3)}%), laid ${compared.at} units from the boxes' corner`
+    );
+    await theme('light');
+    check(
+      'no console errors from exporting a PNG',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
   // The minimap, the command palette, and import and export.
   {
     const MOD = process.platform === 'darwin' ? 4 : 2;

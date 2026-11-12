@@ -1,3 +1,140 @@
 # @drawsmith/markdown
 
-A remark and rehype plugin that renders mermaid and drawsmith code blocks to SVG at build time. Not built yet: the entry point is empty.
+A remark and a rehype plugin that draw fenced `mermaid` and `drawsmith` code blocks as inline SVG when a site is built. Writers keep writing Mermaid; readers get a finished diagram with no client JavaScript, in the site's own light or dark theme.
+
+````md
+```mermaid title="Checkout flow"
+flowchart LR
+  cart[Cart] --> pay{Pay now?}
+  pay -- yes --> card[Card payment]
+  pay -- later --> invoice[Send invoice]
+```
+````
+
+becomes
+
+```html
+<figure class="drawsmith">
+  <svg role="img" aria-labelledby="ds-…-title ds-…-desc" viewBox="…">
+    <title id="ds-…-title">Checkout flow</title>
+    <desc id="ds-…-desc">Flowchart, left to right, with 4 steps and 3 connections. …</desc>
+    …
+  </svg>
+</figure>
+```
+
+## Install
+
+```sh
+npm install @drawsmith/markdown @drawsmith/core
+```
+
+## Use
+
+Pick one of the two plugins, whichever your site can hook in at:
+
+```ts
+import { remarkDrawsmith, rehypeDrawsmith } from '@drawsmith/markdown';
+
+// At the Markdown stage (works in MDX):
+remarkPlugins: [remarkDrawsmith];
+
+// Or at the HTML stage, for <pre><code class="language-mermaid">:
+rehypePlugins: [[rehypeDrawsmith, { theme: 'auto' }]];
+```
+
+- `remarkDrawsmith` replaces the fenced code block in the Markdown tree. The figure travels as hast on the node (`data.hName`, `data.hProperties`, `data.hChildren`), which remark-rehype and MDX turn into elements, so it needs no raw HTML.
+- `rehypeDrawsmith` replaces `<pre><code class="language-mermaid">` (or `language-drawsmith`) in the HTML tree: what remark-rehype writes for a fence, and what raw HTML holds. Put it before a syntax highlighter, which would take the block apart.
+- Use one of them. If both are in a pipeline, whichever runs second finds nothing left to draw.
+- Drawing is asynchronous: run the pipeline with `process`, not `processSync`.
+
+## What a site must include
+
+With `theme: 'auto'`, the default, the SVG holds no colours of its own: every fill and stroke is a CSS variable (`var(--ds-ink)`, `var(--ds-bg)`, …). One SVG then serves light and dark, and switches with the rest of the page. For that, the page must load:
+
+1. **`@drawsmith/core/theme.css`**, which defines the variables: light on `:root`, `.light` and `[data-theme="light"]`, dark on `.dark` and `[data-theme="dark"]`, on any ancestor of the diagram. A site that marks dark mode with a `dark` class or a `data-theme` attribute needs nothing more. Without this stylesheet the variables are undefined and the diagrams draw black.
+2. **`@drawsmith/core/fonts.css`**, which declares the bundled font, "Inter Arabic" (Inter with Noto Sans Arabic, SIL Open Font License), from WOFF2 files beside it. Labels were measured with this font's metrics when the page was built, so this is the font that fits the boxes. Without the stylesheet, the SVG asks for `'Inter Arabic', Inter, system-ui, …` in that order: a site that already loads Inter gets nearly the same widths; any other font may make labels a little wider or narrower than their boxes. Setting `--ds-font` to the site's own font changes the font drawn but not the font measured, with the same effect.
+
+```css
+@import '@drawsmith/core/theme.css';
+@import '@drawsmith/core/fonts.css';
+```
+
+With `theme: 'light'`, `'dark'` or `'system'`, each SVG carries its own colours and font stack in a `<style>` scoped to its id, and needs neither stylesheet for its colours (the font advice above still holds).
+
+## What it writes
+
+- An inline `<svg>` inside a `<figure class="drawsmith">`, not an `<img>`: only inline SVG follows the page's CSS variables.
+- The SVG is scaled down to fit its column and never up, keeping its proportions (`max-width: 100%; height: auto`).
+- Its accessible name is the fence's `title`, else the kind of diagram; its description is the diagram in words (the steps and connections in reading order).
+- Nothing else: no script, no event handlers, no links, no external requests. Its ids come from a hash of the source and options, so they are the same from build to build and different between diagrams; the same diagram twice on a page gets `-2` after the second one's ids.
+
+## Fence options
+
+On the opening line, after the language, in the `key="value"` form other code block plugins use:
+
+| Option | Meaning |
+| --- | --- |
+| `title="Checkout flow"` | The diagram's accessible name. Quotes may be single or double, or left out for one word. |
+| `direction=LR` | The flow direction, in place of the diagram's own: `TB`, `BT`, `LR` or `RL`. |
+| `nodraw` | Leave the block as code, for a page that shows Mermaid source. |
+
+Words the plugin does not know are left alone for other plugins.
+
+## Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `theme` | `'auto'` | `'auto'`: colours as CSS variables from the page's `theme.css`. `'light'`, `'dark'`: fixed colours in each SVG. `'system'`: both sets in each SVG, chosen by the reader's system setting, for a page without the stylesheet. |
+| `icons` | none | An icon set, such as one from `@drawsmith/icons`. |
+| `shapes` | built-in | A shape registry with shapes of your own. |
+| `languages` | `['mermaid', 'drawsmith']` | The fence languages to draw. `drawsmith` blocks hold a Drawsmith document as JSON. |
+| `className` | `'drawsmith'` | The class of each figure. The note above a block that was not drawn gets this class with `-note` after it. |
+| `background` | `true` | Whether each diagram paints its own background. |
+| `failure` | `'note'` | What to do with a block that cannot be drawn (a Mermaid type not drawn yet, an empty block, JSON that cannot be read). `'note'`: keep the code block as it was and put a short note above it, such as "This diagram is not drawn: Drawsmith does not draw `gantt` diagrams yet." `'code'`: keep the block with no note. `'throw'`: fail the file, for a site that wants its build to stop. The build never fails otherwise; each such block also leaves a message on the file. |
+| `onDiagram` | none | Called for every block, in page order, with its status, language, source, title, the whole result (SVG, document, warnings) and whether it came from the cache. |
+| `cache` | `true` | Keep drawings in memory for the life of the process, keyed by a hash of the source and options. |
+| `cacheDir` | none | A folder to keep drawings in across builds, one JSON file each. Delete it to start afresh. |
+| `cacheKey` | none | Added to every cache key: change it when something the key cannot see changes, such as the contents of `icons` or `shapes`. |
+
+`clearDrawsmithCache()` empties the memory cache.
+
+A diagram is drawn by `renderDiagram` from `@drawsmith/core/render`, which a build step, a command-line tool or a server can call directly for an SVG string.
+
+## Frameworks
+
+The lines below are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
+
+**Fumadocs** (`source.config.ts`, and the two stylesheets imported in `global.css`; dark mode is a `dark` class):
+
+```ts
+import { remarkDrawsmith } from '@drawsmith/markdown';
+export default defineConfig({ mdxOptions: { remarkPlugins: [remarkDrawsmith] } });
+```
+
+**Docusaurus** (`docusaurus.config.ts`; dark mode is `data-theme="dark"`; leave `markdown.mermaid` off):
+
+```ts
+import { remarkDrawsmith } from '@drawsmith/markdown';
+presets: [['classic', { docs: { beforeDefaultRemarkPlugins: [remarkDrawsmith] },
+  theme: { customCss: ['./src/css/custom.css', require.resolve('@drawsmith/core/theme.css'), require.resolve('@drawsmith/core/fonts.css')] } }]],
+```
+
+**Astro** (`astro.config.mjs`, which MDX inherits; import the two stylesheets in your layout):
+
+```js
+import { remarkDrawsmith } from '@drawsmith/markdown';
+export default defineConfig({ markdown: { remarkPlugins: [remarkDrawsmith] } });
+```
+
+**unified** on its own:
+
+```ts
+const html = String(
+  await unified().use(remarkParse).use(remarkDrawsmith).use(remarkRehype).use(rehypeStringify).process(markdown)
+);
+```
+
+## See it
+
+`bun run proof` builds a page from `scripts/proof.md` into `proof/` (ignored by git) with both stylesheets and a light and dark switch; `bun run check:proof` opens it in a headless Chrome and checks it. Both need `bun run build` first.

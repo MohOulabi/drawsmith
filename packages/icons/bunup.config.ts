@@ -1,4 +1,5 @@
 import { defineConfig } from 'bunup';
+import { cleanDist } from '../../bunup.shared';
 
 export default defineConfig({
   /* The built-in icons and `createIconSet` are the main entry; every
@@ -11,4 +12,7 @@ export default defineConfig({
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
   target: 'browser',
+  /* bunup's own clean does not wait; see cleanDist. */
+  clean: false,
+  plugins: [cleanDist],
 });

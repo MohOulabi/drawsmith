@@ -1,0 +1,16 @@
+{
+  /* The export scripts: the stock-take of what renderSvg writes, the
+     determinism check and the comparison with Chrome. They run under Bun,
+     drive Chrome (DOM types for the code that runs in the page) and are
+     never part of the published package. They also draw core's own sample
+     documents, so core's source is part of this project. */
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "allowImportingTsExtensions": true,
+    "isolatedDeclarations": false,
+    "rootDir": "../.."
+  },
+  "include": [".", "../src", "../../core/src"]
+}

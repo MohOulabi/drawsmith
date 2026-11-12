@@ -1,0 +1,11 @@
+{
+  /* The browser entry draws in a page, so it has the DOM's types and not
+     Node's. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": [".", "../png", "../flatten"],
+  "references": [{ "path": "../../../core" }]
+}

@@ -51,8 +51,8 @@ export {
 export type { ContextMenuRequest } from './session';
 export {
   createEditor,
-  type Editor,
   type EditorOptions,
+  type EditorSession,
   type EditorStatus,
 } from './session';
 export type { Glide } from './tidy';

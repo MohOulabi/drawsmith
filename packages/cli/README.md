@@ -1,3 +1,203 @@
 # @drawsmith/cli
 
-Drawsmith on the command line: render, convert, check and layout for files and globs. Not built yet: the entry point is empty.
+The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert between the two, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
+
+```sh
+drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
+drawsmith check 'docs/**/*.drawsmith.json'
+```
+
+## Install
+
+```sh
+npm install --save-dev @drawsmith/cli
+```
+
+It needs Node 22 or later, or Bun. It never uses the network.
+
+## Commands
+
+### `drawsmith render <files...>`
+
+Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inputs are Mermaid (`.mmd`, `.mermaid`) and Drawsmith documents (`.json`, `.drawsmith.json`). With `-` the diagram is read from standard input and the SVG written to standard output.
+
+| Option | Meaning |
+| --- | --- |
+| `-o, --out <folder>` | Where to write. Default: beside each input. Inputs in different folders keep their folders below it, counted from the deepest folder they all share, so `docs/a.mmd` and `docs/api/b.mmd` with `--out img` give `img/a.svg` and `img/api/b.svg`. The folder is made if needed. |
+| `--theme <list>` | Which colours to draw with, comma-separated. One file per theme: `--theme light,dark` writes `flow.light.svg` and `flow.dark.svg`; a single theme writes `flow.svg`. Default: `auto`. See below. |
+| `--no-background` | Leave the background transparent. |
+| `--direction <dir>` | Flow direction instead of the diagram's own: `TB`, `BT`, `LR` or `RL`. |
+| `--title <text>` | The accessible name of each picture. Default: the kind of diagram. |
+| `--format <format>` | `svg` (the default) or `png`. See below. |
+| `--scale <number>` | For PNG: pixels per unit. Default: 1. |
+| `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
+
+The four themes, by the names `renderDiagram`'s `colors` option uses:
+
+- **`light`** and **`dark`**: fixed colours inside the SVG. Use these for an image in a README, or anywhere the page's own styles cannot reach the picture (an SVG shown through `<img>` never sees the page's CSS).
+- **`auto`**: both sets inside the SVG, chosen by the reader's light or dark system setting.
+- **`none`**: no colours of its own. The page's theme stylesheet, `@drawsmith/core/theme.css`, colours it, so it follows the page's own light and dark switch. Use this for an SVG placed inline in a web page that loads that stylesheet.
+
+A README that shows the right picture in each mode:
+
+```html
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/flow.dark.svg">
+  <img alt="Checkout flow" src="docs/img/flow.light.svg">
+</picture>
+```
+
+Labels are measured with the bundled font, "Inter Arabic". An SVG shown as an image cannot load fonts, so it draws with Inter if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
+
+**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--format png` draws each theme as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--format png` stops with exit code 2 and says so. `--theme auto` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, which the command line does not take yet.
+
+### `drawsmith convert <files...> --to mermaid|json`
+
+`--to json` turns Mermaid into Drawsmith documents (`flow.mmd` gives `flow.drawsmith.json`); `--to mermaid` turns documents into Mermaid (`flow.drawsmith.json` gives `flow.mmd`). Mermaid cannot hold everything a document can, such as positions, sizes or nodes a sequence diagram has no place for, so whatever is left out is printed as a warning naming the element.
+
+| Option | Meaning |
+| --- | --- |
+| `--to <format>` | `mermaid` or `json`. Required. |
+| `-o, --out <folder>` | Where to write, as for `render`. Without it a single input goes to standard output; several inputs need a folder. |
+| `--strict` | As for `render`. |
+
+### `drawsmith check <files...>`
+
+Writes nothing. A document is checked strictly against the schema, and every problem is listed at once with its path in the document and its line and column in the file. Mermaid is read, and anything the reader had to skip or guess is a warning. A Mermaid type that is not drawn yet is a warning (an error with `--strict`). A diagram with nothing to draw is an error, as it is for `render`, so a file that passes `check` also renders.
+
+| Option | Meaning |
+| --- | --- |
+| `--strict` | As for `render`. |
+
+### `drawsmith layout <files...>`
+
+Lays each document out and writes each node's `x` and `y`, in whole units, into it, so a repository can keep laid-out documents and review moved nodes as changes to the file. Only the positions change: the rest of the file stays as it was, byte for byte, and a node written on one line gets its position on that line. Running it again on its own output changes nothing.
+
+- A document whose nodes all have positions is left as it is.
+- When only some nodes have positions, those stay exactly where they are and the others are placed beside their neighbours.
+- `--fresh` ignores the positions and lays every node out again.
+- Sequence diagrams and mind maps are laid out the same way every time, so no positions are written for them.
+- A Mermaid file is read into a document first and written with `--out` as `name.drawsmith.json`.
+- A document must be valid (see `check`) before positions are written into it.
+
+| Option | Meaning |
+| --- | --- |
+| `-w, --write` | Write each document back to its own file. A file that would not change is not touched. |
+| `-o, --out <folder>` | Write to this folder instead. Without `--write` or `--out`, a single input goes to standard output. |
+| `--fresh` | Lay every node out again. |
+
+### Every command
+
+| Option | Meaning |
+| --- | --- |
+| `-h, --help` | Help for the tool, or for one command (`drawsmith render --help`). |
+| `-q, --quiet` | Print only problems. |
+| `--json` | Print one JSON object describing the run on standard output, and nothing else. Not allowed when a diagram is written to standard output. |
+| `--verbose` | Also print notes (things that change nothing drawn), and a stack trace if something unexpected fails. |
+| `-v, --version` | Print the version. |
+
+## Files and patterns
+
+Arguments are paths or glob patterns: `*`, `?`, `[abc]`, `{mmd,json}` and `**` for any number of folders. The command expands patterns itself, the same way on every system, so quote them (`'docs/**/*.mmd'`) rather than leave them to the shell, which may not know `**`. Names starting with a dot are matched only by a pattern that starts with one. A pattern that matches nothing is an error.
+
+Files are read and reported in sorted order. The command writes only where it is told, never over one of its inputs (except `layout --write`), and never two inputs to one file; both are errors.
+
+## The same bytes every time
+
+The same inputs and options give the same files, in Node and in Bun, on every run: no dates, no absolute paths, JSON with its keys in a fixed order and a newline at the end. Committed images can therefore be checked in CI by drawing them again and comparing, as the workflow below does.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Everything went well. Warnings do not change this. |
+| `1` | At least one input could not be read, was invalid, or could not be drawn or written. |
+| `2` | The command was called wrongly: an unknown option, a missing value, a theme that does not exist, PNG without the export package. |
+
+Bad input never prints a stack trace. If something unexpected fails, the command says so in one line and exits with 1; `--verbose` prints the details.
+
+## Messages
+
+Problems go to standard error, one a line:
+
+```
+docs/flow.drawsmith.json:4:18: error: nodes[0].shape: Expected a built-in shape or custom:<name>. [invalid-shape]
+docs/pie.mmd:1:1: warning: Drawsmith does not draw pie diagrams yet, so this file was skipped. [unsupported-diagram]
+```
+
+That is `file:line:column: severity: message [code]`, the form editors and CI tools read. The line and column are left out where no place is known, a path into the document comes before the message where there is one, and `<stdin>` stands for standard input. Severities are `error`, `warning` and `info` (shown with `--verbose`). Codes are stable; messages may be reworded.
+
+What was written goes to standard output as `wrote docs/img/flow.svg`, then one summary line, unless `--quiet`. When a diagram is written to standard output, those lines go to standard error instead.
+
+### `--json`
+
+One object on standard output, keys always in this order:
+
+```json
+{
+  "version": 1,
+  "command": "check",
+  "exitCode": 1,
+  "files": [
+    {
+      "file": "docs/flow.drawsmith.json",
+      "status": "failed",
+      "outputs": [],
+      "problems": [
+        {
+          "severity": "error",
+          "code": "invalid-shape",
+          "message": "Expected a built-in shape or custom:<name>.",
+          "line": 4,
+          "column": 18,
+          "path": "nodes[0].shape"
+        }
+      ]
+    }
+  ],
+  "summary": { "files": 1, "ok": 0, "unchanged": 0, "skipped": 0, "failed": 1, "written": 0, "errors": 1, "warnings": 0 }
+}
+```
+
+- `version` changes only if a field changes meaning or goes away.
+- `status` is `ok`, `unchanged` (`layout --write` found nothing to change), `skipped` (a Mermaid type not drawn yet) or `failed`.
+- `outputs` are the files written, shown like `file`; `-` is standard output.
+- A problem has `severity`, `code` and `message`, and `line`, `column`, `path` (a place in a document) and `id` (the element it is about) when they are known.
+- For exit code 2 the object has `error` with the sentence and no files.
+
+### GitHub Actions
+
+When the `GITHUB_ACTIONS` variable is set, as it is in every GitHub Actions job, each error and warning is also printed as a workflow command (`::error file=docs/flow.drawsmith.json,line=4,col=18,title=drawsmith invalid-shape::...`), so it is marked on the pull request beside the line. Nothing else is read from the environment.
+
+## In a workflow
+
+This renders a repository's diagrams, fails the build on an invalid one, and fails it again if the committed images are not the ones the diagrams give. It has not been run on GitHub yet, and the package is not published yet, so for now it describes how it is meant to be used.
+
+```yaml
+name: Diagrams
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      # Fails with exit code 1, and marks each problem on the pull request.
+      - run: npx drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'
+      - run: npx drawsmith render 'docs/**/*.mmd' 'docs/**/*.drawsmith.json' --out docs/img --theme light,dark
+      # The output is the same every time, so any difference means an image
+      # was not drawn again after its diagram changed.
+      - run: git diff --exit-code -- docs/img
+```
+
+## From code
+
+`run(argv, io)` runs a command line and gives its exit code, without exiting; `io` stands in for the working folder, the streams and the environment. To draw one diagram in code, use `renderDiagram` from `@drawsmith/core/render`, which this command draws with.

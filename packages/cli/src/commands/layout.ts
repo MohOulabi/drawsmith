@@ -1,0 +1,255 @@
+/* `drawsmith layout`: each document laid out with layoutDoc, measured as
+   renderDiagram measures, and the nodes' positions written into it.
+
+   What is written follows how layoutDoc chose to lay the document out:
+   - `layered` (no node had a position, or --fresh): every visible node.
+   - `arranged` (some nodes had positions): only the nodes the layout keeper
+     placed; nodes with positions never move.
+   - `positions` (every visible node had one): nothing; it is laid out
+     already.
+   - `sequence` and `radial`: nothing; those layouts place everything the
+     same way every time and read no positions back (a radial layout
+     ignores them, and a sequence diagram keeps them only when every
+     message has a `y` as well).
+   Positions are whole units, as the editor writes them. A document read
+   from JSON keeps its text as it was, byte for byte, except for the
+   positions (see writeNodePlaces), so the difference shows only those. */
+
+import type { DiagramDoc } from '@drawsmith/core';
+import type { LayoutOptions } from '../args';
+import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
+import { writeNodePlaces } from '../json-position';
+import type { FileReport, Problem } from '../report';
+import {
+  atPath,
+  emptyProblem,
+  failed,
+  isEmptyDoc,
+  markUnsupported,
+  mermaidProblem,
+  readJson,
+  readSource,
+} from '../source';
+import type { Context } from './context';
+import { stableJson } from './convert';
+import { writePlanned } from './write';
+
+/** A node's new place, in whole units. */
+export interface Place {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/**
+ * Writes places into the nodes of a document read from JSON, changing
+ * only `x` and `y` and keeping every other key where it was. True when
+ * anything changed.
+ */
+export function writePlaces(doc: unknown, places: readonly Place[]): boolean {
+  const nodes = (doc as { nodes?: unknown } | null)?.nodes;
+  if (!Array.isArray(nodes)) return false;
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const node of nodes)
+    if (node && typeof node === 'object' && typeof node.id === 'string')
+      byId.set(node.id, node as Record<string, unknown>);
+  let changed = false;
+  for (const place of places) {
+    const node = byId.get(place.id);
+    if (!node) continue;
+    if (node.x !== place.x || node.y !== place.y) {
+      node.x = place.x;
+      node.y = place.y;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export async function layout(
+  options: LayoutOptions,
+  ctx: Context
+): Promise<FileReport[]> {
+  const plan = new OutputPlan(ctx.inputs);
+  const base = commonFolder(ctx.inputs);
+  const tools = await loadTools();
+  const reports: FileReport[] = [];
+  for (const input of ctx.inputs) {
+    const report = await layoutOne(input, options, ctx, plan, base, tools);
+    ctx.printer.file(report);
+    reports.push(report);
+  }
+  return reports;
+}
+
+type Tools = Awaited<ReturnType<typeof loadTools>>;
+
+/** The layout and measuring code, loaded only for this command. */
+async function loadTools() {
+  const [core, svg, text, faces, layoutEntry, validate, mermaid] =
+    await Promise.all([
+      import('@drawsmith/core'),
+      import('@drawsmith/core/svg'),
+      import('@drawsmith/core/text'),
+      import('@drawsmith/core/text/faces/default'),
+      import('@drawsmith/core/layout'),
+      import('@drawsmith/core/validate'),
+      import('@drawsmith/core/mermaid'),
+    ]);
+  return {
+    shapes: core.defaultShapeRegistry,
+    measure: svg.measure,
+    measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
+    layoutDoc: layoutEntry.layoutDoc,
+    validateDoc: validate.validateDoc,
+    fromMermaid: mermaid.fromMermaid,
+  };
+}
+
+async function layoutOne(
+  input: Input,
+  options: LayoutOptions,
+  ctx: Context,
+  plan: OutputPlan,
+  base: string | undefined,
+  tools: Tools
+): Promise<FileReport> {
+  const source = await readSource(input, ctx.io);
+  if (!source.ok) return source.report;
+  const problems: Problem[] = [];
+
+  let doc: DiagramDoc;
+  if (source.kind === 'mermaid') {
+    if (options.write)
+      return failed(input, [
+        {
+          severity: 'error',
+          code: 'overwrites-input',
+          message:
+            '--write would replace Mermaid text with a document; write it to a folder with --out instead.',
+        },
+      ]);
+    const imported = tools.fromMermaid(source.text);
+    problems.push(...imported.warnings.map(mermaidProblem));
+    if (imported.status === 'unsupported') {
+      markUnsupported(problems, imported.keyword, true);
+      return failed(input, problems);
+    }
+    if (imported.status === 'empty' || isEmptyDoc(imported.doc)) {
+      problems.push(
+        emptyProblem(imported.status === 'empty' ? imported.reason : 'empty')
+      );
+      return failed(input, problems);
+    }
+    doc = imported.doc;
+  } else {
+    const json = readJson(source.text);
+    if (!json.ok) return failed(input, [json.problem]);
+    // Positions are written into the file as it is, so it must be a valid
+    // document first; repairing it would change more than the positions.
+    const valid = tools.validateDoc(json.value);
+    if (!valid.ok) {
+      for (const issue of valid.issues)
+        problems.push(
+          atPath(
+            { severity: 'error', code: issue.code, message: issue.message },
+            issue.path,
+            json.locate
+          )
+        );
+      return failed(input, problems);
+    }
+    doc = valid.doc;
+  }
+
+  const measured = tools.measure(doc, {
+    shapes: tools.shapes,
+    measurer: tools.measurer,
+  });
+  const laid = await tools.layoutDoc(doc, measured.sizes, {
+    shapes: tools.shapes,
+    worker: false,
+    ...(options.fresh ? { positions: 'fresh' as const } : {}),
+  });
+  for (const n of laid.notes)
+    problems.push({
+      severity: 'warning',
+      code: n.code,
+      message: n.message,
+      ...(n.id !== undefined ? { id: n.id } : {}),
+    });
+  if (!laid.ok) {
+    problems.push({
+      severity: 'error',
+      code: 'invalid',
+      message: 'The document could not be laid out.',
+    });
+    return failed(input, problems);
+  }
+
+  let ids: Set<string> | undefined;
+  if (laid.method === 'layered') ids = undefined;
+  else if (laid.method === 'arranged')
+    ids = new Set([
+      ...(laid.arranged?.placed ?? []),
+      ...(laid.arranged?.moved ?? []),
+    ]);
+  else ids = new Set();
+  if (laid.method === 'sequence' || laid.method === 'radial')
+    problems.push({
+      severity: 'info',
+      code: 'not-positioned',
+      message: `A ${laid.method === 'sequence' ? 'sequence diagram' : 'mind map'} is laid out the same way every time, so no positions are written.`,
+    });
+  const places: Place[] = laid.geometry.nodes
+    .filter(b => !ids || ids.has(b.id))
+    .map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) }));
+  // A document read from JSON keeps its own text, so the change is only the
+  // positions; one read from Mermaid is written out whole.
+  let text: string;
+  if (source.kind === 'json') text = writeNodePlaces(source.text, places);
+  else {
+    writePlaces(doc, places);
+    text = stableJson(doc);
+  }
+  const changed = text !== source.text;
+
+  const outputs: string[] = [];
+  if (options.write && input.path) {
+    if (!changed)
+      return { file: input.shown, status: 'unchanged', outputs, problems };
+    const ok = await writePlanned(
+      ctx,
+      undefined,
+      input,
+      input.path,
+      text,
+      outputs,
+      problems
+    );
+    return {
+      file: input.shown,
+      status: ok ? 'ok' : 'failed',
+      outputs,
+      problems,
+    };
+  }
+  const name =
+    source.kind === 'json' && input.path
+      ? (input.path.split(/[\\/]/).pop() as string)
+      : `${input.stem}.drawsmith.json`;
+  const path =
+    input.path && options.out !== undefined
+      ? outputPath(input, name, options.out, base, ctx.io.cwd)
+      : undefined;
+  const ok = await writePlanned(
+    ctx,
+    plan,
+    input,
+    path,
+    text,
+    outputs,
+    problems
+  );
+  return { file: input.shown, status: ok ? 'ok' : 'failed', outputs, problems };
+}

@@ -10,7 +10,7 @@ import type {
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 
 // A route is part of the picture: an edit changes only the routes it has
 // to, and undo gives back the routes from before it point for point.
@@ -57,7 +57,7 @@ const CLEAR = 11.5;
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -95,7 +95,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open(): Promise<{ store: DiagramStore; editor: Editor }> {
+async function open(): Promise<{ store: DiagramStore; editor: EditorSession }> {
   const read = fromMermaid(ARCHITECTURE);
   if (read.status !== 'ok') throw new Error('not read');
   const store = createDiagramStore({ doc: read.doc });
@@ -120,7 +120,7 @@ interface Pic {
   geometry: Geometry;
 }
 
-function now(store: DiagramStore, editor: Editor): Pic {
+function now(store: DiagramStore, editor: EditorSession): Pic {
   const g = editor.getGeometry();
   if (!g) throw new Error('no picture');
   return {
@@ -130,14 +130,17 @@ function now(store: DiagramStore, editor: Editor): Pic {
 }
 
 /** Waits for the picture to be drawn again from the document. */
-async function redrawn(editor: Editor, from: Geometry | null): Promise<void> {
+async function redrawn(
+  editor: EditorSession,
+  from: Geometry | null
+): Promise<void> {
   await vi.waitFor(() => expect(editor.getGeometry()).not.toBe(from), {
     timeout: 10_000,
   });
   runFrames();
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -161,7 +164,12 @@ function pointer(
   );
 }
 
-function drag(editor: Editor, from: Point, to: Point, alt = false): void {
+function drag(
+  editor: EditorSession,
+  from: Point,
+  to: Point,
+  alt = false
+): void {
   pointer(svg, 'pointerdown', screen(editor, from), { altKey: alt });
   for (let i = 1; i <= 8; i++) {
     const p = {
@@ -272,7 +280,7 @@ function holds(step: string, a: Pic, b: Pic): void {
   expect(offLine(b.geometry), step).toEqual([]);
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };

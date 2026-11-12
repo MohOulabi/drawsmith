@@ -16,7 +16,7 @@ import {
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
   type ContextMenuRequest,
-  type Editor,
+  type EditorSession,
   type NodeSpec,
   type PointerKind,
 } from '../editor/session';
@@ -29,7 +29,7 @@ const NOTHING = (): (() => void) => () => {};
  * one is in the page. With two canvases under one `Root`, it is the one
  * that last had focus (the first to start, until one has).
  */
-export function useEditor(): Editor | null {
+export function useEditor(): EditorSession | null {
   const { editors } = useRootContext('useEditor');
   return useSyncExternalStore(editors.subscribe, editors.get, () => null);
 }
@@ -37,8 +37,8 @@ export function useEditor(): Editor | null {
 /** Reads `get(editor)` again whenever the session says something
  *  changed; the component re-renders only when the value does. */
 export function useEditorValue<T>(
-  editor: Editor | null,
-  get: (editor: Editor) => T,
+  editor: EditorSession | null,
+  get: (editor: EditorSession) => T,
   none: T
 ): T {
   const subscribe = editor?.subscribe ?? NOTHING;

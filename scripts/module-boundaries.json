@@ -98,6 +98,16 @@
       "reason": "hit testing, culling and the spatial index are @drawsmith/core/geometry, so a page that only shows a diagram never loads them; the main entry keeps only the geometry records"
     },
     {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/render"],
+      "reason": "drawing a source to an SVG string in one call holds Mermaid, layout and the renderer together for servers and build steps; it is @drawsmith/core/render, and no entry a browser page loads reaches it"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": ["packages/core/src/render"],
+      "reason": "drawing a source to an SVG string in one call holds Mermaid, layout and the renderer together for servers and build steps; it is @drawsmith/core/render, and no entry a browser page loads reaches it"
+    },
+    {
       "entry": "packages/core/src/svg/index.ts",
       "mustNotReach": ["flatbush"],
       "reason": "drawing never needs the spatial index"

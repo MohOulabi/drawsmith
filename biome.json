@@ -14,7 +14,8 @@
       "!**/CHANGELOG.md",
       "!corpus/stress",
       "!corpus/manifest.json",
-      "!corpus/json"
+      "!corpus/json",
+      "!packages/export/src/flatten/__golden__"
     ]
   },
   "formatter": {

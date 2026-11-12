@@ -27,6 +27,7 @@
     "check:size": "bun scripts/check-size.ts",
     "check:licences": "bun scripts/check-licences.ts",
     "check:graph": "bun scripts/check-graph.ts",
+    "check:build": "bun scripts/check-build.ts",
     "changeset": "changeset"
   },
   "devDependencies": {

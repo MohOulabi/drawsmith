@@ -1,0 +1,14 @@
+{
+  /* The proof page and its browser check. They run under Bun, drive
+     Chrome (DOM types for the code that runs in the page) and are never
+     part of the published package. */
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "isolatedDeclarations": false,
+    "rootDir": ".."
+  },
+  "include": [".", "../src"],
+  "references": [{ "path": "../../core" }]
+}

@@ -40,8 +40,8 @@ import {
 import {
   type ContextMenuRequest,
   createEditor,
-  type Editor,
   type EditorAction,
+  type EditorSession,
   type KeyInput,
   type Keymap,
 } from '../editor/session';
@@ -63,7 +63,7 @@ export interface CanvasHandle {
   zoomTo(zoom: number): void;
   /** The editing session, for hosts that drive it directly; null before
    *  the canvas is in the page. */
-  getEditor(): Editor | null;
+  getEditor(): EditorSession | null;
   /** Gives the canvas keyboard focus. */
   focus(): void;
 }
@@ -215,7 +215,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   nodeSize.current = props.nodeSize;
   const contentMemory = useRef<unknown>(null);
   const content = useRef<ContentOutput | null>(null);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<EditorSession | null>(null);
   /** What part of a large diagram is drawn; null: all of it. */
   const [area, setArea] = useState<DrawnArea>(null);
   const areaRef = useRef<DrawnArea>(null);

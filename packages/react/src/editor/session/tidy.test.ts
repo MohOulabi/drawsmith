@@ -2,7 +2,7 @@
 import type { DiagramDoc, Geometry, Rect } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
-import type { Editor } from './session';
+import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 
 // Laying a diagram out again from the session: all of it, the selection,
@@ -48,14 +48,14 @@ function overlaps(g: Geometry): string[] {
   return out;
 }
 
-function box(editor: Editor, id: string): Rect | undefined {
+function box(editor: EditorSession, id: string): Rect | undefined {
   return editor.getGeometry()?.nodes.find(n => n.id === id);
 }
 
 /** Runs a tidy and waits for it and the picture it gives. */
 async function tidyUp(
   store: DiagramStore,
-  editor: Editor,
+  editor: EditorSession,
   name: 'tidy' | 'tidySelection',
   args?: unknown
 ): Promise<void> {
@@ -70,7 +70,10 @@ async function tidyUp(
 }
 
 /** Waits until the picture shows the store's document. */
-async function settled(store: DiagramStore, editor: Editor): Promise<void> {
+async function settled(
+  store: DiagramStore,
+  editor: EditorSession
+): Promise<void> {
   await vi.waitFor(() => {
     const doc = store.getState().doc;
     for (const n of doc.nodes)
@@ -79,7 +82,7 @@ async function settled(store: DiagramStore, editor: Editor): Promise<void> {
   s.runFrames();
 }
 
-function picture(editor: Editor): string {
+function picture(editor: EditorSession): string {
   return JSON.stringify(editor.getGeometry());
 }
 

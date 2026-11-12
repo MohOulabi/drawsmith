@@ -3,26 +3,26 @@
    ends; with more than one, the one that last had focus is the one the
    hooks see. */
 
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 
 /** The sessions of the canvases under one `Root`. */
 export interface EditorSlot {
   /** The session the hooks see, or null before a canvas is in the page. */
-  get(): Editor | null;
+  get(): EditorSession | null;
   /** A canvas's session joins; it is the one seen when it is the only
    *  one. Returns the function that takes it out again. */
-  join(editor: Editor): () => void;
+  join(editor: EditorSession): () => void;
   /** A canvas took focus: its session is the one seen. */
-  focus(editor: Editor): void;
+  focus(editor: EditorSession): void;
   subscribe(listener: () => void): () => void;
 }
 
 /** An empty slot, one per `Root`. */
 export function createEditorSlot(): EditorSlot {
-  const joined: Editor[] = [];
+  const joined: EditorSession[] = [];
   const listeners = new Set<() => void>();
-  let current: Editor | null = null;
-  const show = (next: Editor | null) => {
+  let current: EditorSession | null = null;
+  const show = (next: EditorSession | null) => {
     if (next === current) return;
     current = next;
     for (const fn of [...listeners]) fn();

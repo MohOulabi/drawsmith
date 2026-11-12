@@ -71,9 +71,23 @@ bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the se
 
 The Vite example has four pages: the viewer (`/`), the editor with the kit (`/kit.html`), an editor whose controls are built from the hooks (`/edit.html`), and nodes drawn with the page's own components (`/custom.html`).
 
+## Outside the browser
+
+```sh
+drawsmith render "docs/**/*.mmd" --out docs/img --theme light,dark
+drawsmith check "docs/**/*.drawsmith.json"
+```
+
+- `@drawsmith/cli`: `render`, `convert`, `check` and `layout` over files and globs. The same input gives the same bytes; an invalid input gives a non-zero exit and a `file:line:column` message, with annotations on GitHub.
+- `@drawsmith/markdown`: remark and rehype plugins that draw `mermaid` and `drawsmith` code blocks when a site is built, as one inline SVG that follows the site's light and dark theme, with no script.
+- `@drawsmith/export`: PNG without a browser on a server (through resvg), in a worker (its wasm build) and in a page (the canvas), at any scale, light or dark, with a transparent background if asked, for the whole diagram or the selection.
+- `renderDiagram` in `@drawsmith/core/render`: Mermaid text or a document to an SVG string in one call.
+
+Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply. The command line's GitHub Actions workflow has not been run on GitHub yet.
+
 ## Where it is going
 
-Org charts and network diagrams. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; of the packages below, only `core`, `react` and `icons` hold anything.
+Org charts and network diagrams. PDF export. An MCP server and AI kit so models can create, change and render diagrams. None of that is built yet; `mcp` is the one package below that holds nothing.
 
 ## Packages
 
@@ -81,7 +95,7 @@ Org charts and network diagrams. PNG and PDF export, a Markdown plugin, a CLI, a
 | --- | --- |
 | `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid |
 | `@drawsmith/react` | The `Diagram` view; editing in `@drawsmith/react/edit` (the canvas and the hooks); the optional kit in `@drawsmith/react/ui` |
-| `@drawsmith/export` | PNG and PDF from SVG, through resvg on servers and canvas in browsers |
+| `@drawsmith/export` | PNG from SVG, through resvg on servers and in workers and the canvas in browsers, and the flattener that makes an SVG any strict renderer can draw |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |
 | `@drawsmith/mcp` | An MCP server over stdio, plus an HTTP handler to mount in any app |
@@ -107,6 +121,7 @@ The checks CI runs after those, each a root script:
 | `bun run check:size` | Gzipped size of every entry point and self-contained module against its budget (build first) |
 | `bun run check:licences` | Every installed dependency's licence against `scripts/licence-policy.json` |
 | `bun run check:graph` | Declared dependencies between packages, and the boundaries of the modules inside them |
+| `bun run check:build` | That building over an old `dist` gives the same files and bytes as a clean build |
 
 ## Licence
 

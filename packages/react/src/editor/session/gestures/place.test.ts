@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditor, type Editor } from '../session';
+import { createEditor, type EditorSession } from '../session';
 import { PLACE_TOOL } from './place';
 
 // Adding nodes by click, by dragging in from outside the canvas and
@@ -28,7 +28,7 @@ let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
 let palette: HTMLButtonElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -81,7 +81,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -91,7 +91,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -118,7 +118,7 @@ function pointer(
 /** A click on the canvas at a canvas point; Alt held, so nothing snaps,
  *  unless `snap`. */
 function click(
-  editor: Editor,
+  editor: EditorSession,
   at: Point,
   init: PointerEventInit = {},
   snap = false
@@ -138,7 +138,7 @@ function added(store: DiagramStore) {
 }
 
 /** Waits for the picture to draw node `id`. */
-async function drawn(editor: Editor, id: string) {
+async function drawn(editor: EditorSession, id: string) {
   await vi.waitFor(() =>
     expect(editor.getGeometry()?.nodes.some(n => n.id === id)).toBe(true)
   );

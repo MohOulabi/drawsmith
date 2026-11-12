@@ -20,7 +20,7 @@ import {
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
 import { DEFAULT_LABELS, type Labels, wordsOf } from '../editor/labels';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import {
   type KeymapValue,
   type Shortcut,
@@ -115,7 +115,7 @@ function drawnBoxes(g: Geometry): Record<Id, Rect> {
 /** `args` as the session gives them to a command: a plain record without
  *  boxes gets the boxes of everything drawn, which `align` and
  *  `distribute` need for nodes whose size layout decides. */
-function asSessionGives(args: unknown, editor: Editor | null): unknown {
+function asSessionGives(args: unknown, editor: EditorSession | null): unknown {
   const g = editor?.getGeometry();
   if (
     !g ||
@@ -145,7 +145,7 @@ function enabledNow(
   entry: CommandEntry,
   state: DiagramState,
   args: unknown,
-  editor: Editor | null
+  editor: EditorSession | null
 ): boolean {
   const whole = tidyScope(entry, args);
   if (whole === null)
@@ -166,7 +166,7 @@ function enabledNow(
  *  before anything is drawn, 1 once it is, 2 while a tidy is laid out. A
  *  hook re-renders on a change of this, not on every change of the
  *  session. */
-function sessionPhase(editor: Editor): number {
+function sessionPhase(editor: EditorSession): number {
   return editor.isBusy() ? 2 : editor.getGeometry() ? 1 : 0;
 }
 
@@ -182,7 +182,7 @@ function sessionPhase(editor: Editor): number {
  */
 function runVia(
   store: DiagramStore,
-  editor: Editor | null,
+  editor: EditorSession | null,
   entry: CommandEntry,
   args: unknown,
   options: RunOptions | undefined

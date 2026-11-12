@@ -4,7 +4,7 @@ import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PortMark } from '../overlay';
-import { createEditor, type Editor } from '../session';
+import { createEditor, type EditorSession } from '../session';
 import {
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
@@ -35,7 +35,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -75,7 +75,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -85,7 +85,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -110,7 +110,7 @@ function pointer(
 }
 
 /** Moves the pointer over the canvas with nothing pressed. */
-function hover(editor: Editor, at: Point): void {
+function hover(editor: EditorSession, at: Point): void {
   pointer(svg, 'pointermove', screen(editor, at));
   runFrames();
 }
@@ -118,7 +118,7 @@ function hover(editor: Editor, at: Point): void {
 /** Presses at `from`, moves through `via` and to `to` a frame at a time,
  *  and lets go unless `release` is false. */
 function drag(
-  editor: Editor,
+  editor: EditorSession,
   from: Point,
   to: Point,
   { via = [] as Point[], release = true } = {}
@@ -137,19 +137,19 @@ function key(k: string): void {
   );
 }
 
-function box(editor: Editor, id: string) {
+function box(editor: EditorSession, id: string) {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return b;
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = box(editor, id);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
 
 /** Where a side's connection point of node `id` is drawn. */
-function sidePoint(editor: Editor, id: string, side: string): Point {
+function sidePoint(editor: EditorSession, id: string, side: string): Point {
   const b = box(editor, id);
   const o = PORT_OFFSET / editor.viewport.get().zoom;
   const at: Record<string, Point> = {
@@ -161,14 +161,14 @@ function sidePoint(editor: Editor, id: string, side: string): Point {
   return at[side] as Point;
 }
 
-function ports(editor: Editor): readonly PortMark[] {
+function ports(editor: EditorSession): readonly PortMark[] {
   return editor.getOverlay().connect?.ports ?? [];
 }
 
 const EMPTY: Point = { x: 900, y: 600 };
 
 /** Waits until the picture draws edge `id`. */
-async function drawn(editor: Editor, id: string): Promise<void> {
+async function drawn(editor: EditorSession, id: string): Promise<void> {
   await vi.waitFor(() =>
     expect(editor.getGeometry()?.edges.some(e => e.id === id)).toBe(true)
   );

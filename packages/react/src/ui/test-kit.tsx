@@ -9,7 +9,7 @@ import {
 } from '@drawsmith/core/edit';
 import {
   Canvas,
-  type Editor,
+  type EditorSession,
   type KeyBinding,
   type LabelsInput,
   Root,
@@ -36,7 +36,7 @@ export const DOC: DiagramDoc = {
 } as DiagramDoc;
 
 /** The session the hooks see, for the test to read. */
-export const seen: { editor: Editor | null } = { editor: null };
+export const seen: { editor: EditorSession | null } = { editor: null };
 
 function Probe(): null {
   seen.editor = useEditor();

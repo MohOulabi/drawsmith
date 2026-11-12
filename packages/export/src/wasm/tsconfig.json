@@ -1,0 +1,13 @@
+{
+  /* The wasm entry runs in workers and edge runtimes: fetch, Response and
+     WebAssembly come from the DOM's types. Its tests run in Node and hold
+     it to the server entry, which they import. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": [".", "../png", "../flatten", "../node"],
+  "references": [{ "path": "../../../core" }]
+}

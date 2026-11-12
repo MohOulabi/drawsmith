@@ -6,8 +6,15 @@ import './kit.css';
 
 import { createDiagramStore } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
+import { pngFormat } from '@drawsmith/export/browser';
 import type { CanvasHandle } from '@drawsmith/react/edit';
-import { type ColourPickerProps, Editor, Inspector } from '@drawsmith/react/ui';
+import {
+  type ColourPickerProps,
+  Editor,
+  ExportButton,
+  type ExportFormat,
+  Inspector,
+} from '@drawsmith/react/ui';
 import {
   createContext,
   StrictMode,
@@ -46,6 +53,20 @@ async function sampleDoc(id: string) {
 }
 
 type Language = 'en' | 'ar';
+
+/** The kit's export formats with a PNG added: the selection, or the whole
+ *  diagram when nothing is selected, at twice the size, on a transparent
+ *  background. */
+const PNG_FORMATS: Record<
+  Language,
+  (defaults: readonly ExportFormat[]) => ExportFormat[]
+> = {
+  en: d => [...d, pngFormat({ scale: 2, background: 'transparent' })],
+  ar: d => [
+    ...d,
+    pngFormat({ scale: 2, background: 'transparent', label: 'صورة PNG' }),
+  ],
+};
 
 /** The language from the address, so a link can open the page in
  *  Arabic. */
@@ -132,6 +153,12 @@ function KitPage() {
             ref={canvas}
             {...(arabic ? { labels: EDITOR_AR, uiLabels: UI_AR } : {})}
             inspector={<Inspector colourPicker={BrowserPicker} />}
+            export={
+              <ExportButton
+                buttonClassName='ds-ui-editor-export'
+                formats={PNG_FORMATS[language]}
+              />
+            }
           />
         </main>
       </PageWordsContext.Provider>

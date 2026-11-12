@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 
 // Asking for a context menu: a right click and the keys, what they do
 // to the selection, and the browser's own menu left alone while nobody
@@ -25,7 +25,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -75,7 +75,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -85,7 +85,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -109,7 +109,7 @@ function pointer(
   );
 }
 
-function rightClick(editor: Editor, at: Point): MouseEvent {
+function rightClick(editor: EditorSession, at: Point): MouseEvent {
   const p = screen(editor, at);
   const e = new MouseEvent('contextmenu', {
     bubbles: true,
@@ -132,7 +132,7 @@ function keyDown(init: KeyboardEventInit): KeyboardEvent {
   return e;
 }
 
-function middleOf(editor: Editor, id: string): Point {
+function middleOf(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };

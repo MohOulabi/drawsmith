@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOUCH_LIFT } from './gestures/place';
 import { EMPTY_OVERLAY } from './overlay';
 import type { ContextMenuRequest } from './session';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 import { LONG_PRESS_MS, touchHandleAt } from './touch';
 
 // Editing with fingers: pointer events with `pointerType: 'touch'`, the
@@ -27,7 +27,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -77,7 +77,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -89,11 +89,11 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
-function middleOf(editor: Editor, id: string): Point {
+function middleOf(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -121,22 +121,22 @@ function pointer(
 }
 
 /** A finger `id` down at a canvas point. */
-function down(editor: Editor, at: Point, id = 1): void {
+function down(editor: EditorSession, at: Point, id = 1): void {
   pointer(svg, 'pointerdown', screen(editor, at), { pointerId: id });
 }
 
 /** Finger `id` moved to a canvas point, with a frame run. */
-function move(editor: Editor, at: Point, id = 1): void {
+function move(editor: EditorSession, at: Point, id = 1): void {
   pointer(window, 'pointermove', screen(editor, at), { pointerId: id });
   runFrames();
 }
 
-function up(editor: Editor, at: Point, id = 1): void {
+function up(editor: EditorSession, at: Point, id = 1): void {
   pointer(window, 'pointerup', screen(editor, at), { pointerId: id });
   runFrames();
 }
 
-function tap(editor: Editor, at: Point): void {
+function tap(editor: EditorSession, at: Point): void {
   down(editor, at);
   up(editor, at);
 }
@@ -144,7 +144,7 @@ function tap(editor: Editor, at: Point): void {
 /** A finger from `from` to `to` in `steps` frames, let go unless
  *  `release` is false. */
 function swipe(
-  editor: Editor,
+  editor: EditorSession,
   from: Point,
   to: Point,
   { steps = 5, release = true, id = 1 } = {}
@@ -168,7 +168,7 @@ function nodeAt(store: DiagramStore, id: string): Point {
 }
 
 /** Nothing pressed, nothing being drawn, no store gesture open. */
-function atRest(store: DiagramStore, editor: Editor): boolean {
+function atRest(store: DiagramStore, editor: EditorSession): boolean {
   const o = editor.getOverlay();
   return (
     !store.getState().gesture &&
@@ -436,7 +436,7 @@ describe('double tap', () => {
 
 describe('handles for a finger', () => {
   /** The resize handle at the bottom right of `id`, in canvas units. */
-  function corner(editor: Editor): Point {
+  function corner(editor: EditorSession): Point {
     const h = editor.getOverlay().handles.find(m => m.handle === 'se');
     if (!h) throw new Error('no handle');
     return { x: h.x, y: h.y };

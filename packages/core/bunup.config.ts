@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunPlugin } from 'bun';
 import { defineConfig } from 'bunup';
+import { cleanDist } from '../../bunup.shared';
 
 import {
   buildJsonSchema,
@@ -160,6 +161,32 @@ const partsOnDemand: BunPlugin = {
   },
 };
 
+/* The render entry draws through the published entries, by name: built,
+   its relative imports of the modules behind them name those entries, so
+   it adds only its own code, never changes how the other entries are split
+   into shared files, and loads the font tables from their own entry. */
+const RENDER_IMPORTS: Record<string, string> = {
+  '../coerce': '@drawsmith/core',
+  '../describe': '@drawsmith/core',
+  '../shapes': '@drawsmith/core',
+  '../layout': '@drawsmith/core/layout',
+  '../mermaid': '@drawsmith/core/mermaid',
+  '../svg': '@drawsmith/core/svg',
+  '../text': '@drawsmith/core/text',
+  '../text/faces/default': '@drawsmith/core/text/faces/default',
+};
+const renderByName: BunPlugin = {
+  name: 'render-by-name',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/[a-z/]+$/ }, args => {
+      const published = RENDER_IMPORTS[args.path];
+      return published && args.importer.endsWith('/render/render.ts')
+        ? { path: published, external: true }
+        : undefined;
+    });
+  },
+};
+
 export default defineConfig({
   /* The text module is its own entry point, and so is each font face, so a
      page that uses one weight loads one table. The main entry never loads a
@@ -175,7 +202,9 @@ export default defineConfig({
      (`./layout/arranged`), and so are the sequence and radial layouts
      (`./layout/sequence`, `./layout/radial`). Hit testing and culling over a spatial index are
      their own entry (`./geometry`), so a page that shows a small diagram
-     loads them only when it needs them. */
+     loads them only when it needs them. Drawing a source to an SVG string
+     in one call (`./render`) holds Mermaid, layout and the renderer
+     together, for servers and build steps, so it is an entry of its own. */
   entry: [
     'src/index.ts',
     'src/edit.ts',
@@ -189,6 +218,7 @@ export default defineConfig({
     'src/mermaid/index.ts',
     'src/mermaid/write/index.ts',
     'src/routing/index.ts',
+    'src/render/index.ts',
     'src/routing/edit.ts',
     'src/svg/index.ts',
     'src/text/index.ts',
@@ -208,6 +238,15 @@ export default defineConfig({
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
   target: 'browser',
-  plugins: [noSourcePaths, routingOnDemand, arrangedOnDemand, partsOnDemand],
+  /* bunup's own clean does not wait; see cleanDist. */
+  clean: false,
+  plugins: [
+    cleanDist,
+    noSourcePaths,
+    routingOnDemand,
+    arrangedOnDemand,
+    partsOnDemand,
+    renderByName,
+  ],
   onSuccess: writeGenerated,
 });

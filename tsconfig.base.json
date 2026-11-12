@@ -55,9 +55,11 @@
       "@drawsmith/core/mermaid/write": [
         "./packages/core/src/mermaid/write/index.ts"
       ],
+      "@drawsmith/core/render": ["./packages/core/src/render/index.ts"],
       "@drawsmith/core/routing": ["./packages/core/src/routing/index.ts"],
       "@drawsmith/core/routing/edit": ["./packages/core/src/routing/edit.ts"],
       "@drawsmith/core/svg": ["./packages/core/src/svg/index.ts"],
+      "@drawsmith/export/flatten": ["./packages/export/src/flatten/index.ts"],
       "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],

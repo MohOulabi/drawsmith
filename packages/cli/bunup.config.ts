@@ -1,8 +1,10 @@
 import { defineConfig } from 'bunup';
-import { declareEmptyEntry } from '../../bunup.shared';
+import { cleanDist } from '../../bunup.shared';
 
 export default defineConfig({
-  entry: 'src/index.ts',
+  entry: ['src/index.ts', 'src/bin.ts'],
   format: ['esm', 'cjs'],
-  onSuccess: declareEmptyEntry,
+  /* bunup's own clean does not wait; see cleanDist. */
+  clean: false,
+  plugins: [cleanDist],
 });

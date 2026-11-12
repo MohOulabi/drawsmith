@@ -18,7 +18,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { rebind } from '../editor/keys';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import { Root } from '../parts';
 import { row, withStore } from './test-root';
 import {
@@ -287,7 +287,7 @@ const PILED: DiagramDoc = {
 };
 
 const got: {
-  editor: Editor | null;
+  editor: EditorSession | null;
   tidy: CommandValue | null;
   values: readonly CommandValue[];
   busy: boolean;

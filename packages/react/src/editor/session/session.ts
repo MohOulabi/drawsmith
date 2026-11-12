@@ -198,7 +198,7 @@ export interface ContextMenuRequest {
 export type EditorStatus = 'loading' | 'ready' | 'error';
 
 /** An editing session; see `createEditor`. */
-export interface Editor {
+export interface EditorSession {
   /** The store it edits. */
   readonly store: DiagramStore;
   /** Pan, zoom and fit of the element. */
@@ -471,7 +471,7 @@ function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
 export function createEditor(
   element: SVGSVGElement,
   options: EditorOptions
-): Editor {
+): EditorSession {
   const { store } = options;
   const shapes = options.shapes ?? defaultShapeRegistry;
   const keymap: Keymap =

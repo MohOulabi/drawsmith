@@ -12,7 +12,7 @@ import {
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExtensionContext } from './extension';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.
@@ -39,7 +39,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -79,7 +79,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -90,7 +90,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
 }
 
 /** Where a canvas point is on screen. */
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -117,7 +117,7 @@ function pointer(
 /** A press at `from` in canvas units, moved in `steps` frames to `to`,
  *  and let go unless `release` is false. */
 function drag(
-  editor: Editor,
+  editor: EditorSession,
   from: Point,
   to: Point,
   { steps = 5, shift = false, release = true, alt = false } = {}
@@ -140,7 +140,7 @@ function drag(
   if (release) pointer(window, 'pointerup', screen(editor, to));
 }
 
-function click(editor: Editor, at: Point, shift = false): void {
+function click(editor: EditorSession, at: Point, shift = false): void {
   pointer(svg, 'pointerdown', screen(editor, at), { shiftKey: shift });
   pointer(window, 'pointerup', screen(editor, at), { shiftKey: shift });
 }
@@ -156,7 +156,7 @@ function key(target: EventTarget, k: string, init: KeyboardEventInit = {}) {
   );
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -421,7 +421,7 @@ describe('snapping while moving', () => {
   });
 });
 
-function handleAt(editor: Editor, handle: string): Point {
+function handleAt(editor: EditorSession, handle: string): Point {
   const m = editor.getOverlay().handles.find(h => h.handle === handle);
   if (!m) throw new Error(`no ${handle} handle`);
   return { x: m.x, y: m.y };

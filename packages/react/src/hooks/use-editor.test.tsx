@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
-import type { ContextMenuRequest, Editor } from '../editor/session';
+import type { ContextMenuRequest, EditorSession } from '../editor/session';
 import type { Viewport } from '../editor/viewport';
 import { Root } from '../parts';
 import {
@@ -38,7 +38,7 @@ const DOC: DiagramDoc = {
 
 /** What the hooks gave on the last render, for the test to read. */
 const seen: {
-  editor?: Editor | null;
+  editor?: EditorSession | null;
   tool?: ToolValue;
   place?: PlaceValue;
   menu?: ContextMenuValue;

@@ -79,6 +79,20 @@
       "mustNotLoad": ["@drawsmith/core/text/faces/*"]
     },
     {
+      "entry": "@drawsmith/core/render",
+      "limitKb": 2,
+      "external": [
+        "elkjs",
+        "@drawsmith/core",
+        "@drawsmith/core/layout",
+        "@drawsmith/core/mermaid",
+        "@drawsmith/core/svg",
+        "@drawsmith/core/text",
+        "@drawsmith/core/text/faces/default"
+      ],
+      "source": "a source to an SVG string in one call, for servers, build steps and command-line tools: 1.1 kB on top of the entries it draws through, which it loads by their published names (the main entry, layout, Mermaid, svg and text) so it never changes how they are split; with those entries, and the routing, keeper, sequence and radial entries layout loads on demand, it measured 111.4 kB without elkjs and the font tables, which no page that only reads or only draws in a browser imports"
+    },
+    {
       "entry": "@drawsmith/core/text",
       "limitKb": 3,
       "source": "the text runtime stays under 3 kB; each face's table is its own entry, measured but not held to this budget"
@@ -104,6 +118,40 @@
       "entry": "@drawsmith/icons/cloud",
       "limitKb": 7,
       "source": "the cloud icon loader with the same SVG reader, 6.2 kB when first built"
+    },
+    {
+      "entry": "@drawsmith/markdown",
+      "limitKb": 12,
+      "external": ["@drawsmith/core", "@drawsmith/core/render"],
+      "source": "the remark and rehype plugins on top of @drawsmith/core/render, which draws every diagram: 11.4 kB when they landed, most of it hastscript with the HTML and SVG property tables of property-information that turn the SVG's attributes into hast's property names, and the rest finding blocks, the fence options, the cache and the note for a block not drawn; it runs at build time, so no page loads it"
+    },
+    {
+      "entry": "@drawsmith/export",
+      "limitKb": 8,
+      "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
+      "source": "the export entry, which holds only the SVG flattener: 7.8 kB when it landed, about 6.5 kB of it the flattener (reading and writing the SVG, the stylesheet and var() with fallbacks, color-mix() and Oklab, Oklch and the sRGB forms it reads, fonts, weights and right-to-left lines, and the check) and the rest the default theme's colours from @drawsmith/core/svg; the PNG code has entries of its own, ./node, ./wasm and ./browser, so this entry stays the flattener alone"
+    },
+    {
+      "entry": "@drawsmith/export/flatten",
+      "limitKb": 8,
+      "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
+      "source": "the SVG flattener on its own, so a page or worker that only flattens never loads the image code: 7.8 kB when it landed, about 6.5 kB of it the flattener and the rest the default theme's colours from @drawsmith/core/svg"
+    },
+    {
+      "entry": "@drawsmith/export/node",
+      "limitKb": 11,
+      "external": ["@drawsmith/core", "@resvg/resvg-js"],
+      "source": "PNG on a server on top of core and resvg's native binding, which it loads on its first drawing: 10.3 kB when it landed, about 7 kB of it the flattener it draws through and the rest preparing the SVG for a scale and a background with the pixel limit, finding the bundled fonts, unpacking WOFF fonts a host passes, the selection helper and drawing a source in one call; the fonts are files beside it, not counted here"
+    },
+    {
+      "entry": "@drawsmith/export/wasm",
+      "limitKb": 11,
+      "source": "PNG in workers and edge runtimes through @resvg/resvg-wasm, an optional peer left out here: 10.7 kB when it landed, about 8 kB of it the flattener with the default theme's colours from @drawsmith/core/svg and the rest preparing the SVG, the selection helper and starting the wasm module once"
+    },
+    {
+      "entry": "@drawsmith/export/browser",
+      "limitKb": 13,
+      "source": "PNG in a page drawn by the browser's own canvas: 13.0 kB when it landed, about 8 kB of it the flattener with the default theme's colours, about 2 kB renderSvg from @drawsmith/core/svg for the kit's format, and the rest finding the page's font faces and embedding them as data, drawing through a canvas, the selection helper and the export format"
     },
     {
       "entry": "@drawsmith/react",
@@ -134,6 +182,12 @@
       "limitKb": 3,
       "external": ["@drawsmith/core", "@drawsmith/react"],
       "source": "a host's own React content inside nodes and on edge labels: calling the renderers only when an element, its box or its state changes, leaving out the label the content replaces, and the layer that places it over the drawing; the main entry loads it on demand when a diagram is given a renderer, and the editing canvas reaches it by name"
+    },
+    {
+      "entry": "@drawsmith/cli",
+      "limitKb": 13,
+      "external": ["@drawsmith/core"],
+      "source": "the drawsmith command on top of @drawsmith/core, whose entries it loads by their published names only for the commands that need them: 12.3 kB when it landed, measured with every command bundled in, about 2.1 kB of it the help texts and the rest reading arguments, walking folders for glob patterns, reading JSON to place errors and to write positions in place, and the four commands; it runs in Node and Bun, so no page loads it"
     }
   ],
   "modules": [

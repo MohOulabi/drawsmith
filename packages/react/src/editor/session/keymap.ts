@@ -19,7 +19,7 @@ export type EditorAction =
   | { type: 'context-menu' }
   /** An action of the host's own, such as opening its command palette:
    *  the session only tells whoever listens for `name`
-   *  (`Editor.onAction`). */
+   *  (`EditorSession.onAction`). */
   | { type: 'host'; name: string }
   /** Adds to the selection the edges at it and what is at their other
    *  ends, one step each time. */

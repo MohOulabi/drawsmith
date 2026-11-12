@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import { helpText, parseCommandLine, parseThemes, UsageError } from './args';
+import { CHECK_HELP, RENDER_HELP, TOOL_HELP } from './help';
+
+function usage(argv: string[]): string {
+  try {
+    parseCommandLine(argv);
+  } catch (error) {
+    if (error instanceof UsageError) return error.message;
+    throw error;
+  }
+  throw new Error(`${argv.join(' ')} was read without a usage error`);
+}
+
+describe('parseCommandLine', () => {
+  it('reads render with every option', () => {
+    expect(
+      parseCommandLine([
+        'render',
+        'docs/**/*.mmd',
+        '-',
+        '--out',
+        'img',
+        '--theme',
+        'light, dark,light',
+        '--no-background',
+        '--direction',
+        'lr',
+        '--title',
+        'Checkout',
+        '--strict',
+        '-q',
+      ])
+    ).toEqual({
+      command: 'render',
+      files: ['docs/**/*.mmd', '-'],
+      quiet: true,
+      json: false,
+      verbose: false,
+      out: 'img',
+      themes: ['light', 'dark'],
+      background: false,
+      direction: 'LR',
+      title: 'Checkout',
+      format: 'svg',
+      strict: true,
+    });
+  });
+
+  it('gives render its defaults', () => {
+    expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({
+      themes: ['auto'],
+      background: true,
+      format: 'svg',
+      strict: false,
+    });
+    expect(
+      parseCommandLine(['render', 'a.mmd', '--direction', 'TD'])
+    ).toMatchObject({
+      direction: 'TB',
+    });
+  });
+
+  it('reads png with a scale, and refuses a scale for svg', () => {
+    expect(
+      parseCommandLine(['render', 'a.mmd', '--format', 'png', '--scale', '2'])
+    ).toMatchObject({ format: 'png', scale: 2 });
+    expect(usage(['render', 'a.mmd', '--scale', '2'])).toBe(
+      '--scale applies only with --format png.'
+    );
+    expect(
+      usage(['render', 'a.mmd', '--format', 'png', '--scale', '0'])
+    ).toMatch(/^--scale must be a number above 0/);
+    expect(
+      usage(['render', 'a.mmd', '--format', 'png', '--theme', 'none'])
+    ).toMatch(/^A PNG needs colours of its own/);
+  });
+
+  it('reads the other commands', () => {
+    expect(
+      parseCommandLine(['convert', 'a.mmd', '--to', 'json'])
+    ).toMatchObject({ command: 'convert', to: 'json', strict: false });
+    expect(parseCommandLine(['check', 'a.json', '--json'])).toMatchObject({
+      command: 'check',
+      json: true,
+    });
+    expect(
+      parseCommandLine(['layout', 'a.json', '-w', '--fresh'])
+    ).toMatchObject({ command: 'layout', write: true, fresh: true });
+  });
+
+  it('answers help and version before anything else', () => {
+    expect(parseCommandLine([])).toEqual({
+      command: 'help',
+      text: TOOL_HELP,
+      json: false,
+    });
+    expect(parseCommandLine(['--help'])).toMatchObject({ text: TOOL_HELP });
+    expect(parseCommandLine(['help', 'render'])).toMatchObject({
+      text: RENDER_HELP,
+    });
+    expect(parseCommandLine(['check', '--help'])).toMatchObject({
+      text: CHECK_HELP,
+    });
+    expect(parseCommandLine(['--version'])).toEqual({
+      command: 'version',
+      json: false,
+    });
+    expect(parseCommandLine(['render', '-v'])).toMatchObject({
+      command: 'version',
+    });
+  });
+
+  it('says plainly what is wrong with a command line', () => {
+    expect(usage(['draw', 'a.mmd'])).toBe(
+      'There is no command called "draw". The commands are render, convert, check, layout.'
+    );
+    expect(usage(['--out', 'x'])).toBe(
+      'Name a command before the options: render, convert, check, layout.'
+    );
+    expect(usage(['render', 'a.mmd', '--bogus'])).toBe(
+      'Unknown option --bogus. See drawsmith render --help.'
+    );
+    expect(usage(['render', 'a.mmd', '--out'])).toBe(
+      'The option -o, --out <value> needs a value. See drawsmith render --help.'
+    );
+    expect(usage(['render'])).toBe(
+      'Name at least one file or pattern. See drawsmith render --help.'
+    );
+    expect(usage(['render', 'a.mmd', '--theme', 'sepia'])).toBe(
+      '--theme must be one of light, dark, auto, none, not "sepia".'
+    );
+    expect(usage(['render', 'a.mmd', '--direction', 'up'])).toBe(
+      '--direction must be one of TB, BT, LR, RL, not "UP".'
+    );
+    expect(usage(['convert', 'a.mmd'])).toBe(
+      'convert needs --to mermaid or --to json.'
+    );
+    expect(usage(['convert', 'a.mmd', '--to', 'svg'])).toBe(
+      '--to must be one of mermaid, json, not "svg".'
+    );
+    expect(usage(['layout', 'a.json', '--write', '--out', 'x'])).toBe(
+      'Give --write or --out, not both.'
+    );
+    expect(usage(['check', 'a.json', '--to', 'json'])).toBe(
+      'Unknown option --to. See drawsmith check --help.'
+    );
+    expect(usage(['help', 'draw'])).toMatch(/^There is no command called/);
+  });
+});
+
+describe('parseThemes', () => {
+  it('keeps the order given and drops repeats and blanks', () => {
+    expect(parseThemes('dark,,light,dark')).toEqual(['dark', 'light']);
+    expect(parseThemes(undefined)).toEqual(['auto']);
+    expect(() => parseThemes(',')).toThrow(UsageError);
+  });
+});
+
+describe('help', () => {
+  it('has two examples for the tool and for each command, and no em dashes', () => {
+    for (const command of [undefined, 'render', 'convert', 'check', 'layout']) {
+      const text = helpText(command);
+      const examples = text.split('Examples:\n')[1] ?? '';
+      expect(
+        examples
+          .split('\n')
+          .filter(
+            line => line.startsWith('  drawsmith ') || line.startsWith('  cat ')
+          ),
+        command
+      ).toHaveLength(2);
+      expect(text).not.toContain(String.fromCharCode(0x2014));
+      for (const line of text.split('\n'))
+        expect(line.length, `${command}: ${line}`).toBeLessThanOrEqual(80);
+    }
+  });
+});

@@ -5,7 +5,7 @@ import type { TextBlock } from '@drawsmith/core/svg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKeymap, DEFAULT_BINDINGS } from '../../keys';
 import type { FieldEvent, TextField } from '../field';
-import { createEditor, type Editor } from '../session';
+import { createEditor, type EditorSession } from '../session';
 import {
   fieldAt,
   fieldKey,
@@ -46,7 +46,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -86,7 +86,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -96,7 +96,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   const p = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -126,7 +126,8 @@ function keyDown(k: string, init: KeyboardEventInit = {}): KeyboardEvent {
   return e;
 }
 
-const field = (editor: Editor): TextField | null => editor.getOverlay().field;
+const field = (editor: EditorSession): TextField | null =>
+  editor.getOverlay().field;
 const input = (value: string): FieldEvent => ({ type: 'input', value });
 const press = (key: string, more: Partial<FieldEvent> = {}): FieldEvent =>
   ({
@@ -144,7 +145,7 @@ function nodeOf(store: DiagramStore, id: string) {
 }
 
 /** Every text line the scene draws for an element's part. */
-function drawnText(editor: Editor, id: string, part: string): string[] {
+function drawnText(editor: EditorSession, id: string, part: string): string[] {
   const item = editor
     .getScene()
     ?.items.find(it => it.id === id && it.part === part);

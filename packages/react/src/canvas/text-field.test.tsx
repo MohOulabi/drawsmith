@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
-  Editor,
+  EditorSession,
   FieldEvent,
   FieldReply,
   TextField,
@@ -52,7 +52,7 @@ function fakeEditor(reply: (e: FieldEvent) => FieldReply) {
         return () => listeners.delete(fn);
       },
     },
-  } as unknown as Editor;
+  } as unknown as EditorSession;
   return { editor, seen, listeners };
 }
 

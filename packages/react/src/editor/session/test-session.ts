@@ -5,7 +5,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
-import { createEditor, type Editor } from './session';
+import { createEditor, type EditorSession } from './session';
 
 /** What a test file gets from `setUpSessions`. */
 export interface Sessions {
@@ -13,11 +13,13 @@ export interface Sessions {
   runFrames(): void;
   /** A session on a store holding `doc`, once its first picture is
    *  drawn. */
-  open(doc: DiagramDoc): Promise<{ store: DiagramStore; editor: Editor }>;
+  open(
+    doc: DiagramDoc
+  ): Promise<{ store: DiagramStore; editor: EditorSession }>;
   svg(): SVGSVGElement;
   /** A pointer event at a canvas point. */
   pointer(
-    editor: Editor,
+    editor: EditorSession,
     target: EventTarget,
     type: string,
     at: Point,
@@ -26,7 +28,7 @@ export interface Sessions {
   /** A press at `from` in canvas units moved in `steps` frames to `to`
    *  and let go. */
   drag(
-    editor: Editor,
+    editor: EditorSession,
     from: Point,
     to: Point,
     options?: { steps?: number; alt?: boolean }
@@ -39,7 +41,7 @@ export function setUpSessions(): Sessions {
   let frames = new Map<number, FrameRequestCallback>();
   let next = 1;
   let svg: SVGSVGElement;
-  let editors: Editor[] = [];
+  let editors: EditorSession[] = [];
 
   beforeEach(() => {
     frames = new Map();
@@ -78,7 +80,7 @@ export function setUpSessions(): Sessions {
   }
 
   function pointer(
-    editor: Editor,
+    editor: EditorSession,
     target: EventTarget,
     type: string,
     at: Point,

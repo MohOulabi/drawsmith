@@ -1,0 +1,12 @@
+{
+  /* The server entry: Node's own modules and types, with the shared PNG
+     code and the flattener it draws through. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [".", "../png", "../flatten"],
+  "references": [{ "path": "../../../core" }]
+}

@@ -78,7 +78,7 @@ export type SessionActionName =
   | 'select-all'
   | 'escape';
 
-/** The session's own actions that only keys and `Editor.perform` reach:
+/** The session's own actions that only keys and `EditorSession.perform` reach:
  *  growing the selection along its edges, and copying the style of one
  *  element and pasting it onto others. */
 export type SessionKeyActionName =

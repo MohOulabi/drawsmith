@@ -26,13 +26,13 @@
       "package": "@resvg/resvg-js*",
       "licence": "MPL-2.0",
       "scope": "anywhere",
-      "reason": "Decided for @drawsmith/export: the npm binding is MPL-2.0, used unmodified (file-level copyleft only). Covers the platform binaries. Not installed yet."
+      "reason": "Decided for @drawsmith/export: the npm binding is MPL-2.0, used unmodified (file-level copyleft only). Covers the platform binaries. A dependency of @drawsmith/export, loaded only by its server entry, @drawsmith/export/node."
     },
     {
       "package": "@resvg/resvg-wasm",
       "licence": "MPL-2.0",
       "scope": "anywhere",
-      "reason": "As @resvg/resvg-js: the wasm binding for @drawsmith/export, used unmodified. Not installed yet."
+      "reason": "As @resvg/resvg-js: the wasm binding for @drawsmith/export, used unmodified. An optional peer dependency, needed only by @drawsmith/export/wasm."
     },
     {
       "package": "lightningcss*",

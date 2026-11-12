@@ -1,0 +1,320 @@
+/* Reading the command line with node:util's parseArgs, which Node 22 and
+   Bun both have. Every mistake becomes a UsageError, which ends the run
+   with exit code 2. */
+
+import { parseArgs } from 'node:util';
+import {
+  CHECK_HELP,
+  CONVERT_HELP,
+  LAYOUT_HELP,
+  RENDER_HELP,
+  TOOL_HELP,
+} from './help';
+
+/** A mistake in how the command was called: exit code 2. */
+export class UsageError extends Error {
+  override readonly name: string = 'UsageError';
+}
+
+/** The four commands. */
+export const COMMANDS = ['render', 'convert', 'check', 'layout'] as const;
+export type Command = (typeof COMMANDS)[number];
+
+/** Colours a picture can be drawn with, by the names renderDiagram's
+ *  `colors` option takes. */
+export const THEMES = ['light', 'dark', 'auto', 'none'] as const;
+export type ThemeName = (typeof THEMES)[number];
+
+export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
+export type DirectionName = (typeof DIRECTIONS)[number];
+
+/** Options every command takes. */
+export interface CommonOptions {
+  files: string[];
+  quiet: boolean;
+  json: boolean;
+  verbose: boolean;
+}
+
+export interface RenderOptions extends CommonOptions {
+  command: 'render';
+  out?: string;
+  themes: ThemeName[];
+  background: boolean;
+  direction?: DirectionName;
+  title?: string;
+  format: 'svg' | 'png';
+  scale?: number;
+  strict: boolean;
+}
+
+export interface ConvertOptions extends CommonOptions {
+  command: 'convert';
+  to: 'mermaid' | 'json';
+  out?: string;
+  strict: boolean;
+}
+
+export interface CheckOptions extends CommonOptions {
+  command: 'check';
+  strict: boolean;
+}
+
+export interface LayoutOptions extends CommonOptions {
+  command: 'layout';
+  write: boolean;
+  out?: string;
+  fresh: boolean;
+}
+
+/** What the command line asked for. */
+export type Parsed =
+  | { command: 'help'; text: string; json: boolean }
+  | { command: 'version'; json: boolean }
+  | RenderOptions
+  | ConvertOptions
+  | CheckOptions
+  | LayoutOptions;
+
+const HELP: Record<Command, string> = {
+  render: RENDER_HELP,
+  convert: CONVERT_HELP,
+  check: CHECK_HELP,
+  layout: LAYOUT_HELP,
+};
+
+type OptionSpec = {
+  type: 'string' | 'boolean';
+  short?: string;
+};
+
+const COMMON: Record<string, OptionSpec> = {
+  help: { type: 'boolean', short: 'h' },
+  quiet: { type: 'boolean', short: 'q' },
+  json: { type: 'boolean' },
+  verbose: { type: 'boolean' },
+  version: { type: 'boolean', short: 'v' },
+};
+
+const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
+  render: {
+    out: { type: 'string', short: 'o' },
+    theme: { type: 'string' },
+    background: { type: 'boolean' },
+    'no-background': { type: 'boolean' },
+    direction: { type: 'string' },
+    title: { type: 'string' },
+    format: { type: 'string' },
+    scale: { type: 'string' },
+    strict: { type: 'boolean' },
+  },
+  convert: {
+    to: { type: 'string' },
+    out: { type: 'string', short: 'o' },
+    strict: { type: 'boolean' },
+  },
+  check: {
+    strict: { type: 'boolean' },
+  },
+  layout: {
+    write: { type: 'boolean', short: 'w' },
+    out: { type: 'string', short: 'o' },
+    fresh: { type: 'boolean' },
+  },
+};
+
+function isCommand(word: string | undefined): word is Command {
+  return (COMMANDS as readonly string[]).includes(word ?? '');
+}
+
+/** The help text for the tool, or for one command. */
+export function helpText(command?: string): string {
+  return isCommand(command) ? HELP[command] : TOOL_HELP;
+}
+
+/** Makes parseArgs' own messages read like ours: no codes, a full stop. */
+function usageMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const first = text.split('\n')[0] ?? text;
+  const clean = first
+    .replace(/^Unknown option '(.+?)'.*$/, 'Unknown option $1.')
+    .replace(
+      /^Option '(.+?)' argument missing$/,
+      'The option $1 needs a value.'
+    )
+    .replace(
+      /^Option '(.+?)' argument is ambiguous.*$/,
+      'The option $1 needs a value.'
+    );
+  return /[.!?]$/.test(clean) ? clean : `${clean}.`;
+}
+
+function oneOf<T extends string>(
+  value: string,
+  allowed: readonly T[],
+  flag: string
+): T {
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  throw new UsageError(
+    `${flag} must be one of ${allowed.join(', ')}, not ${JSON.stringify(value)}.`
+  );
+}
+
+/** Reads `--theme light,dark` into a list without repeats, in order. */
+export function parseThemes(value: string | undefined): ThemeName[] {
+  if (value === undefined) return ['auto'];
+  const out: ThemeName[] = [];
+  for (const part of value.split(',')) {
+    const name = part.trim();
+    if (name === '') continue;
+    const theme = oneOf(name, THEMES, '--theme');
+    if (!out.includes(theme)) out.push(theme);
+  }
+  if (out.length === 0)
+    throw new UsageError(
+      '--theme needs at least one of light, dark, auto, none.'
+    );
+  return out;
+}
+
+function parseScale(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0 || n > 16 || value.trim() === '')
+    throw new UsageError(
+      `--scale must be a number above 0 and at most 16, not ${JSON.stringify(value)}.`
+    );
+  return n;
+}
+
+/** Reads the arguments after `drawsmith`. Throws UsageError. */
+export function parseCommandLine(argv: readonly string[]): Parsed {
+  const json = argv.includes('--json');
+  const [first, ...rest] = argv;
+  if (first === undefined) return { command: 'help', text: TOOL_HELP, json };
+  if (first === '--version' || first === '-v')
+    return { command: 'version', json };
+  if (first === '--help' || first === '-h')
+    return { command: 'help', text: TOOL_HELP, json };
+  if (first === 'help') {
+    const topic = rest[0];
+    if (topic !== undefined && !isCommand(topic))
+      throw new UsageError(
+        `There is no command called ${JSON.stringify(topic)}. The commands are ${COMMANDS.join(', ')}.`
+      );
+    return { command: 'help', text: helpText(topic), json };
+  }
+  if (!isCommand(first)) {
+    if (first.startsWith('-'))
+      throw new UsageError(
+        `Name a command before the options: ${COMMANDS.join(', ')}.`
+      );
+    throw new UsageError(
+      `There is no command called ${JSON.stringify(first)}. The commands are ${COMMANDS.join(', ')}.`
+    );
+  }
+  const command: Command = first;
+
+  let values: Record<string, string | boolean | undefined>;
+  let positionals: string[];
+  try {
+    const parsed = parseArgs({
+      args: rest,
+      options: { ...COMMON, ...OPTIONS[command] },
+      allowPositionals: true,
+      strict: true,
+    });
+    values = parsed.values as Record<string, string | boolean | undefined>;
+    positionals = parsed.positionals;
+  } catch (error) {
+    throw new UsageError(
+      `${usageMessage(error)} See drawsmith ${command} --help.`
+    );
+  }
+
+  if (values.help) return { command: 'help', text: HELP[command], json };
+  if (values.version) return { command: 'version', json };
+
+  const str = (key: string): string | undefined =>
+    typeof values[key] === 'string' ? (values[key] as string) : undefined;
+  const flag = (key: string): boolean => values[key] === true;
+
+  if (positionals.length === 0)
+    throw new UsageError(
+      `Name at least one file or pattern. See drawsmith ${command} --help.`
+    );
+  const common: CommonOptions = {
+    files: positionals,
+    quiet: flag('quiet'),
+    json: flag('json'),
+    verbose: flag('verbose'),
+  };
+  const out = str('out');
+  if (out === '') throw new UsageError('--out needs a folder.');
+
+  switch (command) {
+    case 'render': {
+      const format = oneOf(str('format') ?? 'svg', ['svg', 'png'], '--format');
+      const scale = parseScale(str('scale'));
+      if (scale !== undefined && format !== 'png')
+        throw new UsageError('--scale applies only with --format png.');
+      const direction = str('direction');
+      const themes = parseThemes(str('theme'));
+      if (format === 'png' && themes.includes('none'))
+        throw new UsageError(
+          'A PNG needs colours of its own: use --theme light, dark or auto, not none.'
+        );
+      if (flag('background') && flag('no-background'))
+        throw new UsageError('Give --background or --no-background, not both.');
+      const title = str('title');
+      return {
+        command,
+        ...common,
+        ...(out !== undefined ? { out } : {}),
+        themes,
+        background: !flag('no-background'),
+        ...(direction !== undefined
+          ? {
+              direction: oneOf(
+                direction.toUpperCase() === 'TD'
+                  ? 'TB'
+                  : direction.toUpperCase(),
+                DIRECTIONS,
+                '--direction'
+              ),
+            }
+          : {}),
+        ...(title !== undefined ? { title } : {}),
+        format,
+        ...(scale !== undefined ? { scale } : {}),
+        strict: flag('strict'),
+      };
+    }
+    case 'convert': {
+      const to = str('to');
+      if (to === undefined)
+        throw new UsageError('convert needs --to mermaid or --to json.');
+      return {
+        command,
+        ...common,
+        to: oneOf(to, ['mermaid', 'json'], '--to'),
+        ...(out !== undefined ? { out } : {}),
+        strict: flag('strict'),
+      };
+    }
+    case 'check':
+      return { command, ...common, strict: flag('strict') };
+    case 'layout': {
+      const write = flag('write');
+      if (write && out !== undefined)
+        throw new UsageError('Give --write or --out, not both.');
+      return {
+        command,
+        ...common,
+        write,
+        ...(out !== undefined ? { out } : {}),
+        fresh: flag('fresh'),
+      };
+    }
+  }
+}

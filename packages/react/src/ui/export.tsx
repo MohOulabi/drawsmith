@@ -4,7 +4,11 @@
    copy. The list of formats is open: a host adds its own. */
 
 import type { DiagramDoc } from '@drawsmith/core';
-import { type Editor, useDiagram, useEditor } from '@drawsmith/react/edit';
+import {
+  type EditorSession,
+  useDiagram,
+  useEditor,
+} from '@drawsmith/react/edit';
 import {
   type CSSProperties,
   type ReactElement,
@@ -26,7 +30,7 @@ export interface ExportContext {
   /** The document as it is now. */
   readonly doc: DiagramDoc;
   /** The canvas's session, for what it draws; null without a canvas. */
-  readonly editor: Editor | null;
+  readonly editor: EditorSession | null;
   /** The colours the canvas draws with. */
   readonly theme: 'light' | 'dark';
 }

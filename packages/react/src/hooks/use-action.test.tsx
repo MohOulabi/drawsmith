@@ -12,7 +12,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { addBinding, DEFAULT_BINDINGS } from '../editor/keys';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import { Root } from '../parts';
 import { withStore } from './test-root';
 import { type ActionValue, useAction, useKeyAction } from './use-action';
@@ -118,7 +118,7 @@ describe('useAction', () => {
 });
 
 /** The session the hooks see, for the test to read. */
-const seen: { editor: Editor | null } = { editor: null };
+const seen: { editor: EditorSession | null } = { editor: null };
 
 function Probe() {
   seen.editor = useEditor();
@@ -212,7 +212,7 @@ describe('useKeyAction', () => {
   });
 });
 
-describe('Editor.focus', () => {
+describe('EditorSession.focus', () => {
   it('gives the canvas focus', async () => {
     const store = createDiagramStore({ doc: DOC });
     const { seen, svg } = setup(store);

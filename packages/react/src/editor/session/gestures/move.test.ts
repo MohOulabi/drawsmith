@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditor, type Editor } from '../session';
+import { createEditor, type EditorSession } from '../session';
 import { LEAVE_MARGIN } from './move';
 
 // Dropping things into and out of frames, collapsed frames, what a drag
@@ -35,7 +35,7 @@ const DOC: DiagramDoc = {
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let svg: SVGSVGElement;
-let editors: Editor[];
+let editors: EditorSession[];
 
 function runFrames(): void {
   for (let i = 0; i < 100 && frames.size > 0; i++) {
@@ -75,7 +75,7 @@ afterEach(() => {
 
 async function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
-  editor: Editor;
+  editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
@@ -85,7 +85,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   return { store, editor };
 }
 
-function screen(editor: Editor, p: Point): Point {
+function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
@@ -119,7 +119,7 @@ interface DragOptions {
 /** A press at `from` in canvas units, moved in `steps` frames to `to`,
  *  and let go unless `release` is false. Alt is held so nothing snaps. */
 function drag(
-  editor: Editor,
+  editor: EditorSession,
   from: Point,
   to: Point,
   { steps = 6, release = true, mod = false, each }: DragOptions = {}
@@ -149,13 +149,13 @@ function key(target: EventTarget, k: string, init: KeyboardEventInit = {}) {
   );
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
 
-function frameBox(editor: Editor, id: string) {
+function frameBox(editor: EditorSession, id: string) {
   const b = editor.getGeometry()?.groups.find(g => g.id === id);
   if (!b) throw new Error(`no frame ${id}`);
   return b;
@@ -167,7 +167,10 @@ const group = (store: DiagramStore, id: string) =>
   store.getState().doc.groups?.find(g => g.id === id);
 
 /** Waits for the picture drawn again from the document after a drop. */
-async function redrawn(editor: Editor, test: () => boolean): Promise<void> {
+async function redrawn(
+  editor: EditorSession,
+  test: () => boolean
+): Promise<void> {
   await vi.waitFor(() => expect(test()).toBe(true));
   runFrames();
   expect(editor.getStatus()).toBe('ready');

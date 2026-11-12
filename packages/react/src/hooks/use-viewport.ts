@@ -5,7 +5,7 @@
 
 import type { Point } from '@drawsmith/core';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { Editor } from '../editor/session';
+import type { EditorSession } from '../editor/session';
 import type { Rect, Viewport } from '../editor/viewport';
 import { useEditor } from './use-editor';
 
@@ -65,7 +65,7 @@ export interface ViewportValue {
 const NOTHING = (): (() => void) => () => {};
 const ORIGIN: Point = { x: 0, y: 0 };
 
-function limits(editor: Editor | null): { min: number; max: number } {
+function limits(editor: EditorSession | null): { min: number; max: number } {
   return editor?.zoomLimits() ?? { min: 0, max: Number.POSITIVE_INFINITY };
 }
 

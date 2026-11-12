@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
-import type { Editor } from './session';
+import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 
 // Snapping to the grid in each gesture that places something, and the
@@ -36,7 +36,7 @@ function at(store: DiagramStore, id: string) {
 }
 
 /** Undoes, and waits for the picture to show a where it was. */
-async function undo(store: DiagramStore, editor: Editor): Promise<void> {
+async function undo(store: DiagramStore, editor: EditorSession): Promise<void> {
   store.undo();
   await vi.waitFor(() =>
     expect(editor.getGeometry()?.nodes.find(n => n.id === 'a')?.x).toBe(0)
@@ -44,7 +44,7 @@ async function undo(store: DiagramStore, editor: Editor): Promise<void> {
   s.runFrames();
 }
 
-function centre(editor: Editor, id: string): Point {
+function centre(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };

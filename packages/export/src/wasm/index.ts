@@ -1,0 +1,185 @@
+/*
+ * `@drawsmith/export/wasm`: PNG where no native binary can run (edge
+ * runtimes, workers, Deno), drawn by resvg compiled to WebAssembly
+ * (`@resvg/resvg-wasm`, an optional peer dependency the host installs).
+ * It reads no files: the host hands in the fonts as bytes, and the wasm
+ * module or where to load it from.
+ */
+
+import {
+  type PngImage,
+  type PngOptions,
+  type Prepared,
+  preparePng,
+} from '../png/prepare';
+import { isWoff, isWoff2 } from '../png/woff';
+
+export {
+  DEFAULT_MAX_PIXELS,
+  MAX_SIDE,
+  type PngImage,
+  type PngOptions,
+} from '../png/prepare';
+export { type SelectionOptions, selectionScene } from '../png/selection';
+
+/** What resvg's wasm module can be started from: the compiled module,
+ *  its bytes, a response or a URL to fetch, or a promise of one. */
+export type WasmSource =
+  | WebAssembly.Module
+  | ArrayBuffer
+  | Uint8Array
+  | Response
+  | URL
+  | string
+  | Promise<WebAssembly.Module | ArrayBuffer | Uint8Array | Response>;
+
+/** Options for the wasm `renderPng`. */
+export interface WasmPngOptions extends PngOptions {
+  /**
+   * The font files, as bytes of TrueType or OpenType files, in the order
+   * they are registered: the bundled ones first (`@drawsmith/export`'s
+   * `dist/fonts`, the five `InterArabic-*.ttf` and the `NotoEmoji-*.ttf`),
+   * then any of the host's own. Text is drawn only with these.
+   */
+  fonts: readonly Uint8Array[];
+  /** resvg's wasm module, for the first drawing only (later ones reuse
+   *  it); see `initPng`. */
+  wasm?: WasmSource;
+}
+
+interface ResvgWasm {
+  initWasm(input: unknown): Promise<void>;
+  Resvg: new (
+    svg: string,
+    options: unknown
+  ) => {
+    render(): {
+      asPng(): Uint8Array;
+      width: number;
+      height: number;
+      free(): void;
+    };
+    free(): void;
+  };
+}
+
+let started: Promise<ResvgWasm> | undefined;
+
+/* Read only on runtimes that resolve packages to files, and kept from
+   bundlers, which would otherwise try to bundle Node's file system for a
+   worker. */
+const FS_PROMISES: string = 'node:fs/promises';
+
+/** Where the installed binding keeps its wasm file, for runtimes that
+ *  resolve packages: Node, Bun and Deno. */
+async function defaultWasm(): Promise<unknown> {
+  let url: string | undefined;
+  try {
+    /* Left undefined in the CommonJS build, which has no import.meta;
+       there the module must be given. */
+    url =
+      typeof import.meta.resolve === 'function'
+        ? import.meta.resolve('@resvg/resvg-wasm/index_bg.wasm')
+        : undefined;
+  } catch {}
+  if (!url)
+    throw new Error(
+      "@drawsmith/export/wasm: cannot find resvg's wasm file here; pass `wasm` (the module, its bytes or its URL) to renderPng or initPng"
+    );
+  if (url.startsWith('file:')) {
+    const fs = (await import(FS_PROMISES)) as {
+      readFile(path: URL): Promise<Uint8Array>;
+    };
+    return fs.readFile(new URL(url));
+  }
+  return fetch(url);
+}
+
+/**
+ * Starts resvg's wasm module, once; later calls give the same promise
+ * whatever they pass. `wasm` is the module or where to load it from;
+ * absent, the file `@resvg/resvg-wasm` installed is read where the
+ * runtime resolves packages (Node, Bun, Deno), and elsewhere it must be
+ * given (a worker's bundler can import the `.wasm` file as a module).
+ */
+export function initPng(wasm?: WasmSource): Promise<void> {
+  started ??= (async () => {
+    let binding: ResvgWasm;
+    try {
+      binding = (await import('@resvg/resvg-wasm')) as unknown as ResvgWasm;
+    } catch {
+      throw new Error(
+        '@drawsmith/export/wasm needs @resvg/resvg-wasm: install it beside @drawsmith/export'
+      );
+    }
+    const input =
+      wasm instanceof URL
+        ? fetch(wasm)
+        : typeof wasm === 'string'
+          ? fetch(wasm)
+          : (wasm ?? defaultWasm());
+    await binding.initWasm(await input);
+    return binding;
+  })();
+  const ready = started;
+  ready.catch(() => {
+    if (started === ready) started = undefined;
+  });
+  return ready.then(() => undefined);
+}
+
+function fontBytes(font: Uint8Array): Uint8Array {
+  if (isWoff(font) || isWoff2(font))
+    throw new Error(
+      'renderPng: WOFF and WOFF2 fonts cannot be read here; pass the TrueType or OpenType file'
+    );
+  return font;
+}
+
+function draw(
+  binding: ResvgWasm,
+  prepared: Prepared,
+  fonts: readonly Uint8Array[]
+): PngImage {
+  const resvg = new binding.Resvg(prepared.svg, {
+    fitTo: { mode: 'zoom', value: prepared.scale },
+    font: {
+      fontBuffers: fonts.map(fontBytes),
+      defaultFontFamily: prepared.defaultFamily,
+    },
+    ...(prepared.fill !== undefined ? { background: prepared.fill } : {}),
+  });
+  try {
+    const image = resvg.render();
+    try {
+      return {
+        png: image.asPng().slice(),
+        width: image.width,
+        height: image.height,
+      };
+    } finally {
+      image.free();
+    }
+  } finally {
+    resvg.free();
+  }
+}
+
+/**
+ * Draws an SVG as a PNG, as `@drawsmith/export/node` does, with resvg's
+ * wasm build and the fonts given. Throws when the SVG cannot be read,
+ * when no fonts are given, and a `RangeError` for a bad scale or a
+ * picture over `maxPixels`.
+ */
+export async function renderPng(
+  svg: string,
+  options: WasmPngOptions
+): Promise<PngImage> {
+  if (!options?.fonts?.length)
+    throw new Error(
+      'renderPng: pass the font files as `fonts`; without them no text is drawn'
+    );
+  const prepared = preparePng(svg, options);
+  await initPng(options.wasm);
+  return draw(await (started as Promise<ResvgWasm>), prepared, options.fonts);
+}

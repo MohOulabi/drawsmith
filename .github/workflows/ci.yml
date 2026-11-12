@@ -40,6 +40,7 @@ jobs:
       - run: bun run check:size
       - run: bun run check:licences
       - run: bun run check:graph
+      - run: bun run check:build
       # Text measurement: the tables against HarfBuzz on every corpus line,
       # then the same widths and wraps in Node, Bun and headless Chrome
       # (the Chrome leg skips, saying so, where there is no Chrome).

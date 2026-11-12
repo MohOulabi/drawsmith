@@ -1,1 +1,184 @@
-export {};
+/* @drawsmith/cli: the `drawsmith` command, and `run` for calling it from
+   code. Only argument reading, file finding and messages are loaded at
+   start; each command loads the parts of @drawsmith/core it needs when it
+   runs, so `--help` and `check` never load the layout or drawing code. */
+
+import { readFileSync } from 'node:fs';
+import { type Parsed, parseCommandLine, UsageError } from './args';
+import { type CliIo, collectInputs } from './files';
+import { Printer } from './printer';
+import { exitCodeOf, type FileReport, jsonReport } from './report';
+
+export type { CliIo } from './files';
+export type {
+  FileReport,
+  FileStatus,
+  Problem,
+  RunReport,
+  Severity,
+} from './report';
+
+/** The package's version, read from its package.json. */
+export function version(): string {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ) as { version?: unknown };
+    return typeof pkg.version === 'string' ? pkg.version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+/** Reads standard input to the end as UTF-8. */
+async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream)
+    chunks.push(
+      typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer)
+    );
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The real world: this process's folder, streams and GITHUB_ACTIONS. */
+export function processIo(): CliIo {
+  return {
+    cwd: process.cwd(),
+    githubActions: (process.env.GITHUB_ACTIONS ?? '') !== '',
+    windows: process.platform === 'win32',
+    readStdin: () => readAll(process.stdin),
+    stdout: chunk => {
+      process.stdout.write(chunk);
+    },
+    stderr: text => {
+      process.stderr.write(text);
+    },
+  };
+}
+
+/** Whether the command writes a diagram, document or Mermaid text to
+ *  standard output. */
+function writesToStdout(parsed: Parsed, stdin: boolean): boolean {
+  switch (parsed.command) {
+    case 'render':
+      return stdin;
+    case 'convert':
+      return parsed.out === undefined || stdin;
+    case 'layout':
+      return (!parsed.write && parsed.out === undefined) || stdin;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Runs the command line given (the arguments after `drawsmith`) and gives
+ * the exit code: 0 when all went well, 1 when an input was invalid or
+ * failed, 2 when the command was called wrongly. Never throws.
+ */
+export async function run(
+  argv: readonly string[],
+  io: CliIo = processIo()
+): Promise<number> {
+  const verbose = argv.includes('--verbose');
+  const json = argv.includes('--json');
+  const command = argv[0] ?? '';
+  try {
+    return await runParsed(parseCommandLine(argv), io);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      if (json) io.stdout(jsonReport(command, 2, [], error.message));
+      io.stderr(`drawsmith: ${error.message}\n`);
+      return 2;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    io.stderr(
+      `drawsmith: something went wrong that should not have: ${message}\n`
+    );
+    if (verbose && error instanceof Error && error.stack)
+      io.stderr(`${error.stack}\n`);
+    else io.stderr('Run again with --verbose for the details.\n');
+    return 1;
+  }
+}
+
+async function runParsed(parsed: Parsed, io: CliIo): Promise<number> {
+  if (parsed.command === 'help') {
+    io.stdout(parsed.text);
+    return 0;
+  }
+  if (parsed.command === 'version') {
+    io.stdout(`${version()}\n`);
+    return 0;
+  }
+
+  const { inputs, unmatched } = await collectInputs(parsed.files, io);
+  const stdin = inputs.some(i => i.shown === '-');
+  const fileCount = inputs.length;
+  const toStdout = writesToStdout(parsed, stdin);
+
+  if (parsed.command === 'render' && stdin && parsed.themes.length > 1)
+    throw new UsageError(
+      'Standard output holds one picture: give one theme with -, or write files.'
+    );
+  if (
+    (parsed.command === 'convert' || parsed.command === 'layout') &&
+    toStdout &&
+    !stdin &&
+    fileCount + unmatched.length > 1
+  )
+    throw new UsageError(
+      parsed.command === 'convert'
+        ? 'Several inputs need a folder to write to: add --out.'
+        : 'Several inputs need --write or --out.'
+    );
+  if (
+    stdin &&
+    fileCount > 1 &&
+    parsed.command !== 'check' &&
+    parsed.command !== 'render'
+  )
+    throw new UsageError('Read - on its own, or files on their own, not both.');
+  if (parsed.json && toStdout && parsed.command !== 'check')
+    throw new UsageError(
+      '--json prints to standard output, which is taken by what is written; write to files instead.'
+    );
+
+  const printer = new Printer(io, {
+    quiet: parsed.quiet,
+    json: parsed.json,
+    verbose: parsed.verbose,
+    contentOnStdout: toStdout,
+  });
+  for (const report of unmatched) printer.file(report);
+  const ctx = { io, printer, inputs };
+
+  let reports: FileReport[];
+  switch (parsed.command) {
+    case 'render': {
+      const { render } = await import('./commands/render');
+      reports = await render(parsed, ctx);
+      break;
+    }
+    case 'convert': {
+      const { convert } = await import('./commands/convert');
+      reports = await convert(parsed, ctx);
+      break;
+    }
+    case 'check': {
+      const { check } = await import('./commands/check');
+      reports = await check(parsed, ctx);
+      break;
+    }
+    case 'layout': {
+      const { layout } = await import('./commands/layout');
+      reports = await layout(parsed, ctx);
+      break;
+    }
+  }
+  const all = [...unmatched, ...reports];
+  const code = exitCodeOf(all);
+  printer.summary(parsed.command, all);
+  if (parsed.json) io.stdout(jsonReport(parsed.command, code, all));
+  return code;
+}
