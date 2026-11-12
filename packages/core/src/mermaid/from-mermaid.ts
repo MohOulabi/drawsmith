@@ -4,14 +4,22 @@
 
 import type {
   ArchitectureDiagram,
+  ClassDiagram,
+  ErDiagram,
   FlowchartDiagram,
   MermaidType,
   ParseResult,
+  SequenceDiagram,
+  StateDiagram,
 } from '../mermaid-parser';
 import { parseMermaid } from '../mermaid-parser';
 import type { DiagramDoc } from '../model/types';
 import { architectureToDoc } from './architecture';
+import { classToDoc } from './class';
+import { erToDoc } from './er';
 import { flowchartToDoc } from './flowchart';
+import { sequenceToDoc } from './sequence';
+import { stateToDoc } from './state';
 import type { MermaidWarning, Warnings } from './warnings';
 import { addWarning, mergeWarnings } from './warnings';
 
@@ -32,20 +40,29 @@ export interface FromMermaidOptions {
 export interface MermaidImported {
   status: 'ok';
   /** The Mermaid type read. */
-  type: 'flowchart' | 'architecture';
+  type: MermaidTree['type'];
   /** A valid version 1 document with no positions: lay it out to draw it.
    *  `coerceDoc` returns it unchanged. */
   doc: DiagramDoc;
   /** What was skipped, approximated or repaired, in source order. */
   warnings: MermaidWarning[];
   /** The parse tree, with every statement's place in the source. */
-  tree: FlowchartDiagram | ArchitectureDiagram;
+  tree: MermaidTree;
 }
+
+/** A parse tree of a type `fromMermaid` reads into a document. */
+export type MermaidTree =
+  | FlowchartDiagram
+  | SequenceDiagram
+  | ArchitectureDiagram
+  | ClassDiagram
+  | ErDiagram
+  | StateDiagram;
 
 /** A Mermaid diagram of a type that is recognised but not read yet. */
 export interface MermaidUnsupported {
   status: 'unsupported';
-  /** Which type it is: `sequence`, `class`, `er`, `state`, `mindmap`, ... */
+  /** Which type it is: `mindmap`, `gantt`, `pie`, ... */
   type: MermaidType;
   /** The header keyword as written (`stateDiagram-v2`). */
   keyword: string;
@@ -71,14 +88,25 @@ export type MermaidImport = MermaidImported | MermaidUnsupported | MermaidEmpty;
  * Reads Mermaid text, bare or inside a chat reply, into a Drawsmith document.
  *
  * - It never throws.
- * - Flowcharts (`flowchart`, `graph`) and architecture diagrams
- *   (`architecture-beta`) become documents. Other Mermaid types come back as
+ * - Flowcharts (`flowchart`, `graph`), sequence diagrams
+ *   (`sequenceDiagram`), architecture diagrams (`architecture-beta`), class
+ *   diagrams (`classDiagram`), ER diagrams (`erDiagram`) and state diagrams
+ *   (`stateDiagram`) become documents. Other Mermaid types come back as
  *   `unsupported`, naming the type; text with no diagram as `empty`.
- * - Mermaid ids are kept verbatim. Edges take their Mermaid edge id
- *   (`e1@-->`) or else `link:<n>`, where `n` counts every link from 0 in
+ * - Mermaid ids are kept verbatim. Flowchart edges take their Mermaid edge
+ *   id (`e1@-->`) or else `link:<n>`, where `n` counts every link from 0 in
  *   source order as `linkStyle` does; subgraphs without an id get
- *   `subgraph:<n>`. No Mermaid id contains `:`, so these never collide with
- *   one, and the same text always gives the same ids.
+ *   `subgraph:<n>`. In a sequence diagram, messages, fragments, activation
+ *   bars, notes and boxes are `message:<n>`, `fragment:<n>`,
+ *   `activation:<n>`, `note:<n>` and `box:<n>`. Class and ER relations and
+ *   state transitions are `link:<n>`, class and state notes `note:<n>` and
+ *   the edges tying a note to its element `note-link:<n>`; a state
+ *   diagram's `[*]` is `start:<scope>` or `end:<scope>`, where the scope is
+ *   empty for the diagram and the composite state's id inside one (with
+ *   `:<n>` for its concurrent region n). No Mermaid id contains `:` (a
+ *   quoted ER name or backtick class name that does is wrapped in double
+ *   quotes), so these never collide with one, and the same text always
+ *   gives the same ids.
  * - Whatever Mermaid allows that the document cannot express is reported as
  *   a warning, never invented or dropped silently.
  */
@@ -91,7 +119,7 @@ export function fromMermaid(
   });
   const own: Warnings = { list: [], dropped: 0 };
   try {
-    return convert(parsed, own);
+    return convert(parsed, own, options.streaming === true);
   } catch (error) {
     const at = {
       start: 0,
@@ -113,28 +141,25 @@ export function fromMermaid(
   }
 }
 
-function convert(parsed: ParseResult, own: Warnings): MermaidImport {
+function convert(
+  parsed: ParseResult,
+  own: Warnings,
+  streaming: boolean
+): MermaidImport {
   switch (parsed.type) {
-    case 'flowchart': {
-      const doc = flowchartToDoc(parsed, own);
+    case 'flowchart':
+    case 'sequence':
+    case 'architecture':
+    case 'class':
+    case 'er':
+    case 'state':
       return {
         status: 'ok',
-        type: 'flowchart',
-        doc,
+        type: parsed.type,
+        doc: toDoc(parsed, own, streaming),
         warnings: mergeWarnings(parsed.warnings, own),
         tree: parsed,
       };
-    }
-    case 'architecture': {
-      const doc = architectureToDoc(parsed, own);
-      return {
-        status: 'ok',
-        type: 'architecture',
-        doc,
-        warnings: mergeWarnings(parsed.warnings, own),
-        tree: parsed,
-      };
-    }
     case 'unsupported':
       return {
         status: 'unsupported',
@@ -149,5 +174,26 @@ function convert(parsed: ParseResult, own: Warnings): MermaidImport {
         reason: parsed.reason,
         warnings: mergeWarnings(parsed.warnings, own),
       };
+  }
+}
+
+function toDoc(
+  tree: MermaidTree,
+  own: Warnings,
+  streaming: boolean
+): DiagramDoc {
+  switch (tree.type) {
+    case 'flowchart':
+      return flowchartToDoc(tree, own);
+    case 'sequence':
+      return sequenceToDoc(tree, own, streaming);
+    case 'architecture':
+      return architectureToDoc(tree, own);
+    case 'class':
+      return classToDoc(tree, own);
+    case 'er':
+      return erToDoc(tree, own);
+    case 'state':
+      return stateToDoc(tree, own);
   }
 }

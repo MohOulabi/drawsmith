@@ -18,6 +18,7 @@ export {
   embeddedCss,
   type FrameTheme,
   type NodeTheme,
+  type SequenceTheme,
   type TextRole,
   type Theme,
   type ThemeColors,
@@ -26,7 +27,13 @@ export {
   themeVariables,
 } from '../theme';
 export { fmt, round2 } from './format';
-export { drawsIcon, type IconSet } from './icons';
+export {
+  drawsIcon,
+  type IconGlyph,
+  type IconPath,
+  type IconSet,
+  type ReadGlyph,
+} from './icons';
 export {
   type CompartmentText,
   type EdgeText,
@@ -36,6 +43,7 @@ export {
   type Measured,
   type MeasureOptions,
   measure,
+  type NodeIcon,
   type NodeText,
   type TitleCut,
 } from './measure/measure';

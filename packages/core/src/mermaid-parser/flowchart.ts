@@ -49,7 +49,7 @@ const STOP = new Set([...'[](){}<>|&;:"\'`,=@~']);
 const DIRECTIONS = new Set(['TB', 'TD', 'BT', 'LR', 'RL']);
 
 /** A statement: offsets into the text, trimmed. */
-interface Stmt {
+export interface Stmt {
   start: number;
   end: number;
 }
@@ -78,7 +78,7 @@ function opensLabel(t: string, q: number, from: number): boolean {
 
 /** Index of the `;` that ends an entity code such as `#quot;` or `#35;`
  *  starting at `i`, or -1. Mermaid reads those before it splits statements. */
-function entityEnd(t: string, i: number, end: number): number {
+export function entityEnd(t: string, i: number, end: number): number {
   let j = i + 1;
   while (j < end && /[A-Za-z0-9]/.test(t[j] as string)) j++;
   return j > i + 1 && t[j] === ';' ? j : -1;
@@ -321,7 +321,7 @@ function readQuoted(
 }
 
 /** A label from free text `[a, b)`: unquoted, or one quoted string. */
-function labelAt(src: Source, a: number, b: number): Label {
+export function labelAt(src: Source, a: number, b: number): Label {
   const t = src.text;
   const s = skipSpace(t, a, b);
   const e = trimEndAt(t, s, b);
@@ -399,7 +399,7 @@ function readBraces(t: string, i: number, e: number): number {
 
 /** `shape: cyl, label: "a, b"` inside `[a, b)`. Commas inside quotes do not
  *  split. */
-function readProps(src: Source, a: number, b: number): Prop[] {
+export function readProps(src: Source, a: number, b: number): Prop[] {
   const t = src.text;
   const out: Prop[] = [];
   let quote = false;
@@ -418,7 +418,10 @@ function readProps(src: Source, a: number, b: number): Prop[] {
     const colon = t.indexOf(':', from);
     if (colon >= 0 && colon < p) {
       const ks = skipSpace(t, from, colon);
-      const key = t.slice(ks, trimEndAt(t, ks, colon));
+      // Keys may be quoted, JSON style: `"type": "database"`.
+      const key = t
+        .slice(ks, trimEndAt(t, ks, colon))
+        .replace(/^"(.*)"$/, '$1');
       const vs = skipSpace(t, colon + 1, p);
       const ve = trimEndAt(t, vs, p);
       let value = t.slice(vs, ve);
@@ -797,7 +800,7 @@ function readClick(src: Source, st: Stmt, restAt: number): FlowClick | null {
 
 /** Reads a statement that starts with a keyword, or returns null so that the
  *  caller reads it as a chain instead. */
-function keywordStatement(
+export function keywordStatement(
   src: Source,
   st: Stmt,
   lw: string,

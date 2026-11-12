@@ -451,6 +451,30 @@ const CASES: [string, unknown, string, IssueCode][] = [
     'nodes[0].lifeline',
     'wrong-reference',
   ],
+  [
+    'note stretched to a missing lifeline',
+    make(d => (nodes(d)[0].lifelineTo = 'nope')),
+    'nodes[0].lifelineTo',
+    'unknown-reference',
+  ],
+  [
+    'note stretched to a plain node',
+    make(d => (nodes(d)[0].lifelineTo = 'b')),
+    'nodes[0].lifelineTo',
+    'wrong-reference',
+  ],
+  [
+    'note stretched to a group',
+    make(d => (nodes(d)[0].lifelineTo = 'g')),
+    'nodes[0].lifelineTo',
+    'wrong-reference',
+  ],
+  [
+    'note on a side that is not left or right',
+    make(d => (nodes(d)[0].noteSide = 'over')),
+    'nodes[0].noteSide',
+    'invalid-value',
+  ],
   ['meta is an array', make(d => (d.meta = [1])), 'meta', 'invalid-type'],
   [
     'meta with a NaN',

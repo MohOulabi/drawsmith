@@ -3,11 +3,28 @@
  * its type, and never throws.
  */
 import { parseArchitecture } from './architecture';
+import { parseClass } from './class';
+import { parseEr } from './er';
 import { parseFlowchart } from './flowchart';
+import type { Scan } from './scan';
 import { scan } from './scan';
+import { parseSequence } from './sequence';
 import type { Source } from './source';
 import { createSource, finishWarnings, span, warn } from './source';
-import type { ParseOptions, ParseResult } from './types';
+import { parseState } from './state';
+import type { MermaidType, ParseOptions, ParseResult } from './types';
+
+/** The parser for each type read into a tree. */
+const PARSERS: Partial<
+  Record<MermaidType, (src: Source, sc: Scan) => ParseResult>
+> = {
+  flowchart: parseFlowchart,
+  sequence: parseSequence,
+  architecture: parseArchitecture,
+  class: parseClass,
+  er: parseEr,
+  state: parseState,
+};
 
 /**
  * Parses Mermaid text: a bare diagram, or a whole chat reply with the
@@ -17,8 +34,8 @@ import type { ParseOptions, ParseResult } from './types';
  *   back as a result with a warning.
  * - It is linear in the input. A megabyte parses in tens of milliseconds;
  *   past 200 warnings the rest are only counted.
- * - Flowcharts and architecture diagrams are read into a tree. Every other
- *   Mermaid type is recognised by its header and returned as `unsupported`,
+ * - Flowcharts, sequence, architecture, class, ER and state diagrams are
+ *   read into a tree. Every other Mermaid type is recognised by its header and returned as `unsupported`,
  *   with its source, so a caller can hand it to Mermaid itself.
  * - With `streaming`, the text is treated as the start of a longer text: an
  *   unfinished last line is held back, and what has been read keeps its
@@ -63,13 +80,9 @@ function parse(src: Source): ParseResult {
       warnings: sorted(src),
     };
   }
-  if (h.type === 'flowchart') {
-    const d = parseFlowchart(src, sc);
-    d.warnings = sorted(src);
-    return d;
-  }
-  if (h.type === 'architecture') {
-    const d = parseArchitecture(src, sc);
+  const parser = PARSERS[h.type];
+  if (parser) {
+    const d = parser(src, sc);
     d.warnings = sorted(src);
     return d;
   }

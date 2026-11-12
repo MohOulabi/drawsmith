@@ -3,7 +3,7 @@
    uses, makes the geometry compare byte for byte across engines even where
    ELK's arithmetic leaves different last bits. */
 
-import type { EdgePath, Geometry, Rect } from '../geometry/types';
+import type { EdgePath, Geometry, NodeBox, Rect } from '../geometry/types';
 import type { Point } from '../model/types';
 import { roundPx } from '../text/rules';
 
@@ -15,6 +15,13 @@ function round(v: number): number {
 
 function roundRect<T extends Rect>(r: T): T {
   return { ...r, x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) };
+}
+
+function roundNode(n: NodeBox): NodeBox {
+  const out = roundRect(n);
+  if (n.stem !== undefined) out.stem = round(n.stem);
+  if (n.sections) out.sections = n.sections.map(round);
+  return out;
 }
 
 function roundPoint(p: Point): Point {
@@ -31,7 +38,7 @@ function roundEdge(e: EdgePath): EdgePath {
 
 /** Rounded geometry with its bounds. */
 export function finish(g: Omit<Geometry, 'bounds'>): Geometry {
-  const nodes = g.nodes.map(roundRect);
+  const nodes = g.nodes.map(roundNode);
   const groups = g.groups.map(roundRect);
   const edges = g.edges.map(roundEdge);
   let x0 = Number.POSITIVE_INFINITY;
@@ -45,6 +52,8 @@ export function finish(g: Omit<Geometry, 'bounds'>): Geometry {
     y1 = Math.max(y1, y + h);
   };
   for (const r of [...nodes, ...groups]) take(r.x, r.y, r.w, r.h);
+  // A lifeline's stem hangs below its box and is part of the drawing.
+  for (const n of nodes) if (n.stem) take(n.x, n.y, n.w, n.h + n.stem);
   for (const e of edges) {
     for (const p of e.points) take(p.x, p.y);
     for (const l of [e.label, e.fromLabel, e.toLabel])

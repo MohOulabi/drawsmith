@@ -10,7 +10,7 @@
 import type { CoerceNote, DiagramDoc } from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid';
-import type { Scene } from '@drawsmith/core/svg';
+import type { IconSet, Scene } from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
@@ -29,6 +29,9 @@ export interface DrawOptions {
    *  `@drawsmith/core/layout/elk-worker`, or `false` for the calling thread.
    *  Absent: a worker in a browser page, the calling thread elsewhere. */
   worker?: LayoutWorkerFactory | false;
+  /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
+   *  Absent: none, and nodes are drawn as if they had no icon. */
+  icons?: IconSet;
 }
 
 /** What was said about the input on its way to a picture. */
@@ -241,7 +244,11 @@ async function draw(
   if (doc.nodes.length === 0 && (doc.groups ?? []).length === 0)
     return { status: 'empty', reason: 'empty', ...report({ warnings, notes }) };
 
-  const measured = e.measure(doc, { shapes: e.shapes, measurer: e.measurer });
+  const measured = e.measure(doc, {
+    shapes: e.shapes,
+    measurer: e.measurer,
+    icons: options.icons,
+  });
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes: e.shapes,
     ...(signal ? { signal } : {}),

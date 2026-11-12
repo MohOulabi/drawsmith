@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [{ "id": "solo", "label": "Alone", "shape": "lifeline" }],
+  "edges": []
+}

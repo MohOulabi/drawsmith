@@ -7,7 +7,7 @@
  * - ids are unique across nodes, groups and edges;
  * - every edge end names a node or a group;
  * - a node's `group` and a group's `parent` name a group, and a node's
- *   `lifeline` names a lifeline node;
+ *   `lifeline` and `lifelineTo` name lifeline nodes;
  * - group nesting has no cycles;
  * - a node's `x` and `y` come together, and a group's bounds come all four
  *   together;
@@ -160,18 +160,20 @@ export function checkStructure(input: unknown): Issue[] {
       ['group'],
       'a node belongs to a group'
     );
-    const host = reference(
-      at('nodes', index, 'lifeline'),
-      own(node, 'lifeline'),
-      ['node'],
-      'lifeline must name a lifeline node'
-    );
-    if (host && own(host.value, 'shape') !== 'lifeline')
-      issues.push({
-        path: at('nodes', index, 'lifeline'),
-        code: 'wrong-reference',
-        message: `${JSON.stringify(own(node, 'lifeline'))} is not a lifeline (its shape is not "lifeline").`,
-      });
+    for (const key of ['lifeline', 'lifelineTo']) {
+      const host = reference(
+        at('nodes', index, key),
+        own(node, key),
+        ['node'],
+        `${key} must name a lifeline node`
+      );
+      if (host && own(host.value, 'shape') !== 'lifeline')
+        issues.push({
+          path: at('nodes', index, key),
+          code: 'wrong-reference',
+          message: `${JSON.stringify(own(node, key))} is not a lifeline (its shape is not "lifeline").`,
+        });
+    }
     const hasX = own(node, 'x') !== undefined;
     const hasY = own(node, 'y') !== undefined;
     if (hasX !== hasY)

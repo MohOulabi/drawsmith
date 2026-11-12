@@ -735,6 +735,27 @@ describe('paste and duplicate', () => {
     ]);
   });
 
+  it('pins a pasted note to both pasted lifelines, or to the ones it had', () => {
+    const d = doc({
+      kind: 'sequence',
+      nodes: [
+        { id: 'a', shape: 'lifeline', label: 'A', x: 0, y: 0 },
+        { id: 'b', shape: 'lifeline', label: 'B', x: 200, y: 0 },
+        { id: 'n', shape: 'note', lifeline: 'a', lifelineTo: 'b', x: 0, y: 90 },
+      ],
+    });
+    const both = pure(d, paste, { elements: collectElements(d, ['a', 'b']) });
+    expect(both.doc.nodes.at(-1)).toMatchObject({
+      lifeline: 'n1',
+      lifelineTo: 'n2',
+    });
+    const alone = pure(d, paste, { elements: collectElements(d, ['n']) });
+    expect(alone.doc.nodes.at(-1)).toMatchObject({
+      lifeline: 'a',
+      lifelineTo: 'b',
+    });
+  });
+
   it('duplicates the selection', () => {
     const after = undoable(FLOW, duplicate, {}, ['a', 'b']);
     expect(after.selection).toEqual(['n1', 'n2']);

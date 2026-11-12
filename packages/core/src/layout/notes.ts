@@ -3,9 +3,14 @@ import type { Id } from '../model/types';
 /** Stable codes for what layout noticed or decided. Tools may branch on
  *  these; messages may change. */
 export const LAYOUT_CODES = [
-  /** The document is a sequence diagram (lifelines and messages). Layout
-   *  for it is not built yet, so nothing was laid out. */
-  'sequence-not-supported',
+  /** A sequence diagram where some lifelines or messages have positions
+   *  but not all of them do. The positions were not used: the whole
+   *  sequence was laid out from its order. */
+  'sequence-positions-ignored',
+  /** Two sequence fragments whose message ranges overlap without one
+   *  holding the other. Both were drawn over the messages they name, so
+   *  their boxes cross. */
+  'fragments-cross',
   /** The document asked for a radial layout (or is a mind map, which
    *  implies one). Radial layout is not built yet; it was laid out layered
    *  instead. */

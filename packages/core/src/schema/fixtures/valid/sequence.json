@@ -46,6 +46,22 @@
       "label": "Passwords are hashed with Argon2id",
       "shape": "note",
       "messageRange": { "from": 3, "to": 3 }
+    },
+    {
+      "id": "note_session",
+      "label": "One session per device",
+      "shape": "note",
+      "lifeline": "spa",
+      "lifelineTo": "auth",
+      "messageRange": { "from": 8, "to": 9 }
+    },
+    {
+      "id": "note_otp",
+      "label": "Codes expire after 5 minutes",
+      "shape": "note",
+      "lifeline": "otp",
+      "noteSide": "right",
+      "messageRange": { "from": 6, "to": 6 }
     }
   ],
   "edges": [

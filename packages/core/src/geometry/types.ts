@@ -30,6 +30,12 @@ export interface Rect extends Size {
 export interface NodeSize extends Size {
   /** The node's id. */
   id: Id;
+  /** Sequence fragments only: the size of the guard's text beside the
+   *  operator tab, when the fragment has a guard. */
+  guard?: Size;
+  /** Sequence fragments only: the size of each later section's label, one
+   *  per entry of the node's `branches`, in the same order. */
+  sections?: Size[];
 }
 
 /** The room one group's title needs inside its frame. */
@@ -68,6 +74,15 @@ export interface Sizes {
 export interface NodeBox extends Rect {
   /** The node's id. */
   id: Id;
+  /** Sequence lifelines: how far the dashed stem runs below the header box,
+   *  in canvas units. Absent: the node's own `stem`, or to the bottom of the
+   *  drawing. */
+  stem?: number;
+  /** Sequence fragments: where the dashed rule above each later section is
+   *  drawn, as a vertical position for each of the node's `branches`, in
+   *  order. Absent: between the messages either side of the section's
+   *  start. */
+  sections?: number[];
 }
 
 /** Where one group's frame is drawn. */

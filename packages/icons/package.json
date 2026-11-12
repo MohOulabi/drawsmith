@@ -2,7 +2,7 @@
   "name": "@drawsmith/icons",
   "version": "0.0.0",
   "private": true,
-  "description": "Icon sets for Drawsmith: Lucide and Phosphor as tree-shakable modules, Iconify sets with a licence allowlist, and a loader for cloud icon sets users download themselves.",
+  "description": "Icons for Drawsmith diagrams as plain data: built-in icons drawn from Lucide and Phosphor, one module each; icon sets from Iconify JSON with a licence allowlist; and a loader for the cloud provider icons users download themselves.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -15,7 +15,9 @@
   "type": "module",
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -31,6 +33,36 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./all": {
+      "import": {
+        "types": "./dist/all.d.ts",
+        "default": "./dist/all.js"
+      },
+      "require": {
+        "types": "./dist/all.d.cts",
+        "default": "./dist/all.cjs"
+      }
+    },
+    "./iconify": {
+      "import": {
+        "types": "./dist/iconify.d.ts",
+        "default": "./dist/iconify.js"
+      },
+      "require": {
+        "types": "./dist/iconify.d.cts",
+        "default": "./dist/iconify.cjs"
+      }
+    },
+    "./cloud": {
+      "import": {
+        "types": "./dist/cloud.d.ts",
+        "default": "./dist/cloud.js"
+      },
+      "require": {
+        "types": "./dist/cloud.d.cts",
+        "default": "./dist/cloud.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -38,14 +70,15 @@
     "dev": "bunup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --build",
+    "generate": "bun scripts/generate.ts",
     "check:package": "publint && attw --pack . --profile node16"
-  },
-  "dependencies": {
-    "@drawsmith/core": "workspace:*"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@phosphor-icons/core": "2.1.1",
+    "@types/bun": "^1.4.4",
     "bunup": "^0.16.32",
+    "lucide": "1.72.0",
     "publint": "^0.3.25",
     "vitest": "^4.1.10"
   }

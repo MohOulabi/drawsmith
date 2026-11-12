@@ -4,16 +4,17 @@
 
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
-import { isSequence } from './graph';
 import { layoutDoc } from './layout-doc';
 import { testSizes } from './test-sizes';
 
 const CORPUS = here('../../../../corpus');
 
-/** Every graph document in `corpus/json`, plus two stress files. */
+/** Every document in `corpus/json`, the sequence fixtures, and two stress
+ *  files. */
 export function determinismFiles(): string[] {
   return [
     ...listFiles(`${CORPUS}/json`, '.json'),
+    ...listFiles(here('../layout/sequence/fixtures'), '.json'),
     `${CORPUS}/stress/cycles-claims-150.json`,
     `${CORPUS}/stress/erd-300.json`,
   ];
@@ -24,9 +25,11 @@ export async function corpusGeometry(): Promise<string> {
   const lines: string[] = [];
   for (const file of determinismFiles()) {
     const doc = JSON.parse(readText(file)) as DiagramDoc;
-    if (isSequence(doc)) continue;
     const out = await layoutDoc(doc, testSizes(doc));
-    lines.push(`${file.slice(CORPUS.length + 1)} ${JSON.stringify(out)}`);
+    const name = file.startsWith(CORPUS)
+      ? file.slice(CORPUS.length + 1)
+      : (file.split('/').pop() as string);
+    lines.push(`${name} ${JSON.stringify(out)}`);
   }
   return lines.join('\n');
 }

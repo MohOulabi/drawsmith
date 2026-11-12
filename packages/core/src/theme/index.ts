@@ -25,6 +25,7 @@ export {
   faintTint,
   inkOnFill,
   type NodeTheme,
+  type SequenceTheme,
   softTint,
   type TextRole,
   type Theme,

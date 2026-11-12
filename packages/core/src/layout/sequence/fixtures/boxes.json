@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "web", "label": "Browser", "shape": "lifeline", "group": "front" },
+    { "id": "edge", "label": "Edge", "shape": "lifeline", "group": "front" },
+    { "id": "api", "label": "API", "shape": "lifeline", "group": "back" },
+    { "id": "db", "label": "Database", "shape": "lifeline", "group": "data" },
+    {
+      "id": "act",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "db",
+      "messageRange": { "from": 2, "to": 3 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "web",
+      "to": "edge",
+      "variant": "message",
+      "label": "GET /"
+    },
+    {
+      "id": "m1",
+      "from": "edge",
+      "to": "api",
+      "variant": "message",
+      "label": "forward"
+    },
+    {
+      "id": "m2",
+      "from": "api",
+      "to": "db",
+      "variant": "message",
+      "label": "query"
+    },
+    {
+      "id": "m3",
+      "from": "db",
+      "to": "db",
+      "variant": "message",
+      "label": "plan"
+    },
+    {
+      "id": "m4",
+      "from": "db",
+      "to": "api",
+      "variant": "message",
+      "messageType": "return",
+      "label": "rows"
+    },
+    {
+      "id": "m5",
+      "from": "api",
+      "to": "web",
+      "variant": "message",
+      "messageType": "return",
+      "label": "page"
+    }
+  ],
+  "groups": [
+    { "id": "front", "label": "Front end" },
+    { "id": "back", "label": "Back end", "parent": "server" },
+    { "id": "data", "label": "Data", "parent": "server" },
+    { "id": "server", "label": "Data centre" }
+  ]
+}

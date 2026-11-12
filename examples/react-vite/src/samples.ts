@@ -1,10 +1,16 @@
 // Samples from the test corpus, read as text at build time.
+import serverless from '../../../corpus/mermaid/architecture/aws-serverless.mmd?raw';
+import domain from '../../../corpus/mermaid/class/ecommerce-domain.mmd?raw';
+import billing from '../../../corpus/mermaid/er/saas-billing.mmd?raw';
 import architecture from '../../../corpus/mermaid/flowchart/architecture.mmd?raw';
 import checkout from '../../../corpus/mermaid/flowchart/checkout-flow.mmd?raw';
 import pipeline from '../../../corpus/mermaid/flowchart/ci-cd-pipeline.mmd?raw';
 import k8s from '../../../corpus/mermaid/flowchart/k8s-cluster.mmd?raw';
 import release from '../../../corpus/mermaid/flowchart/mixed-ar-en-release.mmd?raw';
 import reply from '../../../corpus/mermaid/messy/model-reply-fenced.mmd?raw';
+import payment from '../../../corpus/mermaid/sequence/checkout-payment.mmd?raw';
+import oauth from '../../../corpus/mermaid/sequence/oauth-pkce.mmd?raw';
+import lifecycle from '../../../corpus/mermaid/state/order-lifecycle.mmd?raw';
 
 export interface Sample {
   id: string;
@@ -27,7 +33,13 @@ export const SAMPLES: Sample[] = [
   { id: 'checkout', name: 'Checkout flow', text: checkout },
   { id: 'k8s', name: 'Nested subgraphs', text: k8s },
   { id: 'release', name: 'Arabic and English', text: release },
+  { id: 'serverless', name: 'Architecture with icons', text: serverless },
   { id: 'pipeline', name: 'CI pipeline', text: pipeline },
+  { id: 'payment', name: 'Sequence: payment', text: payment },
+  { id: 'oauth', name: 'Sequence: OAuth', text: oauth },
+  { id: 'domain', name: 'Class', text: domain },
+  { id: 'billing', name: 'ER', text: billing },
+  { id: 'lifecycle', name: 'State', text: lifecycle },
   { id: 'reply', name: "A model's reply", text: reply },
   { id: 'gantt', name: 'Gantt (not yet)', text: GANTT },
 ];

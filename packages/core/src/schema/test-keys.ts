@@ -65,6 +65,8 @@ const NODE: Record<keyof DiagramNode, true> = {
   createAt: true,
   destroyAt: true,
   lifeline: true,
+  lifelineTo: true,
+  noteSide: true,
   messageRange: true,
   guard: true,
   branches: true,

@@ -1,8 +1,10 @@
 // Determinism check for drawing: the same bundle of the pipeline (sizing with
-// the table measurer, the grid stand-in for layout, the scene and the SVG
-// string) draws every sample and every corpus JSON document, in light, dark
-// and auto, in Node, in Bun and in headless Chrome. Every engine must
-// produce the same bytes, and the hash stored in determinism.expected.json.
+// the table measurer, the grid stand-in for layout or sequence layout, the
+// scene and the SVG string) draws every sample, every corpus JSON document
+// (those with icons twice, the second time with every built-in icon of
+// @drawsmith/icons) and every Mermaid sequence diagram, in light, dark and
+// auto, in Node, in Bun and in headless Chrome. Every engine must produce
+// the same bytes, and the hash stored in determinism.expected.json.
 //
 //   bun scripts/svg/determinism.ts            check
 //   bun scripts/svg/determinism.ts --update   store the new hash (after a
@@ -13,9 +15,10 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fromMermaid } from '../../src/mermaid/from-mermaid.ts';
 import { samples } from '../../src/svg/test-docs.ts';
 import { findChrome, openChrome } from '../text/lib/chrome.ts';
-import { corpusInputs } from './lib/corpus.ts';
+import { corpusInputs, mermaidSources } from './lib/corpus.ts';
 import type { DeterminismResult } from './lib/pipeline.ts';
 
 const HERE = import.meta.dir;
@@ -28,7 +31,21 @@ interface Run extends DeterminismResult {
 }
 
 mkdirSync(OUT, { recursive: true });
-const inputs = [...samples(), ...corpusInputs()];
+/* The Mermaid sequence diagrams too, read here so the bundle draws plain
+   documents; sequence layout is pure, so it runs in the bundle. */
+const sequences = mermaidSources()
+  .filter(m => m.name.includes('sequence'))
+  .map(m => {
+    const read = fromMermaid(m.text);
+    if (read.status !== 'ok') throw new Error(`${m.name}: ${read.status}`);
+    return { name: m.name, doc: read.doc, sequence: true };
+  });
+/* The corpus documents that use icons once more, drawn with every
+   built-in icon. */
+const withIcons = corpusInputs()
+  .filter(i => i.doc.nodes.some(n => n.icon))
+  .map(i => ({ ...i, name: `icons/${i.name}`, icons: 'builtin' }));
+const inputs = [...samples(), ...corpusInputs(), ...sequences, ...withIcons];
 const inputsFile = join(OUT, 'svg-inputs.json');
 writeFileSync(inputsFile, JSON.stringify(inputs));
 

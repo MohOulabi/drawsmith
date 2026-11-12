@@ -1,4 +1,5 @@
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
+import type { IconSet } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiagramInput,
@@ -19,6 +20,9 @@ export interface DiagramSceneOptions {
   /** Where layout runs; see `DrawOptions.worker`. Read when an input is
    *  drawn, so changing it alone draws nothing again. */
   worker?: LayoutWorkerFactory | false;
+  /** The icons nodes are drawn with; see `DrawOptions.icons`. Another set
+   *  draws the input again; keep the same set object between renders. */
+  icons?: IconSet;
 }
 
 /** Nothing drawn yet. */
@@ -61,11 +65,26 @@ function inputKey(source: string | undefined, doc: unknown): string {
   }
 }
 
+/** A number for each icon set seen, so a new set makes a new key. */
+const ICON_SETS = new WeakMap<IconSet, number>();
+let iconSetCount = 0;
+
+function iconsKey(icons: IconSet | undefined): string {
+  if (!icons) return '';
+  let n = ICON_SETS.get(icons);
+  if (n === undefined) {
+    n = ++iconSetCount;
+    ICON_SETS.set(icons, n);
+  }
+  return `i${n}:`;
+}
+
 /** One input waiting to be drawn, with what it is drawn with. */
 interface Job {
   key: string;
   input: DiagramInput;
   worker: LayoutWorkerFactory | false | undefined;
+  icons: IconSet | undefined;
 }
 
 /** What the hook is drawing now and what waits for it. */
@@ -80,11 +99,12 @@ interface Queue {
 }
 
 function jobOf(key: string, options: DiagramSceneOptions): Job {
-  const { source, doc, worker } = options;
+  const { source, doc, worker, icons } = options;
   return {
     key,
     input: typeof source === 'string' ? { source } : { doc },
     worker,
+    icons,
   };
 }
 
@@ -104,8 +124,11 @@ function jobOf(key: string, options: DiagramSceneOptions): Job {
  * On the server it returns `loading` and does nothing.
  */
 export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
-  const { source, doc } = options;
-  const key = useMemo(() => inputKey(source, doc), [source, doc]);
+  const { source, doc, icons } = options;
+  const key = useMemo(
+    () => iconsKey(icons) + inputKey(source, doc),
+    [source, doc, icons]
+  );
   const [state, setState] = useState<DiagramState>(LOADING);
   // The input and options as of the latest render, read by the effects so
   // they depend on the key alone.
@@ -125,6 +148,7 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
     drawDiagram(job.input, {
       signal: alive.signal,
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
+      ...(job.icons ? { icons: job.icons } : {}),
     }).then(result => {
       // Unmounted (or remounted, under StrictMode): this drawing belongs
       // to a queue that no longer exists.

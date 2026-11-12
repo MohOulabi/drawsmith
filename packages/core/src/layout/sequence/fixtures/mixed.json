@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "a", "label": "Client", "shape": "lifeline" },
+    { "id": "b", "label": "Server", "shape": "lifeline" },
+    { "id": "legend", "label": "Legend", "shape": "rect" },
+    { "id": "key", "label": "Dashed: replies", "shape": "note" }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "a",
+      "to": "b",
+      "variant": "message",
+      "label": "ping"
+    },
+    {
+      "id": "m1",
+      "from": "b",
+      "to": "a",
+      "variant": "message",
+      "messageType": "return",
+      "label": "pong"
+    },
+    { "id": "f0", "from": "legend", "to": "key", "label": "explains" }
+  ]
+}

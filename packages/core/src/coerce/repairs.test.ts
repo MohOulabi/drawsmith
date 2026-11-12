@@ -887,6 +887,75 @@ describe('references', () => {
     `);
   });
 
+  it('note lifelines that name nothing suitable, and an unknown side', () => {
+    expect(
+      run(
+        doc({
+          nodes: [
+            { id: 'a', shape: 'lifeline' },
+            { id: 'b', shape: 'lifeline' },
+            { id: 'plain' },
+            { id: 'n1', shape: 'note', lifeline: 'a', lifelineTo: 'b' },
+            { id: 'n2', shape: 'note', lifeline: 'a', lifelineTo: 'plain' },
+            { id: 'n3', shape: 'note', lifeline: 'a', lifelineTo: 'gone' },
+            { id: 'n4', shape: 'note', lifeline: 'a', noteSide: 'over' },
+          ],
+        })
+      )
+    ).toMatchInlineSnapshot(`
+      {
+        "doc": {
+          "edges": [],
+          "nodes": [
+            {
+              "id": "a",
+              "shape": "lifeline",
+            },
+            {
+              "id": "b",
+              "shape": "lifeline",
+            },
+            {
+              "id": "plain",
+            },
+            {
+              "id": "n1",
+              "lifeline": "a",
+              "lifelineTo": "b",
+              "shape": "note",
+            },
+            {
+              "id": "n2",
+              "lifeline": "a",
+              "shape": "note",
+            },
+            {
+              "id": "n3",
+              "lifeline": "a",
+              "shape": "note",
+            },
+            {
+              "id": "n4",
+              "lifeline": "a",
+              "meta": {
+                "$drawsmith": {
+                  "noteSide": "over",
+                },
+              },
+              "shape": "note",
+            },
+          ],
+          "version": 1,
+        },
+        "notes": [
+          "nodes[6].noteSide | kept-unknown-value | "over" is not a value this release knows; kept under meta, and the default applies.",
+          "nodes[4].lifelineTo | dropped-reference | No lifeline node has the id "plain". Left out.",
+          "nodes[5].lifelineTo | dropped-reference | No lifeline node has the id "gone". Left out.",
+        ],
+      }
+    `);
+  });
+
   it('group nesting loops are broken at the last group in the loop', () => {
     expect(
       run(

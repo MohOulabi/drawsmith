@@ -9,6 +9,7 @@ import { buildScene } from '../../../src/svg/scene/build.ts';
 import type { Scene } from '../../../src/svg/scene/types.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../../src/text/measure.ts';
+import { iconSetNamed } from './icon-sets.ts';
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
 
@@ -20,10 +21,18 @@ export interface LaidOut {
   notes: string[];
 }
 
-/** Lays out and builds the scene of a document. */
-export async function sceneOf(doc: DiagramDoc): Promise<LaidOut> {
+/** Lays out and builds the scene of a document, drawing icons with the
+ *  set named `icons` (see `icon-sets.ts`). */
+export async function sceneOf(
+  doc: DiagramDoc,
+  icons?: string
+): Promise<LaidOut> {
   const shapes = defaultShapeRegistry;
-  const measured = measure(doc, { shapes, measurer });
+  const measured = measure(doc, {
+    shapes,
+    measurer,
+    icons: iconSetNamed(icons),
+  });
   const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
   const notes = out.notes.map(n => `${n.code}: ${n.message}`);
   if (!out.ok) return { doc, notes };
@@ -35,10 +44,13 @@ export async function sceneOf(doc: DiagramDoc): Promise<LaidOut> {
 }
 
 /** Reads Mermaid text, lays it out and builds its scene. */
-export async function sceneOfMermaid(text: string): Promise<LaidOut> {
+export async function sceneOfMermaid(
+  text: string,
+  icons?: string
+): Promise<LaidOut> {
   const read = fromMermaid(text);
   if (read.status !== 'ok') return { notes: [`not read: ${read.status}`] };
-  const laid = await sceneOf(read.doc);
+  const laid = await sceneOf(read.doc, icons);
   return {
     ...laid,
     notes: [

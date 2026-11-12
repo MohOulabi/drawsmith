@@ -22,6 +22,8 @@ export interface ScenePath {
   type: 'path';
   d: string;
   fill: string;
+  /** Set for icon glyphs that need it; the default is `nonzero`. */
+  fillRule?: 'evenodd';
   stroke: string;
   strokeWidth?: number;
   strokeDasharray?: string;
@@ -79,6 +81,8 @@ export type ScenePart =
   | 'background'
   | 'frame'
   | 'frame-title'
+  | 'band'
+  | 'stem'
   | 'collapsed'
   | 'edge'
   | 'edge-label'
@@ -106,6 +110,7 @@ export interface Scene {
   /** A one-line accessible description. */
   description: string;
   /** Every item, in paint order: background, frames (outer beneath inner)
-   *  and collapsed groups, edges, frame titles, edge labels, nodes. */
+   *  and collapsed groups, sequence bands, lifeline stems, edges, frame
+   *  titles, edge labels, nodes. */
   items: SceneItem[];
 }

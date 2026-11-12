@@ -8,11 +8,13 @@ import { defaultShapeRegistry } from '../shapes/registry';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
 import type { Theme } from '../theme/theme';
+import type { IconSet } from './icons';
 import { type Measured, measure } from './measure/measure';
 import { type RenderOptions, renderSvg } from './render/render-svg';
 import { buildScene } from './scene/build';
 import type { Scene } from './scene/types';
 import { gridLayout } from './test-grid';
+import { sequenceGeometry } from './test-sequence';
 
 export const MEASURER: ReturnType<typeof createTableMeasurer> =
   createTableMeasurer(DEFAULT_FACES);
@@ -28,16 +30,24 @@ export interface Drawn {
 /** Measures, places on a grid, builds the scene and writes the SVG. */
 export function drawDoc(
   doc: DiagramDoc,
-  options: { columns?: number; theme?: Theme; render?: RenderOptions } = {}
+  options: {
+    columns?: number;
+    theme?: Theme;
+    render?: RenderOptions;
+    /** Lay the document out as a sequence diagram instead of on a grid. */
+    sequence?: boolean;
+    icons?: IconSet;
+  } = {}
 ): Drawn {
   const measured = measure(doc, {
     shapes: SHAPES,
     measurer: MEASURER,
     theme: options.theme,
+    icons: options.icons,
   });
-  const geometry = gridLayout(doc, measured.sizes, {
-    columns: options.columns,
-  });
+  const geometry = options.sequence
+    ? sequenceGeometry(doc, measured.sizes, SHAPES)
+    : gridLayout(doc, measured.sizes, { columns: options.columns });
   const scene = buildScene(doc, measured, geometry, {
     shapes: SHAPES,
     theme: options.theme,

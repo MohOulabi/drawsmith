@@ -96,7 +96,8 @@ const ARTICLE: Record<Kind, string> = {
  *   for people reading the document; nothing reads meaning from an id.
  * - A reference means the first holder of its id among the kinds it may
  *   name: a node's `group` and a group's `parent` the first group, a node's
- *   `lifeline` the first node (which must be a lifeline), an edge end the
+ *   `lifeline` and `lifelineTo` the first node (which must be a lifeline),
+ *   an edge end the
  *   first node, else the first group. One that names nothing suitable is
  *   left out, and so is an edge with such an end.
  *
@@ -346,7 +347,7 @@ interface Ids {
   notes: Notes;
 }
 
-const REFS = ['from', 'to', 'group', 'parent', 'lifeline'];
+const REFS = ['from', 'to', 'group', 'parent', 'lifeline', 'lifelineTo'];
 
 function newIds(items: Item[], notes: Notes): Ids {
   const taken = new Set<string>();
@@ -423,14 +424,15 @@ function hold(ids: Ids, item: Item): void {
 /** Points a reference at its target's final id, or leaves it out. */
 function resolve(
   item: Item,
-  key: 'group' | 'parent' | 'lifeline',
+  key: 'group' | 'parent' | 'lifeline' | 'lifelineTo',
   ids: Ids,
   notes: Notes
 ): void {
   const r = item.out[key];
   if (typeof r !== 'string') return;
-  const target = ids.holders.get(r)?.[key === 'lifeline' ? 'node' : 'group'];
-  if (target && (key !== 'lifeline' || target.out.shape === 'lifeline')) {
+  const pins = key === 'lifeline' || key === 'lifelineTo';
+  const target = ids.holders.get(r)?.[pins ? 'node' : 'group'];
+  if (target && (!pins || target.out.shape === 'lifeline')) {
     item.out[key] = target.id;
     return;
   }
@@ -439,7 +441,7 @@ function resolve(
     notes,
     [...item.path, key],
     'dropped-reference',
-    key === 'lifeline'
+    pins
       ? `No lifeline node has the id "${r}". Left out.`
       : `No group has the id "${r}". Left out.`
   );
@@ -553,6 +555,7 @@ function build(source: unknown, notes: Notes): DiagramDoc {
   for (const item of nodes) {
     resolve(item, 'group', ids, notes);
     resolve(item, 'lifeline', ids, notes);
+    resolve(item, 'lifelineTo', ids, notes);
   }
   for (const item of allGroups) resolve(item, 'parent', ids, notes);
   breakCycles(allGroups, notes);

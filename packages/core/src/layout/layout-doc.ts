@@ -17,6 +17,7 @@ import { type LayoutNote, layoutNote } from './notes';
 import { placeLabelsOn } from './place-labels';
 import { allPlaced, placeAsGiven } from './positioned';
 import { routeEdge } from './route-edge';
+import { layoutSequence } from './sequence/layout-sequence';
 
 /** Options for `layoutDoc`. All optional. */
 export interface LayoutDocOptions {
@@ -39,8 +40,13 @@ export interface LayoutDocOptions {
 }
 
 /** How the geometry was made: from the document's own positions, by ELK's
- *  layered layout, or by a host's custom layout. */
-export type LayoutMethod = 'positions' | 'layered' | `custom:${string}`;
+ *  layered layout, by the sequence layout (lifelines across, messages down,
+ *  no engine), or by a host's custom layout. */
+export type LayoutMethod =
+  | 'positions'
+  | 'layered'
+  | 'sequence'
+  | `custom:${string}`;
 
 /** A layout that gave geometry. */
 export interface LaidOut {
@@ -54,7 +60,8 @@ export interface LaidOut {
 /** A layout that gave no geometry. */
 export interface NotLaidOut {
   ok: false;
-  /** `unsupported`: the document is a kind layout cannot draw yet.
+  /** `unsupported`: the document is a kind layout cannot draw. No kind
+   *  is declined today; the reason is kept for kinds still to come.
    *  `aborted`: the call was cancelled. `failed`: the layout engine
    *  failed; the notes say why. */
   reason: 'unsupported' | 'aborted' | 'failed';
@@ -90,8 +97,11 @@ function messageOf(error: unknown): string {
  *   not kept.
  * - `custom:<name>` layouts run the engine registered under that name in
  *   `options.layouts`, if there is one.
- * - Sequence diagrams are not supported yet; radial layout (and mind maps)
- *   are laid out layered, with a note.
+ * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
+ *   are laid out as a grid of lifelines and message rows, with no engine;
+ *   when every lifeline has a position and every message a `y`, those are
+ *   kept. Anything else in them is placed below.
+ * - Radial layout (and mind maps) are laid out layered, with a note.
  *
  * The same document and sizes always give the same geometry, byte for byte,
  * in every engine. Never throws and never changes its input.
@@ -118,13 +128,9 @@ async function run(
   const shapes = o.shapes ?? defaultShapeRegistry;
   if (o.signal?.aborted) return aborted(notes);
   if (isSequence(doc)) {
-    notes.push(
-      layoutNote(
-        'sequence-not-supported',
-        'Sequence diagrams cannot be laid out yet.'
-      )
-    );
-    return { ok: false, reason: 'unsupported', notes };
+    const p = prepare(doc, sizes, shapes, notes);
+    const geometry = finish(layoutSequence(doc, p, sizes, shapes, notes));
+    return { ok: true, method: 'sequence', geometry, notes };
   }
 
   if (allPlaced(doc)) {

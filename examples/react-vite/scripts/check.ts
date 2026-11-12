@@ -323,7 +323,9 @@ try {
     evaluate<string[]>(`(() => {
       const out = [];
       for (const g of document.querySelectorAll('${sel} [data-kind="node"]')) {
-        const path = g.querySelector('path');
+        // The shape's outline; an icon node has none, its label being
+        // under the glyph rather than in a box.
+        const path = g.querySelector('.ds-shape path');
         if (!path) continue;
         // Screen boxes, so transforms on either element do not matter; a
         // pixel of slack for antialiasing.
@@ -494,6 +496,7 @@ try {
   for (const [name, id] of [
     ['04-arabic', 'Arabic and English'],
     ['05-nested', 'Nested subgraphs'],
+    ['12-icons', 'Architecture with icons'],
   ] as const) {
     await evaluate(
       `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(id)}).click()`
@@ -502,6 +505,16 @@ try {
     await evaluate('document.fonts.ready.then(() => true)');
     const o = await overflowing(PLAY);
     check(`${id}: no label overflows its node`, o.length === 0, o.join('; '));
+    if (name === '12-icons') {
+      const glyphs = await evaluate<number>(
+        `document.querySelectorAll('${PLAY} [data-kind="node"] .ds-icon').length`
+      );
+      check(
+        'every architecture service draws its icon',
+        glyphs === 5,
+        `${glyphs} of 5`
+      );
+    }
     await shot(name);
   }
   // A close look at Arabic labels, at the natural size.
@@ -523,9 +536,9 @@ try {
     `document.querySelector('${PLAY}').textContent.includes('No Mermaid diagram found')`
   );
   check('text with no diagram shows a state', notMermaid);
-  await type('sequenceDiagram\n  Alice->>Bob: Hello');
+  await type('gantt\n  title Plan');
   const unsupported = await until(
-    `document.querySelector('${PLAY}').textContent.includes("Sequence diagrams can't be drawn here yet")`
+    `document.querySelector('${PLAY}').textContent.includes("Gantt charts can't be drawn here yet")`
   );
   check('an unsupported type shows its state', unsupported);
   await shot('07-unsupported');

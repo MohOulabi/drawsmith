@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc, DiagramNode } from '../../model/types';
 import { DEFAULT_THEME } from '../../theme/theme';
+import { BOX_GLYPH, testSet } from '../test-icons';
 import { MEASURER, SHAPES } from '../test-setup';
 import { contentBox, resolvePadding } from './fit';
 import { measure } from './measure';
@@ -97,7 +98,7 @@ describe('node sizes', () => {
     expect(bare.text?.placement).toBe('inside');
     expect(bare.size).toEqual({ id: 'n', w: 138, h: 56 });
 
-    const icons = { has: (name: string) => name === 'database' };
+    const icons = testSet({ database: BOX_GLYPH });
     const d: DiagramDoc = {
       version: 1,
       nodes: [

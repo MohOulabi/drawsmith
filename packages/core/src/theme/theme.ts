@@ -51,8 +51,18 @@ export interface NodeTheme extends TextRole {
   iconSize: number;
   /** Gap between the icon and the top of the box. */
   iconGap: number;
+  /** Side of the glyph of a node whose shape is `icon`, when it is sized
+   *  to its label. */
+  glyphSize: number;
+  /** Widest a line of the label under an `icon` node's glyph may grow
+   *  before it wraps. */
+  maxGlyphLabelWidth: number;
   /** Gap between a glyph-like shape and the label drawn below it. */
   besideGap: number;
+  /** Widest a line of a sequence note that names lifelines may grow. Such a
+   *  note is stretched over the lifelines it covers, so it wraps wider than
+   *  an ordinary label. */
+  maxNoteWidth: number;
 }
 
 /** Edges, their labels and arrowheads. */
@@ -70,6 +80,9 @@ export interface EdgeTheme extends TextRole {
   labelRadius: number;
   /** Widest a label line may grow before it wraps. */
   maxLabelWidth: number;
+  /** Widest a sequence message's label may grow before it wraps. Layout
+   *  spaces lifelines to fit it, so it can be wider than a flow label. */
+  maxMessageWidth: number;
   /** Arrowhead size, as a multiple of the built-in size. */
   arrowScale: number;
 }
@@ -99,6 +112,27 @@ export interface CompartmentTheme {
   columnGap: number;
 }
 
+/** The parts of sequence diagrams that are not nodes or edges. */
+export interface SequenceTheme {
+  /** A fragment's operator tab: the operator's text, its height (the room
+   *  layout keeps at the fragment's top), the space either side of the
+   *  text and the depth of the cut corner. */
+  tab: TextRole;
+  tabHeight: number;
+  tabPadX: number;
+  tabCut: number;
+  /** Guards and section labels. */
+  guard: TextRole;
+  /** The dashed stem under a lifeline. */
+  stemWidth: number;
+  stemDash: string;
+  /** Half the width of the cross that ends a destroyed lifeline. */
+  destroySize: number;
+  /** Height of the person mark drawn for an actor, and the gap under it. */
+  actorHeight: number;
+  actorGap: number;
+}
+
 /** Everything sizing and drawing need. */
 export interface Theme {
   /** CSS font stacks for the font keys (`--ds-font`, `--ds-font-<key>`). */
@@ -107,6 +141,7 @@ export interface Theme {
   edge: EdgeTheme;
   frame: FrameTheme;
   compartment: CompartmentTheme;
+  sequence: SequenceTheme;
   /** How much of a colour goes into its soft tint (node fills, mixed into
    *  the surface) and its faint tint (frame fills, mixed into the
    *  background), from 0 to 1. */
@@ -141,7 +176,10 @@ export const DEFAULT_THEME: Theme = {
     color: 'teal',
     iconSize: 28,
     iconGap: 9,
+    glyphSize: 40,
+    maxGlyphLabelWidth: 150,
     besideGap: 6,
+    maxNoteWidth: 360,
   },
   edge: {
     fontSize: 12.5,
@@ -154,6 +192,7 @@ export const DEFAULT_THEME: Theme = {
     labelPadY: 3,
     labelRadius: 5,
     maxLabelWidth: 160,
+    maxMessageWidth: 260,
     arrowScale: 1,
   },
   frame: {
@@ -165,6 +204,18 @@ export const DEFAULT_THEME: Theme = {
     dash: '7 6',
     titleInset: 12,
     color: 'slate',
+  },
+  sequence: {
+    tab: { fontSize: 13, fontWeight: 600, lineHeight: 1.3 },
+    tabHeight: 22,
+    tabPadX: 9,
+    tabCut: 7,
+    guard: { fontSize: 12.5, fontWeight: 400, lineHeight: 1.3 },
+    stemWidth: 1.4,
+    stemDash: '4 5',
+    destroySize: 8,
+    actorHeight: 30,
+    actorGap: 4,
   },
   compartment: {
     title: { fontSize: 14, fontWeight: 700, lineHeight: 1.3 },

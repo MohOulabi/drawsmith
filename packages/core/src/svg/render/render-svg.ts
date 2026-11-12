@@ -49,6 +49,7 @@ const ATTRS: Record<SceneElement['type'], [string, string][]> = {
   path: [
     ['d', 'd'],
     ['fill', 'fill'],
+    ['fillRule', 'fill-rule'],
     ['stroke', 'stroke'],
     ['strokeWidth', 'stroke-width'],
     ['strokeDasharray', 'stroke-dasharray'],

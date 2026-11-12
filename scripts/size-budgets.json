@@ -15,26 +15,48 @@
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 18,
+      "limitKb": 23,
       "external": ["elkjs"],
-      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads",
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout",
       "mustNotBundle": ["elkjs"]
     },
     {
       "entry": "@drawsmith/core/mermaid",
-      "limitKb": 20,
-      "source": "the Mermaid parser and its adapter for flowcharts and architecture diagrams measure 17.7 kB, about 9.5 kB of it the parser and 2 kB the CSS colour names; each further diagram type is expected to add 3 to 5 kB and should raise this budget when it lands"
+      "limitKb": 32,
+      "source": "the Mermaid parser and its adapters for flowcharts, sequence and architecture diagrams measured 22.8 kB: flowcharts and the shared front end about 15.7 kB, the CSS colour names 2 kB, sequence diagrams 5.1 kB. Class, ER and state diagrams brought it to 31.3 kB: class 2.8 kB, ER 1.8 kB, state 2.2 kB, and 1.5 kB of line-walking, styling and id code the three share. Another diagram type should raise this budget when it lands"
     },
     {
       "entry": "@drawsmith/core/svg",
-      "limitKb": 20,
-      "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer",
+      "limitKb": 21,
+      "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer; 20.3 kB once icons were drawn, about 1.5 kB of it reading, checking and placing the glyphs of an icon set",
       "mustNotLoad": ["@drawsmith/core/text/faces/*"]
     },
     {
       "entry": "@drawsmith/core/text",
       "limitKb": 3,
       "source": "the text runtime stays under 3 kB; each face's table is its own entry, measured but not held to this budget"
+    },
+    {
+      "entry": "@drawsmith/icons",
+      "limitKb": 7,
+      "source": "every built-in icon and createIconSet, 5.2 kB with sixty icons; a page that imports a few icons bundles only those (the tree-shaking test in packages/icons/scripts proves it), so this measures the worst case of importing them all by name",
+      "mustNotLoad": ["@drawsmith/icons/iconify", "@drawsmith/icons/cloud"]
+    },
+    {
+      "entry": "@drawsmith/icons/all",
+      "limitKb": 6,
+      "source": "every built-in icon in one set, 4.9 kB with sixty icons",
+      "mustNotLoad": ["@drawsmith/icons/iconify", "@drawsmith/icons/cloud"]
+    },
+    {
+      "entry": "@drawsmith/icons/iconify",
+      "limitKb": 8,
+      "source": "the Iconify reader with the SVG reader that reduces icons to path data, 7.0 kB when first built"
+    },
+    {
+      "entry": "@drawsmith/icons/cloud",
+      "limitKb": 7,
+      "source": "the cloud icon loader with the same SVG reader, 6.2 kB when first built"
     },
     {
       "entry": "@drawsmith/react",

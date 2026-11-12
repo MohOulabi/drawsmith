@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "direction": "RL",
+  "nodes": [
+    { "id": "a", "label": "العميل", "shape": "lifeline" },
+    { "id": "b", "label": "الخادم", "shape": "lifeline" },
+    { "id": "c", "label": "قاعدة البيانات", "shape": "lifeline" },
+    {
+      "id": "act",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "b",
+      "messageRange": { "from": 0, "to": 3 }
+    },
+    {
+      "id": "f",
+      "label": "opt",
+      "shape": "fragment",
+      "guard": "مع ذاكرة",
+      "style": { "align": "right" },
+      "messageRange": { "from": 1, "to": 2 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "a",
+      "to": "b",
+      "variant": "message",
+      "label": "طلب"
+    },
+    {
+      "id": "m1",
+      "from": "b",
+      "to": "c",
+      "variant": "message",
+      "label": "استعلام"
+    },
+    {
+      "id": "m2",
+      "from": "c",
+      "to": "b",
+      "variant": "message",
+      "messageType": "return",
+      "label": "نتيجة"
+    },
+    {
+      "id": "m3",
+      "from": "b",
+      "to": "b",
+      "variant": "message",
+      "loopSide": "left",
+      "label": "تنسيق"
+    },
+    {
+      "id": "m4",
+      "from": "b",
+      "to": "a",
+      "variant": "message",
+      "messageType": "return",
+      "label": "رد"
+    }
+  ]
+}

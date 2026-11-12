@@ -1,5 +1,6 @@
 /**
- * The whole chain on every Mermaid flowchart of the corpus: read, measure,
+ * The whole chain on every Mermaid flowchart and sequence diagram of the
+ * corpus: read, measure,
  * lay out, build the scene and write the SVG. Nothing throws, layout has
  * nothing to note, no auto-sized label overflows its node, and every edge
  * label's box lies inside the drawing's view box. (Some files are written
@@ -16,8 +17,10 @@ import { buildScene } from './scene/build';
 import { fitProblems } from './test-fits';
 import { MEASURER, SHAPES } from './test-setup';
 
-const DIR = here('../../../../corpus/mermaid/flowchart');
-const files = listFiles(DIR, '.mmd');
+const DIR = here('../../../../corpus/mermaid');
+const files = ['flowchart', 'sequence'].flatMap(d =>
+  listFiles(`${DIR}/${d}`, '.mmd')
+);
 
 function inside(r: Rect, box: Rect): boolean {
   return (
@@ -28,7 +31,7 @@ function inside(r: Rect, box: Rect): boolean {
   );
 }
 
-describe('Mermaid flowcharts through the whole chain', () => {
+describe('Mermaid flowcharts and sequence diagrams through the whole chain', () => {
   it('reads the corpus', () => {
     expect(files.length).toBeGreaterThan(10);
   });

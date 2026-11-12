@@ -20,6 +20,7 @@ import type {
   LAYOUTS,
   LOOP_SIDES,
   MESSAGE_TYPES,
+  NOTE_SIDES,
   PALETTE_KEYS,
   ROUTINGS,
   SIDES,
@@ -81,6 +82,8 @@ export type EdgeVariant = (typeof EDGE_VARIANTS)[number];
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** The side a self-loop bows out to. */
 export type LoopSide = (typeof LOOP_SIDES)[number];
+/** The side of its lifeline a sequence note sits on. */
+export type NoteSide = (typeof NOTE_SIDES)[number];
 /**
  * An edge end marker.
  *
@@ -242,9 +245,15 @@ export interface MessageRange {
 /** A later section of a sequence fragment (`else`, `and`, `option`). */
 export interface FragmentBranch {
   /** Index of the message where the section starts; layout draws a dashed
-   *  separator above it. Required. */
+   *  separator above it, and above the notes before that message that
+   *  belong to this section (a note there whose `messageRange.from` is in
+   *  an earlier section stays above the separator).
+   *  A section with no messages has the `at` of the section after it, or
+   *  one more than the fragment's last message when it is the last section;
+   *  layout gives it a row of its own. Required. */
   at: number;
-  /** The section's label, such as `else no MFA`. Required; may be empty. */
+  /** The section's label with its keyword, such as `else no MFA`, `and
+   *  notify` or `option timeout`. Required; may be empty. */
   label: string;
 }
 
@@ -314,22 +323,61 @@ export interface DiagramNode {
    *  units. Absent: layout sizes it to the last message. */
   stem?: number;
   /** Lifelines only (Mermaid `create`): index of the message at which this
-   *  participant appears; layout puts the header there instead of the top
-   *  row. Absent: present from the start. */
+   *  participant appears, usually the message that creates it; layout puts
+   *  the header there instead of the top row. Absent: present from the
+   *  start. */
   createAt?: number;
   /** Lifelines only (Mermaid `destroy`): index of the message at which the
-   *  lifeline ends with a cross. Absent: runs to the end. */
+   *  lifeline ends with a cross, usually the message that destroys it.
+   *  Layout draws the cross; no separate node is needed. Absent: runs to the
+   *  end. */
   destroyAt?: number;
-  /** Activation bars and destroy marks: id of the lifeline node this node is
-   *  pinned to. Must name a node whose shape is `lifeline`. Absent: not
-   *  pinned. */
+  /** Activation bars, destroy marks and notes: id of the lifeline node this
+   *  node is pinned to. Must name a node whose shape is `lifeline`. A note
+   *  with a lifeline is placed against it: over it, beside it (`noteSide`),
+   *  or over it and `lifelineTo` together, in a row of its own (see
+   *  `messageRange`). Absent: not pinned; a note is placed from the messages
+   *  it spans. */
   lifeline?: Id;
-  /** Fragments, notes and activation bars: the messages this node spans.
-   *  Layout places and sizes the node from it. Absent: the node keeps the
-   *  geometry the author gave it. */
+  /** Notes only: a second lifeline. The note stretches over `lifeline`,
+   *  this one and every lifeline between them, in either order (Mermaid
+   *  `Note over A,B`). Must name a node whose shape is `lifeline`; ignored
+   *  without `lifeline`. Absent: the note covers `lifeline` alone. */
+  lifelineTo?: Id;
+  /** Notes only: the note sits beside its `lifeline`, on this side of the
+   *  page, instead of over it (Mermaid `Note left of A`, `Note right of
+   *  A`); `direction: 'RL'` does not swap the sides. Ignored without
+   *  `lifeline`, or when `lifelineTo` is set. Absent: over it. */
+  noteSide?: NoteSide;
+  /**
+   * Fragments, notes and activation bars: the messages this node spans.
+   * Layout places and sizes the node from it. Absent: the node keeps the
+   * geometry the author gave it.
+   *
+   * - A fragment spans its first through its last message, those of
+   *   fragments inside it included. Of two fragments with the same range,
+   *   the one earlier in `nodes` encloses the other.
+   * - An activation bar spans the message it starts at through the message
+   *   it ends at; the arrow of its first message lands on its top. Bars on
+   *   one lifeline whose ranges overlap nest: the one later in `nodes` is
+   *   drawn inside, offset from the one before.
+   * - A note without `lifeline` sits beside the messages it spans.
+   * - A note with `lifeline` takes a row of its own, directly before
+   *   message `to`; `to` may be the number of messages, after the last one.
+   *   It is in the fragments and sections that message `from` is in: `to`
+   *   itself, or an earlier message. When both are the number of messages
+   *   it is outside every fragment. Membership decides over the row: a note
+   *   before the first message of a section whose `from` is in an earlier
+   *   section belongs to that earlier one, above the section's rule. Notes
+   *   in the same row stack in `nodes` order, and that order never comes
+   *   back into a fragment after leaving it, so each fragment's notes in a
+   *   row are together.
+   */
   messageRange?: MessageRange;
   /** Fragments only: the guard of the first section, drawn next to the
-   *  operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none. */
+   *  operator tab (`[MFA enrolled]` is written `MFA enrolled`). A fragment
+   *  whose label is empty has no operator tab: it is a highlighted band
+   *  (Mermaid `rect`), coloured by its style. Absent: none. */
   guard?: string;
   /** Fragments only: the later sections, in message order. Absent: a single
    *  section. */
@@ -405,7 +453,8 @@ export interface DiagramEdge {
   /** Messages only: vertical position of the message line in canvas units.
    *  Absent: layout places it from the message order. */
   y?: number;
-  /** Self-loops only: the side the loop bows out to. Absent: `right`. */
+  /** Self-loops only: the side of the page the loop bows out to;
+   *  `direction: 'RL'` does not swap the sides. Absent: `right`. */
   loopSide?: LoopSide;
   /** Host data. Absent: none. */
   meta?: Meta;

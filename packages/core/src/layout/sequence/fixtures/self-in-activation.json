@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "user", "label": "User", "shape": "lifeline" },
+    { "id": "app", "label": "App", "shape": "lifeline" },
+    { "id": "db", "label": "Database", "shape": "lifeline" },
+    {
+      "id": "act_app",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "app",
+      "messageRange": { "from": 0, "to": 5 }
+    },
+    {
+      "id": "act_app2",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "app",
+      "messageRange": { "from": 2, "to": 3 }
+    },
+    {
+      "id": "act_db",
+      "shape": "rect",
+      "w": 14,
+      "lifeline": "db",
+      "messageRange": { "from": 3, "to": 4 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "user",
+      "to": "app",
+      "variant": "message",
+      "label": "save draft"
+    },
+    {
+      "id": "m1",
+      "from": "app",
+      "to": "app",
+      "variant": "message",
+      "label": "validate"
+    },
+    {
+      "id": "m2",
+      "from": "app",
+      "to": "app",
+      "variant": "message",
+      "label": "normalise the text before it is stored"
+    },
+    {
+      "id": "m3",
+      "from": "app",
+      "to": "db",
+      "variant": "message",
+      "label": "INSERT"
+    },
+    {
+      "id": "m4",
+      "from": "db",
+      "to": "app",
+      "variant": "message",
+      "messageType": "return",
+      "label": "id"
+    },
+    {
+      "id": "m5",
+      "from": "app",
+      "to": "user",
+      "variant": "message",
+      "messageType": "return",
+      "label": "saved"
+    },
+    {
+      "id": "m6",
+      "from": "user",
+      "to": "user",
+      "variant": "message",
+      "loopSide": "left",
+      "label": "think"
+    }
+  ]
+}

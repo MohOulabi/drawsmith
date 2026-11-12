@@ -5,6 +5,7 @@ import { here, listFiles, readText } from '../schema/test-files';
 import { defaultShapeRegistry } from '../shapes/registry';
 import { isSequence } from './graph';
 import { layoutDoc } from './layout-doc';
+import { sequenceProblems } from './sequence/test-checks';
 import { geometryProblems } from './test-checks';
 import { testSizes } from './test-sizes';
 
@@ -79,10 +80,13 @@ describe('the corpus', () => {
   );
 
   it.each(FILES.filter(([, d]) => isSequence(d)))(
-    '%s is declined',
+    '%s lays out as a sequence diagram',
     async (_, doc) => {
       const out = await layoutDoc(doc, testSizes(doc));
-      expect(out).toMatchObject({ ok: false, reason: 'unsupported' });
+      if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
+      expect(out.method).toBe('sequence');
+      const placed = doc.nodes.every(n => n.x !== undefined);
+      expect(sequenceProblems(doc, out.geometry, placed)).toEqual([]);
     }
   );
 });

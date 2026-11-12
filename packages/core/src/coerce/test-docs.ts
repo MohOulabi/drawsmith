@@ -14,6 +14,7 @@ import {
   LIMITS,
   LOOP_SIDES,
   MESSAGE_TYPES,
+  NOTE_SIDES,
   PALETTE_KEYS,
   ROUTINGS,
   SIDES,
@@ -278,6 +279,8 @@ export function validDoc(rand: Rand, scale = 12): DiagramDoc {
       Object.assign(n, { x: coordinate(rand), y: coordinate(rand) });
     if (groups.length && rand() < 0.4) n.group = pick(rand, groups).id;
     if (lifelines.length && rand() < 0.2) n.lifeline = pick(rand, lifelines);
+    if (lifelines.length && rand() < 0.1) n.lifelineTo = pick(rand, lifelines);
+    if (rand() < 0.1) n.noteSide = pick(rand, NOTE_SIDES);
     if (rand() < 0.2) {
       const from = index(rand);
       n.messageRange = { to: Math.min(LIMITS.messageIndex, from + 3), from };
@@ -357,6 +360,8 @@ const KEYS = [
   'group',
   'parent',
   'lifeline',
+  'lifelineTo',
+  'noteSide',
   'style',
   'padding',
   'color',

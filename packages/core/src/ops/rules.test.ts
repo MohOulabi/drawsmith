@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../model/constants';
 import type { DiagramDoc, DiagramNode } from '../model/types';
 import { shiftRange } from './messages';
-import { doc, ok } from './test-helpers';
+import { doc, ok, refused } from './test-helpers';
 
 /* The consequences an op has beyond the element it names. Every `ok` call
    also checks that the result is valid and that the inverse restores the
@@ -54,6 +54,54 @@ describe('removing a node', () => {
       ok(loop, [{ op: 'remove', id: 'p' }]).doc.nodes.map(n => n.id)
     ).toEqual(['s']);
     expect(ok(loop, [{ op: 'remove', id: 's' }]).doc.nodes.length).toBe(2);
+  });
+});
+
+describe('notes pinned to two lifelines', () => {
+  const d = doc({
+    kind: 'sequence',
+    nodes: [
+      { id: 'a', shape: 'lifeline' },
+      { id: 'b', shape: 'lifeline' },
+      { id: 'c', shape: 'lifeline' },
+      { id: 'n', shape: 'note', lifeline: 'a', lifelineTo: 'b' },
+      { id: 'side', shape: 'note', lifeline: 'c', noteSide: 'left' },
+    ],
+  });
+
+  it('go with either lifeline', () => {
+    expect(ok(d, [{ op: 'remove', id: 'b' }]).doc.nodes.map(n => n.id)).toEqual(
+      ['a', 'c', 'side']
+    );
+    expect(ok(d, [{ op: 'remove', id: 'a' }]).doc.nodes.map(n => n.id)).toEqual(
+      ['b', 'c', 'side']
+    );
+  });
+
+  it('keep the second lifeline from changing shape', () => {
+    expect(
+      refused(d, [{ op: 'update', id: 'b', set: { shape: 'rect' } }]).code
+    ).toBe('lifeline-in-use');
+  });
+
+  it('must name lifelines', () => {
+    expect(
+      refused(d, [{ op: 'update', id: 'n', set: { lifelineTo: 'side' } }])
+    ).toMatchObject({ code: 'wrong-reference', path: '[0].set.lifelineTo' });
+    expect(
+      refused(d, [{ op: 'update', id: 'n', set: { lifelineTo: 'nope' } }]).code
+    ).toBe('unknown-reference');
+    expect(
+      ok(d, [{ op: 'update', id: 'n', set: { lifelineTo: 'c' } }]).doc.nodes[3]
+    ).toMatchObject({ lifelineTo: 'c' });
+  });
+
+  it('come back when the removal is undone', () => {
+    // `ok` checks that the inverse restores the input exactly.
+    ok(d, [
+      { op: 'remove', id: 'b' },
+      { op: 'remove', id: 'c' },
+    ]);
   });
 });
 

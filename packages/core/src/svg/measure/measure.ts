@@ -19,7 +19,13 @@ import { roundPx } from '../../text/rules';
 import type { TextMeasurer } from '../../text/types';
 import { breakUnits } from '../../text/wrap';
 import { DEFAULT_THEME, type Theme } from '../../theme/theme';
-import { drawsIcon, ICON_STAND_IN, type IconSet } from '../icons';
+import {
+  drawsActorMark,
+  glyphFor,
+  ICON_STAND_IN,
+  type IconSet,
+  type ReadGlyph,
+} from '../icons';
 import { visibility } from '../visibility';
 import {
   contentBox,
@@ -54,6 +60,17 @@ export interface CompartmentText {
   h: number;
 }
 
+/** The icon drawn for a node, placed in its box. */
+export interface NodeIcon {
+  /** The glyph, read and checked (see `../icons.ts`). */
+  glyph: ReadGlyph;
+  /** Side of the square the glyph is drawn in, in canvas units. */
+  size: number;
+  /** Top of that square, from the top of the box. Across, the glyph
+   *  follows the label's alignment (centred unless the node says). */
+  y: number;
+}
+
 /** A node's text, ready to draw. */
 export interface NodeText {
   id: Id;
@@ -67,10 +84,16 @@ export interface NodeText {
   stereotype?: TextBlock;
   /** Room kept above the label for an icon, from the top of the box. */
   iconRoom: number;
+  /** The icon to draw, when the icon set gives one for the node's icon. */
+  icon?: NodeIcon;
   /** Class and entity boxes: the height of the title block, and the
    *  compartments under it. */
   header?: number;
   compartments?: CompartmentText[];
+  /** `actor` for a lifeline whose icon is `user`: no box, and a head above
+   *  the name, the set's `user` glyph in `icon` or else a built-in stick
+   *  figure (see `../icons.ts`). */
+  mark?: 'actor';
   /** Fragments: the guard, and each later section's label. */
   guard?: TextBlock;
   branches?: TextBlock[];
@@ -266,7 +289,9 @@ function fitLabel(
   iconRoom: number,
   stereotype: TextBlock | undefined,
   start: Size,
-  free: { w: boolean; h: boolean }
+  free: { w: boolean; h: boolean },
+  maxWidth: number,
+  fewestLines: boolean
 ): Fitted {
   const content = (w: number, h: number, blockH: number) =>
     contentBox(def, node, w, h, pad, iconRoom, blockH);
@@ -298,7 +323,7 @@ function fitLabel(
   const base = content(start.w, start.h, stH + lh);
   /* Never narrower than the widest word, so no candidate breaks a word that
      a wider one would keep whole. */
-  const hi0 = Math.max(24, ctx.theme.node.maxLabelWidth);
+  const hi0 = Math.max(24, maxWidth);
   let widestWord = 0;
   for (const para of label.split(/\r?\n/))
     for (const unit of breakUnits(para))
@@ -340,6 +365,7 @@ function fitLabel(
   }
   const hi = Math.max(lo, hi0);
   const fewest = text(ctx, label, hi, font, lineHeight);
+  if (fewestLines) return { size: grow(fewest), label: fewest };
   const most = text(ctx, label, lo, font, lineHeight).lines.length;
   const aspect = start.w / start.h;
   /* Inside a curved or slanted outline every extra line costs more room,
@@ -514,9 +540,9 @@ function measureNode(
   ctx: Ctx,
   node: DiagramNode
 ): { size: Size; text: NodeText } {
-  const iconDrawn = drawsIcon(node, ctx.icons);
+  const glyph = glyphFor(ctx.icons, node.icon);
   const def = ctx.shapes.get(
-    node.shape === 'icon' && !iconDrawn ? ICON_STAND_IN : node.shape
+    node.shape === 'icon' && !glyph ? ICON_STAND_IN : node.shape
   );
   const theme = ctx.theme.node;
   const own = node.style ?? {};
@@ -541,10 +567,31 @@ function measureNode(
       },
     };
   }
-  const iconRoom =
-    iconDrawn && def.name !== 'icon'
-      ? (own.iconGap ?? theme.iconGap) + (own.iconSize ?? theme.iconSize) + 4
-      : 0;
+  if (def.name === 'fragment') return measureFragment(ctx, node, def, start);
+  if (def.name === 'icon' && glyph)
+    return measureGlyphNode(ctx, node, glyph, font);
+  const seq = ctx.theme.sequence;
+  const actor = drawsActorMark(node, def.name);
+  let icon: NodeIcon | undefined;
+  let iconRoom = 0;
+  if (actor) {
+    iconRoom = seq.actorGap + seq.actorHeight + seq.actorGap;
+    if (glyph) icon = { glyph, size: seq.actorHeight, y: seq.actorGap };
+  } else if (glyph) {
+    const gap = own.iconGap ?? theme.iconGap;
+    let size = own.iconSize ?? theme.iconSize;
+    if (own.iconSize === undefined && node.h !== undefined) {
+      /* A height the author fixed holds the glyph and one line of label:
+         the glyph shrinks to fit, down to a size that still reads. */
+      const line = label === '' ? 0 : roundPx(font.size * theme.lineHeight);
+      size = Math.max(12, Math.min(size, node.h - gap - 4 - pad.b - line));
+    }
+    iconRoom = gap + size + 4;
+    icon = { glyph, size, y: gap };
+  }
+  /* A note that names lifelines is stretched over them by layout, so it
+     takes its fewest lines at a wider measure rather than a balanced box. */
+  const spread = def.name === 'note' && node.lifeline !== undefined;
   const stereotype = stereotypeBlock(ctx, node);
   const free = {
     w: node.w === undefined && def.fitLabel !== false,
@@ -566,7 +613,9 @@ function measureNode(
       iconRoom,
       stereotype,
       start,
-      free
+      free,
+      spread ? theme.maxNoteWidth : theme.maxLabelWidth,
+      spread
     );
     size = fitted.size;
     block = fitted.label;
@@ -614,29 +663,118 @@ function measureNode(
     label: block,
     iconRoom,
   };
+  if (icon) out.icon = icon;
   if (stereotype) out.stereotype = stereotype;
-  if (def.name === 'fragment') {
-    const role = ctx.theme.edge;
-    const italic = { ...fontFor(role, { font: own.font }), italic: true };
-    if (node.guard)
-      out.guard = text(
-        ctx,
-        `[${node.guard}]`,
-        UNBOUNDED,
-        italic,
-        role.lineHeight
-      );
-    if (node.branches?.length)
-      out.branches = node.branches.map(b =>
-        text(
-          ctx,
-          b.label ? `[${b.label}]` : '',
-          UNBOUNDED,
-          italic,
-          role.lineHeight
-        )
-      );
-  }
+  if (actor) out.mark = 'actor';
+  return { size, text: out };
+}
+
+/**
+ * A node whose shape is `icon`, with a glyph to draw: the glyph, with its
+ * label centred under it and no box. The node's box holds both, so layout
+ * keeps room for the label like for any other node, and an edge ends where
+ * the box does: on the glyph's top, under the label, or beside the pair.
+ *
+ * Sized to its content, the glyph is the theme's `glyphSize` and the label
+ * wraps at `maxGlyphLabelWidth`; the box is as wide as the wider of the two
+ * and as tall as both with the gap between. A width the author fixed is
+ * where the label wraps (a word longer than that stands out on both sides,
+ * as text under a glyph may); a size the author fixed sets the glyph's size
+ * unless `iconSize` does, and the pair sits in the box as `valign` says,
+ * in the middle by default.
+ */
+function measureGlyphNode(
+  ctx: Ctx,
+  node: DiagramNode,
+  glyph: ReadGlyph,
+  font: TextFont
+): { size: Size; text: NodeText } {
+  const theme = ctx.theme.node;
+  const own = node.style ?? {};
+  const label = node.label ?? '';
+  const gap = theme.besideGap;
+  const stereotype = stereotypeBlock(ctx, node);
+  /* Words are never broken: a fixed width narrower than the longest word
+     wraps at that word's width instead. */
+  let widestWord = 0;
+  if (node.w !== undefined)
+    for (const para of label.split(/\r?\n/))
+      for (const unit of breakUnits(para))
+        widestWord = Math.max(
+          widestWord,
+          ctx.measurer.measure(unit.trimEnd(), textStyle(font))
+        );
+  const block = text(
+    ctx,
+    label,
+    Math.max(1, Math.ceil(widestWord), node.w ?? theme.maxGlyphLabelWidth),
+    font,
+    theme.lineHeight
+  );
+  const words = stack(stereotype, label === '' ? undefined : block);
+  const under = words.h > 0 ? gap + words.h : 0;
+  let size = own.iconSize ?? theme.glyphSize;
+  if (
+    own.iconSize === undefined &&
+    (node.w !== undefined || node.h !== undefined)
+  )
+    size = Math.max(
+      16,
+      Math.min(
+        node.w !== undefined ? node.w - 14 : Number.POSITIVE_INFINITY,
+        node.h !== undefined ? node.h - under - 10 : Number.POSITIVE_INFINITY
+      )
+    );
+  const stackH = size + under;
+  const w = node.w ?? Math.ceil(Math.max(size, words.w) - 0.001);
+  const h = node.h ?? Math.ceil(stackH - 0.001);
+  const valign = own.valign ?? 'middle';
+  const y = Math.max(
+    0,
+    valign === 'top' ? 0 : valign === 'bottom' ? h - stackH : (h - stackH) / 2
+  );
+  const out: NodeText = {
+    id: node.id,
+    shape: 'icon',
+    placement: 'inside',
+    label: block,
+    iconRoom: y + size + (under > 0 ? gap : 0),
+    icon: { glyph, size, y },
+  };
+  if (stereotype) out.stereotype = stereotype;
+  return { size: { w, h }, text: out };
+}
+
+/**
+ * A sequence fragment keeps the size it was given (layout sizes it from the
+ * messages it spans). Its operator is set on one line in the tab's font,
+ * and the tab is sized from it; the guard and each later section's label
+ * are measured for layout to keep room for.
+ */
+function measureFragment(
+  ctx: Ctx,
+  node: DiagramNode,
+  def: ShapeDefinition,
+  size: Size
+): { size: Size; text: NodeText } {
+  const seq = ctx.theme.sequence;
+  const own = node.style ?? {};
+  const tab = fontFor(seq.tab, { font: own.font });
+  const out: NodeText = {
+    id: node.id,
+    shape: def.name,
+    placement: 'inside',
+    label: text(ctx, node.label ?? '', UNBOUNDED, tab, seq.tab.lineHeight),
+    iconRoom: 0,
+  };
+  const italic = { ...fontFor(seq.guard, { font: own.font }), italic: true };
+  const lh = seq.guard.lineHeight;
+  if (node.guard)
+    out.guard = text(ctx, `[${node.guard}]`, UNBOUNDED, italic, lh);
+  if (node.branches?.length)
+    out.branches = node.branches.map(b =>
+      text(ctx, b.label ? `[${b.label}]` : '', UNBOUNDED, italic, lh)
+    );
   return { size, text: out };
 }
 
@@ -650,7 +788,14 @@ function measureEdge(ctx: Ctx, edge: DiagramEdge): EdgeText {
   const out: EdgeText = { id: edge.id };
   for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
     const s = edge[key];
-    if (s) out[key] = text(ctx, s, role.maxLabelWidth, font, role.lineHeight);
+    if (s)
+      out[key] = text(
+        ctx,
+        s,
+        edge.variant === 'message' ? role.maxMessageWidth : role.maxLabelWidth,
+        font,
+        role.lineHeight
+      );
   }
   return out;
 }
@@ -774,7 +919,14 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
     if (!vis.nodes.has(node.id) || seen.has(node.id)) continue;
     seen.add(node.id);
     const m = measureNode(ctx, node);
-    nodeSizes.push({ id: node.id, w: m.size.w, h: m.size.h });
+    const ns: NodeSize = { id: node.id, w: m.size.w, h: m.size.h };
+    const room = (b: TextBlock): Size => ({
+      w: Math.ceil(b.w),
+      h: Math.ceil(b.h),
+    });
+    if (m.text.guard) ns.guard = room(m.text.guard);
+    if (m.text.branches) ns.sections = m.text.branches.map(room);
+    nodeSizes.push(ns);
     nodes.push(m.text);
   }
   const groupTitles: GroupTitleSize[] = [];

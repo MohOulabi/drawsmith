@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"

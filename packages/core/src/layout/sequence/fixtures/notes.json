@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "a", "label": "Alice", "shape": "lifeline" },
+    { "id": "b", "label": "Bob", "shape": "lifeline" },
+    { "id": "c", "label": "Carol", "shape": "lifeline" },
+    {
+      "id": "first",
+      "label": "Before anything is said",
+      "shape": "note",
+      "messageRange": { "from": 0, "to": 0 }
+    },
+    {
+      "id": "wide",
+      "label": "Bob forwards to Carol",
+      "shape": "note",
+      "messageRange": { "from": 1, "to": 2 }
+    },
+    {
+      "id": "after",
+      "label": "A note after the last message, spanning nothing",
+      "shape": "note",
+      "messageRange": { "from": 9, "to": 9 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "a",
+      "to": "b",
+      "variant": "message",
+      "label": "hello"
+    },
+    {
+      "id": "m1",
+      "from": "b",
+      "to": "c",
+      "variant": "message",
+      "label": "hello from Alice"
+    },
+    {
+      "id": "m2",
+      "from": "c",
+      "to": "a",
+      "variant": "message",
+      "messageType": "return",
+      "label": "hi both"
+    }
+  ]
+}

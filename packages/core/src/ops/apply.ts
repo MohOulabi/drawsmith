@@ -405,27 +405,28 @@ function check(
       );
     if (el.group !== undefined)
       target(s, el.group, ['group'], at('group'), 'a node belongs to a group');
-    if (el.lifeline !== undefined) {
+    for (const key of PIN_KEYS) {
+      if (el[key] === undefined) continue;
       const host =
-        el.lifeline === el.id
+        el[key] === el.id
           ? el
           : target(
               s,
-              el.lifeline,
+              el[key],
               ['node'],
-              at('lifeline'),
-              'lifeline names a lifeline node'
+              at(key),
+              `${key} names a lifeline node`
             );
       if (host.shape !== 'lifeline')
         refuse(
-          at('lifeline'),
+          at(key),
           'wrong-reference',
-          `${JSON.stringify(el.lifeline)} is not a lifeline (its shape is not "lifeline").`
+          `${JSON.stringify(el[key])} is not a lifeline (its shape is not "lifeline").`
         );
     }
     if (old?.shape === 'lifeline' && el.shape !== 'lifeline') {
       const pinned = s.lists.node.find(
-        n => n.lifeline === el.id && n.id !== el.id
+        n => pinnedTo(n, el.id) && n.id !== el.id
       );
       if (pinned)
         refuse(
@@ -580,7 +581,25 @@ function contentKind(raw: Rec, i: number): Kind {
   return kind;
 }
 
-const REF_KEYS = ['id', 'from', 'to', 'group', 'parent', 'lifeline'];
+const REF_KEYS = [
+  'id',
+  'from',
+  'to',
+  'group',
+  'parent',
+  'lifeline',
+  'lifelineTo',
+];
+
+/** The node fields that pin a node to a lifeline. A node pinned by either
+ *  goes when its lifeline goes, and keeps the lifeline from changing
+ *  shape. */
+const PIN_KEYS = ['lifeline', 'lifelineTo'] as const;
+
+/** Whether `n` is pinned to `id` through any of `PIN_KEYS`. */
+function pinnedTo(n: Rec, id: unknown): boolean {
+  return n.lifeline === id || n.lifelineTo === id;
+}
 
 /** Every string the batch uses as an id or reference. */
 function takenBy(ops: readonly unknown[]): Set<string> {
@@ -810,15 +829,17 @@ function removeNode(
   removing: Set<unknown> = new Set()
 ): void {
   removing.add(id);
-  for (const n of s.lists.node.filter(n => n.lifeline === id))
+  for (const n of s.lists.node.filter(n => pinnedTo(n, id)))
     if (!removing.has(n.id) && s.byId.has(n.id as string))
       removeNode(s, n.id as string, removing);
   // A node pinned to one this cascade already removed (lifelines pinned to
   // each other in a loop) is unpinned before it goes, so the inverse can add
   // it back before the node it is pinned to, and pin it again after.
-  const el = (s.byId.get(id) as Slot).el;
-  if (el.lifeline !== undefined && !s.byId.has(el.lifeline as string))
-    put(s, 'node', id, without(el, 'lifeline'));
+  for (const key of PIN_KEYS) {
+    const el = (s.byId.get(id) as Slot).el;
+    if (el[key] !== undefined && !s.byId.has(el[key] as string))
+      put(s, 'node', id, without(el, key));
+  }
   removeEdgesAt(s, id);
   removeAt(s, 'node', s.lists.node.indexOf((s.byId.get(id) as Slot).el));
 }

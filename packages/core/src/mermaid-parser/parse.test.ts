@@ -7,6 +7,9 @@ import type {
   FlowchartDiagram,
   FlowSubgraph,
   ParseResult,
+  SeqFragment,
+  SeqMessage,
+  SequenceDiagram,
   Span,
 } from './types';
 
@@ -27,16 +30,17 @@ describe('headers', () => {
     ['graph', 'flowchart'],
     ['flowchart-elk LR', 'flowchart'],
     ['architecture-beta', 'architecture'],
+    ['sequenceDiagram', 'sequence'],
+    ['classDiagram', 'class'],
+    ['classDiagram-v2', 'class'],
+    ['erDiagram', 'er'],
+    ['stateDiagram', 'state'],
+    ['stateDiagram-v2', 'state'],
   ])('%s is read', (header, type) => {
     expect(parseMermaid(`${header}\n`).type).toBe(type);
   });
 
   it.each([
-    ['sequenceDiagram', 'sequence'],
-    ['classDiagram-v2', 'class'],
-    ['erDiagram', 'er'],
-    ['stateDiagram', 'state'],
-    ['stateDiagram-v2', 'state'],
     ['mindmap', 'mindmap'],
     ['timeline', 'timeline'],
     ['quadrantChart', 'quadrant'],
@@ -231,6 +235,104 @@ describe('streaming', () => {
     const d = flowchart('```mermaid\ngraph LR\n  A --> B\n```\nThanks', true);
     expect(d.pending).toBeUndefined();
     expect(d.body).toHaveLength(1);
+  });
+});
+
+describe('sequence', () => {
+  const sequence = (text: string): SequenceDiagram => {
+    const r = parseMermaid(text);
+    expect(r.type).toBe('sequence');
+    return r as SequenceDiagram;
+  };
+
+  it('places messages, their ends and their text in the source', () => {
+    const t = 'sequenceDiagram\n  Web App->>+Auth: POST /login\n';
+    const m = sequence(t).body[0] as SeqMessage;
+    expect(m).toMatchObject({
+      from: 'Web App',
+      to: 'Auth',
+      arrow: '->>',
+      line: 'solid',
+      head: 'arrow',
+      activation: '+',
+    });
+    expect(at(t, m.fromSpan)).toBe('Web App');
+    expect(at(t, m.toSpan)).toBe('Auth');
+    expect(at(t, m.text.span)).toBe('POST /login');
+    expect(at(t, m.span)).toBe('Web App->>+Auth: POST /login');
+  });
+
+  it('reads the longest arrow, and an arrow inside an id', () => {
+    const body = sequence(
+      'sequenceDiagram\nA-->>B: a\nA<<-->>B: b\nchat-service--)B: c\nK8s-xRunner: d\n'
+    ).body as SeqMessage[];
+    expect(body.map(m => [m.from, m.arrow, m.to, m.both])).toEqual([
+      ['A', '-->>', 'B', false],
+      ['A', '<<-->>', 'B', true],
+      ['chat-service', '--)', 'B', false],
+      ['K8s', '-x', 'Runner', false],
+    ]);
+  });
+
+  it('keeps the tree of fragments and their sections', () => {
+    const d = sequence(
+      'sequenceDiagram\nalt ok\n  A->>B: a\n  loop again\n    A->>B: b\n  end\nelse no\nend\n'
+    );
+    const alt = d.body[0] as SeqFragment;
+    expect(
+      alt.sections.map(s => [s.keyword, s.label?.text, s.body.length])
+    ).toEqual([
+      ['alt', 'ok', 2],
+      ['else', 'no', 0],
+    ]);
+    expect(alt.closed).toBe(true);
+    expect((alt.sections[0]?.body[1] as SeqFragment | undefined)?.op).toBe(
+      'loop'
+    );
+  });
+
+  it('reads participants, notes, boxes and the rest', () => {
+    const d = sequence(
+      [
+        'sequenceDiagram',
+        'box rgb(1, 2, 3) Back end',
+        '  create actor DB@{ "type": "database" } as Main store',
+        'end',
+        'Note over A,B: both',
+        'autonumber 10 5',
+        'title: Login',
+        'link A: Docs @ https://example.com',
+        'destroy DB',
+      ].join('\n')
+    );
+    expect(d.body).toMatchObject([
+      {
+        kind: 'box',
+        color: 'rgb(1, 2, 3)',
+        title: { text: 'Back end' },
+        body: [
+          {
+            kind: 'participant',
+            id: 'DB',
+            actor: true,
+            create: true,
+            alias: { text: 'Main store' },
+            props: [{ key: 'type', value: 'database' }],
+          },
+        ],
+      },
+      {
+        kind: 'note',
+        placement: 'over',
+        ids: ['A', 'B'],
+        text: { text: 'both' },
+      },
+      { kind: 'autonumber', start: 10, step: 5, off: false },
+      { kind: 'title', text: { text: 'Login' } },
+      { kind: 'link', id: 'A', label: 'Docs', url: 'https://example.com' },
+      { kind: 'destroy', id: 'DB' },
+    ]);
+    expect(d.warnings).toEqual([]);
   });
 });
 

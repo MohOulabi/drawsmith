@@ -4,6 +4,7 @@ import { coerceDoc } from '../coerce';
 import { mulberry32, pick } from '../coerce/test-docs';
 import { validateDoc } from '../schema';
 import { fromMermaid } from './from-mermaid';
+import { noteOrderProblem } from './test-helpers';
 
 /** Pieces of Mermaid and of what surrounds it in a chat reply, so random
  *  joins of them land near real syntax as often as in garbage. */
@@ -77,6 +78,60 @@ const TOKENS = [
   ':L',
   ' R:',
   'Here is the diagram:',
+  'participant ',
+  'actor ',
+  ' as ',
+  'create ',
+  'destroy ',
+  'activate ',
+  'deactivate ',
+  '->>',
+  '-->>',
+  '-)',
+  '-x',
+  '<<->>',
+  '+',
+  ': ',
+  'Note over ',
+  'Note left of ',
+  'Note right of ',
+  'alt ',
+  'else ',
+  'loop ',
+  'par ',
+  'and ',
+  'critical ',
+  'option ',
+  'rect rgb(1,2,3)',
+  'box Aqua ',
+  'autonumber',
+  'link A: x @ https://e.com',
+  'classDiagram\n',
+  'erDiagram\n',
+  'stateDiagram-v2\n',
+  '<|--',
+  '..|>',
+  '*--',
+  'o--',
+  '()--',
+  '"1"',
+  '~T~',
+  'namespace ',
+  '<<interface>>',
+  'note for ',
+  'cssClass ',
+  '||--o{',
+  '}|..|{',
+  'one or more',
+  ' to ',
+  ' PK',
+  '[*]',
+  'state ',
+  '<<choice>>',
+  '<<fork>>',
+  '--\n',
+  'note left of ',
+  'end note',
   '\u0000',
   '�',
   '\r',
@@ -108,6 +163,8 @@ function problem(text: string, streaming: boolean): string | null {
   if (c.notes.length) return `coerceDoc: ${JSON.stringify(c.notes[0])}`;
   if (JSON.stringify(c.doc) !== JSON.stringify(r.doc))
     return 'coerceDoc changed it';
+  const order = noteOrderProblem(r.doc);
+  if (order) return order;
   const v = validateDoc(r.doc);
   return v.ok ? null : `invalid: ${JSON.stringify(v.issues[0])}`;
 }
@@ -121,7 +178,12 @@ describe('random input', { timeout: 60_000 }, () => {
       const head = pick(rand, [
         'flowchart LR\n',
         'flowchart LR\n',
+        'sequenceDiagram\n',
+        'sequenceDiagram\n',
         'architecture-beta\n',
+        'classDiagram\n',
+        'erDiagram\n',
+        'stateDiagram-v2\n',
         '',
       ]);
       const text = head + soup(rand, 1 + Math.floor(rand() * 60));
@@ -141,7 +203,15 @@ describe('random input', { timeout: 60_000 }, () => {
     const rand = mulberry32(2);
     const failures: string[] = [];
     for (let i = 0; i < 500; i++) {
-      const head = pick(rand, ['', 'flowchart LR\n', 'architecture-beta\n']);
+      const head = pick(rand, [
+        '',
+        'flowchart LR\n',
+        'sequenceDiagram\n',
+        'architecture-beta\n',
+        'classDiagram\n',
+        'erDiagram\n',
+        'stateDiagram-v2\n',
+      ]);
       const text = head + bytes(rand, Math.floor(rand() * 300));
       const p = problem(text, rand() < 0.5);
       if (p) failures.push(`${JSON.stringify(text)}: ${p}`);
@@ -190,6 +260,76 @@ const ADVERSARIAL: [string, (n: number) => string][] = [
   [
     'an unclosed directive',
     n => `${'%%{init '.repeat(n / 8)}\nflowchart LR\nA`,
+  ],
+  [
+    'sequence arrows with no text',
+    n => `sequenceDiagram\n${'A->>B '.repeat(n / 6)}`,
+  ],
+  [
+    'sequence dashes in one id',
+    n => `sequenceDiagram\n${'a-'.repeat(n / 2)}>>B: x`,
+  ],
+  [
+    'a long sequence of messages',
+    n => `sequenceDiagram\n${'A->>+B: x\nB-->>-A: y\n'.repeat(n / 22)}`,
+  ],
+  [
+    'nested fragments',
+    n => `sequenceDiagram\n${'alt x\n'.repeat(n / 6)}A->>B: m\nNote over A: n`,
+  ],
+  [
+    'notes with no colon',
+    n => `sequenceDiagram\nNote over ${'A,'.repeat(n / 2)}`,
+  ],
+  [
+    'participant aliases',
+    n => `sequenceDiagram\nparticipant A ${'as '.repeat(n / 3)}`,
+  ],
+  [
+    'class bodies never closed',
+    n => `classDiagram\n${'class A {\n'.repeat(n / 10)}`,
+  ],
+  ['class tildes', n => `classDiagram\nA${'~'.repeat(n)} --> B`],
+  ['class quotes', n => `classDiagram\n${'A "1 --> B\n'.repeat(n / 11)}`],
+  ['class backticks', n => `classDiagram\n${'class `A\n'.repeat(n / 9)}`],
+  ['class relation markers', n => `classDiagram\nA ${'<|'.repeat(n / 2)}-- B`],
+  [
+    'nested namespaces',
+    n => `classDiagram\n${'namespace N {\n'.repeat(n / 14)}`,
+  ],
+  [
+    'many classes with members',
+    n => `classDiagram\n${'A : +int x\nA --> B\n'.repeat(n / 19)}`,
+  ],
+  ['ER cardinality runs', n => `erDiagram\nA ${'||--o{ '.repeat(n / 7)}`],
+  ['ER blocks never closed', n => `erDiagram\n${'A {\n'.repeat(n / 4)}`],
+  [
+    'ER unclosed comments',
+    n => `erDiagram\nA {\n${'int id PK "x\n'.repeat(n / 14)}`,
+  ],
+  [
+    'ER relationships',
+    n => `erDiagram\n${'A ||--o{ B : has\n'.repeat(n / 17)}`,
+  ],
+  [
+    'state arrows on one line',
+    n => `stateDiagram-v2\nA ${'--> '.repeat(n / 4)}`,
+  ],
+  [
+    'nested composite states',
+    n => `stateDiagram-v2\n${'state a {\n'.repeat(n / 10)}`,
+  ],
+  [
+    'a note never closed',
+    n => `stateDiagram-v2\nnote left of A\n${'text\n'.repeat(n / 5)}`,
+  ],
+  [
+    'unclosed state descriptions',
+    n => `stateDiagram-v2\n${'state "x\n'.repeat(n / 9)}`,
+  ],
+  [
+    'concurrent regions',
+    n => `stateDiagram-v2\nstate A {\n${'[*] --> x\n--\n'.repeat(n / 13)}`,
   ],
   [
     'architecture garbage',

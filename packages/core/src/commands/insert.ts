@@ -124,24 +124,26 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const inGroup = ref(n.group, ['group']);
     if (inGroup === undefined) delete node.group;
     else node.group = inGroup;
-    const host = ref(n.lifeline, ['node']);
-    const hostEl =
-      n.lifeline !== undefined && ids.has(n.lifeline)
-        ? nodes.find(h => h.id === n.lifeline)
-        : lookup(ctx.doc, n.lifeline ?? '')?.el;
-    delete node.lifeline;
-    if (
-      host !== undefined &&
-      (hostEl as DiagramNode | undefined)?.shape === 'lifeline'
-    ) {
-      // A host pasted later is not there yet; pin once everything is in.
+    // `lifeline` pins activation bars, marks and notes; `lifelineTo` is a
+    // note's second lifeline. Both follow the copy, or keep naming a
+    // lifeline already in the document, or are left out.
+    for (const key of ['lifeline', 'lifelineTo'] as const) {
+      const pin = n[key];
+      const host = ref(pin, ['node']);
+      const hostEl =
+        pin !== undefined && ids.has(pin)
+          ? nodes.find(h => h.id === pin)
+          : lookup(ctx.doc, pin ?? '')?.el;
+      delete node[key];
       if (
-        n.lifeline === n.id ||
-        !ids.has(n.lifeline as Id) ||
-        added.has(n.lifeline as Id)
+        host === undefined ||
+        (hostEl as DiagramNode | undefined)?.shape !== 'lifeline'
       )
-        node.lifeline = host;
-      else later.push({ op: 'update', id: node.id, set: { lifeline: host } });
+        continue;
+      // A host pasted later is not there yet; pin once everything is in.
+      if (pin === n.id || !ids.has(pin as Id) || added.has(pin as Id))
+        node[key] = host;
+      else later.push({ op: 'update', id: node.id, set: { [key]: host } });
     }
     added.add(n.id);
     ops.push({ op: 'add', node });

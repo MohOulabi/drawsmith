@@ -7,7 +7,8 @@
 // diagram and colour mode into <dir>, for looking at many diagrams quickly.
 //
 // The samples are the built-in test documents and every JSON document in
-// the corpus, placed by a simple grid (layout is its own module). The page
+// the corpus, placed by a simple grid (layout is its own module), and the
+// corpus documents that use icons, drawn with the built-in icon set. The page
 // loads the bundled fonts from packages/core/fonts by file URL, so open it
 // from this machine, or pass --embed-fonts to put them in the page (about
 // 4 MB) so it works served from anywhere.
@@ -78,6 +79,22 @@ const started = performance.now();
 const sections: string[] = ['<h1 class="part">Laid out: Mermaid</h1>'];
 for (const m of mermaidSources())
   sections.push(laidOut(`mermaid/${m.name}`, await sceneOfMermaid(m.text)));
+sections.push(
+  '<h1 class="part">Laid out with the built-in icons of @drawsmith/icons</h1>'
+);
+/* Mermaid architecture diagrams, and sequence diagrams with actors (whose
+   heads are the set's `user` icon). */
+const iconic = mermaidSources().filter(
+  m => m.name.startsWith('architecture') || /^\s*actor\s/m.test(m.text)
+);
+for (const m of iconic)
+  sections.push(
+    laidOut(`icons/mermaid/${m.name}`, await sceneOfMermaid(m.text, 'builtin'))
+  );
+for (const input of corpusInputs().filter(i => i.doc.nodes.some(n => n.icon)))
+  sections.push(
+    laidOut(`icons/json/${input.name}`, await sceneOf(input.doc, 'builtin'))
+  );
 sections.push('<h1 class="part">Laid out: JSON corpus</h1>');
 const gridded: Input[] = [];
 for (const input of corpusInputs()) {
@@ -85,9 +102,7 @@ for (const input of corpusInputs()) {
   if (out.scene) sections.push(laidOut(`json/${input.name}`, out));
   else gridded.push(input);
 }
-sections.push(
-  '<h1 class="part">On a grid: samples, and what layout declines</h1>'
-);
+sections.push('<h1 class="part">On a grid: samples</h1>');
 const inputs: Input[] = [...samples(), ...gridded];
 for (const input of inputs)
   sections.push(

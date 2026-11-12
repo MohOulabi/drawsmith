@@ -42,6 +42,20 @@ export const IMPORT_WARNING_CODES = [
   'unsafe-link',
   /** A label longer than the document allows, cut to the limit. */
   'truncated',
+  /** A sequence note placed as near its Mermaid place as the document can
+   *  say: in a fragment section with no messages of its own, or between two
+   *  fragments. */
+  'approximate-position',
+  /** A sequence fragment or activation with no messages in it, which
+   *  layout has nothing to place against. */
+  'empty-block',
+  /** A `deactivate`, or a `-` on a message, with no activation open on that
+   *  participant. */
+  'unmatched-activation',
+  /** A participant first named by a message, note or activation in a
+   *  diagram that declares its other participants. Mermaid creates it; the
+   *  note is there in case the name is a typo. */
+  'undeclared-participant',
 ] as const;
 
 /** A code only the adapter reports. */

@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { samples } from './test-docs';
+import { TEST_ICON_SETS } from './test-icons';
 import { drawDoc } from './test-setup';
 
 describe('golden SVGs', () => {
@@ -13,6 +14,8 @@ describe('golden SVGs', () => {
     it(sample.name, async () => {
       const { svg } = drawDoc(sample.doc, {
         columns: sample.columns,
+        sequence: sample.sequence,
+        icons: sample.icons ? TEST_ICON_SETS[sample.icons] : undefined,
         render: { colors: 'light' },
       });
       await expect(`${svg}\n`).toMatchFileSnapshot(

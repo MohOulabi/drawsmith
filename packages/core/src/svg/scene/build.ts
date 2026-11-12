@@ -19,17 +19,14 @@ import {
   inkOnFill,
   type Theme,
 } from '../../theme/theme';
-import { round2 } from '../format';
-import {
-  contentBox,
-  fitsOutline,
-  labelBox,
-  resolvePadding,
-} from '../measure/fit';
+import { fmt, fmtPoint, round2 } from '../format';
+import { writePath } from '../glyph-path';
+import { contentBox, fitsOutline, resolvePadding } from '../measure/fit';
 import type {
   EdgeText,
   GroupText,
   Measured,
+  NodeIcon,
   NodeText,
 } from '../measure/measure';
 import type { TextBlock } from '../measure/text-block';
@@ -68,11 +65,6 @@ const KIND_TITLES: Record<string, string> = {
   network: 'Network diagram',
   free: 'Diagram',
 };
-
-/** Shapes that are regions over other parts (a sequence fragment spans
- *  messages): their body is outlined, not filled, so what they cover stays
- *  visible. */
-const REGIONS: ReadonlySet<string> = new Set(['fragment']);
 
 /** Tabulated key columns (`PK`, `FK`, `UK`, `PK, FK`) are drawn muted. */
 const KEY_CELL = /^([A-Z]{1,3}(\s*,\s*[A-Z]{1,3})*)?$/;
@@ -118,6 +110,8 @@ interface Ctx {
   frames: { rect: Rect; depth: number; fill: string }[];
   background: string;
   extent: Extent;
+  /** Every node by id, the first holder of an id winning. */
+  nodes: ReadonlyMap<Id, DiagramNode>;
 }
 
 /** The font stack for a font name: a key's variable, or the name as the
@@ -179,6 +173,15 @@ function fixedInk(
   if (textColor !== undefined || fill === undefined || !isHexColor(fill))
     return undefined;
   return inkOnFill(ctx.theme, fill);
+}
+
+/** The colour for text drawn on a backing: when what is behind it is an
+ *  author's hex fill (a highlighted band, a frame), the fixed ink that reads
+ *  on that fill, because neither follows the theme; otherwise `fallback`. */
+function inkBehind(ctx: Ctx, backing: string, fallback: string): string {
+  return isHexColor(backing)
+    ? (inkOnFill(ctx.theme, backing)?.ink ?? fallback)
+    : fallback;
 }
 
 /** A group title's colour: the author's, else a fixed ink on a hex fill,
@@ -406,6 +409,7 @@ function edgeItems(
     }
     grow(ctx.extent, rect);
     const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    const backing = behind(ctx, center);
     labels.push({
       type: 'path',
       d: rectPath(
@@ -415,7 +419,7 @@ function edgeItems(
         round2(h),
         th.labelRadius
       ),
-      fill: behind(ctx, center),
+      fill: backing,
       stroke: 'none',
     });
     labels.push(
@@ -424,7 +428,9 @@ function edgeItems(
         center.x,
         center.y - block.h / 2,
         'middle',
-        style.textColor ? ctx.edge.solid(style.textColor) : INK
+        style.textColor
+          ? ctx.edge.solid(style.textColor)
+          : inkBehind(ctx, backing, INK)
       )
     );
   }
@@ -438,14 +444,23 @@ function edgeItems(
   return items;
 }
 
+/** What one node draws: its own item, and for a lifeline the stem drawn
+ *  beneath the messages. */
+interface NodeDrawing {
+  item: SceneItem;
+  /** Painted beneath the edges, so messages and their labels cross over
+   *  it. */
+  under?: SceneItem;
+}
+
 function nodeItem(
   ctx: Ctx,
   node: DiagramNode,
-  box: Rect,
+  box: Rect & { stem?: number; sections?: number[] },
   text: NodeText | undefined,
   messageY: (index: number) => number | undefined,
   bottom: number
-): SceneItem {
+): NodeDrawing {
   const th = ctx.theme.node;
   const style = node.style ?? {};
   const compartments = node.compartments !== undefined;
@@ -455,39 +470,55 @@ function nodeItem(
   const def = ctx.shapes.get(
     compartments ? 'rect' : (text?.shape ?? node.shape)
   );
-  const color: Color = style.color ?? th.color;
+  if (def.name === 'fragment' && text)
+    return fragmentDrawing(ctx, node, box, text, messageY);
+  /* An activation bar is part of its lifeline: it takes the lifeline's
+     colour unless it names its own. */
+  const owner =
+    def.name === 'rect' && node.lifeline !== undefined
+      ? ctx.nodes.get(node.lifeline)
+      : undefined;
+  const color: Color = style.color ?? owner?.style?.color ?? th.color;
   const stroke = ctx.node.solid(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
-  const shape = shapeElements(def, node, box, {
-    fill: style.fill ? ctx.node.solid(style.fill) : ctx.node.soft(color),
-    stroke: sw > 0 ? stroke : 'none',
+  const actor = text?.mark === 'actor';
+  /* A bar is narrow, so its corners stay small: rounded like a node's they
+     would turn a short bar into a circle. */
+  const drawn =
+    owner && style.radius === undefined
+      ? { ...node, style: { ...style, radius: 2 } }
+      : node;
+  const shape = shapeElements(def, drawn, box, {
+    /* An actor is its person mark and its name, with no box. */
+    fill: actor
+      ? 'none'
+      : style.fill
+        ? ctx.node.solid(style.fill)
+        : ctx.node.soft(color),
+    stroke: sw > 0 && !actor ? stroke : 'none',
     strokeWidth: sw,
   });
-  if (REGIONS.has(def.name) && shape.children[0]?.type === 'path')
-    shape.children[0] = { ...shape.children[0], fill: 'none' };
   const elements: SceneElement[] = [];
   grow(ctx.extent, box);
+  let under: SceneItem | undefined;
   if (def.name === 'lifeline') {
-    /* The dashed stem under a participant's header: as long as the node
-       says, or to the bottom of the drawing. */
-    const x = round2(box.x + box.w / 2);
-    const y1 = box.y + box.h;
-    const y2 = node.stem !== undefined ? y1 + node.stem : bottom;
-    if (y2 > y1) {
-      elements.push({
-        type: 'line',
-        x1: x,
-        y1: round2(y1),
-        x2: x,
-        y2: round2(y2),
-        stroke,
-        strokeWidth: 1.4,
-        strokeDasharray: '4 5',
-      });
-      grow(ctx.extent, { x, y: y1, w: 0, h: y2 - y1 });
-    }
+    const stem = stemElements(ctx, node, box, stroke, bottom);
+    if (stem.length)
+      under = { kind: 'node', id: node.id, part: 'stem', elements: stem };
   }
   elements.push(shape);
+  /* The icon takes the node's icon colour, else its own colour. */
+  const iconColor = ctx.node.solid(style.iconColor ?? color);
+  if (actor && text?.icon)
+    elements.push(
+      glyphElement(
+        text.icon,
+        box.x + (box.w - text.icon.size) / 2,
+        box.y + text.icon.y,
+        iconColor
+      )
+    );
+  else if (actor) elements.push(...actorMark(ctx, box, stroke, color));
   /* Text on an author's hex fill cannot follow the theme, because the fill
      does not: it takes whichever fixed ink reads better on that fill. */
   const fixed = fixedInk(ctx, style.textColor, style.fill);
@@ -547,7 +578,30 @@ function nodeItem(
     }
   } else if (text) {
     const label = text.label;
-    if (text.placement === 'below') {
+    if (def.name === 'icon' && text.icon) {
+      /* The glyph and its label under it, on the canvas with no box. */
+      const cx = box.x + box.w / 2;
+      const icon = text.icon;
+      elements.push(
+        glyphElement(icon, cx - icon.size / 2, box.y + icon.y, iconColor)
+      );
+      const onCanvas = style.textColor ? ink : INK;
+      let top = box.y + text.iconRoom;
+      if (text.stereotype) {
+        elements.push(...lines(text.stereotype, cx, top, 'middle', MUTED));
+        top += text.stereotype.h;
+      }
+      elements.push(...lines(label, cx, top, 'middle', onCanvas));
+      /* A label wider than a box the author sized stands out on both
+         sides; the drawing's extent takes it in. */
+      const wide = Math.max(label.w, text.stereotype?.w ?? 0);
+      grow(ctx.extent, {
+        x: cx - wide / 2,
+        y: box.y,
+        w: wide,
+        h: Math.max(box.h, top + label.h - box.y),
+      });
+    } else if (text.placement === 'below') {
       const top = box.y + box.h + th.besideGap;
       /* Below the mark the label sits on the canvas, not on the fill. */
       const onCanvas = style.textColor ? ink : INK;
@@ -580,6 +634,15 @@ function nodeItem(
           : align === 'right'
             ? left + c.w
             : left + c.w / 2;
+      if (text.icon && !actor) {
+        /* The glyph above the label, on the same side as the label. */
+        const size = text.icon.size;
+        const gx =
+          align === 'left' ? left : align === 'right' ? x - size : x - size / 2;
+        elements.push(
+          glyphElement(text.icon, gx, box.y + text.icon.y, iconColor)
+        );
+      }
       if (text.stereotype) {
         elements.push(
           ...lines(
@@ -594,48 +657,285 @@ function nodeItem(
       }
       elements.push(...lines(label, x, top, anchorFor(align, label.rtl), ink));
     }
-    if (def.name === 'fragment')
-      fragmentParts(ctx, node, box, text, stroke, messageY, elements);
   }
-  return { kind: 'node', id: node.id, part: 'node', elements };
+  const item: SceneItem = { kind: 'node', id: node.id, part: 'node', elements };
+  return under ? { item, under } : { item };
 }
 
-/** A fragment's guard beside its tab, and a dashed rule with its label
- *  above each later section, between the message before it and its first
- *  message. */
-function fragmentParts(
+/** The dashed stem under a lifeline's header, as long as layout made it
+ *  (or the node says, or to the bottom of the drawing), ending in a cross
+ *  when the lifeline is destroyed. */
+function stemElements(
   ctx: Ctx,
   node: DiagramNode,
-  box: Rect,
-  text: NodeText,
+  box: Rect & { stem?: number },
   stroke: string,
-  messageY: (index: number) => number | undefined,
-  out: SceneElement[]
-): void {
-  const def = ctx.shapes.get('fragment');
-  const tab = labelBox(def, node, box.w, box.h);
-  const right = tab.x > 0;
-  const anchor = right ? 'end' : 'start';
+  bottom: number
+): SceneElement[] {
+  const seq = ctx.theme.sequence;
+  const x = round2(box.x + box.w / 2);
+  const y1 = box.y + box.h;
+  const length = box.stem ?? node.stem;
+  const y2 = length !== undefined ? y1 + length : bottom;
+  if (!(y2 > y1)) return [];
+  grow(ctx.extent, { x, y: y1, w: 0, h: y2 - y1 });
+  const out: SceneElement[] = [
+    {
+      type: 'line',
+      x1: x,
+      y1: round2(y1),
+      x2: x,
+      y2: round2(y2),
+      stroke,
+      strokeWidth: seq.stemWidth,
+      strokeDasharray: seq.stemDash,
+    },
+  ];
+  if (node.destroyAt !== undefined) {
+    const d = seq.destroySize;
+    out.push({
+      type: 'path',
+      d: `M${fmtPoint(x - d, y2 - d)} L${fmtPoint(x + d, y2 + d)} M${fmtPoint(x + d, y2 - d)} L${fmtPoint(x - d, y2 + d)}`,
+      fill: 'none',
+      stroke,
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+    });
+    grow(ctx.extent, { x: x - d, y: y2 - d, w: 2 * d, h: 2 * d });
+  }
+  return out;
+}
+
+/**
+ * The person mark of an actor whose icon set has no `user` glyph: a stick
+ * figure centred at the top of the header, in the lifeline's colour, with
+ * its name below (sizing keeps the room; see `../icons.ts`).
+ */
+function actorMark(
+  ctx: Ctx,
+  box: Rect,
+  stroke: string,
+  color: Color
+): SceneElement[] {
+  const seq = ctx.theme.sequence;
+  const k = seq.actorHeight / 30;
+  const cx = box.x + box.w / 2;
+  const y = box.y + seq.actorGap;
+  const p = (dx: number, dy: number): string =>
+    fmtPoint(cx + dx * k, y + dy * k);
+  const r = fmt(5 * k);
+  return [
+    {
+      type: 'path',
+      d: `M${p(0, 11)} L${p(0, 21)} M${p(-9, 14)} L${p(9, 14)} M${p(-8, 30)} L${p(0, 21)} L${p(8, 30)}`,
+      fill: 'none',
+      stroke,
+      strokeWidth: 1.6,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    },
+    {
+      type: 'path',
+      d: `M${p(-5, 5.5)} A${r},${r} 0 1 1 ${p(5, 5.5)} A${r},${r} 0 1 1 ${p(-5, 5.5)} Z`,
+      fill: ctx.node.soft(color),
+      stroke,
+      strokeWidth: 1.6,
+    },
+  ];
+}
+
+/**
+ * A glyph drawn in a square of its size with its top-left corner at `x`,
+ * `y`: its view box scaled to fit the square and centred in it, each path
+ * written out again in canvas units. Stroked paths get round caps and
+ * joins and a width scaled with the glyph; a path that keeps its own colour
+ * (a vendor icon) is drawn in it, every other in `color`.
+ */
+function glyphElement(
+  icon: NodeIcon,
+  x: number,
+  y: number,
+  color: string
+): SceneElement {
+  const [vx, vy, vw, vh] = icon.glyph.viewBox;
+  const k = icon.size / Math.max(vw, vh);
+  const dx = x + (icon.size - vw * k) / 2 - vx * k;
+  const dy = y + (icon.size - vh * k) / 2 - vy * k;
+  const children: SceneElement[] = icon.glyph.paths.map(p => {
+    const paint = p.color ?? color;
+    const d = writePath(p.commands, k, dx, dy);
+    if (p.paint === 'stroke')
+      return {
+        type: 'path',
+        d,
+        fill: 'none',
+        stroke: paint,
+        strokeWidth: round2(p.strokeWidth * k),
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+      };
+    return {
+      type: 'path',
+      d,
+      fill: paint,
+      ...(p.fillRule && { fillRule: p.fillRule }),
+      stroke: 'none',
+    };
+  });
+  return { type: 'g', className: 'ds-icon', children };
+}
+
+/** Text with a backing in whatever is behind it, so a stem or a rule
+ *  passing under it does not run through the letters. */
+function backed(
+  ctx: Ctx,
+  block: TextBlock,
+  x: number,
+  top: number,
+  anchor: SceneText['textAnchor'],
+  fill: string
+): SceneElement[] {
+  /* `start` is the left end of left-to-right text and the right end of
+     right-to-left text. */
+  const leftEnd = anchor === (block.rtl ? 'end' : 'start');
+  const left =
+    anchor === 'middle' ? x - block.w / 2 : leftEnd ? x : x - block.w;
+  const pad = 3;
+  const visible = block.lines.some(l => l !== '');
+  if (!visible) return [];
+  const backing = behind(ctx, {
+    x: left + block.w / 2,
+    y: top + block.h / 2,
+  });
+  return [
+    {
+      type: 'path',
+      d: rectPath(
+        round2(left - pad),
+        round2(top),
+        round2(block.w + 2 * pad),
+        round2(block.h),
+        3
+      ),
+      fill: backing,
+      stroke: 'none',
+    },
+    ...lines(block, x, top, anchor, inkBehind(ctx, backing, fill)),
+  ];
+}
+
+/** The physical side a right-to-left or left-to-right block is pinned to
+ *  by `text-anchor`: the anchor that puts its `side` edge at x. */
+function pin(
+  side: 'left' | 'right',
+  block: TextBlock
+): SceneText['textAnchor'] {
+  const ltrAnchor = side === 'left' ? 'start' : 'end';
+  return block.rtl ? (ltrAnchor === 'start' ? 'end' : 'start') : ltrAnchor;
+}
+
+/**
+ * A sequence fragment. With an operator: an outline over what it spans,
+ * the operator in a tab sized from its text at the top-left corner (top
+ * right when the node is aligned right), the guard beside the tab, and a
+ * dashed rule with its label under it above each later section. With no
+ * operator it is a highlighted band (Mermaid `rect`): its fill, an outline
+ * only when it has a stroke width, painted beneath everything it covers.
+ */
+function fragmentDrawing(
+  ctx: Ctx,
+  node: DiagramNode,
+  box: Rect & { sections?: number[] },
+  text: NodeText,
+  messageY: (index: number) => number | undefined
+): NodeDrawing {
+  const seq = ctx.theme.sequence;
+  const style = node.style ?? {};
+  const color: Color = style.color ?? ctx.theme.node.color;
+  const stroke = ctx.node.solid(color);
+  const sw = style.strokeWidth ?? ctx.theme.node.strokeWidth;
+  const outline = (fill: string): SceneElement => ({
+    type: 'path',
+    d: rectPath(box.x, box.y, box.w, box.h, style.radius ?? 0),
+    fill,
+    stroke: sw > 0 ? stroke : 'none',
+    ...(sw > 0 && { strokeWidth: sw }),
+  });
+  grow(ctx.extent, box);
+  const band = text.label.lines.every(l => l === '');
+  if (band) {
+    const fill = style.fill
+      ? ctx.node.solid(style.fill)
+      : ctx.node.faint(color);
+    ctx.frames.push({ rect: box, depth: 1000 + ctx.frames.length, fill });
+    const item: SceneItem = {
+      kind: 'node',
+      id: node.id,
+      part: 'band',
+      elements: [outline(fill)],
+    };
+    return { item };
+  }
+  const right = style.align === 'right';
+  const label = text.label;
+  const tw = Math.min(box.w, label.w + 2 * seq.tabPadX + seq.tabCut);
+  const th = Math.min(box.h, seq.tabHeight);
+  const cut = Math.min(seq.tabCut, th / 2);
+  const x0 = right ? box.x + box.w : box.x;
+  const dir = right ? -1 : 1;
+  const px = (dx: number): number => x0 + dir * dx;
+  const tab =
+    `M${fmtPoint(px(0), box.y)} L${fmtPoint(px(tw), box.y)} ` +
+    `L${fmtPoint(px(tw), box.y + th - cut)} L${fmtPoint(px(tw - cut), box.y + th)} ` +
+    `L${fmtPoint(px(0), box.y + th)} Z`;
+  const fill = style.fill ? ctx.node.solid(style.fill) : ctx.node.soft(color);
+  const fixed = fixedInk(ctx, style.textColor, style.fill);
+  const ink = style.textColor
+    ? ctx.node.solid(style.textColor)
+    : (fixed?.ink ?? INK);
+  const elements: SceneElement[] = [
+    outline('none'),
+    {
+      type: 'path',
+      d: tab,
+      fill,
+      stroke: sw > 0 ? stroke : 'none',
+      ...(sw > 0 && { strokeWidth: sw }),
+      strokeLinejoin: 'round',
+    },
+    ...lines(
+      label,
+      px((tw - cut) / 2),
+      box.y + (th - label.h) / 2,
+      'middle',
+      ink
+    ),
+  ];
+  const side = right ? 'right' : 'left';
   if (text.guard) {
-    const x = right ? box.x + tab.x - 8 : box.x + tab.x + tab.w + 8;
-    out.push(
-      ...lines(text.guard, x, box.y + (tab.h - text.guard.h) / 2, anchor, MUTED)
+    const g = text.guard;
+    elements.push(
+      ...backed(ctx, g, px(tw + 8), box.y + (th - g.h) / 2, pin(side, g), MUTED)
     );
   }
   (node.branches ?? []).forEach((b, i) => {
+    const placed = box.sections?.[i];
     const at = messageY(b.at);
-    if (at === undefined) return;
+    if (placed === undefined && at === undefined) return;
     const prev = messageY(b.at - 1);
     const y = round2(
-      Math.max(
-        box.y + tab.h + 4,
-        Math.min(
-          box.y + box.h - 4,
-          prev !== undefined && prev < at ? (prev + at) / 2 : at - 16
+      placed ??
+        Math.max(
+          box.y + th + 4,
+          Math.min(
+            box.y + box.h - 4,
+            prev !== undefined && at !== undefined && prev < at
+              ? (prev + at) / 2
+              : (at as number) - 16
+          )
         )
-      )
     );
-    out.push({
+    elements.push({
       type: 'line',
       x1: round2(box.x),
       y1: y,
@@ -645,18 +945,10 @@ function fragmentParts(
       strokeWidth: 1,
       strokeDasharray: '6 4',
     });
-    const label = text.branches?.[i];
-    if (label?.lines.some(l => l !== ''))
-      out.push(
-        ...lines(
-          label,
-          right ? box.x + box.w - 8 : box.x + 8,
-          y + 2,
-          anchor,
-          MUTED
-        )
-      );
+    const l = text.branches?.[i];
+    if (l) elements.push(...backed(ctx, l, px(8), y + 2, pin(side, l), MUTED));
   });
+  return { item: { kind: 'node', id: node.id, part: 'node', elements } };
 }
 
 /**
@@ -675,6 +967,8 @@ export function buildScene(
 ): Scene {
   const theme = options.theme ?? DEFAULT_THEME;
   const vis = visibility(doc);
+  const nodesById = new Map<Id, DiagramNode>();
+  for (const n of doc.nodes) if (!nodesById.has(n.id)) nodesById.set(n.id, n);
   const ctx: Ctx = {
     doc,
     theme,
@@ -685,6 +979,7 @@ export function buildScene(
     fonts: theme.fonts,
     frames: [],
     background: BACKGROUND,
+    nodes: nodesById,
     extent: {
       x0: Number.POSITIVE_INFINITY,
       y0: Number.POSITIVE_INFINITY,
@@ -702,8 +997,6 @@ export function buildScene(
   const nodeTexts = new Map(measured.nodes.map(t => [t.id, t]));
   const edgeTexts = new Map(measured.edges.map(t => [t.id, t]));
   const groupTexts = new Map(measured.groups.map(t => [t.id, t]));
-  const nodesById = new Map<Id, DiagramNode>();
-  for (const n of doc.nodes) if (!nodesById.has(n.id)) nodesById.set(n.id, n);
 
   const items: SceneItem[] = [];
   const titles: SceneItem[] = [];
@@ -729,11 +1022,35 @@ export function buildScene(
       items.push(collapsedItem(ctx, g, box, groupTexts.get(g.id)));
   }
 
+  /* Message rows, by message index, for fragments drawn without the rules
+     layout placed. */
+  const messageRows: (number | undefined)[] = [];
+  for (const e of doc.edges)
+    if (e.variant === 'message')
+      messageRows.push(edgePaths.get(e.id)?.points[0]?.y);
+  const messageY = (index: number): number | undefined => messageRows[index];
+
+  /* Nodes are drawn before edges are built, so a message label's backing
+     knows the band behind it; they are painted after them. */
+  const bottom =
+    geometry.bounds.w > 0 || geometry.bounds.h > 0
+      ? geometry.bounds.y + geometry.bounds.h
+      : 0;
+  const bands: SceneItem[] = [];
+  const stems: SceneItem[] = [];
+  const nodeItems: SceneItem[] = [];
+  for (const n of doc.nodes) {
+    const box = nodeBoxes.get(n.id);
+    if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
+    done.add(n.id);
+    const drawn = nodeItem(ctx, n, box, nodeTexts.get(n.id), messageY, bottom);
+    (drawn.item.part === 'band' ? bands : nodeItems).push(drawn.item);
+    if (drawn.under) stems.push(drawn.under);
+  }
+
   const edgeLines: SceneItem[] = [];
   const edgeLabels: SceneItem[] = [];
-  const messages: (EdgePath | undefined)[] = [];
   for (const e of doc.edges) {
-    if (e.variant === 'message') messages.push(edgePaths.get(e.id));
     const path = edgePaths.get(e.id);
     if (!path || !vis.edges.has(e.id) || done.has(e.id)) continue;
     done.add(e.id);
@@ -748,22 +1065,6 @@ export function buildScene(
     );
     if (line) edgeLines.push(line);
     if (label) edgeLabels.push(label);
-  }
-  const messageY = (index: number): number | undefined =>
-    messages[index]?.points[0]?.y;
-
-  const bottom =
-    geometry.bounds.w > 0 || geometry.bounds.h > 0
-      ? geometry.bounds.y + geometry.bounds.h
-      : 0;
-  const nodeItems: SceneItem[] = [];
-  for (const n of doc.nodes) {
-    const box = nodeBoxes.get(n.id);
-    if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
-    done.add(n.id);
-    nodeItems.push(
-      nodeItem(ctx, n, box, nodeTexts.get(n.id), messageY, bottom)
-    );
   }
 
   const pad = theme.canvasPadding;
@@ -797,6 +1098,8 @@ export function buildScene(
     items: [
       background,
       ...items,
+      ...bands,
+      ...stems,
       ...edgeLines,
       ...titles,
       ...edgeLabels,

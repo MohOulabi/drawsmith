@@ -1,5 +1,6 @@
 // The whole drawing pipeline for the SVG scripts, with the grid stand-in for
-// layout: measure, place, build the scene, write the string. Pure: it is
+// layout (or sequence layout, which is pure and synchronous): measure,
+// place, build the scene, write the string. Pure: it is
 // bundled once and run unchanged in Node and Bun by the determinism check.
 
 import type { DiagramDoc } from '../../../src/model/types.ts';
@@ -11,13 +12,20 @@ import {
 } from '../../../src/svg/render/render-svg.ts';
 import { buildScene } from '../../../src/svg/scene/build.ts';
 import { gridLayout } from '../../../src/svg/test-grid.ts';
+import { sequenceGeometry } from '../../../src/svg/test-sequence.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../../src/text/measure.ts';
+import { iconSetNamed } from './icon-sets.ts';
 
 export interface Input {
   name: string;
   doc: DiagramDoc;
   columns?: number;
+  /** Laid out as a sequence diagram rather than on the grid. */
+  sequence?: boolean;
+  /** The icon set to draw with, by name (see `icon-sets.ts`). Absent:
+   *  none. */
+  icons?: string;
 }
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
@@ -25,10 +33,14 @@ const measurer = createTableMeasurer(DEFAULT_FACES);
 /** One document drawn as an SVG string. */
 export function draw(input: Input, options: RenderOptions = {}): string {
   const shapes = defaultShapeRegistry;
-  const measured = measure(input.doc, { shapes, measurer });
-  const geometry = gridLayout(input.doc, measured.sizes, {
-    columns: input.columns,
+  const measured = measure(input.doc, {
+    shapes,
+    measurer,
+    icons: iconSetNamed(input.icons),
   });
+  const geometry = input.sequence
+    ? sequenceGeometry(input.doc, measured.sizes, shapes)
+    : gridLayout(input.doc, measured.sizes, { columns: input.columns });
   const scene = buildScene(input.doc, measured, geometry, { shapes });
   return renderSvg(scene, options);
 }

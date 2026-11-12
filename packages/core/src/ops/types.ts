@@ -65,8 +65,8 @@ export interface FieldValues {
 
 /**
  * Adds one node, group or edge. Give exactly one of `node`, `group` and
- * `edge`. References in it (`group`, `parent`, `lifeline`, `from`, `to`) must
- * name elements that exist. Adding a message edge keeps every message index
+ * `edge`. References in it (`group`, `parent`, `lifeline`, `lifelineTo`,
+ * `from`, `to`) must name elements that exist. Adding a message edge keeps every message index
  * in the document pointing at the same messages (see `ReorderOp`).
  */
 export interface AddOp {
@@ -123,7 +123,7 @@ export interface ConnectOp {
  *   update sets the port.
  * - Changing a node's `shape` does not touch the ports of its edges.
  * - A node's `shape` cannot change away from `lifeline` while other nodes are
- *   pinned to it.
+ *   pinned to it (through `lifeline` or `lifelineTo`).
  * - Changing an edge's `variant` to or from `message` adds it to or takes it
  *   out of the message order, and message indices follow.
  */
@@ -160,7 +160,8 @@ export interface ReplaceOp {
  * Removes one element, with what depends on it:
  *
  * - a node takes with it the edges that start or end at it, and the nodes
- *   pinned to it through `lifeline` (with their edges, and so on);
+ *   pinned to it through `lifeline` or `lifelineTo` (with their edges, and
+ *   so on);
  * - a group is dissolved as `ungroup` does: its members and nested groups
  *   stay, one level up, and only the edges that end on the group itself go;
  * - an edge goes alone; removing a message keeps every message index pointing

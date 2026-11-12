@@ -1,3 +1,4 @@
+import { builtinIcons } from '@drawsmith/icons/all';
 import {
   Diagram,
   type DiagramHandle,
@@ -187,6 +188,7 @@ export function App() {
             ref={diagram}
             className='canvas-diagram'
             source={text}
+            icons={builtinIcons}
             /* This panel is a canvas of its own, so a swipe always pans it.
                The diagrams in the article below keep the default, which
                leaves the page's scrolling alone. */

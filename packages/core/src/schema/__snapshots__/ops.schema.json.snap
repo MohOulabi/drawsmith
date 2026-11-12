@@ -9,7 +9,7 @@
   },
   "$defs": {
     "AddOp": {
-      "description": "Adds one node, group or edge. Give exactly one of `node`, `group` and `edge`. References in it (`group`, `parent`, `lifeline`, `from`, `to`) must name elements that exist. Adding a message edge keeps every message index in the document pointing at the same messages (see `ReorderOp`).",
+      "description": "Adds one node, group or edge. Give exactly one of `node`, `group` and `edge`. References in it (`group`, `parent`, `lifeline`, `lifelineTo`, `from`, `to`) must name elements that exist. Adding a message edge keeps every message index in the document pointing at the same messages (see `ReorderOp`).",
       "type": "object",
       "properties": {
         "op": {
@@ -183,7 +183,7 @@
           "maximum": 10000000
         },
         "loopSide": {
-          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "description": "Self-loops only: the side of the page the loop bows out to; `direction: 'RL'` does not swap the sides. Absent: `right`.",
           "type": "string",
           "enum": [
             "left",
@@ -339,7 +339,7 @@
           "maximum": 10000000
         },
         "loopSide": {
-          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "description": "Self-loops only: the side of the page the loop bows out to; `direction: 'RL'` does not swap the sides. Absent: `right`.",
           "type": "string",
           "enum": [
             "left",
@@ -530,27 +530,39 @@
           "maximum": 1000000
         },
         "createAt": {
-          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears; layout puts the header there instead of the top row. Absent: present from the start.",
+          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears, usually the message that creates it; layout puts the header there instead of the top row. Absent: present from the start.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
         },
         "destroyAt": {
-          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross. Absent: runs to the end.",
+          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross, usually the message that destroys it. Layout draws the cross; no separate node is needed. Absent: runs to the end.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
         },
         "lifeline": {
-          "description": "Activation bars and destroy marks: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. Absent: not pinned.",
+          "description": "Activation bars, destroy marks and notes: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. A note with a lifeline is placed against it: over it, beside it (`noteSide`), or over it and `lifelineTo` together, in a row of its own (see `messageRange`). Absent: not pinned; a note is placed from the messages it spans.",
           "$ref": "#/$defs/Id"
         },
+        "lifelineTo": {
+          "description": "Notes only: a second lifeline. The note stretches over `lifeline`, this one and every lifeline between them, in either order (Mermaid `Note over A,B`). Must name a node whose shape is `lifeline`; ignored without `lifeline`. Absent: the note covers `lifeline` alone.",
+          "$ref": "#/$defs/Id"
+        },
+        "noteSide": {
+          "description": "Notes only: the note sits beside its `lifeline`, on this side of the page, instead of over it (Mermaid `Note left of A`, `Note right of A`); `direction: 'RL'` does not swap the sides. Ignored without `lifeline`, or when `lifelineTo` is set. Absent: over it.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
         "messageRange": {
-          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.",
+          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.\n\n- A fragment spans its first through its last message, those of fragments inside it included. Of two fragments with the same range, the one earlier in `nodes` encloses the other.\n- An activation bar spans the message it starts at through the message it ends at; the arrow of its first message lands on its top. Bars on one lifeline whose ranges overlap nest: the one later in `nodes` is drawn inside, offset from the one before.\n- A note without `lifeline` sits beside the messages it spans.\n- A note with `lifeline` takes a row of its own, directly before message `to`; `to` may be the number of messages, after the last one. It is in the fragments and sections that message `from` is in: `to` itself, or an earlier message. When both are the number of messages it is outside every fragment. Membership decides over the row: a note before the first message of a section whose `from` is in an earlier section belongs to that earlier one, above the section's rule. Notes in the same row stack in `nodes` order, and that order never comes back into a fragment after leaving it, so each fragment's notes in a row are together.",
           "$ref": "#/$defs/MessageRange"
         },
         "guard": {
-          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none.",
+          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). A fragment whose label is empty has no operator tab: it is a highlighted band (Mermaid `rect`), coloured by its style. Absent: none.",
           "type": "string",
           "maxLength": 10000
         },
@@ -711,7 +723,7 @@
           "maximum": 10000000
         },
         "loopSide": {
-          "description": "Self-loops only: the side the loop bows out to. Absent: `right`.",
+          "description": "Self-loops only: the side of the page the loop bows out to; `direction: 'RL'` does not swap the sides. Absent: `right`.",
           "type": "string",
           "enum": [
             "left",
@@ -801,13 +813,13 @@
       "type": "object",
       "properties": {
         "at": {
-          "description": "Index of the message where the section starts; layout draws a dashed separator above it. Required.",
+          "description": "Index of the message where the section starts; layout draws a dashed separator above it, and above the notes before that message that belong to this section (a note there whose `messageRange.from` is in an earlier section stays above the separator). A section with no messages has the `at` of the section after it, or one more than the fragment's last message when it is the last section; layout gives it a row of its own. Required.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
         },
         "label": {
-          "description": "The section's label, such as `else no MFA`. Required; may be empty.",
+          "description": "The section's label with its keyword, such as `else no MFA`, `and notify` or `option timeout`. Required; may be empty.",
           "type": "string",
           "maxLength": 10000
         }
@@ -1137,27 +1149,39 @@
           "maximum": 1000000
         },
         "createAt": {
-          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears; layout puts the header there instead of the top row. Absent: present from the start.",
+          "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears, usually the message that creates it; layout puts the header there instead of the top row. Absent: present from the start.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
         },
         "destroyAt": {
-          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross. Absent: runs to the end.",
+          "description": "Lifelines only (Mermaid `destroy`): index of the message at which the lifeline ends with a cross, usually the message that destroys it. Layout draws the cross; no separate node is needed. Absent: runs to the end.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
         },
         "lifeline": {
-          "description": "Activation bars and destroy marks: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. Absent: not pinned.",
+          "description": "Activation bars, destroy marks and notes: id of the lifeline node this node is pinned to. Must name a node whose shape is `lifeline`. A note with a lifeline is placed against it: over it, beside it (`noteSide`), or over it and `lifelineTo` together, in a row of its own (see `messageRange`). Absent: not pinned; a note is placed from the messages it spans.",
           "$ref": "#/$defs/Id"
         },
+        "lifelineTo": {
+          "description": "Notes only: a second lifeline. The note stretches over `lifeline`, this one and every lifeline between them, in either order (Mermaid `Note over A,B`). Must name a node whose shape is `lifeline`; ignored without `lifeline`. Absent: the note covers `lifeline` alone.",
+          "$ref": "#/$defs/Id"
+        },
+        "noteSide": {
+          "description": "Notes only: the note sits beside its `lifeline`, on this side of the page, instead of over it (Mermaid `Note left of A`, `Note right of A`); `direction: 'RL'` does not swap the sides. Ignored without `lifeline`, or when `lifelineTo` is set. Absent: over it.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
         "messageRange": {
-          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.",
+          "description": "Fragments, notes and activation bars: the messages this node spans. Layout places and sizes the node from it. Absent: the node keeps the geometry the author gave it.\n\n- A fragment spans its first through its last message, those of fragments inside it included. Of two fragments with the same range, the one earlier in `nodes` encloses the other.\n- An activation bar spans the message it starts at through the message it ends at; the arrow of its first message lands on its top. Bars on one lifeline whose ranges overlap nest: the one later in `nodes` is drawn inside, offset from the one before.\n- A note without `lifeline` sits beside the messages it spans.\n- A note with `lifeline` takes a row of its own, directly before message `to`; `to` may be the number of messages, after the last one. It is in the fragments and sections that message `from` is in: `to` itself, or an earlier message. When both are the number of messages it is outside every fragment. Membership decides over the row: a note before the first message of a section whose `from` is in an earlier section belongs to that earlier one, above the section's rule. Notes in the same row stack in `nodes` order, and that order never comes back into a fragment after leaving it, so each fragment's notes in a row are together.",
           "$ref": "#/$defs/MessageRange"
         },
         "guard": {
-          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). Absent: none.",
+          "description": "Fragments only: the guard of the first section, drawn next to the operator tab (`[MFA enrolled]` is written `MFA enrolled`). A fragment whose label is empty has no operator tab: it is a highlighted band (Mermaid `rect`), coloured by its style. Absent: none.",
           "type": "string",
           "maxLength": 10000
         },
@@ -1382,7 +1406,7 @@
       ]
     },
     "RemoveOp": {
-      "description": "Removes one element, with what depends on it:\n\n- a node takes with it the edges that start or end at it, and the nodes pinned to it through `lifeline` (with their edges, and so on);\n- a group is dissolved as `ungroup` does: its members and nested groups stay, one level up, and only the edges that end on the group itself go;\n- an edge goes alone; removing a message keeps every message index pointing at the same messages, and an index that named the removed message names the one that takes its place.",
+      "description": "Removes one element, with what depends on it:\n\n- a node takes with it the edges that start or end at it, and the nodes pinned to it through `lifeline` or `lifelineTo` (with their edges, and so on);\n- a group is dissolved as `ungroup` does: its members and nested groups stay, one level up, and only the edges that end on the group itself go;\n- an edge goes alone; removing a message keeps every message index pointing at the same messages, and an index that named the removed message names the one that takes its place.",
       "type": "object",
       "properties": {
         "op": {
@@ -1538,7 +1562,7 @@
       "additionalProperties": false
     },
     "UpdateOp": {
-      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. Keys in `set` are field names and never dotted paths: `\"meta.owner\"` is refused, and is written `\"set\": { \"meta\": { \"owner\": \"payments\" } }`. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it.\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
+      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. Keys in `set` are field names and never dotted paths: `\"meta.owner\"` is refused, and is written `\"set\": { \"meta\": { \"owner\": \"payments\" } }`. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it (through `lifeline` or `lifelineTo`).\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
       "type": "object",
       "properties": {
         "op": {

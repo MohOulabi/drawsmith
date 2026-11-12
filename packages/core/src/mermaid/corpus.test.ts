@@ -7,6 +7,7 @@ import {
   expectValidDoc,
   manifest,
   mermaidFiles,
+  noteOrderProblem,
   stressFiles,
 } from './test-helpers';
 
@@ -136,47 +137,177 @@ describe('the messy corpus', () => {
     expect(r.warnings[0]?.message).toContain('ER');
   });
 
-  it.each([
-    ['sequence-with-explanations', 'sequence', 'sequenceDiagram'],
-    ['class-unclosed-brace', 'class', 'classDiagram'],
-  ])('reports %s as an unsupported %s diagram', (name, type, keyword) => {
-    const r = fromMermaid(read(name)[1]);
-    expect(r).toMatchObject({ status: 'unsupported', type, keyword });
+  it('reads a sequence with explanation lines, skipping the explanations', () => {
+    const [path, text] = read('sequence-with-explanations');
+    const r = expectSequence(path, text);
+    expect(r.warnings.map(w => [w.code, w.line])).toEqual([
+      ['invalid-line', 7],
+      ['invalid-line', 11],
+    ]);
+  });
+
+  it('closes a class body never closed before the next class', () => {
+    const [path, text] = read('class-unclosed-brace');
+    const r = expectGraph(path, text);
+    expect(codes(r)).toEqual(['unclosed-block']);
+    expect(r.warnings[0]?.line).toBe(2);
+  });
+});
+
+/** Converts a sequence file and checks it against its manifest entry:
+ *  participants, messages and boxes, then fragments, notes and activation
+ *  bars where the entry gives them. */
+function expectSequence(path: string, text: string): MermaidImported {
+  const r = fromMermaid(text);
+  const doc = expectValidDoc(r);
+  expect((r as MermaidImported).type).toBe('sequence');
+  expect(doc.kind).toBe('sequence');
+  const e = entry(path);
+  const shaped = (shape: string) => doc.nodes.filter(n => n.shape === shape);
+  expect({
+    nodes: shaped('lifeline').length,
+    edges: doc.edges.filter(x => x.variant === 'message').length,
+    groups: doc.groups?.length ?? 0,
+  }).toEqual({ nodes: e.nodes, edges: e.edges, groups: e.groups ?? 0 });
+  expect(doc.edges).toHaveLength(e.edges);
+  expect(noteOrderProblem(doc)).toBeNull();
+  const d = e.detail ?? {};
+  if (d.fragments !== undefined)
+    expect(shaped('fragment')).toHaveLength(d.fragments);
+  if (d.notes !== undefined) expect(shaped('note')).toHaveLength(d.notes);
+  if (d.activations !== undefined)
+    expect(
+      doc.nodes
+        .filter(n => n.lifeline !== undefined && n.shape === 'rect')
+        .map(n => ({
+          on: n.lifeline,
+          from: n.messageRange?.from,
+          to: n.messageRange?.to,
+        }))
+    ).toEqual(d.activations);
+  return r as MermaidImported;
+}
+
+describe('the corpus sequence diagrams', () => {
+  const files = mermaidFiles('sequence');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it.each(files)(
+    '%s converts with the manifest counts and detail',
+    (path, text) => {
+      expectSequence(path, text);
+    }
+  );
+
+  it.each(files)('%s has no warning about its syntax', (path, text) => {
+    const codes = fromMermaid(text).warnings.map(w => w.code);
+    for (const code of [
+      'invalid-line',
+      'foreign-syntax',
+      'misplaced-section',
+      'unclosed-block',
+      'unexpected-end',
+      'approximate-position',
+      'empty-block',
+      'unmatched-activation',
+    ])
+      expect(codes, path).not.toContain(code);
+  });
+});
+
+/**
+ * Converts a class, ER or state file and checks it against its manifest
+ * entry. Notes, and the edges that tie them to what they are about, are
+ * not counted, as the manifest does not count them; groups are checked
+ * where the entry gives them, and each class's rows where it lists them.
+ */
+function expectGraph(path: string, text: string): MermaidImported {
+  const r = fromMermaid(text);
+  const doc = expectValidDoc(r);
+  const e = entry(path);
+  expect((r as MermaidImported).type).toBe(e.kind);
+  expect(doc.kind).toBe(e.kind);
+  const notes = new Set(
+    doc.nodes.filter(n => n.shape === 'note').map(n => n.id)
+  );
+  expect({
+    nodes: doc.nodes.length - notes.size,
+    edges: doc.edges.filter(x => !notes.has(x.from)).length,
+  }).toEqual({ nodes: e.nodes, edges: e.edges });
+  if (e.groups !== undefined) expect(doc.groups?.length ?? 0).toBe(e.groups);
+  for (const [label, rows] of Object.entries(e.detail?.members ?? {})) {
+    const node = doc.nodes.find(n => n.label?.replace(/<.*>$/, '') === label);
+    expect(node, label).toBeDefined();
+    expect((node?.compartments ?? []).flat().length, label).toBe(rows);
+  }
+  return r as MermaidImported;
+}
+
+describe('the corpus class, ER and state diagrams', () => {
+  const files = [
+    ...mermaidFiles('class'),
+    ...mermaidFiles('er'),
+    ...mermaidFiles('state'),
+  ];
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it.each(files)(
+    '%s converts with the manifest counts and detail',
+    (path, text) => {
+      expectGraph(path, text);
+    }
+  );
+
+  it.each(stressFiles().filter(([path]) => entry(path).kind === 'er'))(
+    '%s converts with the manifest counts',
+    (path, text) => {
+      expectGraph(path, text);
+    }
+  );
+
+  it.each(files)('%s has no warning about its syntax', (path, text) => {
+    const codes = fromMermaid(text).warnings.map(w => w.code);
+    for (const code of [
+      'invalid-line',
+      'foreign-syntax',
+      'unclosed-block',
+      'unexpected-end',
+      'unterminated-string',
+      'unknown-target',
+    ])
+      expect(codes, path).not.toContain(code);
+  });
+
+  it('keeps a namespace as a group the manifest does not count', () => {
+    const [path, text] = mermaidFiles('class').find(([p]) =>
+      p.endsWith('generics-lollipop-self.mmd')
+    ) as [string, string];
+    expect(expectGraph(path, text).doc.groups).toEqual([
+      { id: 'Persistence', label: 'Persistence' },
+    ]);
   });
 });
 
 describe('the other diagram types', () => {
-  const TYPES: Record<string, string> = {
-    sequence: 'sequence',
-    class: 'class',
-    er: 'er',
-    state: 'state',
-    mindmap: 'mindmap',
-  };
-
-  it.each(Object.entries(TYPES))('%s files are reported as %s', folder => {
-    const files = mermaidFiles(folder);
+  it('reports mind maps as unsupported', () => {
+    const files = mermaidFiles('mindmap');
     expect(files.length).toBeGreaterThan(0);
     for (const [path, text] of files) {
       const r = fromMermaid(text);
       expect(r.status, path).toBe('unsupported');
       if (r.status !== 'unsupported') continue;
-      expect(r.type, path).toBe(TYPES[folder]);
+      expect(r.type, path).toBe('mindmap');
       expect(r.source.startsWith(r.keyword), path).toBe(true);
       expect(
         r.warnings.map(w => w.code),
         path
       ).toEqual(['unsupported-diagram']);
-    }
-  });
-
-  it('reports the generated ER file as unsupported', () => {
-    for (const [path, text] of stressFiles()) {
-      if (entry(path).kind !== 'er') continue;
-      expect(fromMermaid(text)).toMatchObject({
-        status: 'unsupported',
-        type: 'er',
-      });
     }
   });
 });

@@ -763,10 +763,6 @@ describe('outcomes', () => {
   });
 
   it.each([
-    ['sequenceDiagram\n  A->>B: hi', 'sequence'],
-    ['classDiagram\n  class A', 'class'],
-    ['erDiagram\n  A ||--o{ B : has', 'er'],
-    ['stateDiagram-v2\n  [*] --> A', 'state'],
     ['mindmap\n  root', 'mindmap'],
     ['gantt\n  title Plan', 'gantt'],
     ['pie title Pets\n  "Dogs" : 3', 'pie'],

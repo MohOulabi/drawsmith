@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "a", "label": "Poller", "shape": "lifeline" },
+    { "id": "b", "label": "Source", "shape": "lifeline" },
+    {
+      "id": "wait",
+      "label": "loop",
+      "shape": "fragment",
+      "guard": "until there is news",
+      "messageRange": { "from": 2, "to": 2 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "a",
+      "to": "b",
+      "variant": "message",
+      "label": "anything new?"
+    },
+    {
+      "id": "m1",
+      "from": "b",
+      "to": "a",
+      "variant": "message",
+      "messageType": "return",
+      "label": "no"
+    }
+  ]
+}

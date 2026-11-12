@@ -1,0 +1,573 @@
+/* Geometry for a sequence diagram: a grid of lifelines across and message
+   rows down, worked out directly, with no layout engine.
+
+   Two ways in. When every visible lifeline has a position and every
+   visible message has a `y`, the author has placed the diagram: headers
+   stay where they are and each message's line is at its `y`. Otherwise
+   everything is laid out from the order of things, and positions in the
+   document are not used. Either way activation bars, fragments, notes and
+   stems are worked out from the messages they span. */
+
+import type {
+  EdgePath,
+  Geometry,
+  GroupBox,
+  NodeBox,
+  Rect,
+  Sizes,
+} from '../../geometry/types';
+import type { DiagramDoc, DiagramNode, Id, Point } from '../../model/types';
+import type { ShapeRegistry } from '../../shapes/registry';
+import { outlinesFor } from '../clip-ends';
+import { finish } from '../finish';
+import { frameInsets, frameMinWidth, type Prepared } from '../graph';
+import { type LayoutNote, layoutNote } from '../notes';
+import { routeEdge } from '../route-edge';
+import { selfReach, spaceColumns } from './columns';
+import {
+  BAR_MIN_H,
+  BAR_PAD,
+  FRAG_MIN_W,
+  FRAG_NEST,
+  FRAG_PAD_X,
+  LABEL_GAP,
+  LABEL_MARGIN,
+  LOOP_H,
+  LOOP_W,
+  NOTE_OVERHANG,
+  NOTE_SIDE_GAP,
+  OTHER_GAP,
+  OTHER_SPACING,
+  ROW_GAP,
+  SELF_LABEL_DX,
+  STEM_TAIL,
+  TAB_W,
+  TEXT_INSET,
+} from './metrics';
+import { endOffset, readSequence, type SequenceModel } from './model';
+import { coverBefore, type NoteCover, noteCover } from './note-cover';
+import { placeRows, type Rows } from './rows';
+
+type Draft = Omit<Geometry, 'bounds'>;
+
+/** Whether the author placed the diagram: every visible lifeline has a
+ *  position and every visible message a `y`. */
+function authorPlaced(m: SequenceModel): boolean {
+  return (
+    m.lifelines.length > 0 &&
+    m.lifelines.every(l => l.x !== undefined && l.y !== undefined) &&
+    m.messages.every(msg => msg.edge.hidden || msg.edge.y !== undefined)
+  );
+}
+
+/** Lays out a sequence document, before rounding. Notes go into `notes`. */
+export function layoutSequence(
+  doc: DiagramDoc,
+  p: Prepared,
+  sizes: Sizes,
+  shapes: ShapeRegistry,
+  notes: LayoutNote[]
+): Draft {
+  const m = readSequence(doc, p, sizes);
+  const placed = authorPlaced(m);
+  if (
+    !placed &&
+    (m.messages.some(msg => msg.edge.y !== undefined) ||
+      m.lifelines.some(l => l.x !== undefined))
+  )
+    notes.push(
+      layoutNote(
+        'sequence-positions-ignored',
+        'Some lifelines or messages have positions but not all of them do, so the whole sequence was laid out from its order.'
+      )
+    );
+  for (const id of m.crossing)
+    notes.push(
+      layoutNote(
+        'fragments-cross',
+        `Fragment ${JSON.stringify(id)} overlaps another without being inside it; both were drawn over the messages they name.`,
+        id
+      )
+    );
+
+  const size = (id: Id) => p.nodeSize.get(id) ?? { w: 0, h: 0 };
+  const boxes = new Map<Id, NodeBox>();
+
+  /* Across: each lifeline's stem. */
+  const stems = new Map<Id, number>();
+  if (placed)
+    for (const l of m.lifelines)
+      stems.set(l.id, (l.x as number) + size(l.id).w / 2);
+  else
+    spaceColumns(m).forEach((x, i) => {
+      stems.set((m.lifelines[i] as DiagramNode).id, x);
+    });
+  const stem = (id: Id) => stems.get(id) ?? 0;
+
+  /* Down: the header row, then the rows. Frames around lifelines need
+     room above the headers for their titles. */
+  let headTop = 0;
+  if (!placed)
+    for (const l of m.lifelines) {
+      let inset = 0;
+      for (
+        let g = p.nodeGroup.get(l.id), k = 0;
+        g !== undefined && k < 1_000;
+        k++
+      ) {
+        if (p.drawn.has(g)) inset += frameInsets(p.titles.get(g))[0];
+        g = p.groupParent.get(g);
+      }
+      headTop = Math.max(headTop, inset);
+    }
+  const count = m.messages.length;
+  const created = (l: DiagramNode) =>
+    l.createAt !== undefined && l.createAt >= 0 && l.createAt <= count;
+  let headBottom = headTop;
+  for (const l of m.lifelines)
+    headBottom = placed
+      ? Math.max(headBottom, (l.y as number) + size(l.id).h)
+      : created(l)
+        ? headBottom
+        : Math.max(headBottom, headTop + size(l.id).h);
+  let given: number[] | undefined;
+  if (placed) {
+    given = [];
+    let last = headBottom;
+    for (const msg of m.messages) {
+      last = msg.edge.y ?? last;
+      given.push(last);
+    }
+  }
+  const rows: Rows = placeRows(m, headBottom, given);
+  const rowY = (i: number) => rows.y[i] ?? rows.end;
+  const rowBottom = (i: number) => rows.bottom[i] ?? rows.end;
+
+  /* Lifelines: the header on the top row, or centred on the message that
+     creates it (below everything when no message follows); the stem to
+     the last row, to the message that destroys it (just below everything
+     when no message follows), or as long as the author made it. */
+  const headerY = (l: DiagramNode): number => {
+    if (placed) return l.y as number;
+    if (!created(l)) return headTop;
+    const at = l.createAt as number;
+    return at < count ? rowY(at) - size(l.id).h / 2 : rows.end + ROW_GAP;
+  };
+  let last = rows.end;
+  for (const l of m.lifelines) last = Math.max(last, headerY(l) + size(l.id).h);
+  const stemEnd = last + STEM_TAIL;
+  const ends = new Map<Id, number>();
+  for (const l of m.lifelines) {
+    const s = size(l.id);
+    const y = headerY(l);
+    const box: NodeBox = {
+      id: l.id,
+      x: stem(l.id) - s.w / 2,
+      y,
+      w: s.w,
+      h: s.h,
+    };
+    const d = l.destroyAt;
+    const end =
+      l.stem !== undefined
+        ? y + s.h + l.stem
+        : d !== undefined && d >= 0 && d < count
+          ? rowBottom(d)
+          : d === count
+            ? Math.max(rows.end, y + s.h) + ROW_GAP
+            : stemEnd;
+    box.stem = Math.max(0, end - y - s.h);
+    ends.set(l.id, y + s.h + box.stem);
+    boxes.set(l.id, box);
+  }
+
+  /* Activation bars. */
+  for (const b of m.bars) {
+    const y = rowY(b.span.from) - BAR_PAD;
+    const h = Math.max(BAR_MIN_H, rowBottom(b.span.to) + BAR_PAD - y);
+    boxes.set(b.node.id, {
+      id: b.node.id,
+      x: stem(b.lifeline) + b.dx,
+      y,
+      w: b.w,
+      h,
+    });
+  }
+
+  /* Messages. */
+  const edges: EdgePath[] = [];
+  const paths = new Map<Id, EdgePath>();
+  for (const msg of m.messages) {
+    if (!msg.drawn) continue;
+    const { from, to } = msg.edge;
+    const y = rowY(msg.index);
+    const label = msg.label;
+    let path: EdgePath;
+    if (msg.self) {
+      const s = msg.edge.loopSide === 'left' ? -1 : 1;
+      const x0 = stem(from) + endOffset(m, from, msg.index, s, true);
+      const x1 = stem(from) + endOffset(m, from, msg.index, s);
+      const out = s > 0 ? Math.max(x0, x1) + LOOP_W : Math.min(x0, x1) - LOOP_W;
+      path = {
+        id: msg.edge.id,
+        points: [
+          { x: x0, y },
+          { x: out, y },
+          { x: out, y: y + LOOP_H },
+          { x: x1, y: y + LOOP_H },
+        ],
+      };
+      if (label)
+        path.label = {
+          x: s > 0 ? x0 + SELF_LABEL_DX : x0 - SELF_LABEL_DX - label.w,
+          y: y - LABEL_GAP - label.h,
+          w: label.w,
+          h: label.h,
+        };
+    } else {
+      const dir = stem(to) >= stem(from) ? 1 : -1;
+      const a = stem(from) + endOffset(m, from, msg.index, dir);
+      const b = stem(to) + endOffset(m, to, msg.index, dir > 0 ? -1 : 1);
+      path = {
+        id: msg.edge.id,
+        points: [
+          { x: a, y },
+          { x: b, y },
+        ],
+      };
+      if (label)
+        path.label = {
+          x: (a + b) / 2 - label.w / 2,
+          y: y - LABEL_GAP - label.h,
+          w: label.w,
+          h: label.h,
+        };
+    }
+    paths.set(msg.edge.id, path);
+  }
+
+  /* Notes, in their own rows. */
+  const coverOf = new Map<Id, NoteCover | undefined>();
+  m.notes.forEach((note, i) => {
+    const s = size(note.node.id);
+    const cover = noteCover(m, note);
+    coverOf.set(note.node.id, cover);
+    const y = rows.noteTop[i] as number;
+    let x = 0;
+    let w = s.w;
+    if (cover?.side === 'right' || cover?.side === 'left') {
+      const t = cover.side === 'right' ? 1 : -1;
+      const reach = Math.abs(endOffset(m, cover.first, note.anchor, t));
+      x =
+        t > 0
+          ? stem(cover.first) + reach + NOTE_SIDE_GAP
+          : stem(cover.first) - reach - NOTE_SIDE_GAP - w;
+    } else if (cover) {
+      const a = stem(cover.first);
+      const b = stem(cover.last);
+      w = Math.max(w, b - a + 2 * NOTE_OVERHANG);
+      x = (a + b) / 2 - w / 2;
+    }
+    boxes.set(note.node.id, { id: note.node.id, x, y, w, h: s.h });
+  });
+
+  /* Fragments, inner first, around the lifelines, rows and notes they
+     hold. */
+  const nested = new Map<number, number[]>();
+  m.fragments.forEach((f, i) => {
+    if (f.parent === undefined) return;
+    const list = nested.get(f.parent);
+    if (list) list.push(i);
+    else nested.set(f.parent, [i]);
+  });
+  for (let i = m.fragments.length - 1; i >= 0; i--) {
+    const f = m.fragments[i] as SequenceModel['fragments'][number];
+    let x0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    const take = (a: number, b: number, pad: number) => {
+      x0 = Math.min(x0, a - pad);
+      x1 = Math.max(x1, b + pad);
+    };
+    const touched = new Set<Id>();
+    for (let k = f.span.from; k <= f.span.to && k < count; k++) {
+      const msg = m.messages[k];
+      const path = msg && paths.get(msg.edge.id);
+      if (!msg || !path) continue;
+      touched.add(msg.edge.from).add(msg.edge.to);
+      for (const q of path.points) take(q.x, q.x, FRAG_PAD_X);
+      if (path.label)
+        take(path.label.x, path.label.x + path.label.w, FRAG_PAD_X);
+    }
+    for (const b of m.bars)
+      if (
+        touched.has(b.lifeline) &&
+        b.span.from <= f.span.to &&
+        f.span.from <= b.span.to
+      ) {
+        const box = boxes.get(b.node.id) as Rect;
+        take(box.x, box.x + box.w, FRAG_PAD_X);
+      }
+    m.notes.forEach(n => {
+      if (n.anchor < f.span.from || n.anchor > f.span.to) return;
+      const box = boxes.get(n.node.id) as Rect;
+      take(box.x, box.x + box.w, FRAG_PAD_X);
+    });
+    for (const c of nested.get(i) ?? []) {
+      const box = boxes.get((m.fragments[c] as typeof f).node.id) as Rect;
+      take(box.x, box.x + box.w, FRAG_NEST);
+    }
+    for (const id of touched) take(stem(id), stem(id), FRAG_PAD_X);
+    if (x0 === Number.POSITIVE_INFINITY) {
+      /* Nothing inside: over the lifelines of the message before it. */
+      const cover = coverBefore(m, f.span.from);
+      if (cover) take(stem(cover.first), stem(cover.last), FRAG_PAD_X);
+      else take(0, 0, FRAG_PAD_X);
+    }
+    /* Wide enough for the tab and the guard beside it, and for every
+       section label, when sizing measured them. */
+    const measured = m.measured.get(f.node.id);
+    let least = FRAG_MIN_W;
+    if (f.node.label && measured?.guard)
+      least = Math.max(least, TAB_W + 2 * TEXT_INSET + measured.guard.w);
+    for (const l of measured?.sections ?? [])
+      least = Math.max(least, l.w + 2 * TEXT_INSET);
+    if (x1 - x0 < least) {
+      const more = (least - (x1 - x0)) / 2;
+      x0 -= more;
+      x1 += more;
+    }
+    const y = rows.fragTop[i] as number;
+    const box: NodeBox = {
+      id: f.node.id,
+      x: x0,
+      y,
+      w: x1 - x0,
+      h: (rows.fragBottom[i] as number) - y,
+    };
+    if (f.node.branches?.length) box.sections = rows.sections[i] as number[];
+    boxes.set(f.node.id, box);
+  }
+
+  /* Marks pinned to a lifeline (a destroy cross): on the end of its stem. */
+  for (const n of m.marks) {
+    const s = size(n.id);
+    const life = n.lifeline as Id;
+    const y = ends.get(life) ?? stemEnd;
+    boxes.set(n.id, {
+      id: n.id,
+      x: stem(life) - s.w / 2,
+      y: y - s.h / 2,
+      w: s.w,
+      h: s.h,
+    });
+  }
+
+  /* Everything else: where the author put it when the diagram is placed,
+     otherwise in a row below the sequence. */
+  let seqLeft = Number.POSITIVE_INFINITY;
+  let seqBottom = Number.NEGATIVE_INFINITY;
+  for (const b of boxes.values()) {
+    seqLeft = Math.min(seqLeft, b.x);
+    seqBottom = Math.max(seqBottom, b.y + b.h + (b.stem ?? 0));
+  }
+  if (seqLeft === Number.POSITIVE_INFINITY) {
+    seqLeft = 0;
+    seqBottom = -OTHER_GAP;
+  }
+  /* Wide enough apart for the widest connector label between them. */
+  let spacing = OTHER_SPACING;
+  for (const e of p.edges) {
+    const w = p.labels.get(e.id)?.label?.w;
+    if (w !== undefined) spacing = Math.max(spacing, w + 2 * LABEL_MARGIN);
+  }
+  let x = seqLeft;
+  for (const n of m.others) {
+    const s = size(n.id);
+    if (placed && n.x !== undefined && n.y !== undefined) {
+      boxes.set(n.id, { id: n.id, x: n.x, y: n.y, w: s.w, h: s.h });
+      continue;
+    }
+    boxes.set(n.id, { id: n.id, x, y: seqBottom + OTHER_GAP, w: s.w, h: s.h });
+    x += s.w + spacing;
+  }
+
+  const groups = fitFrames(m, boxes, ends, headTop, placed, paths, notes);
+
+  /* Connectors that are not messages between lifelines take a plain
+     route between the boxes of their ends. */
+  const nodeById = new Map(p.nodes.map(n => [n.id, n]));
+  const outlineOf = outlinesFor(nodeById, shapes);
+  const ends2 = new Map<Id, Rect>(boxes);
+  for (const g of groups) ends2.set(g.id, g);
+  const obstacles = m.others.map(n => boxes.get(n.id) as Rect);
+  const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
+  const routed = new Set(p.edges.map(e => e.id));
+  for (const e of doc.edges) {
+    const path = paths.get(e.id);
+    if (path) {
+      edges.push(path);
+      continue;
+    }
+    if (e.hidden) continue;
+    const plain =
+      routed.has(e.id) ||
+      (e.variant === 'message' && ends2.has(e.from) && ends2.has(e.to));
+    if (!plain) continue;
+    const r = routeEdge(
+      e,
+      ends2,
+      nodeById,
+      shapes,
+      vertical,
+      p.labels.get(e.id),
+      obstacles,
+      outlineOf
+    );
+    if (r) edges.push(r);
+  }
+
+  const nodes = p.nodes
+    .map(n => boxes.get(n.id))
+    .filter((b): b is NodeBox => b !== undefined);
+  const draft: Draft = { nodes, groups, edges };
+  return placed ? draft : moveToOrigin(draft);
+}
+
+/** Frames around their members. A lifeline counts as its whole column,
+ *  from the header row to the bottom of the longest stem, with its bars and
+ *  self-messages, so a frame round lifelines runs the diagram's full
+ *  height. */
+function fitFrames(
+  m: SequenceModel,
+  boxes: Map<Id, NodeBox>,
+  ends: Map<Id, number>,
+  headTop: number,
+  placed: boolean,
+  paths: Map<Id, EdgePath>,
+  notes: LayoutNote[]
+): GroupBox[] {
+  const p = m.p;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const e of ends.values()) bottom = Math.max(bottom, e);
+  const column = (id: Id): Rect | undefined => {
+    const box = boxes.get(id);
+    if (!box) return undefined;
+    if (!m.column.has(id)) return box;
+    let x0 = box.x;
+    let x1 = box.x + box.w;
+    for (const b of m.bars)
+      if (b.lifeline === id) {
+        const r = boxes.get(b.node.id) as Rect;
+        x0 = Math.min(x0, r.x);
+        x1 = Math.max(x1, r.x + r.w);
+      }
+    for (const msg of m.messages) {
+      const path = msg.self && msg.edge.from === id && paths.get(msg.edge.id);
+      if (!path) continue;
+      const reach = selfReach(m, msg.index);
+      const sx = (path.points[0] as Point).x;
+      const s = msg.edge.loopSide === 'left' ? -1 : 1;
+      x0 = Math.min(x0, s > 0 ? x0 : sx - reach);
+      x1 = Math.max(x1, s > 0 ? sx + reach : x1);
+    }
+    const top = placed ? box.y : headTop;
+    const end = placed ? (ends.get(id) ?? box.y + box.h) : bottom;
+    return { x: x0, y: top, w: x1 - x0, h: end - top };
+  };
+
+  const content = new Map<Id, Id[]>();
+  const add = (group: Id, id: Id) => {
+    const list = content.get(group);
+    if (list) list.push(id);
+    else content.set(group, [id]);
+  };
+  for (const [node, group] of p.nodeGroup) add(group, node);
+  for (const [group, parent] of p.groupParent) add(parent, group);
+
+  const byId = new Map(p.groups.map(g => [g.id, g]));
+  const frames = new Map<Id, Rect>();
+  const fitting = new Set<Id>();
+  const frame = (id: Id): Rect | undefined => {
+    const done = frames.get(id);
+    if (done) return done;
+    const g = byId.get(id);
+    if (!g || fitting.has(id)) return undefined;
+    fitting.add(id);
+    let box: Rect | undefined;
+    if (
+      placed &&
+      g.x !== undefined &&
+      g.y !== undefined &&
+      g.w !== undefined &&
+      g.h !== undefined
+    )
+      box = { x: g.x, y: g.y, w: g.w, h: g.h };
+    else {
+      const inner = (content.get(id) ?? [])
+        .map(c => (byId.has(c) ? frame(c) : column(c)))
+        .filter((r): r is Rect => r !== undefined);
+      if (inner.length > 0) {
+        const title = p.titles.get(id);
+        const [t, r, b, l] = frameInsets(title);
+        const drawn = p.drawn.has(id);
+        const x0 = Math.min(...inner.map(q => q.x)) - (drawn ? l : 0);
+        const y0 = Math.min(...inner.map(q => q.y)) - (drawn ? t : 0);
+        const x1 = Math.max(...inner.map(q => q.x + q.w)) + (drawn ? r : 0);
+        const y1 = Math.max(...inner.map(q => q.y + q.h)) + (drawn ? b : 0);
+        const w = drawn ? Math.max(x1 - x0, frameMinWidth(title)) : x1 - x0;
+        box = { x: x0 - (w - (x1 - x0)) / 2, y: y0, w, h: y1 - y0 };
+      }
+    }
+    if (box) frames.set(id, box);
+    return box;
+  };
+
+  const out: GroupBox[] = [];
+  for (const g of p.groups) {
+    const box = frame(g.id);
+    if (!p.drawn.has(g.id)) continue;
+    if (!box) {
+      notes.push(
+        layoutNote(
+          'empty-group',
+          `Group ${JSON.stringify(g.id)} has no members and no bounds, so it was not drawn.`,
+          g.id
+        )
+      );
+      continue;
+    }
+    out.push({ id: g.id, ...box });
+  }
+  return out;
+}
+
+/** The same drawing moved so that its top-left corner is at 0, 0. */
+function moveToOrigin(d: Draft): Draft {
+  const b = finish(d).bounds;
+  if (b.x === 0 && b.y === 0) return d;
+  const dx = -b.x;
+  const dy = -b.y;
+  const move = <T extends Rect>(r: T): T => ({
+    ...r,
+    x: r.x + dx,
+    y: r.y + dy,
+  });
+  return {
+    nodes: d.nodes.map(n => {
+      const out = move(n);
+      if (n.sections) out.sections = n.sections.map(y => y + dy);
+      return out;
+    }),
+    groups: d.groups.map(move),
+    edges: d.edges.map(e => {
+      const out: EdgePath = {
+        id: e.id,
+        points: e.points.map(q => ({ x: q.x + dx, y: q.y + dy })),
+      };
+      if (e.label) out.label = move(e.label);
+      if (e.fromLabel) out.fromLabel = move(e.fromLabel);
+      if (e.toLabel) out.toLabel = move(e.toLabel);
+      return out;
+    }),
+  };
+}

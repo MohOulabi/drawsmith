@@ -297,8 +297,8 @@ describe('layered layout', () => {
   });
 });
 
-describe('what layered layout does not cover yet', () => {
-  it('declines sequence diagrams', async () => {
+describe('what layered layout does not draw', () => {
+  it('lays out sequence diagrams without an engine', async () => {
     const d = doc({
       kind: 'sequence',
       nodes: [
@@ -308,8 +308,8 @@ describe('what layered layout does not cover yet', () => {
       edges: [{ id: 'm', from: 'a', to: 'b', variant: 'message' }],
     });
     const out = await layoutDoc(d, testSizes(d), { elk: NO_ELK });
-    expect(out).toMatchObject({ ok: false, reason: 'unsupported' });
-    expect(out.notes.map(n => n.code)).toEqual(['sequence-not-supported']);
+    expect(out).toMatchObject({ ok: true, method: 'sequence' });
+    expect(out.notes).toEqual([]);
   });
 
   it('lays out radial layouts and mind maps layered, with a note', async () => {

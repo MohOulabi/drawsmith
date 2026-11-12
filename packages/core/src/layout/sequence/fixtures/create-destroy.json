@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "boss", "label": "Scheduler", "shape": "lifeline" },
+    {
+      "id": "worker",
+      "label": "Worker",
+      "shape": "lifeline",
+      "createAt": 1,
+      "destroyAt": 4
+    },
+    { "id": "queue", "label": "Queue", "shape": "lifeline" },
+    { "id": "x", "shape": "cross", "w": 16, "h": 16, "lifeline": "worker" }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "boss",
+      "to": "queue",
+      "variant": "message",
+      "label": "next job?"
+    },
+    {
+      "id": "m1",
+      "from": "boss",
+      "to": "worker",
+      "variant": "message",
+      "label": "spawn"
+    },
+    {
+      "id": "m2",
+      "from": "worker",
+      "to": "queue",
+      "variant": "message",
+      "label": "take job"
+    },
+    {
+      "id": "m3",
+      "from": "worker",
+      "to": "boss",
+      "variant": "message",
+      "messageType": "return",
+      "label": "done"
+    },
+    {
+      "id": "m4",
+      "from": "boss",
+      "to": "worker",
+      "variant": "message",
+      "label": "stop"
+    },
+    {
+      "id": "m5",
+      "from": "boss",
+      "to": "queue",
+      "variant": "message",
+      "label": "ack"
+    }
+  ]
+}

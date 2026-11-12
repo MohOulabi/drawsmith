@@ -54,13 +54,13 @@ describe('useDiagramScene', () => {
 
   it('keeps the unsupported type and source for the host', async () => {
     const { result } = track({
-      source: '```mermaid\nsequenceDiagram\n  A->>B: hi\n```',
+      source: '```mermaid\ngantt\n  title Plan\n```',
     });
     await waitFor(() => expect(result.current.status).toBe('unsupported'));
     expect(result.current).toMatchObject({
-      type: 'sequence',
-      keyword: 'sequenceDiagram',
-      source: 'sequenceDiagram\n  A->>B: hi',
+      type: 'gantt',
+      keyword: 'gantt',
+      source: 'gantt\n  title Plan',
     });
   });
 
@@ -151,6 +151,32 @@ describe('useDiagramScene', () => {
     expect(seen.slice(before).every(s => !s.pending)).toBe(true);
     expect(result.current.status === 'ready' && result.current.scene).toBe(
       scene
+    );
+  });
+
+  it('draws again for a new icon set, and not for the same one', async () => {
+    const glyph = {
+      viewBox: [0, 0, 24, 24] as const,
+      paths: [{ d: 'M2 2h20v20H2z', paint: 'fill' as const }],
+    };
+    const set = () => ({ has: () => true, get: () => glyph });
+    const doc = { nodes: [{ id: 'a', label: 'A', icon: 'x' }], edges: [] };
+    const first = set();
+    const { result, rerender } = track({ doc });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const plain = result.current.status === 'ready' && result.current.scene;
+    rerender({ doc, icons: first });
+    await waitFor(() =>
+      expect(
+        result.current.status === 'ready' && result.current.scene
+      ).not.toBe(plain)
+    );
+    const drawn = result.current.status === 'ready' && result.current.scene;
+    expect(JSON.stringify(drawn)).toContain('ds-icon');
+    rerender({ doc, icons: first });
+    await new Promise(r => setTimeout(r, 50));
+    expect(result.current.status === 'ready' && result.current.scene).toBe(
+      drawn
     );
   });
 });

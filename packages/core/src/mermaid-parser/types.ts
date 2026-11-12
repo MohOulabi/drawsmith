@@ -64,6 +64,8 @@ export const PARSE_WARNING_CODES = [
   /** Front matter or a `%%{init}%%` directive was skipped; its settings are
    *  not applied. */
   'ignored-config',
+  /** An `else`, `and` or `option` outside the fragment it belongs to. */
+  'misplaced-section',
   /** More warnings were found than are reported. */
   'too-many-warnings',
   /** The parser failed unexpectedly. Reported instead of throwing. */
@@ -425,6 +427,489 @@ export interface ArchitectureDiagram extends DiagramBase {
   body: ArchStatement[];
 }
 
+// ------------------------------------------------------------ sequence ---
+
+/** `participant A as Alice`, `actor A`, `create participant A`, with
+ *  Mermaid 11 `@{ ... }` properties. */
+export interface SeqParticipant {
+  kind: 'participant';
+  /** The id, verbatim. */
+  id: string;
+  idSpan: Span;
+  /** Declared with `actor` rather than `participant`. */
+  actor: boolean;
+  /** Declared with `create`: it appears at the next message. */
+  create: boolean;
+  /** The text after `as`. */
+  alias?: Label;
+  /** `@{ "type": "database" }` and the like, in order. */
+  props?: Prop[];
+  span: Span;
+}
+
+/** The line of a message arrow: `->` and `->>` are solid, `-->` and
+ *  `-->>` dotted. */
+export type SeqLine = 'solid' | 'dotted';
+
+/** The end of a message arrow: `->>` an arrowhead, `->` none, `-x` a
+ *  cross, `-)` an open (async) arrowhead. */
+export type SeqHead = 'arrow' | 'none' | 'cross' | 'open';
+
+/** `A->>+B: text`. */
+export interface SeqMessage {
+  kind: 'message';
+  from: string;
+  fromSpan: Span;
+  to: string;
+  toSpan: Span;
+  /** The arrow as written (`-->>`). */
+  arrow: string;
+  line: SeqLine;
+  head: SeqHead;
+  /** `<<->>` and `<<-->>`: an arrowhead at both ends. */
+  both: boolean;
+  /** `+` activates the receiver from this message on; `-` deactivates the
+   *  sender after it. */
+  activation?: '+' | '-';
+  /** The text after `:`, possibly empty. */
+  text: Label;
+  span: Span;
+}
+
+/** `activate A` or `deactivate A`. */
+export interface SeqActivation {
+  kind: 'activate' | 'deactivate';
+  id: string;
+  idSpan: Span;
+  span: Span;
+}
+
+/** `destroy A`: the lifeline ends at the next message. */
+export interface SeqDestroy {
+  kind: 'destroy';
+  id: string;
+  idSpan: Span;
+  span: Span;
+}
+
+/** `Note right of A: text`, `Note over A,B: text`. */
+export interface SeqNote {
+  kind: 'note';
+  placement: 'over' | 'left' | 'right';
+  /** One id, or two for `over A,B`. */
+  ids: string[];
+  text: Label;
+  span: Span;
+}
+
+/** The fragment operators. `rect` is a highlighted band, not a UML
+ *  fragment, but it nests and closes like one. */
+export type SeqFragmentOp =
+  | 'alt'
+  | 'opt'
+  | 'loop'
+  | 'par'
+  | 'critical'
+  | 'break'
+  | 'rect';
+
+/** One section of a fragment: the first, after its opening line, or a
+ *  later one after `else`, `and` or `option`. */
+export interface SeqSection {
+  /** `alt`, `else`, `and`, `option`... as written, lower-cased. */
+  keyword: string;
+  /** The text after the keyword. */
+  label?: Label;
+  body: SeqStatement[];
+  /** The opening line of the section. */
+  span: Span;
+}
+
+/** `alt ... else ... end`, `loop ... end`, `rect rgb(...) ... end`. */
+export interface SeqFragment {
+  kind: 'fragment';
+  op: SeqFragmentOp;
+  /** `rect` only: the colour as written. */
+  color?: string;
+  sections: SeqSection[];
+  /** Whether an `end` closed it. */
+  closed: boolean;
+  span: Span;
+}
+
+/** `box Aqua Title` ... `end`: participants drawn in one frame. */
+export interface SeqBox {
+  kind: 'box';
+  /** The colour as written, when the line starts with one. */
+  color?: string;
+  title?: Label;
+  body: SeqStatement[];
+  closed: boolean;
+  span: Span;
+}
+
+/** `autonumber`, `autonumber 10 5`, `autonumber off`. */
+export interface SeqAutonumber {
+  kind: 'autonumber';
+  start?: number;
+  step?: number;
+  off: boolean;
+  span: Span;
+}
+
+/** `title: text` or `title text`. */
+export interface SeqTitle {
+  kind: 'title';
+  text: Label;
+  span: Span;
+}
+
+/** `link A: Dashboard @ https://...`. */
+export interface SeqLink {
+  kind: 'link';
+  id: string;
+  label: string;
+  url: string;
+  span: Span;
+}
+
+/** `links A: {...}`, `properties A: {...}`, `details A: {...}`, kept
+ *  raw. */
+export interface SeqActorData {
+  kind: 'links' | 'properties' | 'details';
+  id: string;
+  /** The JSON text as written. */
+  raw: string;
+  span: Span;
+}
+
+/** Any sequence statement. */
+export type SeqStatement =
+  | SeqParticipant
+  | SeqMessage
+  | SeqActivation
+  | SeqDestroy
+  | SeqNote
+  | SeqFragment
+  | SeqBox
+  | SeqAutonumber
+  | SeqTitle
+  | SeqLink
+  | SeqActorData
+  | FlowAccessibility
+  | FlowComment;
+
+/** A sequence diagram (`sequenceDiagram`). */
+export interface SequenceDiagram extends DiagramBase {
+  type: 'sequence';
+  /** The statements, in source order; fragments and boxes nest. */
+  body: SeqStatement[];
+}
+
+// --------------------------------------------------------------- class ---
+
+/** A class as a statement names it. `Repository~T~` is the class
+ *  `Repository` with the generic parameter `T`; the id never carries the
+ *  tildes, so every mention of the class names the same id. */
+export interface ClassRef {
+  /** The id, verbatim (backticks removed). */
+  id: string;
+  /** The text between the tildes. */
+  generic?: string;
+  /** The whole name, tildes included. */
+  span: Span;
+}
+
+/** `class Name~T~["Label"]:::cls <<annotation>> {` ... `}`. */
+export interface ClassDecl {
+  kind: 'class';
+  ref: ClassRef;
+  /** The `["..."]` label. */
+  label?: Label;
+  /** `:::name` classes. */
+  classes: string[];
+  /** `<<interface>>` and the like, without the angle brackets, from the
+   *  declaration line and the body, in order. */
+  annotations: Label[];
+  /** The member lines of the body, as written. */
+  members: Label[];
+  /** Whether the declaration opens a `{ }` body. */
+  body: boolean;
+  /** Whether a `}` closed the body. True when there is no body. */
+  closed: boolean;
+  span: Span;
+}
+
+/** `Name : +member`. */
+export interface ClassMemberStmt {
+  kind: 'member';
+  ref: ClassRef;
+  member: Label;
+  span: Span;
+}
+
+/** `<<interface>> Name`. */
+export interface ClassAnnotationStmt {
+  kind: 'annotation';
+  ref: ClassRef;
+  /** The annotation without its angle brackets. */
+  name: Label;
+  span: Span;
+}
+
+/**
+ * An end of a class relation: `<|` or `|>` (`inheritance`), `*`
+ * (`composition`), `o` (`aggregation`), `<` or `>` (`association`), `()`
+ * (`lollipop`) or nothing.
+ */
+export type ClassEnd =
+  | 'none'
+  | 'inheritance'
+  | 'composition'
+  | 'aggregation'
+  | 'association'
+  | 'lollipop';
+
+/** `A "1" <|-- "*" B : label`. */
+export interface ClassRelation {
+  kind: 'relation';
+  from: ClassRef;
+  to: ClassRef;
+  /** The end written next to `from`. */
+  fromEnd: ClassEnd;
+  /** The end written next to `to`. */
+  toEnd: ClassEnd;
+  /** `..` rather than `--`. */
+  dotted: boolean;
+  /** The relation as written (`<|..`). */
+  arrow: string;
+  /** The quoted cardinality next to `from`. */
+  fromCard?: Label;
+  /** The quoted cardinality next to `to`. */
+  toCard?: Label;
+  /** The text after `:`. */
+  label?: Label;
+  span: Span;
+}
+
+/** `namespace Name {` ... `}`. */
+export interface ClassNamespace {
+  kind: 'namespace';
+  id: string;
+  body: ClassStatement[];
+  closed: boolean;
+  span: Span;
+  headerSpan: Span;
+}
+
+/** `note "text"` or `note for Name "text"`. */
+export interface ClassNote {
+  kind: 'note';
+  for?: ClassRef;
+  text: Label;
+  span: Span;
+}
+
+/** `cssClass "A,B" name`: the class diagram's way of assigning a
+ *  `classDef` class, since `class` declares a class. */
+export interface ClassCssClass {
+  kind: 'cssClass';
+  ids: string[];
+  classes: string[];
+  span: Span;
+}
+
+/** Any class diagram statement. `click`, `link` and `callback` are read as
+ *  clicks. */
+export type ClassStatement =
+  | ClassDecl
+  | ClassMemberStmt
+  | ClassAnnotationStmt
+  | ClassRelation
+  | ClassNamespace
+  | ClassNote
+  | ClassCssClass
+  | FlowDirectionStatement
+  | FlowClassDef
+  | FlowStyle
+  | FlowClick
+  | FlowAccessibility
+  | FlowComment;
+
+/** A class diagram (`classDiagram`, `classDiagram-v2`). */
+export interface ClassDiagram extends DiagramBase {
+  type: 'class';
+  /** The statements, in source order; namespaces nest. */
+  body: ClassStatement[];
+}
+
+// ------------------------------------------------------------------ ER ---
+
+/** A crow's foot end: `||` exactly one, `|o` zero or one, `}|` one or
+ *  many, `}o` zero or many (and Mermaid's word forms of each). */
+export type ErCardinality = 'one' | 'zeroOrOne' | 'oneOrMany' | 'zeroOrMany';
+
+/** `type name PK, FK "comment"` inside an entity. */
+export interface ErAttribute {
+  type: string;
+  name: string;
+  /** `PK`, `FK`, `UK`, in order, upper-cased. */
+  keys: string[];
+  comment?: string;
+  span: Span;
+}
+
+/** `NAME`, `NAME["Alias"]`, `NAME:::cls`, optionally with a `{ }` block of
+ *  attributes. */
+export interface ErEntity {
+  kind: 'entity';
+  /** The name, verbatim (quotes removed). */
+  id: string;
+  idSpan: Span;
+  /** The `[...]` alias. */
+  alias?: Label;
+  classes: string[];
+  attributes: ErAttribute[];
+  /** Whether a `{` block was opened. */
+  body: boolean;
+  /** Whether the block was closed with `}`. True when there is none. */
+  closed: boolean;
+  span: Span;
+}
+
+/** `A ||--o{ B : label`. */
+export interface ErRelationship {
+  kind: 'relationship';
+  from: string;
+  fromSpan: Span;
+  to: string;
+  toSpan: Span;
+  fromClasses: string[];
+  toClasses: string[];
+  /** The cardinality at `from`'s end. */
+  fromCard: ErCardinality;
+  /** The cardinality at `to`'s end. */
+  toCard: ErCardinality;
+  /** `--` (or `to`) rather than `..` (or `optionally to`). */
+  identifying: boolean;
+  /** The relationship as written (`||--o{`). */
+  arrow: string;
+  label?: Label;
+  span: Span;
+}
+
+/** Any ER statement. */
+export type ErStatement =
+  | ErEntity
+  | ErRelationship
+  | FlowDirectionStatement
+  | FlowClassDef
+  | FlowClassAssign
+  | FlowStyle
+  | FlowAccessibility
+  | FlowComment;
+
+/** An entity relationship diagram (`erDiagram`). */
+export interface ErDiagram extends DiagramBase {
+  type: 'er';
+  body: ErStatement[];
+}
+
+// --------------------------------------------------------------- state ---
+
+/** One side of a transition: a state, or `[*]`, which is the start of its
+ *  scope on the left and the end on the right. */
+export type StateRef =
+  | { kind: 'state'; id: string; classes: string[]; span: Span }
+  | { kind: 'start' | 'end'; span: Span };
+
+/** `A --> B : label`. */
+export interface StateTransition {
+  kind: 'transition';
+  from: StateRef;
+  to: StateRef;
+  label?: Label;
+  span: Span;
+}
+
+/** `state Id`, `state "Description" as Id`, `state Id <<choice>>`, or a
+ *  composite state, `state Id {` ... `}`. */
+export interface StateDecl {
+  kind: 'state';
+  id: string;
+  idSpan: Span;
+  description?: Label;
+  /** `<<choice>>`, `<<fork>>` or `<<join>>`. */
+  pseudo?: 'choice' | 'fork' | 'join';
+  classes: string[];
+  /** A composite state's statements; absent for a simple state. */
+  body?: StateStatement[];
+  /** Whether a `}` closed the body. True when there is none. */
+  closed: boolean;
+  /** From `state` to its `}` (or the last statement in it). */
+  span: Span;
+  /** The `state ...` line alone. */
+  headerSpan: Span;
+}
+
+/** `Id : description`, or a bare `Id`. */
+export interface StateDescription {
+  kind: 'description';
+  id: string;
+  idSpan: Span;
+  text?: Label;
+  classes: string[];
+  span: Span;
+}
+
+/** `note left of Id : text`, or `note right of Id` ... `end note`. */
+export interface StateNote {
+  kind: 'note';
+  side: 'left' | 'right';
+  id: string;
+  idSpan: Span;
+  text: Label;
+  /** Whether a multi-line note was closed with `end note`. */
+  closed: boolean;
+  span: Span;
+}
+
+/** `--` inside a composite state: the start of a concurrent region. */
+export interface StateDivider {
+  kind: 'divider';
+  span: Span;
+}
+
+/** `hide empty description` or `scale 350 width`: settings of Mermaid's
+ *  renderer, kept as written. */
+export interface StateSetting {
+  kind: 'setting';
+  text: string;
+  span: Span;
+}
+
+/** Any state diagram statement. */
+export type StateStatement =
+  | StateTransition
+  | StateDecl
+  | StateDescription
+  | StateNote
+  | StateDivider
+  | StateSetting
+  | FlowDirectionStatement
+  | FlowClassDef
+  | FlowClassAssign
+  | FlowStyle
+  | FlowAccessibility
+  | FlowComment;
+
+/** A state diagram (`stateDiagram`, `stateDiagram-v2`). */
+export interface StateDiagram extends DiagramBase {
+  type: 'state';
+  /** The statements, in source order; composite states nest. */
+  body: StateStatement[];
+}
+
 // ------------------------------------------------------------- results ---
 
 /** A Mermaid diagram whose type this parser recognises but does not read
@@ -449,7 +934,11 @@ export interface NoDiagram extends ResultBase {
 /** What `parseMermaid` returns. */
 export type ParseResult =
   | FlowchartDiagram
+  | SequenceDiagram
   | ArchitectureDiagram
+  | ClassDiagram
+  | ErDiagram
+  | StateDiagram
   | UnsupportedDiagram
   | NoDiagram;
 

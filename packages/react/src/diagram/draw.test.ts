@@ -19,6 +19,27 @@ describe('drawDiagram', () => {
     expect(result.scene.viewBox.w).toBeGreaterThan(0);
   });
 
+  it('draws icons from the set it is given', async () => {
+    const icons = {
+      has: (name: string) => name === 'server',
+      get: () => ({
+        viewBox: [0, 0, 24, 24] as const,
+        paths: [{ d: 'M2 2h20v20H2z', paint: 'stroke' as const }],
+      }),
+    };
+    const doc = {
+      nodes: [{ id: 'a', label: 'Server', shape: 'icon', icon: 'server' }],
+      edges: [],
+    };
+    const glyphs = async (options: object): Promise<number> => {
+      const r = await drawDiagram({ doc }, { ...OPTIONS, ...options });
+      if (r?.status !== 'ready') throw new Error('not drawn');
+      return JSON.stringify(r.scene).split('ds-icon').length - 1;
+    };
+    expect(await glyphs({ icons })).toBe(1);
+    expect(await glyphs({})).toBe(0);
+  });
+
   it('names an unsupported Mermaid type and gives its cleaned source', async () => {
     const reply =
       'Here is the plan:\n\n```mermaid\ngantt\n  title Launch\n  section A\n  Build :a1, 2026-01-01, 3d\n```\nHope it helps.';
@@ -98,7 +119,7 @@ describe('drawDiagram', () => {
     ).toMatchObject({ status: 'empty', reason: 'empty' });
   });
 
-  it('reports a sequence document as unsupported', async () => {
+  it('draws a sequence document', async () => {
     const result = await drawDiagram(
       {
         doc: {
@@ -113,7 +134,7 @@ describe('drawDiagram', () => {
       },
       OPTIONS
     );
-    expect(result).toMatchObject({ status: 'unsupported', type: 'sequence' });
+    expect(result?.status).toBe('ready');
   });
 
   it('resolves to null when cancelled', async () => {

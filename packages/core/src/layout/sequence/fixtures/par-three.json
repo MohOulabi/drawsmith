@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "order", "label": "Order service", "shape": "lifeline" },
+    { "id": "pay", "label": "Payments", "shape": "lifeline" },
+    { "id": "stock", "label": "Stock", "shape": "lifeline" },
+    { "id": "mail", "label": "Mailer", "shape": "lifeline" },
+    {
+      "id": "fanout",
+      "label": "par",
+      "shape": "fragment",
+      "guard": "charge",
+      "branches": [
+        { "at": 2, "label": "reserve" },
+        { "at": 4, "label": "notify" }
+      ],
+      "messageRange": { "from": 0, "to": 5 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "order",
+      "to": "pay",
+      "variant": "message",
+      "label": "charge card"
+    },
+    {
+      "id": "m1",
+      "from": "pay",
+      "to": "order",
+      "variant": "message",
+      "messageType": "return",
+      "label": "charged"
+    },
+    {
+      "id": "m2",
+      "from": "order",
+      "to": "stock",
+      "variant": "message",
+      "label": "reserve items"
+    },
+    {
+      "id": "m3",
+      "from": "stock",
+      "to": "order",
+      "variant": "message",
+      "messageType": "return",
+      "label": "reserved"
+    },
+    {
+      "id": "m4",
+      "from": "order",
+      "to": "mail",
+      "variant": "message",
+      "messageType": "async",
+      "label": "send receipt\nto the buyer"
+    },
+    {
+      "id": "m5",
+      "from": "mail",
+      "to": "order",
+      "variant": "message",
+      "messageType": "return"
+    }
+  ]
+}

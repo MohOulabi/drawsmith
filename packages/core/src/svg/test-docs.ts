@@ -12,6 +12,10 @@ export interface Sample {
   name: string;
   doc: DiagramDoc;
   columns?: number;
+  /** Laid out as a sequence diagram rather than on a grid. */
+  sequence?: boolean;
+  /** Drawn with the icon set of this name in `TEST_ICON_SETS`. */
+  icons?: string;
 }
 
 function shapes(): Sample {
@@ -370,6 +374,233 @@ function fills(): Sample {
   };
 }
 
+function messages(): Sample {
+  const m = (
+    id: string,
+    from: string,
+    to: string,
+    label: string,
+    extra: Partial<DiagramEdge> = {}
+  ): DiagramEdge => ({ id, from, to, label, variant: 'message', ...extra });
+  return {
+    name: 'sequence',
+    sequence: true,
+    doc: {
+      version: 1,
+      kind: 'sequence',
+      nodes: [
+        { id: 'user', label: 'Shopper', shape: 'lifeline', icon: 'user' },
+        {
+          id: 'web',
+          label: 'Web app',
+          shape: 'lifeline',
+          style: { color: 'indigo' },
+        },
+        {
+          id: 'api',
+          label: 'Orders API',
+          shape: 'lifeline',
+          style: { color: 'amber' },
+        },
+        {
+          id: 'job',
+          label: 'Export job',
+          shape: 'lifeline',
+          createAt: 6,
+          destroyAt: 8,
+          style: { color: 'rose' },
+        },
+        {
+          id: 'bar',
+          label: '',
+          shape: 'rect',
+          lifeline: 'api',
+          messageRange: { from: 1, to: 4 },
+        },
+        {
+          id: 'band',
+          label: '',
+          shape: 'fragment',
+          messageRange: { from: 6, to: 8 },
+          style: { fill: '#e0f2fe', strokeWidth: 0 },
+        },
+        {
+          id: 'alt',
+          label: 'alt',
+          shape: 'fragment',
+          messageRange: { from: 2, to: 4 },
+          guard: 'in stock',
+          branches: [{ at: 4, label: 'else sold out' }],
+        },
+        {
+          id: 'note',
+          label:
+            'Prices are fixed when the order is placed, never when it is paid',
+          shape: 'note',
+          lifeline: 'web',
+          lifelineTo: 'api',
+          messageRange: { from: 5, to: 5 },
+        },
+      ],
+      edges: [
+        m('m0', 'user', 'web', 'Place order (call)'),
+        m('m1', 'web', 'api', 'POST /orders', { messageType: 'async' }),
+        m('m2', 'api', 'api', 'reserve stock'),
+        m('m3', 'api', 'web', '201 Created', { messageType: 'return' }),
+        m('m4', 'api', 'web', 'lost reply', { toHead: 'cross' }),
+        m('m5', 'web', 'api', 'plain line', { toHead: 'none' }),
+        m('m6', 'api', 'job', 'start export'),
+        m('m7', 'web', 'api', 'two-way sync', { fromHead: 'solid' }),
+        m('m8', 'api', 'job', 'stop', {
+          messageType: 'return',
+          toHead: 'cross',
+        }),
+      ],
+    },
+  };
+}
+
+function rightToLeft(): Sample {
+  return {
+    name: 'sequence-rtl',
+    sequence: true,
+    doc: {
+      version: 1,
+      kind: 'sequence',
+      direction: 'RL',
+      nodes: [
+        { id: 'c', label: 'العميل', shape: 'lifeline', icon: 'user' },
+        { id: 'b', label: 'تطبيق البنك', shape: 'lifeline' },
+        {
+          id: 'f',
+          label: 'alt',
+          shape: 'fragment',
+          messageRange: { from: 0, to: 1 },
+          guard: 'تمت العملية خلال ثوانٍ',
+          branches: [{ at: 1, label: 'else انتهت المهلة' }],
+          style: { align: 'right' },
+        },
+      ],
+      edges: [
+        {
+          id: 'r0',
+          from: 'b',
+          to: 'c',
+          label: 'تم التحويل بنجاح',
+          variant: 'message',
+          messageType: 'return',
+        },
+        {
+          id: 'r1',
+          from: 'b',
+          to: 'c',
+          label: 'العملية قيد المعالجة',
+          variant: 'message',
+          messageType: 'return',
+        },
+      ],
+    },
+  };
+}
+
+/** Icons in boxes and as `icon` nodes, drawn with a set. */
+function icons(): Sample {
+  return {
+    name: 'icons',
+    icons: 'test',
+    columns: 4,
+    doc: {
+      version: 1,
+      nodes: [
+        { id: 'db', label: 'Orders database', icon: 'database' },
+        {
+          id: 'server',
+          label: 'Web server',
+          shape: 'round',
+          icon: 'server',
+          style: { color: 'indigo', iconColor: 'amber' },
+        },
+        {
+          id: 'left',
+          label: 'Aligned left',
+          icon: 'server',
+          style: { align: 'left', color: 'slate' },
+        },
+        {
+          id: 'fixed',
+          label: 'Fixed size',
+          icon: 'database',
+          w: 150,
+          h: 60,
+          style: { color: 'rose' },
+        },
+        {
+          id: 'big',
+          label: 'Big glyph',
+          icon: 'globe',
+          style: { iconSize: 40, iconGap: 12, color: 'violet' },
+        },
+        { id: 'internet', label: 'Internet', shape: 'icon', icon: 'cloud' },
+        {
+          id: 'users',
+          label: 'Customers in the shop and online',
+          shape: 'icon',
+          icon: 'user',
+          style: { color: 'emerald' },
+        },
+        {
+          id: 'actor',
+          label: 'Customer',
+          shape: 'icon',
+          icon: 'actor',
+          w: 64,
+          h: 96,
+          style: { color: 'slate' },
+        },
+        { id: 'missing', label: 'Not in the set', shape: 'icon', icon: 'nope' },
+        {
+          id: 'arabic',
+          label: 'قاعدة البيانات',
+          icon: 'database',
+          style: { color: 'sky' },
+        },
+      ],
+      edges: [
+        { id: 'e1', from: 'internet', to: 'server' },
+        { id: 'e2', from: 'server', to: 'db' },
+      ],
+    },
+  };
+}
+
+/** A host's own icons: prefixed names, one keeping its own colours. */
+function hostIcons(): Sample {
+  return {
+    name: 'icons-host',
+    icons: 'host',
+    columns: 3,
+    doc: {
+      version: 1,
+      nodes: [
+        { id: 'q', label: 'Queue', shape: 'icon', icon: 'acme:queue' },
+        {
+          id: 'r',
+          label: 'Ring in a box',
+          icon: 'acme:ring',
+          style: { color: 'amber' },
+        },
+        { id: 'x', label: 'Unknown icon', icon: 'acme:none' },
+      ],
+      edges: [{ id: 'e', from: 'q', to: 'r' }],
+    },
+  };
+}
+
+/** The sequence sample with a set that has `user`: actor heads. */
+function actorHeads(): Sample {
+  return { ...messages(), name: 'sequence-icons', icons: 'test' };
+}
+
 /** Every sample. */
 export function samples(): Sample[] {
   return [
@@ -380,5 +611,10 @@ export function samples(): Sample[] {
     groups(),
     routing(),
     fills(),
+    messages(),
+    rightToLeft(),
+    icons(),
+    hostIcons(),
+    actorHeads(),
   ];
 }

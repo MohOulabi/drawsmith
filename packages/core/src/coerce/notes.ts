@@ -35,7 +35,8 @@ export const COERCE_CODES = [
   /** An edge without a usable end, or whose end names no node or group, was
    *  left out. */
   'dropped-edge',
-  /** A `group`, `parent` or `lifeline` that names nothing suitable was left
+  /** A `group`, `parent`, `lifeline` or `lifelineTo` that names nothing
+   *  suitable was left
    *  out. */
   'dropped-reference',
   /** Group nesting looped back on itself; one `parent` was left out to break

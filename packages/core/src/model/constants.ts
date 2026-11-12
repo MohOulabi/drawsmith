@@ -139,6 +139,9 @@ export const MESSAGE_TYPES = ['sync', 'async', 'return'] as const;
 /** The side a self-loop bows out to. */
 export const LOOP_SIDES = ['left', 'right'] as const;
 
+/** The side of its lifeline a sequence note sits on, instead of over it. */
+export const NOTE_SIDES = ['left', 'right'] as const;
+
 /** Edge end markers. `ArrowHead` in `types.ts` says what each draws. */
 export const ARROW_HEADS = [
   'none',

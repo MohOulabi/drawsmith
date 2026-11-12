@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "client", "label": "Client", "shape": "lifeline" },
+    { "id": "api", "label": "API", "shape": "lifeline" },
+    { "id": "cache", "label": "Cache", "shape": "lifeline" },
+    { "id": "store", "label": "Store", "shape": "lifeline" },
+    {
+      "id": "retry",
+      "label": "loop",
+      "shape": "fragment",
+      "guard": "up to three times",
+      "messageRange": { "from": 1, "to": 6 }
+    },
+    {
+      "id": "hit",
+      "label": "alt",
+      "shape": "fragment",
+      "guard": "cached",
+      "branches": [{ "at": 4, "label": "else miss" }],
+      "messageRange": { "from": 2, "to": 5 }
+    },
+    {
+      "id": "fresh",
+      "label": "opt",
+      "shape": "fragment",
+      "guard": "stale",
+      "messageRange": { "from": 3, "to": 3 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "client",
+      "to": "api",
+      "variant": "message",
+      "label": "GET /item/42"
+    },
+    {
+      "id": "m1",
+      "from": "api",
+      "to": "cache",
+      "variant": "message",
+      "label": "lookup"
+    },
+    {
+      "id": "m2",
+      "from": "cache",
+      "to": "api",
+      "variant": "message",
+      "messageType": "return",
+      "label": "hit"
+    },
+    {
+      "id": "m3",
+      "from": "api",
+      "to": "store",
+      "variant": "message",
+      "messageType": "async",
+      "label": "refresh in background"
+    },
+    {
+      "id": "m4",
+      "from": "api",
+      "to": "store",
+      "variant": "message",
+      "label": "read row"
+    },
+    {
+      "id": "m5",
+      "from": "store",
+      "to": "api",
+      "variant": "message",
+      "messageType": "return",
+      "label": "row"
+    },
+    {
+      "id": "m6",
+      "from": "api",
+      "to": "cache",
+      "variant": "message",
+      "messageType": "async",
+      "label": "put"
+    },
+    {
+      "id": "m7",
+      "from": "api",
+      "to": "client",
+      "variant": "message",
+      "messageType": "return",
+      "label": "200 OK"
+    }
+  ]
+}
