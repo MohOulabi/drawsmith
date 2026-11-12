@@ -119,7 +119,7 @@ function isBox(polys: OutlinePolygon[], box: Rect): boolean {
 
 /** For every node and group inside a collapsed group, the outermost
  *  collapsed group round it. */
-function foldsOf(doc: DiagramDoc): Map<Id, Id> {
+export function foldsOf(doc: DiagramDoc): Map<Id, Id> {
   const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
   const out = new Map<Id, Id>();
   if (!(doc.groups ?? []).some(g => g.collapsed)) return out;
@@ -375,7 +375,8 @@ export class DocRouting {
     paths: EdgePath[],
     slots: Map<Id, LabelSlot[]>,
     only?: ReadonlySet<Id>,
-    taken: readonly Rect[] = []
+    taken: readonly Rect[] = [],
+    onLine = false
   ): void {
     const middle = new Map<Id, Size>();
     for (const [id, l] of this.labels) if (l.label) middle.set(id, l.label);
@@ -392,6 +393,7 @@ export class DocRouting {
       titles: this.titles,
       slots: roundedSlots,
       ...(only ? { only } : {}),
+      onLine,
     };
     placeLabels(
       { nodes: this.nodes, groups: this.frames, edges: paths },

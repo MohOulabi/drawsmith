@@ -1,3 +1,4 @@
+export { CULL_ABOVE } from './cull';
 export {
   type ActivateEvent,
   Diagram,
@@ -23,6 +24,7 @@ export {
   type SceneFocus,
   SceneItems,
   type SceneItemsProps,
+  SceneNode,
   SceneSvg,
   type SceneSvgProps,
 } from './scene';

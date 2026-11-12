@@ -9,10 +9,17 @@ import {
   Canvas,
   type CanvasHandle,
   describeSelection,
+  type NodeSpec,
   Root,
+  useCommand,
+  useContextMenu,
   useDiagram,
   useHistory,
+  usePlace,
   useSelection,
+  useShapes,
+  useTool,
+  useViewport,
 } from '@drawsmith/react/edit';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -62,33 +69,168 @@ function Chrome() {
   );
 }
 
-/** A toolbar button for the connect tool, built from the editor's
- *  `getTool` and `setTool`: pressed while the tool is on, which is until
- *  one edge is drawn. */
-function ConnectButton(props: {
-  canvases: { current: (CanvasHandle | null)[] };
-}) {
-  const [on, setOn] = useState(false);
-  const toggle = () => {
-    const editor = props.canvases.current[0]?.getEditor();
-    if (!editor) return;
-    if (editor.getTool() === 'connect') {
-      editor.setTool('select');
-      return;
-    }
-    editor.setTool('connect');
-    setOn(true);
-    const off = editor.subscribe(() => {
-      if (editor.getTool() === 'connect') return;
-      setOn(false);
-      off();
-    });
-  };
+/** The select and connect tools, from `useTool`: the pressed one is the
+ *  tool in force, and connect gives way to select after one edge. */
+function ToolSwitch() {
+  const { tool, setTool, tools } = useTool();
   return (
-    <div className='edit-tools' style={{ marginRight: 0 }}>
-      <button type='button' aria-pressed={on} onClick={toggle}>
-        Connect
+    <div className='edit-tools'>
+      {tools
+        .filter(t => t.name !== 'connect-many')
+        .map(t => (
+          <button
+            key={t.name}
+            type='button'
+            aria-pressed={tool === t.name}
+            onClick={() =>
+              setTool(
+                tool === t.name && t.name !== 'select' ? 'select' : t.name
+              )
+            }
+          >
+            {t.label}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+const PALETTE = ['rect', 'diamond', 'ellipse', 'cylinder'];
+
+/** Shapes to add: a click arms the canvas for one click there, a drag
+ *  brings one in, and Enter or Space on a button adds one in the middle
+ *  of the view. */
+function Palette() {
+  const shapes = useShapes(PALETTE);
+  const { placing, arm, begin, add } = usePlace();
+  return (
+    <div className='edit-tools edit-palette'>
+      {shapes.map(s => {
+        const spec: NodeSpec = { shape: s.name };
+        return (
+          <button
+            key={s.name}
+            type='button'
+            data-shape={s.name}
+            aria-pressed={placing?.shape === s.name}
+            onPointerDown={e => {
+              if (e.button === 0) begin(spec, e);
+            }}
+            // A click from a key (detail 0) adds at once; one from the
+            // pointer arms the canvas.
+            onClick={e => (e.detail === 0 ? add(spec) : arm(spec))}
+          >
+            <svg
+              viewBox='-1 -1 26 18'
+              width='26'
+              height='18'
+              aria-hidden='true'
+            >
+              <path d={s.outline(24, 16)} />
+            </svg>
+            {s.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Zoom out, the zoom, zoom in and fit, from `useViewport`. The readout
+ *  re-renders when the zoom changes, not while the canvas pans. */
+function ZoomControls() {
+  const { zoom, canZoomIn, canZoomOut, zoomIn, zoomOut, fit } = useViewport();
+  return (
+    <div className='edit-tools'>
+      <button
+        type='button'
+        aria-label='Zoom out'
+        disabled={!canZoomOut}
+        onClick={zoomOut}
+      >
+        −
       </button>
+      <output className='edit-zoom'>{Math.round(zoom * 100)}%</output>
+      <button
+        type='button'
+        aria-label='Zoom in'
+        disabled={!canZoomIn}
+        onClick={zoomIn}
+      >
+        +
+      </button>
+      <button type='button' onClick={fit}>
+        Fit
+      </button>
+    </div>
+  );
+}
+
+function MenuItem(props: { name: string; done: () => void }) {
+  const { label, enabled, run } = useCommand(props.name);
+  return (
+    <li>
+      <button
+        type='button'
+        disabled={!enabled}
+        onClick={() => {
+          run();
+          props.done();
+        }}
+      >
+        {label}
+      </button>
+    </li>
+  );
+}
+
+/** A plain list for a context menu, at the place the canvas asked for.
+ *  It takes focus when it opens and gives it back when it closes. */
+function ContextMenu() {
+  const { request, close } = useContextMenu();
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!request) return;
+    const back = document.activeElement as HTMLElement | null;
+    list.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    const away = (e: Event) => {
+      if (!list.current?.contains(e.target as Node)) close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', key);
+      if (list.current?.contains(document.activeElement)) back?.focus();
+    };
+  }, [request, close]);
+  if (!request) return null;
+  return (
+    <ul
+      ref={list}
+      className='edit-menu'
+      aria-label='Selection'
+      style={{ left: request.client.x, top: request.client.y }}
+    >
+      <MenuItem name='duplicate' done={close} />
+      <MenuItem name='group' done={close} />
+      <MenuItem name='deleteElements' done={close} />
+    </ul>
+  );
+}
+
+/** The controls a host builds beside the canvas, from the public hooks
+ *  alone; a designed kit replaces them. */
+function Strip() {
+  return (
+    <div className='edit-strip'>
+      <ToolSwitch />
+      <Palette />
+      <ZoomControls />
+      <ContextMenu />
     </div>
   );
 }
@@ -119,46 +261,48 @@ function EditPage() {
   }, [stores]);
 
   const first = stores[0] as DiagramStore;
+  const canvas = (i: number) => (
+    <Canvas
+      className='edit-canvas'
+      title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
+      ref={handle => {
+        canvases.current[i] = handle;
+      }}
+    />
+  );
+  // The controls in the bar and the strip sit in the first canvas's
+  // `Root`, so the hooks reach its session; a second canvas has a `Root`
+  // of its own.
   return (
-    <div className='edit-page'>
-      <header className='bar'>
-        <div className='brand'>
-          <span className='mark' aria-hidden='true' />
-          <h1>Drawsmith editor</h1>
-        </div>
-        <Root store={first}>
+    <Root store={first}>
+      <div className='edit-page'>
+        <header className='bar'>
+          <div className='brand'>
+            <span className='mark' aria-hidden='true' />
+            <h1>Drawsmith editor</h1>
+          </div>
           <Chrome />
-        </Root>
-        <ConnectButton canvases={canvases} />
-        <label className='edit-sample'>
-          <span>Sample</span>
-          <select value={sample} onChange={e => setSample(e.target.value)}>
-            {EDIT_SAMPLES.map(s => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <a className='jump' href='./'>
-          The viewer
-        </a>
-      </header>
-      <main className={TWO ? 'edit-main two' : 'edit-main'}>
-        {stores.map((store, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the stores never change
-          <Root key={i} store={store}>
-            <Canvas
-              className='edit-canvas'
-              title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
-              ref={handle => {
-                canvases.current[i] = handle;
-              }}
-            />
-          </Root>
-        ))}
-      </main>
-    </div>
+          <label className='edit-sample'>
+            <span>Sample</span>
+            <select value={sample} onChange={e => setSample(e.target.value)}>
+              {EDIT_SAMPLES.map(s => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <a className='jump' href='./'>
+            The viewer
+          </a>
+        </header>
+        <Strip />
+        <main className={TWO ? 'edit-main two' : 'edit-main'}>
+          {canvas(0)}
+          {stores[1] ? <Root store={stores[1]}>{canvas(1)}</Root> : null}
+        </main>
+      </div>
+    </Root>
   );
 }
 

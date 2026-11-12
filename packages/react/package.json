@@ -13,7 +13,9 @@
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/*.css"
+  ],
   "files": [
     "dist"
   ],
@@ -51,6 +53,17 @@
         "default": "./dist/server.cjs"
       }
     },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/ui.d.cts",
+        "default": "./dist/ui.cjs"
+      }
+    },
+    "./ui.css": "./dist/ui.css",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -58,7 +71,7 @@
     "dev": "bunup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --build",
-    "check:package": "publint && attw --pack . --profile node16",
+    "check:package": "publint && attw --pack . --profile node16 --exclude-entrypoints ./ui.css",
     "demo:viewport": "bun scripts/viewport/build-demo.ts",
     "check:viewport": "bun scripts/viewport/check.ts"
   },

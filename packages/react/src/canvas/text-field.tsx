@@ -23,7 +23,27 @@ const LAYER: CSSProperties = {
   height: 0,
   transformOrigin: '0 0',
   pointerEvents: 'none',
+  // A finger in the field places the caret; it never zooms or scrolls
+  // the page.
+  touchAction: 'none',
 };
+
+/** Room kept between the field and the edge of what is seen, in
+ *  pixels. */
+const KEEP_CLEAR = 16;
+
+/** Pans the canvas so the field stays in what the page shows when an
+ *  on-screen keyboard covers part of it. */
+function keepInView(editor: Editor, field: HTMLElement): void {
+  const vv = field.ownerDocument.defaultView?.visualViewport;
+  if (!vv) return;
+  const r = field.getBoundingClientRect();
+  const top = vv.offsetTop + KEEP_CLEAR;
+  const bottom = vv.offsetTop + vv.height - KEEP_CLEAR;
+  if (r.bottom > bottom)
+    editor.viewport.panBy(0, Math.max(bottom - r.bottom, top - r.top));
+  else if (r.top < top) editor.viewport.panBy(0, top - r.top);
+}
 
 function transformOf(v: Viewport): string {
   return `translate(${v.x}px, ${v.y}px) scale(${v.zoom})`;
@@ -82,6 +102,21 @@ function Field(props: { editor: Editor; field: TextField }): ReactElement {
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = 0;
   });
+
+  // An on-screen keyboard opening, or the page scrolled under it.
+  useLayoutEffect(() => {
+    const vv = ref.current?.ownerDocument.defaultView?.visualViewport;
+    if (!vv) return;
+    const fit = (): void => {
+      if (ref.current) keepInView(editor, ref.current);
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+    };
+  }, [editor]);
 
   const send = (event: FieldEvent) => editor.field(event);
 

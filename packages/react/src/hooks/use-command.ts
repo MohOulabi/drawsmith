@@ -10,6 +10,7 @@ import {
   type RunOptions,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
+import { DEFAULT_LABELS, type Labels, wordsOf } from '../editor/labels';
 import {
   type KeymapValue,
   type ShortcutLookup,
@@ -48,17 +49,17 @@ export interface CommandValue extends CommandInfo {
 /** The arguments of a command run with none: it acts on the selection. */
 const NO_ARGS: object = Object.freeze({});
 
-/** A label made from a command's name: `custom:` dropped, words split at
- *  capitals and separators, the first word capitalised. */
-export function commandLabel(name: string): string {
-  const words = name
-    .replace(/^custom:/, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .split(/[\s\-_.:/]+/)
-    .filter(Boolean)
-    .map(w => w.toLowerCase());
-  const text = words.join(' ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** What a menu calls a command with no title of its own: its title in
+ *  `labels` for a built-in, else one made from its name (`custom:`
+ *  dropped, words split at capitals and separators, the first word
+ *  capitalised). */
+export function commandLabel(
+  name: string,
+  labels: Labels = DEFAULT_LABELS
+): string {
+  return Object.hasOwn(labels.commands, name)
+    ? ((labels.commands as Record<string, string>)[name] as string)
+    : wordsOf(name);
 }
 
 /** Whether a command would change the document if run on `state` with
@@ -83,12 +84,13 @@ export function commandEnabled(
 function infoOf(
   entry: CommandEntry,
   shortcut: ShortcutLookup,
+  labels: Labels,
   args?: unknown
 ): CommandInfo {
   const keys = shortcut(entry.name, args);
   return {
     name: entry.name,
-    label: entry.title ?? commandLabel(entry.name),
+    label: entry.title ?? commandLabel(entry.name, labels),
     shortcut: keys?.keys,
     shortcutLabel: keys?.label,
     ariaKeyShortcuts: keys?.aria,
@@ -104,7 +106,7 @@ function infoOf(
  * no command has the name.
  */
 export function useCommand(name: string, args?: unknown): CommandValue {
-  const { store, commands, shortcut } = useRootContext('useCommand');
+  const { store, commands, shortcut, labels } = useRootContext('useCommand');
   const entry = commands.get(name);
   if (!entry) throw new Error(`useCommand: no command is named ${name}`);
   const given = args ?? NO_ARGS;
@@ -114,8 +116,8 @@ export function useCommand(name: string, args?: unknown): CommandValue {
     [entry, given]
   );
   const info = useMemo(
-    () => infoOf(entry, shortcut, given),
-    [entry, shortcut, given]
+    () => infoOf(entry, shortcut, labels, given),
+    [entry, shortcut, labels, given]
   );
   return useMemo(
     () => ({
@@ -132,13 +134,13 @@ export function useCommand(name: string, args?: unknown): CommandValue {
  *  palette lists them. Read when the component renders: commands
  *  registered later appear on its next render. */
 export function useCommands(): readonly CommandInfo[] {
-  const { commands, shortcut } = useRootContext('useCommands');
+  const { commands, shortcut, labels } = useRootContext('useCommands');
   const list = commands.list();
   const key = list.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the registry only grows, so its length says when the list changed.
   return useMemo(
-    () => list.map(entry => infoOf(entry, shortcut)),
-    [commands, shortcut, key]
+    () => list.map(entry => infoOf(entry, shortcut, labels)),
+    [commands, shortcut, labels, key]
   );
 }
 

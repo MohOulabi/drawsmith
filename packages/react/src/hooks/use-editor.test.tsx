@@ -1,0 +1,246 @@
+// @vitest-environment happy-dom
+import type { DiagramDoc } from '@drawsmith/core';
+import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Canvas } from '../canvas';
+import type { ContextMenuRequest, Editor } from '../editor/session';
+import type { Viewport } from '../editor/viewport';
+import { Root } from '../parts';
+import {
+  type ContextMenuValue,
+  type PlaceValue,
+  type ToolValue,
+  useContextMenu,
+  useEditor,
+  usePlace,
+  useTool,
+} from './use-editor';
+import { type ShapeOption, useShapes } from './use-shapes';
+import { useViewport, type ViewportValue } from './use-viewport';
+
+afterEach(cleanup);
+
+const DOC: DiagramDoc = {
+  version: 1,
+  nodes: [
+    { id: 'a', label: 'Start', x: 0, y: 0 },
+    { id: 'b', label: 'End', x: 240, y: 0 },
+  ],
+  edges: [],
+};
+
+/** What the hooks gave on the last render, for the test to read. */
+const seen: {
+  editor?: Editor | null;
+  tool?: ToolValue;
+  place?: PlaceValue;
+  menu?: ContextMenuValue;
+  view?: ViewportValue;
+  shapes?: readonly ShapeOption[];
+} = {};
+
+function Editor_() {
+  seen.editor = useEditor();
+  return null;
+}
+function Tools() {
+  seen.tool = useTool();
+  return null;
+}
+function Place() {
+  seen.place = usePlace();
+  return null;
+}
+function Menu() {
+  seen.menu = useContextMenu();
+  return null;
+}
+function View() {
+  seen.view = useViewport();
+  return null;
+}
+function Shapes() {
+  seen.shapes = useShapes();
+  return null;
+}
+
+async function ready(container: HTMLElement, count = 1): Promise<void> {
+  await waitFor(() =>
+    expect(container.querySelectorAll('[data-kind="node"]').length).toBe(
+      2 * count
+    )
+  );
+}
+
+function setup(children: React.ReactNode, store?: DiagramStore) {
+  const s = store ?? createDiagramStore({ doc: DOC });
+  const out = render(<Root store={s}>{children}</Root>);
+  return { store: s, ...out };
+}
+
+describe('useEditor', () => {
+  it('is null until a canvas is in the page, then its session', async () => {
+    const { rerender, store } = setup(<Editor_ />);
+    expect(seen.editor).toBeNull();
+    rerender(
+      <Root store={store}>
+        <Editor_ />
+        <Canvas />
+      </Root>
+    );
+    await waitFor(() => expect(seen.editor).not.toBeNull());
+    expect(seen.editor?.store).toBe(store);
+    rerender(
+      <Root store={store}>
+        <Editor_ />
+      </Root>
+    );
+    expect(seen.editor).toBeNull();
+  });
+
+  it('is the session of the canvas that last had focus', async () => {
+    const { container } = setup(
+      <>
+        <Editor_ />
+        <Canvas className='one' />
+        <Canvas className='two' />
+      </>
+    );
+    await ready(container, 2);
+    const [one, two] = [...container.querySelectorAll('svg')];
+    const first = seen.editor;
+    expect(first).not.toBeNull();
+    act(() => two?.focus());
+    expect(seen.editor).not.toBe(first);
+    const second = seen.editor;
+    act(() => one?.focus());
+    expect(seen.editor).toBe(first);
+    act(() => two?.focus());
+    expect(seen.editor).toBe(second);
+  });
+});
+
+describe('useTool', () => {
+  it('reads and chooses the tool, and lists the tools by name', async () => {
+    const { container } = setup(
+      <>
+        <Tools />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    expect(seen.tool?.tool).toBe('select');
+    expect(seen.tool?.tools.map(t => t.label)).toEqual([
+      'Select',
+      'Connect',
+      'Connect many',
+    ]);
+    act(() => seen.tool?.setTool('connect'));
+    expect(seen.tool?.tool).toBe('connect');
+  });
+});
+
+describe('usePlace', () => {
+  it('arms, lets go and adds without a pointer', async () => {
+    const { container, store } = setup(
+      <>
+        <Place />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    const spec = { shape: 'ellipse', label: 'New' } as const;
+    act(() => seen.place?.arm(spec));
+    expect(seen.place?.placing).toBe(spec);
+    act(() => seen.place?.cancel());
+    expect(seen.place?.placing).toBeNull();
+    let id: string | null = null;
+    act(() => {
+      id = seen.place?.add(spec) ?? null;
+    });
+    expect(id).not.toBeNull();
+    expect(store.getState().selection).toEqual([id]);
+  });
+});
+
+describe('useShapes', () => {
+  it('lists the shapes a palette offers, with a picture of each', async () => {
+    const { container } = setup(
+      <>
+        <Shapes />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    const names = seen.shapes?.map(s => s.name) ?? [];
+    expect(names.slice(0, 3)).toEqual(['rect', 'round', 'stadium']);
+    expect(names).not.toContain('lifeline');
+    const diamond = seen.shapes?.find(s => s.name === 'diamond');
+    expect(diamond?.label).toBe('Diamond');
+    expect(diamond?.outline(20, 10)).toMatch(/^M/);
+  });
+});
+
+describe('context menu', () => {
+  it('suppresses the browser menu only while someone listens', async () => {
+    const { container, rerender, store } = setup(<Canvas />);
+    await ready(container);
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    expect(fireEvent.contextMenu(svg)).toBe(true);
+    rerender(
+      <Root store={store}>
+        <Canvas />
+        <Menu />
+      </Root>
+    );
+    expect(container.querySelector('svg')).toBe(svg);
+    expect(seen.menu?.request).toBeNull();
+    expect(fireEvent.contextMenu(svg)).toBe(false);
+    expect(seen.menu?.request?.source).toBe('pointer');
+    act(() => seen.menu?.close());
+    expect(seen.menu?.request).toBeNull();
+  });
+
+  it('tells a Canvas onContextMenu', async () => {
+    const heard: ContextMenuRequest[] = [];
+    const { container } = setup(<Canvas onContextMenu={r => heard.push(r)} />);
+    await ready(container);
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    expect(fireEvent.contextMenu(svg)).toBe(false);
+    expect(heard).toHaveLength(1);
+  });
+});
+
+describe('useViewport', () => {
+  it('zooms, and tells a minimap and onViewportChange of every view', async () => {
+    const views: Viewport[] = [];
+    const { container } = setup(
+      <>
+        <View />
+        <Canvas onViewportChange={v => views.push(v)} />
+      </>
+    );
+    await ready(container);
+    await waitFor(() => expect(seen.view?.get()).not.toBeNull());
+    const listener = vi.fn();
+    const off = seen.view?.subscribe(listener);
+    const before = seen.view?.zoom ?? 1;
+    expect(seen.view?.canZoomIn).toBe(true);
+    act(() => seen.view?.zoomTo(2));
+    await waitFor(() => expect(seen.view?.zoom).toBe(2));
+    expect(before).not.toBe(2);
+    expect(listener).toHaveBeenCalled();
+    expect(views.at(-1)?.zoom).toBe(2);
+    const snap = seen.view?.get();
+    expect(snap?.view.zoom).toBe(2);
+    expect(snap?.bounds).not.toBeNull();
+    off?.();
+  });
+});

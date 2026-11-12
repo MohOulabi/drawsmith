@@ -10,7 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "bun scripts/check.ts && bun scripts/check-edit.ts"
+    "check": "bun scripts/check.ts && bun scripts/check-edit.ts && bun scripts/check-kit.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",

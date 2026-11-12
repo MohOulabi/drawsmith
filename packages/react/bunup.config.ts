@@ -1,12 +1,16 @@
+import { copyFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'bunup';
 
-/* Three builds into one dist/: the client entry is marked 'use client', and
+/* Four builds into one dist/: the client entry is marked 'use client', and
    the server entry is not, since a Server Component must not be. The
    server entry imports `Diagram` by the package's name, so it stays a
    reference to the client entry instead of a copy of it. The editing entry
    is a client entry of its own, so a page that only shows diagrams never
    loads it; it reaches the scene renderer of the main entry by the
-   package's name too. */
+   package's name too. The UI kit is a fourth client entry that reaches the
+   main and editing entries by name, so it holds no copy of the hooks, and
+   ships its stylesheet beside it as dist/ui.css. */
 const shared = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   /* For browsers as well as Node. Bun's `node` target, together with bunup's
@@ -41,5 +45,24 @@ export default defineConfig([
     external: ['react', 'react-dom', '@drawsmith/react'],
     banner: "'use client';",
     clean: false,
+  },
+  {
+    name: 'ui',
+    entry: 'src/ui.ts',
+    ...shared,
+    external: [
+      'react',
+      'react-dom',
+      '@drawsmith/react',
+      '@drawsmith/react/edit',
+    ],
+    banner: "'use client';",
+    clean: false,
+    onSuccess: () => {
+      copyFileSync(
+        join(import.meta.dir, 'src/ui/ui.css'),
+        join(import.meta.dir, 'dist/ui.css')
+      );
+    },
   },
 ]);

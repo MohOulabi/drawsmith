@@ -8,6 +8,7 @@
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
 import { ancestors, lookup, unitOf } from '@drawsmith/core/edit';
 import type { ElementRef } from '@drawsmith/core/geometry';
+import { countKinds, DEFAULT_LABELS, type Labels } from '../labels';
 
 /** How far a mouse or pen moves before a press becomes a drag, in
  *  screen pixels, so a click stays a click. */
@@ -105,18 +106,28 @@ export function marqueeSelection(
     return el.kind === 'node' || el.el.frame !== false;
   };
   const units: Id[] = [];
+  // Sets, so a rectangle round thousands of elements is read in linear
+  // time.
+  const taken = new Set<Id>();
+  const short = new Set<Id>();
   for (const r of found) {
     const unit = unitOf(doc, r.id, entered);
-    if (units.includes(unit)) continue;
-    if (unit !== r.id && !wholly(doc, unit, d => inside.has(d) || !counts(d)))
-      continue;
+    if (taken.has(unit)) continue;
+    if (unit !== r.id) {
+      if (short.has(unit)) continue;
+      if (!wholly(doc, unit, d => inside.has(d) || !counts(d))) {
+        short.add(unit);
+        continue;
+      }
+    }
     units.push(unit);
+    taken.add(unit);
   }
-  const taken = new Set(units);
   const ids = units.filter(id => !ancestors(doc, id).some(a => taken.has(a)));
   if (!shift) return ids;
   const out = before.slice();
-  for (const id of ids) if (!out.includes(id)) out.push(id);
+  const had = new Set(before);
+  for (const id of ids) if (!had.has(id)) out.push(id);
   return out;
 }
 
@@ -131,27 +142,13 @@ function wholly(
   return true;
 }
 
-const NAMES = {
-  node: ['node', 'nodes'],
-  edge: ['edge', 'edges'],
-  group: ['group', 'groups'],
-} as const;
-
 /** The selection in words, for a screen reader: "2 nodes selected",
- *  "1 node and 1 edge selected", "Nothing selected". */
+ *  "1 node and 1 edge selected", "Nothing selected", or as `labels`
+ *  says it. */
 export function describeSelection(
   doc: DiagramDoc,
-  selection: readonly Id[]
+  selection: readonly Id[],
+  labels: Labels = DEFAULT_LABELS
 ): string {
-  const count = { node: 0, edge: 0, group: 0 };
-  for (const id of selection) {
-    const kind = lookup(doc, id)?.kind;
-    if (kind) count[kind]++;
-  }
-  const parts = (['node', 'edge', 'group'] as const)
-    .filter(k => count[k] > 0)
-    .map(k => `${count[k]} ${NAMES[k][count[k] === 1 ? 0 : 1]}`);
-  if (parts.length === 0) return 'Nothing selected';
-  const last = parts.pop();
-  return `${parts.length ? `${parts.join(', ')} and ` : ''}${last} selected`;
+  return labels.selection(countKinds(selection, id => lookup(doc, id)?.kind));
 }

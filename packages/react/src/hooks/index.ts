@@ -7,6 +7,8 @@ export type {
   Shortcut,
   ShortcutLookup,
 } from './context';
+export type { EditorSlot } from './editor-slot';
+export { type ClipboardControls, useClipboard } from './use-clipboard';
 export {
   type CommandInfo,
   type CommandValue,
@@ -24,6 +26,18 @@ export {
   useGroup,
   useNode,
 } from './use-diagram';
+export {
+  type ContextMenuValue,
+  type PlaceValue,
+  type ToolInfo,
+  type ToolValue,
+  useContextMenu,
+  useEditor,
+  useLabels,
+  usePlace,
+  usePointerType,
+  useTool,
+} from './use-editor';
 export { type HistoryValue, useHistory } from './use-history';
 export { type IconChoices, type IconsValue, useIcons } from './use-icons';
 export {
@@ -33,6 +47,7 @@ export {
   useLayers,
 } from './use-layers';
 export { type SelectionValue, useSelection } from './use-selection';
+export { type ShapeOption, useShapes } from './use-shapes';
 export {
   MIXED,
   type Mixed,
@@ -42,3 +57,9 @@ export {
   styleOf,
   useStyle,
 } from './use-style';
+export {
+  useViewport,
+  type ViewportValue,
+  type ViewSnapshot,
+  ZOOM_STEP,
+} from './use-viewport';

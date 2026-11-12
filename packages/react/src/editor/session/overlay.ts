@@ -46,6 +46,21 @@ export interface Overlay {
   field: TextField | null;
   /** The frame a drag would drop into, when it is over one. */
   drop: Outline | null;
+  /** The node about to be placed, where it would land. */
+  ghost: Ghost | null;
+  /** The handles that bend the one selected edge. */
+  bends: readonly BendMark[];
+  /** The last pointer used was a finger: handles are drawn larger. */
+  touch: boolean;
+  /** Where a long press took effect, for a brief mark there. */
+  hold: Point | null;
+}
+
+/** A node about to be placed: its box in canvas units and its shape's
+ *  outline as path data in the box's own coordinates. */
+export interface Ghost {
+  box: Rect;
+  d: string;
 }
 
 /** What gestures add to the overlay. */
@@ -62,10 +77,19 @@ export interface OverlayParts {
   field?: TextField | null;
   /** The frame a drag would drop into. */
   drop?: Outline | null;
+  /** The node about to be placed. */
+  ghost?: Ghost | null;
+  /** Handles that bend an edge. */
+  bends?: readonly BendMark[];
+  /** The last pointer used was a finger. */
+  touch?: boolean;
+  /** Where a long press took effect. */
+  hold?: Point | null;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
 const NO_HANDLES: readonly HandleMark[] = [];
+const NO_BENDS: readonly BendMark[] = [];
 
 export const EMPTY_OVERLAY: Overlay = {
   zoom: 1,
@@ -77,6 +101,10 @@ export const EMPTY_OVERLAY: Overlay = {
   connect: null,
   field: null,
   drop: null,
+  ghost: null,
+  bends: NO_BENDS,
+  touch: false,
+  hold: null,
 };
 
 /** The outline of one element as it is drawn now, if it is drawn. */
@@ -110,6 +138,7 @@ export function overlayOf(
   const guides = parts.guides ?? NO_GUIDES;
   const handles = parts.handles ?? NO_HANDLES;
   const drop = parts.drop ?? null;
+  const ghost = parts.ghost ?? null;
   if (!picture)
     return {
       ...EMPTY_OVERLAY,
@@ -118,6 +147,9 @@ export function overlayOf(
       guides,
       handles: NO_HANDLES,
       drop,
+      ghost,
+      touch: parts.touch ?? false,
+      hold: parts.hold ?? null,
     };
   const outlines: Outline[] = [];
   for (const id of selection) {
@@ -140,6 +172,10 @@ export function overlayOf(
     connect,
     field,
     drop,
+    ghost,
+    bends: parts.bends ?? NO_BENDS,
+    touch: parts.touch ?? false,
+    hold: parts.hold ?? null,
   };
 }
 
@@ -148,7 +184,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (a.zoom !== b.zoom || a.selection.length !== b.selection.length)
     return false;
   if (!sameRect(a.marquee, b.marquee) || a.guides !== b.guides) return false;
-  if (a.field !== b.field) return false;
+  if (a.field !== b.field || a.bends !== b.bends) return false;
   if (
     a.handles.length !== b.handles.length ||
     a.handles.some((h, i) => {
@@ -162,6 +198,8 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
     !sameOutline(a.drop, b.drop) ||
     a.connect !== b.connect
   )
+    return false;
+  if (a.ghost !== b.ghost || a.touch !== b.touch || a.hold !== b.hold)
     return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
 }
@@ -211,4 +249,16 @@ export interface ConnectMarks {
   target: Rect | null;
   /** The preview has an arrowhead at its last point. */
   head: boolean;
+}
+
+/** A handle on the one selected edge: at a bend, or a smaller one at the
+ *  middle of a segment. It is drawn the same size on screen at every
+ *  zoom. */
+export interface BendMark {
+  /** A bend: its index among the route's points. A middle: the index of
+   *  the segment's first point. */
+  index: number;
+  middle: boolean;
+  x: number;
+  y: number;
 }

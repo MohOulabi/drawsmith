@@ -7,6 +7,7 @@ import {
   addWaypoint,
   align,
   bringToFront,
+  clearWaypoints,
   collectElements,
   connect,
   deleteElements,
@@ -493,6 +494,18 @@ describe('waypoints', () => {
     expect(edge(removed.doc, 'ab')?.waypoints).toBeUndefined();
     expect(pure(FLOW, removeWaypoint, { id: 'ab', index: 4 }).ops).toEqual([]);
     undoable(FLOW, addWaypoint, { id: 'bc', index: 0, at: { x: 1, y: 1 } });
+  });
+
+  it('gives the selected edges back to the router', () => {
+    const r = pure(FLOW, clearWaypoints, {}, { selection: ['ab', 'bc', 'a'] });
+    expect(r.ops).toEqual([{ op: 'update', id: 'ab', unset: ['waypoints'] }]);
+    expect(pure(FLOW, clearWaypoints, { ids: ['cd'] }).ops).toHaveLength(1);
+    const locked = doc({
+      ...FLOW,
+      edges: FLOW.edges.map(e => (e.id === 'ab' ? { ...e, locked: true } : e)),
+    });
+    expect(pure(locked, clearWaypoints, { ids: ['ab'] }).ops).toEqual([]);
+    undoable(FLOW, clearWaypoints, { ids: ['ab', 'cd'] });
   });
 });
 

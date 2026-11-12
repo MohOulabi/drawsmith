@@ -22,6 +22,7 @@ import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
   buildScene,
   buildSceneItems,
+  fmt,
   type Measured,
   type NodeText,
   round2,
@@ -38,6 +39,9 @@ import {
   groupsAround,
 } from './frames';
 
+/** Items built again at a time by `tidy`, doubled while there is time. */
+const TIDY_BATCH = 100;
+
 /** What moving changed in a picture. */
 export interface Moved {
   /** Nodes and drawn frames whose boxes changed. */
@@ -46,6 +50,45 @@ export interface Moved {
   changes: BoxChange[];
   /** How far each moved node went. */
   deltas: Map<Id, Point>;
+  /** Nodes and drawn frames that only moved, keeping their size, and how
+   *  far: their items can be drawn where they were, moved. */
+  shifts: Map<Id, Point>;
+}
+
+/** An item drawn as it was built, moved by a transform; see `itemShift`. */
+export interface ItemShift {
+  /** The item as it was built. */
+  base: SceneItem;
+  /** How far it has moved since, in canvas units. */
+  x: number;
+  y: number;
+}
+
+const SHIFTS = new WeakMap<SceneItem, ItemShift>();
+
+/** The item `item` was made from by moving it, and how far, when a picture
+ *  moved it by a transform instead of drawing it again (a large diagram
+ *  while it is edited). A renderer may draw `base` moved by (`x`, `y`): the
+ *  same picture as `item`, with only a transform changing from one frame to
+ *  the next. */
+export function itemShift(item: SceneItem): ItemShift | undefined {
+  return SHIFTS.get(item);
+}
+
+/** `base` moved by (x, y), as a record any renderer draws. */
+function shifted(base: SceneItem, x: number, y: number): SceneItem {
+  const item: SceneItem = {
+    ...base,
+    elements: [
+      {
+        type: 'g',
+        transform: `translate(${fmt(x)} ${fmt(y)})`,
+        children: base.elements,
+      },
+    ],
+  };
+  SHIFTS.set(item, { base, x, y });
+  return item;
 }
 
 /** Measures one node again at the size the document gives it, as `measure`
@@ -56,6 +99,13 @@ export type MeasureNode = (
 
 function itemKey(item: SceneItem): string {
   return `${item.part}:${item.id ?? ''}`;
+}
+
+/** Notes in `shifts` that the frame `id` went from `was` to `box` without
+ *  changing size. */
+function moveOnly(shifts: Map<Id, Point>, id: Id, was: Rect, box: Rect): void {
+  if (was.w === box.w && was.h === box.h)
+    shifts.set(id, { x: box.x - was.x, y: box.y - was.y });
 }
 
 function sameRect(a: Rect, b: Rect): boolean {
@@ -119,6 +169,10 @@ export class Picture {
    *  not, for fitting frames. */
   private readonly boxes = new Map<Id, Rect>();
   private itemAt = new Map<string, number>();
+  /** Positions of each element's items in the scene. */
+  private partsAt = new Map<Id, number[]>();
+  /** Elements whose items are drawn moved by a transform; see `shift`. */
+  private readonly moved = new Set<Id>();
 
   constructor(
     doc: DiagramDoc,
@@ -163,7 +217,17 @@ export class Picture {
   }
 
   private index(): void {
-    this.itemAt = new Map(this.scene.items.map((it, i) => [itemKey(it), i]));
+    this.itemAt = new Map();
+    this.partsAt = new Map();
+    this.moved.clear();
+    this.scene.items.forEach((it, i) => {
+      this.itemAt.set(itemKey(it), i);
+      if (it.id === undefined) return;
+      const at = this.partsAt.get(it.id);
+      if (at) at.push(i);
+      else this.partsAt.set(it.id, [i]);
+      if (SHIFTS.has(it)) this.moved.add(it.id);
+    });
   }
 
   /** A frame as layout gives it: the author's bounds, or fitted round
@@ -244,6 +308,7 @@ export class Picture {
     const ids = new Set<Id>();
     const changes: BoxChange[] = [];
     const deltas = new Map<Id, Point>();
+    const shifts = new Map<Id, Point>();
     const g = this.geometry;
     const touched: Id[] = [];
     for (const [k, n] of doc.nodes.entries()) {
@@ -271,7 +336,9 @@ export class Picture {
         });
         changes.push({ id: n.id, x: next.x, y: next.y, w: next.w, h: next.h });
       } else {
-        deltas.set(n.id, { x: n.x - box.x, y: n.y - box.y });
+        const d = { x: n.x - box.x, y: n.y - box.y };
+        deltas.set(n.id, d);
+        shifts.set(n.id, d);
         changes.push({ id: n.id, x: n.x, y: n.y });
       }
       g.nodes[i] = next;
@@ -290,11 +357,12 @@ export class Picture {
       g.groups[i] = { id, ...box };
       ids.add(id);
       changes.push({ id, ...box });
+      if (was) moveOnly(shifts, id, was, box);
     }
     if (ids.size === 0) {
       // Positions only move: a batch that moved nothing drawn (a locked
       // selection, a node without a box) leaves the frames alone.
-      return { ids, changes, deltas };
+      return { ids, changes, deltas, shifts };
     }
     const fit = framesToFit(this.tree, [...touched, ...this.refit]);
     for (const id of this.refit) if (!fit.includes(id)) fit.push(id);
@@ -314,9 +382,10 @@ export class Picture {
       g.groups[i] = { id, ...box };
       ids.add(id);
       changes.push({ id, ...box });
+      if (was) moveOnly(shifts, id, was, box);
     }
     this.version++;
-    return { ids, changes, deltas };
+    return { ids, changes, deltas, shifts };
   }
 
   /**
@@ -430,10 +499,95 @@ export class Picture {
     return this.setPaths(paths);
   }
 
+  /**
+   * Carries the edges at what `m` moved, as `carry` does, and draws the
+   * items of what only moved (nodes and frames that kept their size, and
+   * edges whose two ends moved together) where they were, moved by a
+   * transform, instead of building them again; the scene stays the same
+   * picture. Leaves out `skip`, which is drawn again anyway. Gives the
+   * ids whose items must be built again.
+   */
+  carryShifted(m: Moved, skip: ReadonlySet<Id>): Id[] {
+    const out: Id[] = [];
+    const by = new Map<Id, Point>();
+    for (const id of m.ids) {
+      const d = m.shifts.get(id);
+      if (d && !skip.has(id)) by.set(id, d);
+      else out.push(id);
+    }
+    const paths: EdgePath[] = [];
+    for (const e of this.doc.edges) {
+      const from = m.deltas.get(e.from) ?? null;
+      const to = m.deltas.get(e.to) ?? null;
+      if (!from && !to) continue;
+      const path = this.edge(e.id);
+      if (!path) continue;
+      paths.push(carryPath(path, from, to));
+      // Both ends carried, by the same distance, with boxes that kept
+      // their size: the line moved whole.
+      const a = from && m.shifts.get(e.from);
+      const b = to && m.shifts.get(e.to);
+      if (a && b && a.x === b.x && a.y === b.y && !skip.has(e.id))
+        by.set(e.id, a);
+      else out.push(e.id);
+    }
+    this.setPaths(paths);
+    this.shift(by);
+    return out;
+  }
+
+  /** Draws the items of each element in `by` moved that far from where
+   *  they are drawn, by a transform. */
+  private shift(by: ReadonlyMap<Id, Point>): void {
+    if (by.size === 0) return;
+    const next = this.scene.items.slice();
+    for (const [id, d] of by)
+      for (const at of this.partsAt.get(id) ?? []) {
+        const item = next[at] as SceneItem;
+        const s = SHIFTS.get(item);
+        const base = s?.base ?? item;
+        const x = (s?.x ?? 0) + d.x;
+        const y = (s?.y ?? 0) + d.y;
+        next[at] = x === 0 && y === 0 ? base : shifted(base, x, y);
+        if (x === 0 && y === 0) this.moved.delete(id);
+        else this.moved.add(id);
+      }
+    this.scene = { ...this.scene, items: next };
+  }
+
+  /** Whether some items are drawn moved by a transform rather than as
+   *  they would be built now; `tidy` builds them again. */
+  get shifted(): boolean {
+    return this.moved.size > 0;
+  }
+
+  /**
+   * Builds again, from the geometry, items drawn moved by a transform, a
+   * batch at a time until `timeUp` says to stop (all of them without it),
+   * so the scene comes back to the records `buildScene` gives: a label's
+   * backing takes the colour of the frame it now lies over. True when
+   * nothing is left.
+   */
+  tidy(timeUp?: () => boolean): boolean {
+    let batch = TIDY_BATCH;
+    while (this.moved.size > 0) {
+      const ids = new Set<Id>();
+      for (const id of this.moved) {
+        if (timeUp && ids.size >= batch) break;
+        ids.add(id);
+      }
+      this.redraw(ids);
+      if (timeUp?.()) break;
+      batch *= 2;
+    }
+    return this.moved.size === 0;
+  }
+
   /** Builds again the scene items of `ids` from the geometry as it is now,
    *  replacing only those. */
   redraw(ids: ReadonlySet<Id>): void {
     if (ids.size === 0) return;
+    for (const id of ids) this.moved.delete(id);
     const items = buildSceneItems(
       this.doc,
       this.measured,

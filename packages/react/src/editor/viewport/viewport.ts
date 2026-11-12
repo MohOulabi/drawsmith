@@ -98,6 +98,9 @@ export interface ViewportController {
   subscribe(listener: (view: Viewport) => void): () => void;
   /** Removes every listener and observer and restores the element. */
   destroy(): void;
+  /** Follows a pointer already down whose press the viewport left alone
+   *  (see `canDrag`), so that the next pointer down pinches with it. */
+  adoptPointer(id: number, clientX: number, clientY: number): void;
 }
 
 /** Wheel events further apart than this start a new gesture, in ms. */
@@ -696,6 +699,9 @@ export function createViewport(
       pointers.clear();
       element.style.touchAction = savedTouchAction;
       if (addedTabIndex) element.removeAttribute('tabindex');
+    },
+    adoptPointer(id, clientX, clientY) {
+      pointers.set(id, local(clientX, clientY));
     },
   };
 }

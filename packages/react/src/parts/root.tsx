@@ -1,6 +1,10 @@
 /* Root: the store every editing hook below it reads. It draws nothing. */
 
-import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
+import {
+  coerceDoc,
+  type DiagramDoc,
+  type ShapeRegistry,
+} from '@drawsmith/core';
 import {
   type ChangeEvent,
   type CommandRegistry,
@@ -17,6 +21,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import {
@@ -28,6 +33,7 @@ import {
   type KeyBinding,
   type Platform,
 } from '../editor/keys';
+import { type LabelsInput, mergeLabels } from '../editor/labels';
 import {
   type IconLibrary,
   type KeymapValue,
@@ -35,6 +41,7 @@ import {
   type RootContextValue,
   type ShortcutLookup,
 } from '../hooks/context';
+import { createEditorSlot } from '../hooks/editor-slot';
 
 /** Props of `Root`. */
 export interface RootProps {
@@ -88,6 +95,13 @@ export interface RootProps {
    *  server and while hydrating, so the markup matches, and then the
    *  browser's own, read once. */
   platform?: Platform;
+  /** What the editor says, in the host's words: any part of the
+   *  dictionary, the rest in English. Pass a stable value. */
+  labels?: LabelsInput;
+  /** The shapes the canvases inside draw with and `useShapes` offers.
+   *  Absent: the default registry, with whatever the host registered
+   *  there. */
+  shapes?: ShapeRegistry;
 }
 
 const NO_ICONS: readonly IconLibrary[] = [];
@@ -155,7 +169,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * until it is mounted.
  */
 export function Root(props: RootProps): ReactNode {
-  const { doc, store: given, commands, icons, keymap } = props;
+  const { doc, store: given, commands, icons, keymap, shapes } = props;
+  const [editors] = useState(createEditorSlot);
+  const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
   const own = useRef<DiagramStore | null>(null);
   // The `doc` the store last took, so the same prop is not compared again.
   const synced = useRef<unknown>(undefined);
@@ -218,8 +234,11 @@ export function Root(props: RootProps): ReactNode {
       commands: commands ?? defaultCommandRegistry,
       icons: icons ?? NO_ICONS,
       ...keys,
+      editors,
+      labels,
+      shapes,
     }),
-    [store, commands, icons, keys]
+    [store, commands, icons, keys, editors, labels, shapes]
   );
   return (
     <RootContext.Provider value={value}>{props.children}</RootContext.Provider>

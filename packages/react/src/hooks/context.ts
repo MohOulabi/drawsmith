@@ -2,6 +2,7 @@
    a selector through `useSyncExternalStore`, so a component re-renders only
    when the slice it reads changes. */
 
+import type { ShapeRegistry } from '@drawsmith/core';
 import type {
   CommandRegistry,
   DiagramState,
@@ -16,6 +17,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { KeyBinding, KeyHandler, Platform } from '../editor/keys';
+import type { Labels } from '../editor/labels';
+import type { EditorSlot } from './editor-slot';
 
 /** An icon set a picker can offer, as passed to `Root`. */
 export interface IconLibrary {
@@ -66,6 +69,12 @@ export interface RootContextValue {
   readonly icons: readonly IconLibrary[];
   readonly keys: KeymapValue;
   readonly shortcut: ShortcutLookup;
+  /** The sessions of the canvases inside. */
+  readonly editors: EditorSlot;
+  /** What the editor says. */
+  readonly labels: Labels;
+  /** The shapes the canvases draw with, when the host gave some. */
+  readonly shapes: ShapeRegistry | undefined;
 }
 
 /** The context `Root` fills. Exported for `Root` only; hosts read it through

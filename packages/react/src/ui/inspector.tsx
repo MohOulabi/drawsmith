@@ -1,0 +1,615 @@
+/* The inspector: a panel for whatever is selected, or for the diagram
+   when nothing is. Every control is a value and a setter from the public
+   hooks and commands, so a host can lay out its own from the same parts.
+   A section, and a field in it, shows only when it would do something
+   for the selection: `useStyle().values` holds just the fields the
+   selected elements take. Every change is one undo step; arrow keys held
+   in a number field make one step of the run. */
+
+import {
+  ARROW_HEADS,
+  DIRECTIONS,
+  FONT_KEYS,
+  FONT_WEIGHTS,
+  type Geometry,
+  type Id,
+  ROUTINGS,
+} from '@drawsmith/core';
+import {
+  type AlignEdge,
+  align,
+  type Box,
+  type Command,
+  distribute,
+  lookup,
+  moveBy,
+  relabel,
+  renameGroup,
+  resize,
+  type StylePatch,
+  setBackground,
+  setCollapsed,
+  setDirection,
+  setHidden,
+  styleSelection,
+} from '@drawsmith/core/edit';
+import {
+  useCommands,
+  useDiagramStore,
+  useEditor,
+  useIcons,
+  useLabels,
+  useSelection,
+  useShapes,
+  useStyle,
+} from '@drawsmith/react/edit';
+import {
+  type ComponentType,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import {
+  type ColourPickerProps,
+  InspectorField,
+  InspectorNumber,
+  InspectorSelect,
+  InspectorSwatches,
+  InspectorText,
+  InspectorToggle,
+} from './fields';
+import { Icon, type IconName } from './icons';
+import { useUiLabels } from './labels';
+import { classOf, dataOf, type PartClassName } from './parts';
+import { allSelected, useRead } from './read';
+import { Toolbar } from './toolbar';
+
+/** Runs a command as one undo step; with `continued`, as part of the step
+ *  this hook made last, when nothing has changed since. */
+type Run = <A>(command: Command<A>, args: A, continued?: boolean) => void;
+
+function useRun(): Run {
+  const store = useDiagramStore();
+  const last = useRef(-1);
+  return useCallback(
+    <A,>(command: Command<A>, args: A, continued = false) => {
+      const version = store.getState().version;
+      store.run(
+        command,
+        args,
+        continued && version === last.current
+          ? { merge: true, ifVersion: version }
+          : undefined
+      );
+      last.current = store.getState().version;
+    },
+    [store]
+  );
+}
+
+/** A style change to the selection, as `run` makes it. */
+function useSetStyle(): (patch: StylePatch, continued?: boolean) => void {
+  const run = useRun();
+  return (patch, continued) => run(styleSelection, { style: patch }, continued);
+}
+
+const NO_SUBSCRIBE = () => () => {};
+
+/** Where the canvas draws everything, or null without a canvas. */
+function useGeometry(): Geometry | null {
+  const editor = useEditor();
+  const get = () => editor?.getGeometry() ?? null;
+  return useSyncExternalStore(
+    editor?.subscribe ?? NO_SUBSCRIBE,
+    get,
+    () => null
+  );
+}
+
+/** Props of `Inspector.Section`. */
+export interface InspectorSectionProps {
+  /** The section's heading. */
+  label: string;
+  children?: ReactNode;
+  className?: string;
+}
+
+/** Fields that belong together, under a heading. */
+function InspectorSection(props: InspectorSectionProps): ReactElement {
+  return (
+    <fieldset className={classOf('ds-ui-section', props.className, {})}>
+      <legend className='ds-ui-section-title'>{props.label}</legend>
+      {props.children}
+    </fieldset>
+  );
+}
+
+/** The label or title of the one selected element, and the text style of
+ *  the selection. */
+function TextSection(props: { id: Id | null }): ReactElement | null {
+  const { id } = props;
+  const words = useUiLabels();
+  const { values } = useStyle();
+  const run = useRun();
+  const set = useSetStyle();
+  const kind = useRead(s => (id ? lookup(s.doc, id)?.kind : undefined));
+  const label = useRead(s => (id ? (lookup(s.doc, id)?.el.label ?? '') : ''));
+  if (!kind && !('font' in values)) return null;
+  return (
+    <InspectorSection label={words.sectionText}>
+      {id && kind === 'group' ? (
+        <InspectorText
+          label={words.title}
+          value={label}
+          onCommit={name => run(renameGroup, { id, name })}
+        />
+      ) : id && kind ? (
+        <InspectorText
+          multiline
+          label={words.label}
+          value={label}
+          onCommit={text => run(relabel, { id, label: text })}
+        />
+      ) : null}
+      {'font' in values ? (
+        <InspectorSelect
+          label={words.font}
+          value={values.font ?? null}
+          none={words.byDefault}
+          options={FONT_KEYS.map(k => ({ value: k, label: words.fontName(k) }))}
+          onChange={font => set({ font })}
+        />
+      ) : null}
+      {'fontSize' in values ? (
+        <InspectorNumber
+          label={words.fontSize}
+          value={values.fontSize ?? null}
+          min={1}
+          max={1000}
+          clearable
+          onCommit={(fontSize, more) => set({ fontSize }, more)}
+        />
+      ) : null}
+      {'fontWeight' in values ? (
+        <InspectorSelect
+          label={words.fontWeight}
+          value={values.fontWeight ?? null}
+          none={words.byDefault}
+          options={FONT_WEIGHTS.map(w => ({
+            value: w,
+            label: words.weightName(w),
+          }))}
+          onChange={fontWeight => set({ fontWeight })}
+        />
+      ) : null}
+    </InspectorSection>
+  );
+}
+
+/** The shape of the selected nodes, their icon and their corners. */
+function ShapeSection(): ReactElement | null {
+  const words = useUiLabels();
+  const labels = useLabels();
+  const { values } = useStyle();
+  const set = useSetStyle();
+  const shapes = useShapes();
+  const icons = useIcons();
+  const hasIcon = 'icon' in values && icons.sets.length > 0;
+  if (!('shape' in values) && !hasIcon && !('radius' in values)) return null;
+  const shape = values.shape === null ? 'rect' : values.shape;
+  const options = shapes.map(s => ({
+    value: s.name as string,
+    label: s.label,
+  }));
+  if (typeof shape === 'string' && !options.some(o => o.value === shape))
+    options.unshift({ value: shape, label: labels.shape(shape) });
+  const names = [...new Set(icons.sets.flatMap(s => s.names))];
+  return (
+    <InspectorSection label={words.sectionShape}>
+      {shape !== undefined ? (
+        <InspectorSelect
+          label={words.shape}
+          value={shape}
+          options={options}
+          onChange={name => {
+            if (name !== null) set({ shape: name as StylePatch['shape'] });
+          }}
+        />
+      ) : null}
+      {hasIcon ? (
+        <InspectorSelect
+          label={words.icon}
+          value={values.icon ?? null}
+          none={words.noIcon}
+          options={names.map(n => ({ value: n, label: n }))}
+          onChange={name => icons.setIcon(name)}
+        />
+      ) : null}
+      {'radius' in values ? (
+        <InspectorNumber
+          label={words.radius}
+          value={values.radius ?? null}
+          min={0}
+          clearable
+          onCommit={(radius, more) => set({ radius }, more)}
+        />
+      ) : null}
+    </InspectorSection>
+  );
+}
+
+/** Fill, outline or line, and text colour, as swatches of the theme's
+ *  palette with the host's picker beside them. */
+function ColourSection(props: {
+  picker: ComponentType<ColourPickerProps> | undefined;
+}): ReactElement | null {
+  const words = useUiLabels();
+  const { values } = useStyle();
+  const set = useSetStyle();
+  const fields = (
+    [
+      ['fill', words.fill],
+      ['color', words.stroke],
+      ['textColor', words.textColour],
+    ] as const
+  ).filter(([key]) => key in values);
+  if (fields.length === 0) return null;
+  return (
+    <InspectorSection label={words.sectionColour}>
+      {fields.map(([key, label]) => (
+        <InspectorSwatches
+          key={key}
+          label={label}
+          value={values[key] ?? null}
+          picker={props.picker}
+          onChange={colour => set({ [key]: colour })}
+        />
+      ))}
+    </InspectorSection>
+  );
+}
+
+/** Line width and dash, and for edges the routing and the markers. */
+function LineSection(): ReactElement | null {
+  const words = useUiLabels();
+  const { values } = useStyle();
+  const set = useSetStyle();
+  const heads = ARROW_HEADS.map(h => ({ value: h, label: words.headName(h) }));
+  if (!('strokeWidth' in values) && !('dash' in values)) return null;
+  return (
+    <InspectorSection label={words.sectionLine}>
+      {'strokeWidth' in values ? (
+        <InspectorNumber
+          label={words.strokeWidth}
+          value={values.strokeWidth ?? null}
+          min={0}
+          max={100}
+          clearable
+          onCommit={(strokeWidth, more) => set({ strokeWidth }, more)}
+        />
+      ) : null}
+      {'dash' in values ? (
+        <InspectorToggle
+          label={words.dashed}
+          value={values.dash ?? null}
+          onChange={dash => set({ dash: dash || null })}
+        />
+      ) : null}
+      {'routing' in values ? (
+        <InspectorSelect
+          label={words.routing}
+          value={values.routing ?? null}
+          none={words.byDefault}
+          options={ROUTINGS.map(r => ({
+            value: r,
+            label: words.routingName(r),
+          }))}
+          onChange={routing => set({ routing })}
+        />
+      ) : null}
+      {'fromHead' in values ? (
+        <InspectorSelect
+          label={words.fromHead}
+          value={values.fromHead ?? null}
+          none={words.byDefault}
+          options={heads}
+          onChange={fromHead => set({ fromHead })}
+        />
+      ) : null}
+      {'toHead' in values ? (
+        <InspectorSelect
+          label={words.toHead}
+          value={values.toHead ?? null}
+          none={words.byDefault}
+          options={heads}
+          onChange={toHead => set({ toHead })}
+        />
+      ) : null}
+    </InspectorSection>
+  );
+}
+
+const PLACE = ['x', 'y', 'w', 'h'] as const;
+
+/** Where one node or frame is and how big: the document's own numbers
+ *  where it has them, else where the canvas drew it. */
+function PlaceSection(props: { id: Id }): ReactElement | null {
+  const { id } = props;
+  const words = useUiLabels();
+  const run = useRun();
+  const geometry = useGeometry();
+  // Read apart: the element is the store's own object, so it compares the
+  // same until it changes.
+  const kind = useRead(s => lookup(s.doc, id)?.kind);
+  const found = useRead(s => lookup(s.doc, id)?.el);
+  if (!found || !kind || kind === 'edge') return null;
+  const el = found as { x?: number; y?: number; w?: number; h?: number };
+  const drawn =
+    kind === 'node'
+      ? geometry?.nodes.find(b => b.id === id)
+      : geometry?.groups.find(b => b.id === id);
+  const x = el.x ?? drawn?.x;
+  const y = el.y ?? drawn?.y;
+  const w = el.w ?? drawn?.w;
+  const h = el.h ?? drawn?.h;
+  if (x === undefined || y === undefined || w === undefined || h === undefined)
+    return null;
+  const box: Box = { x, y, w, h };
+  const place = (key: (typeof PLACE)[number], v: number, more: boolean) => {
+    const next = { ...box, [key]: v };
+    if (
+      (key === 'x' || key === 'y') &&
+      (kind === 'group' || el.x !== undefined)
+    )
+      run(moveBy, { ids: [id], by: { x: next.x - x, y: next.y - y } }, more);
+    else run(resize, { id, box: next }, more);
+  };
+  const names = { x: words.x, y: words.y, w: words.width, h: words.height };
+  return (
+    <InspectorSection label={words.sectionPlace} className='ds-ui-place'>
+      {PLACE.map(key => (
+        <InspectorNumber
+          key={key}
+          label={names[key]}
+          value={box[key]}
+          {...(key === 'w' || key === 'h' ? { min: 1 } : {})}
+          onCommit={(v, more) => {
+            if (v !== null) place(key, v, more);
+          }}
+        />
+      ))}
+    </InspectorSection>
+  );
+}
+
+const ALIGN: readonly AlignEdge[] = [
+  'left',
+  'centerX',
+  'right',
+  'top',
+  'middleY',
+  'bottom',
+];
+
+/** Align and space evenly (when there are enough to), to front and to
+ *  back, lock and hide. */
+function ArrangeSection(props: { count: number }): ReactElement {
+  const { count } = props;
+  const words = useUiLabels();
+  const run = useRun();
+  const store = useDiagramStore();
+  const editor = useEditor();
+  const registered = new Set(useCommands().map(c => c.name));
+  const hidden = useRead(s => allSelected(s, 'hidden'));
+  // Boxes as drawn, so nodes whose place is layout's count too.
+  const boxes = () => {
+    const out: Record<Id, Box> = {};
+    const g = editor?.getGeometry();
+    const ids = new Set(store.getState().selection);
+    for (const b of [...(g?.nodes ?? []), ...(g?.groups ?? [])])
+      if (ids.has(b.id)) out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+    return out;
+  };
+  const button = (name: string, icon: IconName) =>
+    registered.has(name) ? (
+      <Toolbar.Button command={name} icon={<Icon name={icon} />} />
+    ) : null;
+  return (
+    <InspectorSection label={words.groupArrange}>
+      <Toolbar label={words.groupArrange} className='ds-ui-arrange'>
+        {count >= 2
+          ? ALIGN.map(edge => (
+              <Toolbar.Item
+                key={edge}
+                label={words.alignName(edge)}
+                icon={
+                  <Icon
+                    name={
+                      `align${edge.charAt(0).toUpperCase()}${edge.slice(1)}` as IconName
+                    }
+                  />
+                }
+                onClick={() => run(align, { edge, boxes: boxes() })}
+              />
+            ))
+          : null}
+        {count >= 3
+          ? (['h', 'v'] as const).map(axis => (
+              <Toolbar.Item
+                key={axis}
+                label={words.distributeName(axis)}
+                icon={
+                  <Icon name={axis === 'h' ? 'spaceAcross' : 'spaceDown'} />
+                }
+                onClick={() => run(distribute, { axis, boxes: boxes() })}
+              />
+            ))
+          : null}
+        {button('bringToFront', 'front')}
+        {button('sendToBack', 'back')}
+        {registered.has('setLocked') ? (
+          <Toolbar.Button command='setLocked' />
+        ) : null}
+        <Toolbar.Item
+          label={hidden ? words.show : words.hide}
+          icon={<Icon name={hidden ? 'show' : 'hide'} />}
+          onClick={() => run(setHidden, { hidden: !hidden })}
+        />
+      </Toolbar>
+    </InspectorSection>
+  );
+}
+
+/** Whether a drawn frame is collapsed. */
+function FrameSection(props: { id: Id }): ReactElement | null {
+  const { id } = props;
+  const words = useUiLabels();
+  const run = useRun();
+  const frame = useRead(s => {
+    const found = lookup(s.doc, id);
+    return found?.kind === 'group' && found.el.frame !== false
+      ? found.el.collapsed === true
+      : undefined;
+  });
+  if (frame === undefined) return null;
+  return (
+    <InspectorSection label={words.sectionFrame}>
+      <InspectorToggle
+        label={words.collapsed}
+        value={frame}
+        onChange={collapsed => run(setCollapsed, { ids: [id], collapsed })}
+      />
+    </InspectorSection>
+  );
+}
+
+/** With nothing selected: the diagram's direction and background. */
+function DiagramSection(props: {
+  picker: ComponentType<ColourPickerProps> | undefined;
+}): ReactElement {
+  const words = useUiLabels();
+  const run = useRun();
+  const direction = useRead(s => s.doc.direction ?? 'TB');
+  const background = useRead(s => s.doc.background ?? null);
+  return (
+    <InspectorSection label={words.sectionDiagram}>
+      <InspectorSelect
+        label={words.direction}
+        value={direction}
+        options={DIRECTIONS.map(d => ({
+          value: d,
+          label: words.directionName(d),
+        }))}
+        onChange={d => {
+          if (d) run(setDirection, { direction: d });
+        }}
+      />
+      <InspectorSwatches
+        label={words.background}
+        value={background}
+        picker={props.picker}
+        onChange={color => run(setBackground, { color })}
+      />
+    </InspectorSection>
+  );
+}
+
+/** Props of `Inspector.Defaults`. */
+export interface InspectorDefaultsProps {
+  /** A host's own colour picker, drawn beside each set of swatches. */
+  colourPicker?: ComponentType<ColourPickerProps> | undefined;
+}
+
+/** The default sections for the selection, or the diagram's with nothing
+ *  selected. */
+function InspectorDefaults(props: InspectorDefaultsProps): ReactElement {
+  const { ids } = useSelection();
+  const picker = props.colourPicker;
+  if (ids.length === 0) return <DiagramSection picker={picker} />;
+  const one = ids.length === 1 ? (ids[0] as Id) : null;
+  return (
+    <>
+      <TextSection id={one} />
+      <ShapeSection />
+      <ColourSection picker={picker} />
+      <LineSection />
+      {one ? <PlaceSection id={one} /> : null}
+      <ArrangeSection count={ids.length} />
+      {one ? <FrameSection id={one} /> : null}
+    </>
+  );
+}
+
+/** The state of the inspector, for `className` and `data-*`. */
+export interface InspectorState {
+  /** Nothing is selected, so it shows the diagram. */
+  readonly empty: boolean;
+  /** More than one element is selected. */
+  readonly multiple: boolean;
+}
+
+/** Props of `Inspector`. */
+export interface InspectorProps {
+  /** The sections. Absent: the default ones for the selection. */
+  children?: ReactNode;
+  /** A host's own colour picker for the default sections, given each
+   *  colour's value and setter. The kit ships swatches only. */
+  colourPicker?: ComponentType<ColourPickerProps>;
+  /** The accessible name. Absent: the kit's `inspector` label. */
+  label?: string;
+  className?: PartClassName<InspectorState>;
+  style?: CSSProperties;
+}
+
+/**
+ * A panel for what is selected on the canvas under the same `Root`, or
+ * for the diagram when nothing is. With no children it shows the default
+ * sections that apply; with children, those, built from
+ * `Inspector.Section`, `Inspector.Field` and the controls
+ * (`Inspector.Text`, `Number`, `Select`, `Toggle`, `Swatches`), each a
+ * value and a setter, or `Inspector.Defaults`.
+ */
+function InspectorRoot(props: InspectorProps): ReactElement {
+  const words = useUiLabels();
+  const { ids } = useSelection();
+  const state: InspectorState = {
+    empty: ids.length === 0,
+    multiple: ids.length > 1,
+  };
+  return (
+    <section
+      aria-label={props.label ?? words.inspector}
+      className={classOf('ds-ui-inspector', props.className, state)}
+      {...dataOf(state)}
+      style={props.style}
+    >
+      {props.children ?? (
+        <InspectorDefaults colourPicker={props.colourPicker} />
+      )}
+    </section>
+  );
+}
+
+/** The inspector and its parts. */
+export const Inspector: typeof InspectorRoot & {
+  Section: typeof InspectorSection;
+  Field: typeof InspectorField;
+  Text: typeof InspectorText;
+  Number: typeof InspectorNumber;
+  Select: typeof InspectorSelect;
+  Toggle: typeof InspectorToggle;
+  Swatches: typeof InspectorSwatches;
+  Defaults: typeof InspectorDefaults;
+} = Object.assign(InspectorRoot, {
+  Section: InspectorSection,
+  Field: InspectorField,
+  Text: InspectorText,
+  Number: InspectorNumber,
+  Select: InspectorSelect,
+  Toggle: InspectorToggle,
+  Swatches: InspectorSwatches,
+  Defaults: InspectorDefaults,
+});

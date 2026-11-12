@@ -1,0 +1,165 @@
+// The items of a large scene, as the canvas draws them while editing. A
+// scene above the viewer's culling threshold keeps in the page only what
+// lies within half a view of the view, as the viewer does, plus what is
+// selected; and an item the session moved by a transform (see `itemShift`)
+// is drawn as it was built with the transform on its own group, so a drag
+// of hundreds of nodes changes one attribute on each instead of building
+// and writing every path again. Smaller scenes are drawn by `SceneItems`,
+// exactly as the viewer draws them.
+
+import type { Geometry, Id, Rect } from '@drawsmith/core';
+import { fmt, type Scene, type SceneElement } from '@drawsmith/core/svg';
+import { SceneNode } from '@drawsmith/react';
+import { memo, type ReactElement } from 'react';
+import { itemShift } from '../editor/session';
+
+/** The part of the canvas drawn, in canvas units; null for everything. */
+export type DrawnArea = Rect | null;
+
+function inside(a: Rect, b: Rect): boolean {
+  return (
+    a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
+  );
+}
+
+function grow(r: Rect, d: number): Rect {
+  return { x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d };
+}
+
+/**
+ * What to draw for the view `view` of a scene whose view box is `all`,
+ * when `drawn` is drawn now: `keep` while what is drawn still covers the
+ * view with room to spare, null for everything (the view takes in the
+ * whole diagram), or the view grown by half a view on every side. The
+ * viewer's rules: replaced when the view comes within a quarter of a view
+ * of the edge of what is drawn, or has shrunk to a sixteenth of it.
+ */
+export function planArea(
+  drawn: DrawnArea,
+  view: Rect,
+  all: Rect
+): DrawnArea | 'keep' {
+  if (!(view.w > 0 && view.h > 0)) return 'keep';
+  const margin = Math.max(view.w, view.h) / 2;
+  const area = grow(view, margin);
+  if (drawn) {
+    const covered = inside(view, grow(drawn, -margin / 2));
+    const tight = drawn.w * drawn.h <= 16 * area.w * area.h;
+    if (covered && tight) return 'keep';
+  } else if (inside(all, grow(view, margin / 2))) return 'keep';
+  if (inside(all, area)) return drawn ? null : 'keep';
+  return area;
+}
+
+/** Whether the box from (x0, y0) to (x1, y1) touches `a`. */
+export function meets(
+  a: Rect,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): boolean {
+  return x1 >= a.x && y1 >= a.y && x0 <= a.x + a.w && y0 <= a.y + a.h;
+}
+
+/** The elements of `geometry` with anything drawn inside `area`. One pass
+ *  over plain boxes, cheap enough to run on every frame of a drag. */
+export function inArea(geometry: Geometry, area: Rect): Set<Id> {
+  const out = new Set<Id>();
+  const box = (r: Rect, extra = 0) =>
+    meets(area, r.x, r.y, r.x + r.w, r.y + r.h + extra);
+  for (const b of geometry.nodes) if (box(b, b.stem ?? 0)) out.add(b.id);
+  for (const b of geometry.groups) if (box(b)) out.add(b.id);
+  for (const e of geometry.edges) {
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
+    for (const p of e.points) {
+      if (p.x < x0) x0 = p.x;
+      if (p.y < y0) y0 = p.y;
+      if (p.x > x1) x1 = p.x;
+      if (p.y > y1) y1 = p.y;
+    }
+    if (
+      meets(area, x0, y0, x1, y1) ||
+      [e.label, e.fromLabel, e.toLabel].some(l => l && box(l))
+    )
+      out.add(e.id);
+  }
+  return out;
+}
+
+const Elements = memo(function Elements(props: {
+  elements: SceneElement[];
+}): ReactElement {
+  return (
+    <>
+      {props.elements.map((el, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
+        <SceneNode key={i} el={el} />
+      ))}
+    </>
+  );
+});
+
+interface ItemProps {
+  part: string;
+  kind: string;
+  id: Id | undefined;
+  elements: SceneElement[];
+  x: number;
+  y: number;
+}
+
+/** One item, as the viewer draws it, with an optional move. */
+const Item = memo(function Item(props: ItemProps): ReactElement {
+  const { part, kind, id, elements, x, y } = props;
+  return (
+    <g
+      className={`ds-${part}`}
+      data-kind={kind}
+      data-id={id}
+      transform={
+        x !== 0 || y !== 0 ? `translate(${fmt(x)} ${fmt(y)})` : undefined
+      }
+    >
+      <Elements elements={elements} />
+    </g>
+  );
+});
+
+/** Props of `CanvasItems`. */
+export interface CanvasItemsProps {
+  scene: Scene;
+  /** Ids of the elements to draw; absent: all of them. The background is
+   *  always drawn. */
+  only?: ReadonlySet<Id> | undefined;
+}
+
+/** The items of a large scene, in paint order. */
+export function CanvasItems(props: CanvasItemsProps): ReactElement {
+  const { scene, only } = props;
+  const out: ReactElement[] = [];
+  scene.items.forEach((item, index) => {
+    if (only && item.id !== undefined && !only.has(item.id)) return;
+    const s = itemShift(item);
+    const shown = s?.base ?? item;
+    out.push(
+      <Item
+        key={
+          item.id === undefined
+            ? `${item.part}:${index}`
+            : `${item.part}:${item.kind}:${item.id}`
+        }
+        part={shown.part}
+        kind={shown.kind}
+        id={shown.id}
+        elements={shown.elements}
+        x={s?.x ?? 0}
+        y={s?.y ?? 0}
+      />
+    );
+  });
+  return <>{out}</>;
+}

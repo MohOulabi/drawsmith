@@ -1,16 +1,25 @@
 /* Routing for a document being edited. It keeps one router for the life of
    an editing session so that moving a node reroutes only the edges the move
    affects, a few at a time within a frame's budget while the pointer is
-   down, and everything exactly when it is let go. Each call hands back the
-   edge paths that changed, with their labels placed clear of every label
-   that did not.
+   down, and exactly once it rests or is let go. Each call hands back the
+   edge paths that changed, with their labels placed on their lines and
+   clear of every label that did not.
+
+   A route is part of the picture. Given the paths a picture shows, the
+   router keeps each one an edit does not have to change, point for point
+   with its labels: an edge is routed again only when it is new, when an
+   end of it moved, was resized or was reconnected, when it was bent, or
+   when its route would now pass through or too close to a box that moved,
+   grew or appeared. On a side shared with such an edge the other ends hold
+   their places where there is room.
 
    It knows nothing of pointers, frames or any UI framework: the host calls
-   `move` when boxes change, `step` once per animation frame and `settle`
-   on drop. A read-only page never loads it. */
+   `move` when boxes change, `step` once per animation frame, `settle` when
+   the work should be finished and `commit` when the edit ends. A read-only
+   page never loads it. */
 
-import type { EdgePath, Rect } from '../geometry/types';
-import type { DiagramDoc, Id } from '../model/types';
+import type { EdgePath, Rect, Size } from '../geometry/types';
+import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import {
   createRouter,
   type EdgeRequest,
@@ -21,9 +30,11 @@ import {
 } from '../router';
 import {
   DocRouting,
+  foldsOf,
   type RoutingBoxes,
   type RoutingOptions,
   type RoutingSizes,
+  routingOf,
 } from './input';
 
 /** A node or group's new box. Width and height default to the old ones. */
@@ -43,21 +54,40 @@ export interface RoutingStep {
   changed: EdgePath[];
 }
 
+/** The paths a picture shows, with what they were drawn for, so an editing
+ *  router can keep the ones an edit does not have to change. */
+export interface DrawnRoutes {
+  /** The document the paths were drawn for. */
+  doc: DiagramDoc;
+  /** The boxes they were drawn among: a `Geometry`'s nodes and groups. */
+  boxes: RoutingBoxes;
+  /** The edge paths as drawn. */
+  paths: readonly EdgePath[];
+}
+
 /** A router for one document while it is edited. */
 export interface EditRouter {
   /** Every drawn edge's current path, in document order. */
   paths(): EdgePath[];
   /** Tells the router that nodes or group frames moved or were resized.
-   *  Edges the change affects are marked; straight and curved edges at a
-   *  moved end are redrawn at the next `step`. Nothing is rerouted yet. */
+   *  Edges attached to them, and edges the new boxes come too close to,
+   *  are marked; straight and curved edges at a moved end are redrawn at
+   *  the next `step`. Nothing is rerouted yet. */
   move(changes: readonly BoxChange[]): void;
   /** Reroutes marked edges until `timeUp` says the frame's time is up (at
    *  least one per call). Edges still waiting keep their old route with
    *  the moved end carried along. */
   step(timeUp?: () => boolean): RoutingStep;
-  /** Reroutes every marked edge exactly and settles every corridor, for
-   *  when the drag ends. Gives back the paths that changed. */
+  /** Reroutes every marked edge exactly and settles the edges this edit
+   *  changed, for when a drag rests or ends. Gives back the paths that
+   *  changed; nothing when nothing changed since the last call. */
   settle(): EdgePath[];
+  /** Ends an edit: the edges it changed are kept as they are from now
+   *  on, as every other edge is. */
+  commit(): void;
+  /** Tells the router that edges have new waypoints (or none): they are
+   *  marked and drawn through them at the next `step`. */
+  reshape(edges: readonly DiagramEdge[]): void;
 }
 
 function same(a: EdgePath | undefined, b: EdgePath): boolean {
@@ -70,29 +100,158 @@ function same(a: EdgePath | undefined, b: EdgePath): boolean {
   return true;
 }
 
+function sameRect(a: Rect | undefined, b: Rect | undefined): boolean {
+  return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
+function sameSize(a: Size | undefined, b: Size | undefined): boolean {
+  return a === b || (!!a && !!b && a.w === b.w && a.h === b.h);
+}
+
+function samePoints(
+  a: readonly Point[] | undefined,
+  b: readonly Point[] | undefined
+): boolean {
+  if (!a?.length || !b?.length) return !a?.length && !b?.length;
+  return (
+    a.length === b.length &&
+    a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y)
+  );
+}
+
+/** Whether a polyline comes within `by` of a box. */
+function near(points: readonly Point[], r: Rect, by: number): boolean {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p = points[i] as Point;
+    const q = points[i + 1] as Point;
+    if (
+      Math.max(p.x, q.x) > r.x - by &&
+      Math.min(p.x, q.x) < r.x + r.w + by &&
+      Math.max(p.y, q.y) > r.y - by &&
+      Math.min(p.y, q.y) < r.y + r.h + by
+    )
+      return true;
+  }
+  return false;
+}
+
+/** The fields of an edge that decide its route, besides its ends. */
+const SHAPING = [
+  'fromPort',
+  'toPort',
+  'loopSide',
+  'fromHead',
+  'toHead',
+  'variant',
+  'messageType',
+] as const;
+
+/**
+ * The drawn paths an edit leaves as they are, by edge id, for `r` read
+ * from the document after the edit, and the ids of those whose labels
+ * change size and are placed again on the same line.
+ */
+function keptOf(
+  r: DocRouting,
+  drawn: DrawnRoutes,
+  margin: number
+): { kept: Map<Id, EdgePath>; relabel: Set<Id> } {
+  const kept = new Map<Id, EdgePath>();
+  const relabel = new Set<Id>();
+  const was = new Map<Id, Rect>();
+  for (const b of drawn.boxes.nodes) was.set(b.id, b);
+  for (const b of drawn.boxes.groups) was.set(b.id, b);
+  const fold = foldsOf(drawn.doc);
+  const nodeWas = new Map(drawn.doc.nodes.map(n => [n.id, n]));
+  const nodeNow = new Map(r.doc.nodes.map(n => [n.id, n]));
+  const collapsedWas = new Set(
+    (drawn.doc.groups ?? []).filter(g => g.collapsed).map(g => g.id)
+  );
+  // Boxes in the way that moved, grew, appeared or changed shape.
+  const fresh = r.nodes.filter(n => {
+    const node = nodeNow.get(n.id);
+    return (
+      !sameRect(was.get(n.id), n) ||
+      fold.has(n.id) ||
+      (node ? node.shape !== nodeWas.get(n.id)?.shape : !collapsedWas.has(n.id))
+    );
+  });
+  const paths = new Map(drawn.paths.map(p => [p.id, p]));
+  const edges = new Map(drawn.doc.edges.map(e => [e.id, e]));
+  for (const e of r.edges) {
+    const path = paths.get(e.id);
+    const o = edges.get(e.id);
+    if (!path || !o) continue;
+    const from = fold.get(o.from) ?? o.from;
+    const to = fold.get(o.to) ?? o.to;
+    if (
+      from !== e.from ||
+      to !== e.to ||
+      // A folded end has no port.
+      (from === o.from ? o.fromPort : undefined) !== e.fromPort ||
+      (to === o.to ? o.toPort : undefined) !== e.toPort ||
+      SHAPING.some(k => k !== 'fromPort' && k !== 'toPort' && o[k] !== e[k]) ||
+      o.style?.strokeWidth !== e.style?.strokeWidth ||
+      routingOf(drawn.doc, o) !== routingOf(r.doc, e) ||
+      !samePoints(o.waypoints, e.waypoints) ||
+      !sameRect(was.get(e.from), r.boxes.get(e.from)) ||
+      !sameRect(was.get(e.to), r.boxes.get(e.to)) ||
+      fresh.some(
+        b => b.id !== e.from && b.id !== e.to && near(path.points, b, margin)
+      )
+    )
+      continue;
+    kept.set(e.id, path);
+    const l = r.labels.get(e.id);
+    if (
+      !sameSize(path.label, l?.label) ||
+      !sameSize(path.fromLabel, l?.fromLabel) ||
+      !sameSize(path.toLabel, l?.toLabel)
+    )
+      relabel.add(e.id);
+  }
+  return { kept, relabel };
+}
+
 /**
  * A router for `doc` as laid out in `boxes` (a `Geometry`'s nodes and
- * groups), whose labels have the sizes in `sizes`. Its first paths are the
- * ones `routeDoc` gives for the same input.
+ * groups), whose labels have the sizes in `sizes`. Without `drawn`, its
+ * first paths are the ones `routeDoc` gives for the same input. With
+ * `drawn`, the paths a picture shows (for this document, or for it before
+ * an edit), it keeps every drawn path the difference between the two does
+ * not have to change, and routes the rest round them.
  */
 export function createEditRouter(
   doc: DiagramDoc,
   boxes: RoutingBoxes,
   sizes: RoutingSizes,
-  options: RoutingOptions = {}
+  options: RoutingOptions = {},
+  drawn?: DrawnRoutes
 ): EditRouter {
   const r = new DocRouting(doc, boxes, sizes, options);
   const input = r.input();
+  const { kept, relabel } = drawn
+    ? keptOf(r, drawn, (r.options.margin ?? 12) - 0.5)
+    : { kept: new Map<Id, EdgePath>(), relabel: new Set<Id>() };
+  for (const req of input.edges) {
+    const path = kept.get(req.id);
+    if (path) req.route = path.points.map(p => ({ x: p.x, y: p.y }));
+  }
   const requests = new Map<Id, EdgeRequest>(input.edges.map(e => [e.id, e]));
   const router: Router = createRouter(input, r.options);
   const current = new Map<Id, EdgePath>();
-  for (const p of r.read(router.routes())) current.set(p.id, p);
+  /** The router's route each path was made from, so a route the router
+   *  did not touch is not read again. */
+  const seen = new Map<Id, readonly Point[]>();
   const frames = new Set(input.frames?.map(f => f.id) ?? []);
   const nodes = new Set(r.nodes.map(n => n.id));
   /** Plain edges with an end that moved, to redraw at the next step. */
   const plainDirty = new Set<Id>();
+  /** The paths edges had before this edit changed them: an edge whose
+   *  line comes back to where it was gets its label back too. */
+  const before = new Map<Id, EdgePath>();
 
-  const collect = (): EdgePath[] => {
+  const collect = (again: ReadonlySet<Id> = new Set()): EdgePath[] => {
     const routes = router.routes();
     const fresh = new Map<Id, EdgePath>();
     const slots = new Map<Id, LabelSlot[]>();
@@ -100,10 +259,11 @@ export function createEditRouter(
     for (const route of routes) {
       const e = edgeById.get(route.id);
       if (!e) continue;
-      const path = r.path(route, e);
-      if (same(current.get(route.id), path)) continue;
-      fresh.set(route.id, path);
       if (route.slots) slots.set(route.id, route.slots);
+      if (again.has(route.id) || seen.get(route.id) === route.points) continue;
+      seen.set(route.id, route.points);
+      const path = r.path(route, e);
+      if (!same(current.get(route.id), path)) fresh.set(route.id, path);
     }
     for (const id of plainDirty) {
       const e = edgeById.get(id);
@@ -111,21 +271,59 @@ export function createEditRouter(
       if (path) fresh.set(id, path);
     }
     plainDirty.clear();
+    // Kept lines whose labels changed size: the labels go again.
+    for (const id of again) {
+      const path = current.get(id);
+      const e = edgeById.get(id);
+      if (path && e && !fresh.has(id))
+        fresh.set(id, r.path({ id, points: path.points }, e));
+    }
     if (fresh.size === 0) return [];
+    const place = new Set<Id>();
+    for (const [id, p] of fresh) {
+      const was = before.get(id);
+      if (was && same(was, p) && !again.has(id)) fresh.set(id, was);
+      else place.add(id);
+    }
     // Labels of the edges that did not change stay where they are, and
-    // the new ones keep clear of them.
+    // the new ones go on their own lines, clear of them.
     const taken: Rect[] = [];
     for (const [id, p] of current)
-      if (!fresh.has(id) && p.label) taken.push(p.label);
+      if (!place.has(id) && p.label)
+        taken.push(fresh.get(id)?.label ?? p.label);
     const all = r.edges
       .map(e => fresh.get(e.id) ?? current.get(e.id))
       .filter((p): p is EdgePath => p !== undefined);
-    r.placeLabels(all, slots, new Set(fresh.keys()), taken);
-    for (const [id, p] of fresh) current.set(id, p);
+    r.placeLabels(all, slots, place, taken, true);
+    for (const [id, p] of fresh) {
+      const was = current.get(id);
+      if (was && !before.has(id)) before.set(id, was);
+      current.set(id, p);
+    }
     return r.edges
       .map(e => fresh.get(e.id))
       .filter((p): p is EdgePath => p !== undefined);
   };
+
+  if (drawn) {
+    for (const route of router.routes()) {
+      const path = kept.get(route.id);
+      if (!path) continue;
+      current.set(route.id, path);
+      seen.set(route.id, route.points);
+    }
+    for (const e of r.edges) {
+      if (r.routed.has(e.id)) continue;
+      const path = kept.get(e.id);
+      if (path) current.set(e.id, path);
+      else plainDirty.add(e.id);
+    }
+    collect(relabel);
+  } else {
+    const routes = router.routes();
+    for (const route of routes) seen.set(route.id, route.points);
+    for (const p of r.read(routes)) current.set(p.id, p);
+  }
 
   return {
     paths() {
@@ -171,6 +369,34 @@ export function createEditRouter(
     settle() {
       router.settle();
       return collect();
+    },
+    commit() {
+      router.commit();
+      before.clear();
+    },
+    reshape(edges) {
+      const marked: Id[] = [];
+      for (const next of edges) {
+        const i = r.edges.findIndex(e => e.id === next.id);
+        const was = r.edges[i];
+        if (!was) continue;
+        // Folded ends stay as they were read.
+        const edge: DiagramEdge = { ...was };
+        if (next.waypoints) edge.waypoints = next.waypoints;
+        else delete edge.waypoints;
+        r.edges[i] = edge;
+        const req = requests.get(next.id);
+        if (!req) {
+          plainDirty.add(next.id);
+          continue;
+        }
+        if (next.waypoints?.length)
+          req.waypoints = next.waypoints.map(p => ({ x: p.x, y: p.y }));
+        else delete req.waypoints;
+        delete req.route;
+        marked.push(next.id);
+      }
+      router.reroute(marked);
     },
   };
 }

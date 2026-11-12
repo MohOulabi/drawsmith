@@ -1,6 +1,8 @@
-// Panning with a press: touch, the middle button, or any button while
-// Space is held. The viewport does the panning; this gesture only says
-// which presses are the viewport's and shows the hand while Space is down.
+// Panning with a press: the middle button, or any button while Space is
+// held. The viewport does the panning; this gesture only says which
+// presses are the viewport's and shows the hand while Space is down. A
+// finger is read by the session itself, which pans with one over empty
+// canvas and hands two to the viewport to pinch.
 
 import type { GestureFactory } from './types';
 
@@ -12,7 +14,7 @@ export const createPan: GestureFactory = ctx => {
     ctx.changed();
   };
   return {
-    pans: e => e.pointerType === 'touch' || e.button === 1 || space,
+    pans: e => e.button === 1 || space,
     key(e, down) {
       if (e.key !== ' ') return false;
       if (!down) {

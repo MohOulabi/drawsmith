@@ -1,0 +1,167 @@
+/* The editing session of the canvas under a `Root`, for controls that sit
+   beside the canvas rather than in it: the tool, adding nodes, the
+   context menu, and the editor's words. With two canvases under one
+   `Root`, the one that last had focus is the one these see. */
+
+import type { Id } from '@drawsmith/core';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
+import { DEFAULT_LABELS, type Labels, type ToolName } from '../editor/labels';
+import {
+  CONNECT_MANY_TOOL,
+  CONNECT_TOOL,
+  type ContextMenuRequest,
+  type Editor,
+  type NodeSpec,
+  type PointerKind,
+} from '../editor/session';
+import { RootContext, useRootContext } from './context';
+
+const NOTHING = (): (() => void) => () => {};
+
+/**
+ * The editing session of the canvas under this `Root`, or null before
+ * one is in the page. With two canvases under one `Root`, it is the one
+ * that last had focus (the first to start, until one has).
+ */
+export function useEditor(): Editor | null {
+  const { editors } = useRootContext('useEditor');
+  return useSyncExternalStore(editors.subscribe, editors.get, () => null);
+}
+
+/** Reads `get(editor)` again whenever the session says something
+ *  changed. */
+function useEditorValue<T>(
+  editor: Editor | null,
+  get: (editor: Editor) => T,
+  none: T
+): T {
+  const subscribe = editor?.subscribe ?? NOTHING;
+  return useSyncExternalStore(
+    subscribe,
+    () => (editor ? get(editor) : none),
+    () => none
+  );
+}
+
+/** A tool, as a toolbar lists it. */
+export interface ToolInfo {
+  readonly name: string;
+  /** Its name in the editor's words. */
+  readonly label: string;
+}
+
+/** What `useTool` returns. */
+export interface ToolValue {
+  /** The tool a press is read with: `select`, `connect`, `connect-many`,
+   *  or `place` while a node is armed. */
+  readonly tool: string;
+  setTool(tool: string): void;
+  /** The tools a toolbar can offer, in order. */
+  readonly tools: readonly ToolInfo[];
+}
+
+const TOOLS: readonly ToolName[] = ['select', CONNECT_TOOL, CONNECT_MANY_TOOL];
+
+/** The tool in force on the canvas, and the tools there are. Re-renders
+ *  only when the tool changes. */
+export function useTool(): ToolValue {
+  const editor = useEditor();
+  const labels = useLabels();
+  const tool = useEditorValue(editor, e => e.getTool(), 'select');
+  const setTool = useCallback(
+    (next: string) => editor?.setTool(next),
+    [editor]
+  );
+  const tools = useMemo(
+    () => TOOLS.map(name => ({ name, label: labels.tools[name] })),
+    [labels]
+  );
+  return useMemo(() => ({ tool, setTool, tools }), [tool, setTool, tools]);
+}
+
+/** What `usePlace` returns. */
+export interface PlaceValue {
+  /** The node armed for a click, or being dragged in; null when none. */
+  readonly placing: NodeSpec | null;
+  /** Arms the canvas: a click on it places `spec`, centred on the
+   *  pointer, and gives the pointer back to the select tool (Shift keeps
+   *  it). Escape lets go. */
+  arm(spec: NodeSpec): void;
+  /** Starts dragging `spec` in, from the `pointerdown` on a palette item
+   *  outside the canvas; letting go over the canvas places it, anywhere
+   *  else adds nothing. Give the item `touch-action: none` so a finger
+   *  drags rather than scrolls. */
+  begin(
+    spec: NodeSpec,
+    event: PointerEvent | { nativeEvent: PointerEvent }
+  ): void;
+  /** Adds `spec` in the middle of what is in view without a pointer,
+   *  selects it and gives the canvas focus, so typing names it. The new
+   *  node's id, or null. */
+  add(spec: NodeSpec): Id | null;
+  /** Lets go of an armed node or a drag in. */
+  cancel(): void;
+}
+
+/** Adding nodes from a host's palette: by click, by dragging in, or with
+ *  a key or a button. */
+export function usePlace(): PlaceValue {
+  const editor = useEditor();
+  const placing = useEditorValue(editor, e => e.place.get(), null);
+  return useMemo(
+    () => ({
+      placing,
+      arm: spec => editor?.place.arm(spec),
+      begin: (spec, event) =>
+        editor?.place.begin(
+          spec,
+          'nativeEvent' in event ? event.nativeEvent : event
+        ),
+      add: spec => editor?.place.add(spec) ?? null,
+      cancel: () => editor?.place.cancel(),
+    }),
+    [editor, placing]
+  );
+}
+
+/** What `useContextMenu` returns. */
+export interface ContextMenuValue {
+  /** The menu asked for and not yet closed, or null. */
+  readonly request: ContextMenuRequest | null;
+  /** Says the menu is closed. */
+  close(): void;
+}
+
+/**
+ * The context menu asked for on the canvas, for a host to draw: a right
+ * click, the ContextMenu key or Shift+F10. While a component uses this,
+ * the browser's own menu stays shut over the canvas.
+ */
+export function useContextMenu(): ContextMenuValue {
+  const editor = useEditor();
+  // Listening is what tells the session a menu will be drawn.
+  useEffect(() => editor?.onContextMenu(() => {}), [editor]);
+  const request = useEditorValue(editor, e => e.getContextMenu(), null);
+  return useMemo(
+    () => ({ request, close: () => editor?.closeContextMenu() }),
+    [editor, request]
+  );
+}
+
+/** What the editor says under this `Root`: its `labels` over the English
+ *  defaults. Outside a `Root`, the defaults. */
+export function useLabels(): Labels {
+  return useContext(RootContext)?.labels ?? DEFAULT_LABELS;
+}
+
+/** The kind of pointer last pressed on the canvas (`mouse` until one is),
+ *  for controls that grow larger after a touch. */
+export function usePointerType(): PointerKind {
+  return useEditorValue(useEditor(), e => e.getPointerType(), 'mouse');
+}

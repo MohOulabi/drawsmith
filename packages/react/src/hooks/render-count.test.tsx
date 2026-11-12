@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { createDiagramStore, moveBy, relabel } from '@drawsmith/core/edit';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { Canvas } from '../canvas';
+import type { Editor } from '../editor/session';
 import { Root } from '../parts/root';
 import { row } from './test-root';
 import { useDiagram, useNode } from './use-diagram';
+import { useEditor } from './use-editor';
 import { useHistory } from './use-history';
 import { useSelection } from './use-selection';
 import { useStyle } from './use-style';
+import { useViewport } from './use-viewport';
 
 afterEach(cleanup);
 
@@ -109,5 +113,41 @@ describe('re-renders', () => {
     expect(renders.get('n7')).toBeUndefined();
     // The selected node's style did not change either.
     expect(renders.get('style')).toBeUndefined();
+  });
+});
+
+let editor: Editor | null = null;
+
+function ZoomView() {
+  const { zoom } = useViewport();
+  editor = useEditor();
+  count('zoom');
+  return <i>{Math.round(zoom * 100)}%</i>;
+}
+
+describe('re-renders of the view', () => {
+  it('a zoom readout re-renders when the zoom changes, never while the canvas is panned', async () => {
+    const store = createDiagramStore({ doc: row(3) });
+    const { container } = render(
+      <Root store={store}>
+        <ZoomView />
+        <Canvas />
+      </Root>
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(3)
+    );
+    await waitFor(() => expect(editor).not.toBeNull());
+    renders.clear();
+    const x = editor?.viewport.get().x ?? 0;
+    for (let i = 0; i < 10; i++) {
+      act(() => editor?.viewport.panBy(15, 5));
+      // The view is told at most once a frame.
+      await act(() => new Promise(r => requestAnimationFrame(() => r(null))));
+    }
+    expect(editor?.viewport.get().x).toBe(x + 150);
+    expect(renders.get('zoom')).toBeUndefined();
+    act(() => editor?.viewport.zoomTo(2));
+    await waitFor(() => expect(renders.get('zoom')).toBeGreaterThan(0));
   });
 });

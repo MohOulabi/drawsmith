@@ -182,6 +182,18 @@ export const addWaypoint: Command<WaypointArgs> = (ctx, args) =>
 export const removeWaypoint: Command<WaypointArgs> = (ctx, args) =>
   editWaypoints(ctx, args, list => list.splice(args.index, 1).length > 0);
 
+/** Gives edges back to the router: clears the bend points of the selected
+ *  edges (or `ids`) that are not locked. */
+export const clearWaypoints: Command<TargetArgs> = (ctx, args) => {
+  const ops: Op[] = [];
+  for (const id of targets(ctx, args.ids)) {
+    const found = lookup(ctx.doc, id);
+    if (found?.kind === 'edge' && found.el.waypoints && !isLocked(ctx, id))
+      ops.push({ op: 'update', id, unset: ['waypoints'] });
+  }
+  return { ops };
+};
+
 /** Arguments of `setMessageY`. */
 export interface MessageYArgs {
   /** The message edge. */

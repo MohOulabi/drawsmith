@@ -40,6 +40,12 @@ export default defineConfig({
         replacement: core('schema/index.ts'),
       },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
+      // The kit reaches the editing entry by the package's name, as a host
+      // does.
+      {
+        find: /^@drawsmith\/react\/edit$/,
+        replacement: fileURLToPath(new URL('./src/edit.ts', import.meta.url)),
+      },
       // The server entry reaches the client one by the package's name.
       {
         find: /^@drawsmith\/react$/,

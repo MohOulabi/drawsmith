@@ -3,6 +3,7 @@
    and its own entry so a read-only page never loads it. */
 
 export type { RouterOptions } from '../router';
+export type { DrawnRoutes } from './edit-router';
 export {
   type BoxChange,
   createEditRouter,

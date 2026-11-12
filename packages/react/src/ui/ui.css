@@ -1,0 +1,627 @@
+/* @drawsmith/react/ui.css: a plain, neutral look for the kit's parts.
+   Every colour comes from the --ds-* tokens of @drawsmith/core/theme.css,
+   so light, dark and a host's own tokens apply as they are; the few
+   tokens of its own below are sizes and timings. Only logical properties
+   are used, so the parts mirror under dir="rtl" with no rules of their
+   own. Load it after theme.css. */
+
+:root {
+  --ds-ui-radius: 8px;
+  --ds-ui-gap: 4px;
+  /* The least size of anything that can be pressed. */
+  --ds-ui-target: 32px;
+  --ds-ui-font-size: 13px;
+  /* Above the canvas and the page's own bars. */
+  --ds-ui-layer: 30;
+  --ds-ui-fade: 120ms;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --ds-ui-target: 44px;
+  }
+}
+
+/* Shared by every part. */
+
+.ds-ui-toolbar,
+.ds-ui-palette,
+.ds-ui-menu,
+.ds-ui-tooltip {
+  box-sizing: border-box;
+  font-family: var(--ds-font, system-ui, sans-serif);
+  font-size: var(--ds-ui-font-size);
+  line-height: 1.3;
+  color: var(--ds-ink);
+}
+
+.ds-ui-toolbar *,
+.ds-ui-palette *,
+.ds-ui-menu * {
+  box-sizing: border-box;
+}
+
+.ds-ui-icon {
+  display: block;
+  flex: none;
+}
+
+/* Undo and redo point back and on along the line of reading. */
+.ds-ui-icon[data-flip]:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+/* The toolbar, and the zoom controls, which are one. */
+
+.ds-ui-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-ui-gap);
+  padding: var(--ds-ui-gap);
+  background: var(--ds-surface);
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+}
+
+.ds-ui-toolbar[data-orientation='vertical'] {
+  flex-direction: column;
+}
+
+.ds-ui-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-ui-gap);
+}
+
+.ds-ui-toolbar[data-orientation='vertical'] .ds-ui-group {
+  flex-direction: column;
+}
+
+.ds-ui-separator {
+  align-self: stretch;
+  inline-size: 1px;
+  border: 0;
+  margin-block: 0;
+  margin-inline: var(--ds-ui-gap);
+  background: color-mix(in oklab, var(--ds-ink) 14%, transparent);
+}
+
+.ds-ui-toolbar[data-orientation='vertical'] .ds-ui-separator {
+  inline-size: auto;
+  block-size: 1px;
+  margin-inline: 0;
+  margin-block: var(--ds-ui-gap);
+}
+
+.ds-ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: var(--ds-ui-target);
+  min-block-size: var(--ds-ui-target);
+  padding-block: 0;
+  padding-inline: 8px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--ds-ui-radius);
+  background: transparent;
+  color: var(--ds-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-button:hover {
+  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+}
+
+.ds-ui-button[data-active] {
+  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+  color: var(--ds-ink);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+}
+
+.ds-ui-button[data-disabled] {
+  color: var(--ds-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ds-ui-button[data-disabled]:hover {
+  background: transparent;
+}
+
+.ds-ui-zoom-level {
+  min-inline-size: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus rings: only for the keyboard, never clipped by a radius. */
+
+.ds-ui-button:focus-visible,
+.ds-ui-menuitem:focus-visible,
+.ds-ui-palette-list:focus-visible,
+.ds-ui-search-field:focus-visible {
+  outline: 2px solid var(--ds-selection);
+  outline-offset: 2px;
+}
+
+.ds-ui-menu:focus-visible {
+  outline: none;
+}
+
+/* The tooltip. */
+
+.ds-ui-tooltip {
+  z-index: var(--ds-ui-layer);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  background: var(--ds-ink);
+  color: var(--ds-surface);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-tooltip-keys {
+  font: inherit;
+  opacity: 0.8;
+}
+
+/* Menus. */
+
+.ds-ui-menu {
+  z-index: var(--ds-ui-layer);
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 200px;
+  max-block-size: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: var(--ds-ui-gap);
+  background: var(--ds-surface);
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  box-shadow: 0 6px 24px color-mix(in oklab, var(--ds-ink) 16%, transparent);
+  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-menuitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--ds-ui-target);
+  padding-block: 0;
+  padding-inline: 8px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--ds-ui-radius);
+  background: transparent;
+  color: var(--ds-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ds-ui-menuitem:hover,
+.ds-ui-menuitem:focus-visible {
+  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+}
+
+.ds-ui-menuitem[data-disabled] {
+  color: var(--ds-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ds-ui-menuitem[data-disabled]:hover {
+  background: transparent;
+}
+
+.ds-ui-menuitem-icon {
+  display: inline-flex;
+  inline-size: 16px;
+  flex: none;
+}
+
+.ds-ui-menuitem-label {
+  flex: 1;
+}
+
+.ds-ui-menuitem[data-checked] .ds-ui-menuitem-label {
+  font-weight: 600;
+}
+
+.ds-ui-menuitem-keys {
+  font: inherit;
+  color: var(--ds-muted);
+  margin-inline-start: 16px;
+}
+
+.ds-ui-menu-separator {
+  block-size: 1px;
+  border: 0;
+  margin-inline: 0;
+  margin-block: var(--ds-ui-gap);
+  background: color-mix(in oklab, var(--ds-ink) 12%, transparent);
+}
+
+/* The palette. */
+
+.ds-ui-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--ds-surface);
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  min-block-size: 0;
+}
+
+.ds-ui-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ds-ui-search-icon {
+  position: absolute;
+  inset-inline-start: 8px;
+  color: var(--ds-muted);
+  pointer-events: none;
+}
+
+.ds-ui-search-field {
+  inline-size: 100%;
+  min-block-size: var(--ds-ui-target);
+  padding-block: 0;
+  padding-inline: 30px 8px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: var(--ds-ui-radius);
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  font: inherit;
+}
+
+.ds-ui-search-field::placeholder {
+  color: var(--ds-muted);
+  opacity: 1;
+}
+
+.ds-ui-palette-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--ds-ui-gap);
+  overflow-y: auto;
+  min-block-size: 0;
+  border-radius: var(--ds-ui-radius);
+}
+
+.ds-ui-palette-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-block-size: max(var(--ds-ui-target), 64px);
+  padding: 6px 4px;
+  border-radius: var(--ds-ui-radius);
+  color: var(--ds-ink);
+  text-align: center;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ds-ui-palette-item:hover {
+  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+}
+
+.ds-ui-palette-list:focus-visible .ds-ui-palette-item[data-active] {
+  box-shadow: inset 0 0 0 2px var(--ds-selection);
+}
+
+.ds-ui-palette-item[data-armed] {
+  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+}
+
+.ds-ui-palette-label {
+  font-size: 12px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ds-ui-shape {
+  color: var(--ds-muted);
+}
+
+.ds-ui-palette-item[data-armed] .ds-ui-shape {
+  color: var(--ds-selection);
+}
+
+.ds-ui-palette-empty {
+  margin: 0;
+  padding-block: 8px;
+  color: var(--ds-muted);
+  text-align: center;
+}
+
+/* Motion: a short fade only, and none for a reader who asks for less. */
+
+@keyframes ds-ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-ui-button,
+  .ds-ui-menu,
+  .ds-ui-tooltip {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* The inspector. */
+
+.ds-ui-inspector,
+.ds-ui-layers {
+  box-sizing: border-box;
+  font-family: var(--ds-font, system-ui, sans-serif);
+  font-size: var(--ds-ui-font-size);
+  line-height: 1.3;
+  color: var(--ds-ink);
+  background: var(--ds-surface);
+}
+
+.ds-ui-inspector *,
+.ds-ui-layers * {
+  box-sizing: border-box;
+}
+
+.ds-ui-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+}
+
+.ds-ui-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: 0;
+  border: 0;
+  border-block-end: 1px solid
+    color-mix(in oklab, var(--ds-ink) 10%, transparent);
+}
+
+.ds-ui-section:last-child {
+  border-block-end: 0;
+}
+
+.ds-ui-section-title {
+  padding: 0;
+  margin-block-end: 2px;
+  color: var(--ds-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ds-ui-field {
+  display: grid;
+  grid-template-columns: minmax(72px, 2fr) 3fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-ui-field-label {
+  color: var(--ds-ink);
+}
+
+/* Swatches take the panel's width, under their label. */
+.ds-ui-field:has(> .ds-ui-colour) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.ds-ui-field-note {
+  color: var(--ds-muted);
+}
+
+.ds-ui-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--ds-ui-target);
+  padding-block: 4px;
+  padding-inline: 8px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: var(--ds-ui-radius);
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  font: inherit;
+}
+
+textarea.ds-ui-input {
+  resize: vertical;
+}
+
+.ds-ui-input::placeholder {
+  color: var(--ds-muted);
+  opacity: 1;
+}
+
+.ds-ui-check {
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block: 7px;
+  margin-inline: 0;
+  accent-color: var(--ds-selection);
+}
+
+.ds-ui-place {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+
+.ds-ui-place > .ds-ui-section-title {
+  grid-column: 1 / -1;
+}
+
+.ds-ui-place .ds-ui-field {
+  grid-template-columns: auto 1fr;
+}
+
+.ds-ui-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-ui-gap);
+}
+
+.ds-ui-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-ui-gap);
+}
+
+.ds-ui-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-ui-target);
+  block-size: var(--ds-ui-target);
+  padding: 0;
+  margin: 0;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: 50%;
+  background: var(--ds-bg);
+  color: var(--ds-muted);
+  cursor: pointer;
+}
+
+.ds-ui-swatch[data-pressed] {
+  box-shadow:
+    0 0 0 2px var(--ds-surface),
+    0 0 0 4px var(--ds-ink);
+}
+
+.ds-ui-arrange.ds-ui-toolbar {
+  flex-wrap: wrap;
+  padding: 0;
+  border: 0;
+}
+
+.ds-ui-input:focus-visible,
+.ds-ui-check:focus-visible,
+.ds-ui-swatch:focus-visible,
+.ds-ui-layers:focus-visible {
+  outline: 2px solid var(--ds-selection);
+  outline-offset: 2px;
+}
+
+/* The layers panel. */
+
+.ds-ui-layers {
+  overflow-y: auto;
+  min-block-size: 0;
+  padding-block: 4px;
+}
+
+.ds-ui-layer {
+  gap: 4px;
+  padding-inline-end: 4px;
+  border-radius: var(--ds-ui-radius);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ds-ui-layer:hover {
+  background: color-mix(in oklab, var(--ds-ink) 6%, transparent);
+}
+
+.ds-ui-layer[data-selected] {
+  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+}
+
+.ds-ui-layers:focus-visible .ds-ui-layer[data-active] {
+  box-shadow: inset 0 0 0 2px var(--ds-selection);
+}
+
+.ds-ui-layer-twisty {
+  display: inline-flex;
+  inline-size: 16px;
+  flex: none;
+  color: var(--ds-muted);
+}
+
+.ds-ui-layer-kind {
+  color: var(--ds-muted);
+}
+
+.ds-ui-layer-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-ui-layer[data-hidden] .ds-ui-layer-name {
+  color: var(--ds-muted);
+}
+
+.ds-ui-layer-rename {
+  flex: 1;
+  min-block-size: 0;
+  block-size: calc(100% - 4px);
+  padding-block: 0;
+}
+
+.ds-ui-layer-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: var(--ds-ui-target);
+  block-size: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--ds-ui-radius);
+  background: transparent;
+  color: var(--ds-muted);
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-layer:hover .ds-ui-layer-toggle,
+.ds-ui-layer-toggle[data-pressed] {
+  opacity: 1;
+}
+
+.ds-ui-layer-toggle[data-pressed] {
+  color: var(--ds-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-ui-layer-toggle {
+    transition: none;
+  }
+}

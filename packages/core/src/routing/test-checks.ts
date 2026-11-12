@@ -161,6 +161,35 @@ export function labelsOnOtherLines(g: Geometry): string[] {
   return out;
 }
 
+/** How far the middle of an edge's label is from its line; 0 for an edge
+ *  with no middle label. */
+export function labelOffLine(p: EdgePath): number {
+  const l = p.label;
+  if (!l) return 0;
+  const c = { x: l.x + l.w / 2, y: l.y + l.h / 2 };
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < p.points.length; i++) {
+    const a = p.points[i - 1] as Point;
+    const b = p.points[i] as Point;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = dx * dx + dy * dy;
+    const t =
+      len === 0
+        ? 0
+        : Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / len));
+    best = Math.min(best, Math.hypot(c.x - a.x - t * dx, c.y - a.y - t * dy));
+  }
+  return best;
+}
+
+/** Middle labels whose middle is further than `tol` from their line. */
+export function labelsOffLines(g: Geometry, tol = 0.5): string[] {
+  return g.edges
+    .filter(p => labelOffLine(p) > tol)
+    .map(p => `label of ${p.id} is ${labelOffLine(p).toFixed(1)} off its line`);
+}
+
 /** Every routing problem in `g`. */
 export function routingProblems(doc: DiagramDoc, g: Geometry): string[] {
   return [

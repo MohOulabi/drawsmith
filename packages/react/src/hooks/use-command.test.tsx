@@ -12,9 +12,10 @@ import { commandLabel, useCommand, useCommands } from './use-command';
 afterEach(cleanup);
 
 describe('commandLabel', () => {
-  it('makes a label from a name', () => {
-    expect(commandLabel('deleteElements')).toBe('Delete elements');
+  it('gives a built-in its title, and makes one from any other name', () => {
+    expect(commandLabel('deleteElements')).toBe('Delete');
     expect(commandLabel('group')).toBe('Group');
+    expect(commandLabel('custom:deleteElements')).toBe('Delete elements');
     expect(commandLabel('custom:align-to_grid')).toBe('Align to grid');
     expect(commandLabel('custom:sendToBack2')).toBe('Send to back2');
   });

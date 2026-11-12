@@ -10,6 +10,13 @@ export type {
   Target,
 } from './gestures';
 export { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
+export {
+  isPlace,
+  type NodeSpec,
+  PLACE_TOOL,
+  type PlaceControls,
+  type PlaceGesture,
+} from './gestures/place';
 export { MIN_FIELD_FONT } from './gestures/text';
 export {
   DEFAULT_KEYMAP,
@@ -19,6 +26,7 @@ export {
   NUDGE,
   NUDGE_FAR,
 } from './keymap';
+export type { BendMark, Ghost } from './overlay';
 export {
   type ConnectMarks,
   EMPTY_OVERLAY,
@@ -29,6 +37,7 @@ export {
   type OverlayParts,
   type PortMark,
 } from './overlay';
+export { type ItemShift, itemShift } from './picture';
 export {
   DRAG_THRESHOLD,
   describeSelection,
@@ -39,9 +48,16 @@ export {
   pressDown,
   type SelectionChange,
 } from './selection';
+export type { ContextMenuRequest } from './session';
 export {
   createEditor,
   type Editor,
   type EditorOptions,
   type EditorStatus,
 } from './session';
+export {
+  LONG_PRESS_MS,
+  type PointerKind,
+  TOUCH_HIT,
+  TOUCH_SLOP,
+} from './touch';

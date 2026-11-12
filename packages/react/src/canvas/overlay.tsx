@@ -5,14 +5,17 @@
 // and gaps are divided by the zoom, so they look the same at every zoom.
 // Colours come from the theme's variables only.
 
-import type { ReactElement } from 'react';
+import type { Rect } from '@drawsmith/core';
+import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import type {
+  BendMark,
   ConnectMarks,
   HandleMark,
   Outline,
   Overlay,
 } from '../editor/session';
 import type { SnapGuide } from '../snap';
+import { meets } from './items';
 
 /** Room between an element and its outline, in screen pixels. */
 const GAP = 4;
@@ -27,12 +30,57 @@ const HANDLE = 8;
 /** Half the length of the ticks at the ends of a gap marker, in screen
  *  pixels. */
 const TICK = 4;
+/** How much larger handles are drawn while the last pointer was a
+ *  finger, which hides what it aims at. */
+const TOUCH_SCALE = 1.5;
+/** Radius of the mark where a long press took effect, in screen
+ *  pixels. */
+const HOLD_RADIUS = 22;
 
-function OutlineShape(props: {
+interface OutlineProps {
   outline: Outline;
   zoom: number;
   hover: boolean;
-}): ReactElement {
+}
+
+/** Whether two outlines draw the same thing. */
+function sameShape(a: OutlineProps, b: OutlineProps): boolean {
+  if (a.zoom !== b.zoom || a.hover !== b.hover) return false;
+  const p = a.outline;
+  const q = b.outline;
+  if (p === q) return true;
+  if (p.kind === 'edge' || q.kind === 'edge')
+    return p.kind === 'edge' && q.kind === 'edge' && p.points === q.points;
+  return (
+    p.box.x === q.box.x &&
+    p.box.y === q.box.y &&
+    p.box.w === q.box.w &&
+    p.box.h === q.box.h
+  );
+}
+
+/** Whether an outline lies at least partly inside `area`. */
+function seen(o: Outline, area: Rect): boolean {
+  if (o.kind !== 'edge')
+    return meets(area, o.box.x, o.box.y, o.box.x + o.box.w, o.box.y + o.box.h);
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const p of o.points) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return meets(area, x0, y0, x1, y1);
+}
+
+/** One outline. Memoised, so a selection of hundreds redraws only the
+ *  outlines that moved. */
+const OutlineShape = memo(function OutlineShape(
+  props: OutlineProps
+): ReactElement {
   const { outline, zoom, hover } = props;
   const opacity = hover ? 0.55 : 1;
   if (outline.kind === 'edge') {
@@ -67,6 +115,66 @@ function OutlineShape(props: {
       strokeWidth={STROKE}
       vectorEffect='non-scaling-stroke'
     />
+  );
+}, sameShape);
+
+/** More selected outlines than this are drawn as one path for boxes and
+ *  one for edges, so selecting thousands of elements adds two elements to
+ *  the page rather than thousands. */
+const MERGE_ABOVE = 100;
+
+/** Many outlines at once: the same rounded boxes and edge bands, each
+ *  kind one path. Where two bands cross they are not drawn darker. */
+function ManyOutlines(props: {
+  outlines: readonly Outline[];
+  zoom: number;
+}): ReactElement {
+  const { outlines, zoom } = props;
+  const gap = GAP / zoom;
+  let boxes = '';
+  let lines = '';
+  for (const o of outlines) {
+    if (o.kind === 'edge') {
+      o.points.forEach((p, i) => {
+        lines += `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`;
+      });
+      continue;
+    }
+    const x0 = o.box.x - gap;
+    const y0 = o.box.y - gap;
+    const x1 = o.box.x + o.box.w + gap;
+    const y1 = o.box.y + o.box.h + gap;
+    const r = Math.min(RADIUS / zoom, (x1 - x0) / 2, (y1 - y0) / 2);
+    const a = `A${r} ${r} 0 0 1`;
+    boxes +=
+      `M${x0 + r} ${y0}H${x1 - r}${a} ${x1} ${y0 + r}V${y1 - r}` +
+      `${a} ${x1 - r} ${y1}H${x0 + r}${a} ${x0} ${y1 - r}V${y0 + r}` +
+      `${a} ${x0 + r} ${y0}Z`;
+  }
+  return (
+    <>
+      {lines ? (
+        <path
+          d={lines}
+          fill='none'
+          stroke='var(--ds-selection)'
+          strokeOpacity={0.3}
+          strokeWidth={EDGE_BAND}
+          strokeLinecap='round'
+          strokeLinejoin='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      {boxes ? (
+        <path
+          d={boxes}
+          fill='none'
+          stroke='var(--ds-selection)'
+          strokeWidth={STROKE}
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -119,10 +227,21 @@ function Handle(props: { mark: HandleMark; zoom: number }): ReactElement {
   );
 }
 
-/** The overlay, as SVG elements for the canvas's transformed group. */
-export function OverlayLayer(props: { overlay: Overlay }): ReactElement {
-  const { overlay } = props;
+/** The overlay, as SVG elements for the canvas's transformed group. With
+ *  an `area`, the part of a large diagram drawn, outlines of the selection
+ *  outside it are left out, as the items they go round are. */
+export function OverlayLayer(props: {
+  overlay: Overlay;
+  area?: Rect | null;
+}): ReactElement {
+  const { overlay, area } = props;
   const { zoom, marquee } = overlay;
+  // Handles are sized by the zoom they are given, so a smaller one draws
+  // them larger on screen.
+  const handleZoom = overlay.touch ? zoom / TOUCH_SCALE : zoom;
+  const selection = area
+    ? overlay.selection.filter(o => seen(o, area))
+    : overlay.selection;
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: the overlay holds nothing that takes focus
     <g className='ds-overlay' pointerEvents='none' aria-hidden='true'>
@@ -130,14 +249,18 @@ export function OverlayLayer(props: { overlay: Overlay }): ReactElement {
         <OutlineShape outline={overlay.hover} zoom={zoom} hover />
       ) : null}
       {overlay.drop ? <DropTarget outline={overlay.drop} zoom={zoom} /> : null}
-      {overlay.selection.map(o => (
-        <OutlineShape
-          key={`${o.kind}:${o.id}`}
-          outline={o}
-          zoom={zoom}
-          hover={false}
-        />
-      ))}
+      {selection.length > MERGE_ABOVE ? (
+        <ManyOutlines outlines={selection} zoom={zoom} />
+      ) : (
+        selection.map(o => (
+          <OutlineShape
+            key={`${o.kind}:${o.id}`}
+            outline={o}
+            zoom={zoom}
+            hover={false}
+          />
+        ))
+      )}
       {marquee ? (
         <rect
           className='ds-marquee'
@@ -161,13 +284,72 @@ export function OverlayLayer(props: { overlay: Overlay }): ReactElement {
         </g>
       ) : null}
       {overlay.connect ? (
-        <ConnectLayer marks={overlay.connect} zoom={zoom} />
+        <ConnectLayer marks={overlay.connect} zoom={handleZoom} />
       ) : null}
       <g className='ds-handles'>
         {overlay.handles.map(m => (
-          <Handle key={m.handle} mark={m} zoom={zoom} />
+          <Handle key={m.handle} mark={m} zoom={handleZoom} />
         ))}
       </g>
+      {overlay.ghost ? (
+        <path
+          className='ds-ghost'
+          transform={`translate(${overlay.ghost.box.x} ${overlay.ghost.box.y})`}
+          d={overlay.ghost.d}
+          fill='var(--ds-selection)'
+          fillOpacity={0.12}
+          stroke='var(--ds-selection)'
+          strokeWidth={STROKE}
+          strokeDasharray='4 3'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      {overlay.bends.length > 0 ? (
+        <BendLayer marks={overlay.bends} zoom={handleZoom} />
+      ) : null}
+      {overlay.hold ? (
+        <HoldMark
+          key={`${overlay.hold.x} ${overlay.hold.y}`}
+          x={overlay.hold.x}
+          y={overlay.hold.y}
+          zoom={zoom}
+        />
+      ) : null}
+    </g>
+  );
+}
+
+/** Diameter of a bend handle, and of the smaller one at the middle of a
+ *  segment, in screen pixels. */
+const BEND = 10;
+const BEND_MIDDLE = 8;
+
+/** The handles that bend the selected edge: round and filled with the
+ *  selection colour, so they read apart from the white squares at its
+ *  ends and round a node, with a ring of the surface colour so they show
+ *  on the line they sit on. */
+function BendLayer(props: {
+  marks: readonly BendMark[];
+  zoom: number;
+}): ReactElement {
+  const { marks, zoom } = props;
+  return (
+    <g className='ds-bends'>
+      {marks.map(m => (
+        <circle
+          key={`${m.middle ? 'm' : 'b'}${m.index}`}
+          data-bend={m.middle ? 'middle' : 'bend'}
+          data-index={m.index}
+          cx={m.x}
+          cy={m.y}
+          r={(m.middle ? BEND_MIDDLE : BEND) / 2 / zoom}
+          fill='var(--ds-selection)'
+          fillOpacity={m.middle ? 0.8 : 1}
+          stroke='var(--ds-surface)'
+          strokeWidth={1.5}
+          vectorEffect='non-scaling-stroke'
+        />
+      ))}
     </g>
   );
 }
@@ -275,6 +457,43 @@ function DropTarget(props: { outline: Outline; zoom: number }): ReactElement {
       fillOpacity={0.06}
       stroke='var(--ds-selection)'
       strokeWidth={2.5}
+      vectorEffect='non-scaling-stroke'
+    />
+  );
+}
+
+/** Where a long press took effect: a ring that fades in and out once,
+ *  and is simply shown for a reader who prefers reduced motion. */
+function HoldMark(props: { x: number; y: number; zoom: number }): ReactElement {
+  const { x, y, zoom } = props;
+  const ref = useRef<SVGCircleElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const win = el?.ownerDocument.defaultView;
+    if (
+      !el?.animate ||
+      win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    const a = el.animate([{ opacity: 0 }, { opacity: 0.6 }, { opacity: 0 }], {
+      duration: 600,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    });
+    return () => a.cancel();
+  }, []);
+  return (
+    <circle
+      ref={ref}
+      className='ds-hold'
+      cx={x}
+      cy={y}
+      r={HOLD_RADIUS / zoom}
+      fill='var(--ds-selection)'
+      fillOpacity={0.12}
+      stroke='var(--ds-selection)'
+      strokeWidth={1.5}
+      opacity={0.6}
       vectorEffect='non-scaling-stroke'
     />
   );

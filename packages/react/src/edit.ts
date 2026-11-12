@@ -5,6 +5,7 @@
 export * from './canvas';
 export * from './editor/clipboard';
 export * from './editor/keys';
+export * from './editor/labels';
 export * from './editor/session';
 export type { Viewport, ViewportController } from './editor/viewport';
 export * from './hooks';

@@ -17,8 +17,15 @@ export interface ModuleBoundaries {
      path that leaves it, and no package (Drawsmith's or anyone's, Node
      built-ins included) unless it is on the module's `allow` list. Test
      files may also import the owning package's devDependencies and Node
-     built-ins. */
-  selfContained: { folder: string; allow: string[]; reason: string }[];
+     built-ins. With `exact`, `allow` names import specifiers rather than
+     packages: `@drawsmith/react` then allows that entry and none of its
+     subpaths, and an item ending in `/*` allows every subpath under it. */
+  selfContained: {
+    folder: string;
+    allow: string[];
+    exact?: boolean;
+    reason: string;
+  }[];
   /* Folders that must never import the listed packages (subpaths
      included), tests included. */
   forbidden: { folder: string; imports: string[]; reason: string }[];
@@ -153,6 +160,21 @@ function owner(packages: Workspace[], dir: string): Workspace | undefined {
   return packages.find(pkg => inside(pkg.dir, dir));
 }
 
+/* Whether a self-contained module's rule allows an import: by package
+   name, or with `exact` by the specifier itself or a `/*` pattern. */
+function allows(
+  rule: ModuleBoundaries['selfContained'][number],
+  specifier: string,
+  target: string
+): boolean {
+  if (!rule.exact) return rule.allow.includes(target);
+  return rule.allow.some(item =>
+    item.endsWith('/*')
+      ? specifier.startsWith(item.slice(0, -1))
+      : item === specifier
+  );
+}
+
 function checkSelfContained(
   root: string,
   packages: Workspace[],
@@ -179,7 +201,7 @@ function checkSelfContained(
       }
       const builtin = isBuiltin(specifier);
       const target = builtin ? specifier : (packageName(specifier) ?? '');
-      if (rule.allow.includes(target)) continue;
+      if (allows(rule, specifier, target)) continue;
       if (isTest && (builtin || devDependencies.includes(target))) continue;
       problems.push({
         pkg: label,

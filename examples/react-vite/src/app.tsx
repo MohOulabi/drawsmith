@@ -190,6 +190,9 @@ export function App() {
         <a className='jump' href='edit.html'>
           Edit a diagram
         </a>
+        <a className='jump' href='kit.html'>
+          Edit with the kit
+        </a>
         <fieldset className='segmented' aria-label='Theme'>
           {(['light', 'dark', 'auto'] as const).map(t => (
             <label key={t} className={theme === t ? 'on' : undefined}>

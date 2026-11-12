@@ -194,6 +194,8 @@ describe('command registry', () => {
     setLayout: 'a document setting with a value: a panel',
     setMessageY: 'needs a message and a y: a pointer gesture',
     styleSelection: 'needs a style: a picker',
+    clearWaypoints:
+      'gives the selected edges back to the router; no key is expected, a host binds one if it wants it',
   };
 
   it('binds every command or says why not', () => {

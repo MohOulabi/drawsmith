@@ -207,6 +207,48 @@ describe('checkGraph: module boundaries', () => {
     ]);
   });
 
+  it('reads an exact allow list as specifiers, with /* for subpaths', () => {
+    fixture = repo({
+      'packages/react/src/ui/index.ts': [
+        "import { useState } from 'react';",
+        "import { Root } from '@drawsmith/react/edit';",
+        "import { Diagram } from '@drawsmith/react';",
+        "import type { DiagramDoc } from '@drawsmith/core';",
+        "import { addNode } from '@drawsmith/core/edit';",
+        "import { ServerDiagram } from '@drawsmith/react/server';",
+        "import { createPortal } from 'react-dom/client';",
+        "import { useLabels } from '../hooks';",
+      ].join('\n'),
+    });
+    const rules: ModuleBoundaries = {
+      selfContained: [
+        {
+          folder: 'packages/react/src/ui',
+          allow: [
+            'react',
+            'react-dom',
+            '@drawsmith/react',
+            '@drawsmith/react/edit',
+            '@drawsmith/core',
+            '@drawsmith/core/*',
+          ],
+          exact: true,
+          reason: 'only what a host could import',
+        },
+      ],
+      forbidden: [],
+    };
+    expect(
+      checkGraph(fixture.root, rules).problems.map(
+        p => `${p.file}: ${p.message}`
+      )
+    ).toEqual([
+      'packages/react/src/ui/index.ts: is a self-contained module but imports "@drawsmith/react/server" (it may import only react, react-dom, @drawsmith/react, @drawsmith/react/edit, @drawsmith/core, @drawsmith/core/*)',
+      'packages/react/src/ui/index.ts: is a self-contained module but imports "react-dom/client" (it may import only react, react-dom, @drawsmith/react, @drawsmith/react/edit, @drawsmith/core, @drawsmith/core/*)',
+      'packages/react/src/ui/index.ts: is a self-contained module but imports "../hooks", which is outside its folder',
+    ]);
+  });
+
   it('fails React in the editor and the React binding in core', () => {
     fixture = repo({
       'packages/react/src/editor/gestures.ts': [

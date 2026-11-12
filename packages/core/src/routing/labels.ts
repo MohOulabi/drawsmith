@@ -304,7 +304,10 @@ function spots(
 export function placeMiddleLabels(
   paths: EdgePath[],
   labels: readonly MiddleLabel[],
-  obstacles: LabelObstacles
+  obstacles: LabelObstacles,
+  /** Keep each label on its own line, over another edge's line or a
+   *  frame's border if it must, rather than beside it or away from it. */
+  onLine = false
 ): void {
   const solid = grid<Rect>();
   const nodes = grid<Rect>();
@@ -352,14 +355,18 @@ export function placeMiddleLabels(
       return true;
     };
     const { on, off, close } = spots(path.points, label);
+    const beside = () => close.find(c => free(centred(c, label.size), true));
     const pick =
       on.find(c => free(centred(c, label.size), true)) ??
       // Just beside the line, hiding no other edge, reads as this edge's
       // better than on it over another edge's line.
-      close.find(c => free(centred(c, label.size), true)) ??
+      (onLine ? undefined : beside()) ??
       on.find(c => free(centred(c, label.size), false)) ??
       // Touching what is beside it, still on the line, before leaving it.
       on.find(c => free(centred(c, label.size), false, 0)) ??
+      // On its line across a frame's border rather than beside it.
+      (onLine ? on.find(bare) : undefined) ??
+      (onLine ? beside() : undefined) ??
       off.find(c => free(centred(c, label.size), false)) ??
       // Nowhere free: over another label or a frame's border rather than
       // over a node, on the line first.
@@ -386,6 +393,8 @@ export interface LabelPlan {
   /** Place only these edges' labels. Absent: every edge's. The others
    *  still count when telling a decision's branches apart. */
   only?: ReadonlySet<Id>;
+  /** Keep labels on their own lines before trying just beside them. */
+  onLine?: boolean;
 }
 
 /** Places the middle label of every edge in `plan` that has one, on
@@ -427,9 +436,10 @@ export function placeLabels(
     const title = plan.titles.get(f.id);
     if (title) titles.push(...titleCorners(f, title));
   }
-  placeMiddleLabels(g.edges, list, {
-    nodes: [...g.nodes, ...taken],
-    frames: g.groups,
-    titles,
-  });
+  placeMiddleLabels(
+    g.edges,
+    list,
+    { nodes: [...g.nodes, ...taken], frames: g.groups, titles },
+    plan.onLine
+  );
 }

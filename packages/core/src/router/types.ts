@@ -74,6 +74,10 @@ export interface EdgeRequest {
    *  only a little cheaper does not replace its shape, so routes do not
    *  flip between two near-equal paths while something moves. */
   previous?: Point[];
+  /** The route this edge is drawn with. It is kept as given, and its ends
+   *  hold their places on their sides while other edges are spread, until
+   *  a move or `reroute` marks the edge. Absent: the edge is routed. */
+  route?: Point[];
 }
 
 /** Everything one routing call needs. */

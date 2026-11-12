@@ -102,11 +102,19 @@ export interface Router {
    * corridors they touch. Returns true when no marked edge is left.
    */
   step(timeUp?: () => boolean): boolean;
-  /** Reroutes every marked edge and settles every corridor. */
+  /** Reroutes every marked edge exactly and settles the edges changed
+   *  since the last `commit`, round the edges that stay. Gives the same
+   *  routes again when nothing changed since the last call. */
   settle(): RoutedEdge[];
   /** The edges marked and not yet rerouted, whose routes are their old
    *  ones carried along with the moved boxes. */
   waiting(): string[];
+  /** Marks edges whose requests changed (their waypoints) for rerouting;
+   *  nothing is rerouted until `step`. */
+  reroute(ids: readonly string[]): void;
+  /** Ends an edit: the edges it changed stay as they are, as every other
+   *  edge does, until something marks them again. */
+  commit(): void;
 }
 
 const PADS = [80, 320];
@@ -179,6 +187,18 @@ class Engine implements Router {
   /** Whether the diagram runs in rows (its edges mostly join boxes side by
    *  side) rather than in columns. */
   private rows = true;
+  /** Edges changed since the last `commit`: they may be rerouted, slid
+   *  and settled. The ends of every other edge hold their places. */
+  private free = new Set<number>();
+  /** Something changed since the last `settle`. */
+  private unsettled = false;
+  /** Items moved since the last `commit`. */
+  private shifted = new Set<number>();
+  /** How edges that changed only because a moved box came near them
+   *  were before, to go back to once it has gone. */
+  private saved = new Map<number, Ed>();
+  /** Stretches a search keeps out of, besides the boxes. */
+  private avoid: Box[] = [];
 
   constructor(input: RouteInput, options: RouterOptions = {}) {
     this.o = {
@@ -245,16 +265,139 @@ class Engine implements Router {
       if (gx > 0 !== gy > 0) across += gx > 0 ? 1 : -1;
     }
     this.rows = across >= 0;
-    for (const e of this.edges) this.routeBase(e, e.req.previous);
+    // Edges drawn already keep their routes; the rest are routed round
+    // them.
+    const todo = this.edges.filter(e => !this.hold(e));
+    for (const e of todo) {
+      this.free.add(e.n);
+      this.routeBase(e, e.req.previous);
+    }
     // Each edge saw only the edges before it. Edges that cross others
     // are searched again now that every route is known.
-    for (const e of this.edges)
-      if (e.crossed) this.routeBase(e, e.req.previous);
+    for (const e of todo) if (e.crossed) this.routeBase(e, e.req.previous);
     // Twice, so a straight edge's two ends can agree on their line.
     const keys = [...this.groups.keys()].sort((x, y) => x - y);
     for (const key of [...keys, ...keys]) this.spread(key);
-    for (const e of this.edges) this.applySlides(e);
-    this.settleEdges(this.edges);
+    const list = this.edges.filter(e => this.free.has(e.n));
+    for (const e of list) this.applySlides(e);
+    this.settleFree(list);
+  }
+
+  /** Settles the edges this edit changed round the edges that stay. One
+   *  left lying along another edge, with no room between them in the
+   *  corridor, is searched again keeping out of that stretch and settled
+   *  again, twice at most. */
+  private settleFree(list: Ed[]): void {
+    if (list.length === this.edges.length) {
+      this.settleEdges(list);
+      return;
+    }
+    this.settleEdges(list, this.still(list));
+    for (let round = 0; round < 2; round++) {
+      const now = this.edges.filter(e => this.free.has(e.n));
+      const tight = this.tight(now);
+      if (!tight.size) return;
+      const keys = new Set<number>();
+      for (const [e, boxes] of tight) {
+        this.avoid = boxes;
+        this.routeBase(e, undefined);
+        for (const end of [0, 1])
+          if ((e.sides[end] as number) >= 0)
+            keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
+      }
+      const slid = new Set([...tight.keys()].map(e => e.n));
+      const sorted = [...keys].sort((x, y) => x - y);
+      for (const k of [...sorted, ...sorted])
+        for (const n of this.spread(k)) slid.add(n);
+      for (const n of [...slid].sort((x, y) => x - y))
+        this.applySlides(this.edges[n] as Ed);
+      this.avoid = [];
+      const all = this.edges.filter(e => this.free.has(e.n));
+      this.settleEdges(all, this.still(all));
+    }
+  }
+
+  /** Edges of `list` with a stretch closer than the spacing to a stretch
+   *  of another edge, running the same way beside it, with the boxes round
+   *  those other stretches; of two in `list`, the later one. */
+  private tight(list: Ed[]): Map<Ed, Box[]> {
+    const gap = this.o.spacing - 0.5;
+    const out = new Map<Ed, Box[]>();
+    const mine = new Set(list.map(e => e.n));
+    for (const f of [...list, ...this.still(list)])
+      for (let j = 1; j < f.out.length; j++) {
+        const c = f.out[j - 1] as Point;
+        const d = f.out[j] as Point;
+        const h = c.y === d.y;
+        const [lo, hi] = h
+          ? [Math.min(c.x, d.x), Math.max(c.x, d.x)]
+          : [Math.min(c.y, d.y), Math.max(c.y, d.y)];
+        for (const e of list) {
+          if (e === f || (mine.has(f.n) && e.n < f.n)) continue;
+          for (let k = 1; k < e.out.length; k++) {
+            const a = e.out[k - 1] as Point;
+            const b = e.out[k] as Point;
+            if ((a.y === b.y) !== h || (h ? a.x === b.x : a.y === b.y))
+              continue;
+            const across = h ? a.y - c.y : a.x - c.x;
+            const lo2 = Math.max(lo, Math.min(h ? a.x : a.y, h ? b.x : b.y));
+            const hi2 = Math.min(hi, Math.max(h ? a.x : a.y, h ? b.x : b.y));
+            if (Math.abs(across) >= gap || hi2 - lo2 <= 1) continue;
+            const box = h
+              ? { x: lo, y: c.y - gap, w: hi - lo, h: 2 * gap }
+              : { x: c.x - gap, y: lo, w: 2 * gap, h: hi - lo };
+            const boxes = out.get(e);
+            if (boxes) boxes.push(box);
+            else out.set(e, [box]);
+          }
+        }
+      }
+    return out;
+  }
+
+  /** Takes the route an edge is drawn with as its own, when it gives one:
+   *  its sides are read from its first and last stretches. */
+  private hold(e: Ed): boolean {
+    const given = e.req.route;
+    if (!given || given.length < 2) return false;
+    const out = given.map(p => ({ x: p.x, y: p.y }));
+    const pts = simplify(out);
+    const n = pts.length;
+    if (n < 2) return false;
+    e.base = pts;
+    e.out = out;
+    const want = [e.req.from.run ?? this.o.margin, e.req.to.run ?? this.o.run];
+    for (const end of [0, 1]) {
+      const p0 = pts[end ? n - 1 : 0] as Point;
+      const p1 = pts[end ? n - 2 : 1] as Point;
+      e.runs[end] = Math.min(
+        want[end] as number,
+        Math.abs(p1.x - p0.x) + Math.abs(p1.y - p0.y)
+      );
+      if (
+        (end ? e.req.to : e.req.from).port ||
+        (p0.x !== p1.x && p0.y !== p1.y)
+      )
+        continue;
+      const d = heading(p0, p1);
+      const side = this.inward(e, end) ? (d + 2) & 3 : d;
+      e.sides[end] = side;
+      const key = (e.ends[end] as number) * 4 + side;
+      const list = this.groups.get(key);
+      if (list) list.push(e.n * 2 + end);
+      else this.groups.set(key, [e.n * 2 + end]);
+    }
+    this.setRaw(e, pts);
+    if (e.req.label) e.slots = slotsOf(this.ctx, pts, e.req.label, e.runs);
+    return true;
+  }
+
+  /** The edges that run beside `list` and have not changed, to settle it
+   *  round. */
+  private still(list: Ed[]): Ed[] {
+    return this.around(new Set(list.map(e => e.n))).filter(
+      e => !this.free.has(e.n)
+    );
   }
 
   private addItem(b: Obstacle | Frame, frame: boolean): void {
@@ -381,6 +524,11 @@ class Engine implements Router {
           : aligned(x, y, s, this.o.spacing);
       if (common !== undefined && Math.abs(common - (ts[0] as number)) > 0.5)
         ts.push(common);
+      // In line with the nearest waypoint, so a route bent by hand leaves
+      // straight towards its first bend.
+      const w = e.req.waypoints?.at(-end);
+      const t = w && !fix && !loop ? lat(w, s) : lo;
+      if (t > lo && t < hi) ts.push(t);
       for (const t of ts) {
         const term = this.terminal(e, end, s, t, L(s));
         if (was >= 0 && s !== was) term.extra += this.o.bendCost;
@@ -531,7 +679,9 @@ class Engine implements Router {
   }
 
   private blocks(win: Box, e: Ed, mA: number, mB: number): Block[] {
-    const out: Block[] = [];
+    const out: Block[] = this.avoid
+      .filter(b => overlaps(b, win))
+      .map(b => ({ ...b, m: 0 }));
     for (const i of this.index.query(grow(win, this.o.margin))) {
       const o = this.items[i] as Item;
       const mo = i === e.ends[0] ? mA : i === e.ends[1] ? mB : this.o.margin;
@@ -701,24 +851,57 @@ class Engine implements Router {
       const e = this.edges[row.ref >> 1] as Ed;
       const end = row.ref & 1;
       const straight = e.base.length === 2 && !e.failed;
-      weight.push(straight ? 20 : 1);
+      // An end of an edge bent by hand stays where the search put it, in
+      // line with its waypoint.
+      const held = e.req.waypoints?.length;
+      weight.push(straight || held ? 20 : 1);
       return straight
         ? (e.t[1 - end] ?? lat(e.base[end ? 1 : 0] as Point, s))
-        : lo + ((k + 1) * (hi - lo)) / (n + 1);
+        : held
+          ? lat(e.base[end ? e.base.length - 1 : 0] as Point, s)
+          : lo + ((k + 1) * (hi - lo)) / (n + 1);
     });
     const gap = Math.min(2 * this.o.spacing, (hi - lo) / (n + 1));
-    const at =
-      n < 2
-        ? wish.map(w => Math.min(hi, Math.max(lo, w)))
-        : (place(
-            wish,
-            wish.map(() => lo + gap / 2),
-            wish.map(() => hi - gap / 2),
-            gap,
-            true,
-            weight
-          ) as number[]);
+    // The ends of edges that have not changed hold their places, and the
+    // others go round them; where there is no room, the held end nearest
+    // the trouble lets go, one at a time.
+    const held = rows.map(row => {
+      const e = this.edges[row.ref >> 1] as Ed;
+      if (this.free.has(e.n)) return undefined;
+      return lat(e.out[row.ref & 1 ? e.out.length - 1 : 0] as Point, s);
+    });
+    let at: number[] | undefined;
+    while (!at) {
+      if (held.every(h => h === undefined))
+        at =
+          n < 2
+            ? wish.map(w => Math.min(hi, Math.max(lo, w)))
+            : (place(
+                wish,
+                wish.map(() => lo + gap / 2),
+                wish.map(() => hi - gap / 2),
+                gap,
+                true,
+                weight
+              ) as number[]);
+      else {
+        const fit = fitAround(
+          wish,
+          held,
+          lo + gap / 2,
+          hi - gap / 2,
+          gap,
+          weight
+        );
+        if (typeof fit !== 'number') at = fit;
+        else {
+          held[fit] = undefined;
+          this.free.add((rows[fit] as (typeof rows)[number]).ref >> 1);
+        }
+      }
+    }
     rows.forEach((row, k) => {
+      if (held[k] !== undefined) return;
       const e = this.edges[row.ref >> 1] as Ed;
       const end = row.ref & 1;
       const base = lat(e.base[end ? e.base.length - 1 : 0] as Point, s);
@@ -804,6 +987,8 @@ class Engine implements Router {
       if (!clear(this.ctx, a, b, m, e.ends)) return false;
       // Away from its own ends, a route keeps out of them too.
       if (!ends && !clear(this.ctx, a, b, 0, [])) return false;
+      // Nor into a stretch it is kept out of.
+      for (const o of this.avoid) if (overlaps(segBox(a, b), o)) return false;
     }
     return true;
   }
@@ -932,9 +1117,10 @@ class Engine implements Router {
           if (list) list.push([lo, hi]);
           else lines.set(key, [[lo, hi]]);
         });
-      // The edges that stayed and now share a stretch of line with one
-      // that moved.
+      // The edges that stayed, changed earlier in this edit, and now share
+      // a stretch of line with one that moved.
       const hit = still.filter(f => {
+        if (!this.free.has(f.n)) return false;
         let on = false;
         each(f, (key, lo, hi) => {
           for (const [l, h] of lines.get(key) ?? [])
@@ -956,6 +1142,7 @@ class Engine implements Router {
       if (i === undefined) continue;
       const it = this.items[i] as Item;
       const old: Box = { x: it.x, y: it.y, w: it.w, h: it.h };
+      this.shifted.add(i);
       if (!it.frame) this.index.remove(i, it);
       it.x = c.x;
       it.y = c.y;
@@ -985,18 +1172,34 @@ class Engine implements Router {
         });
       }
       if (it.frame) continue;
-      // Edges the box now comes too close to are rerouted at once; those
-      // that went round where it was may take a shorter way, which can
-      // wait for the settle when the drag ends.
-      for (const b of [old, it])
-        for (const id of this.segs.query(grow(b, this.o.margin))) {
-          const [p, q] = this.segment(id);
-          if (!overlaps(segBox(p, q), b, this.o.margin - 0.5)) continue;
-          if (b === it)
-            fresh.push({ n: id >> SEG_BITS, d: Number.POSITIVE_INFINITY });
-          else this.rough.add(id >> SEG_BITS);
-        }
+      // Edges the box now comes too close to are rerouted at once. Those
+      // that went round where it was keep their routes.
+      // Settling may have moved a drawn line up to a corridor away from
+      // the raw route the index holds. The line as drawn decides, and for
+      // an edge this edit changed, which is settled from its raw route
+      // again, that route too.
+      const near = new Set<number>();
+      for (const id of this.segs.query(grow(it, this.o.margin + REACH)))
+        near.add(id >> SEG_BITS);
+      for (const n of [...near].sort((a, b) => a - b)) {
+        const e = this.edges[n] as Ed;
+        if (
+          !this.passes(e.out, it) &&
+          !(this.free.has(n) && this.passes(e.raw, it))
+        )
+          continue;
+        if (!this.free.has(n) && !this.saved.has(n))
+          this.saved.set(n, {
+            ...e,
+            sides: [...e.sides],
+            t: [...e.t],
+            runs: [...e.runs],
+            boxes: [],
+          });
+        fresh.push({ n, d: Number.POSITIVE_INFINITY });
+      }
     }
+    if (changes.length) this.unsettled = true;
     // Nearest first; those already waiting keep their place.
     fresh.sort((a, b) => a.d - b.d || a.n - b.n);
     for (const { n } of fresh)
@@ -1034,10 +1237,75 @@ class Engine implements Router {
         pts[i1] = level ? { x: p1.x, y: p1.y + dy } : { x: p1.x + dx, y: p1.y };
     }
     e.out = simplify(pts);
+    // Its label slots belong to the route before.
+    delete e.slots;
+    this.free.add(e.n);
   }
 
   step(timeUp?: () => boolean): boolean {
+    this.restore();
     return this.advance(timeUp, false);
+  }
+
+  /** Whether a line passes through, or closer than the clearance to, a
+   *  box. */
+  private passes(pts: Point[], b: Box): boolean {
+    for (let k = 1; k < pts.length; k++)
+      if (
+        overlaps(
+          segBox(pts[k - 1] as Point, pts[k] as Point),
+          b,
+          this.o.margin - 0.5
+        )
+      )
+        return true;
+    return false;
+  }
+
+  /** Puts back the routes of edges a moved box came near, once every box
+   *  moved in this edit is clear of where they were. */
+  private restore(): void {
+    for (const [n, was] of this.saved) {
+      let clearOf = true;
+      for (const i of this.shifted) {
+        const it = this.items[i] as Item;
+        if (!it.frame && this.passes(was.out, it)) clearOf = false;
+      }
+      if (!clearOf) continue;
+      const e = this.edges[n] as Ed;
+      this.leaveGroups(e);
+      Object.assign(e, { ...was, boxes: e.boxes });
+      if (!was.slots) delete e.slots;
+      for (const end of [0, 1]) {
+        const side = e.sides[end] as number;
+        if (side < 0) continue;
+        const key = (e.ends[end] as number) * 4 + side;
+        const list = this.groups.get(key);
+        if (list) list.push(e.n * 2 + end);
+        else this.groups.set(key, [e.n * 2 + end]);
+      }
+      this.setRaw(e, was.raw);
+      this.saved.delete(n);
+      this.free.delete(n);
+      this.rough.delete(n);
+      this.later.delete(n);
+      if (this.queued.delete(n)) this.queue.splice(this.queue.indexOf(n), 1);
+    }
+  }
+
+  reroute(ids: readonly string[]): void {
+    for (const e of this.edges)
+      if (ids.includes(e.req.id) && !this.queued.has(e.n)) {
+        this.queued.add(e.n);
+        this.queue.push(e.n);
+        this.unsettled = true;
+      }
+  }
+
+  commit(): void {
+    this.free.clear();
+    this.shifted.clear();
+    this.saved.clear();
   }
 
   /** Reroutes marked edges; while dragging (`exact` false) with a search
@@ -1066,6 +1334,7 @@ class Engine implements Router {
             keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
       };
       sides();
+      this.free.add(n);
       this.routeBase(e, e.base.length ? e.base : e.req.previous);
       if (exact) this.rough.delete(n);
       else this.rough.add(n);
@@ -1099,6 +1368,8 @@ class Engine implements Router {
   }
 
   settle(): RoutedEdge[] {
+    if (!this.unsettled) return this.routes();
+    this.restore();
     // Everything rerouted quickly while dragging is routed again exactly.
     for (const n of [...this.rough].sort((a, b) => a - b))
       if (!this.queued.has(n)) {
@@ -1109,7 +1380,8 @@ class Engine implements Router {
     while (!this.advance(undefined, true)) {
       // Every marked edge, without a time limit.
     }
-    this.settleEdges(this.edges);
+    this.settleFree(this.edges.filter(e => this.free.has(e.n)));
+    this.unsettled = false;
     return this.routes();
   }
 }
@@ -1171,6 +1443,88 @@ function aligned(
   // Two flat sides must share some room, not just touch at a corner.
   const point = fa[0] === fa[1] || fb[0] === fb[1];
   return gap > 0 && hi - lo >= (point ? 0 : room) ? (lo + hi) / 2 : undefined;
+}
+
+/**
+ * Places the ends along a side that `held` does not fix, `gap` apart from
+ * each other and from the held ones, between `lo` and `hi`: in their order
+ * where the held ends leave room, spread evenly unless `weight` says an end
+ * wants its own spot, else each at the free spot nearest its wish. Gives
+ * the index of the held end nearest an end that finds no room, to let go.
+ */
+function fitAround(
+  wish: number[],
+  held: (number | undefined)[],
+  lo: number,
+  hi: number,
+  gap: number,
+  weight: number[]
+): number[] | number {
+  const n = wish.length;
+  const at = held.map((h, k) => h ?? (wish[k] as number));
+  const taken = held.filter((h): h is number => h !== undefined);
+  const nearest = (v: number): number => {
+    let best = 0;
+    held.forEach((h, k) => {
+      const b = held[best];
+      if (
+        h !== undefined &&
+        (b === undefined || Math.abs(h - v) < Math.abs(b - v))
+      )
+        best = k;
+    });
+    return best;
+  };
+  for (let k = 0; k < n; ) {
+    if (held[k] !== undefined) {
+      k++;
+      continue;
+    }
+    let j = k;
+    while (j < n && held[j] === undefined) j++;
+    let a = lo;
+    let b = hi;
+    held.forEach((h, i) => {
+      if (h === undefined) return;
+      if (i < k) a = Math.max(a, h + gap);
+      else b = Math.min(b, h - gap);
+    });
+    const m = j - k;
+    if (b - a >= (m - 1) * gap - 1e-9) {
+      const want = wish
+        .slice(k, j)
+        .map((w, i) =>
+          (weight[k + i] as number) > 1 ? w : a + ((i + 1) * (b - a)) / (m + 1)
+        );
+      const part = place(
+        want,
+        want.map(() => a),
+        want.map(() => b),
+        gap,
+        true,
+        weight.slice(k, j)
+      ) as number[];
+      part.forEach((v, i) => {
+        at[k + i] = v;
+        taken.push(v);
+      });
+    } else
+      for (let i = k; i < j; i++) {
+        const w = Math.min(hi, Math.max(lo, wish[i] as number));
+        let best: number | undefined;
+        for (const c of [w, ...taken.flatMap(t => [t - gap, t + gap])]) {
+          if (c < lo - 1e-9 || c > hi + 1e-9) continue;
+          if (taken.some(t => Math.abs(t - c) < gap - 1e-9)) continue;
+          if (best === undefined || Math.abs(c - w) < Math.abs(best - w))
+            best = c;
+        }
+        if (best === undefined) return nearest(w);
+        at[i] = best;
+        taken.push(best);
+      }
+    k = j;
+  }
+  return at;
 }
 
 /** How two boxes lie apart: the gap between them across x and across y

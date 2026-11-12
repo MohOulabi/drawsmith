@@ -13,6 +13,7 @@ import {
   type Elements,
   paste,
 } from '@drawsmith/core/edit';
+import { DEFAULT_LABELS } from '../labels';
 import type { Rect as ViewRect } from '../viewport';
 import {
   boundsOf,
@@ -62,6 +63,8 @@ export interface ClipboardResult {
   readonly warnings: readonly ClipboardWarning[];
   /** For `unsupported` the Mermaid keyword; for `failed`, why. */
   readonly detail?: string | undefined;
+  /** What it did in words, from the editor's labels: `2 nodes pasted.` */
+  readonly message: string;
 }
 
 type Source = ClipboardResult['source'];
@@ -80,7 +83,7 @@ function result(
   counted?: Counted,
   warnings: readonly ClipboardWarning[] = [],
   detail?: string
-): ClipboardResult {
+): Omit<ClipboardResult, 'message'> {
   return {
     operation,
     status,
@@ -125,7 +128,12 @@ export function attachClipboard(
   let pointer: [number, number] | null = null;
   let detached = false;
 
-  const report = (r: ClipboardResult) => detached || context.onResult?.(r);
+  const report = (r: Omit<ClipboardResult, 'message'>) =>
+    detached ||
+    context.onResult?.({
+      ...r,
+      message: (context.labels?.() ?? DEFAULT_LABELS).clipboard(r),
+    });
   const view = () => context.visibleRect?.() ?? null;
 
   function write(event: ClipboardEvent, operation: 'copy' | 'cut'): void {
@@ -260,7 +268,14 @@ export function attachClipboard(
                 [],
                 read.keyword
               )
-            : result('paste', 'failed', 'mermaid', undefined, [], 'No diagram.')
+            : result(
+                'paste',
+                'failed',
+                'mermaid',
+                undefined,
+                [],
+                (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
+              )
         );
       }),
       'mermaid'

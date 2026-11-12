@@ -83,3 +83,88 @@ export function straightPath(id: string, a: Rect, b: Rect): EdgePath {
   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   return { id, points: [exitPoint(a, cb), exitPoint(b, ca)] };
 }
+
+/** Where an edge meets `box` on its way to `p`: with `square`, in line
+ *  with `p` on the side that faces it, when that side reaches across to
+ *  it; else the middle of the side facing `p`, as the plain line between
+ *  two boxes does. */
+export function attachPoint(box: Rect, p: Point, square: boolean): Point {
+  const right = box.x + box.w;
+  const bottom = box.y + box.h;
+  if (square) {
+    if (p.x > box.x && p.x < right && (p.y <= box.y || p.y >= bottom))
+      return { x: p.x, y: p.y <= box.y ? box.y : bottom };
+    if (p.y > box.y && p.y < bottom && (p.x <= box.x || p.x >= right))
+      return { x: p.x <= box.x ? box.x : right, y: p.y };
+  }
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const dx = (p.x - cx) / Math.max(box.w, 1);
+  const dy = (p.y - cy) / Math.max(box.h, 1);
+  if (Math.abs(dx) >= Math.abs(dy))
+    return { x: dx >= 0 ? right : box.x, y: cy };
+  return { x: cx, y: dy >= 0 ? bottom : box.y };
+}
+
+/** A line between two boxes through `waypoints`, for an edge in a diagram
+ *  that is not routed; `square` keeps its ends square to the boxes where
+ *  they can be. With no waypoints, the straight line. */
+export function throughPath(
+  id: string,
+  a: Rect,
+  b: Rect,
+  waypoints: readonly Point[],
+  square: boolean
+): EdgePath {
+  const first = waypoints[0];
+  const last = waypoints.at(-1);
+  if (!first || !last) return straightPath(id, a, b);
+  return {
+    id,
+    points: [
+      attachPoint(a, first, square),
+      ...waypoints.map(p => ({ x: p.x, y: p.y })),
+      attachPoint(b, last, square),
+    ],
+  };
+}
+
+/** The point halfway along a line. */
+export function middleOf(points: readonly Point[]): Point {
+  let total = 0;
+  for (let i = 1; i < points.length; i++)
+    total += Math.hypot(
+      (points[i] as Point).x - (points[i - 1] as Point).x,
+      (points[i] as Point).y - (points[i - 1] as Point).y
+    );
+  let left = total / 2;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Point;
+    const b = points[i] as Point;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= len && len > 0) {
+      const t = left / len;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    left -= len;
+  }
+  return points[0] ?? { x: 0, y: 0 };
+}
+
+/** `path` with its middle label, of size `size`, centred on its line. */
+export function labelled(
+  path: EdgePath,
+  size: { w: number; h: number } | undefined
+): EdgePath {
+  if (!size) return path;
+  const m = middleOf(path.points);
+  return {
+    ...path,
+    label: {
+      x: round2(m.x - size.w / 2),
+      y: round2(m.y - size.h / 2),
+      w: size.w,
+      h: size.h,
+    },
+  };
+}

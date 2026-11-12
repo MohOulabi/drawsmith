@@ -33,6 +33,7 @@ import {
   type SceneText,
   type TextBlock,
 } from '@drawsmith/core/svg';
+import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
 import type { GestureFactory, LiveEdit } from './types';
@@ -138,13 +139,17 @@ function nameOf(doc: DiagramDoc, id: Id): string {
 }
 
 /** The accessible name of the field for an element. */
-export function fieldName(doc: DiagramDoc, id: Id): string {
+export function fieldName(
+  doc: DiagramDoc,
+  id: Id,
+  labels: Labels = DEFAULT_LABELS
+): string {
   const found = lookup(doc, id);
-  if (found?.kind === 'group') return `Edit title of ${nameOf(doc, id)}`;
+  if (found?.kind === 'group') return labels.editTitle(nameOf(doc, id));
   const e = found?.el as DiagramEdge;
   return found?.kind === 'edge' && !e.label?.trim()
-    ? `Edit label of the line from ${nameOf(doc, e.from)} to ${nameOf(doc, e.to)}`
-    : `Edit label of ${nameOf(doc, id)}`;
+    ? labels.editLineLabel(nameOf(doc, e.from), nameOf(doc, e.to))
+    : labels.editLabel(nameOf(doc, id));
 }
 
 /**
@@ -423,7 +428,7 @@ export const createTextEdit: GestureFactory = ctx => {
       initial: typed ?? original,
       value: typed ?? original,
       serial: ++serial,
-      name: fieldName(st.doc, id),
+      name: fieldName(st.doc, id, ctx.labels()),
       edit: node ? ctx.edit() : null,
       fixedH: node?.w !== undefined && node.h !== undefined ? node.h : null,
       at: d?.at ?? fresh(p, id, can.kind, b),
@@ -434,9 +439,7 @@ export const createTextEdit: GestureFactory = ctx => {
     // A fixed size that does not hold the whole text grows at once, so
     // nothing is cut while it is edited.
     if (o.edit) write(o);
-    ctx.announce(
-      `${o.name}: Enter saves, Shift+Enter adds a line, Escape cancels.`
-    );
+    ctx.announce(ctx.labels().fieldOpened(o.name));
     ctx.changed();
     return true;
   }
@@ -478,8 +481,9 @@ export const createTextEdit: GestureFactory = ctx => {
       pending = { id: o.id, part: o.part, picture: ctx.picture() };
       ctx.store.run(relabel, { id: o.id, label: o.value });
     }
+    const l = ctx.labels();
     ctx.announce(
-      changed ? 'Saved.' : keep ? 'Nothing changed.' : 'Editing cancelled.'
+      changed ? l.fieldSaved : keep ? l.fieldUnchanged : l.fieldCancelled
     );
     ctx.changed();
   }

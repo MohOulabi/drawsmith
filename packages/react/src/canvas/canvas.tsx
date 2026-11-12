@@ -3,14 +3,16 @@
 // component only hosts its element, draws the scene and the overlay it
 // hands out, and applies the view as a transform without rendering.
 
+import type { ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import type { IconSet } from '@drawsmith/core/svg';
-import { SCENE_STYLE, SceneItems } from '@drawsmith/react';
+import { CULL_ABOVE, SCENE_STYLE, SceneItems } from '@drawsmith/react';
 import {
   type CSSProperties,
   type ReactElement,
   type Ref,
   useContext,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -22,6 +24,12 @@ import type { DiagramTheme } from '../diagram/theme';
 import { useThemeAttribute } from '../diagram/theme';
 import type { ClipboardResult } from '../editor/clipboard';
 import {
+  DEFAULT_LABELS,
+  type LabelsInput,
+  mergeLabels,
+} from '../editor/labels';
+import {
+  type ContextMenuRequest,
   createEditor,
   type Editor,
   type EditorAction,
@@ -30,6 +38,7 @@ import {
 } from '../editor/session';
 import type { Viewport } from '../editor/viewport';
 import { RootContext } from '../hooks/context';
+import { CanvasItems, type DrawnArea, inArea, planArea } from './items';
 import { OverlayLayer } from './overlay';
 import { TextFieldLayer } from './text-field';
 
@@ -60,12 +69,26 @@ export interface CanvasProps {
   /** Classes for the root element, which fills the box the host gives it. */
   className?: string;
   style?: CSSProperties;
-  /** The accessible name. Default `Diagram editor`. */
+  /** The accessible name. Default: the `canvas` label, `Diagram
+   *  editor`. */
   title?: string;
   /** Told what each copy, cut and paste did (`3 nodes pasted`, a Mermaid
    *  type that cannot be drawn), for the host to say so. */
   onClipboard?: (result: ClipboardResult) => void;
   ref?: Ref<CanvasHandle>;
+  /** Told the view (pan and zoom) whenever it changes, at most once a
+   *  frame. */
+  onViewportChange?: (view: Viewport) => void;
+  /** Told of each context menu asked for: a right click, the ContextMenu
+   *  key or Shift+F10. While it is given (or `useContextMenu` is in use)
+   *  the browser's own menu stays shut over the canvas. */
+  onContextMenu?: (request: ContextMenuRequest) => void;
+  /** What the editor says, over the `Root`'s labels (or the English
+   *  defaults outside a `Root`): any part of the dictionary. */
+  labels?: LabelsInput;
+  /** The shapes nodes are drawn with. Absent: the `Root`'s, else the
+   *  default registry. */
+  shapes?: ShapeRegistry;
 }
 
 const ZOOM_STEP = 1.25;
@@ -123,10 +146,26 @@ export function Canvas(props: CanvasProps): ReactElement {
   keys.current = root?.keys.keymap;
   const onClipboard = useRef(props.onClipboard);
   onClipboard.current = props.onClipboard;
+  const onView = useRef(props.onViewportChange);
+  onView.current = props.onViewportChange;
+  const onMenu = useRef(props.onContextMenu);
+  onMenu.current = props.onContextMenu;
+  const listensForMenu = props.onContextMenu !== undefined;
+  const shapes = props.shapes ?? root?.shapes;
+  const editors = root?.editors;
+  const labels = useMemo(
+    () => mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
+    [props.labels, root?.labels]
+  );
+  const labelsNow = useRef(labels);
+  labelsNow.current = labels;
   const themeAttr = useThemeAttribute(theme);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  /** What part of a large diagram is drawn; null: all of it. */
+  const [area, setArea] = useState<DrawnArea>(null);
+  const areaRef = useRef<DrawnArea>(null);
 
   // One session per store and element; StrictMode creates and destroys a
   // first one, which lets go of everything it took.
@@ -144,23 +183,66 @@ export function Canvas(props: CanvasProps): ReactElement {
       : undefined;
     const ed = createEditor(svg, {
       store,
+      labels: labelsNow.current,
+      ...(shapes ? { shapes } : {}),
       ...(icons ? { icons } : {}),
       ...(keymap ? { keymap } : {}),
       ...(commands ? { commands } : {}),
       onClipboard: result => onClipboard.current?.(result),
     });
+    // A large diagram keeps only what is near the view in the page: the
+    // view is checked as it moves, without rendering, and what is drawn
+    // is replaced only when the view nears its edge.
+    const replan = (): void => {
+      const scene = ed.getScene();
+      let next: DrawnArea | 'keep' = null;
+      if (scene && scene.items.length > CULL_ABOVE) {
+        const r = ed.viewport.visibleRect();
+        next = planArea(
+          areaRef.current,
+          { x: r.x, y: r.y, w: r.width, h: r.height },
+          scene.viewBox
+        );
+      }
+      if (next === 'keep' || next === areaRef.current) return;
+      areaRef.current = next;
+      setArea(next);
+    };
     const apply = (v: Viewport): void => {
       groupRef.current?.setAttribute('transform', transformOf(v));
+      onView.current?.(v);
+      replan();
     };
     apply(ed.viewport.get());
     const off = ed.viewport.subscribe(apply);
+    const offScene = ed.subscribe(replan);
+    // Inside a `Root`, the hooks reach this session; the canvas that last
+    // had focus is the one they see.
+    const leave = editors?.join(ed);
+    const focused = () => editors?.focus(ed);
+    const host = svg.parentElement;
+    host?.addEventListener('focusin', focused);
     setEditor(ed);
     return () => {
+      host?.removeEventListener('focusin', focused);
+      leave?.();
       off();
+      offScene();
       ed.destroy();
+      areaRef.current = null;
+      setArea(null);
       setEditor(null);
     };
-  }, [store, icons, commands, inRoot]);
+  }, [store, icons, commands, inRoot, shapes, editors]);
+
+  useLayoutEffect(() => {
+    editor?.setLabels(labels);
+  }, [editor, labels]);
+
+  useEffect(() => {
+    if (!editor || !listensForMenu) return;
+    return editor.onContextMenu(request => onMenu.current?.(request));
+  }, [editor, listensForMenu]);
 
   const subscribe = editor?.subscribe ?? NOTHING;
   const scene = useSyncExternalStore(
@@ -197,10 +279,26 @@ export function Canvas(props: CanvasProps): ReactElement {
   );
 
   // Items are drawn again only when the scene changes; unchanged items
-  // are the same records, so only what moved reaches the page.
+  // are the same records, so only what moved reaches the page. A large
+  // scene draws only what is near the view, read from the geometry each
+  // time the scene changes, so what is dragged is drawn wherever it goes
+  // near the view.
+  const big = scene !== null && scene.items.length > CULL_ABOVE;
+  const only = useMemo(() => {
+    const g = editor?.getGeometry();
+    if (!big || !area || !g || !scene) return undefined;
+    return inArea(g, area);
+  }, [editor, big, area, scene]);
   const items = useMemo(
-    () => (scene ? <SceneItems scene={scene} /> : null),
-    [scene]
+    () =>
+      scene ? (
+        big ? (
+          <CanvasItems scene={scene} only={only} />
+        ) : (
+          <SceneItems scene={scene} />
+        )
+      ) : null,
+    [scene, big, only]
   );
 
   return (
@@ -221,8 +319,8 @@ export function Canvas(props: CanvasProps): ReactElement {
         xmlns='http://www.w3.org/2000/svg'
         className='ds-diagram'
         role='application'
-        aria-roledescription='diagram editor'
-        aria-label={title ?? 'Diagram editor'}
+        aria-roledescription={labels.canvasRole}
+        aria-label={title ?? labels.canvas}
         aria-busy={status === 'loading' || undefined}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: an application takes keys while it has focus
         tabIndex={0}
@@ -245,7 +343,9 @@ export function Canvas(props: CanvasProps): ReactElement {
               its items are not read one by one. */}
           {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in the drawing takes focus; the canvas does */}
           <g aria-hidden='true'>{items}</g>
-          {overlay ? <OverlayLayer overlay={overlay} /> : null}
+          {overlay ? (
+            <OverlayLayer overlay={overlay} area={big ? area : null} />
+          ) : null}
         </g>
       </svg>
       <TextFieldLayer editor={editor} field={overlay?.field ?? null} />

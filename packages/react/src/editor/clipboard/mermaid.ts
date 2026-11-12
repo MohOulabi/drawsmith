@@ -12,6 +12,7 @@ import {
 } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { IconSet } from '@drawsmith/core/svg';
+import { DEFAULT_LABELS, type Labels } from '../labels';
 import { boundsOf } from './fragment';
 
 /** A line that is the header of a diagram `fromMermaid` reads, as its
@@ -42,6 +43,8 @@ export interface LayoutContext {
   icons?: IconSet;
   /** Where layout runs; see `layoutDoc`. */
   worker?: LayoutWorkerFactory | false;
+  /** What the editor says. Absent: the English defaults. */
+  labels?: () => Labels;
 }
 
 let tables: Promise<TextMeasurer> | undefined;
@@ -78,7 +81,11 @@ export async function layOut(
   ]);
   const options = { shapes: defaultShapeRegistry, ...context, measurer };
   const laid = await layoutDoc(doc, measure(doc, options).sizes, options);
-  if (!laid.ok) return laid.notes[0]?.message ?? 'Layout failed.';
+  if (!laid.ok)
+    return (
+      laid.notes[0]?.message ??
+      (context.labels?.() ?? DEFAULT_LABELS).layoutFailed
+    );
   const boxes = new Map(laid.geometry.nodes.map(b => [b.id, b]));
   return {
     doc: {

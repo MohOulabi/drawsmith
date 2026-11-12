@@ -8,7 +8,7 @@ import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { describe, expect, it } from 'vitest';
 import { corpusFiles } from '../../diagram/test-files';
 import { carryPath, straightPath } from './carry';
-import { Picture } from './picture';
+import { itemShift, Picture } from './picture';
 
 /* Moving a node in a picture must give the frames layout gives the moved
    document, and the scene a full build gives the moved geometry: the
@@ -127,5 +127,77 @@ describe('edges carried without routing', () => {
       { x: 100, y: 25 },
       { x: 300, y: 25 },
     ]);
+  });
+});
+
+describe('items drawn moved by a transform', () => {
+  it('draw what only moved as it was, moved, and build it again on tidying', async () => {
+    const read = fromMermaid(
+      [
+        'flowchart LR',
+        '  subgraph g1[Group]',
+        '    a[Alpha] --> b[Beta]',
+        '  end',
+        '  b --> c[Gamma]',
+        '  c -- label --> d[Delta]',
+        '  a --> d',
+      ].join('\n')
+    );
+    if (read.status !== 'ok') throw new Error('no doc');
+    const doc = placed(read.doc, await laidOut(read.doc));
+    const geometry = await laidOut(doc);
+    const measured = measure(doc, { shapes, measurer });
+    const picture = new Picture(doc, measured, geometry, { shapes }, true);
+    const before = new Map(
+      picture.scene.items.map(i => [`${i.part}:${i.id}`, i])
+    );
+    // c and d move together; b and a stay.
+    const moved: DiagramDoc = {
+      ...doc,
+      nodes: doc.nodes.map(n =>
+        n.id === 'c' || n.id === 'd'
+          ? { ...n, x: (n.x ?? 0) + 40, y: (n.y ?? 0) + 30 }
+          : n
+      ),
+    };
+    const m = picture.move(moved);
+    const rebuild = new Set(picture.carryShifted(m, new Set()));
+    // The edge between the two moved nodes moved whole; the ones with one
+    // moved end are built again.
+    expect(rebuild.has('link:2')).toBe(false);
+    expect(rebuild.has('link:1')).toBe(true);
+    expect(rebuild.has('link:3')).toBe(true);
+    expect(picture.shifted).toBe(true);
+    const node = picture.scene.items.find(
+      i => i.part === 'node' && i.id === 'c'
+    );
+    const shift = node && itemShift(node);
+    expect(shift?.base).toBe(before.get('node:c'));
+    expect([shift?.x, shift?.y]).toEqual([40, 30]);
+    // The same picture, as records any renderer draws.
+    expect(node?.elements[0]).toMatchObject({
+      type: 'g',
+      transform: 'translate(40 30)',
+    });
+    const label = picture.scene.items.find(
+      i => i.part === 'edge-label' && i.id === 'link:2'
+    );
+    expect(label && itemShift(label)?.x).toBe(40);
+    picture.redraw(rebuild);
+    // Moving back draws them as they were built.
+    const back = picture.move(doc);
+    picture.carryShifted(back, new Set());
+    expect(
+      picture.scene.items.find(i => i.part === 'node' && i.id === 'c')
+    ).toBe(before.get('node:c'));
+    // Tidying builds again what is drawn moved, as a full build would.
+    picture.carryShifted(picture.move(moved), new Set());
+    expect(picture.tidy()).toBe(true);
+    expect(picture.shifted).toBe(false);
+    picture.redraw(new Set(['link:1', 'link:3']));
+    // The background and view box follow the bounds, which a drop sets.
+    const full = buildScene(moved, measured, picture.geometry, { shapes });
+    const drawn = picture.scene.items.filter(i => i.part !== 'background');
+    expect(drawn).toEqual(full.items.filter(i => i.part !== 'background'));
   });
 });

@@ -74,4 +74,8 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
     ];
     return legacy;
   }),
+
+  // A context menu without a pointer, where someone listens for one.
+  { keys: 'ContextMenu', action: { type: 'context-menu' } },
+  { keys: 'Shift+F10', action: { type: 'context-menu' } },
 ];

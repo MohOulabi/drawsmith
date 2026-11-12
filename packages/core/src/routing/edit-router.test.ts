@@ -141,6 +141,72 @@ describe('the editing router', () => {
   });
 });
 
+describe('waypoints set while editing', () => {
+  const bent = (doc: DiagramDoc, id: string, waypoints?: Point[]) => ({
+    ...doc,
+    edges: doc.edges.map(e => {
+      if (e.id !== id) return e;
+      const { waypoints: _w, ...rest } = e;
+      return waypoints ? { ...rest, waypoints } : rest;
+    }),
+  });
+
+  it('routes an edge through new waypoints as a single route would', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    const waypoints = [
+      { x: 80, y: 120 },
+      { x: 340, y: 120 },
+    ];
+    const next = bent(DOC, 'ab', waypoints);
+    r.reshape(next.edges.filter(e => e.id === 'ab'));
+    r.settle();
+    const ab = r.paths().find(p => p.id === 'ab') as EdgePath;
+    const fresh = routeDoc(next, g, sizes, { shapes }).find(
+      p => p.id === 'ab'
+    ) as EdgePath;
+    expect(ab.points).toEqual(fresh.points);
+    // Each end leaves in line with its waypoint, so the route bends there.
+    expect(ab.points).toEqual([
+      { x: 80, y: expect.any(Number) },
+      ...waypoints,
+      { x: 340, y: expect.any(Number) },
+    ]);
+  });
+
+  it('draws the router’s route again when waypoints are cleared', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const waypoints = [
+      { x: 80, y: 120 },
+      { x: 340, y: 120 },
+    ];
+    const start = bent(DOC, 'ab', waypoints);
+    const r = createEditRouter(start, g, sizes, { shapes });
+    r.reshape(DOC.edges.filter(e => e.id === 'ab'));
+    r.settle();
+    const ab = r.paths().find(p => p.id === 'ab') as EdgePath;
+    const fresh = routeDoc(DOC, g, sizes, { shapes }).find(
+      p => p.id === 'ab'
+    ) as EdgePath;
+    expect(ab.points).toEqual(fresh.points);
+  });
+
+  it('draws a curved edge through its new waypoints', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    const waypoints = [{ x: 200, y: 400 }];
+    r.reshape(
+      bent(DOC, 'curve', waypoints).edges.filter(e => e.id === 'curve')
+    );
+    const step = r.step();
+    const curve = step.changed.find(p => p.id === 'curve') as EdgePath;
+    expect(curve.points).toContainEqual(waypoints[0]);
+  });
+});
+
 describe('a collapsed frame', () => {
   it('carries the edges to what it holds when its box moves', async () => {
     const doc: DiagramDoc = {

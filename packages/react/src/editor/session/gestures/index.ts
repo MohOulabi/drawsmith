@@ -2,9 +2,11 @@ import { createConnect } from './connect';
 import { createMarquee } from './marquee';
 import { createMove } from './move';
 import { createPan } from './pan';
+import { createPlace } from './place';
 import { createResize } from './resize';
 import { createTextEdit } from './text';
 import type { GestureFactory } from './types';
+import { createWaypoints } from './waypoints';
 
 export type {
   GestureContext,
@@ -24,7 +26,12 @@ export const GESTURES: readonly GestureFactory[] = [
   createTextEdit,
   createPan,
   createResize,
+  // Before moving, so a press on a handle of the selected edge bends it
+  // rather than starting a move; its handles also win over the edge's
+  // body in `targetAt`, as every handle does.
+  createWaypoints,
   createMove,
   createMarquee,
   createConnect,
+  createPlace,
 ];

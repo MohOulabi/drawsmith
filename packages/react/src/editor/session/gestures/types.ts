@@ -6,6 +6,7 @@
 // says only what it needs.
 
 import type {
+  EdgePath,
   Id,
   Point,
   Rect,
@@ -16,6 +17,7 @@ import type { Command, DiagramStore } from '@drawsmith/core/edit';
 import type { DiagramIndex, Hit } from '@drawsmith/core/geometry';
 import type { Scene } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
+import type { Labels } from '../../labels';
 import type { FieldEvent, FieldReply } from '../field';
 import type { OverlayParts } from '../overlay';
 import type { MeasureNode, Picture } from '../picture';
@@ -33,7 +35,10 @@ export type Target =
   | { kind: 'port'; id: Id; port: string }
   | { kind: 'empty' }
   /** The handle at the `from` or `to` end of edge `id`. */
-  | { kind: 'end'; id: Id; end: 'from' | 'to' };
+  | { kind: 'end'; id: Id; end: 'from' | 'to' }
+  /** A handle that bends edge `id`: at bend `index`, or with `middle` at
+   *  the middle of the segment from point `index`. */
+  | { kind: 'bend'; id: Id; index: number; middle: boolean };
 
 /** A pointer as a gesture reads it. */
 export interface PointerInput {
@@ -113,6 +118,19 @@ export interface GestureContext {
   /** Whether the keymap does something with a key, so a gesture leaves
    *  it alone. */
   bound(event: KeyboardEvent): boolean;
+  /** What the editor says, in the host's words. */
+  labels(): Labels;
+  /** A client point (as on a pointer event) in canvas units. */
+  toCanvas(clientX: number, clientY: number): Point;
+  /** Asks for a context menu at a pointer, as a right click does: what is
+   *  under it is selected first unless it is selected already, empty
+   *  canvas clears the selection. False, and nothing changes, when nobody
+   *  listens for one. */
+  openContextMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean;
+  /** Draws edges along these paths now, without routing them, until the
+   *  picture is drawn again; cancelling the live edit puts back the old
+   *  ones. */
+  drawPaths(paths: readonly EdgePath[]): void;
 }
 
 /**

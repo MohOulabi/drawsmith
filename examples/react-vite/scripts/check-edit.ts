@@ -29,6 +29,7 @@ import {
   edgesThroughNodes,
   routingProblems,
 } from '../../../packages/core/src/routing/test-checks.ts';
+import { carryPath } from '../../../packages/react/src/editor/session/carry.ts';
 import { Cdp, findChrome } from './chrome.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -439,6 +440,79 @@ try {
     );
     return { busy, intervals, snapped: t.snapped };
   }
+
+  /** Runs `body` and gives the work of each frame in which the editor drew
+   *  something or the view moved, timed as `startTiming` times it. */
+  async function timeWork(body: () => Promise<void>): Promise<number[]> {
+    await evaluate(`(() => {
+      const t = window.__work = { busy: [], run: true, drew: false };
+      const ed = ${ED()};
+      const offs = [ed.subscribe(() => { t.drew = true; }), ed.viewport.subscribe(() => { t.drew = true; })];
+      t.off = () => offs.forEach(off => off());
+      const loop = () => {
+        if (!t.run) return;
+        const start = performance.now();
+        const ch = new MessageChannel();
+        ch.port1.onmessage = () => {
+          if (t.drew) t.busy.push(performance.now() - start);
+          t.drew = false;
+        };
+        ch.port2.postMessage(0);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    })()`);
+    await body();
+    await settle();
+    return evaluate<number[]>(
+      '(() => { const t = window.__work; t.run = false; t.off(); return t.busy; })()'
+    );
+  }
+
+  /** The median, 95th percentile and worst of some frame times, in
+   *  words. */
+  function frameTimes(busy: number[]): string {
+    return `${busy.length} frames; median ${percentile(busy, 50).toFixed(1)} ms, p95 ${percentile(busy, 95).toFixed(1)} ms, max ${Math.max(...busy).toFixed(1)} ms`;
+  }
+
+  /** The `count` nodes whose middles are nearest the middle of `id`'s. */
+  function nearest(g: Geometry, id: string, count: number): string[] {
+    const b = g.nodes.find(n => n.id === id);
+    if (!b) return [];
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    return g.nodes
+      .map(n => ({
+        id: n.id,
+        d: Math.hypot(n.x + n.w / 2 - cx, n.y + n.h / 2 - cy),
+      }))
+      .sort((p, q) => p.d - q.d)
+      .slice(0, count)
+      .map(n => n.id);
+  }
+
+  /** A point on screen over empty canvas, where a press draws a selection
+   *  rectangle: away from every node, frame border or title, and edge. */
+  const emptyPoint = () =>
+    evaluate<Point | null>(`(() => {
+      const ed = ${ED()};
+      const r = document.querySelector('.edit-canvas svg').getBoundingClientRect();
+      const g = ed.getGeometry();
+      const near = (a, lo, hi) => a > lo - 10 && a < hi + 10;
+      for (let y = r.y + 40; y < r.y + r.height / 2; y += 7)
+        for (let x = r.x + 40; x < r.x + r.width / 2; x += 7) {
+          const q = ed.viewport.toContent(x, y);
+          const box = g.nodes.some(n => near(q.x, n.x, n.x + n.w) && near(q.y, n.y, n.y + n.h));
+          const frame = g.groups.some(f => near(q.x, f.x, f.x + f.w) && near(q.y, f.y, f.y + f.h) &&
+            (Math.abs(q.x - f.x) < 10 || Math.abs(q.x - f.x - f.w) < 10 || Math.abs(q.y - f.y - f.h) < 10 || q.y - f.y < 32));
+          const edge = g.edges.some(e => e.points.some((a, i) => {
+            const b = e.points[i + 1];
+            return !!b && near(q.x, Math.min(a.x, b.x), Math.max(a.x, b.x)) && near(q.y, Math.min(a.y, b.y), Math.max(a.y, b.y));
+          }));
+          if (!box && !frame && !edge) return { x, y };
+        }
+      return null;
+    })()`);
 
   // Load.
   console.log('\nloading');
@@ -962,14 +1036,80 @@ try {
         `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${b.x + b.w / 2}, y: r.height / 2 - ${b.y + b.h / 2}, zoom: 1 }); })()`
       );
     await settle();
+    // At 100%, with the node in the middle of the view. Edges are carried,
+    // not routed, while things move at this size; what only moves is
+    // drawn moved by a transform, and only what is near the view is in
+    // the page.
     const tl = await timeDrag(
       `2,000 nodes, ${gl.edges.length} edges carried, not routed, dragging ${pick}`,
       pick
     );
-    console.log(
-      `     (reported, not held: the bar of 60 frames a second without routing at 2,000 nodes belongs to a later change; p95 here ${percentile(tl.busy, 95).toFixed(1)} ms)`
+    const pl = percentile(tl.busy, 95);
+    check(
+      '60 frames a second dragging one node at 2,000 nodes without routing (p95 at or under 16.7 ms)',
+      pl <= 16.7,
+      `p95 ${pl.toFixed(1)} ms`
     );
     await shot('09-2000-nodes');
+    await evaluate(`${STORE()}.undo()`);
+    await settle();
+
+    const many = nearest(gl, pick, 200);
+    await evaluate(`${STORE()}.select(${JSON.stringify(many)})`);
+    await settle();
+    const t200l = await timeDrag(
+      `2,000 nodes, dragging ${many.length} selected nodes`,
+      pick
+    );
+    const p200l = percentile(t200l.busy, 95);
+    check(
+      '60 frames a second dragging 200 nodes at 2,000 nodes (p95 at or under 16.7 ms)',
+      p200l <= 16.7 && many.length === 200,
+      `p95 ${p200l.toFixed(1)} ms`
+    );
+    await evaluate(`${STORE()}.undo()`);
+    await evaluate(`${STORE()}.clearSelection()`);
+    await settle();
+
+    const sweepFrom = await emptyPoint();
+    if (sweepFrom) {
+      const sweepTo = { x: sweepFrom.x + 700, y: sweepFrom.y + 450 };
+      const sweep = await timeWork(() => drag(sweepFrom, sweepTo, 90));
+      console.log(
+        `     selection rectangle at 2,000 nodes: ${frameTimes(sweep)}`
+      );
+      const ps = percentile(sweep, 95);
+      check(
+        '60 frames a second drawing a selection rectangle at 2,000 nodes (p95 at or under 16.7 ms)',
+        ps <= 16.7 && (await state()).selection.length > 0,
+        `p95 ${ps.toFixed(1)} ms, ${(await state()).selection.length} selected`
+      );
+    } else check('an empty point to start a selection rectangle from', false);
+    await evaluate(`${STORE()}.clearSelection()`);
+    await settle();
+
+    const middle = await centreOf(pick);
+    await mouse('mouseMoved', middle);
+    const pan = await timeWork(async () => {
+      for (let i = 0; i < 120; i++) {
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseWheel',
+          x: middle.x,
+          y: middle.y,
+          deltaX: i < 60 ? 25 : -25,
+          deltaY: 10 * Math.sin(i / 10),
+          pointerType: 'mouse',
+        });
+        await Bun.sleep(16);
+      }
+    });
+    console.log(`     panning at 2,000 nodes: ${frameTimes(pan)}`);
+    const pp = percentile(pan, 95);
+    check(
+      '60 frames a second panning at 2,000 nodes (p95 at or under 16.7 ms)',
+      pp <= 16.7 && pan.length > 30,
+      `p95 ${pp.toFixed(1)} ms over ${pan.length} frames`
+    );
   }
 
   // Connecting nodes with the pointer, and moving an edge's end.
@@ -2444,6 +2584,1385 @@ try {
         middleToMiddle.lines.includes('centre@30'),
       `${JSON.stringify(topToTop)} ${JSON.stringify(middleToMiddle)}`
     );
+  }
+
+  // Adding nodes, the view and the menu from outside the canvas.
+  {
+    console.log('\nadding nodes, the view and the menu');
+    const ALT = 1;
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html` });
+    await ready();
+    const PLACE_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      groups: [{ id: 'PF', label: 'Frame', x: 600, y: 200, w: 400, h: 300 }],
+      nodes: [
+        { id: 'pa', label: 'Alpha', x: 0, y: 0 },
+        { id: 'pb', label: 'Beta', x: 300, y: 0 },
+        { id: 'pc', label: 'Gamma', x: 660, y: 260, group: 'PF' },
+      ],
+      edges: [{ id: 'pab', from: 'pa', to: 'pb' }],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(PLACE_DOC)})`);
+    await until(
+      `${ED()}.getGeometry()?.nodes.some(n => n.id === 'pc') && ${ED()}.getGeometry().nodes.length === 3`
+    );
+    await settle();
+    const ids = () =>
+      evaluate<string[]>(`${STORE()}.getState().doc.nodes.map(n => n.id)`);
+    const nodeOf = (id: string) =>
+      evaluate<DiagramDoc['nodes'][number] | undefined>(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === ${JSON.stringify(id)})`
+      );
+    const centreOfSel = (selector: string) =>
+      evaluate<Point>(
+        `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
+      );
+    const zoomNow = () => evaluate<number>(`${ED()}.viewport.get().zoom`);
+    const readout = () =>
+      evaluate<string>("document.querySelector('.edit-zoom').textContent");
+    /** The node that is new since `before`, once it is drawn. */
+    async function newNode(before: string[]) {
+      await until(
+        `${STORE()}.getState().doc.nodes.length > ${before.length}`,
+        5000
+      );
+      const id = (await ids()).find(i => !before.includes(i)) ?? '';
+      await until(
+        `${ED()}.getGeometry().nodes.some(n => n.id === ${JSON.stringify(id)})`,
+        5000
+      );
+      await settle();
+      const g = await geometry();
+      return {
+        id,
+        box: g.nodes.find(n => n.id === id),
+        node: await nodeOf(id),
+      };
+    }
+    async function rightClick(at: Point): Promise<void> {
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+        await cdp.send('Input.dispatchMouseEvent', {
+          type,
+          x: at.x,
+          y: at.y,
+          button: type === 'mouseMoved' ? 'none' : 'right',
+          buttons: type === 'mousePressed' ? 2 : 0,
+          clickCount: type === 'mouseMoved' ? 0 : 1,
+          pointerType: 'mouse',
+        });
+      await settle();
+    }
+
+    // The zoom buttons, outside the canvas.
+    const z0 = await zoomNow();
+    const r0 = await readout();
+    await click(await centreOfSel('button[aria-label="Zoom out"]'));
+    await until(`${ED()}.viewport.get().zoom < ${z0 - 0.01}`, 3000);
+    await settle();
+    const z1 = await zoomNow();
+    check(
+      'the zoom out button zooms out, and the readout follows',
+      z1 < z0 && (await readout()) === `${Math.round(z1 * 100)}%`,
+      `${z0} (${r0}) -> ${z1} (${await readout()})`
+    );
+    await click(await centreOfSel('button[aria-label="Zoom in"]'));
+    await until(`${ED()}.viewport.get().zoom > ${z1 + 0.01}`, 3000);
+    await settle();
+    check('and zoom in zooms in', (await zoomNow()) > z1);
+    await click(await centreOfSel('button[aria-label="Zoom out"]'));
+    await until(`${ED()}.viewport.get().zoom < ${z1 + 0.01}`, 3000);
+    await settle();
+
+    // Click to place, under the pointer, and one undo.
+    const empty = await toScreen({ x: 150, y: 350 });
+    const before1 = await ids();
+    await click(
+      await centreOfSel('.edit-palette button[data-shape="diamond"]')
+    );
+    check(
+      'a shape button arms the canvas',
+      (await evaluate<string>(`${ED()}.getTool()`)) === 'place'
+    );
+    // Alt held, so nothing snaps and the middle is exactly the pointer.
+    await mouse('mouseMoved', empty, ALT);
+    await settle();
+    const ghost = await evaluate<{ box: Rect } | null>(
+      `${ED()}.getOverlay().ghost`
+    );
+    check('a ghost follows the pointer', ghost !== null);
+    await shot('30-place-ghost');
+    await click(empty, ALT);
+    const placed = await newNode(before1);
+    const at = await evaluate<Point>(
+      `(() => { const p = ${ED()}.viewport.toContent(${empty.x}, ${empty.y}); return { x: p.x, y: p.y }; })()`
+    );
+    check(
+      'a click places the node centred under the pointer, selected, and the tool goes back',
+      placed.node?.shape === 'diamond' &&
+        !!placed.box &&
+        Math.abs(placed.box.x + placed.box.w / 2 - at.x) <= 1 &&
+        Math.abs(placed.box.y + placed.box.h / 2 - at.y) <= 1 &&
+        (await state()).selection.join() === placed.id &&
+        (await evaluate<string>(`${ED()}.getTool()`)) === 'select',
+      JSON.stringify({ box: placed.box, at })
+    );
+    await shot('31-placed');
+    await evaluate("document.querySelector('.edit-tools button').click()");
+    await settle();
+    check(
+      'one undo takes it away',
+      (await ids()).join() === before1.join(),
+      (await ids()).join()
+    );
+
+    // Dragging in from the palette.
+    const before2 = await ids();
+    const from = await centreOfSel(
+      '.edit-palette button[data-shape="ellipse"]'
+    );
+    await drag(from, empty, 12, { hold: true });
+    await settle();
+    check(
+      'a drag from the palette shows a ghost over the canvas',
+      (await evaluate<boolean>(`${ED()}.getOverlay().ghost !== null`)) &&
+        (await evaluate<boolean>(`${ED()}.place.get()?.shape === 'ellipse'`))
+    );
+    await shot('32-drag-in');
+    await mouse('mouseReleased', empty);
+    await settle();
+    const dropped = await newNode(before2);
+    check(
+      'and letting go places it, with nothing left armed',
+      dropped.node?.shape === 'ellipse' &&
+        (await evaluate<boolean>(`${ED()}.place.get() === null`)) &&
+        (await evaluate<string>(`${ED()}.getTool()`)) === 'select'
+    );
+
+    // Let go outside the canvas.
+    const before3 = await ids();
+    const rectButton = await centreOfSel(
+      '.edit-palette button[data-shape="rect"]'
+    );
+    await drag(rectButton, empty, 8, { hold: true });
+    const shown = await evaluate<boolean>(
+      `${ED()}.getOverlay().ghost !== null`
+    );
+    // Back out over the bar, still pressed, and let go there.
+    const away = { x: rectButton.x, y: 20 };
+    for (let i = 1; i <= 8; i++) {
+      await mouse(
+        'mouseMoved',
+        {
+          x: empty.x + ((away.x - empty.x) * i) / 8,
+          y: empty.y + ((away.y - empty.y) * i) / 8,
+        },
+        0,
+        true
+      );
+      await Bun.sleep(16);
+    }
+    await mouse('mouseReleased', away);
+    await settle();
+    await Bun.sleep(150);
+    check(
+      'letting go outside the canvas adds nothing',
+      shown &&
+        (await ids()).join() === before3.join() &&
+        (await evaluate<boolean>(`${ED()}.getOverlay().ghost === null`))
+    );
+
+    // Into a frame.
+    const inFrame = await toScreen({ x: 900, y: 450 });
+    const before4 = await ids();
+    await drag(
+      await centreOfSel('.edit-palette button[data-shape="cylinder"]'),
+      inFrame,
+      12,
+      { hold: true }
+    );
+    await settle();
+    const outlined = await evaluate<string | undefined>(
+      `${ED()}.getOverlay().drop?.id`
+    );
+    await shot('33-into-frame');
+    await mouse('mouseReleased', inFrame);
+    await settle();
+    const framed = await newNode(before4);
+    check(
+      'a node placed over a frame joins it, outlined beforehand',
+      outlined === 'PF' && framed.node?.group === 'PF',
+      `${outlined} ${framed.node?.group}`
+    );
+
+    // The context menu, by right click and by Shift+F10.
+    await evaluate(`${STORE()}.clearSelection()`);
+    await rightClick(await centreOf('pa'));
+    const menu = await evaluate<{
+      source: string;
+      target: { kind: string; hit?: { id: string } };
+      selection: string[];
+    } | null>(`${ED()}.getContextMenu()`);
+    check(
+      'a right click on a node asks for a menu and selects the node',
+      menu?.source === 'pointer' &&
+        menu.target.hit?.id === 'pa' &&
+        (await state()).selection.join() === 'pa' &&
+        (await evaluate<boolean>("!!document.querySelector('.edit-menu')")),
+      JSON.stringify(menu)
+    );
+    await shot('34-context-menu');
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape closes it',
+      !(await evaluate<boolean>("!!document.querySelector('.edit-menu')"))
+    );
+    await evaluate(`${STORE()}.select(['pb'])`);
+    await evaluate("document.querySelector('.edit-canvas svg').focus()");
+    await key('F10', 'F10', 121, SHIFT);
+    const keyed = await evaluate<{ source: string; at: Point } | null>(
+      `${ED()}.getContextMenu()`
+    );
+    const pb = (await geometry()).nodes.find(n => n.id === 'pb');
+    check(
+      'Shift+F10 asks for one at the selection',
+      keyed?.source === 'keyboard' &&
+        !!pb &&
+        Math.abs(keyed.at.x - (pb.x + pb.w / 2)) < 0.5 &&
+        Math.abs(keyed.at.y - (pb.y + pb.h / 2)) < 0.5,
+      JSON.stringify(keyed)
+    );
+    await shot('35-context-menu-keys');
+    await key('Escape', 'Escape', 27);
+    check(
+      'no console errors while adding nodes and using the menu',
+      errors.length === 0,
+      errors.slice(0, 5).join(' | ')
+    );
+  }
+
+  // Bending an edge by hand.
+  console.log('\nbending edges');
+  {
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html` });
+    check('the architecture sample is drawn for bending', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    await settle();
+    const errorsBefore = errors.length;
+    type Bend = { index: number; middle: boolean; x: number; y: number };
+    const bendMarks = () =>
+      evaluate<Bend[]>(
+        `JSON.parse(JSON.stringify(${ED()}.getOverlay().bends))`
+      );
+    const routeOf = (id: string) =>
+      evaluate<Point[]>(
+        `JSON.parse(JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.points ?? []))`
+      );
+    const waypointsOf = (id: string) =>
+      evaluate<Point[] | null>(
+        `JSON.parse(JSON.stringify(${STORE()}.getState().doc.edges.find(e => e.id === ${JSON.stringify(id)})?.waypoints ?? null))`
+      );
+    const same = (a: Point[], b: Point[]) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    const square = (pts: Point[]) =>
+      pts.every((p, i) => {
+        const q = pts[i + 1];
+        return !q || Math.abs(p.x - q.x) < 0.01 || Math.abs(p.y - q.y) < 0.01;
+      });
+    /** Whether a point lies on the box of node `id`, within a unit. */
+    const onNode = (g: Geometry, id: string, p: Point | undefined) => {
+      const b = g.nodes.find(n => n.id === id);
+      if (!b || !p) return false;
+      const near = (v: number, w: number) => Math.abs(v - w) <= 1;
+      const within = (v: number, lo: number, hi: number) =>
+        v >= lo - 1 && v <= hi + 1;
+      return (
+        ((near(p.x, b.x) || near(p.x, b.x + b.w)) &&
+          within(p.y, b.y, b.y + b.h)) ||
+        ((near(p.y, b.y) || near(p.y, b.y + b.h)) &&
+          within(p.x, b.x, b.x + b.w))
+      );
+    };
+    /** A double click with real presses, as a person makes one. */
+    async function doubleClick(at: Point): Promise<void> {
+      await mouse('mouseMoved', at);
+      for (const clickCount of [1, 2])
+        for (const type of ['mousePressed', 'mouseReleased'] as const)
+          await cdp.send('Input.dispatchMouseEvent', {
+            type,
+            x: at.x,
+            y: at.y,
+            button: 'left',
+            buttons: type === 'mousePressed' ? 1 : 0,
+            clickCount,
+            pointerType: 'mouse',
+          });
+      await settle();
+    }
+
+    // An orthogonal edge with a bend, the one with the longest segment
+    // between two bends if there is one.
+    const d0 = JSON.parse(await doc()) as DiagramDoc;
+    const g0 = await geometry();
+    const candidates = g0.edges
+      .filter(p => {
+        const e = d0.edges.find(x => x.id === p.id);
+        return e && !e.routing && e.from !== e.to && p.points.length >= 3;
+      })
+      .sort((a, b) => b.points.length - a.points.length);
+    const edge = candidates[0];
+    check('the sample has an orthogonal edge with a bend', !!edge);
+    if (edge) {
+      const id = edge.id;
+      const e0 = d0.edges.find(x => x.id === id) as DiagramDoc['edges'][0];
+      // Close enough to see the handles.
+      const mid = edge.points[Math.floor(edge.points.length / 2)] as Point;
+      await evaluate(
+        `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${mid.x} * 1.6, y: r.height / 2 - ${mid.y} * 1.6, zoom: 1.6 }); })()`
+      );
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const marks = await bendMarks();
+      check(
+        'one selected edge shows a handle at each bend and the middle of its segments',
+        marks.some(m => !m.middle) && marks.some(m => m.middle),
+        JSON.stringify(marks)
+      );
+      const drawnHandles = await evaluate<{ bends: number; middles: number }>(
+        `({ bends: document.querySelectorAll('.ds-bends [data-bend=bend]').length, middles: document.querySelectorAll('.ds-bends [data-bend=middle]').length })`
+      );
+      check(
+        'the canvas draws them',
+        drawnHandles.bends === marks.filter(m => !m.middle).length &&
+          drawnHandles.middles === marks.filter(m => m.middle).length,
+        JSON.stringify(drawnHandles)
+      );
+      await shotBoth('15-bend-handles');
+
+      // The first drawing has the import's routes; after one bend and its
+      // undo the edge is drawn from the document by the router, which is
+      // what an undo is compared with.
+      const ms = await toScreen(marks.find(m => m.middle) as Bend);
+      await drag(ms, { x: ms.x + 30, y: ms.y + 30 }, 8);
+      const warm = await routeOf(id);
+      await evaluate(`${STORE()}.undo()`);
+      await until(
+        `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.points) !== ${JSON.stringify(JSON.stringify(warm))}`
+      );
+      await Bun.sleep(200);
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const was = await routeOf(id);
+      const middle = (await bendMarks()).find(m => m.middle) as Bend;
+      // Only the part of the movement square to the segment slides it.
+      const from = await toScreen(middle);
+      const to = await toScreen({ x: middle.x + 36, y: middle.y + 36 });
+      const before = await state();
+      await drag(from, to, 12);
+      const g1 = await geometry();
+      const now = await routeOf(id);
+      check(
+        'dragging a middle handle slides its segment, and the route stays orthogonal',
+        !same(now, was) && square(now),
+        JSON.stringify(now)
+      );
+      check(
+        'both ends stay on their nodes',
+        onNode(g1, e0.from, now[0]) && onNode(g1, e0.to, now.at(-1)),
+        `${JSON.stringify(now[0])} ${JSON.stringify(now.at(-1))}`
+      );
+      const wps = (await waypointsOf(id)) ?? [];
+      // Within a unit: the router may slide an end a little along a side
+      // it shares with other edges, and the first bend with it.
+      check(
+        'the drop writes the bends as waypoints, and the route passes through them',
+        wps.length > 0 &&
+          wps.every(w =>
+            now.some((p, i) => {
+              const q = now[i + 1];
+              if (!q) return false;
+              const inX =
+                Math.min(p.x, q.x) - 1 <= w.x && w.x <= Math.max(p.x, q.x) + 1;
+              const inY =
+                Math.min(p.y, q.y) - 1 <= w.y && w.y <= Math.max(p.y, q.y) + 1;
+              return inX && inY;
+            })
+          ),
+        JSON.stringify(wps)
+      );
+      await shot('16-bent');
+      await evaluate(`${STORE()}.undo()`);
+      check(
+        'one undo puts the old route back',
+        (await until(
+          `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.points) === ${JSON.stringify(JSON.stringify(was))}`
+        )) &&
+          (await waypointsOf(id)) === null &&
+          (await state()).canUndo === before.canUndo
+      );
+
+      // Escape in the middle of a drag.
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const bend = (await bendMarks()).find(m => !m.middle) as Bend;
+      const bf = await toScreen(bend);
+      await drag(bf, { x: bf.x + 50, y: bf.y + 40 }, 8, { hold: true });
+      const midDrag = await routeOf(id);
+      await key('Escape', 'Escape', 27);
+      await mouse('mouseReleased', { x: bf.x + 50, y: bf.y + 40 });
+      await settle();
+      check(
+        'Escape mid-drag puts the route back and changes nothing',
+        !same(midDrag, was) &&
+          same(await routeOf(id), was) &&
+          (await waypointsOf(id)) === null,
+        JSON.stringify(midDrag)
+      );
+
+      // A bend dragged, then taken away by a double click.
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const b2 = (await bendMarks()).find(m => !m.middle) as Bend;
+      const b2s = await toScreen(b2);
+      await drag(b2s, { x: b2s.x + 30, y: b2s.y + 30 }, 8);
+      const bent = (await waypointsOf(id)) ?? [];
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const b3 = (await bendMarks()).find(m => !m.middle) as Bend;
+      await doubleClick(await toScreen(b3));
+      const after = await waypointsOf(id);
+      check(
+        'a double click on a bend removes it',
+        bent.length > 0 && (after?.length ?? 0) === bent.length - 1,
+        `${bent.length} -> ${after?.length ?? 0}`
+      );
+    }
+
+    // Frame times while bending at 200 nodes.
+    await chooseSample('services-200');
+    check(
+      'the 200-node sample is drawn for bending',
+      await until(
+        `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+        60_000
+      )
+    );
+    await Bun.sleep(300);
+    const g2 = await geometry();
+    const d2 = JSON.parse(await doc()) as DiagramDoc;
+    const long = g2.edges
+      .filter(p => !d2.edges.find(x => x.id === p.id)?.routing)
+      .map(p => ({
+        p,
+        len: Math.max(
+          ...p.points.slice(1).map((q, i) => {
+            const a = p.points[i] as Point;
+            return Math.abs(q.x - a.x) + Math.abs(q.y - a.y);
+          })
+        ),
+      }))
+      .sort((a, b) => b.len - a.len)[0]?.p;
+    if (long) {
+      const c = long.points[Math.floor(long.points.length / 2)] as Point;
+      await evaluate(
+        `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${c.x}, y: r.height / 2 - ${c.y}, zoom: 1 }); })()`
+      );
+      await evaluate(`${STORE()}.select([${JSON.stringify(long.id)}])`);
+      await settle();
+      const m = (await bendMarks()).find(k => k.middle);
+      if (m) {
+        const at = await toScreen(m);
+        await startTiming();
+        await drag(at, at, 120, {
+          path: t => ({
+            x: at.x + 90 * Math.sin(t * Math.PI * 2),
+            y: at.y + 60 * Math.sin(t * Math.PI * 4),
+          }),
+        });
+        const t = await stopTiming();
+        const busy = t.busy.slice(1);
+        const p95b = percentile(busy, 95);
+        console.log(
+          `     bending ${long.id} at 200 nodes: ${busy.length} frames drawn; frame time median ${percentile(busy, 50).toFixed(1)} ms, p95 ${p95b.toFixed(1)} ms, max ${Math.max(...busy).toFixed(1)} ms`
+        );
+        check(
+          'bending an edge at 200 nodes takes under 16.7 ms a frame (p95)',
+          busy.length > 20 && p95b < 16.7,
+          `p95 ${p95b.toFixed(1)} ms`
+        );
+        await shot('17-bent-200');
+      } else check('the long edge at 200 nodes has a middle handle', false);
+    }
+    check(
+      'no console errors while bending',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // Editing a large diagram. Above the routing limit, edges are carried
+  // with their nodes while they move; once a move ends, the edges of a
+  // node that moved are routed round every box. Only what is near the view
+  // is kept in the page.
+  console.log('\nediting a large diagram');
+  await chooseSample('large');
+  const bigReady = await until(
+    `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+    120_000
+  );
+  check('the 2,000-node sample is drawn again', bigReady);
+  if (bigReady) {
+    await Bun.sleep(500);
+    const gb = await geometry();
+    const one = gb.nodes[1000];
+    if (one)
+      await evaluate(
+        `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${one.x + one.w / 2}, y: r.height / 2 - ${one.y + one.h / 2}, zoom: 1 }); })()`
+      );
+    await settle();
+    const kept = await evaluate<{ drawn: number; items: number }>(
+      `({ drawn: document.querySelectorAll('.edit-canvas svg [data-kind]').length, items: ${ED()}.getScene().items.length })`
+    );
+    check(
+      'at 100% the canvas keeps only the items near the view in the page',
+      kept.drawn > 0 && kept.drawn < kept.items / 2,
+      `${kept.drawn} of ${kept.items} items`
+    );
+
+    // A move whose carried edges would run through a node, to a spot with
+    // room for the node.
+    const LMOD = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? 4
+      : CTRL;
+    const bigDoc = JSON.parse(await doc()) as DiagramDoc;
+    const id = one?.id ?? '';
+    const own = bigDoc.edges.filter(e => e.from === id || e.to === id);
+    const mine = (list: string[]) =>
+      list.filter(t => own.some(e => t.startsWith(`edge ${e.id} `)));
+    const carried = (dx: number, dy: number): string[] => {
+      const d = { x: dx, y: dy };
+      const moved: Geometry = {
+        ...gb,
+        nodes: gb.nodes.map(n =>
+          n.id === id ? { ...n, x: n.x + dx, y: n.y + dy } : n
+        ),
+        edges: gb.edges.map(p => {
+          const e = own.find(o => o.id === p.id);
+          return e
+            ? carryPath(p, e.from === id ? d : null, e.to === id ? d : null)
+            : p;
+        }),
+      };
+      return mine(edgesThroughNodes(bigDoc, moved));
+    };
+    const room = (dx: number, dy: number) =>
+      !!one &&
+      gb.nodes.every(
+        n =>
+          n.id === id ||
+          one.x + dx + one.w + 30 < n.x ||
+          n.x + n.w + 30 < one.x + dx ||
+          one.y + dy + one.h + 30 < n.y ||
+          n.y + n.h + 30 < one.y + dy
+      );
+    let best: { dx: number; dy: number; through: number } | null = null;
+    for (const r of [120, 180, 240, 300, 360, 420])
+      for (let a = 0; a < 16; a++) {
+        const dx = Math.round(r * Math.cos((a * Math.PI) / 8));
+        const dy = Math.round(r * Math.sin((a * Math.PI) / 8));
+        if (!room(dx, dy)) continue;
+        const through = carried(dx, dy).length;
+        if (!best || through > best.through) best = { dx, dy, through };
+      }
+    if (one && best) {
+      const from = await centreOf(id);
+      const to = { x: from.x + best.dx, y: from.y + best.dy };
+      // Cmd or Ctrl held keeps the node in its frame, so the move is only a
+      // move.
+      await drag(from, to, 30, { modifiers: LMOD, hold: true });
+      const dropped = await timeWork(async () => {
+        await mouse('mouseReleased', to, LMOD);
+        await Bun.sleep(1000);
+      });
+      console.log(`     the frames after the drop: ${frameTimes(dropped)}`);
+      const after = mine(
+        edgesThroughNodes(JSON.parse(await doc()), await geometry())
+      );
+      const at = (await geometry()).nodes.find(n => n.id === id);
+      check(
+        'after a drop at 2,000 nodes the moved node’s edges do not run through a node',
+        after.length === 0 &&
+          !!at &&
+          Math.abs(at.x - (one.x + best.dx)) <= 8 &&
+          Math.abs(at.y - (one.y + best.dy)) <= 8,
+        `${own.length} edges; carried, ${best.through} would run through a node; ${after.slice(0, 2).join('; ')}`
+      );
+      await shot('16-large-drop');
+      // The picture follows an undone move at once, without drawing the
+      // document again, which would take a frame or more to arrive.
+      const undone = await evaluate<{ ms: number; x?: number; y?: number }>(
+        `(() => { const t = performance.now(); ${STORE()}.undo(); const ms = performance.now() - t; const b = ${ED()}.getGeometry().nodes.find(n => n.id === ${JSON.stringify(id)}); return { ms, x: b?.x, y: b?.y }; })()`
+      );
+      await settle();
+      check(
+        'and undo puts it back at once, without drawing the diagram again',
+        undone.x === one.x && undone.y === one.y,
+        `${undone.ms.toFixed(1)} ms`
+      );
+    } else check('a free spot to move a node of the large diagram to', false);
+  }
+
+  // Editing by touch.
+  {
+    console.log('\nediting by touch');
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html` });
+    await ready();
+    const errorsBefore = errors.length;
+    const TOUCH_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'ta', label: 'Alpha', x: 0, y: 0 },
+        { id: 'tb', label: 'Beta', x: 320, y: 0 },
+        { id: 'tc', label: 'Gamma', x: 0, y: 220 },
+        { id: 'td', label: 'Delta', x: 320, y: 220 },
+      ],
+      edges: [{ id: 'tab', from: 'ta', to: 'tb' }],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(TOUCH_DOC)})`);
+    await until(`${ED()}.getGeometry()?.nodes.length === 4`);
+    await evaluate(`${ED()}.viewport.set({ x: 300, y: 250, zoom: 1 })`);
+    await settle();
+    await cdp.send('Emulation.setTouchEmulationEnabled', {
+      enabled: true,
+      maxTouchPoints: 5,
+    });
+    let touchId = 0;
+    /** Fingers down, moved or lifted: the points still down, in client
+     *  pixels; none lifts them all. */
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      points: Point[]
+    ) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map((p, i) => ({
+          x: p.x,
+          y: p.y,
+          id: touchId + i,
+        })),
+      });
+    async function touchTap(at: Point): Promise<void> {
+      touchId += 2;
+      await touch('touchStart', [at]);
+      await touch('touchEnd', []);
+      await settle();
+    }
+    /** One finger from `from` to `to`, after resting `rest` ms. */
+    async function touchDrag(
+      from: Point,
+      to: Point,
+      { steps = 12, rest = 0 } = {}
+    ): Promise<void> {
+      touchId += 2;
+      await touch('touchStart', [from]);
+      if (rest) await Bun.sleep(rest);
+      for (let i = 1; i <= steps; i++) {
+        await touch('touchMove', [
+          {
+            x: from.x + ((to.x - from.x) * i) / steps,
+            y: from.y + ((to.y - from.y) * i) / steps,
+          },
+        ]);
+        await Bun.sleep(16);
+      }
+      await touch('touchEnd', []);
+      await settle();
+    }
+    const view = () =>
+      evaluate<{ x: number; y: number; zoom: number }>(
+        `(() => { const v = ${ED()}.viewport.get(); return { x: v.x, y: v.y, zoom: v.zoom }; })()`
+      );
+    const nodeAt = (id: string) =>
+      evaluate<{ x: number; y: number }>(
+        `(() => { const n = ${STORE()}.getState().doc.nodes.find(n => n.id === '${id}'); return { x: n.x, y: n.y }; })()`
+      );
+    const widthOf = async (id: string) =>
+      (await geometry()).nodes.find(n => n.id === id)?.w ?? 0;
+    /** Nothing pressed or drawn by a gesture, no store gesture open. */
+    const atRest = async () =>
+      !(await state()).gesture &&
+      (await evaluate<boolean>(
+        `(() => { const o = ${ED()}.getOverlay(); return o.marquee === null && !o.connect?.preview && o.ghost === null && o.guides.length === 0; })()`
+      ));
+    const rests: string[] = [];
+    async function rested(name: string): Promise<void> {
+      if (!(await atRest())) rests.push(name);
+    }
+
+    // A tap selects.
+    await touchTap(await centreOf('ta'));
+    check(
+      'a tap selects the node under the finger',
+      (await state()).selection.join() === 'ta' &&
+        (await evaluate<string>(`${ED()}.getPointerType()`)) === 'touch'
+    );
+    await rested('tap');
+
+    // One finger on a node drags it, and one undo puts it back.
+    const ta0 = await nodeAt('ta');
+    const a = await centreOf('ta');
+    await touchDrag(a, { x: a.x + 40, y: a.y + 90 });
+    const ta1 = await nodeAt('ta');
+    check(
+      'one finger drags a node',
+      ta1.x === ta0.x + 40 && ta1.y === ta0.y + 90,
+      JSON.stringify({ ta0, ta1 })
+    );
+    await shot('40-touch-drag');
+    await evaluate(`${STORE()}.undo()`);
+    await settle();
+    const ta2 = await nodeAt('ta');
+    check(
+      'and one undo puts it back',
+      ta2.x === ta0.x && ta2.y === ta0.y,
+      JSON.stringify(ta2)
+    );
+    await rested('drag');
+
+    // One finger on empty canvas pans and selects nothing.
+    await evaluate(`${STORE()}.clearSelection()`);
+    const v0 = await view();
+    const open = await toScreen({ x: 160, y: 380 });
+    await touchDrag(open, { x: open.x + 70, y: open.y - 50 });
+    const v1 = await view();
+    check(
+      'one finger on empty canvas pans the view and selects nothing',
+      Math.abs(v1.x - v0.x - 70) <= 1 &&
+        Math.abs(v1.y - v0.y + 50) <= 1 &&
+        v1.zoom === v0.zoom &&
+        (await state()).selection.length === 0 &&
+        (await evaluate<boolean>("!document.querySelector('.ds-marquee')")),
+      JSON.stringify({ v0, v1 })
+    );
+    await rested('pan');
+
+    // Two fingers zoom about their middle.
+    const mid = await toScreen({ x: 160, y: 120 });
+    const under = await evaluate<Point>(
+      `(() => { const p = ${ED()}.viewport.toContent(${mid.x}, ${mid.y}); return { x: p.x, y: p.y }; })()`
+    );
+    touchId += 2;
+    await touch('touchStart', [
+      { x: mid.x - 60, y: mid.y },
+      { x: mid.x + 60, y: mid.y },
+    ]);
+    for (let i = 1; i <= 10; i++) {
+      await touch('touchMove', [
+        { x: mid.x - 60 - 6 * i, y: mid.y },
+        { x: mid.x + 60 + 6 * i, y: mid.y },
+      ]);
+      await Bun.sleep(16);
+    }
+    await touch('touchEnd', []);
+    await settle();
+    const v2 = await view();
+    const still = await evaluate<Point>(
+      `(() => { const p = ${ED()}.viewport.toClient(${under.x}, ${under.y}); return { x: p.x, y: p.y }; })()`
+    );
+    check(
+      'two fingers zoom about the point between them',
+      v2.zoom > v1.zoom * 1.4 &&
+        Math.abs(still.x - mid.x) <= 2 &&
+        Math.abs(still.y - mid.y) <= 2,
+      `zoom ${v1.zoom.toFixed(2)} -> ${v2.zoom.toFixed(2)}, middle moved ${(still.x - mid.x).toFixed(1)}, ${(still.y - mid.y).toFixed(1)}`
+    );
+    await shot('41-touch-pinch');
+    await rested('pinch');
+    await evaluate(`${ED()}.viewport.set({ x: 300, y: 250, zoom: 1 })`);
+    await settle();
+
+    // A long press on a node asks for the menu, selecting the node.
+    const b = await centreOf('tb');
+    touchId += 2;
+    await touch('touchStart', [b]);
+    await Bun.sleep(700);
+    const asked = await evaluate<{
+      source: string;
+      selection: string[];
+    } | null>(
+      `(() => { const m = ${ED()}.getContextMenu(); return m && { source: m.source, selection: [...m.selection] }; })()`
+    );
+    const marked = await evaluate<boolean>(
+      `${ED()}.getOverlay().hold !== null && !!document.querySelector('.ds-hold')`
+    );
+    await shot('42-touch-long-press');
+    await touch('touchEnd', []);
+    await settle();
+    check(
+      'a long press on a node asks for the menu as touch, with the node selected',
+      asked?.source === 'touch' &&
+        asked.selection.join() === 'tb' &&
+        (await state()).selection.join() === 'tb' &&
+        marked,
+      JSON.stringify({ asked, marked })
+    );
+    check(
+      'the browser shows no menu or selection of its own',
+      (await evaluate<string>('String(window.getSelection())')) === ''
+    );
+    await shot('43-touch-menu');
+    await evaluate(`${ED()}.closeContextMenu()`);
+    await rested('long press');
+
+    // A long press on empty canvas, then a drag, selects by rectangle.
+    const r0 = await toScreen({ x: -30, y: -30 });
+    const g = await geometry();
+    const tbBox = g.nodes.find(n => n.id === 'tb');
+    const r1 = await toScreen({
+      x: (tbBox?.x ?? 0) + (tbBox?.w ?? 0) + 30,
+      y: (tbBox?.y ?? 0) + (tbBox?.h ?? 0) + 30,
+    });
+    const v3 = await view();
+    touchId += 2;
+    await touch('touchStart', [r0]);
+    await Bun.sleep(700);
+    for (let i = 1; i <= 12; i++) {
+      await touch('touchMove', [
+        {
+          x: r0.x + ((r1.x - r0.x) * i) / 12,
+          y: r0.y + ((r1.y - r0.y) * i) / 12,
+        },
+      ]);
+      await Bun.sleep(16);
+    }
+    const drawn = await evaluate<boolean>(
+      "!!document.querySelector('.ds-marquee')"
+    );
+    await shot('44-touch-marquee');
+    await touch('touchEnd', []);
+    await settle();
+    const boxed = (await state()).selection.slice().sort();
+    const v4 = await view();
+    check(
+      'a long press on empty canvas, then a drag, selects by rectangle',
+      drawn && boxed.join() === 'ta,tab,tb' && v4.x === v3.x && v4.y === v3.y,
+      JSON.stringify(boxed)
+    );
+    await rested('rectangle');
+
+    // A drag from a connection point of the one selected node connects.
+    await evaluate(`${STORE()}.select(['tc'])`);
+    await settle();
+    const port = await evaluate<{ x: number; y: number } | null>(
+      `(() => { const p = ${ED()}.getOverlay().connect?.ports.find(p => p.id === 'tc' && p.port === 'right'); return p ? { x: p.x, y: p.y } : null; })()`
+    );
+    await shot('45-touch-ports');
+    const edges0 = (JSON.parse(await doc()) as DiagramDoc).edges.length;
+    if (port) {
+      const p = await toScreen(port);
+      await touchDrag({ x: p.x + 6, y: p.y - 6 }, await centreOf('td'), {
+        steps: 16,
+      });
+    }
+    const made = (JSON.parse(await doc()) as DiagramDoc).edges;
+    check(
+      "a drag from the selected node's connection point to another node connects them",
+      !!port &&
+        made.length === edges0 + 1 &&
+        made.at(-1)?.from === 'tc' &&
+        made.at(-1)?.to === 'td',
+      JSON.stringify(made.at(-1))
+    );
+    await until(`${ED()}.getGeometry()?.edges.length === ${edges0 + 1}`, 5000);
+    await rested('connect');
+
+    // A resize handle is found 20 pixels off its middle by a finger, not
+    // by a mouse.
+    await evaluate(`${STORE()}.select(['ta'])`);
+    await settle();
+    const handle = await evaluate<{ x: number; y: number } | null>(
+      `(() => { const h = ${ED()}.getOverlay().handles.find(h => h.handle === 'se'); return h ? { x: h.x, y: h.y } : null; })()`
+    );
+    const hs = handle ? await toScreen(handle) : { x: 0, y: 0 };
+    const off = { x: hs.x + 20, y: hs.y };
+    const w0 = await widthOf('ta');
+    const undoable = (await state()).canUndo;
+    await drag(off, { x: off.x + 50, y: off.y + 20 }, 8);
+    const byMouse = await widthOf('ta');
+    const mouseKept = byMouse === w0 && (await state()).canUndo === undoable;
+    await evaluate(`${STORE()}.select(['ta'])`);
+    await settle();
+    await shot('46-touch-handles');
+    await touchDrag(off, { x: off.x + 50, y: off.y + 20 });
+    const byTouch = await widthOf('ta');
+    check(
+      'a resize handle is hit 20 pixels off its middle by a finger and not by a mouse',
+      !!handle && mouseKept && byTouch >= w0 + 40,
+      `width ${w0}, by mouse ${byMouse}, by finger ${byTouch}`
+    );
+    await evaluate(`${STORE()}.undo()`);
+    await settle();
+    await rested('resize');
+
+    // A double tap opens the text field.
+    await evaluate(`${STORE()}.clearSelection()`);
+    const d = await centreOf('td');
+    await touchTap(d);
+    await Bun.sleep(60);
+    await touchTap(d);
+    const field = await until(
+      "document.activeElement?.classList.contains('ds-text-field') === true",
+      3000
+    );
+    await shot('47-touch-text');
+    check(
+      'a double tap on a node opens its text field',
+      field &&
+        (await evaluate<string | null>(
+          `${ED()}.getOverlay().field?.id ?? null`
+        )) === 'td'
+    );
+    await key('Escape', 'Escape', 27);
+    await rested('double tap');
+
+    check(
+      'after every touch sequence the session is at rest',
+      rests.length === 0,
+      rests.join(', ')
+    );
+    check(
+      'no console errors while editing by touch',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  }
+
+  // Routes stay where they are. An edit changes only the routes it has
+  // to: those of edges attached to what moved, was resized or was
+  // reconnected, new edges, and edges whose old route would now run
+  // through or too close to a box that moved, grew or appeared. Every
+  // other edge keeps its points and its label's place, and undo gives back
+  // the picture from before point for point.
+  console.log('\nroutes stay where they are');
+  {
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html` });
+    check('the architecture sample is drawn to keep routes', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    await settle();
+    await Bun.sleep(300);
+    type EdgeAt = Geometry['edges'][number];
+    type Pic = { geometry: Geometry; doc: DiagramDoc };
+    /** The router's clearance round a box. */
+    const CLEAR = 12;
+    const MODK = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? 4
+      : CTRL;
+    const ALTK = 1;
+    const now = async (): Promise<Pic> => {
+      await settle();
+      return {
+        geometry: await geometry(),
+        doc: JSON.parse(await doc()) as DiagramDoc,
+      };
+    };
+    const drawnAs = (p: EdgeAt | undefined): string =>
+      p ? JSON.stringify([p.points, p.label ?? null]) : '';
+    const sameRect = (a?: Rect, b?: Rect) =>
+      !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+    /** Edges drawn in `b` whose points or label differ from `a`'s. */
+    const changedIn = (a: Pic, b: Pic): string[] =>
+      b.geometry.edges
+        .filter(
+          p => drawnAs(p) !== drawnAs(a.geometry.edges.find(q => q.id === p.id))
+        )
+        .map(p => p.id);
+    /** Whether a polyline comes closer than `by` to a box. */
+    const near = (pts: Point[], r: Rect, by: number) =>
+      pts.some((p, i) => {
+        const q = pts[i + 1];
+        if (!q) return false;
+        return (
+          Math.max(p.x, q.x) > r.x - by &&
+          Math.min(p.x, q.x) < r.x + r.w + by &&
+          Math.max(p.y, q.y) > r.y - by &&
+          Math.min(p.y, q.y) < r.y + r.h + by
+        );
+      });
+    /** The edges the rule lets change between `a` and `b`. */
+    const allowedIn = (a: Pic, b: Pic, bent: string[] = []): Set<string> => {
+      const out = new Set(bent);
+      const boxA = (id: string) =>
+        a.geometry.nodes.find(n => n.id === id) ??
+        a.geometry.groups.find(g => g.id === id);
+      const boxB = (id: string) =>
+        b.geometry.nodes.find(n => n.id === id) ??
+        b.geometry.groups.find(g => g.id === id);
+      const grown = b.geometry.nodes.filter(n => !sameRect(n, boxA(n.id)));
+      for (const p of b.geometry.edges) {
+        const was = a.geometry.edges.find(q => q.id === p.id);
+        const e = b.doc.edges.find(x => x.id === p.id);
+        const o = a.doc.edges.find(x => x.id === p.id);
+        if (!was || !e || !o) {
+          out.add(p.id);
+          continue;
+        }
+        const ends = [e.from, e.to];
+        if (
+          e.from !== o.from ||
+          e.to !== o.to ||
+          e.fromPort !== o.fromPort ||
+          e.toPort !== o.toPort ||
+          JSON.stringify(e.waypoints) !== JSON.stringify(o.waypoints) ||
+          ends.some(id => !sameRect(boxA(id), boxB(id))) ||
+          grown.some(
+            n => !ends.includes(n.id) && near(was.points, n, CLEAR - 0.5)
+          )
+        )
+          out.add(p.id);
+      }
+      return out;
+    };
+    /** How far the middle of an edge's label is from its line. */
+    const offLine = (p: EdgeAt): number => {
+      const l = p.label;
+      if (!l) return 0;
+      const c = { x: l.x + l.w / 2, y: l.y + l.h / 2 };
+      let best = Number.POSITIVE_INFINITY;
+      p.points.forEach((s, i) => {
+        const t = p.points[i + 1];
+        if (!t) return;
+        const dx = t.x - s.x;
+        const dy = t.y - s.y;
+        const len = dx * dx + dy * dy;
+        const k =
+          len === 0
+            ? 0
+            : Math.max(
+                0,
+                Math.min(1, ((c.x - s.x) * dx + (c.y - s.y) * dy) / len)
+              );
+        best = Math.min(
+          best,
+          Math.hypot(c.x - (s.x + k * dx), c.y - (s.y + k * dy))
+        );
+      });
+      return best;
+    };
+    const offLabels = (g: Geometry) =>
+      g.edges
+        .filter(p => offLine(p) > 1)
+        .map(p => `${p.id} ${offLine(p).toFixed(1)} off`);
+    /** Pairs of edges that run along the same stretch. */
+    const shared = (g: Geometry): string[] => {
+      const out: string[] = [];
+      const segs = g.edges.flatMap(p =>
+        p.points.slice(1).map((q, i) => ({
+          id: p.id,
+          a: p.points[i] as Point,
+          b: q,
+        }))
+      );
+      for (const s of segs)
+        for (const t of segs) {
+          if (s.id >= t.id) continue;
+          // On one line, as rounding leaves it, the rule the router's
+          // own checks hold.
+          const h =
+            s.a.y === s.b.y &&
+            t.a.y === t.b.y &&
+            Math.abs(s.a.y - t.a.y) <= 0.02;
+          const v =
+            s.a.x === s.b.x &&
+            t.a.x === t.b.x &&
+            Math.abs(s.a.x - t.a.x) <= 0.02;
+          if (!h && !v) continue;
+          const lo = (u: typeof s) =>
+            h ? Math.min(u.a.x, u.b.x) : Math.min(u.a.y, u.b.y);
+          const hi = (u: typeof s) =>
+            h ? Math.max(u.a.x, u.b.x) : Math.max(u.a.y, u.b.y);
+          if (Math.min(hi(s), hi(t)) - Math.max(lo(s), lo(t)) > 1)
+            out.push(`${s.id}/${t.id}`);
+        }
+      return [...new Set(out)];
+    };
+    const sharedAtStart = shared((await now()).geometry);
+    /** Holds the rule for one step and prints its counts. */
+    const holdRule = (step: string, a: Pic, b: Pic, bent: string[] = []) => {
+      const changed = changedIn(a, b);
+      const allowed = allowedIn(a, b, bent);
+      const wrong = changed.filter(id => !allowed.has(id));
+      console.log(
+        `     ${step}: ${changed.length} routes changed, ${allowed.size} allowed to (${changed.join(', ') || 'none'})`
+      );
+      check(
+        `${step}: only the routes it has to change`,
+        wrong.length === 0,
+        wrong.join(', ')
+      );
+      const off = offLabels(b.geometry);
+      check(
+        `${step}: every label is on its line`,
+        off.length === 0,
+        off.join('; ')
+      );
+      const sharing = shared(b.geometry).filter(
+        s => !sharedAtStart.includes(s)
+      );
+      check(
+        `${step}: no two edges run along one stretch`,
+        sharing.length === 0,
+        sharing.join(', ')
+      );
+    };
+    const samePicture = (a: Pic, b: Pic): string[] => {
+      const out: string[] = [];
+      for (const p of a.geometry.edges)
+        if (drawnAs(p) !== drawnAs(b.geometry.edges.find(q => q.id === p.id)))
+          out.push(p.id);
+      for (const p of b.geometry.edges)
+        if (!a.geometry.edges.some(q => q.id === p.id)) out.push(p.id);
+      return out;
+    };
+    const focusCanvas = () =>
+      evaluate("document.querySelector('.edit-canvas svg').focus()");
+    /** A node and a move for it, in canvas units, to a spot 40 units
+     *  clear of every other node, where the moved box comes near no edge
+     *  (`cross` false) or near edges not its own (`cross` true). */
+    const findMove = (
+      g: Geometry,
+      d: DiagramDoc,
+      cross: boolean
+    ): { id: string; dx: number; dy: number; crossed: string[] } | null => {
+      let best: {
+        id: string;
+        dx: number;
+        dy: number;
+        crossed: string[];
+      } | null = null;
+      for (const n of g.nodes)
+        for (const r of [60, 90, 120, 160, 200, 260])
+          for (let k = 0; k < 16; k++) {
+            const dx = Math.round(r * Math.cos((k * Math.PI) / 8));
+            const dy = Math.round(r * Math.sin((k * Math.PI) / 8));
+            const box = { x: n.x + dx, y: n.y + dy, w: n.w, h: n.h };
+            if (
+              g.nodes.some(
+                m =>
+                  m.id !== n.id &&
+                  box.x < m.x + m.w + 40 &&
+                  m.x < box.x + box.w + 40 &&
+                  box.y < m.y + m.h + 40 &&
+                  m.y < box.y + box.h + 40
+              )
+            )
+              continue;
+            const own = d.edges
+              .filter(e => e.from === n.id || e.to === n.id)
+              .map(e => e.id);
+            const crossed = g.edges
+              .filter(p => !own.includes(p.id) && near(p.points, box, 30))
+              .map(p => p.id);
+            if (cross ? crossed.length === 0 : crossed.length > 0) continue;
+            if (
+              !best ||
+              (cross
+                ? crossed.length > best.crossed.length
+                : r < Math.hypot(best.dx, best.dy))
+            )
+              best = { id: n.id, dx, dy, crossed };
+          }
+      return best;
+    };
+    const dragBy = async (id: string, dx: number, dy: number) => {
+      const from = await centreOf(id);
+      const zoom = await evaluate<number>(`${ED()}.viewport.get().zoom`);
+      return { from, to: { x: from.x + dx * zoom, y: from.y + dy * zoom } };
+    };
+    const pics: { step: string; pic: Pic }[] = [];
+    const start = await now();
+    pics.push({ step: 'the first picture', pic: start });
+    console.log(
+      `     ${start.geometry.edges.length} edges; labels off their line at first: ${offLabels(start.geometry).join('; ') || 'none'}`
+    );
+    await shot('routes-1-before');
+
+    // A nudge of one unit.
+    const nudged = start.geometry.nodes.find(n => n.id === 'RD')
+      ? 'RD'
+      : (start.geometry.nodes[0]?.id ?? '');
+    await evaluate(`${STORE()}.select([${JSON.stringify(nudged)}])`);
+    await focusCanvas();
+    await key('ArrowRight', 'ArrowRight', 39);
+    await Bun.sleep(900);
+    const afterNudge = await now();
+    holdRule('a nudge of one unit', start, afterNudge);
+    pics.push({ step: 'the nudge', pic: afterNudge });
+
+    // A drag to a free spot.
+    const free = findMove(afterNudge.geometry, afterNudge.doc, false);
+    check('a free spot to drag a node to', !!free);
+    if (free) {
+      const { from, to } = await dragBy(free.id, free.dx, free.dy);
+      await drag(from, to, 12, { modifiers: MODK });
+      await Bun.sleep(300);
+      const afterFree = await now();
+      holdRule(`a drag of ${free.id} to a free spot`, afterNudge, afterFree);
+      pics.push({ step: 'the drag to a free spot', pic: afterFree });
+    }
+
+    // A drag across edges, resting a second before the drop.
+    const before = pics.at(-1)?.pic as Pic;
+    const across = findMove(before.geometry, before.doc, true);
+    check('a spot across some edges to drag a node to', !!across);
+    if (across) {
+      const { from, to } = await dragBy(across.id, across.dx, across.dy);
+      await drag(from, to, 12, { modifiers: MODK, hold: true });
+      await Bun.sleep(1000);
+      const resting = await now();
+      await mouse('mouseReleased', to, MODK);
+      await Bun.sleep(300);
+      const afterAcross = await now();
+      const jumped = samePicture(resting, afterAcross);
+      console.log(
+        `     resting a second over ${across.crossed.join(', ')} and letting go: ${jumped.length} routes changed on release`
+      );
+      check(
+        'the routes shown while the drag rests are the routes kept on release',
+        jumped.length === 0,
+        jumped.join(', ')
+      );
+      holdRule(`a drag of ${across.id} across edges`, before, afterAcross);
+      const through = edgesThroughNodes(afterAcross.doc, afterAcross.geometry);
+      check(
+        'and no edge runs through a node after it',
+        through.length === 0,
+        through.slice(0, 3).join('; ')
+      );
+      pics.push({ step: 'the drag across edges', pic: afterAcross });
+      await shot('routes-2-after-drag');
+    }
+
+    // Resizing a node with a handle.
+    {
+      const was = pics.at(-1)?.pic as Pic;
+      const id = was.geometry.nodes.find(n => n.id === 'AUTH')
+        ? 'AUTH'
+        : (was.geometry.nodes[1]?.id ?? '');
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      const se = await evaluate<{ x: number; y: number } | undefined>(
+        `(() => { const h = ${ED()}.getOverlay().handles.find(h => h.handle === 'se'); return h && { x: h.x, y: h.y }; })()`
+      );
+      check('a handle to resize with', !!se);
+      if (se) {
+        const at = await toScreen(se);
+        const zoom = await evaluate<number>(`${ED()}.viewport.get().zoom`);
+        await drag(at, { x: at.x + 30 * zoom, y: at.y + 16 * zoom }, 8, {
+          modifiers: ALTK,
+        });
+        await Bun.sleep(300);
+        const resized = await now();
+        holdRule(`a resize of ${id}`, was, resized);
+        pics.push({ step: 'the resize', pic: resized });
+      }
+    }
+
+    // Typing into a node's label until it grows.
+    {
+      const was = pics.at(-1)?.pic as Pic;
+      const id = was.geometry.nodes.find(n => n.id === 'PG')
+        ? 'PG'
+        : (was.geometry.nodes[2]?.id ?? '');
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await focusCanvas();
+      await key('Enter', 'Enter', 13);
+      await key('End', 'End', 35);
+      await cdp.send('Input.insertText', { text: ' and its replicas' });
+      await settle();
+      await key('Enter', 'Enter', 13);
+      await Bun.sleep(300);
+      const grown = await now();
+      const a = was.geometry.nodes.find(n => n.id === id);
+      const b = grown.geometry.nodes.find(n => n.id === id);
+      check(
+        'typing into a label grows its node',
+        !!a && !!b && (b.w > a.w || b.h > a.h)
+      );
+      holdRule(`typing into ${id}`, was, grown);
+      pics.push({ step: 'the typing', pic: grown });
+    }
+
+    // Connecting two nodes with the keys.
+    {
+      const was = pics.at(-1)?.pic as Pic;
+      await evaluate(`${STORE()}.select(['W', 'AUTH'])`);
+      await focusCanvas();
+      await key('c', 'KeyC', 67, ALTK);
+      await Bun.sleep(300);
+      const joined = await now();
+      check(
+        'Alt+C connects the two selected nodes',
+        joined.geometry.edges.length === was.geometry.edges.length + 1
+      );
+      holdRule('a new edge', was, joined);
+      pics.push({ step: 'the new edge', pic: joined });
+    }
+
+    // Deleting an edge.
+    {
+      const was = pics.at(-1)?.pic as Pic;
+      const gone = was.doc.edges.find(
+        e => e.from === 'AUTH' && e.to === 'RD'
+      )?.id;
+      check('an edge to delete', !!gone);
+      await evaluate(`${STORE()}.select([${JSON.stringify(gone ?? '')}])`);
+      await focusCanvas();
+      await key('Delete', 'Delete', 46);
+      await Bun.sleep(300);
+      const deleted = await now();
+      check(
+        'Delete takes the edge away',
+        !deleted.geometry.edges.some(p => p.id === gone)
+      );
+      holdRule('a deleted edge', was, deleted);
+      pics.push({ step: 'the deletion', pic: deleted });
+      await shot('routes-3-after-edits');
+    }
+
+    // Undo, step by step, and redo once.
+    await focusCanvas();
+    for (let i = pics.length - 1; i > 0; i--) {
+      const step = pics[i] as { step: string; pic: Pic };
+      const back = pics[i - 1] as { step: string; pic: Pic };
+      await key('z', 'KeyZ', 90, MODK);
+      await Bun.sleep(300);
+      const undone = await now();
+      const differ = samePicture(back.pic, undone);
+      console.log(
+        `     undoing ${step.step}: ${differ.length} routes differ from before it`
+      );
+      check(
+        `undoing ${step.step} gives back the picture from before it`,
+        differ.length === 0,
+        differ.join(', ')
+      );
+    }
+    await key('z', 'KeyZ', 90, MODK | SHIFT);
+    await Bun.sleep(300);
+    const redone = samePicture((pics[1] as { pic: Pic }).pic, await now());
+    console.log(`     redoing the nudge: ${redone.length} routes differ`);
+    check(
+      'and redo gives back the picture after it',
+      redone.length === 0,
+      redone.join(', ')
+    );
+    await shot('routes-4-undone');
   }
 
   // Two canvases on one page.

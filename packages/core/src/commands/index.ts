@@ -57,6 +57,7 @@ export type {
 export {
   addWaypoint,
   align,
+  clearWaypoints,
   distribute,
   moveBy,
   moveWaypoint,

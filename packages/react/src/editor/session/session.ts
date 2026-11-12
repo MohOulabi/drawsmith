@@ -17,6 +17,7 @@
 
 import {
   type DiagramDoc,
+  type DiagramEdge,
   defaultShapeRegistry,
   type EdgePath,
   type Geometry,
@@ -34,8 +35,10 @@ import {
   defaultCommandRegistry,
   deleteElements,
   type Gesture,
+  lookup,
   moveBy,
   type Op,
+  type ReplaceOp,
 } from '@drawsmith/core/edit';
 import {
   createDiagramIndex,
@@ -63,12 +66,15 @@ import {
   detectPlatform,
   isEditableTarget,
 } from '../keys';
+import { DEFAULT_LABELS, type Labels } from '../labels';
 import {
   createViewport,
+  fitView,
+  lowestZoom,
   type ViewportController,
   type Rect as ViewRect,
 } from '../viewport';
-import { carryPath, straightPath } from './carry';
+import { carryPath, labelled, straightPath, throughPath } from './carry';
 import type { EditorExtension, ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
@@ -76,9 +82,13 @@ import {
   type GestureContext,
   type LiveEdit,
   type PointerInput,
+  type PressInput,
   type SessionGesture,
   type Target,
 } from './gestures';
+import { createMarquee } from './gestures/marquee';
+import { isPlace, type PlaceControls } from './gestures/place';
+import { edgeRouting } from './gestures/waypoints';
 import type { EditorAction, Keymap } from './keymap';
 import {
   EMPTY_OVERLAY,
@@ -88,11 +98,21 @@ import {
   sameOverlay,
 } from './overlay';
 import { boundsOf, type MeasureNode, Picture } from './picture';
+import { createRouteMemory } from './routes';
 import {
   describeSelection,
   pastThreshold,
+  pressDown,
   type SelectionChange,
 } from './selection';
+import {
+  DOUBLE_TAP_MS,
+  DOUBLE_TAP_SLOP,
+  LONG_PRESS_MS,
+  type PointerKind,
+  TOUCH_SLOP,
+  touchHandleAt,
+} from './touch';
 
 /** Options of `createEditor`. */
 export interface EditorOptions {
@@ -131,6 +151,29 @@ export interface EditorOptions {
    *  routing it would take seconds. Default 300, where layout stops
    *  routing fresh diagrams too. */
   routeLimit?: number;
+  /** What the editor says. Absent: the English defaults. */
+  labels?: Labels;
+}
+
+/** A request for a context menu, for a host to draw one. */
+export interface ContextMenuRequest {
+  /** Where to open it on screen, in client pixels. */
+  readonly client: Point;
+  /** The same point in canvas units. */
+  readonly at: Point;
+  /** What is under it: for a key, the one selected element, else
+   *  nothing. */
+  readonly target: Target;
+  /** The selection the menu acts on, after the press that asked for it
+   *  changed it. */
+  readonly selection: readonly Id[];
+  /** How it was asked for: a right click, the ContextMenu key or
+   *  Shift+F10, or a long press. */
+  readonly source: 'pointer' | 'keyboard' | 'touch';
+  /** For a key, the selection's box on screen in client pixels, so a
+   *  menu can open beside what it acts on instead of over it. Absent for
+   *  a pointer, and when nothing drawn is selected. */
+  readonly anchor?: Rect;
 }
 
 /** Whether there is anything to show yet. */
@@ -170,12 +213,47 @@ export interface Editor {
   /** Releases every listener, frame callback, timer and worker, and
    *  cancels a drag in progress. Safe to call more than once. */
   destroy(): void;
+  /** The shapes nodes are drawn with. */
+  readonly shapes: ShapeRegistry;
+  /** Replaces what the editor says. */
+  setLabels(labels: Labels): void;
+  /** The lowest and highest zoom the view allows now. */
+  zoomLimits(): { min: number; max: number };
+  /** Shows the selected elements whole in the middle of the view, never
+   *  larger than their natural size; false when nothing drawn is
+   *  selected. */
+  fitSelection(): boolean;
+  /** Adding nodes by click, by dragging in, or in the middle of the
+   *  view. */
+  readonly place: PlaceControls;
+  /** The context menu asked for and not closed yet, or null. */
+  getContextMenu(): ContextMenuRequest | null;
+  /** Asks for a context menu over the selection, as the ContextMenu key
+   *  does; false when nobody listens for one. */
+  openContextMenu(): boolean;
+  /** Says the menu asked for is closed. */
+  closeContextMenu(): void;
+  /** Calls `listener` with each context menu asked for. While anyone
+   *  listens, a right click is the editor's and the browser's own menu
+   *  stays shut; with nobody listening, it is the browser's. */
+  onContextMenu(listener: (request: ContextMenuRequest) => void): () => void;
+  /** The kind of pointer last pressed on the canvas; `mouse` until one
+   *  is. A host may draw larger targets after a touch. */
+  getPointerType(): PointerKind;
 }
 
 /** Room round the diagram when it is fitted, in pixels. */
 const FIT_PADDING = 24;
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 8;
 /** Slack round thin lines for the pointer, in screen pixels. */
 const HIT_TOLERANCE = 5;
+/** How long the mark of a long press stays, in milliseconds. */
+const HOLD_MARK_MS = 600;
+/** A `dblclick` or `contextmenu` this soon after a finger lifted is the
+ *  browser's own reading of that touch, which the session has read
+ *  already, in milliseconds. */
+const TOUCH_ECHO_MS = 800;
 /** Arrow presses closer together than this are one undo step. */
 const NUDGE_RUN_MS = 600;
 const DEFAULT_ROUTE_BUDGET = 6;
@@ -186,16 +264,77 @@ const EDITABLE_METHODS: readonly string[] = [
   'positions',
 ];
 const NO_ARGS: object = Object.freeze({});
+/** Scenes with more items than this draw what only moved by a transform
+ *  while it is edited, and build it again afterwards; see
+ *  `Picture.carryShifted`. The viewer's culling threshold. */
+const SHIFT_ABOVE = 1500;
+/** How long a drag rests before its routes are finished, in ms: what is
+ *  shown then is what the drop keeps. */
+const REST_MS = 120;
+/** The most edges routed after a move in a diagram too large to route
+ *  while it is edited: about the edges of a dozen nodes, a few frames of
+ *  work at 2,000 nodes. More keep the routes they were carried with. */
+const REROUTE_LIMIT = 48;
 
-/** Ops that only move things: a drag, a nudge, or their undoing. */
-function onlyMoves(ops: readonly Op[]): boolean {
+/** Ops that only move things in `doc`: a drag, a nudge, or their undoing,
+ *  which puts back the elements as they were. */
+function onlyMoves(ops: readonly Op[], doc: DiagramDoc): boolean {
   return ops.every(
     op =>
       op.op === 'move' ||
       (op.op === 'update' &&
         op.set === undefined &&
-        op.unset?.every(k => k === 'waypoints') === true)
+        op.unset?.every(k => k === 'waypoints') === true) ||
+      (op.op === 'replace' && replacesPlace(op, doc))
   );
+}
+
+/** Whether two lists of waypoints are the same points. */
+function sameWaypoints(
+  a: readonly Point[] | undefined,
+  b: readonly Point[] | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y);
+}
+
+/** The edges of `doc` whose waypoints differ from those in `was`. */
+function rebent(was: DiagramDoc, doc: DiagramDoc): DiagramEdge[] {
+  if (was.edges === doc.edges) return [];
+  const out: DiagramEdge[] = [];
+  doc.edges.forEach((e, i) => {
+    const o = was.edges[i]?.id === e.id ? was.edges[i] : undefined;
+    const old = o ?? was.edges.find(x => x.id === e.id);
+    if (old && old !== e && !sameWaypoints(old.waypoints, e.waypoints))
+      out.push(e);
+  });
+  return out;
+}
+
+/** Whether an edge is drawn with square corners. */
+function isSquare(doc: DiagramDoc, e: DiagramEdge): boolean {
+  return edgeRouting(doc, e) === 'orthogonal';
+}
+
+/** Whether a `replace` changes only where a node or frame is, or an
+ *  edge's bend points, as undoing a move does. */
+function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
+  const el = (op.node ?? op.group ?? op.edge) as unknown as Rec | undefined;
+  const was =
+    el && (lookup(doc, el.id as Id)?.el as unknown as Rec | undefined);
+  if (!was) return false;
+  const free = op.edge ? EDGE_PLACE : BOX_PLACE;
+  for (const k in el) if (!free.includes(k) && el[k] !== was[k]) return false;
+  for (const k in was) if (!free.includes(k) && !(k in el)) return false;
+  return true;
+}
+type Rec = Record<string, unknown>;
+const BOX_PLACE: readonly string[] = ['x', 'y'];
+const EDGE_PLACE: readonly string[] = ['waypoints'];
+
+function sameRect(a: Rect | undefined, b: Rect): boolean {
+  return !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 /** Whether every visible node has a position. */
@@ -246,6 +385,13 @@ interface PressState {
   moved: boolean;
   /** Ended by Escape: the release does nothing. */
   dead: boolean;
+  /** A finger, with how the press went down and the selection before it,
+   *  for a long press and for a pinch that takes the press over. */
+  touch?: {
+    down: PressInput;
+    selection: readonly Id[];
+    entered: Id | null;
+  };
 }
 
 function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
@@ -274,8 +420,15 @@ function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
  * the selection (with the element) once it has gone a few pixels, as one
  * undo step; Escape during a drag puts everything back. Space with a drag,
  * the middle button, the wheel and two fingers pan; pinch, and Ctrl or Cmd
- * with the wheel, zoom. Touch pans and pinches only. Keys reach the
- * session only while the element has focus.
+ * with the wheel, zoom. Keys reach the session only while the element has
+ * focus.
+ *
+ * Touch: a tap selects as a click does and a double tap as a double
+ * click; one finger drags an element, or pans over empty canvas; a long
+ * press asks for the context menu on an element, and on empty canvas
+ * starts the selection rectangle; two fingers pinch and pan, and a second
+ * finger takes back a drag the first had begun. Handles have hit areas a
+ * finger can find. Shift, Alt and Cmd have no touch equivalent.
  */
 export function createEditor(
   element: SVGSVGElement,
@@ -315,6 +468,22 @@ export function createEditor(
   let tool = 'select';
   /** The measurer, once loaded. */
   let measurer: TextMeasurer | null = options.measurer ?? null;
+  let labels: Labels = options.labels ?? DEFAULT_LABELS;
+  let menu: ContextMenuRequest | null = null;
+  const menuListeners = new Set<(request: ContextMenuRequest) => void>();
+  let pointerType: PointerKind = 'mouse';
+  /** Fingers down on the canvas, by pointer id, in client pixels. */
+  const touches = new Map<number, Point>();
+  let touchAbort: AbortController | null = null;
+  /** Two or more fingers went down: the view has them until all lift. */
+  let pinching = false;
+  let lastTouchUp = Number.NEGATIVE_INFINITY;
+  let lastTap: { at: Point; time: number } | null = null;
+  let holdTimer = 0;
+  let holdMark: Point | null = null;
+  let holdMarkTimer = 0;
+  /** Where a pan by one finger last was, in client pixels. */
+  let panLast: Point = { x: 0, y: 0 };
 
   // Which of the store's events are the session's own.
   let mine = false;
@@ -333,8 +502,26 @@ export function createEditor(
   let cursor = '';
   /** Items whose scene records must be built again. */
   const dirty = new Set<Id>();
+  /** Items were drawn moved since the last flush. */
+  let reshifted = false;
+  /** Nodes moved since their edges were last routed, in a diagram too
+   *  large to route while it is edited; see `rerouteStep`. */
+  const movedSince = new Set<Id>();
+  /** Edges waiting to be routed after a move. */
+  let reroute: Id[] | null = null;
+  let rerouteBatch = 2;
   let frameId = 0;
   let warmId = 0;
+
+  /** The pictures shown, so undo and redo give their routes back. */
+  const memory = createRouteMemory();
+  /** The next drawing routes everything afresh: the first picture of a
+   *  document. */
+  let fresh = true;
+  /** When the live edit last moved something, and the timer that looks
+   *  again once it has rested. */
+  let lastMoved = 0;
+  let restTimer = 0;
 
   // Redrawing from the document, one at a time.
   let wanted = false;
@@ -403,12 +590,25 @@ export function createEditor(
   element.addEventListener('dblclick', onDoubleClick, {
     signal: abort.signal,
   });
+  element.addEventListener('contextmenu', onContextMenu, {
+    signal: abort.signal,
+  });
+  // No callout, text selection or magnifier from a finger resting on the
+  // canvas.
+  const TOUCH_STYLE = [
+    'user-select',
+    '-webkit-user-select',
+    '-webkit-touch-callout',
+  ];
+  for (const k of TOUCH_STYLE) element.style.setProperty(k, 'none');
   const addedTabIndex = !element.hasAttribute('tabindex');
   if (addedTabIndex) element.setAttribute('tabindex', '0');
 
   const viewport = createViewport(element, {
     mode: 'full-page',
     padding: FIT_PADDING,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
     bounds: null,
     // The viewport pans with the presses a gesture leaves to it (touch,
     // the middle button, Space held); every other press is the editor's.
@@ -452,8 +652,34 @@ export function createEditor(
       notify();
     },
     bound: e => keymap(e) !== null || keymap.find?.(e) != null,
+    labels: () => labels,
+    toCanvas: (x, y) => viewport.toContent(x, y),
+    openContextMenu: (input, source) => openMenu(input, source),
+    drawPaths(paths) {
+      if (!picture) return;
+      takePaths(paths);
+      flush();
+    },
   };
   const gestures: SessionGesture[] = GESTURES.map(make => make(context));
+  const placing = gestures.find(isPlace)?.controls as PlaceControls;
+  const marquee = gestures[GESTURES.indexOf(createMarquee)] as SessionGesture;
+  /** One finger on what no gesture takes pans the view; this draws the
+   *  mark of a long press and says the last pointer was a finger. */
+  const touchGesture: SessionGesture = {
+    move(input) {
+      viewport.panBy(input.client.x - panLast.x, input.client.y - panLast.y);
+      panLast = input.client;
+    },
+    end(_input, moved) {
+      if (!moved) selectionChange({ type: 'clear' });
+    },
+    overlay: () =>
+      pointerType === 'touch' || holdMark
+        ? { touch: pointerType === 'touch', hold: holdMark }
+        : null,
+  };
+  gestures.push(touchGesture);
 
   function pans(e: PointerEvent): boolean {
     return gestures.some(g => g.pans?.(e) === true);
@@ -478,12 +704,14 @@ export function createEditor(
       picture?.editable &&
       !routed &&
       !running &&
-      onlyMoves(event.ops) &&
-      !current
+      !current &&
+      onlyMoves(event.ops, picture.doc)
     ) {
       // A large diagram is not laid out again for an undone drag: its
-      // boxes go back and its edges are carried with them.
+      // boxes go back and its edges are carried with them, or take the
+      // routes they had when the document was last like this.
       moved(event.doc);
+      recallRoutes(event.doc);
       flush();
       return;
     }
@@ -491,13 +719,20 @@ export function createEditor(
   });
   const offChange = store.onChange(event => {
     if (destroyed || event.source !== 'load') return;
+    fresh = true;
+    memory.clear();
     endPress();
     hover = null;
+    menu = null;
     redraw(true);
   });
   const offSelection = store.onSelectionChange(event => {
     if (destroyed) return;
-    announcement = describeSelection(store.getState().doc, event.selection);
+    announcement = describeSelection(
+      store.getState().doc,
+      event.selection,
+      labels
+    );
     refreshOverlay();
     notify();
   });
@@ -527,7 +762,7 @@ export function createEditor(
     if (destroyed) return null;
     if (!laid.ok) {
       if (laid.reason === 'aborted') return null;
-      return laid.notes[0]?.message ?? 'The diagram could not be laid out.';
+      return laid.notes[0]?.message ?? labels.layoutFailed;
     }
     const editable = EDITABLE_METHODS.includes(laid.method);
     const positions: Op[] = [];
@@ -610,14 +845,43 @@ export function createEditor(
     const before = picture;
     const edges: EdgePath[] = [];
     const labels = new Map(measured.sizes.edgeLabels.map(l => [l.id, l]));
+    // The routes this document had when it was last shown, where their
+    // ends are still where they were.
+    const shown = fresh ? undefined : memory.recall(doc)?.geometry;
+    const shownEdge = new Map(shown?.edges.map(p => [p.id, p]));
+    const shownBox = new Map<Id, Rect>();
+    for (const n of shown?.nodes ?? []) shownBox.set(n.id, n);
+    for (const g of shown?.groups ?? []) shownBox.set(g.id, g);
     for (const e of doc.edges) {
       if (!vis.edges.has(e.id)) continue;
       const a = seed.box(e.from);
       const b = seed.box(e.to);
       if (!a || !b) continue;
+      const kept = shownEdge.get(e.id);
+      if (
+        kept &&
+        sameRect(shownBox.get(e.from), a) &&
+        sameRect(shownBox.get(e.to), b)
+      ) {
+        edges.push(kept);
+        continue;
+      }
       const old = before?.edge(e.id);
       const wasA = before?.box(e.from);
       const wasB = before?.box(e.to);
+      const prior = before?.doc.edges.find(x => x.id === e.id);
+      if (prior && !sameWaypoints(prior.waypoints, e.waypoints)) {
+        // Bent, or given back to the router, since it was drawn.
+        const path = throughPath(
+          e.id,
+          a,
+          b,
+          e.waypoints ?? [],
+          isSquare(doc, e)
+        );
+        edges.push(labelled(path, labels.get(e.id)?.label));
+        continue;
+      }
       if (old && wasA && wasB) {
         const da = { x: a.x - wasA.x, y: a.y - wasA.y };
         const db = { x: b.x - wasB.x, y: b.y - wasB.y };
@@ -706,23 +970,68 @@ export function createEditor(
           next.carry(next.move(shown).deltas);
           next.redrawAll();
         }
-        adopt(next);
+        adopt(next, keepRoutes(next));
       }
     } finally {
       running = false;
     }
   }
 
-  /** Shows a new picture. */
-  function adopt(next: Picture): void {
+  /**
+   * Gives a picture drawn again from the document the routes of the
+   * picture shown before it, or of the last picture of an equal document
+   * (an undo, a redo), wherever the change between the two does not have
+   * to change them, and routes the rest round them. Gives the router that
+   * did it, for the session to keep; null for the first picture of a
+   * document, or one not routed while it is edited.
+   */
+  function keepRoutes(next: Picture): EditRouter | null {
+    const was = picture;
+    if (fresh || !was?.editable || !next.editable) return null;
+    if (next.geometry.edges.length > limit) return null;
+    const shown = memory.recall(next.doc) ?? {
+      doc: was.doc,
+      geometry: was.geometry,
+    };
+    const r = createEditRouter(
+      next.doc,
+      next.geometry,
+      next.measured.sizes,
+      { shapes },
+      { doc: shown.doc, boxes: shown.geometry, paths: shown.geometry.edges }
+    );
+    next.setPaths(r.paths());
+    next.redrawAll();
+    return r;
+  }
+
+  /** In a diagram not routed while it is edited, gives the edges the
+   *  routes they had when the document was last like `doc`, when every
+   *  box is where it was then. */
+  function recallRoutes(doc: DiagramDoc): void {
+    const p = picture;
+    const shown = memory.recall(doc)?.geometry;
+    if (!p || !shown || shown.nodes.length !== p.geometry.nodes.length) return;
+    for (const n of shown.nodes) if (!sameRect(p.node(n.id), n)) return;
+    takePaths(shown.edges);
+    movedSince.clear();
+    reroute = null;
+  }
+
+  /** Shows a new picture, with the router that routed it if one did. */
+  function adopt(next: Picture, kept: EditRouter | null = null): void {
     picture = next;
     routed = next.editable && next.geometry.edges.length <= limit;
-    router = null;
-    routerFor = null;
+    router = routed ? kept : null;
+    routerFor = router ? next : null;
+    fresh = false;
+    memory.remember(next.doc, next.geometry);
     index = null;
     status = 'ready';
     error = '';
     dirty.clear();
+    movedSince.clear();
+    reroute = null;
     setBounds();
     refreshOverlay();
     notify();
@@ -758,11 +1067,18 @@ export function createEditor(
   function ensureRouter(): EditRouter | null {
     if (!picture || !routed) return null;
     if (router && routerFor === picture) return router;
+    // Seeded with the picture's own paths, it keeps every one of them
+    // until an edit has to change it.
     router = createEditRouter(
       picture.doc,
       picture.geometry,
       picture.measured.sizes,
-      { shapes }
+      { shapes },
+      {
+        doc: picture.doc,
+        boxes: picture.geometry,
+        paths: picture.geometry.edges,
+      }
     );
     routerFor = picture;
     return router;
@@ -787,10 +1103,23 @@ export function createEditor(
   /** What is under a canvas point: what a gesture draws there, else the
    *  topmost part of the diagram, else nothing. */
   function targetAt(p: Point): Target {
+    const t =
+      pointerType === 'touch'
+        ? touchHandleAt(overlay, p, viewport.get().zoom, gestureHit)
+        : null;
+    return t ?? gestureHit(p) ?? diagramAt(p);
+  }
+
+  /** What a gesture draws at a canvas point, at its own hit area. */
+  function gestureHit(p: Point): Target | null {
     for (const g of gestures) {
       const t = g.hit?.(p);
       if (t) return t;
     }
+    return null;
+  }
+
+  function diagramAt(p: Point): Target {
     const hit = hitIndex()?.hitTest(p, {
       zoom: viewport.get().zoom,
       tolerance: HIT_TOLERANCE,
@@ -800,17 +1129,88 @@ export function createEditor(
 
   // Moving: the session's own batches.
 
-  /** The document moved some nodes: boxes, frames and edges follow. */
+  /** The document moved some nodes, or bent some edges: boxes, frames
+   *  and edges follow. */
   function moved(doc: DiagramDoc): void {
     const p = picture as Picture;
+    const was = p.doc;
     const m = p.move(doc, measureNode);
-    for (const id of m.ids) dirty.add(id);
-    if (m.ids.size === 0) return;
     const r = routed ? ensureRouter() : null;
+    const bent = rebent(was, doc);
+    if (bent.length > 0) {
+      if (r) {
+        r.reshape(bent);
+        if (current) {
+          waiting = true;
+          restLater();
+        }
+      } else
+        for (const id of p.setPaths(unroutedBends(p, bent, m.deltas)))
+          dirty.add(id);
+    }
+    if (m.ids.size === 0) return;
     if (r) {
+      for (const id of m.ids) dirty.add(id);
       r.move(m.changes);
-      if (current) waiting = true;
-    } else for (const id of p.carry(m.deltas)) dirty.add(id);
+      if (current) {
+        waiting = true;
+        restLater();
+      }
+    } else if (p.scene.items.length > SHIFT_ABOVE) {
+      for (const id of m.deltas.keys()) movedSince.add(id);
+      // Rebuilding hundreds of items a frame is what makes a large drag
+      // slow: what only moved is drawn moved, and built again later.
+      const was = p.scene;
+      for (const id of p.carryShifted(m, dirty)) dirty.add(id);
+      if (p.scene !== was) reshifted = true;
+    } else {
+      for (const id of m.deltas.keys()) movedSince.add(id);
+      for (const id of m.ids) dirty.add(id);
+      for (const id of p.carry(m.deltas)) dirty.add(id);
+    }
+  }
+
+  /** Builds again at once every item drawn moved by a transform, for
+   *  what reads the scene's records (the text field reads where text is
+   *  drawn). */
+  function tidyNow(): void {
+    if (!picture?.shifted) return;
+    picture.tidy();
+    notify();
+  }
+
+  /** New lines for edges bent or given back to the router in a diagram
+   *  that is not routed: through their waypoints, or straight when they
+   *  have none and neither end moved (an end that moved carries it). */
+  function unroutedBends(
+    p: Picture,
+    edges: readonly DiagramEdge[],
+    deltas: ReadonlyMap<Id, Point>
+  ): EdgePath[] {
+    const out: EdgePath[] = [];
+    const labels = p.measured.sizes.edgeLabels;
+    for (const e of edges) {
+      const a = p.box(e.from);
+      const b = p.box(e.to);
+      const wps = e.waypoints ?? [];
+      if (!a || !b || !p.edge(e.id)) continue;
+      if (wps.length === 0 && (deltas.has(e.from) || deltas.has(e.to)))
+        continue;
+      const path = throughPath(e.id, a, b, wps, isSquare(p.doc, e));
+      out.push(labelled(path, labels.find(l => l.id === e.id)?.label));
+    }
+    return out;
+  }
+
+  /** Notes that the live edit changed something, and looks again once it
+   *  has rested, to finish its routes. */
+  function restLater(): void {
+    lastMoved = now();
+    win.clearTimeout(restTimer);
+    restTimer = win.setTimeout(() => {
+      restTimer = 0;
+      schedule();
+    }, REST_MS + 10);
   }
 
   function takePaths(paths: readonly EdgePath[]): void {
@@ -819,11 +1219,67 @@ export function createEditor(
 
   /** Draws what changed. */
   function flush(): void {
-    if (!picture || dirty.size === 0) return;
+    if (!picture || (dirty.size === 0 && !reshifted)) {
+      idleLater();
+      return;
+    }
+    reshifted = false;
     picture.redraw(dirty);
     dirty.clear();
     refreshOverlay();
     notify();
+    idleLater();
+  }
+
+  /** Work left for frames when nothing is being dragged: items drawn
+   *  moved are built again, and edges at what moved are routed. */
+  function idleLater(): void {
+    if (current) return;
+    if (picture?.shifted || (!nudge && (movedSince.size > 0 || reroute)))
+      schedule();
+  }
+
+  /**
+   * In a diagram too large to route while it is edited, routes the edges
+   * at the nodes moved since the last time, once they have stopped: a few
+   * at a time while the frame has time, each batch with a router of its
+   * own over every box, so an edge carried through a node finds its way
+   * round it. A move that touches more than `REROUTE_LIMIT` edges keeps
+   * them carried, since routing them would take seconds.
+   */
+  function rerouteStep(timeUp: () => boolean): void {
+    const p = picture;
+    if (!p || routed || !p.editable) return;
+    if (!reroute) {
+      if (movedSince.size === 0) return;
+      const ids: Id[] = [];
+      for (const e of p.doc.edges)
+        if ((movedSince.has(e.from) || movedSince.has(e.to)) && p.edge(e.id))
+          ids.push(e.id);
+      movedSince.clear();
+      if (ids.length === 0 || ids.length > REROUTE_LIMIT) return;
+      reroute = ids;
+    }
+    while (reroute.length > 0) {
+      const t0 = now();
+      const take = new Set(reroute.splice(0, rerouteBatch));
+      const r = createEditRouter(
+        { ...p.doc, edges: p.doc.edges.filter(e => take.has(e.id)) },
+        p.geometry,
+        p.measured.sizes,
+        { shapes }
+      );
+      takePaths(r.paths());
+      // As many edges next time as fitted in about half the budget.
+      const spent = now() - t0;
+      if (spent < budget / 4) rerouteBatch *= 2;
+      else if (spent > budget / 2 && rerouteBatch > 1) rerouteBatch /= 2;
+      if (timeUp()) break;
+    }
+    if (reroute.length === 0) {
+      reroute = null;
+      memory.remember(p.doc, p.geometry);
+    }
   }
 
   function runMine<A>(gesture: Gesture, command: Command<A>, args: A): void {
@@ -851,8 +1307,25 @@ export function createEditor(
         takePaths(step.changed);
         waiting = !step.done;
       }
+      // Resting: the routes are finished now, so letting go keeps what
+      // is shown.
+      if (
+        !waiting &&
+        router &&
+        routerFor === picture &&
+        now() - lastMoved >= REST_MS
+      )
+        takePaths(router.settle());
       flush();
       if (waiting) schedule();
+    } else if (!press && picture) {
+      const timeUp = () => now() - start > budget;
+      if (!nudge) rerouteStep(timeUp);
+      if (picture.shifted && !timeUp()) {
+        picture.tidy(timeUp);
+        reshifted = true;
+      }
+      flush();
     }
     if (hoverPending && !press) {
       const t = targetAt(hoverPending);
@@ -905,12 +1378,14 @@ export function createEditor(
         }
         before.doc = store.getState().doc;
         picture = before;
+        movedSince.clear();
         router = null;
         routerFor = null;
         dirty.clear();
         refreshOverlay();
         notify();
         warmUp();
+        idleLater();
       },
     };
     current = edit;
@@ -922,7 +1397,10 @@ export function createEditor(
   function settleMoves(): void {
     waiting = false;
     if (!picture) return;
-    if (routed && router && routerFor === picture) takePaths(router.settle());
+    if (routed && router && routerFor === picture) {
+      takePaths(router.settle());
+      router.commit();
+    }
     if (routed) {
       // Cheap below the routing limit, and it gives the background and
       // the view box their new size.
@@ -931,6 +1409,7 @@ export function createEditor(
       refreshOverlay();
       notify();
     } else flush();
+    memory.remember(picture.doc, picture.geometry);
     setBounds();
   }
 
@@ -940,6 +1419,7 @@ export function createEditor(
     nudge = null;
     win.clearTimeout(n.timer);
     n.gesture.commit();
+    idleLater();
   }
 
   /** Lets go of the press in progress, if any, keeping what it did. */
@@ -960,14 +1440,34 @@ export function createEditor(
   // Pointer.
 
   function onPointerDown(e: PointerEvent): void {
-    if (destroyed || press || !picture) return;
+    if (destroyed) return;
+    const kind: PointerKind =
+      e.pointerType === 'touch' || e.pointerType === 'pen'
+        ? e.pointerType
+        : 'mouse';
+    if (kind !== pointerType) {
+      pointerType = kind;
+      refreshOverlay();
+      notify();
+    }
+    if (kind === 'touch' && touchDown(e)) return;
+    if (press || !picture) return;
+    if (menu) closeMenu();
     if (e.button !== 0 || pans(e)) return;
     commitNudge();
     const at = viewport.toContent(e.clientX, e.clientY);
     const input = { ...inputOf(e, at), target: targetAt(at), tool };
     hover = null;
     hoverPending = null;
-    const gesture = gestures.find(g => g.press?.(input) === true);
+    const touch = kind === 'touch';
+    const st = store.getState();
+    // A finger on empty canvas pans rather than drawing the rectangle,
+    // which a long press starts instead; so does one on anything else no
+    // gesture takes.
+    const gesture =
+      gestures.find(
+        g => !(touch && g === marquee) && g.press?.(input) === true
+      ) ?? (touch ? touchGesture : undefined);
     if (!gesture) return;
     press = {
       gesture,
@@ -975,7 +1475,20 @@ export function createEditor(
       start: { x: e.clientX, y: e.clientY },
       moved: false,
       dead: false,
+      ...(touch
+        ? {
+            touch: {
+              down: input,
+              selection: st.selection,
+              entered: st.entered,
+            },
+          }
+        : {}),
     };
+    if (touch) {
+      panLast = press.start;
+      if (tool === 'select') holdTimer = win.setTimeout(onHold, LONG_PRESS_MS);
+    }
     pressAbort = new AbortController();
     const signal = pressAbort.signal;
     win.addEventListener('pointermove', onPressMove, { signal });
@@ -990,7 +1503,10 @@ export function createEditor(
     const pr = press;
     if (!pr || e.pointerId !== pr.pointerId || pr.dead) return;
     if (!pr.moved) {
-      if (!pastThreshold(pr.start, { x: e.clientX, y: e.clientY })) return;
+      const slop = pr.touch ? TOUCH_SLOP : undefined;
+      if (!pastThreshold(pr.start, { x: e.clientX, y: e.clientY }, slop))
+        return;
+      clearHold();
       pr.moved = true;
       try {
         element.setPointerCapture(e.pointerId);
@@ -1007,15 +1523,14 @@ export function createEditor(
     pressAbort?.abort();
     pressAbort = null;
     press = null;
+    clearHold();
     if (frameId) {
       win.cancelAnimationFrame(frameId);
       frameId = 0;
     }
-    if (!pr.dead)
-      pr.gesture.end?.(
-        inputOf(e, viewport.toContent(e.clientX, e.clientY)),
-        pr.moved
-      );
+    const input = inputOf(e, viewport.toContent(e.clientX, e.clientY));
+    if (!pr.dead) pr.gesture.end?.(input, pr.moved);
+    if (pr.touch) tapped(pr, input);
     // Edges still waiting for routes, or a hover that came meanwhile.
     if (waiting || hoverPending) schedule();
     refreshCursor();
@@ -1027,9 +1542,123 @@ export function createEditor(
     pressAbort?.abort();
     pressAbort = null;
     press = null;
+    clearHold();
     pr.gesture.cancel?.();
     refreshCursor();
     if (refreshOverlay()) notify();
+  }
+
+  // Touch.
+
+  /** A finger going down; true when it is not the first, which goes on
+   *  as a press. A second finger hands every finger to the view, which
+   *  pinches with them, and takes back what the first had begun, as
+   *  Escape does: fingers rarely land together, so the first finger's
+   *  drag is most often the start of the pinch rather than a move. */
+  function touchDown(e: PointerEvent): boolean {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 1) {
+      touchAbort = new AbortController();
+      const signal = touchAbort.signal;
+      win.addEventListener(
+        'pointermove',
+        m => {
+          if (touches.has(m.pointerId))
+            touches.set(m.pointerId, { x: m.clientX, y: m.clientY });
+        },
+        { signal, passive: true }
+      );
+      win.addEventListener('pointerup', touchUp, { signal });
+      win.addEventListener('pointercancel', touchUp, { signal });
+      return false;
+    }
+    if (pinching) return true;
+    pinching = true;
+    lastTap = null;
+    const pr = press;
+    if (pr && pr.pointerId !== e.pointerId) {
+      pressAbort?.abort();
+      pressAbort = null;
+      press = null;
+      clearHold();
+      pr.dead = true;
+      pr.gesture.cancel?.();
+      // The selection a press made as it went down goes back too.
+      if (pr.touch)
+        store.select(pr.touch.selection, { entered: pr.touch.entered });
+      refreshCursor();
+      if (refreshOverlay()) notify();
+    }
+    for (const [id, p] of touches)
+      if (id !== e.pointerId) viewport.adoptPointer(id, p.x, p.y);
+    return true;
+  }
+
+  function touchUp(e: PointerEvent): void {
+    if (!touches.delete(e.pointerId)) return;
+    lastTouchUp = now();
+    if (touches.size > 0) return;
+    pinching = false;
+    touchAbort?.abort();
+    touchAbort = null;
+  }
+
+  function clearHold(): void {
+    if (holdTimer) win.clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+
+  /** A finger rested without moving: on empty canvas the selection
+   *  rectangle starts, on anything else the context menu is asked for. */
+  function onHold(): void {
+    holdTimer = 0;
+    const pr = press;
+    if (!pr?.touch || pr.moved || pr.dead || destroyed) return;
+    const input = pr.touch.down;
+    if (pr.gesture === touchGesture) {
+      if (!marquee.press?.({ ...input, target: { kind: 'empty' } })) return;
+      pr.gesture = marquee;
+      pr.moved = true;
+    } else {
+      if (input.target.kind === 'empty' || menuListeners.size === 0) return;
+      pr.dead = true;
+      pr.gesture.cancel?.();
+      openMenu(input, 'touch');
+    }
+    lastTap = null;
+    showHold(input.at);
+    refreshCursor();
+  }
+
+  function showHold(at: Point): void {
+    holdMark = at;
+    if (holdMarkTimer) win.clearTimeout(holdMarkTimer);
+    holdMarkTimer = win.setTimeout(() => {
+      holdMarkTimer = 0;
+      holdMark = null;
+      if (refreshOverlay()) notify();
+    }, HOLD_MARK_MS);
+    if (refreshOverlay()) notify();
+  }
+
+  /** A finger lifted: a second tap close to the first, in time and on
+   *  screen, is a double tap. */
+  function tapped(pr: PressState, input: PointerInput): void {
+    if (pr.dead || pr.moved || pinching) {
+      lastTap = null;
+      return;
+    }
+    const t = now();
+    const was = lastTap;
+    lastTap = { at: input.client, time: t };
+    if (
+      !was ||
+      t - was.time > DOUBLE_TAP_MS ||
+      pastThreshold(was.at, input.client, DOUBLE_TAP_SLOP)
+    )
+      return;
+    lastTap = null;
+    doubleAt({ ...input, target: targetAt(input.at), tool });
   }
 
   function onPressKey(e: KeyboardEvent): void {
@@ -1059,13 +1688,171 @@ export function createEditor(
 
   function onDoubleClick(e: MouseEvent): void {
     if (destroyed || press || !picture || e.button !== 0) return;
+    // A double tap was read as one already.
+    if (now() - lastTouchUp < TOUCH_ECHO_MS) return;
     const at = viewport.toContent(e.clientX, e.clientY);
-    const input = { ...inputOf(e, at), target: targetAt(at), tool };
-    for (const g of gestures)
-      if (g.doubleClick?.(input)) {
-        e.preventDefault();
-        return;
-      }
+    if (doubleAt({ ...inputOf(e, at), target: targetAt(at), tool }))
+      e.preventDefault();
+  }
+
+  function doubleAt(input: PressInput): boolean {
+    if (!picture) return false;
+    tidyNow();
+    return gestures.some(g => g.doubleClick?.(input));
+  }
+
+  // Context menus.
+
+  function closeMenu(): void {
+    if (!menu) return;
+    menu = null;
+    notify();
+  }
+
+  function raiseMenu(request: ContextMenuRequest): void {
+    menu = request;
+    notify();
+    for (const fn of [...menuListeners]) fn(request);
+  }
+
+  /** A menu at a pointer: what is under it selected first unless it is
+   *  selected already, the selection cleared over empty canvas. */
+  function openMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean {
+    if (destroyed || menuListeners.size === 0 || !picture) return false;
+    const target = targetAt(input.at);
+    const st = store.getState();
+    if (target.kind === 'empty') {
+      if (st.selection.length > 0 || st.entered !== null)
+        store.clearSelection();
+    } else {
+      const id = 'id' in target ? target.id : target.hit.id;
+      selectionChange(
+        pressDown(st.doc, st.selection, st.entered, id, false).change
+      );
+    }
+    raiseMenu({
+      client: input.client,
+      at: input.at,
+      target,
+      selection: store.getState().selection,
+      source,
+    });
+    return true;
+  }
+
+  function onContextMenu(e: MouseEvent): void {
+    // A finger asks for the menu by a long press of the session's own;
+    // the browser's would put its callout over the canvas.
+    if (touches.size > 0 || now() - lastTouchUp < TOUCH_ECHO_MS) {
+      e.preventDefault();
+      return;
+    }
+    if (destroyed || press || menuListeners.size === 0) return;
+    e.preventDefault();
+    const at = viewport.toContent(e.clientX, e.clientY);
+    openMenu(inputOf(e, at), 'pointer');
+  }
+
+  /** The box round the drawn elements among `ids`, in canvas units. */
+  function boxOf(ids: readonly Id[]): Rect | null {
+    if (!picture) return null;
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
+    const take = (x: number, y: number, w = 0, h = 0) => {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x + w);
+      y1 = Math.max(y1, y + h);
+    };
+    for (const id of ids) {
+      const b = picture.box(id);
+      if (b) take(b.x, b.y, b.w, b.h);
+      else for (const p of picture.edge(id)?.points ?? []) take(p.x, p.y);
+    }
+    return Number.isFinite(x0)
+      ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+      : null;
+  }
+
+  /** A menu over the selection, for a key: at the middle of its box, or
+   *  of the view when nothing drawn is selected. */
+  function keyMenu(): boolean {
+    if (destroyed || menuListeners.size === 0) return false;
+    const selection = store.getState().selection;
+    const box = boxOf(selection);
+    const view = context.view();
+    const at = box
+      ? { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+      : { x: view.x + view.w / 2, y: view.y + view.h / 2 };
+    const only = selection.length === 1 ? selection[0] : undefined;
+    const kind =
+      only === undefined ? undefined : lookup(store.getState().doc, only)?.kind;
+    const target: Target =
+      only !== undefined && kind && box
+        ? {
+            kind: 'element',
+            hit: {
+              kind,
+              id: only,
+              part: kind === 'group' ? 'frame' : kind,
+            },
+          }
+        : { kind: 'empty' };
+    const corner = box ? viewport.toClient(box.x, box.y) : null;
+    const zoom = viewport.get().zoom;
+    raiseMenu({
+      client: viewport.toClient(at.x, at.y),
+      at,
+      target,
+      selection,
+      source: 'keyboard',
+      ...(box && corner
+        ? {
+            anchor: {
+              x: corner.x,
+              y: corner.y,
+              w: box.w * zoom,
+              h: box.h * zoom,
+            },
+          }
+        : {}),
+    });
+    return true;
+  }
+
+  // The view.
+
+  function zoomLimits(): { min: number; max: number } {
+    const r = element.getBoundingClientRect();
+    const bounds = picture ? toViewRect(picture.scene.viewBox) : null;
+    return {
+      min: lowestZoom(
+        MIN_ZOOM,
+        bounds,
+        { width: r.width, height: r.height },
+        FIT_PADDING
+      ),
+      max: MAX_ZOOM,
+    };
+  }
+
+  function fitSelection(): boolean {
+    const box = boxOf(store.getState().selection);
+    if (!box) return false;
+    const r = element.getBoundingClientRect();
+    const { min, max } = zoomLimits();
+    const view = fitView(
+      toViewRect(box),
+      { width: r.width, height: r.height },
+      FIT_PADDING,
+      min,
+      max,
+      1
+    );
+    if (view) viewport.set(view);
+    return view !== null;
   }
 
   // Keys.
@@ -1078,8 +1865,11 @@ export function createEditor(
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented || destroyed) return;
-    if (offerKey(e, true)) return;
     const action = keymap(e);
+    // A key may open a text field over what was just moved; arrows only
+    // move it again.
+    if (action?.type !== 'nudge') tidyNow();
+    if (offerKey(e, true)) return;
     if (action) {
       // A chord bound to a command is the editor's even when the command
       // has nothing to do now; the others fall through when they do
@@ -1149,6 +1939,8 @@ export function createEditor(
         return true;
       case 'nudge':
         return nudgeBy(action.dx, action.dy);
+      case 'context-menu':
+        return keyMenu();
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
@@ -1166,6 +1958,7 @@ export function createEditor(
     if (next === tool || destroyed) return;
     tool = next;
     refreshCursor();
+    refreshOverlay();
     notify();
   }
 
@@ -1189,6 +1982,7 @@ export function createEditor(
         ...(options.icons ? { icons: options.icons } : {}),
         ...(options.worker !== undefined ? { worker: options.worker } : {}),
         ...(options.onClipboard ? { onResult: options.onClipboard } : {}),
+        labels: () => labels,
       })
     );
 
@@ -1230,11 +2024,17 @@ export function createEditor(
       commitNudge();
       destroyed = true;
       endPress();
+      clearHold();
+      if (holdMarkTimer) win.clearTimeout(holdMarkTimer);
+      touchAbort?.abort();
+      touches.clear();
+      for (const k of TOUCH_STYLE) element.style.removeProperty(k);
       layoutAbort.abort();
       abort.abort();
       if (frameId) win.cancelAnimationFrame(frameId);
       frameId = 0;
       if (warmId) win.clearTimeout(warmId);
+      if (restTimer) win.clearTimeout(restTimer);
       warmId = 0;
       offView();
       offOps();
@@ -1247,6 +2047,27 @@ export function createEditor(
       router = null;
       index = null;
       picture = null;
+      menu = null;
+      menuListeners.clear();
     },
+    shapes,
+    setLabels(next) {
+      if (next === labels) return;
+      labels = next;
+      notify();
+    },
+    zoomLimits,
+    fitSelection,
+    place: placing,
+    getContextMenu: () => menu,
+    openContextMenu: keyMenu,
+    closeContextMenu: closeMenu,
+    onContextMenu(listener) {
+      menuListeners.add(listener);
+      return () => {
+        menuListeners.delete(listener);
+      };
+    },
+    getPointerType: () => pointerType,
   };
 }

@@ -1,0 +1,138 @@
+/* The kit page: a bar on top, then the toolbar, the shapes down the
+   side the page starts reading from and the canvas filling the rest, with
+   the zoom controls in its far bottom corner. Logical properties only, so
+   the page mirrors in Arabic. */
+
+.kit-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+}
+
+.kit-page .bar {
+  justify-content: flex-start;
+}
+
+.kit-sample {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  font-size: 13px;
+  color: var(--ds-muted);
+}
+
+.kit-sample select,
+.kit-language {
+  min-height: 32px;
+  padding-inline: 12px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.kit-language:focus-visible,
+.kit-sample select:focus-visible {
+  outline: 2px solid var(--ds-selection);
+  outline-offset: 2px;
+}
+
+.kit-links {
+  display: flex;
+  gap: 16px;
+}
+
+.kit-links .jump {
+  margin: 0;
+}
+
+.kit-toolbar {
+  grid-column: 1 / -1;
+  padding-block: 8px;
+  padding-inline: 16px;
+  border-block-end: 1px solid
+    color-mix(in oklab, var(--ds-ink) 10%, transparent);
+}
+
+.kit-main {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.kit-palette.ds-ui-palette {
+  margin: 8px;
+  margin-inline-end: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kit-stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kit-canvas {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.kit-canvas:focus-within {
+  box-shadow: inset 0 0 0 2px
+    color-mix(in oklab, var(--ds-selection) 50%, transparent);
+}
+
+.kit-zoom.ds-ui-toolbar {
+  position: absolute;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
+}
+
+/* The inspector above the layers on the side the page reads towards. */
+
+.kit-main {
+  grid-template-columns: 220px minmax(0, 1fr) 280px;
+}
+
+.kit-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-start: 1px solid
+    color-mix(in oklab, var(--ds-ink) 10%, transparent);
+  background: var(--ds-surface);
+}
+
+.kit-inspector.ds-ui-inspector {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.kit-layers.ds-ui-layers {
+  flex: 0 0 40%;
+  border-block-start: 1px solid
+    color-mix(in oklab, var(--ds-ink) 10%, transparent);
+}
+
+.kit-picker {
+  inline-size: var(--ds-ui-target);
+  block-size: var(--ds-ui-target);
+  padding: 2px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: 8px;
+  background: var(--ds-bg);
+  cursor: pointer;
+}
+
+.kit-picker:focus-visible {
+  outline: 2px solid var(--ds-selection);
+  outline-offset: 2px;
+}

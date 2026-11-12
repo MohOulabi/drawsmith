@@ -16,8 +16,12 @@ export function round2(n: number): number {
 export function fmt(n: number): string {
   const r = round2(n);
   if (r === 0) return '0';
-  /* toFixed never uses an exponent below 1e21; coordinates stay far below
-     that. Trailing zeros, and a bare trailing point, are dropped. */
+  /* `r` is the double nearest a whole number of hundredths, at least 0.01
+     from zero, so its shortest form is those hundredths without trailing
+     zeros: what the slower toFixed below writes, and an editor dragging
+     hundreds of edges writes it thousands of times a frame. Both write an
+     exponent only from 1e21, where toFixed is kept. */
+  if (r < 1e21 && r > -1e21) return String(r);
   return r.toFixed(2).replace(/\.?0+$/, '');
 }
 

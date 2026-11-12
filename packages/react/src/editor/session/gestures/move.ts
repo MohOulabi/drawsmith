@@ -32,6 +32,7 @@ import { createSnap, type SnapGuide, type Snapper } from '../../../snap';
 import type { Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { type Press, pressClick, pressDown } from '../selection';
+import { frameUnder } from './drop';
 import { movingUnits, SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
 import type { GestureFactory, LiveEdit } from './types';
 
@@ -200,19 +201,7 @@ export const createMove: GestureFactory = ctx => {
 
   /** The innermost drawn frame under `p` that is not moving. */
   function targetAt(d: Drag, picture: Picture, p: Point): Id | undefined {
-    let best: Id | undefined;
-    let rank: [number, number] = [-1, 0];
-    for (const id of d.targets) {
-      const b = picture.box(id);
-      if (!b || !contains(b, p)) continue;
-      // Deepest first, then smallest.
-      const r: [number, number] = [d.depth.get(id) ?? 0, -b.w * b.h];
-      if (r[0] > rank[0] || (r[0] === rank[0] && r[1] > rank[1])) {
-        best = id;
-        rank = r;
-      }
-    }
-    return best;
+    return frameUnder(picture, d.targets, d.depth, p);
   }
 
   /** Recomputes the frame a drop would go into; true when it changed. */

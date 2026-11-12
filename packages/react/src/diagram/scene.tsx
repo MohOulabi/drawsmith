@@ -38,7 +38,9 @@ export function isSafeLink(href: string): boolean {
   return !scheme || /^(https?|mailto)$/i.test(scheme[1] ?? '');
 }
 
-function SceneNode({ el }: { el: SceneElement }): ReactElement {
+/** One element record drawn as the SVG element it names, with its
+ *  children. */
+export function SceneNode({ el }: { el: SceneElement }): ReactElement {
   switch (el.type) {
     case 'g': {
       const { type: _, children, ...props } = el;

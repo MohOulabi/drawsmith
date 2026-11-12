@@ -123,8 +123,13 @@ export function isLocked(ctx: CommandContext, id: Id): boolean {
 /** `ids`, or the selection when absent, without ids that name nothing. */
 export function targets(ctx: CommandContext, ids?: readonly Id[]): Id[] {
   const out: Id[] = [];
+  // A set, so a selection of thousands is read in linear time.
+  const seen = new Set<Id>();
   for (const id of ids ?? ctx.selection)
-    if (lookup(ctx.doc, id) && !out.includes(id)) out.push(id);
+    if (!seen.has(id) && lookup(ctx.doc, id)) {
+      seen.add(id);
+      out.push(id);
+    }
   return out;
 }
 

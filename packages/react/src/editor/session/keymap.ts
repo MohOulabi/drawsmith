@@ -14,7 +14,9 @@ export type EditorAction =
   | { type: 'nudge'; dx: number; dy: number }
   /** Runs the command registered as `name`, with `args` (absent: `{}`,
    *  so it acts on the selection), as one undo step. */
-  | { type: 'command'; name: string; args?: unknown };
+  | { type: 'command'; name: string; args?: unknown }
+  /** Asks for a context menu over the selection. */
+  | { type: 'context-menu' };
 
 /** The parts of a key event a keymap reads. */
 export interface KeyInput {
