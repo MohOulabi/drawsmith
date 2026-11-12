@@ -572,7 +572,7 @@
       "additionalProperties": false
     },
     "DocumentOp": {
-      "description": "Changes the document's own fields (`kind`, `direction`, `layout`, `background`, `$schema`, `meta`), with the same `set` and `unset` as `update`. `version`, `nodes` and `edges` cannot be set; `groups` can only be set to `[]` when the document has none, and unset when it is empty.",
+      "description": "Changes the document's own fields (`kind`, `direction`, `layout`, `background`, `$schema`, `meta`), with the same `set` and `unset` as `update`, dotted keys in `set` refused as there. `version`, `nodes` and `edges` cannot be set; `groups` can only be set to `[]` when the document has none, and unset when it is empty.",
       "type": "object",
       "properties": {
         "op": {
@@ -580,7 +580,7 @@
           "const": "document"
         },
         "set": {
-          "description": "Fields to set, by name, with their new values.",
+          "description": "Fields to set, by name, with their new values. Names are never dotted: nest the value instead (`\"meta\": { \"editor\": ... }`).",
           "$ref": "#/$defs/FieldValues"
         },
         "unset": {
@@ -937,7 +937,7 @@
           "$ref": "#/$defs/Color"
         },
         "textColor": {
-          "description": "Title text colour. Absent: `color`.",
+          "description": "Title text colour, used as given. Absent: `color`; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
           "$ref": "#/$defs/Color"
         },
         "strokeWidth": {
@@ -1188,7 +1188,7 @@
           "$ref": "#/$defs/Color"
         },
         "textColor": {
-          "description": "Label text colour. Absent: the theme's ink colour.",
+          "description": "Label text colour, used as given. Absent: the theme's ink colour; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
           "$ref": "#/$defs/Color"
         },
         "strokeWidth": {
@@ -1538,7 +1538,7 @@
       "additionalProperties": false
     },
     "UpdateOp": {
-      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it.\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
+      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. Keys in `set` are field names and never dotted paths: `\"meta.owner\"` is refused, and is written `\"set\": { \"meta\": { \"owner\": \"payments\" } }`. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it.\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
       "type": "object",
       "properties": {
         "op": {
@@ -1550,7 +1550,7 @@
           "$ref": "#/$defs/Id"
         },
         "set": {
-          "description": "Fields to set, by name, with their new values.",
+          "description": "Fields to set, by name, with their new values. Names are never dotted: nest the value instead.",
           "$ref": "#/$defs/FieldValues"
         },
         "unset": {

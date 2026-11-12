@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    {
+      "id": "user",
+      "label": "User",
+      "shape": "circle"
+    },
+    {
+      "id": "dns",
+      "label": "Route 53"
+    },
+    {
+      "id": "alb",
+      "label": "Application Load Balancer",
+      "group": "public"
+    },
+    {
+      "id": "nat",
+      "label": "NAT gateway",
+      "group": "public"
+    },
+    {
+      "id": "ingress",
+      "label": "ingress-nginx",
+      "group": "eks"
+    },
+    {
+      "id": "web",
+      "label": "storefront Deployment",
+      "group": "ns_shop"
+    },
+    {
+      "id": "api",
+      "label": "shop-api Deployment",
+      "group": "ns_shop"
+    },
+    {
+      "id": "worker",
+      "label": "order-worker Deployment",
+      "group": "ns_shop"
+    },
+    {
+      "id": "prom",
+      "label": "Prometheus",
+      "group": "ns_obs"
+    },
+    {
+      "id": "graf",
+      "label": "Grafana",
+      "group": "ns_obs"
+    },
+    {
+      "id": "loki",
+      "label": "Loki",
+      "group": "ns_obs"
+    },
+    {
+      "id": "rds",
+      "label": "RDS Postgres",
+      "shape": "cylinder",
+      "group": "private"
+    },
+    {
+      "id": "redis",
+      "label": "ElastiCache Redis",
+      "shape": "cylinder",
+      "group": "private"
+    },
+    {
+      "id": "sqs",
+      "label": "SQS orders queue",
+      "shape": "predefined",
+      "group": "private"
+    },
+    {
+      "id": "s3",
+      "label": "S3 assets bucket",
+      "shape": "cylinder",
+      "group": "aws"
+    },
+    {
+      "id": "stripe",
+      "label": "Stripe API"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "dns"
+    },
+    {
+      "id": "e2",
+      "from": "dns",
+      "to": "alb"
+    },
+    {
+      "id": "e3",
+      "from": "alb",
+      "to": "ingress"
+    },
+    {
+      "id": "e4",
+      "from": "ingress",
+      "to": "web"
+    },
+    {
+      "id": "e5",
+      "from": "ingress",
+      "to": "api"
+    },
+    {
+      "id": "e6",
+      "from": "web",
+      "to": "api"
+    },
+    {
+      "id": "e7",
+      "from": "api",
+      "to": "rds"
+    },
+    {
+      "id": "e8",
+      "from": "api",
+      "to": "redis"
+    },
+    {
+      "id": "e9",
+      "from": "api",
+      "to": "sqs"
+    },
+    {
+      "id": "e10",
+      "from": "sqs",
+      "to": "worker"
+    },
+    {
+      "id": "e11",
+      "from": "worker",
+      "to": "rds"
+    },
+    {
+      "id": "e12",
+      "from": "worker",
+      "to": "nat"
+    },
+    {
+      "id": "e13",
+      "from": "nat",
+      "to": "stripe"
+    },
+    {
+      "id": "e14",
+      "from": "web",
+      "to": "s3",
+      "dash": true
+    },
+    {
+      "id": "e15",
+      "from": "ns_shop",
+      "to": "prom",
+      "label": "scraped by",
+      "dash": true
+    },
+    {
+      "id": "e16",
+      "from": "prom",
+      "to": "graf"
+    },
+    {
+      "id": "e17",
+      "from": "loki",
+      "to": "graf"
+    },
+    {
+      "id": "e18",
+      "from": "eks",
+      "to": "loki",
+      "label": "logs"
+    }
+  ],
+  "groups": [
+    {
+      "id": "aws",
+      "label": "AWS eu-central-1"
+    },
+    {
+      "id": "vpc",
+      "label": "VPC 10.0.0.0/16",
+      "parent": "aws"
+    },
+    {
+      "id": "public",
+      "label": "Public subnets",
+      "parent": "vpc"
+    },
+    {
+      "id": "eks",
+      "label": "EKS cluster",
+      "parent": "vpc"
+    },
+    {
+      "id": "ns_shop",
+      "label": "namespace: shop",
+      "parent": "eks"
+    },
+    {
+      "id": "ns_obs",
+      "label": "namespace: observability",
+      "parent": "eks"
+    },
+    {
+      "id": "private",
+      "label": "Private subnets",
+      "parent": "vpc"
+    }
+  ]
+}

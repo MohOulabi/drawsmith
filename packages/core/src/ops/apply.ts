@@ -358,30 +358,53 @@ function target(
   return slot.el;
 }
 
+/** Where a problem with the given fields is reported: at the first of them
+ *  the op wrote (in `set`, `unset` or content), or else where the caller
+ *  would write the first. For a field that is missing, that is where the
+ *  fix goes. */
+type Where = (...fields: string[]) => PropertyKey[];
+
+/**
+ * A `Where` for an op that writes `written` under `base`. `top` names fields
+ * the op holds at its own top level (`connect`'s `from` and `to`); `unset`
+ * is a list of cleared fields and its path, for `update`.
+ */
+function where(
+  base: PropertyKey[],
+  written: Rec,
+  top: readonly string[] = [],
+  unset?: { list: string[]; path: PropertyKey[] }
+): Where {
+  return (...fields) => {
+    for (const f of fields) {
+      if (top.includes(f)) return [base[0] as number, f];
+      if (Object.hasOwn(written, f)) return [...base, f];
+      const k = unset ? unset.list.indexOf(f) : -1;
+      if (k >= 0) return [...(unset?.path ?? []), k];
+    }
+    return [...base, fields[0] as string];
+  };
+}
+
 /** Checks an element about to be written: its references, and the fields
- *  that come together. `old` is the element it replaces, if any. */
+ *  that come together. `old` is the element it replaces, if any; `at` says
+ *  where in the op a problem is reported. */
 function check(
   s: State,
   kind: Kind,
   el: Rec,
   old: Rec | undefined,
-  path: PropertyKey[]
+  at: Where
 ): void {
   if (kind === 'node') {
     if ((el.x === undefined) !== (el.y === undefined))
       refuse(
-        [...path, el.x === undefined ? 'x' : 'y'],
+        at(el.x === undefined ? 'x' : 'y'),
         'incomplete-position',
         'x and y are set together or not at all.'
       );
     if (el.group !== undefined)
-      target(
-        s,
-        el.group,
-        ['group'],
-        [...path, 'group'],
-        'a node belongs to a group'
-      );
+      target(s, el.group, ['group'], at('group'), 'a node belongs to a group');
     if (el.lifeline !== undefined) {
       const host =
         el.lifeline === el.id
@@ -390,12 +413,12 @@ function check(
               s,
               el.lifeline,
               ['node'],
-              [...path, 'lifeline'],
+              at('lifeline'),
               'lifeline names a lifeline node'
             );
       if (host.shape !== 'lifeline')
         refuse(
-          [...path, 'lifeline'],
+          at('lifeline'),
           'wrong-reference',
           `${JSON.stringify(el.lifeline)} is not a lifeline (its shape is not "lifeline").`
         );
@@ -406,7 +429,7 @@ function check(
       );
       if (pinned)
         refuse(
-          [...path, 'shape'],
+          at('shape'),
           'lifeline-in-use',
           `${JSON.stringify(pinned.id)} is pinned to this lifeline; unpin it or remove it first.`
         );
@@ -415,29 +438,19 @@ function check(
     const bounds = ['x', 'y', 'w', 'h'].filter(k => el[k] !== undefined);
     if (bounds.length > 0 && bounds.length < 4)
       refuse(
-        path,
+        at(...['x', 'y', 'w', 'h'].filter(k => el[k] === undefined)),
         'incomplete-bounds',
         `Bounds need x, y, w and h together; only ${bounds.join(', ')} would be set.`
       );
     if (el.parent !== undefined) {
       if (el.parent === el.id)
-        refuse(
-          [...path, 'parent'],
-          'group-cycle',
-          'A group cannot nest in itself.'
-        );
-      target(
-        s,
-        el.parent,
-        ['group'],
-        [...path, 'parent'],
-        'a group nests in a group'
-      );
+        refuse(at('parent'), 'group-cycle', 'A group cannot nest in itself.');
+      target(s, el.parent, ['group'], at('parent'), 'a group nests in a group');
       let p: unknown = el.parent;
       for (let n = 0; p !== undefined && n <= s.lists.group.length; n++) {
         if (p === el.id)
           refuse(
-            [...path, 'parent'],
+            at('parent'),
             'group-cycle',
             `${JSON.stringify(el.parent)} is nested in ${JSON.stringify(el.id)}, so this would make a loop.`
           );
@@ -447,12 +460,12 @@ function check(
   } else
     for (const end of ['from', 'to'] as const) {
       if (typeof el[end] !== 'string')
-        refuse([...path, end], 'required', `An edge needs "${end}".`);
+        refuse(at(end), 'required', `An edge needs "${end}".`);
       target(
         s,
         el[end],
         ['node', 'group'],
-        [...path, end],
+        at(end),
         'an edge ends on a node or a group'
       );
     }
@@ -499,6 +512,29 @@ function readIndex(
   if (raw < 0 || raw > max)
     refuse(path, 'out-of-range', `${raw} is outside 0 to ${max}.`);
   return raw;
+}
+
+/**
+ * Refuses a dotted key in `set` (`"meta.owner"`). `unset` takes one level
+ * of dotted path, but `set` is a merge of nested objects, so a dotted key
+ * would otherwise be read as an unknown field and kept under
+ * `meta.$drawsmith` without a word.
+ */
+function noDottedKeys(set: Rec, path: PropertyKey[]): void {
+  for (const key of Object.keys(set)) {
+    const dot = key.indexOf('.');
+    if (dot < 0) continue;
+    const v = set[key];
+    const shown =
+      v === null || ['string', 'number', 'boolean'].includes(typeof v)
+        ? describe(v)
+        : '...';
+    refuse(
+      [...path, key],
+      'invalid-op',
+      `"set" takes no dotted keys; to set a field inside "${key.slice(0, dot)}", nest it: "set": { "${key.slice(0, dot)}": { "${key.slice(dot + 1)}": ${shown} } }.`
+    );
+  }
 }
 
 function readPaths(raw: unknown, path: PropertyKey[], doc: boolean): string[] {
@@ -622,8 +658,10 @@ function applyOne(s: State, raw: unknown, i: number): void {
     if (!(FIELDS[name] as readonly string[]).includes(key))
       refuse([i, key], 'invalid-op', `"${key}" is not a field of ${name}.`);
 
-  if (name === 'add') add(s, raw, i, contentKind(raw, i), raw);
-  else if (name === 'connect') connect(s, raw, i);
+  if (name === 'add') {
+    const kind = contentKind(raw, i);
+    add(s, raw, i, kind, raw[kind] as Rec);
+  } else if (name === 'connect') connect(s, raw, i);
   else if (name === 'update') update(s, raw, i);
   else if (name === 'replace') replace(s, raw, i);
   else if (name === 'remove' || name === 'ungroup') {
@@ -638,14 +676,21 @@ function applyOne(s: State, raw: unknown, i: number): void {
   else document(s, raw, i);
 }
 
-function add(s: State, raw: Rec, i: number, kind: Kind, from: Rec): void {
+function add(
+  s: State,
+  raw: Rec,
+  i: number,
+  kind: Kind,
+  content: Rec,
+  at: Where = where([i, kind], content)
+): void {
   const path = [i, kind];
-  const read = newElement(s, kind, from[kind] as Rec, path);
-  check(s, kind, read, undefined, path);
+  const read = newElement(s, kind, content, path);
+  check(s, kind, read, undefined, at);
   const length = s.lists[kind].length;
-  const at = readIndex(raw.at, [i, 'at'], length, length);
+  const index = readIndex(raw.at, [i, 'at'], length, length);
   const el = withId(s, kind, read, path);
-  insert(s, kind, at, el);
+  insert(s, kind, index, el);
   s.created.push({ op: i, id: el.id as string });
 }
 
@@ -671,7 +716,8 @@ function connect(s: State, raw: Rec, i: number): void {
   edge.to = to;
   for (const key of Object.keys(extra))
     if (key !== 'id') edge[key] = extra[key];
-  add(s, raw, i, 'edge', { edge });
+  // The ends are the op's own fields; the rest was written under `edge`.
+  add(s, raw, i, 'edge', edge, where([i, 'edge'], extra, ['from', 'to']));
 }
 
 function update(s: State, raw: Rec, i: number): void {
@@ -679,12 +725,13 @@ function update(s: State, raw: Rec, i: number): void {
   const slot = find(s, id, [i, 'id']);
   const { kind, el: old } = slot;
   const next: Rec = { ...old };
-  if (raw.unset !== undefined)
-    for (const p of readPaths(raw.unset, [i, 'unset'], false)) {
-      if (p === 'id')
-        refuse([i, 'unset'], 'immutable-id', 'An id cannot change.');
-      unsetPath(next, p);
-    }
+  const unset =
+    raw.unset === undefined ? [] : readPaths(raw.unset, [i, 'unset'], false);
+  for (const [k, p] of unset.entries()) {
+    if (p === 'id')
+      refuse([i, 'unset', k], 'immutable-id', 'An id cannot change.');
+    unsetPath(next, p);
+  }
   let set: Rec | undefined;
   if (raw.set !== undefined) {
     if (!isRec(raw.set))
@@ -694,6 +741,7 @@ function update(s: State, raw: Rec, i: number): void {
         `Expected an object, got ${describe(raw.set)}.`
       );
     set = raw.set;
+    noDottedKeys(set, [i, 'set']);
     if (Object.hasOwn(set, 'id')) {
       if (set.id !== id)
         refuse([i, 'set', 'id'], 'immutable-id', 'An id cannot change.');
@@ -710,7 +758,13 @@ function update(s: State, raw: Rec, i: number): void {
     ] as const)
       if (next[end] !== old[end] && !(set && Object.hasOwn(set, port)))
         delete next[port];
-  check(s, kind, next, old, [i, 'set']);
+  check(
+    s,
+    kind,
+    next,
+    old,
+    where([i, 'set'], set ?? {}, [], { list: unset, path: [i, 'unset'] })
+  );
   put(s, kind, id, next);
 }
 
@@ -731,7 +785,7 @@ function replace(s: State, raw: Rec, i: number): void {
       'wrong-kind',
       `${JSON.stringify(el.id)} is ${ARTICLE[slot.kind]}.`
     );
-  check(s, kind, el, slot.el, path);
+  check(s, kind, el, slot.el, where(path, raw[kind] as Rec));
   put(s, kind, el.id, el);
 }
 
@@ -926,7 +980,7 @@ function group(s: State, raw: Rec, i: number): void {
           `${JSON.stringify(el.parent)} is inside ${JSON.stringify(p)}, which would go in the new group: a loop.`
         );
   }
-  check(s, 'group', el, undefined, path);
+  check(s, 'group', el, undefined, where(path, content));
   const length = s.lists.group.length;
   const at = readIndex(raw.at, [i, 'at'], length, length);
   el = withId(s, 'group', el, path);
@@ -976,6 +1030,7 @@ function document(s: State, raw: Rec, i: number): void {
         `Expected an object, got ${describe(raw.set)}.`
       );
     let set = raw.set;
+    noDottedKeys(set, [i, 'set']);
     for (const key of FIXED)
       if (Object.hasOwn(set, key))
         refuse(

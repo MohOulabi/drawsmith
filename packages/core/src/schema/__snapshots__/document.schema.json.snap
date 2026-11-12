@@ -558,7 +558,7 @@
           "$ref": "#/$defs/Color"
         },
         "textColor": {
-          "description": "Title text colour. Absent: `color`.",
+          "description": "Title text colour, used as given. Absent: `color`; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
           "$ref": "#/$defs/Color"
         },
         "strokeWidth": {
@@ -663,7 +663,7 @@
           "$ref": "#/$defs/Color"
         },
         "textColor": {
-          "description": "Label text colour. Absent: the theme's ink colour.",
+          "description": "Label text colour, used as given. Absent: the theme's ink colour; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
           "$ref": "#/$defs/Color"
         },
         "strokeWidth": {

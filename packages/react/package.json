@@ -38,7 +38,9 @@
     "dev": "bunup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --build",
-    "check:package": "publint && attw --pack . --profile node16"
+    "check:package": "publint && attw --pack . --profile node16",
+    "demo:viewport": "bun scripts/viewport/build-demo.ts",
+    "check:viewport": "bun scripts/viewport/check.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*"
@@ -49,8 +51,15 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "bunup": "^0.16.32",
+    "happy-dom": "^21.0.4",
     "publint": "^0.3.25",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
     "vitest": "^4.1.10"
   }
 }

@@ -1,0 +1,384 @@
+/**
+ * Sample documents for the golden tests and the gallery: every built-in
+ * shape, every arrowhead at both ends, labels in Arabic and in mixed
+ * directions, a long label that wraps, class and entity boxes, nested and
+ * collapsed groups, and each routing. Test and script use only.
+ */
+import { ARROW_HEADS, BUILTIN_SHAPES, PALETTE_KEYS } from '../model/constants';
+import type { DiagramDoc, DiagramEdge, DiagramNode } from '../model/types';
+
+/** A sample and the grid it is laid out on. */
+export interface Sample {
+  name: string;
+  doc: DiagramDoc;
+  columns?: number;
+}
+
+function shapes(): Sample {
+  const nodes: DiagramNode[] = BUILTIN_SHAPES.map((shape, i) => ({
+    id: shape,
+    label: shape === 'fragment' ? 'loop' : shape,
+    shape,
+    style: { color: PALETTE_KEYS[i % PALETTE_KEYS.length] },
+  }));
+  return { name: 'shapes', doc: { version: 1, nodes, edges: [] }, columns: 6 };
+}
+
+function arrowheads(): Sample {
+  const nodes: DiagramNode[] = [];
+  const edges: DiagramEdge[] = [];
+  ARROW_HEADS.forEach((head, i) => {
+    nodes.push(
+      { id: `a${i}`, label: head, w: 110, h: 40 },
+      { id: `b${i}`, label: head, w: 110, h: 40, style: { color: 'slate' } }
+    );
+    edges.push({
+      id: `e${i}`,
+      from: `a${i}`,
+      to: `b${i}`,
+      fromHead: head,
+      toHead: head,
+      routing: 'straight',
+      ...(i % 3 === 1 && { dash: true }),
+      ...(i % 4 === 2 && { style: { color: 'rose' as const } }),
+    });
+  });
+  return {
+    name: 'arrowheads',
+    doc: { version: 1, kind: 'class', nodes, edges },
+    columns: 2,
+  };
+}
+
+function labels(): Sample {
+  return {
+    name: 'labels',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        {
+          id: 'long',
+          label:
+            'Validate the payment details, reserve the stock and send the confirmation email',
+        },
+        {
+          id: 'ar',
+          label: 'خدمة الدفع الإلكتروني',
+          style: { color: 'indigo' },
+        },
+        {
+          id: 'mixed',
+          label: 'طلب API جديد عبر HTTPS',
+          shape: 'round',
+          style: { color: 'amber' },
+        },
+        {
+          id: 'lines',
+          label: 'First line\nSecond line',
+          shape: 'stadium',
+          style: { color: 'emerald' },
+        },
+        {
+          id: 'decide',
+          label: 'Is the customer already signed in?',
+          shape: 'diamond',
+          style: { color: 'violet' },
+        },
+        {
+          id: 'hex',
+          label: 'Prepare the release notes',
+          shape: 'hexagon',
+          style: { color: 'sky' },
+        },
+        {
+          id: 'small',
+          label: 'A label far too long for the size its author fixed',
+          w: 120,
+          h: 44,
+          style: { color: 'rose' },
+        },
+        {
+          id: 'left',
+          label: 'Aligned left, at the top',
+          w: 190,
+          h: 80,
+          style: { align: 'left', valign: 'top', color: 'slate' },
+        },
+        {
+          id: 'stereo',
+          label: 'Order service',
+          stereotype: 'service',
+          style: { fill: '#fde68a', color: '#b45309', textColor: '#451a03' },
+        },
+        {
+          id: 'serif',
+          label: 'Serif, 18, bold',
+          style: { font: 'serif', fontSize: 18, fontWeight: 700 },
+        },
+        {
+          id: 'icon',
+          label: 'Database',
+          icon: 'database',
+          style: { color: 'teal' },
+        },
+        { id: 'bar', label: 'fork', shape: 'bar' },
+      ],
+      edges: [
+        { id: 'l1', from: 'long', to: 'ar', label: 'نعم' },
+        { id: 'l2', from: 'ar', to: 'mixed', label: 'then call the API' },
+        { id: 'l3', from: 'decide', to: 'hex', label: 'yes, publish it' },
+      ],
+    },
+    columns: 4,
+  };
+}
+
+function classAndEr(): Sample {
+  return {
+    name: 'class-and-er',
+    doc: {
+      version: 1,
+      kind: 'class',
+      nodes: [
+        {
+          id: 'account',
+          label: 'BankAccount',
+          style: { color: 'teal' },
+          stereotype: 'entity',
+          compartments: [
+            ['-Money balance', '-AccountStatus status'],
+            ['+open(Money initial)', '+deposit(Money amount)', '+close()'],
+          ],
+        },
+        {
+          id: 'store',
+          label: 'EventStore',
+          style: { color: 'amber' },
+          stereotype: 'interface',
+          compartments: [
+            [
+              '+append(UUID id, long expectedVersion, List<DomainEvent> events)',
+              '+load(UUID id) List<DomainEvent>',
+            ],
+          ],
+        },
+        {
+          id: 'workspace',
+          label: 'workspace',
+          style: { color: 'indigo' },
+          stereotype: 'table',
+          compartments: [
+            [
+              'PK  id              uuid',
+              'FK  organization_id uuid',
+              'UK  slug            text',
+              '    region          text',
+            ],
+          ],
+        },
+        {
+          id: 'empty',
+          label: 'Marker',
+          style: { color: 'slate' },
+          compartments: [[], []],
+        },
+      ],
+      edges: [
+        {
+          id: 'c1',
+          from: 'account',
+          to: 'store',
+          toHead: 'open',
+          dash: true,
+          label: 'uses',
+        },
+        {
+          id: 'c2',
+          from: 'workspace',
+          to: 'empty',
+          fromHead: 'one',
+          toHead: 'zeroOrMany',
+          fromLabel: '1',
+          toLabel: '0..*',
+        },
+      ],
+    },
+    columns: 2,
+  };
+}
+
+function groups(): Sample {
+  return {
+    name: 'groups',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      groups: [
+        { id: 'cloud', label: 'Cloud region', style: { color: 'sky' } },
+        {
+          id: 'vpc',
+          label: 'Private network',
+          parent: 'cloud',
+          style: { color: 'indigo' },
+        },
+        {
+          id: 'ops',
+          label: 'Operations',
+          collapsed: true,
+          style: { color: 'amber' },
+        },
+        { id: 'ar', label: 'منطقة البيانات', style: { color: 'emerald' } },
+      ],
+      nodes: [
+        { id: 'web', label: 'Web app', group: 'cloud' },
+        { id: 'api', label: 'API', group: 'vpc', shape: 'round' },
+        {
+          id: 'db',
+          label: 'Orders DB',
+          group: 'vpc',
+          shape: 'cylinder',
+          style: { color: 'amber' },
+        },
+        { id: 'mon', label: 'Monitoring', group: 'ops' },
+        { id: 'arn', label: 'قاعدة البيانات', group: 'ar', shape: 'cylinder' },
+        { id: 'gone', label: 'Hidden', hidden: true },
+      ],
+      edges: [
+        { id: 'g1', from: 'web', to: 'api', label: 'HTTPS' },
+        { id: 'g2', from: 'api', to: 'db' },
+        { id: 'g3', from: 'mon', to: 'api', dash: true },
+        {
+          id: 'g4',
+          from: 'db',
+          to: 'arn',
+          routing: 'curved',
+          label: 'replica',
+        },
+        { id: 'g5', from: 'web', to: 'gone' },
+      ],
+    },
+    columns: 2,
+  };
+}
+
+function routing(): Sample {
+  return {
+    name: 'routing',
+    doc: {
+      version: 1,
+      kind: 'mindmap',
+      nodes: [
+        {
+          id: 'root',
+          label: 'Launch',
+          shape: 'circle',
+          style: { color: 'violet' },
+        },
+        { id: 'a', label: 'Docs', shape: 'stadium' },
+        {
+          id: 'b',
+          label: 'Pricing',
+          shape: 'stadium',
+          style: { color: 'amber' },
+        },
+        { id: 'c', label: 'Press', shape: 'stadium', style: { color: 'rose' } },
+      ],
+      edges: [
+        { id: 'r1', from: 'root', to: 'a' },
+        {
+          id: 'r2',
+          from: 'root',
+          to: 'b',
+          routing: 'straight',
+          toHead: 'none',
+        },
+        {
+          id: 'r3',
+          from: 'root',
+          to: 'c',
+          routing: 'orthogonal',
+          label: 'week 2',
+        },
+        { id: 'r4', from: 'b', to: 'b', label: 'loop', routing: 'orthogonal' },
+      ],
+    },
+    columns: 2,
+  };
+}
+
+function fills(): Sample {
+  return {
+    name: 'fills',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      groups: [
+        {
+          id: 'pale',
+          label: 'Pale frame',
+          style: { fill: '#fef3c7', color: '#b45309' },
+        },
+        { id: 'deep', label: 'Deep frame', style: { fill: '#1e3a8a' } },
+      ],
+      nodes: [
+        {
+          id: 'pink',
+          label: 'Canary 5%',
+          style: { fill: '#fee2e2', color: '#dc2626' },
+        },
+        {
+          id: 'navy',
+          label: 'Deep fill',
+          style: { fill: '#1e293b', color: '#0f172a' },
+        },
+        {
+          id: 'own',
+          label: 'Own text colour',
+          style: { fill: '#fee2e2', color: '#dc2626', textColor: '#7c2d12' },
+        },
+        { id: 'half', label: 'Half transparent', style: { fill: '#1e293b99' } },
+        {
+          id: 'faint',
+          label: 'Mostly transparent',
+          style: { fill: '#1e293b33' },
+        },
+        { id: 'key', label: 'Palette fill', style: { fill: 'amber' } },
+        {
+          id: 'tint',
+          label: 'Tint of a hex colour',
+          style: { color: '#7c3aed' },
+        },
+        {
+          id: 'table',
+          label: 'account',
+          stereotype: 'table',
+          style: { fill: '#0f766e', color: '#134e4a' },
+          compartments: [['PK  id     uuid', '    owner  text']],
+        },
+        { id: 'inpale', label: 'In a pale frame', group: 'pale' },
+        {
+          id: 'indeep',
+          label: 'In a deep frame',
+          group: 'deep',
+          style: { fill: '#dbeafe' },
+        },
+      ],
+      edges: [{ id: 'f1', from: 'pink', to: 'navy', label: 'promote' }],
+    },
+    columns: 4,
+  };
+}
+
+/** Every sample. */
+export function samples(): Sample[] {
+  return [
+    shapes(),
+    arrowheads(),
+    labels(),
+    classAndEr(),
+    groups(),
+    routing(),
+    fills(),
+  ];
+}

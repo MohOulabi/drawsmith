@@ -1,0 +1,71 @@
+/* Drawsmith theme: colours and fonts as CSS variables. Generated from
+   the default theme in @drawsmith/core; do not edit by hand. */
+:root,
+.light,
+[data-theme="light"] {
+  --ds-font: 'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ds-font-serif: Georgia, 'Times New Roman', serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --ds-font-rounded: ui-rounded, 'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ds-bg: #f4f6f6;
+  --ds-surface: #ffffff;
+  --ds-ink: #14201f;
+  --ds-muted: #5c6b6a;
+  --ds-edge: #5d6c6a;
+  --ds-teal: #0d9488;
+  --ds-teal-soft: #d6e9e6;
+  --ds-teal-faint: #e7efee;
+  --ds-indigo: #4f5bd5;
+  --ds-indigo-soft: #d8dffa;
+  --ds-indigo-faint: #e7ebf5;
+  --ds-amber: #bd7710;
+  --ds-amber-soft: #f3e4d4;
+  --ds-amber-faint: #f1ede8;
+  --ds-rose: #c2456a;
+  --ds-rose-soft: #f7dadf;
+  --ds-rose-faint: #f2eaec;
+  --ds-emerald: #2f9e63;
+  --ds-emerald-soft: #d9ecdf;
+  --ds-emerald-faint: #e7f0eb;
+  --ds-slate: #556170;
+  --ds-slate-soft: #dbdde1;
+  --ds-slate-faint: #e8ebec;
+  --ds-violet: #7c53c9;
+  --ds-violet-soft: #e3ddf6;
+  --ds-violet-faint: #ebebf4;
+  --ds-sky: #2b7fb8;
+  --ds-sky-soft: #d6e5f2;
+  --ds-sky-faint: #e6eef2;
+}
+.dark,
+[data-theme="dark"] {
+  --ds-bg: #0e1514;
+  --ds-surface: #16201f;
+  --ds-ink: #e7edec;
+  --ds-muted: #93a1a0;
+  --ds-edge: #8f9e9c;
+  --ds-teal: #2dd4bf;
+  --ds-teal-soft: #203f3b;
+  --ds-teal-faint: #12201e;
+  --ds-indigo: #8b93f0;
+  --ds-indigo-soft: #2a3544;
+  --ds-indigo-faint: #151d21;
+  --ds-amber: #e0a94a;
+  --ds-amber-soft: #3a392a;
+  --ds-amber-faint: #1a1e19;
+  --ds-rose: #e07394;
+  --ds-rose-soft: #3b3134;
+  --ds-rose-faint: #1b1b1c;
+  --ds-emerald: #5bc98a;
+  --ds-emerald-soft: #243e33;
+  --ds-emerald-faint: #131f1b;
+  --ds-slate: #93a1b0;
+  --ds-slate-soft: #2c3739;
+  --ds-slate-faint: #161d1d;
+  --ds-violet: #b79cf0;
+  --ds-violet-soft: #323743;
+  --ds-violet-faint: #181d20;
+  --ds-sky: #6cb6e0;
+  --ds-sky-soft: #263b41;
+  --ds-sky-faint: #141e20;
+}

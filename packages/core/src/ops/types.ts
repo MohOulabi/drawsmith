@@ -108,7 +108,9 @@ export interface ConnectOp {
  * `unset` is applied first, then `set`. A field set to `null` is cleared, as
  * if it were listed in `unset`. `style` and `meta` are merged one level deep:
  * `"set": { "style": { "color": "rose" } }` changes the colour and keeps the
- * rest of the style; `"unset": ["style.fill"]` clears one style field. A
+ * rest of the style; `"unset": ["style.fill"]` clears one style field. Keys
+ * in `set` are field names and never dotted paths: `"meta.owner"` is
+ * refused, and is written `"set": { "meta": { "owner": "payments" } }`. A
  * value that cannot be used is left out with a note, so the field takes its
  * default, exactly as `coerceDoc` would treat it.
  *
@@ -129,7 +131,8 @@ export interface UpdateOp {
   op: 'update';
   /** The element to change. */
   id: Id;
-  /** Fields to set, by name, with their new values. */
+  /** Fields to set, by name, with their new values. Names are never
+   *  dotted: nest the value instead. */
   set?: FieldValues;
   /** Fields to clear, by name: `label`, or one level into `style` or `meta`
    *  (`style.fill`, `meta.acme`). */
@@ -248,12 +251,13 @@ export interface ReorderOp {
 /**
  * Changes the document's own fields (`kind`, `direction`, `layout`,
  * `background`, `$schema`, `meta`), with the same `set` and `unset` as
- * `update`. `version`, `nodes` and `edges` cannot be set; `groups` can only
+ * `update`, dotted keys in `set` refused as there. `version`, `nodes` and `edges` cannot be set; `groups` can only
  * be set to `[]` when the document has none, and unset when it is empty.
  */
 export interface DocumentOp {
   op: 'document';
-  /** Fields to set, by name, with their new values. */
+  /** Fields to set, by name, with their new values. Names are never
+   *  dotted: nest the value instead (`"meta": { "editor": ... }`). */
   set?: FieldValues;
   /** Fields to clear, by name, or one level into `meta` (`meta.editor`). */
   unset?: string[];

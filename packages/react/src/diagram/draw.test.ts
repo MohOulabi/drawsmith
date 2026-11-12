@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { drawDiagram } from './draw';
+import { corpusFile, corpusFiles } from './test-files';
+
+// Layout runs in this thread: there is no worker file to start here.
+const OPTIONS = { worker: false } as const;
+
+describe('drawDiagram', () => {
+  it('draws a flowchart', async () => {
+    const result = await drawDiagram(
+      { source: 'flowchart LR\n  a[Start] --> b{Ok?}\n  b -->|yes| c[Done]' },
+      OPTIONS
+    );
+    expect(result?.status).toBe('ready');
+    if (result?.status !== 'ready') return;
+    const nodes = result.scene.items.filter(i => i.kind === 'node');
+    expect(nodes.map(n => n.id)).toEqual(['a', 'b', 'c']);
+    expect(result.doc.edges).toHaveLength(2);
+    expect(result.scene.viewBox.w).toBeGreaterThan(0);
+  });
+
+  it('names an unsupported Mermaid type and gives its cleaned source', async () => {
+    const reply =
+      'Here is the plan:\n\n```mermaid\ngantt\n  title Launch\n  section A\n  Build :a1, 2026-01-01, 3d\n```\nHope it helps.';
+    const result = await drawDiagram({ source: reply }, OPTIONS);
+    expect(result).toMatchObject({
+      status: 'unsupported',
+      type: 'gantt',
+      keyword: 'gantt',
+    });
+    if (result?.status !== 'unsupported') return;
+    expect(result.source.startsWith('gantt')).toBe(true);
+    expect(result.source).not.toContain('```');
+    expect(result.source).not.toContain('Hope it helps');
+  });
+
+  it('reports text with no diagram in it as not Mermaid', async () => {
+    const result = await drawDiagram(
+      { source: '}{ ]]] --> ((( this is not a diagram' },
+      OPTIONS
+    );
+    expect(result).toMatchObject({ status: 'empty', reason: 'not-mermaid' });
+  });
+
+  it('reports empty text and no input as empty', async () => {
+    expect(await drawDiagram({ source: '' }, OPTIONS)).toMatchObject({
+      status: 'empty',
+      reason: 'empty',
+    });
+    expect(await drawDiagram({ source: '  \n ' }, OPTIONS)).toMatchObject({
+      status: 'empty',
+    });
+    expect(await drawDiagram({}, OPTIONS)).toMatchObject({
+      status: 'empty',
+      reason: 'empty',
+    });
+  });
+
+  it('reports a flowchart header with nothing under it as empty', async () => {
+    expect(
+      await drawDiagram({ source: 'flowchart TD' }, OPTIONS)
+    ).toMatchObject({ status: 'empty', reason: 'empty' });
+  });
+
+  it('draws a document, and repairs one that needs it', async () => {
+    const doc = JSON.parse(corpusFile('json/flowchart/architecture.json'));
+    const result = await drawDiagram({ doc }, OPTIONS);
+    expect(result?.status).toBe('ready');
+    expect(result?.notes).toEqual([]);
+
+    const sloppy = await drawDiagram(
+      { doc: { nodes: [{ id: 'a', label: 'A' }, { label: 'B' }], edges: [] } },
+      OPTIONS
+    );
+    expect(sloppy?.status).toBe('ready');
+    expect(sloppy?.notes.map(n => n.code)).toContain('added-version');
+  });
+
+  it('reads a document given as JSON text', async () => {
+    const result = await drawDiagram(
+      { doc: '{"version":1,"nodes":[{"id":"a","label":"A"}],"edges":[]}' },
+      OPTIONS
+    );
+    expect(result?.status).toBe('ready');
+  });
+
+  it('reports bad JSON and things that are not documents as errors', async () => {
+    const bad = await drawDiagram({ doc: '{"nodes": [' }, OPTIONS);
+    expect(bad?.status).toBe('error');
+    if (bad?.status === 'error') expect(bad.message).toMatch(/JSON/);
+    expect((await drawDiagram({ doc: 42 }, OPTIONS))?.status).toBe('error');
+    expect((await drawDiagram({ doc: [1, 2] }, OPTIONS))?.status).toBe('error');
+  });
+
+  it('reports a document with nothing in it as empty', async () => {
+    expect(
+      await drawDiagram({ doc: { version: 1, nodes: [], edges: [] } }, OPTIONS)
+    ).toMatchObject({ status: 'empty', reason: 'empty' });
+  });
+
+  it('reports a sequence document as unsupported', async () => {
+    const result = await drawDiagram(
+      {
+        doc: {
+          version: 1,
+          kind: 'sequence',
+          nodes: [
+            { id: 'a', label: 'A', shape: 'lifeline' },
+            { id: 'b', label: 'B', shape: 'lifeline' },
+          ],
+          edges: [{ id: 'm', from: 'a', to: 'b' }],
+        },
+      },
+      OPTIONS
+    );
+    expect(result).toMatchObject({ status: 'unsupported', type: 'sequence' });
+  });
+
+  it('resolves to null when cancelled', async () => {
+    const controller = new AbortController();
+    const pending = drawDiagram(
+      { source: 'flowchart TD\n  a --> b' },
+      { ...OPTIONS, signal: controller.signal }
+    );
+    controller.abort();
+    expect(await pending).toBeNull();
+  });
+
+  it('never throws on any Mermaid file in the corpus', async () => {
+    const files = corpusFiles('mermaid', '.mmd');
+    expect(files.length).toBeGreaterThanOrEqual(48);
+    for (const [name, text] of files) {
+      const result = await drawDiagram({ source: text }, OPTIONS);
+      expect(result, name).not.toBeNull();
+      expect(result?.status, name).not.toBe('error');
+      if (name.includes('/flowchart/') || name.includes('/architecture/'))
+        expect(result?.status, name).toBe('ready');
+    }
+  }, 60_000);
+
+  it('never throws on any prefix of a corpus file', async () => {
+    const text = corpusFile('mermaid/flowchart/k8s-cluster.mmd');
+    for (let end = 0; end <= text.length; end += 37) {
+      const result = await drawDiagram({ source: text.slice(0, end) }, OPTIONS);
+      expect(result?.status).not.toBe('error');
+    }
+  }, 60_000);
+});

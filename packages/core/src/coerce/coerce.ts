@@ -131,8 +131,10 @@ export function nodesNeedingLayout(doc: DiagramDoc): Id[] {
   return doc.nodes.filter(needsLayout).map(n => n.id);
 }
 
-/** A field context whose unknowns are kept in `overlay`. */
-function root(copy: JsonCopy, path: PropertyKey[], overlay: Rec): Field {
+/** A field context whose unknowns are kept in `overlay`. Exported for use
+ *  inside core only (ops read element content through it); the package's
+ *  entry points do not export it. */
+export function root(copy: JsonCopy, path: PropertyKey[], overlay: Rec): Field {
   return {
     copy,
     path,
@@ -163,8 +165,10 @@ function merge(into: Rec, from: Rec): void {
   }
 }
 
-/** Puts what was kept into the element's `meta`. */
-function keepIn(out: Rec, overlay: Rec, f: Field): void {
+/** Puts what was kept into the element's `meta`, writing into `out.meta`
+ *  and the reserved key's object in place, so they must be the caller's own.
+ *  Exported for use inside core only, like `root`. */
+export function keepIn(out: Rec, overlay: Rec, f: Field): void {
   if (Object.keys(overlay).length === 0) return;
   const meta = out.meta as Rec | undefined;
   if (!meta) {

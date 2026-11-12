@@ -1,0 +1,243 @@
+// @vitest-environment happy-dom
+import type { Scene } from '@drawsmith/core/svg';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from '@testing-library/react';
+import { createRef } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Diagram, type DiagramHandle } from './diagram';
+import { drawDiagram } from './draw';
+import { SceneSvg } from './scene';
+
+afterEach(cleanup);
+
+const FLOW =
+  'flowchart LR\n  a[Start] -->|go| b[End]\n  click b "https://example.com/b"';
+
+async function scene(source: string): Promise<Scene> {
+  const result = await drawDiagram({ source }, { worker: false });
+  if (result?.status !== 'ready') throw new Error('not drawn');
+  return result.scene;
+}
+
+async function drawn(container: HTMLElement): Promise<SVGSVGElement> {
+  await waitFor(() =>
+    expect(container.querySelector('[data-kind="node"]')).not.toBeNull()
+  );
+  return container.querySelector('svg') as SVGSVGElement;
+}
+
+describe('SceneSvg', () => {
+  it('draws every item as a group with its kind and id', async () => {
+    const s = await scene('flowchart LR\n  a[Start] -->|go| b[End]');
+    const { container } = render(<SceneSvg scene={s} />);
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('viewBox')).toBe(
+      `${s.viewBox.x} ${s.viewBox.y} ${s.viewBox.w} ${s.viewBox.h}`
+    );
+    const groups = [...container.querySelectorAll('svg > g')];
+    expect(groups.map(g => g.getAttribute('data-kind'))).toEqual(
+      s.items.map(i => i.kind)
+    );
+    const a = container.querySelector('[data-kind="node"][data-id="a"]');
+    expect(a?.textContent).toBe('Start');
+    expect(a?.getAttribute('class')).toBe('ds-node');
+    const label = container.querySelector('.ds-edge-label text');
+    expect(label?.textContent).toBe('go');
+    // React spells attributes the way the scene does and writes them as SVG.
+    const text = a?.querySelector('text');
+    expect(text?.getAttribute('text-anchor')).toBe('middle');
+    expect(text?.getAttribute('font-size')).toBeTruthy();
+    expect(container.querySelector('path[stroke-width]')).not.toBeNull();
+  });
+
+  it('wraps a node with a safe link in an anchor, and no other', async () => {
+    const s = await scene('flowchart LR\n  a --> b --> c');
+    const links = new Map([
+      ['a', 'https://example.com/a'],
+      ['b', 'javascript:alert(1)'],
+    ]);
+    const { container } = render(<SceneSvg scene={s} links={links} />);
+    const anchors = [...container.querySelectorAll('a')];
+    expect(anchors.map(a => a.getAttribute('href'))).toEqual([
+      'https://example.com/a',
+    ]);
+    expect(anchors[0]?.closest('[data-kind]')?.getAttribute('data-id')).toBe(
+      'a'
+    );
+  });
+});
+
+describe('Diagram', () => {
+  it('draws Mermaid text', async () => {
+    const { container } = render(<Diagram source={FLOW} worker={false} />);
+    expect(container.firstElementChild?.getAttribute('data-status')).toBe(
+      'loading'
+    );
+    const svg = await drawn(container);
+    expect(svg.getAttribute('role')).toBe('img');
+    expect(svg.getAttribute('aria-label')).toBe('Flowchart');
+    expect(container.querySelectorAll('[data-kind="node"]')).toHaveLength(2);
+    // The viewport's transform is on the group around the items.
+    expect(svg.querySelector(':scope > g')?.getAttribute('transform')).toMatch(
+      /^translate\(/
+    );
+  });
+
+  it('tells the host about node and edge clicks', async () => {
+    const onNodeClick = vi.fn();
+    const onEdgeClick = vi.fn();
+    const { container } = render(
+      <Diagram
+        source={FLOW}
+        worker={false}
+        onNodeClick={onNodeClick}
+        onEdgeClick={onEdgeClick}
+      />
+    );
+    await drawn(container);
+    const text = container.querySelector('[data-id="a"] text') as Element;
+    fireEvent.click(text);
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+    expect(onNodeClick.mock.calls[0]?.[0]).toBe('a');
+    expect(onNodeClick.mock.calls[0]?.[1]).toMatchObject({
+      id: 'a',
+      label: 'Start',
+    });
+    fireEvent.click(
+      container.querySelector('[data-kind="edge"] path') as Element
+    );
+    expect(onEdgeClick).toHaveBeenCalledTimes(1);
+    expect(onEdgeClick.mock.calls[0]?.[1]).toMatchObject({
+      from: 'a',
+      to: 'b',
+    });
+    fireEvent.click(
+      container.querySelector('[data-kind="background"] path') as Element
+    );
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+    expect(onEdgeClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not click a node at the end of a pan', async () => {
+    const onNodeClick = vi.fn();
+    const { container } = render(
+      <Diagram source={FLOW} worker={false} onNodeClick={onNodeClick} />
+    );
+    await drawn(container);
+    const text = container.querySelector('[data-id="a"] text') as Element;
+    const at = { clientX: 50, clientY: 50, pointerId: 1, button: 0 };
+    fireEvent.pointerDown(text, { ...at, pointerType: 'mouse' });
+    fireEvent.pointerMove(window, {
+      ...at,
+      clientX: 90,
+      clientY: 70,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(window, {
+      ...at,
+      clientX: 90,
+      clientY: 70,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(text);
+    expect(onNodeClick).not.toHaveBeenCalled();
+    // The guard lasts one task: the next plain click goes through.
+    await new Promise(r => setTimeout(r, 10));
+    fireEvent.click(text);
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws a node link as a real link', async () => {
+    const { container } = render(<Diagram source={FLOW} worker={false} />);
+    await drawn(container);
+    const anchor = container.querySelector('[data-id="b"] a');
+    expect(anchor?.getAttribute('href')).toBe('https://example.com/b');
+  });
+
+  it('shows quiet states, and the host replaces them', async () => {
+    const pie = 'pie title Pets\n  "Dogs" : 3';
+    const view = render(<Diagram source={pie} worker={false} />);
+    await waitFor(() =>
+      expect(view.container.textContent).toContain(
+        "Pie charts can't be drawn here yet"
+      )
+    );
+    expect(view.container.querySelector('pre')?.textContent).toBe(pie);
+    view.rerender(
+      <Diagram
+        source={pie}
+        worker={false}
+        renderUnsupported={s => <p id='mine'>{`${s.type}: ${s.source}`}</p>}
+      />
+    );
+    expect(view.container.querySelector('#mine')?.textContent).toBe(
+      `pie: ${pie}`
+    );
+
+    view.rerender(
+      <Diagram source='' worker={false} renderEmpty={() => 'nothing'} />
+    );
+    await waitFor(() => expect(view.container.textContent).toBe('nothing'));
+
+    view.rerender(
+      <Diagram
+        doc='{oops'
+        worker={false}
+        renderError={s => <span id='err'>{s.message}</span>}
+      />
+    );
+    await waitFor(() =>
+      expect(view.container.querySelector('#err')?.textContent).toMatch(/JSON/)
+    );
+  });
+
+  it('scopes its theme when asked to, and inherits it otherwise', async () => {
+    const view = render(<Diagram source={FLOW} worker={false} />);
+    const root = view.container.firstElementChild as HTMLElement;
+    expect(root.hasAttribute('data-theme')).toBe(false);
+    view.rerender(<Diagram source={FLOW} worker={false} theme='dark' />);
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    view.rerender(<Diagram source={FLOW} worker={false} theme='auto' />);
+    expect(['light', 'dark']).toContain(root.getAttribute('data-theme'));
+  });
+
+  it('reports its state and takes view commands from a ref', async () => {
+    const ref = createRef<DiagramHandle>();
+    const onStateChange = vi.fn();
+    const { container } = render(
+      <Diagram
+        ref={ref}
+        source={FLOW}
+        worker={false}
+        onStateChange={onStateChange}
+      />
+    );
+    expect(ref.current?.getViewport()).toBeNull();
+    await drawn(container);
+    expect(onStateChange.mock.calls.at(-1)?.[0].status).toBe('ready');
+    const before = ref.current?.getViewport()?.zoom ?? 0;
+    act(() => ref.current?.zoomTo(before * 2));
+    await new Promise(r => setTimeout(r, 300));
+    expect(ref.current?.getViewport()?.zoom).toBeCloseTo(before * 2);
+    act(() => {
+      ref.current?.zoomIn();
+      ref.current?.zoomOut();
+      ref.current?.fit();
+      ref.current?.reset();
+    });
+  });
+
+  it('draws a still picture with no viewport', async () => {
+    const { container } = render(
+      <Diagram source={FLOW} worker={false} interactive={false} />
+    );
+    const svg = await drawn(container);
+    expect(svg.getAttribute('viewBox')).toBeTruthy();
+    expect(svg.hasAttribute('tabindex')).toBe(false);
+  });
+});

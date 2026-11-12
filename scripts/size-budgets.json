@@ -9,6 +9,29 @@
       "mustNotBundle": ["zod"]
     },
     {
+      "entry": "@drawsmith/core/edit",
+      "limitKb": 28,
+      "source": "everything that changes a document stays under 28 kB measured on its own; that figure includes the shape catalogue and reading code an editor page already loads through the main entry"
+    },
+    {
+      "entry": "@drawsmith/core/layout",
+      "limitKb": 18,
+      "external": ["elkjs"],
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads",
+      "mustNotBundle": ["elkjs"]
+    },
+    {
+      "entry": "@drawsmith/core/mermaid",
+      "limitKb": 20,
+      "source": "the Mermaid parser and its adapter for flowcharts and architecture diagrams measure 17.7 kB, about 9.5 kB of it the parser and 2 kB the CSS colour names; each further diagram type is expected to add 3 to 5 kB and should raise this budget when it lands"
+    },
+    {
+      "entry": "@drawsmith/core/svg",
+      "limitKb": 20,
+      "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer",
+      "mustNotLoad": ["@drawsmith/core/text/faces/*"]
+    },
+    {
       "entry": "@drawsmith/core/text",
       "limitKb": 3,
       "source": "the text runtime stays under 3 kB; each face's table is its own entry, measured but not held to this budget"

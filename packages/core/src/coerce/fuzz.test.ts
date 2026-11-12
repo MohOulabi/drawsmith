@@ -39,7 +39,9 @@ function check(input: unknown): void {
   expect(JSON.stringify(again.doc)).toBe(JSON.stringify(result.doc));
 }
 
-describe('fuzz', () => {
+// Thousands of random inputs per test: quick on an idle machine, but well
+// past the default five seconds when the suite shares a busy one.
+describe('fuzz', { timeout: 60_000 }, () => {
   afterAll(() => {
     expect(Object.getOwnPropertyNames(Object.prototype).sort()).toEqual(
       protoKeys

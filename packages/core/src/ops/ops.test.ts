@@ -217,7 +217,7 @@ describe('add', () => {
       refused(BASE, [{ op: 'add', node: { lifeline: 'api' } }])
     ).toMatchObject({ path: '[0].node.lifeline', code: 'wrong-reference' });
     expect(refused(BASE, [{ op: 'add', group: { w: 3 } }])).toMatchObject({
-      path: '[0].group',
+      path: '[0].group.x',
       code: 'incomplete-bounds',
     });
     expect(
@@ -292,7 +292,7 @@ describe('connect', () => {
     });
     expect(
       refused(BASE, [{ op: 'connect', from: 'api', to: 'ghost' }])
-    ).toMatchObject({ path: '[0].edge.to', code: 'unknown-reference' });
+    ).toMatchObject({ path: '[0].to', code: 'unknown-reference' });
     expect(
       refused(BASE, [
         { op: 'connect', from: 'api', to: 'db', edge: { to: 'x' } },
@@ -425,17 +425,17 @@ describe('update', () => {
       refused(BASE, [{ op: 'update', id: 'api', set: { id: 'b' } }])
     ).toMatchObject({ path: '[0].set.id', code: 'immutable-id' });
     expect(
-      refused(BASE, [{ op: 'update', id: 'api', unset: ['id'] }])
-    ).toMatchObject({ code: 'immutable-id' });
+      refused(BASE, [{ op: 'update', id: 'api', unset: ['label', 'id'] }])
+    ).toMatchObject({ path: '[0].unset[1]', code: 'immutable-id' });
     expect(
       refused(BASE, [{ op: 'update', id: 'api', unset: ['x'] }])
-    ).toMatchObject({ path: '[0].set.x', code: 'incomplete-position' });
+    ).toMatchObject({ path: '[0].unset[0]', code: 'incomplete-position' });
     expect(
       refused(BASE, [{ op: 'update', id: 'worker', set: { x: 'far', y: 1 } }])
     ).toMatchObject({ code: 'incomplete-position' });
     expect(
       refused(BASE, [{ op: 'update', id: 'e1', unset: ['to'] }])
-    ).toMatchObject({ path: '[0].set.to', code: 'required' });
+    ).toMatchObject({ path: '[0].unset[0]', code: 'required' });
     expect(
       refused(BASE, [{ op: 'update', id: 'e1', set: { to: 'e1' } }])
     ).toMatchObject({ code: 'wrong-reference' });
@@ -736,5 +736,154 @@ describe('document', () => {
       path: '[0].order',
       code: 'invalid-op',
     });
+  });
+});
+
+/* A path names a field of the op as it was written, or the place where the
+   caller would write it: never a field the op does not have. */
+describe('paths in refusals and notes', () => {
+  const where = (ops: unknown[]) => refused(BASE, ops).path;
+  const G = doc({ groups: [{ id: 'a' }, { id: 'b', parent: 'a' }] });
+
+  it('connect: its ends are its own fields; the rest is under edge', () => {
+    expect(where([{ op: 'connect', from: 'ghost', to: 'api' }])).toBe(
+      '[0].from'
+    );
+    expect(where([{ op: 'connect', from: 'api', to: 'ghost' }])).toBe('[0].to');
+    expect(where([{ op: 'connect', from: 'e1', to: 'api' }])).toBe('[0].from');
+    expect(
+      where([{ op: 'connect', from: 'api', to: 'db', edge: { id: 'api' } }])
+    ).toBe('[0].edge.id');
+    const notes = applyOps(doc({ nodes: [{ id: '7' }, { id: 'b' }] }), [
+      { op: 'connect', from: 7, to: 'b', edge: { label: 3 } },
+    ]).notes.map(n => n.path);
+    expect(notes).toEqual(['[0].from', '[0].edge.label', '[0].edge.id']);
+  });
+
+  it('add: inside the content, at the field that is missing or wrong', () => {
+    expect(where([{ op: 'add', node: { x: 1 } }])).toBe('[0].node.y');
+    expect(where([{ op: 'add', group: { x: 0, y: 0 } }])).toBe('[0].group.w');
+    expect(where([{ op: 'add', edge: { to: 'api' } }])).toBe('[0].edge.from');
+    expect(where([{ op: 'add', edge: { from: 'api', to: 'ghost' } }])).toBe(
+      '[0].edge.to'
+    );
+  });
+
+  it('group: inside its content', () => {
+    expect(
+      refused(G, [{ op: 'group', ids: ['a'], group: { parent: 'b' } }]).path
+    ).toBe('[0].group.parent');
+    expect(
+      refused(G, [{ op: 'group', ids: ['b'], group: { parent: 'ghost' } }]).path
+    ).toBe('[0].group.parent');
+    expect(
+      refused(G, [{ op: 'group', ids: ['b'], group: { w: 1 } }]).path
+    ).toBe('[0].group.x');
+    expect(
+      refused(G, [{ op: 'group', ids: ['b'], group: { id: 'a' } }]).path
+    ).toBe('[0].group.id');
+  });
+
+  it('update: at the set or unset entry that caused it', () => {
+    expect(where([{ op: 'update', id: 'api', unset: ['label', 'y'] }])).toBe(
+      '[0].unset[1]'
+    );
+    expect(where([{ op: 'update', id: 'worker', set: { y: 1 } }])).toBe(
+      '[0].set.x'
+    );
+    expect(where([{ op: 'update', id: 'db', set: { group: 'ghost' } }])).toBe(
+      '[0].set.group'
+    );
+    expect(where([{ op: 'update', id: 'e1', unset: ['to'] }])).toBe(
+      '[0].unset[0]'
+    );
+    expect(where([{ op: 'update', id: 'e1', set: { from: 'ghost' } }])).toBe(
+      '[0].set.from'
+    );
+    expect(where([{ op: 'update', id: 'backend', set: { x: 0, y: 0 } }])).toBe(
+      '[0].set.w'
+    );
+    const life = doc({
+      nodes: [
+        { id: 'l', shape: 'lifeline' },
+        { id: 'p', lifeline: 'l' },
+      ],
+    });
+    expect(
+      refused(life, [{ op: 'update', id: 'l', unset: ['shape'] }]).path
+    ).toBe('[0].unset[0]');
+    expect(
+      refused(life, [{ op: 'update', id: 'l', set: { shape: 'rect' } }]).path
+    ).toBe('[0].set.shape');
+  });
+
+  it('replace: inside its content', () => {
+    expect(where([{ op: 'replace', node: { id: 'db', group: 'ghost' } }])).toBe(
+      '[0].node.group'
+    );
+    expect(where([{ op: 'replace', edge: { id: 'e1', from: 'api' } }])).toBe(
+      '[0].edge.to'
+    );
+  });
+});
+
+describe('dotted keys in set', () => {
+  it('are refused, showing the nested form to write', () => {
+    const d = doc({ nodes: [{ id: 'n1' }] });
+    const r = applyOps(d, [
+      { op: 'update', id: 'n1', set: { 'meta.owner': 'payments' } },
+    ]);
+    expect(r).toEqual({
+      ok: false,
+      doc: d,
+      issue: {
+        path: '[0].set["meta.owner"]',
+        code: 'invalid-op',
+        message:
+          '"set" takes no dotted keys; to set a field inside "meta", nest it: "set": { "meta": { "owner": "payments" } }.',
+      },
+      notes: [],
+    });
+    expect(
+      refused(d, [{ op: 'update', id: 'n1', set: { 'style.fill': { a: 1 } } }])
+        .message
+    ).toContain('{ "style": { "fill": ... } }');
+    expect(
+      refused(d, [{ op: 'document', set: { 'meta.editor': null } }]).path
+    ).toBe('[0].set["meta.editor"]');
+  });
+
+  it('the nested form works', () => {
+    const d = doc({ nodes: [{ id: 'n1' }] });
+    expect(
+      ok(d, [{ op: 'update', id: 'n1', set: { meta: { owner: 'payments' } } }])
+        .doc.nodes[0]
+    ).toEqual({
+      id: 'n1',
+      meta: { owner: 'payments' },
+    });
+  });
+});
+
+describe('fields this release does not know', () => {
+  it('merge into meta.$drawsmith without writing into the document', () => {
+    const d = doc({
+      nodes: [
+        { id: 'a', meta: { host: 1, $drawsmith: { style: { glow: 1 } } } },
+      ],
+    });
+    const before = JSON.stringify(d);
+    const r = ok(d, [
+      { op: 'update', id: 'a', set: { shadow: true, style: { color: 'x1' } } },
+    ]);
+    expect(JSON.stringify(d)).toBe(before);
+    expect(r.doc.nodes[0]?.meta).toEqual({
+      host: 1,
+      $drawsmith: { style: { glow: 1, color: 'x1' }, shadow: true },
+    });
+    expect(r.notes.map(n => [n.path, n.code])).toEqual([
+      ['[0].set.shadow', 'kept-unknown-field'],
+      ['[0].set.style.color', 'kept-unknown-value'],
+    ]);
   });
 });

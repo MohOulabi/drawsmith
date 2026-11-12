@@ -1,0 +1,67 @@
+// The whole drawing pipeline for the SVG scripts, with the grid stand-in for
+// layout: measure, place, build the scene, write the string. Pure: it is
+// bundled once and run unchanged in Node and Bun by the determinism check.
+
+import type { DiagramDoc } from '../../../src/model/types.ts';
+import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
+import { measure } from '../../../src/svg/measure/measure.ts';
+import {
+  type RenderOptions,
+  renderSvg,
+} from '../../../src/svg/render/render-svg.ts';
+import { buildScene } from '../../../src/svg/scene/build.ts';
+import { gridLayout } from '../../../src/svg/test-grid.ts';
+import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
+import { createTableMeasurer } from '../../../src/text/measure.ts';
+
+export interface Input {
+  name: string;
+  doc: DiagramDoc;
+  columns?: number;
+}
+
+const measurer = createTableMeasurer(DEFAULT_FACES);
+
+/** One document drawn as an SVG string. */
+export function draw(input: Input, options: RenderOptions = {}): string {
+  const shapes = defaultShapeRegistry;
+  const measured = measure(input.doc, { shapes, measurer });
+  const geometry = gridLayout(input.doc, measured.sizes, {
+    columns: input.columns,
+  });
+  const scene = buildScene(input.doc, measured, geometry, { shapes });
+  return renderSvg(scene, options);
+}
+
+/** FNV-1a over UTF-16 code units. */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++)
+    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+export interface DeterminismResult {
+  documents: number;
+  bytes: number;
+  /** Over every SVG, in order. */
+  hash: string;
+  /** One hash per document, to find the one that differs. */
+  perDoc: string[];
+}
+
+/** Draws every input in light, dark and auto, and hashes the bytes. */
+export function runDeterminism(inputs: Input[]): DeterminismResult {
+  const perDoc: string[] = [];
+  let all = '';
+  let bytes = 0;
+  for (const input of inputs) {
+    let one = '';
+    for (const colors of ['light', 'dark', 'auto'] as const)
+      one += draw(input, { colors });
+    perDoc.push(hash(one));
+    all += one;
+    bytes += one.length;
+  }
+  return { documents: inputs.length, bytes, hash: hash(all), perDoc };
+}

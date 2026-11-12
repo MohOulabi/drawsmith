@@ -1,0 +1,178 @@
+import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type DiagramInput,
+  type DiagramReport,
+  type DiagramResult,
+  drawDiagram,
+} from './draw';
+
+/** Options for `useDiagramScene`: what to draw, and how. */
+export interface DiagramSceneOptions {
+  /** Mermaid text, bare or inside a chat reply. Takes precedence over
+   *  `doc`. */
+  source?: string;
+  /** A Drawsmith document, or any JSON value (or JSON text) that should be
+   *  one; it is repaired by `coerceDoc`. A document that is a new object
+   *  with the same content is not drawn again. */
+  doc?: unknown;
+  /** Where layout runs; see `DrawOptions.worker`. Read when an input is
+   *  drawn, so changing it alone draws nothing again. */
+  worker?: LayoutWorkerFactory | false;
+}
+
+/** Nothing drawn yet. */
+export interface DiagramLoading extends DiagramReport {
+  status: 'loading';
+}
+
+/**
+ * The state of a diagram being drawn: `loading` until the first input is
+ * drawn, then the latest result (`ready`, `unsupported`, `empty` or
+ * `error`). While a newer input is being drawn, the previous result stays
+ * and `pending` is true, so an editor being typed into never flashes.
+ */
+export type DiagramState = (DiagramLoading | DiagramResult) & {
+  /** True while a newer input than the one shown is being drawn. */
+  pending: boolean;
+};
+
+const LOADING: DiagramState = {
+  status: 'loading',
+  pending: true,
+  warnings: [],
+  notes: [],
+  layoutNotes: [],
+};
+
+/** A key that changes only when the input does: the text itself, or the
+ *  document's JSON, so a host that rebuilds an equal document on every
+ *  render does not lay it out again. */
+function inputKey(source: string | undefined, doc: unknown): string {
+  if (typeof source === 'string') return `m${source}`;
+  if (doc === undefined || doc === null) return 'none';
+  if (typeof doc === 'string') return `j${doc}`;
+  try {
+    return `d${JSON.stringify(doc)}`;
+  } catch {
+    // Something JSON cannot write (a cycle): coerceDoc says what it makes
+    // of it. Each new object is a new input.
+    return `o${Math.random()}`;
+  }
+}
+
+/** One input waiting to be drawn, with what it is drawn with. */
+interface Job {
+  key: string;
+  input: DiagramInput;
+  worker: LayoutWorkerFactory | false | undefined;
+}
+
+/** What the hook is drawing now and what waits for it. */
+interface Queue {
+  /** Aborted when the component unmounts; null while it is not mounted. */
+  alive: AbortController | null;
+  /** The key of the drawing in flight, if any. */
+  running: string | null;
+  /** The newest input that arrived while one was in flight. Older waiting
+   *  inputs are dropped: only the most recent is worth drawing. */
+  waiting: Job | null;
+}
+
+function jobOf(key: string, options: DiagramSceneOptions): Job {
+  const { source, doc, worker } = options;
+  return {
+    key,
+    input: typeof source === 'string' ? { source } : { doc },
+    worker,
+  };
+}
+
+/**
+ * Draws Mermaid text or a document as a scene, off the main thread where it
+ * can, and returns plain state: a status, the scene when ready, and what the
+ * import, the repair and layout had to say. It never throws, whatever the
+ * input.
+ *
+ * One input is drawn at a time. An input that arrives while another is
+ * being drawn waits, replacing any input already waiting, and is drawn as
+ * soon as the one in flight is shown. So while someone types into a large
+ * diagram the picture keeps up, a key at a time where it can, never shows
+ * an older drawing after a newer one, and always ends on the last input.
+ * Restarting the layout on every key would instead show nothing until the
+ * typing paused. A drawing is cancelled only when the component unmounts.
+ * On the server it returns `loading` and does nothing.
+ */
+export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
+  const { source, doc } = options;
+  const key = useMemo(() => inputKey(source, doc), [source, doc]);
+  const [state, setState] = useState<DiagramState>(LOADING);
+  // The input and options as of the latest render, read by the effects so
+  // they depend on the key alone.
+  const latest = useRef(options);
+  latest.current = options;
+  const latestKey = useRef(key);
+  latestKey.current = key;
+  const queue = useRef<Queue>({ alive: null, running: null, waiting: null });
+
+  /** Draws `job`, then whatever arrived meanwhile. */
+  const start = (job: Job): void => {
+    const q = queue.current;
+    const alive = q.alive;
+    if (!alive) return;
+    q.running = job.key;
+    setState(prev => (prev.pending ? prev : { ...prev, pending: true }));
+    drawDiagram(job.input, {
+      signal: alive.signal,
+      ...(job.worker !== undefined ? { worker: job.worker } : {}),
+    }).then(result => {
+      // Unmounted (or remounted, under StrictMode): this drawing belongs
+      // to a queue that no longer exists.
+      if (alive.signal.aborted || q.alive !== alive) return;
+      q.running = null;
+      const next = q.waiting;
+      q.waiting = null;
+      // Newer than what is on screen, since drawings run one at a time.
+      if (result) setState({ ...result, pending: next !== null });
+      if (next) start(next);
+    });
+  };
+
+  /** Asks for `job` to be drawn: now if nothing is in flight, else next. */
+  const request = (job: Job): void => {
+    const q = queue.current;
+    if (!q.alive) return;
+    if (q.running === null) start(job);
+    // The drawing in flight is already this input: nothing needs to wait.
+    else if (q.running === job.key) q.waiting = null;
+    else {
+      q.waiting = job;
+      setState(prev => (prev.pending ? prev : { ...prev, pending: true }));
+    }
+  };
+
+  // The queue lives as long as the component is mounted. Mounting draws the
+  // current input; unmounting cancels whatever is in flight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start and request only touch refs and state setters
+  useEffect(() => {
+    const q = queue.current;
+    const alive = new AbortController();
+    q.alive = alive;
+    q.running = null;
+    q.waiting = null;
+    request(jobOf(latestKey.current, latest.current));
+    return () => {
+      alive.abort();
+      q.alive = null;
+      q.running = null;
+      q.waiting = null;
+    };
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the input
+  useEffect(() => {
+    request(jobOf(key, latest.current));
+  }, [key]);
+
+  return state;
+}

@@ -20,7 +20,7 @@
       "package": "elkjs",
       "licence": "EPL-2.0",
       "scope": "anywhere",
-      "reason": "Used as an unmodified npm dependency, loaded lazily by the layout module, never vendored or inlined. Taken under EPL-2.0, not the GPL alternative. Not installed yet."
+      "reason": "Used as an unmodified npm dependency, loaded lazily by the layout module, never vendored or inlined. Taken under EPL-2.0, not the GPL alternative."
     },
     {
       "package": "@resvg/resvg-js*",

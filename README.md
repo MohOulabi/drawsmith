@@ -2,9 +2,44 @@
 
 A headless diagram engine for React that AI can write and people can edit.
 
-Drawsmith renders flowcharts, sequence, class, ER and state diagrams, mind maps, org charts and network diagrams as SVG, from Mermaid or from its own JSON document. The same component views a diagram or edits it, with a toolbar, palette and inspector you can restyle or replace. An MCP server, a CLI and an AI kit let models and pipelines create, change and render diagrams. The engine itself has no React and no DOM, so it runs in Node, workers and browsers alike.
-
 **Pre-release.** Nothing is published to npm yet, and the document format and APIs may still change.
+
+## What works today
+
+Paste a Mermaid flowchart, get a diagram in a React component:
+
+```tsx
+import { Diagram } from '@drawsmith/react';
+import '@drawsmith/core/theme.css';
+import '@drawsmith/core/fonts.css';
+
+const text = `flowchart LR
+  A[Paste Mermaid] --> B{Looks right?}
+  B -->|yes| C[Ship it]
+  B -->|no| A`;
+
+export function Example() {
+  return <Diagram source={text} />;
+}
+```
+
+- Mermaid flowcharts and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input.
+- Layout by ELK in a Web Worker, drawn as plain SVG, with light and dark themes through CSS variables.
+- Pan and zoom that leave the page's own scrolling alone.
+- Bad input never throws. Other Mermaid diagram types are recognised and reported as not supported yet, with the cleaned source handed back to you.
+- The engine has no React and no DOM, so the same steps run in Node, Bun and workers and give the same SVG bytes.
+
+To try it:
+
+```sh
+bun install
+bun run build
+bun run --cwd examples/react-vite dev   # http://localhost:3142
+```
+
+## Where it is going
+
+Sequence, class, ER and state diagrams, mind maps, org charts and network diagrams. An editor in the same component, where everything it can do is a function or a hook, and the toolbar, palette and inspector are an optional kit you can restyle or replace with your own. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; the packages below that are not `core` or `react` are empty shells.
 
 ## Packages
 

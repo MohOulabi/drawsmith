@@ -1,0 +1,18 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [react()],
+  server: { port: 3142, strictPort: true },
+  preview: { port: 3142, strictPort: true },
+  /* Drawsmith lays diagrams out in a Web Worker that sits next to its
+     layout module and is started with `new URL('./elk-worker.js',
+     import.meta.url)`. Vite's dev server moves pre-bundled packages into its
+     cache, where that file is not, so @drawsmith/core is left out of
+     pre-bundling; elkjs, which it loads, is CommonJS and is pre-bundled in
+     its place. Production builds need none of this. */
+  optimizeDeps: {
+    exclude: ['@drawsmith/core'],
+    include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'],
+  },
+});

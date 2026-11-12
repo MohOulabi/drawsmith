@@ -19,7 +19,8 @@ function def(
   outline: Outline,
   extra?: Extra
 ): ShapeDefinition {
-  return { name, size: { w, h }, outline, ...extra };
+  const label = LABELS[name];
+  return { name, size: { w, h }, outline, ...(label && { label }), ...extra };
 }
 
 function radius(node: DiagramNode, fallback: number): number {
@@ -218,6 +219,146 @@ function callout(w: number, h: number): string {
   );
 }
 
+type Label = NonNullable<ShapeDefinition['label']>;
+
+function box(x: number, y: number, w: number, h: number): ShapeBox {
+  return { x, y, w, h };
+}
+
+/*
+ * Label boxes for shapes whose body is not the whole box. Each keeps the text
+ * in the body, clear of the caps, folds, tabs, bars, slants, waves and points
+ * drawn by the outline and parts, using the same measurements as the outline
+ * code above. Shapes not listed here (and without a label of their own below)
+ * lay their label out in the whole box.
+ */
+const LABELS: Partial<Record<BuiltinShape, Label>> = {
+  hexagon: (w, h) => {
+    const i = Math.min(22, w * 0.16);
+    return box(i, 0, w - 2 * i, h);
+  },
+  // The slanted sides of these three reach in by `s` at one end or the other.
+  parallelogram: (w, h) => {
+    const s = Math.min(24, w * 0.18);
+    return box(s, 0, w - 2 * s, h);
+  },
+  trapezoid: (w, h) => {
+    const s = Math.min(26, w * 0.18);
+    return box(s, 0, w - 2 * s, h);
+  },
+  manualOp: (w, h) => {
+    const s = Math.min(26, w * 0.18);
+    return box(s, 0, w - 2 * s, h);
+  },
+  // Below the top cap's front rim, above the bottom curve.
+  cylinder: (w, h) => {
+    const ry = Math.min(13, h * 0.16);
+    return box(0, 2 * ry, w, h - 3 * ry);
+  },
+  // Right of the near end, left of the far end's ruled ellipse.
+  queue: (w, h) => {
+    const rx = Math.min(13, w * 0.16);
+    return box(rx, 0, w - 3 * rx, h);
+  },
+  // Above the highest point of the wavy bottom edge, which rises to about
+  // 1.21 times the wave depth above the bottom.
+  document: (w, h) => box(0, 0, w, h - 1.25 * Math.min(12, h * 0.18)),
+  // The front sheet, above its wave.
+  multiDoc: (w, h) => {
+    const d = Math.min(7, h * 0.1, w * 0.06);
+    const fh = h - 2 * d;
+    return box(0, 2 * d, w - 2 * d, fh - 1.25 * Math.min(12, fh * 0.18));
+  },
+  note: (w, h) => {
+    const f = Math.min(18, w * 0.16, h / 2);
+    return box(0, f, w, h - f);
+  },
+  package: (w, h) => {
+    const th = Math.min(h * 0.24, 18);
+    return box(0, th, w, h - th);
+  },
+  component: (w, h) => {
+    const tw = Math.min(w * 0.18, 18);
+    return box(tw, 0, w - tw, h);
+  },
+  predefined: (w, h) => {
+    const b = Math.min(14, w * 0.12);
+    return box(b, 0, w - 2 * b, h);
+  },
+  internalStorage: (w, h) => {
+    const b = Math.min(14, w * 0.14);
+    const t = Math.min(12, h * 0.22);
+    return box(b, t, w - b, h - t);
+  },
+  manualInput: (w, h) => {
+    const t = Math.min(16, h * 0.3);
+    return box(0, t, w, h - t);
+  },
+  // Between the two ends: right of the left end's bulge, left of the right
+  // end's hollow.
+  storedData: (w, h) => {
+    const c = Math.min(20, w * 0.16);
+    return box(c, 0, w - 2 * c, h);
+  },
+  // Clear of half the rounded end; the corners of the other half are left
+  // to the padding.
+  delay: (w, h) => box(0, 0, w - Math.min(h / 2, w * 0.4) / 2, h),
+  display: (w, h) => {
+    const t = Math.min(24, w * 0.18);
+    return box(t, 0, w - t - Math.min(h / 2, w * 0.22) / 2, h);
+  },
+  // Between the two waves, each of which swings about 1.58 times its depth.
+  tape: (w, h) => {
+    const v = Math.min(10, h * 0.14);
+    return box(0, 1.6 * v, w, h - 3.2 * v);
+  },
+  offPage: (w, h) => box(0, 0, w, h - Math.min(26, h * 0.32)),
+  // The cut corner runs from (s, 0) to (0, s); this box starts on it.
+  card: (w, h) => {
+    const s = Math.min(20, w * 0.16, h * 0.3) / 2;
+    return box(s, s, w - s, h - s);
+  },
+  sendSignal: (w, h) => box(0, 0, w - Math.min(24, w * 0.22), h),
+  receiveSignal: (w, h) => {
+    const p = Math.min(24, w * 0.22);
+    return box(p, 0, w - p, h);
+  },
+  step: (w, h) => {
+    const s = Math.min(24, w * 0.2);
+    return box(s, 0, w - 2 * s, h);
+  },
+  // The widest rectangles a triangle holds: half its width, half its height,
+  // against the base.
+  triangle: (w, h) => box(w / 4, h / 2, w / 2, h / 2),
+  merge: (w, h) => box(w / 4, 0, w / 2, h / 2),
+  // The horizontal arm.
+  cross: (w, h) => {
+    const t = Math.min(w, h) * 0.34;
+    return box(0, (h - t) / 2, w, t);
+  },
+  // Inside the lobes, above the flat base.
+  cloud: (w, h) => box(w * 0.2, h * 0.42, w * 0.64, h * 0.44),
+  // The bubble, above the tail.
+  callout: (w, h) => box(0, 0, w, h * 0.78),
+  // The front face, below the top and left of the side.
+  cube: (w, h) => {
+    const d = Math.min(w, h) * 0.22;
+    return box(0, d, w - d, h - d);
+  },
+  // The shaft, carried into the head as far as the head is still as tall as
+  // the shaft (0.46 of the head's length back from the tip).
+  arrowRight: (w, h) =>
+    box(0, h * 0.27, w - 0.46 * Math.min(w * 0.32, 36), h * 0.46),
+  arrowLeft: (w, h) => {
+    const k = 0.46 * Math.min(w * 0.32, 36);
+    return box(k, h * 0.27, w - k, h * 0.46);
+  },
+  arrowBi: (w, h) => {
+    const k = 0.46 * Math.min(w * 0.32, 36);
+    return box(k, h * 0.27, w - 2 * k, h * 0.46);
+  },
+};
+
 /** The built-in definitions, in the order of BUILTIN_SHAPES. */
 export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   // basic
@@ -335,7 +476,9 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   }),
   def('storedData', 138, 62, (w, h) => {
     const c = Math.min(20, w * 0.16);
-    return `M${pt(c, 0)} L${pt(w, 0)} ${arc(c, h / 2, 1, w, h)} L${pt(c, h)} ${arc(c, h / 2, 0, c, 0)} Z`;
+    // Both ends bulge to the left: the left end out to the box's edge, the
+    // right end in by the same depth, so the outline stays inside the box.
+    return `M${pt(c, 0)} L${pt(w, 0)} ${arc(c, h / 2, 0, w, h)} L${pt(c, h)} ${arc(c, h / 2, 1, c, 0)} Z`;
   }),
   def('internalStorage', 138, 62, (w, h) => rectPath(0, 0, w, h, 4), {
     parts: (w, h) => {

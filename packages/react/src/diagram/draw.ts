@@ -1,0 +1,278 @@
+// The whole chain from input to scene, as one async function with no React:
+// Mermaid text (or a document) -> document -> sizes -> geometry -> scene.
+//
+// Everything heavy is loaded with a dynamic import on first use, so a page
+// pays for it only when it draws: the Mermaid parser only for `source`, and
+// the scene builder, the font tables and layout (which itself loads ELK only
+// for documents without positions) for both. Bundlers split each import into
+// its own chunk.
+
+import type { CoerceNote, DiagramDoc } from '@drawsmith/core';
+import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
+import type { MermaidWarning } from '@drawsmith/core/mermaid';
+import type { Scene } from '@drawsmith/core/svg';
+
+/** What to draw: Mermaid text, or a document. */
+export interface DiagramInput {
+  /** Mermaid text, bare or inside a chat reply (a fence, prose around it). */
+  source?: string;
+  /** A Drawsmith document, or any JSON value (or JSON text) that should be
+   *  one: it is repaired by `coerceDoc`. Used when `source` is absent. */
+  doc?: unknown;
+}
+
+/** Options for `drawDiagram`. */
+export interface DrawOptions {
+  /** Cancels the drawing. A cancelled call resolves to `null`. */
+  signal?: AbortSignal;
+  /** Where layout runs: a factory for a worker running
+   *  `@drawsmith/core/layout/elk-worker`, or `false` for the calling thread.
+   *  Absent: a worker in a browser page, the calling thread elsewhere. */
+  worker?: LayoutWorkerFactory | false;
+}
+
+/** What was said about the input on its way to a picture. */
+export interface DiagramReport {
+  /** From reading Mermaid: what was skipped, approximated or repaired. */
+  warnings: MermaidWarning[];
+  /** From `coerceDoc`: what was repaired in a document. */
+  notes: CoerceNote[];
+  /** From layout: what it noticed or decided. */
+  layoutNotes: LayoutNote[];
+}
+
+/** A drawn diagram. */
+export interface DiagramReady extends DiagramReport {
+  status: 'ready';
+  scene: Scene;
+  /** The document drawn, for looking up what was clicked. */
+  doc: DiagramDoc;
+}
+
+/** A Mermaid type, or a document kind, that cannot be drawn yet. */
+export interface DiagramUnsupported extends DiagramReport {
+  status: 'unsupported';
+  /** The Mermaid type (`sequence`, `gantt`, ...) or the document's kind. */
+  type: string;
+  /** The Mermaid header as written (`sequenceDiagram`); empty for a
+   *  document. */
+  keyword: string;
+  /** The diagram's Mermaid text without the fence or prose around it, ready
+   *  to hand to another renderer; empty for a document. */
+  source: string;
+}
+
+/** Nothing to draw. */
+export interface DiagramEmpty extends DiagramReport {
+  status: 'empty';
+  /** `empty`: no text, or a document with nothing in it. `not-mermaid`:
+   *  text with no Mermaid diagram in it. */
+  reason: 'empty' | 'not-mermaid';
+}
+
+/** The input could not be drawn. */
+export interface DiagramError extends DiagramReport {
+  status: 'error';
+  /** A sentence saying why. */
+  message: string;
+}
+
+/** What `drawDiagram` gives for an input. */
+export type DiagramResult =
+  | DiagramReady
+  | DiagramUnsupported
+  | DiagramEmpty
+  | DiagramError;
+
+/** The engine modules a drawing needs besides Mermaid, loaded together. */
+interface Engine {
+  coerceDoc: typeof import('@drawsmith/core').coerceDoc;
+  shapes: typeof import('@drawsmith/core').defaultShapeRegistry;
+  measure: typeof import('@drawsmith/core/svg').measure;
+  buildScene: typeof import('@drawsmith/core/svg').buildScene;
+  layoutDoc: typeof import('@drawsmith/core/layout').layoutDoc;
+  measurer: import('@drawsmith/core').TextMeasurer;
+}
+
+let engine: Promise<Engine> | undefined;
+
+function loadEngine(): Promise<Engine> {
+  if (!engine) {
+    engine = Promise.all([
+      import('@drawsmith/core'),
+      import('@drawsmith/core/svg'),
+      import('@drawsmith/core/layout'),
+      import('@drawsmith/core/text'),
+      import('@drawsmith/core/text/faces/default'),
+    ]).then(([core, svg, layout, text, faces]) => ({
+      coerceDoc: core.coerceDoc,
+      shapes: core.defaultShapeRegistry,
+      measure: svg.measure,
+      buildScene: svg.buildScene,
+      layoutDoc: layout.layoutDoc,
+      measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
+    }));
+    // A chunk that failed to load (a dropped connection) is tried again
+    // next time rather than failing every later drawing.
+    engine.catch(() => {
+      engine = undefined;
+    });
+  }
+  return engine;
+}
+
+let mermaid: Promise<typeof import('@drawsmith/core/mermaid')> | undefined;
+
+function loadMermaid(): Promise<typeof import('@drawsmith/core/mermaid')> {
+  if (!mermaid) {
+    mermaid = import('@drawsmith/core/mermaid');
+    mermaid.catch(() => {
+      mermaid = undefined;
+    });
+  }
+  return mermaid;
+}
+
+/**
+ * Starts loading what drawing needs, without drawing anything: call it
+ * where a diagram is likely to appear soon (on hover, on route change), so
+ * the first drawing does not wait for the download. `mermaid: true` loads
+ * the Mermaid parser too.
+ */
+export function preloadDiagram(options: { mermaid?: boolean } = {}): void {
+  loadEngine().catch(() => {});
+  if (options.mermaid) loadMermaid().catch(() => {});
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function report(partial: Partial<DiagramReport> = {}): DiagramReport {
+  return {
+    warnings: partial.warnings ?? [],
+    notes: partial.notes ?? [],
+    layoutNotes: partial.layoutNotes ?? [],
+  };
+}
+
+/** Reads a document given as JSON text; anything else is passed on. */
+function parseJson(
+  value: unknown
+): { ok: true; value: unknown } | { ok: false; message: string } {
+  if (typeof value !== 'string') return { ok: true, value };
+  try {
+    return { ok: true, value: JSON.parse(value) };
+  } catch (error) {
+    return {
+      ok: false,
+      message: `The document is not valid JSON: ${messageOf(error)}`,
+    };
+  }
+}
+
+/**
+ * Draws an input as a scene: reads Mermaid or repairs a document, measures
+ * it, lays it out and builds the scene. Never throws: anything that goes
+ * wrong comes back as a result with a status. Resolves to `null` when the
+ * signal cancels it.
+ */
+export async function drawDiagram(
+  input: DiagramInput,
+  options: DrawOptions = {}
+): Promise<DiagramResult | null> {
+  try {
+    return await draw(input, options);
+  } catch (error) {
+    if (options.signal?.aborted) return null;
+    return {
+      status: 'error',
+      message: `The diagram could not be drawn: ${messageOf(error)}`,
+      ...report(),
+    };
+  }
+}
+
+async function draw(
+  input: DiagramInput,
+  options: DrawOptions
+): Promise<DiagramResult | null> {
+  const { signal } = options;
+  let warnings: MermaidWarning[] = [];
+  let given: unknown;
+
+  if (typeof input.source === 'string') {
+    // Both loads start at once, so Mermaid does not wait for the engine.
+    const [{ fromMermaid }] = await Promise.all([loadMermaid(), loadEngine()]);
+    if (signal?.aborted) return null;
+    const read = fromMermaid(input.source);
+    warnings = read.warnings;
+    if (read.status === 'unsupported')
+      return {
+        status: 'unsupported',
+        type: read.type,
+        keyword: read.keyword,
+        source: read.source,
+        ...report({ warnings }),
+      };
+    if (read.status === 'empty')
+      return { status: 'empty', reason: read.reason, ...report({ warnings }) };
+    given = read.doc;
+  } else if (input.doc === undefined || input.doc === null) {
+    return { status: 'empty', reason: 'empty', ...report() };
+  } else {
+    const parsed = parseJson(input.doc);
+    if (!parsed.ok)
+      return { status: 'error', message: parsed.message, ...report() };
+    given = parsed.value;
+  }
+
+  const e = await loadEngine();
+  if (signal?.aborted) return null;
+  // A document from Mermaid is valid already, and coerceDoc returns it
+  // unchanged; running it anyway keeps one path for both inputs.
+  const { doc, notes } = e.coerceDoc(given);
+  if (notes.some(n => n.code === 'invalid-input'))
+    return {
+      status: 'error',
+      message: notes[0]?.message ?? 'The document could not be read.',
+      ...report({ warnings, notes }),
+    };
+  if (doc.nodes.length === 0 && (doc.groups ?? []).length === 0)
+    return { status: 'empty', reason: 'empty', ...report({ warnings, notes }) };
+
+  const measured = e.measure(doc, { shapes: e.shapes, measurer: e.measurer });
+  const laid = await e.layoutDoc(doc, measured.sizes, {
+    shapes: e.shapes,
+    ...(signal ? { signal } : {}),
+    ...(options.worker !== undefined ? { worker: options.worker } : {}),
+  });
+  if (signal?.aborted) return null;
+  const layoutNotes = laid.notes;
+  if (!laid.ok) {
+    if (laid.reason === 'aborted') return null;
+    if (laid.reason === 'unsupported')
+      return {
+        status: 'unsupported',
+        type: doc.kind ?? 'diagram',
+        keyword: '',
+        source: '',
+        ...report({ warnings, notes, layoutNotes }),
+      };
+    const failed = layoutNotes.find(n => n.code === 'engine-failed');
+    return {
+      status: 'error',
+      message: failed?.message ?? 'The layout failed.',
+      ...report({ warnings, notes, layoutNotes }),
+    };
+  }
+  const scene = e.buildScene(doc, measured, laid.geometry, {
+    shapes: e.shapes,
+  });
+  return {
+    status: 'ready',
+    scene,
+    doc,
+    ...report({ warnings, notes, layoutNotes }),
+  };
+}

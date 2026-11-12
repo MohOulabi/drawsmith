@@ -1,0 +1,847 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DiagramDoc } from '../model/types';
+import {
+  addNode,
+  addRow,
+  addWaypoint,
+  align,
+  bringToFront,
+  collectElements,
+  connect,
+  deleteElements,
+  distribute,
+  duplicate,
+  group,
+  insertTemplate,
+  moveBy,
+  moveGroup,
+  moveLayer,
+  moveWaypoint,
+  paste,
+  patch,
+  reconnect,
+  relabel,
+  removeRow,
+  removeWaypoint,
+  renameGroup,
+  reorderLayer,
+  resize,
+  sendToBack,
+  setBackground,
+  setDirection,
+  setGrid,
+  setHidden,
+  setLayout,
+  setMessageY,
+  setRow,
+  setWaypoints,
+  styleSelection,
+  ungroup,
+} from './index';
+import { doc, pure, undoable } from './test-commands';
+
+/* A flowchart: a and b loose, c and d in g1, e locked, g2 nested in g1. */
+const FLOW: DiagramDoc = doc({
+  nodes: [
+    { id: 'a', label: 'A', x: 0, y: 0, w: 100, h: 50 },
+    { id: 'b', label: 'B', x: 200, y: 0, w: 100, h: 50 },
+    { id: 'c', label: 'C', x: 400, y: 100, w: 100, h: 50, group: 'g1' },
+    { id: 'd', x: 400, y: 200, w: 100, h: 50, group: 'g2' },
+    { id: 'e', label: 'E', x: 0, y: 300, w: 100, h: 50, locked: true },
+    { id: 'f', label: 'F' },
+  ],
+  edges: [
+    { id: 'ab', from: 'a', to: 'b', waypoints: [{ x: 150, y: 25 }] },
+    { id: 'bc', from: 'b', to: 'c', label: 'go' },
+    { id: 'cd', from: 'c', to: 'd', waypoints: [{ x: 450, y: 175 }] },
+    { id: 'ae', from: 'a', to: 'e', waypoints: [{ x: 50, y: 200 }] },
+  ],
+  groups: [
+    { id: 'g1', label: 'G1' },
+    { id: 'g2', parent: 'g1' },
+  ],
+});
+
+/* A sequence: three lifelines, two messages, an activation bar pinned to
+   p1. */
+const SEQ: DiagramDoc = doc({
+  kind: 'sequence',
+  nodes: [
+    { id: 'p0', shape: 'lifeline', label: 'P0', x: 0, y: 0 },
+    { id: 'p1', shape: 'lifeline', label: 'P1', x: 200, y: 0 },
+    { id: 'p2', shape: 'lifeline', label: 'P2', x: 400, y: 0 },
+    { id: 'bar', lifeline: 'p1', x: 195, y: 100, w: 10, h: 60 },
+  ],
+  edges: [
+    { id: 'm1', from: 'p0', to: 'p1', variant: 'message', y: 100 },
+    { id: 'm2', from: 'p1', to: 'p2', variant: 'message', y: 200 },
+  ],
+});
+
+const node = (d: DiagramDoc, id: string) => d.nodes.find(n => n.id === id);
+const edge = (d: DiagramDoc, id: string) => d.edges.find(e => e.id === id);
+
+describe('addNode', () => {
+  it('adds the content as given, with a fresh id, and selects it', () => {
+    const r = pure(FLOW, addNode, {
+      node: { shape: 'diamond', label: 'Decision?' },
+      at: { x: 10, y: 20 },
+    });
+    expect(r.ops).toEqual([
+      {
+        op: 'add',
+        node: { shape: 'diamond', label: 'Decision?', id: 'n1', x: 10, y: 20 },
+      },
+    ]);
+    expect(r.select).toEqual(['n1']);
+    undoable(FLOW, addNode, { node: { label: 'x' } });
+  });
+
+  it('writes no size, colour or other default', () => {
+    const r = pure(FLOW, addNode, { node: { shape: 'rect' } });
+    expect(r.doc.nodes.at(-1)).toEqual({ shape: 'rect', id: 'n1' });
+  });
+
+  it('nudges a node that lands exactly on another', () => {
+    const r = pure(FLOW, addNode, { at: { x: 0, y: 0 } });
+    expect(r.doc.nodes.at(-1)).toMatchObject({ x: 24, y: 24 });
+  });
+
+  it('takes ids from the context', () => {
+    const r = pure(FLOW, addNode, {}, { newId: kind => `${kind}-custom` });
+    expect(r.select).toEqual(['node-custom']);
+  });
+});
+
+describe('connect', () => {
+  it('draws a flow edge with no defaults written', () => {
+    const r = pure(FLOW, connect, { from: 'a', to: 'c' });
+    expect(r.ops).toEqual([
+      { op: 'connect', from: 'a', to: 'c', edge: { id: 'e1' } },
+    ]);
+    expect(r.doc.edges.at(-1)).toEqual({ id: 'e1', from: 'a', to: 'c' });
+    expect(r.select).toEqual(['e1']);
+    const after = undoable(FLOW, connect, { from: 'a', to: 'c' }, ['a']);
+    expect(after.selection).toEqual(['e1']);
+  });
+
+  it('makes a message between lifelines, in time order by y', () => {
+    const r = pure(SEQ, connect, {
+      from: 'p2',
+      to: 'p0',
+      edge: { label: 'reply', y: 150 },
+    });
+    expect(r.doc.edges.map(e => e.id)).toEqual(['m1', 'e1', 'm2']);
+    expect(edge(r.doc, 'e1')).toEqual({
+      id: 'e1',
+      from: 'p2',
+      to: 'p0',
+      label: 'reply',
+      y: 150,
+      variant: 'message',
+    });
+    undoable(SEQ, connect, { from: 'p0', to: 'p0', edge: { y: 300 } });
+  });
+
+  it('keeps ports and a self-loop as given, and refuses unknown ends', () => {
+    const r = pure(FLOW, connect, {
+      from: 'a',
+      to: 'a',
+      edge: { fromPort: 'right', toPort: 'top' },
+    });
+    expect(r.doc.edges.at(-1)).toMatchObject({
+      from: 'a',
+      to: 'a',
+      fromPort: 'right',
+    });
+    expect(pure(FLOW, connect, { from: 'a', to: 'zz' }).ops).toEqual([]);
+  });
+});
+
+describe('deleteElements', () => {
+  it('deletes the selection; edges go with their nodes', () => {
+    const r = pure(FLOW, deleteElements, {}, { selection: ['b'] });
+    expect(r.ops).toEqual([{ op: 'remove', id: 'b' }]);
+    expect(r.doc.edges.map(e => e.id)).toEqual(['cd', 'ae']);
+    expect(r.select).toEqual([]);
+    const after = undoable(FLOW, deleteElements, {}, ['b', 'ab']);
+    expect(after.selection).toEqual([]);
+  });
+
+  it('takes pinned nodes with a lifeline, without naming them twice', () => {
+    const r = pure(SEQ, deleteElements, { ids: ['p1', 'bar', 'm1'] });
+    expect(r.ops).toEqual([{ op: 'remove', id: 'p1' }]);
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['p0', 'p2']);
+    undoable(SEQ, deleteElements, { ids: ['p1', 'm2'] });
+  });
+
+  it('deletes a group with everything in it', () => {
+    const r = pure(FLOW, deleteElements, { ids: ['g1'] });
+    expect(r.doc.groups).toEqual([]);
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['a', 'b', 'e', 'f']);
+    undoable(FLOW, deleteElements, {}, ['g1']);
+  });
+
+  it('leaves locked elements and the groups around them', () => {
+    const locked = doc({
+      ...FLOW,
+      nodes: FLOW.nodes.map(n => (n.id === 'd' ? { ...n, locked: true } : n)),
+    });
+    const r = pure(locked, deleteElements, {}, { selection: ['g1', 'e'] });
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['a', 'b', 'd', 'e', 'f']);
+    expect(r.doc.groups?.map(g => g.id)).toEqual(['g1', 'g2']);
+    expect(r.select).toEqual(['g1', 'e']);
+    const forced = pure(
+      locked,
+      deleteElements,
+      {},
+      { selection: ['e'], ignoreLocked: true }
+    );
+    expect(node(forced.doc, 'e')).toBeUndefined();
+  });
+});
+
+describe('relabel', () => {
+  it('sets a label, and clears it when empty', () => {
+    expect(pure(FLOW, relabel, { id: 'a', label: 'Start' }).ops).toEqual([
+      { op: 'update', id: 'a', set: { label: 'Start' } },
+    ]);
+    expect(pure(FLOW, relabel, { id: 'bc', label: '' }).doc.edges[1]).toEqual({
+      id: 'bc',
+      from: 'b',
+      to: 'c',
+    });
+    expect(pure(FLOW, relabel, { id: 'a', label: 'A' }).ops).toEqual([]);
+    undoable(FLOW, relabel, { id: 'g1', label: 'Zone' });
+  });
+
+  it('works on locked elements: labels are not direct manipulation', () => {
+    expect(pure(FLOW, relabel, { id: 'e', label: 'x' }).ops).toHaveLength(1);
+  });
+});
+
+describe('patch', () => {
+  it('sets fields, merges style, and clears with null or undefined', () => {
+    const r = pure(FLOW, patch, {
+      id: 'ab',
+      set: { style: { color: 'rose' }, dash: true, waypoints: null },
+    });
+    expect(edge(r.doc, 'ab')).toEqual({
+      id: 'ab',
+      from: 'a',
+      to: 'b',
+      style: { color: 'rose' },
+      dash: true,
+    });
+    expect(
+      pure(FLOW, patch, { id: 'f', set: { label: undefined } }).ops
+    ).toEqual([{ op: 'update', id: 'f', unset: ['label'] }]);
+    undoable(FLOW, patch, { id: 'e', set: { link: 'https://x.dev' } });
+  });
+});
+
+describe('reconnect', () => {
+  it('moves an end and drops its old port', () => {
+    const ported = doc({
+      ...FLOW,
+      edges: [{ id: 'x', from: 'a', to: 'b', toPort: 'left' }],
+    });
+    const r = pure(ported, reconnect, { id: 'x', end: 'to', target: 'f' });
+    expect(edge(r.doc, 'x')).toEqual({ id: 'x', from: 'a', to: 'f' });
+    const reported = pure(ported, reconnect, {
+      id: 'x',
+      end: 'to',
+      target: 'b',
+      port: 'top',
+    });
+    expect(edge(reported.doc, 'x')?.toPort).toBe('top');
+    undoable(ported, reconnect, { id: 'x', end: 'from', target: 'g1' });
+  });
+
+  it('leaves a locked edge', () => {
+    const locked = doc({
+      ...FLOW,
+      edges: [{ id: 'x', from: 'a', to: 'b', locked: true }],
+    });
+    expect(
+      pure(locked, reconnect, { id: 'x', end: 'to', target: 'f' }).ops
+    ).toEqual([]);
+  });
+});
+
+describe('setHidden', () => {
+  it('flips each element, and sets or clears when told', () => {
+    const r = pure(FLOW, setHidden, {}, { selection: ['a', 'g1'] });
+    expect(node(r.doc, 'a')?.hidden).toBe(true);
+    expect(r.doc.groups?.[0]?.hidden).toBe(true);
+    const shown = pure(r.doc, setHidden, { ids: ['a'], hidden: false });
+    expect(node(shown.doc, 'a')).toEqual(node(FLOW, 'a'));
+    expect(pure(FLOW, setHidden, { ids: ['a'], hidden: false }).ops).toEqual(
+      []
+    );
+    undoable(FLOW, setHidden, {}, ['bc']);
+  });
+});
+
+describe('styleSelection', () => {
+  it('styles each kind with the fields it has', () => {
+    const r = pure(
+      FLOW,
+      styleSelection,
+      { style: { color: 'teal', fill: 'amber', routing: 'curved' } },
+      { selection: ['a', 'ab'] }
+    );
+    expect(node(r.doc, 'a')?.style).toEqual({ color: 'teal', fill: 'amber' });
+    expect(edge(r.doc, 'ab')).toMatchObject({
+      style: { color: 'teal' },
+      routing: 'curved',
+    });
+    undoable(FLOW, styleSelection, { style: { fontSize: 18 } }, ['a', 'bc']);
+  });
+
+  it('clears with null, never writing a default', () => {
+    const styled = pure(FLOW, styleSelection, {
+      ids: ['a'],
+      style: { color: 'rose', textColor: '#222222' },
+    }).doc;
+    const r = pure(styled, styleSelection, {
+      ids: ['a'],
+      style: { color: null, textColor: null },
+    });
+    expect(node(r.doc, 'a')).toEqual(node(FLOW, 'a'));
+  });
+
+  it('passes a group change on to everything in it, but not to locked', () => {
+    const r = pure(FLOW, styleSelection, {
+      ids: ['g1', 'e'],
+      style: { color: 'violet' },
+    });
+    expect(r.doc.groups?.map(g => g.style)).toEqual([
+      { color: 'violet' },
+      { color: 'violet' },
+    ]);
+    expect(node(r.doc, 'c')?.style).toEqual({ color: 'violet' });
+    expect(node(r.doc, 'd')?.style).toEqual({ color: 'violet' });
+    expect(node(r.doc, 'e')?.style).toBeUndefined();
+  });
+
+  it('changes shape, clearing an explicit height, but never to or from a lifeline', () => {
+    const r = pure(FLOW, styleSelection, {
+      ids: ['a'],
+      style: { shape: 'circle' },
+    });
+    expect(node(r.doc, 'a')).toEqual({
+      id: 'a',
+      label: 'A',
+      x: 0,
+      y: 0,
+      w: 100,
+      shape: 'circle',
+    });
+    expect(
+      pure(SEQ, styleSelection, { ids: ['p0'], style: { shape: 'rect' } }).ops
+    ).toEqual([]);
+    expect(
+      pure(FLOW, styleSelection, { ids: ['a'], style: { shape: 'lifeline' } })
+        .ops
+    ).toEqual([]);
+  });
+
+  it('sets a message type and lets its markers follow it', () => {
+    const custom = doc({
+      ...SEQ,
+      edges: [{ ...SEQ.edges[0], toHead: 'cross', dash: true }],
+    });
+    const r = pure(custom, styleSelection, {
+      ids: ['m1'],
+      style: { messageType: 'async' },
+    });
+    expect(edge(r.doc, 'm1')).toEqual({
+      id: 'm1',
+      from: 'p0',
+      to: 'p1',
+      variant: 'message',
+      y: 100,
+      messageType: 'async',
+    });
+    undoable(custom, styleSelection, { style: { messageType: 'return' } }, [
+      'm1',
+    ]);
+  });
+});
+
+describe('moveBy', () => {
+  it('moves nodes and drops the bend points of edges with one moved end', () => {
+    const r = pure(FLOW, moveBy, { by: { x: 10, y: 5 } }, { selection: ['a'] });
+    expect(r.ops).toEqual([
+      { op: 'move', ids: ['a'], by: { x: 10, y: 5 } },
+      { op: 'update', id: 'ab', unset: ['waypoints'] },
+      { op: 'update', id: 'ae', unset: ['waypoints'] },
+    ]);
+    expect(node(r.doc, 'a')).toMatchObject({ x: 10, y: 5 });
+    // ae runs to a locked node, but the edge itself is not locked.
+    expect(edge(r.doc, 'ae')?.waypoints).toBeUndefined();
+    undoable(FLOW, moveBy, { by: { x: 3, y: 4 } }, ['a', 'b']);
+  });
+
+  it('keeps bend points when asked, and moves them when both ends move', () => {
+    const keep = pure(FLOW, moveBy, {
+      ids: ['a'],
+      by: { x: 1, y: 1 },
+      waypoints: 'keep',
+    });
+    expect(keep.ops).toHaveLength(1);
+    const both = pure(FLOW, moveBy, { ids: ['g1'], by: { x: 10, y: 10 } });
+    expect(edge(both.doc, 'cd')?.waypoints).toEqual([{ x: 460, y: 185 }]);
+    expect(node(both.doc, 'd')).toMatchObject({ x: 410, y: 210 });
+  });
+
+  it('leaves locked nodes, groups holding them, and unplaced nodes', () => {
+    const r = pure(FLOW, moveBy, {
+      ids: ['e', 'f', 'b'],
+      by: { x: 5, y: 0 },
+    });
+    expect(r.ops[0]).toEqual({ op: 'move', ids: ['b'], by: { x: 5, y: 0 } });
+    const holds = doc({
+      ...FLOW,
+      nodes: FLOW.nodes.map(n => (n.id === 'd' ? { ...n, locked: true } : n)),
+    });
+    expect(
+      pure(holds, moveBy, { ids: ['g1'], by: { x: 1, y: 1 } }).ops
+    ).toEqual([]);
+    expect(
+      pure(
+        holds,
+        moveBy,
+        { ids: ['g1'], by: { x: 1, y: 1 } },
+        {
+          ignoreLocked: true,
+        }
+      ).ops
+    ).toHaveLength(1);
+  });
+
+  it('carries pinned activation bars with their lifeline', () => {
+    const r = pure(SEQ, moveBy, { ids: ['p1'], by: { x: 50, y: 0 } });
+    expect(node(r.doc, 'bar')).toMatchObject({ x: 245 });
+  });
+});
+
+describe('resize', () => {
+  it('sets the box and clears the bend points at the node', () => {
+    const r = pure(FLOW, resize, {
+      id: 'a',
+      box: { x: -10, y: 0, w: 140, h: 60 },
+    });
+    expect(node(r.doc, 'a')).toEqual({
+      id: 'a',
+      label: 'A',
+      x: -10,
+      y: 0,
+      w: 140,
+      h: 60,
+    });
+    expect(edge(r.doc, 'ab')?.waypoints).toBeUndefined();
+    expect(edge(r.doc, 'ae')?.waypoints).toBeUndefined();
+    undoable(FLOW, resize, { id: 'g1', box: { x: 0, y: 0, w: 9, h: 9 } });
+    expect(
+      pure(FLOW, resize, { id: 'e', box: { x: 0, y: 0, w: 1, h: 1 } }).ops
+    ).toEqual([]);
+  });
+});
+
+describe('waypoints', () => {
+  it('sets the whole list, and clears it when empty', () => {
+    const r = pure(FLOW, setWaypoints, {
+      id: 'bc',
+      waypoints: [{ x: 1, y: 2 }],
+    });
+    expect(r.ops).toEqual([
+      { op: 'update', id: 'bc', set: { waypoints: [{ x: 1, y: 2 }] } },
+    ]);
+    expect(
+      edge(pure(FLOW, setWaypoints, { id: 'ab', waypoints: [] }).doc, 'ab')
+        ?.waypoints
+    ).toBeUndefined();
+    undoable(FLOW, setWaypoints, { id: 'ab', waypoints: null });
+  });
+
+  it('moves, adds and removes one point', () => {
+    const moved = pure(FLOW, moveWaypoint, {
+      id: 'ab',
+      index: 0,
+      at: { x: 9, y: 9 },
+    });
+    expect(edge(moved.doc, 'ab')?.waypoints).toEqual([{ x: 9, y: 9 }]);
+    const added = pure(FLOW, addWaypoint, {
+      id: 'ab',
+      index: 1,
+      at: { x: 180, y: 25 },
+    });
+    expect(edge(added.doc, 'ab')?.waypoints).toHaveLength(2);
+    const removed = pure(FLOW, removeWaypoint, { id: 'ab', index: 0 });
+    expect(edge(removed.doc, 'ab')?.waypoints).toBeUndefined();
+    expect(pure(FLOW, removeWaypoint, { id: 'ab', index: 4 }).ops).toEqual([]);
+    undoable(FLOW, addWaypoint, { id: 'bc', index: 0, at: { x: 1, y: 1 } });
+  });
+});
+
+describe('setMessageY', () => {
+  it('moves a message line, and only a message', () => {
+    const r = pure(SEQ, setMessageY, { id: 'm1', y: 120 });
+    expect(edge(r.doc, 'm1')?.y).toBe(120);
+    expect(pure(FLOW, setMessageY, { id: 'ab', y: 1 }).ops).toEqual([]);
+    undoable(SEQ, setMessageY, { id: 'm2', y: 260 });
+  });
+});
+
+describe('align', () => {
+  it('lines up sides and centres, rounding centres', () => {
+    const left = pure(FLOW, align, { ids: ['a', 'c'], edge: 'left' });
+    expect(node(left.doc, 'c')).toMatchObject({ x: 0, y: 100 });
+    const centre = pure(FLOW, align, {
+      ids: ['a', 'b'],
+      edge: 'middleY',
+      boxes: { b: { x: 200, y: 0, w: 100, h: 51 } },
+    });
+    expect(node(centre.doc, 'b')?.y).toBe(0);
+    const right = pure(FLOW, align, { ids: ['a', 'b'], edge: 'right' });
+    expect(node(right.doc, 'a')?.x).toBe(200);
+    undoable(FLOW, align, { edge: 'top' }, ['a', 'c']);
+  });
+
+  it('skips locked nodes and boxes it does not know', () => {
+    expect(pure(FLOW, align, { ids: ['a', 'e'], edge: 'left' }).ops).toEqual(
+      []
+    );
+    expect(pure(FLOW, align, { ids: ['a', 'f'], edge: 'left' }).ops).toEqual(
+      []
+    );
+    const measured = pure(FLOW, align, {
+      ids: ['a', 'f'],
+      edge: 'top',
+      boxes: { f: { x: 500, y: 500, w: 80, h: 40 } },
+    });
+    expect(node(measured.doc, 'f')).toMatchObject({ x: 500, y: 0 });
+  });
+});
+
+describe('distribute', () => {
+  it('spaces centres evenly between the outermost two', () => {
+    const spread = doc({
+      nodes: [
+        { id: 'p', x: 0, y: 0, w: 10, h: 10 },
+        { id: 'q', x: 15, y: 0, w: 10, h: 10 },
+        { id: 'r', x: 100, y: 0, w: 10, h: 10 },
+      ],
+      edges: [],
+    });
+    const r = pure(spread, distribute, { ids: ['r', 'q', 'p'], axis: 'h' });
+    expect(r.doc.nodes.map(n => n.x)).toEqual([0, 50, 100]);
+    expect(
+      pure(spread, distribute, { ids: ['p', 'q'], axis: 'h' }).ops
+    ).toEqual([]);
+    undoable(spread, distribute, { axis: 'h' }, ['p', 'q', 'r']);
+  });
+});
+
+describe('group', () => {
+  it('groups loose nodes and selects the new group', () => {
+    const r = pure(
+      FLOW,
+      group,
+      { group: { label: 'New' } },
+      {
+        selection: ['a', 'b', 'ab'],
+      }
+    );
+    expect(r.ops).toEqual([
+      { op: 'group', ids: ['a', 'b'], group: { label: 'New', id: 'g3' } },
+    ]);
+    expect(r.select).toEqual(['g3']);
+    undoable(FLOW, group, {}, ['a', 'b']);
+  });
+
+  it('brings a member in as its outermost group, which nests', () => {
+    const r = pure(FLOW, group, {}, { selection: ['a', 'd'] });
+    expect(r.ops[0]).toMatchObject({ ids: ['a', 'g1'] });
+    expect(r.doc.groups?.find(g => g.id === 'g1')?.parent).toBe('g3');
+  });
+
+  it('groups inside an entered group, and stays inside it', () => {
+    const r = pure(FLOW, group, {}, { selection: ['c', 'd'], entered: 'g1' });
+    expect(r.ops[0]).toMatchObject({ ids: ['c', 'g2'] });
+    expect(r.doc.groups?.find(g => g.id === 'g3')?.parent).toBe('g1');
+  });
+
+  it('needs two units, or one group to wrap', () => {
+    expect(pure(FLOW, group, { ids: ['a'] }).ops).toEqual([]);
+    expect(pure(FLOW, group, { ids: ['c'] }).ops).toHaveLength(1);
+  });
+});
+
+describe('ungroup', () => {
+  it('dissolves the selected group and selects what it held', () => {
+    const r = pure(FLOW, ungroup, {}, { selection: ['g1'] });
+    expect(r.ops).toEqual([{ op: 'ungroup', id: 'g1' }]);
+    expect(r.select).toEqual(['g2', 'c']);
+    expect(r.doc.groups).toEqual([{ id: 'g2' }]);
+    undoable(FLOW, ungroup, {}, ['g1']);
+  });
+
+  it('dissolves the group around a picked member', () => {
+    expect(pure(FLOW, ungroup, { ids: ['d'] }).ops).toEqual([
+      { op: 'ungroup', id: 'g2' },
+    ]);
+  });
+
+  it('leaves a locked group', () => {
+    const locked = doc({
+      ...FLOW,
+      groups: [
+        { id: 'g1', locked: true },
+        { id: 'g2', parent: 'g1' },
+      ],
+    });
+    expect(pure(locked, ungroup, { ids: ['g1'] }).ops).toEqual([]);
+  });
+});
+
+describe('renameGroup', () => {
+  it('sets the title, trimmed, and clears it when empty', () => {
+    const r = pure(FLOW, renameGroup, { id: 'g2', name: '  Inner ' });
+    expect(r.doc.groups?.[1]).toEqual({
+      id: 'g2',
+      parent: 'g1',
+      label: 'Inner',
+    });
+    expect(
+      pure(FLOW, renameGroup, { id: 'g1', name: ' ' }).doc.groups?.[0]
+    ).toEqual({ id: 'g1' });
+    expect(pure(FLOW, renameGroup, { id: 'a', name: 'x' }).ops).toEqual([]);
+    undoable(FLOW, renameGroup, { id: 'g1', name: 'Renamed' });
+  });
+});
+
+describe('paint order', () => {
+  it('brings to front and sends to back, keeping relative order', () => {
+    const front = pure(FLOW, bringToFront, { ids: ['b', 'a'] });
+    expect(front.doc.nodes.map(n => n.id)).toEqual([
+      'c',
+      'd',
+      'e',
+      'f',
+      'a',
+      'b',
+    ]);
+    const back = pure(FLOW, sendToBack, { ids: ['f', 'bc'] });
+    expect(back.doc.nodes[0]?.id).toBe('f');
+    expect(back.doc.edges[0]?.id).toBe('bc');
+    expect(pure(FLOW, bringToFront, { ids: ['f'] }).ops).toEqual([]);
+    undoable(FLOW, bringToFront, {}, ['a', 'g1']);
+  });
+
+  it('leaves messages in their time order', () => {
+    expect(pure(SEQ, bringToFront, { ids: ['m1'] }).ops).toEqual([]);
+  });
+
+  it('moves one layer up or down, and onto another', () => {
+    expect(pure(FLOW, moveLayer, { id: 'a', dir: 'up' }).doc.nodes[1]?.id).toBe(
+      'a'
+    );
+    expect(pure(FLOW, moveLayer, { id: 'a', dir: 'down' }).ops).toEqual([]);
+    expect(
+      pure(FLOW, reorderLayer, { id: 'ae', over: 'ab' }).doc.edges[0]?.id
+    ).toBe('ae');
+    expect(pure(FLOW, reorderLayer, { id: 'ae', over: 'a' }).ops).toEqual([]);
+    undoable(SEQ, moveLayer, { id: 'm2', dir: 'down' });
+  });
+
+  it('moves a group’s nodes as one block', () => {
+    const r = pure(FLOW, moveGroup, { id: 'g1', over: 'a' });
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['c', 'a', 'b', 'd', 'e', 'f']);
+    undoable(FLOW, moveGroup, { id: 'g2', over: 'g1' });
+  });
+});
+
+describe('paste and duplicate', () => {
+  it('collects what a copy takes', () => {
+    const got = collectElements(FLOW, ['g2', 'b', 'bc']);
+    expect(got.nodes.map(n => n.id)).toEqual(['b', 'd']);
+    expect(got.edges.map(e => e.id)).toEqual(['bc']);
+    expect(got.groups.map(g => g.id)).toEqual(['g2']);
+    expect(collectElements(SEQ, ['p1']).nodes.map(n => n.id)).toEqual([
+      'p1',
+      'bar',
+    ]);
+  });
+
+  it('inserts copies with new ids, offset, and selects them', () => {
+    const elements = collectElements(FLOW, ['g1', 'b']);
+    const r = pure(FLOW, paste, { elements });
+    expect(r.select).toEqual(['g3', 'n1']);
+    expect(r.doc.groups?.slice(2)).toEqual([
+      { id: 'g3', label: 'G1' },
+      { id: 'g4', parent: 'g3' },
+    ]);
+    expect(r.doc.nodes.slice(6)).toEqual([
+      { id: 'n1', label: 'B', x: 228, y: 28, w: 100, h: 50 },
+      { id: 'n2', label: 'C', x: 428, y: 128, w: 100, h: 50, group: 'g3' },
+      { id: 'n3', x: 428, y: 228, w: 100, h: 50, group: 'g4' },
+    ]);
+    expect(r.doc.edges.slice(4)).toEqual([
+      { id: 'e1', from: 'n1', to: 'n2', label: 'go' },
+      { id: 'e2', from: 'n2', to: 'n3', waypoints: [{ x: 478, y: 203 }] },
+    ]);
+    undoable(FLOW, paste, { elements, offset: { x: 0, y: 500 } });
+  });
+
+  it('keeps references the document still has, and drops the rest', () => {
+    const r = pure(FLOW, paste, {
+      elements: {
+        nodes: [node(FLOW, 'c') as never],
+        edges: [edge(FLOW, 'ab') as never, edge(FLOW, 'ae') as never],
+        groups: [],
+      },
+    });
+    expect(r.doc.nodes.at(-1)).toMatchObject({ id: 'n1', group: 'g1' });
+    expect(r.doc.edges.slice(4).map(e => [e.from, e.to])).toEqual([
+      ['a', 'b'],
+      ['a', 'e'],
+    ]);
+    const into = pure(doc({}), paste, {
+      elements: {
+        nodes: [node(FLOW, 'c') as never],
+        edges: [edge(FLOW, 'ab') as never],
+        groups: [],
+      },
+    });
+    expect(into.doc.nodes).toEqual([
+      { id: 'n1', label: 'C', x: 428, y: 128, w: 100, h: 50 },
+    ]);
+    expect(into.doc.edges).toEqual([]);
+  });
+
+  it('pins pasted bars to the pasted lifeline', () => {
+    const elements = {
+      ...collectElements(SEQ, ['p1']),
+      nodes: [...collectElements(SEQ, ['p1']).nodes].reverse(),
+    };
+    const r = pure(SEQ, paste, { elements });
+    expect(r.doc.nodes.slice(4)).toEqual([
+      { id: 'n1', x: 223, y: 128, w: 10, h: 60, lifeline: 'n2' },
+      { id: 'n2', shape: 'lifeline', label: 'P1', x: 228, y: 28 },
+    ]);
+  });
+
+  it('duplicates the selection', () => {
+    const after = undoable(FLOW, duplicate, {}, ['a', 'b']);
+    expect(after.selection).toEqual(['n1', 'n2']);
+    expect(after.doc.edges.at(-1)).toEqual({
+      id: 'e1',
+      from: 'n1',
+      to: 'n2',
+      waypoints: [{ x: 178, y: 53 }],
+    });
+    expect(pure(FLOW, duplicate, {}).ops).toEqual([]);
+  });
+});
+
+describe('insertTemplate', () => {
+  const template = doc({
+    kind: 'flowchart',
+    layout: 'radial',
+    nodes: [
+      { id: 'start', label: 'Start', x: 10, y: 10, h: 40 },
+      { id: 'end', label: 'End', x: 10, y: 110 },
+    ],
+    edges: [{ id: 'go', from: 'start', to: 'end' }],
+  });
+
+  it('puts it below the placed nodes, with new ids', () => {
+    const r = pure(FLOW, insertTemplate, { template });
+    expect(r.doc.nodes.slice(6)).toEqual([
+      { id: 'n1', label: 'Start', x: 0, y: 440, h: 40 },
+      { id: 'n2', label: 'End', x: 0, y: 540 },
+    ]);
+    expect(r.doc.layout).toBeUndefined();
+    expect(r.select).toEqual(['n1', 'n2']);
+    undoable(FLOW, insertTemplate, { template });
+  });
+
+  it('puts it at 40,40 in an empty document, or where asked', () => {
+    expect(
+      pure(doc({}), insertTemplate, { template }).doc.nodes[0]
+    ).toMatchObject({ x: 40, y: 40 });
+    expect(
+      pure(FLOW, insertTemplate, { template, at: { x: -5, y: 0 } }).doc.nodes[6]
+    ).toMatchObject({ x: -5, y: 0 });
+  });
+});
+
+describe('rows', () => {
+  const cls = doc({
+    kind: 'class',
+    nodes: [
+      { id: 'k', label: 'Order', h: 100, compartments: [['id'], ['save()']] },
+    ],
+  });
+
+  it('edits, adds and removes rows', () => {
+    const set = pure(cls, setRow, { id: 'k', section: 0, row: 0, text: 'key' });
+    expect(set.doc.nodes[0]?.compartments).toEqual([['key'], ['save()']]);
+    const add = pure(cls, addRow, {
+      id: 'k',
+      section: 1,
+      row: 0,
+      rowHeight: 20,
+    });
+    expect(add.doc.nodes[0]).toMatchObject({
+      h: 120,
+      compartments: [['id'], ['save()', '']],
+    });
+    const gone = pure(cls, removeRow, { id: 'k', section: 0, row: 0 });
+    expect(gone.doc.nodes[0]?.compartments).toEqual([['save()']]);
+    const single = pure(gone.doc, removeRow, { id: 'k', section: 0, row: 0 });
+    expect(single.ops).toEqual([]);
+    undoable(cls, addRow, { id: 'k', section: 2, row: -1, text: 'new' });
+    undoable(cls, removeRow, { id: 'k', section: 1, row: 0, rowHeight: 20 });
+  });
+});
+
+describe('document fields', () => {
+  it('sets and clears the background', () => {
+    const r = pure(FLOW, setBackground, { color: '#101010' });
+    expect(r.doc.background).toBe('#101010');
+    expect(pure(r.doc, setBackground, { color: null }).doc).toEqual(FLOW);
+    undoable(FLOW, setBackground, { color: 'slate' });
+  });
+
+  it('sets direction and layout, clearing them at their defaults', () => {
+    const lr = pure(FLOW, setDirection, { direction: 'LR' });
+    expect(lr.doc.direction).toBe('LR');
+    expect(pure(lr.doc, setDirection, { direction: 'TB' }).doc).toEqual(FLOW);
+    expect(pure(FLOW, setDirection, { direction: 'TB' }).ops).toEqual([]);
+    const mind = doc({ kind: 'mindmap' });
+    expect(pure(mind, setLayout, { layout: 'radial' }).ops).toEqual([]);
+    expect(pure(mind, setLayout, { layout: 'layered' }).doc.layout).toBe(
+      'layered'
+    );
+    undoable(FLOW, setLayout, { layout: 'radial' });
+  });
+
+  it('keeps the grid under meta.editor, without writing the default', () => {
+    const lines = pure(FLOW, setGrid, { grid: 'lines' });
+    expect(lines.doc.meta).toEqual({ editor: { grid: 'lines' } });
+    expect(pure(lines.doc, setGrid, { grid: 'dots' }).doc).toEqual(FLOW);
+    const shared = doc({ meta: { acme: 1, editor: { zoom: 2 } } });
+    const none = pure(shared, setGrid, { grid: 'none' });
+    expect(none.doc.meta).toEqual({
+      acme: 1,
+      editor: { zoom: 2, grid: 'none' },
+    });
+    expect(pure(none.doc, setGrid, { grid: 'dots' }).doc).toEqual(shared);
+    undoable(shared, setGrid, { grid: 'lines' });
+  });
+});

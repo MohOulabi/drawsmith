@@ -1,0 +1,576 @@
+// Pan, zoom and fit for an element, with no framework. The controller owns
+// the viewport and the input that moves it; the host draws it, for example
+// as `transform="translate(x y) scale(zoom)"` on an SVG group, from a
+// listener that is called at most once per animation frame.
+
+import {
+  canPan,
+  clampView,
+  type Frame,
+  fitView,
+  overflow,
+  type Point,
+  type Rect,
+  type Size,
+  touchActionFor,
+  type Viewport,
+  type ViewportMode,
+  wheelPixels,
+  wheelZoomFactor,
+  zoomAbout,
+} from './math';
+
+export type ViewportElement = HTMLElement | SVGElement;
+
+export interface ViewportOptions {
+  /** `embedded` (default) shares the wheel with the page; `full-page` takes
+   *  every wheel event. */
+  mode?: ViewportMode;
+  /** The content's bounds, in content coordinates. Without them the view
+   *  cannot fit or clamp. */
+  bounds?: Rect | null;
+  /** The starting viewport. Without one the view fits the bounds as soon as
+   *  the element has a size. */
+  initial?: Viewport;
+  /** Space around the content when fitted or scrolled to an edge, in pixels.
+   *  Default 24. */
+  padding?: number;
+  /** Default 0.1. */
+  minZoom?: number;
+  /** Default 8. */
+  maxZoom?: number;
+  /** Fitting never zooms in beyond this, so a small diagram is not blown up.
+   *  Default 1. */
+  fitMaxZoom?: number;
+  /** Animate fit and keyboard zoom steps, unless the user prefers reduced
+   *  motion. Default true. */
+  animate?: boolean;
+  /** Arrows, + and -, 0 and 1 while the element has focus. Default true. */
+  keyboard?: boolean;
+  /** How far a mouse or pen moves before a press becomes a pan, in pixels;
+   *  touch uses twice this. Default 4. */
+  dragThreshold?: number;
+  /** Return false to leave a press alone, for example one on a node the
+   *  editor drags. A second finger still joins a pinch. */
+  canDrag?: (event: PointerEvent) => boolean;
+}
+
+export interface ZoomOptions {
+  /** The point that stays still, in client coordinates (as on a mouse
+   *  event). Default: the element's centre. */
+  at?: Point;
+  animate?: boolean;
+}
+
+export interface ViewportController {
+  /** The current viewport. */
+  get(): Viewport;
+  /** Moves to a viewport, clamped to the limits. */
+  set(view: Viewport): void;
+  /** Shows the whole content; it stays fitted through resizes until the
+   *  user moves it. */
+  fit(options?: { animate?: boolean }): void;
+  zoomTo(zoom: number, options?: ZoomOptions): void;
+  zoomBy(factor: number, options?: ZoomOptions): void;
+  /** Moves the content by (dx, dy) element pixels. */
+  panBy(dx: number, dy: number): void;
+  /** New content bounds; a fitted view fits them. */
+  setBounds(bounds: Rect | null): void;
+  /** Whether the view is still the fitted one. */
+  isFitted(): boolean;
+  /** A client point (as on a mouse event) in content coordinates. */
+  toContent(clientX: number, clientY: number): Point;
+  /** A content point in client coordinates. */
+  toClient(x: number, y: number): Point;
+  /** Called at most once per frame after the viewport changes. */
+  subscribe(listener: (view: Viewport) => void): () => void;
+  /** Removes every listener and observer and restores the element. */
+  destroy(): void;
+}
+
+/** Wheel events further apart than this start a new gesture, in ms. */
+const WHEEL_GESTURE_GAP = 200;
+const KEY_PAN = 40;
+const KEY_ZOOM = 1.25;
+const ANIMATION_MS = 200;
+
+/** Safari's trackpad pinch, which is not in the DOM types. */
+interface GestureEvent extends UIEvent {
+  scale: number;
+  clientX: number;
+  clientY: number;
+}
+
+interface Press {
+  id: number;
+  /** Where the press started, in element coordinates. */
+  start: Point;
+  last: Point;
+  /** True once it moved past the threshold: it is a pan, not a click. */
+  moved: boolean;
+}
+
+export function createViewport(
+  element: ViewportElement,
+  options: ViewportOptions = {}
+): ViewportController {
+  const mode = options.mode ?? 'embedded';
+  const padding = options.padding ?? 24;
+  const minZoom = options.minZoom ?? 0.1;
+  const maxZoom = options.maxZoom ?? 8;
+  const fitMaxZoom = options.fitMaxZoom ?? 1;
+  const threshold = options.dragThreshold ?? 4;
+  const win = element.ownerDocument.defaultView ?? window;
+  const listeners = new Set<(view: Viewport) => void>();
+  const abort = new AbortController();
+  const { signal } = abort;
+
+  let bounds = options.bounds ?? null;
+  let size = measure();
+  let view: Viewport = options.initial ?? { x: 0, y: 0, zoom: 1 };
+  // A view with no initial value is fitted, even before it can be computed:
+  // it fits for real once the element has a size.
+  let fitted = !options.initial;
+  let frameId = 0;
+  let animationId = 0;
+
+  // The wheel gesture in progress and who it belongs to.
+  let wheelOwner: 'diagram' | 'page' | null = null;
+  let wheelLast = 0;
+  let pageWheelLast = 0;
+  let gestureZoom: number | null = null;
+
+  const pointers = new Map<number, Point>();
+  let press: Press | null = null;
+  let pinch: { distance: number; mid: Point } | null = null;
+
+  const savedTouchAction = element.style.touchAction;
+  const addedTabIndex =
+    options.keyboard !== false && !element.hasAttribute('tabindex');
+  if (addedTabIndex) element.setAttribute('tabindex', '0');
+
+  function frame(): Frame {
+    return { bounds, size, padding, mode, minZoom, maxZoom };
+  }
+
+  function measure(): Size {
+    const width = element.clientWidth || element.getBoundingClientRect().width;
+    const height =
+      element.clientHeight || element.getBoundingClientRect().height;
+    return { width: width || 0, height: height || 0 };
+  }
+
+  /** A client point relative to the element's content box. The element
+   *  itself is never transformed by us, so its rectangle is trustworthy. */
+  function local(clientX: number, clientY: number): Point {
+    const r = element.getBoundingClientRect();
+    return {
+      x: clientX - r.left - element.clientLeft,
+      y: clientY - r.top - element.clientTop,
+    };
+  }
+
+  function centre(): Point {
+    return { x: size.width / 2, y: size.height / 2 };
+  }
+
+  function schedule(): void {
+    if (!frameId) frameId = win.requestAnimationFrame(flush);
+  }
+
+  function flush(): void {
+    frameId = 0;
+    element.style.touchAction = touchActionFor(view, frame());
+    for (const fn of listeners) fn(view);
+  }
+
+  function commit(next: Viewport, keepFitted = false): void {
+    view = clampView(next, frame());
+    if (!keepFitted) fitted = false;
+    schedule();
+  }
+
+  function stopAnimation(): void {
+    if (animationId) win.cancelAnimationFrame(animationId);
+    animationId = 0;
+  }
+
+  function reducedMotion(): boolean {
+    return !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** Moves to `target` (already clamped), smoothly when allowed. The zoom is
+   *  interpolated on a log scale so zooming in and out feel the same. */
+  function moveTo(target: Viewport, animate: boolean, keepFitted: boolean) {
+    stopAnimation();
+    if (!animate || options.animate === false || reducedMotion()) {
+      commit(target, keepFitted);
+      return;
+    }
+    const from = view;
+    const t0 = win.performance.now();
+    if (!keepFitted) fitted = false;
+    const step = (now: number): void => {
+      const t = Math.min(1, (now - t0) / ANIMATION_MS);
+      const e = 1 - (1 - t) ** 3;
+      if (t >= 1) {
+        animationId = 0;
+        view = target;
+      } else {
+        animationId = win.requestAnimationFrame(step);
+        view = {
+          x: from.x + (target.x - from.x) * e,
+          y: from.y + (target.y - from.y) * e,
+          zoom: from.zoom * (target.zoom / from.zoom) ** e,
+        };
+      }
+      schedule();
+    };
+    animationId = win.requestAnimationFrame(step);
+  }
+
+  function fitNow(animate: boolean): void {
+    fitted = true;
+    if (!bounds) return;
+    const next = fitView(bounds, size, padding, minZoom, maxZoom, fitMaxZoom);
+    // An element with no size yet: stay fitted and fit on the first resize.
+    if (next) moveTo(clampView(next, frame()), animate, true);
+  }
+
+  function zoomAt(zoom: number, at: Point, animate = false): void {
+    const next = zoomAbout(view, zoom, at.x, at.y, minZoom, maxZoom);
+    moveTo(clampView(next, frame()), animate, false);
+  }
+
+  function pan(dx: number, dy: number): void {
+    stopAnimation();
+    commit({ ...view, x: view.x + dx, y: view.y + dy });
+  }
+
+  // Wheel and trackpad.
+
+  function onWheel(e: WheelEvent): void {
+    // Safari reports its pinch as gesture events; ignore anything mixed in.
+    if (gestureZoom !== null) {
+      e.preventDefault();
+      return;
+    }
+    const now = Date.now();
+    if (now - wheelLast > WHEEL_GESTURE_GAP) wheelOwner = null;
+    wheelLast = now;
+    const d = wheelPixels(e, size);
+    // Ctrl+wheel is a trackpad pinch in Chrome and Firefox, or a mouse wheel
+    // with Ctrl or Cmd held: always a zoom, never the page's.
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      wheelOwner = 'diagram';
+      stopAnimation();
+      zoomAt(view.zoom * wheelZoomFactor(d.y), local(e.clientX, e.clientY));
+      return;
+    }
+    if (mode === 'full-page') {
+      e.preventDefault();
+      pan(-d.x, -d.y);
+      return;
+    }
+    if (d.x === 0 && d.y === 0) return;
+    // A gesture belongs to whoever takes its first event, as with nested
+    // scroll containers: the diagram if it can move along the swipe's main
+    // axis, otherwise the page. A page scroll that carries the diagram under
+    // the pointer stays the page's, and a diagram scrolled to its edge
+    // does not hand the rest of a fling to the page.
+    if (!wheelOwner) {
+      const along = Math.abs(d.x) > Math.abs(d.y);
+      const pageBusy = now - pageWheelLast < WHEEL_GESTURE_GAP;
+      wheelOwner =
+        !pageBusy && canPan(view, frame(), along ? -d.x : 0, along ? 0 : -d.y)
+          ? 'diagram'
+          : 'page';
+    }
+    if (wheelOwner === 'page') return;
+    e.preventDefault();
+    // Scroll only along the axes that scroll, as a scroll container would.
+    const [ox, oy] = overflow(view, frame());
+    pan(ox ? -d.x : 0, oy ? -d.y : 0);
+  }
+
+  /** Remembers when the page last scrolled under a wheel elsewhere. Passive,
+   *  so it never slows the page's own scrolling. */
+  function onWindowWheel(e: WheelEvent): void {
+    if (!(e.target instanceof Node && element.contains(e.target))) {
+      pageWheelLast = Date.now();
+    }
+  }
+
+  function onGestureStart(event: Event): void {
+    const e = event as GestureEvent;
+    e.preventDefault();
+    // On iOS the same pinch also arrives as touches, handled below.
+    if (pointers.size > 0) return;
+    stopAnimation();
+    gestureZoom = view.zoom;
+  }
+
+  function onGestureChange(event: Event): void {
+    const e = event as GestureEvent;
+    e.preventDefault();
+    if (gestureZoom === null) return;
+    zoomAt(gestureZoom * e.scale, local(e.clientX, e.clientY));
+  }
+
+  function onGestureEnd(event: Event): void {
+    event.preventDefault();
+    gestureZoom = null;
+  }
+
+  // Pointers: drag to pan, two fingers to pinch.
+
+  function onPointerDown(e: PointerEvent): void {
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    if (pointers.size === 0 && options.canDrag && !options.canDrag(e)) return;
+    // The middle button would start the browser's autoscroll.
+    if (e.button === 1) e.preventDefault();
+    stopAnimation();
+    const p = local(e.clientX, e.clientY);
+    pointers.set(e.pointerId, p);
+    if (pointers.size === 1) {
+      press = { id: e.pointerId, start: p, last: p, moved: false };
+    } else if (pointers.size === 2) {
+      startPinch();
+      for (const id of pointers.keys()) capture(id);
+    }
+  }
+
+  function startPinch(): void {
+    const [a, b] = [...pointers.values()];
+    if (!a || !b) return;
+    pinch = {
+      distance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+    if (press) press.moved = true;
+  }
+
+  function capture(id: number): void {
+    try {
+      element.setPointerCapture(id);
+    } catch {
+      // The pointer is already gone; nothing to capture.
+    }
+  }
+
+  function onPointerMove(e: PointerEvent): void {
+    if (!pointers.has(e.pointerId)) return;
+    const p = local(e.clientX, e.clientY);
+    pointers.set(e.pointerId, p);
+    if (pinch) {
+      const [a, b] = [...pointers.values()];
+      if (!a || !b) return;
+      const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const moved = {
+        ...view,
+        x: view.x + mid.x - pinch.mid.x,
+        y: view.y + mid.y - pinch.mid.y,
+      };
+      const zoom = (view.zoom * distance) / pinch.distance;
+      pinch = { distance, mid };
+      commit(zoomAbout(moved, zoom, mid.x, mid.y, minZoom, maxZoom));
+      return;
+    }
+    if (!press || press.id !== e.pointerId) return;
+    if (!press.moved) {
+      const limit = e.pointerType === 'touch' ? threshold * 2 : threshold;
+      if (Math.hypot(p.x - press.start.x, p.y - press.start.y) < limit) return;
+      // Capture only now: capturing on press would retarget the click that
+      // ends a plain press to this element instead of the node under it.
+      press.moved = true;
+      capture(e.pointerId);
+      win.getSelection?.()?.removeAllRanges();
+    }
+    const { last } = press;
+    press.last = p;
+    // Like the wheel, a drag moves the content only along axes it overflows,
+    // so a fitted embedded diagram stays put while the page scrolls.
+    const [ox, oy] = overflow(view, frame());
+    pan(ox ? p.x - last.x : 0, oy ? p.y - last.y : 0);
+  }
+
+  function onPointerEnd(e: PointerEvent): void {
+    if (!pointers.delete(e.pointerId)) return;
+    const wasPan = press?.moved ?? false;
+    if (pinch && pointers.size < 2) {
+      pinch = null;
+      // The finger left behind keeps panning from where it is.
+      const [id, p] = [...pointers.entries()][0] ?? [];
+      press =
+        id === undefined || !p ? null : { id, start: p, last: p, moved: true };
+    }
+    if (pointers.size > 0) return;
+    press = null;
+    if (wasPan && e.type === 'pointerup') swallowClick();
+  }
+
+  /** A drag that ends over a node must not click it. The click follows the
+   *  pointerup in the same task, so the guard is removed right after. */
+  function swallowClick(): void {
+    const stop = (e: Event): void => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    win.addEventListener('click', stop, { capture: true, once: true, signal });
+    win.setTimeout(() => {
+      win.removeEventListener('click', stop, { capture: true });
+    }, 0);
+  }
+
+  /** No text selection while a drag pans. */
+  function onSelectStart(e: Event): void {
+    if (press?.moved) e.preventDefault();
+  }
+
+  // Keyboard.
+
+  function onKeyDown(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const t = e.target;
+    if (
+      t !== element &&
+      t instanceof HTMLElement &&
+      (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+    ) {
+      return;
+    }
+    const arrows: Record<string, [number, number]> = {
+      ArrowLeft: [KEY_PAN, 0],
+      ArrowRight: [-KEY_PAN, 0],
+      ArrowUp: [0, KEY_PAN],
+      ArrowDown: [0, -KEY_PAN],
+    };
+    const arrow = arrows[e.key];
+    if (arrow) {
+      // An embedded diagram that cannot move lets the page scroll instead.
+      if (!canPan(view, frame(), arrow[0], arrow[1])) return;
+      pan(arrow[0], arrow[1]);
+    } else if (e.key === '+' || e.key === '=') {
+      zoomAt(view.zoom * KEY_ZOOM, centre(), true);
+    } else if (e.key === '-' || e.key === '_') {
+      zoomAt(view.zoom / KEY_ZOOM, centre(), true);
+    } else if (e.key === '0') {
+      fitNow(true);
+    } else if (e.key === '1') {
+      zoomAt(1, centre(), true);
+    } else {
+      return;
+    }
+    e.preventDefault();
+  }
+
+  // Size.
+
+  function onResize(): void {
+    const prev = size;
+    size = measure();
+    if (prev.width === size.width && prev.height === size.height) return;
+    if (fitted) {
+      stopAnimation();
+      fitNow(false);
+    } else if (prev.width > 0 && prev.height > 0) {
+      // A view the user moved keeps the same content at its centre.
+      commit({
+        ...view,
+        x: view.x + (size.width - prev.width) / 2,
+        y: view.y + (size.height - prev.height) / 2,
+      });
+    } else {
+      commit(view);
+    }
+  }
+
+  const listen = (
+    target: EventTarget,
+    type: string,
+    fn: (e: never) => void,
+    passive: boolean
+  ): void =>
+    target.addEventListener(type, fn as EventListener, { passive, signal });
+
+  // Non-passive where the event may be cancelled; the wheel listener returns
+  // at once when the page owns the gesture.
+  listen(element, 'wheel', onWheel, false);
+  listen(win, 'wheel', onWindowWheel, true);
+  listen(element, 'gesturestart', onGestureStart, false);
+  listen(element, 'gesturechange', onGestureChange, false);
+  listen(element, 'gestureend', onGestureEnd, false);
+  listen(element, 'pointerdown', onPointerDown, false);
+  // Moves and ends are watched on the window, so a press that leaves the
+  // element before it becomes a drag is still followed.
+  listen(win, 'pointermove', onPointerMove, true);
+  listen(win, 'pointerup', onPointerEnd, true);
+  listen(win, 'pointercancel', onPointerEnd, true);
+  listen(win, 'selectstart', onSelectStart, false);
+  if (options.keyboard !== false) listen(element, 'keydown', onKeyDown, false);
+
+  const observer =
+    typeof win.ResizeObserver === 'function'
+      ? new win.ResizeObserver(onResize)
+      : null;
+  observer?.observe(element);
+
+  if (fitted) fitNow(false);
+  else commit(view);
+  // The touch-action must be right before the first touch, not a frame late.
+  element.style.touchAction = touchActionFor(view, frame());
+
+  return {
+    get: () => view,
+    set(next) {
+      stopAnimation();
+      commit(next);
+    },
+    fit: o => fitNow(o?.animate ?? false),
+    zoomTo(zoom, o) {
+      const at = o?.at ? local(o.at.x, o.at.y) : centre();
+      zoomAt(zoom, at, o?.animate ?? false);
+    },
+    zoomBy(factor, o) {
+      const at = o?.at ? local(o.at.x, o.at.y) : centre();
+      zoomAt(view.zoom * factor, at, o?.animate ?? false);
+    },
+    panBy: pan,
+    setBounds(next) {
+      bounds = next;
+      if (fitted) fitNow(false);
+      else commit(view);
+    },
+    isFitted: () => fitted,
+    toContent(clientX, clientY) {
+      const p = local(clientX, clientY);
+      return { x: (p.x - view.x) / view.zoom, y: (p.y - view.y) / view.zoom };
+    },
+    toClient(x, y) {
+      const r = element.getBoundingClientRect();
+      return {
+        x: x * view.zoom + view.x + r.left + element.clientLeft,
+        y: y * view.zoom + view.y + r.top + element.clientTop,
+      };
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    destroy() {
+      abort.abort();
+      observer?.disconnect();
+      stopAnimation();
+      if (frameId) win.cancelAnimationFrame(frameId);
+      frameId = 0;
+      listeners.clear();
+      pointers.clear();
+      element.style.touchAction = savedTouchAction;
+      if (addedTabIndex) element.removeAttribute('tabindex');
+    },
+  };
+}

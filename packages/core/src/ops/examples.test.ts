@@ -218,7 +218,7 @@ describe('examples', () => {
       ok: false,
       doc: ARCHITECTURE,
       issue: {
-        path: '[1].edge.to',
+        path: '[1].to',
         code: 'unknown-reference',
         message: 'No element has the id "redis".',
       },

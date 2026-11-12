@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { BunPlugin } from 'bun';
 import { defineConfig } from 'bunup';
 
 import {
@@ -7,13 +8,15 @@ import {
   serializeJsonSchema,
 } from './src/schema/json-schema.build';
 import { buildOpsJsonSchema } from './src/schema/ops-json-schema.build';
+import { themeCss } from './src/theme/css';
+import { DEFAULT_THEME } from './src/theme/theme';
 
 /* Publishes the document's JSON Schema as dist/schema.json (the package's
    `./schema.json` export), generated from the zod schema with the doc
    comments of src/model/types.ts as its descriptions, and the JSON Schema
    of ops as dist/ops.schema.json (`./ops.schema.json`), described from
    src/ops/types.ts as well. */
-function writeJsonSchema(): void {
+function writeJsonSchemas(): void {
   const types = readFileSync(
     join(import.meta.dir, 'src/model/types.ts'),
     'utf8'
@@ -29,16 +32,97 @@ function writeJsonSchema(): void {
   );
 }
 
+/* Publishes the default theme's colours and fonts as dist/theme.css (the
+   `./theme.css` export), from the same theme object the renderer embeds, so
+   the stylesheet and the SVG can never disagree. */
+function writeThemeCss(): void {
+  writeFileSync(
+    join(import.meta.dir, 'dist/theme.css'),
+    themeCss(DEFAULT_THEME)
+  );
+}
+
+/* The faces the text tables were built from, as the page must draw them:
+   file name, CSS weight, CSS style. */
+const FONT_FACES: [string, number, 'normal' | 'italic'][] = [
+  ['InterArabic-Regular', 400, 'normal'],
+  ['InterArabic-Medium', 500, 'normal'],
+  ['InterArabic-SemiBold', 600, 'normal'],
+  ['InterArabic-Bold', 700, 'normal'],
+  ['InterArabic-Italic', 400, 'italic'],
+];
+
+/* Publishes the merged fonts as dist/fonts/*.woff2 with their licences, and
+   dist/fonts.css (the `./fonts.css` export) declaring them as "Inter Arabic",
+   the family the text tables measure. Labels are sized from those tables, so
+   a page drawing with another font gets labels that do not fit their boxes.
+   `swap` draws the fallback at once and the real face when it arrives, so a
+   diagram is never invisible while its fonts load. The WOFF2 files are made
+   from the TTFs by scripts/text/compress-fonts.py. */
+function writeFonts(): void {
+  const from = join(import.meta.dir, 'fonts');
+  const to = join(import.meta.dir, 'dist/fonts');
+  mkdirSync(to, { recursive: true });
+  for (const [file] of FONT_FACES)
+    copyFileSync(join(from, `${file}.woff2`), join(to, `${file}.woff2`));
+  for (const licence of ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'])
+    copyFileSync(join(from, licence), join(to, licence));
+  const rules = FONT_FACES.map(
+    ([file, weight, style]) =>
+      '@font-face {\n' +
+      "  font-family: 'Inter Arabic';\n" +
+      `  src: url('./fonts/${file}.woff2') format('woff2');\n` +
+      `  font-weight: ${weight};\n` +
+      `  font-style: ${style};\n` +
+      '  font-display: swap;\n' +
+      '}\n'
+  );
+  writeFileSync(
+    join(import.meta.dir, 'dist/fonts.css'),
+    '/* Drawsmith fonts: Inter 4.1 merged with Noto Sans Arabic 2.013, the\n' +
+      '   faces Drawsmith measures labels with. SIL Open Font License 1.1, see\n' +
+      '   fonts/Inter-OFL.txt and fonts/NotoSansArabic-OFL.txt. Generated; do\n' +
+      '   not edit by hand. */\n' +
+      rules.join('')
+  );
+}
+
+function writeGenerated(): void {
+  writeJsonSchemas();
+  writeThemeCss();
+  writeFonts();
+}
+
+/* Bun writes the absolute path of the source file in place of
+   `import.meta.url` in CommonJS output. The layout module uses it only to
+   start its worker in a browser page, which never loads the CommonJS build,
+   so it is left undefined there. */
+const noSourcePaths: BunPlugin = {
+  name: 'no-source-paths',
+  setup(build) {
+    if (build.config.format === 'cjs')
+      build.config.define = {
+        ...build.config.define,
+        'import.meta.url': 'undefined',
+      };
+  },
+};
+
 export default defineConfig({
   /* The text module is its own entry point, and so is each font face, so a
      page that uses one weight loads one table. The main entry never loads a
      table. Strict validation is its own entry point too (`./validate`), so
      the main entry never loads zod, and so is everything that changes a
-     document (`./edit`). */
+     document (`./edit`). The layout worker is an entry of its own so a
+     bundler can start it as a worker. */
   entry: [
     'src/index.ts',
     'src/edit.ts',
     'src/schema/index.ts',
+    'src/layout/index.ts',
+    'src/layout/elk-worker.ts',
+    'src/mermaid/index.ts',
+    'src/svg/index.ts',
     'src/text/index.ts',
     'src/text/faces/400.ts',
     'src/text/faces/500.ts',
@@ -56,5 +140,6 @@ export default defineConfig({
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
   target: 'browser',
-  onSuccess: writeJsonSchema,
+  plugins: [noSourcePaths],
+  onSuccess: writeGenerated,
 });

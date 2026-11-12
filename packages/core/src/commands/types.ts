@@ -1,0 +1,51 @@
+import type { DiagramDoc, Id } from '../model/types';
+import type { Op } from '../ops/types';
+
+/** The three kinds of element, which share one id namespace. */
+export type ElementKind = 'node' | 'edge' | 'group';
+
+/** Gives a new element an id that no element of the document uses yet. Each
+ *  call returns a different id. */
+export type NewId = (kind: ElementKind) => Id;
+
+/** Makes the id source for one command run on `doc`. */
+export type IdFactory = (doc: DiagramDoc) => NewId;
+
+/**
+ * What a command reads: the document, the selection and how to name new
+ * elements. Plain data, so a command can run without a store.
+ */
+export interface CommandContext {
+  /** The document the command's ops will be applied to. */
+  readonly doc: DiagramDoc;
+  /** The selected ids (nodes, edges and groups), in selection order. */
+  readonly selection: readonly Id[];
+  /** The group the user has entered, whose members are selected one by one
+   *  instead of as the group. Null when none is. */
+  readonly entered: Id | null;
+  /** Names new elements. */
+  readonly newId: NewId;
+  /** When true, commands that stand for direct manipulation also change
+   *  locked elements. False for the editor's own gestures. */
+  readonly ignoreLocked: boolean;
+}
+
+/**
+ * What a command returns: the ops that make the change, and the selection
+ * that follows it. An empty list of ops means there is nothing to do.
+ */
+export interface CommandResult {
+  /** The ops, applied as one atomic batch. */
+  readonly ops: readonly Op[];
+  /** The selection after the change. Absent: the selection stays, less any
+   *  element the ops removed. */
+  readonly select?: readonly Id[];
+}
+
+/**
+ * A command: the current state and some arguments in, a batch of ops and
+ * the selection that follows out. It reads nothing else and changes
+ * nothing, so it can be tested without a store, run by a host or an agent,
+ * and registered by a plugin.
+ */
+export type Command<A> = (ctx: CommandContext, args: A) => CommandResult;

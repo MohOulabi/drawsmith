@@ -40,6 +40,9 @@
     "paths": {
       "@drawsmith/*": ["./packages/*/src/index.ts"],
       "@drawsmith/core/edit": ["./packages/core/src/edit.ts"],
+      "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
+      "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
+      "@drawsmith/core/svg": ["./packages/core/src/svg/index.ts"],
       "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"]

@@ -155,7 +155,9 @@ export interface NodeStyle {
   color?: Color;
   /** Background fill, used as given. Absent: a soft tint of `color`. */
   fill?: Color;
-  /** Label text colour. Absent: the theme's ink colour. */
+  /** Label text colour, used as given. Absent: the theme's ink colour; or,
+   *  when `fill` is a hex colour (which does not follow the theme), a dark or
+   *  a light ink, whichever contrasts more with that fill. */
   textColor?: Color;
   /** Outline thickness in canvas units; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
@@ -212,7 +214,9 @@ export interface GroupStyle {
   color?: Color;
   /** Frame background, used as given. Absent: a soft tint of `color`. */
   fill?: Color;
-  /** Title text colour. Absent: `color`. */
+  /** Title text colour, used as given. Absent: `color`; or, when `fill` is a
+   *  hex colour (which does not follow the theme), a dark or a light ink,
+   *  whichever contrasts more with that fill. */
   textColor?: Color;
   /** Frame outline thickness; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;

@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    {
+      "id": "ios",
+      "label": "iOS app",
+      "group": "clients"
+    },
+    {
+      "id": "android",
+      "label": "Android app",
+      "group": "clients"
+    },
+    {
+      "id": "spa",
+      "label": "React SPA",
+      "group": "clients"
+    },
+    {
+      "id": "cf",
+      "label": "Cloudflare",
+      "group": "edge"
+    },
+    {
+      "id": "kong",
+      "label": "Kong gateway",
+      "group": "edge"
+    },
+    {
+      "id": "keycloak",
+      "label": "Keycloak",
+      "group": "identity"
+    },
+    {
+      "id": "users_svc",
+      "label": "users-service",
+      "group": "identity"
+    },
+    {
+      "id": "catalog",
+      "label": "catalog-service",
+      "group": "commerce"
+    },
+    {
+      "id": "cart_svc",
+      "label": "cart-service",
+      "group": "commerce"
+    },
+    {
+      "id": "order_svc",
+      "label": "order-service",
+      "group": "commerce"
+    },
+    {
+      "id": "pricing",
+      "label": "pricing-service",
+      "group": "commerce"
+    },
+    {
+      "id": "inventory",
+      "label": "inventory-service",
+      "group": "fulfilment"
+    },
+    {
+      "id": "shipping",
+      "label": "shipping-service",
+      "group": "fulfilment"
+    },
+    {
+      "id": "warehouse",
+      "label": "warehouse-adapter",
+      "group": "fulfilment"
+    },
+    {
+      "id": "nats",
+      "label": "NATS JetStream",
+      "shape": "predefined",
+      "group": "platform"
+    },
+    {
+      "id": "otel",
+      "label": "OpenTelemetry collector",
+      "group": "platform"
+    },
+    {
+      "id": "vault",
+      "label": "HashiCorp Vault",
+      "group": "platform"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "clients",
+      "to": "edge"
+    },
+    {
+      "id": "e2",
+      "from": "ios",
+      "to": "cf"
+    },
+    {
+      "id": "e3",
+      "from": "android",
+      "to": "cf"
+    },
+    {
+      "id": "e4",
+      "from": "spa",
+      "to": "cf"
+    },
+    {
+      "id": "e5",
+      "from": "cf",
+      "to": "kong"
+    },
+    {
+      "id": "e6",
+      "from": "kong",
+      "to": "keycloak"
+    },
+    {
+      "id": "e7",
+      "from": "kong",
+      "to": "catalog"
+    },
+    {
+      "id": "e8",
+      "from": "kong",
+      "to": "cart_svc"
+    },
+    {
+      "id": "e9",
+      "from": "kong",
+      "to": "order_svc"
+    },
+    {
+      "id": "e10",
+      "from": "cart_svc",
+      "to": "pricing"
+    },
+    {
+      "id": "e11",
+      "from": "order_svc",
+      "to": "pricing"
+    },
+    {
+      "id": "e12",
+      "from": "order_svc",
+      "to": "users_svc"
+    },
+    {
+      "id": "e13",
+      "from": "order_svc",
+      "to": "nats",
+      "label": "order.placed"
+    },
+    {
+      "id": "e14",
+      "from": "nats",
+      "to": "inventory",
+      "label": "order.placed"
+    },
+    {
+      "id": "e15",
+      "from": "inventory",
+      "to": "nats",
+      "label": "stock.reserved"
+    },
+    {
+      "id": "e16",
+      "from": "nats",
+      "to": "shipping",
+      "label": "stock.reserved"
+    },
+    {
+      "id": "e17",
+      "from": "shipping",
+      "to": "warehouse"
+    },
+    {
+      "id": "e18",
+      "from": "commerce",
+      "to": "otel",
+      "dash": true
+    },
+    {
+      "id": "e19",
+      "from": "fulfilment",
+      "to": "otel",
+      "dash": true
+    },
+    {
+      "id": "e20",
+      "from": "identity",
+      "to": "vault",
+      "dash": true
+    },
+    {
+      "id": "e21",
+      "from": "commerce",
+      "to": "vault",
+      "dash": true
+    }
+  ],
+  "groups": [
+    {
+      "id": "clients",
+      "label": "Clients"
+    },
+    {
+      "id": "edge",
+      "label": "Edge"
+    },
+    {
+      "id": "identity",
+      "label": "Identity"
+    },
+    {
+      "id": "commerce",
+      "label": "Commerce"
+    },
+    {
+      "id": "fulfilment",
+      "label": "Fulfilment"
+    },
+    {
+      "id": "platform",
+      "label": "Platform"
+    }
+  ]
+}

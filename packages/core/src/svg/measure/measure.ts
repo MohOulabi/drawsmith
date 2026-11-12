@@ -1,0 +1,820 @@
+import type {
+  EdgeLabelSizes,
+  GroupTitleSize,
+  NodeSize,
+  Size,
+  Sizes,
+} from '../../geometry/types';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  Id,
+} from '../../model/types';
+import type { ShapeRegistry } from '../../shapes/registry';
+import { minSizeOf } from '../../shapes/registry';
+import type { ShapeDefinition } from '../../shapes/types';
+import { roundPx } from '../../text/rules';
+import type { TextMeasurer } from '../../text/types';
+import { breakUnits } from '../../text/wrap';
+import { DEFAULT_THEME, type Theme } from '../../theme/theme';
+import { drawsIcon, ICON_STAND_IN, type IconSet } from '../icons';
+import { visibility } from '../visibility';
+import {
+  contentBox,
+  fitsOutline,
+  growToFit,
+  holds,
+  type Insets,
+  resolvePadding,
+} from './fit';
+import {
+  clampText,
+  fontFor,
+  layoutText,
+  type TextBlock,
+  type TextFont,
+  textStyle,
+} from './text-block';
+
+/** Where a node's label is drawn. */
+export type LabelPlacement = 'inside' | 'below';
+
+/** One compartment of a class or entity box, laid out. */
+export interface CompartmentText {
+  /** Each row's cells: one cell, or one per column when the rows were
+   *  written as columns (aligned with runs of spaces). */
+  rows: TextBlock[][];
+  /** Where each column starts, from the left of the content. */
+  columns: number[];
+  /** Top of the compartment, from the top of the box. */
+  y: number;
+  /** Its height, rule to rule. */
+  h: number;
+}
+
+/** A node's text, ready to draw. */
+export interface NodeText {
+  id: Id;
+  /** The shape the node is drawn as: its own, or `round` for an `icon`
+   *  node whose glyph cannot be drawn. */
+  shape: string;
+  /** Inside the box, or below it for glyph-like shapes with no room. */
+  placement: LabelPlacement;
+  label: TextBlock;
+  /** `«stereotype»`, drawn above the label or the title. */
+  stereotype?: TextBlock;
+  /** Room kept above the label for an icon, from the top of the box. */
+  iconRoom: number;
+  /** Class and entity boxes: the height of the title block, and the
+   *  compartments under it. */
+  header?: number;
+  compartments?: CompartmentText[];
+  /** Fragments: the guard, and each later section's label. */
+  guard?: TextBlock;
+  branches?: TextBlock[];
+}
+
+/** An edge's labels, ready to draw. */
+export interface EdgeText {
+  id: Id;
+  label?: TextBlock;
+  fromLabel?: TextBlock;
+  toLabel?: TextBlock;
+}
+
+/** A shortened form of a title and its measured width. */
+export interface TitleCut {
+  text: string;
+  w: number;
+}
+
+/** A group's title, ready to draw. */
+export interface GroupText {
+  id: Id;
+  title?: TextBlock;
+  /** For a frame: its title's first line cut short after each grapheme and
+   *  ended with an ellipsis, shortest first, so the scene can fit the title
+   *  to a frame narrower than it without measuring. */
+  cuts?: TitleCut[];
+}
+
+/** What sizing produces: the sizes layout needs, and the text the scene
+ *  draws, both in document order. Plain JSON. */
+export interface Measured {
+  sizes: Sizes;
+  nodes: NodeText[];
+  edges: EdgeText[];
+  groups: GroupText[];
+}
+
+/** What sizing reads besides the document. */
+export interface MeasureOptions {
+  /** The shapes the document is drawn with. */
+  shapes: ShapeRegistry;
+  /** Measures text. Pass the table measurer from `@drawsmith/core/text` for
+   *  sizes that are the same in every engine. */
+  measurer: TextMeasurer;
+  /** Absent: the default theme. */
+  theme?: Theme;
+  /** The icons that will be drawn. Absent: none, so every node is sized
+   *  and drawn as if it had no icon (see `../icons.ts`). */
+  icons?: IconSet;
+}
+
+/**
+ * Glyph-like shapes whose mark leaves no room for text: their label is drawn
+ * below the box, centred, and their box keeps its size.
+ */
+export const LABEL_BELOW: ReadonlySet<string> = new Set([
+  'final',
+  'bar',
+  'or',
+  'summing',
+  'lollipop',
+  'socket',
+  'boundary',
+  'control',
+  'entityCircle',
+  'hourglass',
+]);
+
+/** Wider than any label, so a line breaks only where the text says. */
+const UNBOUNDED = 100_000;
+
+interface Ctx {
+  shapes: ShapeRegistry;
+  measurer: TextMeasurer;
+  theme: Theme;
+  icons: IconSet | undefined;
+  blocks: Map<string, TextBlock>;
+}
+
+function text(
+  ctx: Ctx,
+  s: string,
+  maxWidth: number,
+  font: TextFont,
+  lineHeight: number
+): TextBlock {
+  /* Line breaks depend only on the text, the font and the width rounded as
+     `wrap` rounds it, so a trial wrap is made once per call to `measure`.
+     Blocks are never changed after they are made, so sharing one is safe. */
+  const key = `${roundPx(Math.max(1, maxWidth))}|${font.size}|${font.weight}|${font.italic ? 1 : 0}|${font.family ?? ''}|${lineHeight}|${s}`;
+  let block = ctx.blocks.get(key);
+  if (!block) {
+    block = layoutText(s, maxWidth, font, lineHeight, ctx.measurer);
+    ctx.blocks.set(key, block);
+  }
+  return block;
+}
+
+/** Stacks blocks: the widest, and their heights together. */
+function stack(...blocks: (TextBlock | undefined)[]): Size {
+  let w = 0;
+  let h = 0;
+  for (const b of blocks)
+    if (b) {
+      w = Math.max(w, b.w);
+      h += b.h;
+    }
+  return { w, h };
+}
+
+function stereotypeBlock(ctx: Ctx, node: DiagramNode): TextBlock | undefined {
+  if (!node.stereotype) return undefined;
+  const role = ctx.theme.compartment.stereotype;
+  const font = { ...fontFor(role, { font: node.style?.font }), italic: true };
+  return text(ctx, `«${node.stereotype}»`, UNBOUNDED, font, role.lineHeight);
+}
+
+/**
+ * The line breaks at the narrowest whole width above `lo`, up to `hi`, that
+ * breaks `label` into at most `lines` lines.
+ *
+ * When no word is wider than `lo`, wrapping at any width from the widest
+ * line it made up to the width it was made at gives the same lines (every
+ * line still fits, and the word after each still does not). So the search
+ * jumps straight below the widest line each time, which takes a wrap or two
+ * where halving the range takes eight, and lands on the same answer.
+ * Otherwise words are split by width and the range is halved.
+ */
+function narrowest(
+  ctx: Ctx,
+  label: string,
+  font: TextFont,
+  lineHeight: number,
+  lines: number,
+  lo: number,
+  hi: number,
+  wholeWords: boolean
+): TextBlock {
+  if (
+    wholeWords &&
+    Number.isInteger(lo) &&
+    Number.isInteger(hi) &&
+    hi - lo < 512
+  ) {
+    let t = text(ctx, label, hi, font, lineHeight);
+    let b = hi;
+    for (;;) {
+      const next = Math.min(b, Math.ceil(t.w - 1e-9)) - 1;
+      if (next <= lo) return t;
+      const u = text(ctx, label, next, font, lineHeight);
+      if (u.lines.length > lines) return t;
+      t = u;
+      b = next;
+    }
+  }
+  let best = text(ctx, label, hi, font, lineHeight);
+  let a = lo;
+  let b = hi;
+  for (let i = 0; i < 9 && b - a > 1; i++) {
+    const mid = Math.floor((a + b) / 2);
+    const t = text(ctx, label, mid, font, lineHeight);
+    if (t.lines.length <= lines) {
+      best = t;
+      b = mid;
+    } else a = mid;
+  }
+  return best;
+}
+
+interface Fitted {
+  size: Size;
+  label: TextBlock;
+}
+
+/**
+ * The size of an auto-sized node and its label's line breaks. Every way of
+ * breaking the label into lines, from the fewest lines (each line up to the
+ * theme's widest label) to the most (each line as wide as the shape's
+ * default content box), is tried at its narrowest width, and the one whose
+ * box is smallest wins, with boxes far from the shape's own proportions
+ * counted as larger. Short labels keep the default size; long ones grow
+ * towards a balanced box rather than one long line.
+ */
+function fitLabel(
+  ctx: Ctx,
+  def: ShapeDefinition,
+  node: DiagramNode,
+  label: string,
+  font: TextFont,
+  lineHeight: number,
+  pad: Insets,
+  iconRoom: number,
+  stereotype: TextBlock | undefined,
+  start: Size,
+  free: { w: boolean; h: boolean }
+): Fitted {
+  const content = (w: number, h: number, blockH: number) =>
+    contentBox(def, node, w, h, pad, iconRoom, blockH);
+  const lh = roundPx(font.size * lineHeight);
+  const stH = stereotype?.h ?? 0;
+  const grow = (t: TextBlock): Size => {
+    const need = stack(stereotype, t);
+    const fitFrom = (from: Size, sides: { w: boolean; h: boolean }): Size =>
+      growToFit((w, h) => content(w, h, need.h), need, from, sides);
+    if (!fitsOutline(def) || !free.w || !free.h) return fitFrom(start, free);
+    /* A curved or slanted outline holds a block best when it is about
+       twice the block's height: shorter and the outline pinches the
+       block's top and bottom, taller and the box grows for nothing. Try
+       heights from the least the block needs, widening each just enough,
+       and keep the smallest box. */
+    const least = Math.max(start.h, need.h + pad.t + pad.b);
+    let best = fitFrom(start, free);
+    for (let k = 0; k <= 12; k++) {
+      const h = Math.ceil(least * (1 + k * 0.125));
+      const size = fitFrom({ w: start.w, h }, { w: true, h: false });
+      if (
+        holds(content(size.w, size.h, need.h), need) &&
+        size.w * size.h < best.w * best.h
+      )
+        best = size;
+    }
+    return best;
+  };
+  const base = content(start.w, start.h, stH + lh);
+  /* Never narrower than the widest word, so no candidate breaks a word that
+     a wider one would keep whole. */
+  const hi0 = Math.max(24, ctx.theme.node.maxLabelWidth);
+  let widestWord = 0;
+  for (const para of label.split(/\r?\n/))
+    for (const unit of breakUnits(para))
+      widestWord = Math.max(
+        widestWord,
+        ctx.measurer.measure(unit.trimEnd(), textStyle(font))
+      );
+  const lo = Math.max(
+    24,
+    Math.floor(base.w),
+    Math.min(hi0, Math.ceil(widestWord))
+  );
+  if (!free.w) {
+    /* The width is fixed. Take the fewest lines that fit across the room a
+       block of that many lines has; where the height is fixed too and no
+       number of lines fits, the most that fit, cut by the caller. */
+    const most = free.h
+      ? Number.POSITIVE_INFINITY
+      : Math.max(1, Math.floor((base.h - stH + 0.01) / lh));
+    let t = text(ctx, label, Math.max(1, base.w), font, lineHeight);
+    if (fitsOutline(def)) {
+      const room = (n: number): number =>
+        Math.max(1, content(start.w, start.h, stH + n * lh).w);
+      let fitted = false;
+      for (let n = 1; n <= Math.min(most, 64) && !fitted; n++) {
+        t = text(ctx, label, room(n), font, lineHeight);
+        fitted = t.lines.length <= n;
+      }
+      if (!fitted) {
+        /* No wrap fits. Show as much as fits without breaking a word: the
+           most lines whose room still holds the widest word, or one line,
+           cut by the caller. */
+        let n = Math.min(most, 64);
+        while (n > 1 && room(n) < widestWord) n--;
+        t = text(ctx, label, room(n), font, lineHeight);
+      }
+    }
+    return { size: grow(t), label: t };
+  }
+  const hi = Math.max(lo, hi0);
+  const fewest = text(ctx, label, hi, font, lineHeight);
+  const most = text(ctx, label, lo, font, lineHeight).lines.length;
+  const aspect = start.w / start.h;
+  /* Inside a curved or slanted outline every extra line costs more room,
+     so lines count for more there. */
+  const skewWeight = 0.5;
+  const lineWeight = fitsOutline(def) ? 0.15 : 0.08;
+  let best: Fitted | undefined;
+  let bestScore = Number.POSITIVE_INFINITY;
+  const last = Math.min(most, fewest.lines.length + 4);
+  for (let n = fewest.lines.length; n <= last; n++) {
+    const t =
+      n === fewest.lines.length && lo >= hi
+        ? fewest
+        : narrowest(ctx, label, font, lineHeight, n, lo, hi, widestWord <= lo);
+    const size = grow(t);
+    const skew = Math.abs(Math.log(size.w / size.h / aspect));
+    /* Each extra line counts a little against a box, so a label that needs
+       only slightly more room on one line keeps to one. */
+    const score =
+      size.w *
+      size.h *
+      (1 + skewWeight * skew) *
+      (1 + lineWeight * (t.lines.length - 1));
+    if (score < bestScore - 0.5) {
+      best = { size, label: t };
+      bestScore = score;
+    }
+  }
+  return best ?? { size: start, label: fewest };
+}
+
+/**
+ * Splits rows written as aligned columns (for a monospace font, with runs of
+ * spaces) into cells. A column starts wherever any row has text after two or
+ * more spaces, or at the start of a row; every row is cut at those same
+ * character offsets, so a cell padded by a single space (`organization_id
+ * uuid`) still splits where the other rows say the column starts. A row whose
+ * text runs across a column start keeps it in one cell, which then spans the
+ * next column (`spans` marks it, so it does not widen the column).
+ */
+function splitColumns(rows: readonly string[]): {
+  cells: string[][];
+  spans: boolean[][];
+} {
+  const plain = rows.map(r => r.replace(/\t/g, '  ').trimEnd());
+  const starts = new Set<number>([0]);
+  for (const r of plain)
+    for (const m of r.matchAll(/ {2,}(?=\S)/g))
+      starts.add((m.index ?? 0) + m[0].length);
+  const cuts = [...starts].sort((a, b) => a - b);
+  const cells: string[][] = [];
+  const spans: boolean[][] = [];
+  for (const r of plain) {
+    const row: string[] = [];
+    const span: boolean[] = [];
+    let open = -1;
+    cuts.forEach((at, i) => {
+      const end = cuts[i + 1] ?? r.length;
+      const part = r.slice(at, Math.max(at, end));
+      const joins = at > 0 && at < r.length && r[at - 1] !== ' ';
+      if (joins && open >= 0) {
+        row[open] = `${row[open]}${part}`;
+        span[open] = true;
+        row.push('');
+        span.push(false);
+      } else {
+        open = i;
+        row.push(part);
+        span.push(false);
+      }
+    });
+    cells.push(row.map(c => c.trim()));
+    spans.push(span);
+  }
+  return { cells, spans };
+}
+
+/** Rows were written as columns when any row has a run of two or more
+ *  spaces (or a tab) between words or at its start. */
+function isTabular(rows: readonly string[]): boolean {
+  return rows.some(r => /\S( {2,}|\t)\S|^( {2,}|\t)\S/.test(r));
+}
+
+function measureCompartments(
+  ctx: Ctx,
+  node: DiagramNode,
+  pad: Insets
+): { size: Size; text: NodeText } {
+  /* A node with compartments is a class or entity box whatever its shape. */
+  const def = ctx.shapes.get('rect');
+  const th = ctx.theme.compartment;
+  const own = node.style ?? {};
+  const fixedW = node.w;
+  const stereotype = stereotypeBlock(ctx, node);
+  const titleFont = fontFor(th.title, own);
+  const maxTitle =
+    fixedW !== undefined
+      ? fixedW - pad.l - pad.r
+      : ctx.theme.node.maxLabelWidth;
+  let title = text(
+    ctx,
+    node.label ?? '',
+    maxTitle,
+    titleFont,
+    th.title.lineHeight
+  );
+  const rowFont = fontFor(th.row, { font: own.font });
+  const maxRow = fixedW !== undefined ? fixedW - pad.l - pad.r : th.maxRowWidth;
+  const header = th.padY * 2 + stack(stereotype, title).h;
+  let y = header;
+  let contentW = stack(stereotype, title).w;
+  const compartments: CompartmentText[] = [];
+  for (const rows of node.compartments ?? []) {
+    const laid: TextBlock[][] = [];
+    let columns: number[] = [0];
+    if (isTabular(rows)) {
+      const { cells, spans } = splitColumns(rows);
+      const widths: number[] = [];
+      cells.forEach((r, ri) => {
+        const row = r.map(c =>
+          text(ctx, c, UNBOUNDED, rowFont, th.row.lineHeight)
+        );
+        row.forEach((b, i) => {
+          if (!spans[ri]?.[i]) widths[i] = Math.max(widths[i] ?? 0, b.w);
+        });
+        laid.push(row);
+      });
+      columns = [];
+      let x = 0;
+      for (const w of widths) {
+        columns.push(x);
+        x += w + (w > 0 ? th.columnGap : 0);
+      }
+      contentW = Math.max(contentW, x - th.columnGap);
+      for (const row of laid)
+        row.forEach((b, i) => {
+          contentW = Math.max(contentW, (columns[i] ?? 0) + b.w);
+        });
+    } else
+      for (const r of rows) {
+        const b = text(ctx, r, maxRow, rowFont, th.row.lineHeight);
+        contentW = Math.max(contentW, b.w);
+        laid.push([b]);
+      }
+    const rowsH = laid.reduce(
+      (a, r) => a + r.reduce((m, c) => Math.max(m, c.h), 0),
+      0
+    );
+    const h = th.padY * 2 + Math.max(rowsH, laid.length ? 0 : 4);
+    compartments.push({ rows: laid, columns, y, h });
+    y += h;
+  }
+  const min = def.size;
+  const w = fixedW ?? Math.max(min.w, Math.ceil(contentW + pad.l + pad.r));
+  const h = node.h ?? Math.max(Math.min(min.h, y), Math.ceil(y));
+  if (fixedW !== undefined)
+    title = clampText(title, w - pad.l - pad.r, UNBOUNDED, ctx.measurer);
+  const out: NodeText = {
+    id: node.id,
+    shape: def.name,
+    placement: 'inside',
+    label: title,
+    iconRoom: 0,
+    header,
+    compartments,
+  };
+  if (stereotype) out.stereotype = stereotype;
+  return { size: { w, h }, text: out };
+}
+
+function measureNode(
+  ctx: Ctx,
+  node: DiagramNode
+): { size: Size; text: NodeText } {
+  const iconDrawn = drawsIcon(node, ctx.icons);
+  const def = ctx.shapes.get(
+    node.shape === 'icon' && !iconDrawn ? ICON_STAND_IN : node.shape
+  );
+  const theme = ctx.theme.node;
+  const own = node.style ?? {};
+  const pad = resolvePadding(own.padding, theme.padding);
+  if (node.compartments) return measureCompartments(ctx, node, pad);
+  const font = fontFor(theme, own);
+  const label = node.label ?? '';
+  const start: Size = {
+    w: node.w ?? def.size.w,
+    h: node.h ?? def.size.h,
+  };
+  if (LABEL_BELOW.has(def.name)) {
+    const t = text(ctx, label, theme.maxLabelWidth, font, theme.lineHeight);
+    return {
+      size: start,
+      text: {
+        id: node.id,
+        shape: def.name,
+        placement: 'below',
+        label: t,
+        iconRoom: 0,
+      },
+    };
+  }
+  const iconRoom =
+    iconDrawn && def.name !== 'icon'
+      ? (own.iconGap ?? theme.iconGap) + (own.iconSize ?? theme.iconSize) + 4
+      : 0;
+  const stereotype = stereotypeBlock(ctx, node);
+  const free = {
+    w: node.w === undefined && def.fitLabel !== false,
+    h: node.h === undefined && def.fitLabel !== false,
+  };
+  let size = start;
+  let block: TextBlock;
+  if (label === '' && !stereotype) {
+    block = text(ctx, '', 1, font, theme.lineHeight);
+  } else {
+    const fitted = fitLabel(
+      ctx,
+      def,
+      node,
+      label,
+      font,
+      theme.lineHeight,
+      pad,
+      iconRoom,
+      stereotype,
+      start,
+      free
+    );
+    size = fitted.size;
+    block = fitted.label;
+  }
+  if (free.w || free.h) {
+    const min = minSizeOf(def);
+    size = {
+      w: Math.max(size.w, min.w, free.w ? def.size.w : 0),
+      h: Math.max(size.h, min.h, free.h ? def.size.h : 0),
+    };
+  }
+  const need = stack(stereotype, block);
+  const c = contentBox(def, node, size.w, size.h, pad, iconRoom, need.h);
+  if (!holds(c, need)) {
+    /* Nothing fits the size the author fixed: keep the most lines that
+       fit, each as wide as a block of that many lines may be, and cut the
+       last one with an ellipsis. */
+    const stH = stereotype?.h ?? 0;
+    const room = (k: number): number =>
+      contentBox(
+        def,
+        node,
+        size.w,
+        size.h,
+        pad,
+        iconRoom,
+        stH + k * block.lineHeight
+      ).w;
+    let k = Math.min(
+      block.lines.length,
+      Math.max(1, Math.floor((c.h - stH + 0.01) / block.lineHeight))
+    );
+    while (k > 1 && block.widths.slice(0, k).some(w => w > room(k) + 0.01)) k--;
+    block = clampText(
+      block,
+      Math.max(1, room(k)),
+      Math.max(block.lineHeight, k * block.lineHeight),
+      ctx.measurer
+    );
+  }
+  const out: NodeText = {
+    id: node.id,
+    shape: def.name,
+    placement: 'inside',
+    label: block,
+    iconRoom,
+  };
+  if (stereotype) out.stereotype = stereotype;
+  if (def.name === 'fragment') {
+    const role = ctx.theme.edge;
+    const italic = { ...fontFor(role, { font: own.font }), italic: true };
+    if (node.guard)
+      out.guard = text(
+        ctx,
+        `[${node.guard}]`,
+        UNBOUNDED,
+        italic,
+        role.lineHeight
+      );
+    if (node.branches?.length)
+      out.branches = node.branches.map(b =>
+        text(
+          ctx,
+          b.label ? `[${b.label}]` : '',
+          UNBOUNDED,
+          italic,
+          role.lineHeight
+        )
+      );
+  }
+  return { size, text: out };
+}
+
+function edgeFont(ctx: Ctx, edge: DiagramEdge): TextFont {
+  return fontFor(ctx.theme.edge, edge.style);
+}
+
+function measureEdge(ctx: Ctx, edge: DiagramEdge): EdgeText {
+  const role = ctx.theme.edge;
+  const font = edgeFont(ctx, edge);
+  const out: EdgeText = { id: edge.id };
+  for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
+    const s = edge[key];
+    if (s) out[key] = text(ctx, s, role.maxLabelWidth, font, role.lineHeight);
+  }
+  return out;
+}
+
+/**
+ * The measurer, remembering every width it gave during one `measure` call.
+ * Fitting a label wraps it at many trial widths, and every wrap measures the
+ * same leading runs of text again; a measurer gives the same width for the
+ * same text and style, so remembering changes no result.
+ */
+function remember(m: TextMeasurer): TextMeasurer {
+  const widths = new Map<string, number>();
+  return {
+    id: m.id,
+    deterministic: m.deterministic,
+    measure(text, style) {
+      const key = `${style.size}|${style.weight ?? ''}|${style.italic ? 1 : 0}|${style.family ?? ''}|${text}`;
+      let w = widths.get(key);
+      if (w === undefined) {
+        w = m.measure(text, style);
+        widths.set(key, w);
+      }
+      return w;
+    },
+    metrics: style => m.metrics(style),
+    ...(m.covers && {
+      covers: (text, style) => m.covers?.(text, style) ?? true,
+    }),
+  };
+}
+
+/** The size of an edge label's backing. */
+export function edgeLabelSize(theme: Theme, block: TextBlock): Size {
+  return {
+    w: Math.ceil(block.w + 2 * theme.edge.labelPadX),
+    h: Math.ceil(block.h + 2 * theme.edge.labelPadY),
+  };
+}
+
+/** The room a frame's title takes at the top of the frame. */
+export function frameTitleSize(theme: Theme, block: TextBlock): Size {
+  const inset = theme.frame.titleInset;
+  return { w: Math.ceil(block.w + 2 * inset), h: Math.ceil(block.h + inset) };
+}
+
+/** The size of a collapsed group's box. */
+export function collapsedSize(
+  theme: Theme,
+  block: TextBlock | undefined
+): Size {
+  const pad = 2 * theme.frame.titleInset;
+  return {
+    w: Math.max(138, Math.ceil((block?.w ?? 0) + 2 * pad)),
+    h: Math.max(56, Math.ceil((block?.h ?? 0) + pad)),
+  };
+}
+
+function measureGroup(
+  ctx: Ctx,
+  group: DiagramGroup,
+  collapsed: boolean
+): GroupText {
+  const out: GroupText = { id: group.id };
+  if (group.label) {
+    const role = ctx.theme.frame;
+    const font = fontFor(role, group.style);
+    out.title = text(
+      ctx,
+      group.label,
+      collapsed ? ctx.theme.node.maxLabelWidth : UNBOUNDED,
+      font,
+      role.lineHeight
+    );
+    if (!collapsed) {
+      const style = textStyle(font);
+      const first = out.title.lines[0] ?? '';
+      const graphemes = Array.from(
+        new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
+          first
+        ),
+        g => g.segment
+      );
+      const cuts: TitleCut[] = [];
+      for (let n = 0; n < graphemes.length; n++) {
+        const t = `${graphemes.slice(0, n).join('').trimEnd()}\u2026`;
+        if (cuts.at(-1)?.text !== t)
+          cuts.push({ text: t, w: roundPx(ctx.measurer.measure(t, style)) });
+      }
+      out.cuts = cuts;
+    }
+  }
+  return out;
+}
+
+/**
+ * Sizes every visible part of a document and breaks its labels into lines.
+ *
+ * A node keeps the width and height its author gave it; a size it does not
+ * give is fitted to the label (in the shape's label box, less padding), the
+ * stereotype, the room for an icon and any compartments, and is never below
+ * the shape's default size. A label that does not fit a size the author
+ * fixed is cut, ending in an ellipsis. Glyph-like shapes keep their size
+ * and have their label drawn below them.
+ *
+ * Group titles: `Sizes.groupTitles` holds the room a frame's title takes at
+ * its top; for a collapsed group it holds the size of the whole box.
+ */
+export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
+  const ctx: Ctx = {
+    shapes: options.shapes,
+    measurer: remember(options.measurer),
+    theme: options.theme ?? DEFAULT_THEME,
+    icons: options.icons,
+    blocks: new Map(),
+  };
+  const vis = visibility(doc);
+  const nodeSizes: NodeSize[] = [];
+  const nodes: NodeText[] = [];
+  const seen = new Set<Id>();
+  for (const node of doc.nodes) {
+    if (!vis.nodes.has(node.id) || seen.has(node.id)) continue;
+    seen.add(node.id);
+    const m = measureNode(ctx, node);
+    nodeSizes.push({ id: node.id, w: m.size.w, h: m.size.h });
+    nodes.push(m.text);
+  }
+  const groupTitles: GroupTitleSize[] = [];
+  const groups: GroupText[] = [];
+  for (const g of doc.groups ?? []) {
+    const collapsed = vis.collapsed.has(g.id);
+    if ((!collapsed && !vis.frames.has(g.id)) || seen.has(g.id)) continue;
+    seen.add(g.id);
+    const t = measureGroup(ctx, g, collapsed);
+    groups.push(t);
+    if (collapsed) {
+      const s = collapsedSize(ctx.theme, t.title);
+      groupTitles.push({ id: g.id, w: s.w, h: s.h });
+    } else if (t.title) {
+      const s = frameTitleSize(ctx.theme, t.title);
+      groupTitles.push({ id: g.id, w: s.w, h: s.h });
+    }
+  }
+  const edgeLabels: EdgeLabelSizes[] = [];
+  const edges: EdgeText[] = [];
+  for (const e of doc.edges) {
+    if (!vis.edges.has(e.id) || seen.has(e.id)) continue;
+    seen.add(e.id);
+    const t = measureEdge(ctx, e);
+    edges.push(t);
+    const sizes: EdgeLabelSizes = { id: e.id };
+    let any = false;
+    for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
+      const b = t[key];
+      if (b) {
+        sizes[key] = edgeLabelSize(ctx.theme, b);
+        any = true;
+      }
+    }
+    if (any) edgeLabels.push(sizes);
+  }
+  return {
+    sizes: { nodes: nodeSizes, groupTitles, edgeLabels },
+    nodes,
+    edges,
+    groups,
+  };
+}

@@ -1,5 +1,4 @@
 import { defineConfig } from 'bunup';
-import { declareEmptyEntry } from '../../bunup.shared';
 
 export default defineConfig({
   entry: 'src/index.ts',
@@ -9,6 +8,8 @@ export default defineConfig({
      require("node:module"). */
   target: 'browser',
   external: ['react', 'react-dom'],
+  /* The production JSX runtime: Bun picks the development one unless told,
+     and that one is missing from React's production builds. */
+  jsx: { runtime: 'automatic', development: false },
   banner: "'use client';",
-  onSuccess: declareEmptyEntry,
 });

@@ -1,0 +1,200 @@
+/* What layout works on: the visible part of a document, with the size of
+   everything in it. Both layout paths (ELK, and the one for documents that
+   already have positions) start from this, so they agree on what is drawn,
+   what only shapes the layout, and what is left out. */
+
+import type { EdgeLabelSizes, Size, Sizes } from '../geometry/types';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  Id,
+} from '../model/types';
+import type { ShapeRegistry } from '../shapes/registry';
+import { type LayoutNote, layoutNote } from './notes';
+
+/** Space between a frame's edge and its members, on every side but the top
+ *  when the frame has a title. */
+export const FRAME_PADDING = 16;
+/** Space above and below a frame's title. The title sits at
+ *  `FRAME_PADDING` from the frame's left edge and `FRAME_TITLE_GAP` from its
+ *  top; members start `FRAME_TITLE_GAP` below the title. */
+export const FRAME_TITLE_GAP = 10;
+
+/** Nesting deeper than this is treated as a loop. A valid document cannot
+ *  have one; the guard only keeps a bad document from hanging layout. */
+const MAX_DEPTH = 1_000;
+
+/** The visible graph of a document, ready to lay out. */
+export interface Prepared {
+  /** Visible nodes, in document order. */
+  nodes: DiagramNode[];
+  /** The size of each visible node. */
+  nodeSize: Map<Id, Size>;
+  /** Groups that take part in layout (drawn, or holding something, or an
+   *  edge end), in document order. */
+  groups: DiagramGroup[];
+  /** The parent group of each group in `groups` that has one. */
+  groupParent: Map<Id, Id>;
+  /** The innermost group of each visible node that is in one. */
+  nodeGroup: Map<Id, Id>;
+  /** Groups drawn as frames. */
+  drawn: Set<Id>;
+  /** The title size of each drawn group that has one. */
+  titles: Map<Id, Size>;
+  /** Flow edges between visible ends, in document order. Includes hidden
+   *  ones: they shape the layout but are not drawn. */
+  edges: DiagramEdge[];
+  /** The label sizes of each drawn edge that has labels. */
+  labels: Map<Id, EdgeLabelSizes>;
+  /** Visible node and live group ids. */
+  ends: Set<Id>;
+  /** The position of each node in the document, for model order. */
+  order: Map<Id, number>;
+}
+
+/** Whether a document is a sequence diagram, which layered layout cannot
+ *  draw. */
+export function isSequence(doc: DiagramDoc): boolean {
+  return (
+    doc.kind === 'sequence' ||
+    doc.edges.some(e => e.variant === 'message') ||
+    doc.nodes.some(n => n.shape === 'lifeline')
+  );
+}
+
+/** The parent of an id (node or group), following `nodeGroup` and
+ *  `groupParent`. */
+export function parentOf(p: Prepared, id: Id): Id | undefined {
+  return p.nodeGroup.get(id) ?? p.groupParent.get(id);
+}
+
+/** The chain of groups holding `id`, outermost first, ending with `id`. */
+export function ancestry(p: Prepared, id: Id): Id[] {
+  const chain = [id];
+  let at = parentOf(p, id);
+  while (at !== undefined && chain.length < MAX_DEPTH) {
+    chain.unshift(at);
+    at = p.groupParent.get(at);
+  }
+  return chain;
+}
+
+/** The room a frame leaves around its members: `[top, right, bottom,
+ *  left]`. */
+export function frameInsets(
+  title: Size | undefined
+): [number, number, number, number] {
+  const top = title ? FRAME_TITLE_GAP * 2 + title.h : FRAME_PADDING;
+  return [top, FRAME_PADDING, FRAME_PADDING, FRAME_PADDING];
+}
+
+/** The smallest width a frame may have: wide enough for its title. */
+export function frameMinWidth(title: Size | undefined): number {
+  return title ? title.w + FRAME_PADDING * 2 : FRAME_PADDING * 2;
+}
+
+function sizeOf(n: DiagramNode, shapes: ShapeRegistry): Size {
+  const d = shapes.get(n.shape).size;
+  return { w: n.w ?? d.w, h: n.h ?? d.h };
+}
+
+/** Prepares a document for layout. Notes go into `notes`. */
+export function prepare(
+  doc: DiagramDoc,
+  sizes: Sizes,
+  shapes: ShapeRegistry,
+  notes: LayoutNote[]
+): Prepared {
+  const given = new Map(sizes.nodes.map(s => [s.id, s]));
+  const nodes = doc.nodes.filter(n => !n.hidden);
+  const nodeSize = new Map<Id, Size>();
+  let missing = 0;
+  for (const n of nodes) {
+    const s = given.get(n.id);
+    if (s && s.w > 0 && s.h > 0) nodeSize.set(n.id, { w: s.w, h: s.h });
+    else {
+      missing++;
+      nodeSize.set(n.id, sizeOf(n, shapes));
+    }
+  }
+  if (missing > 0)
+    notes.push(
+      layoutNote(
+        'missing-size',
+        `${missing} visible node${missing === 1 ? ' has' : 's have'} no size; the author's size or the shape's default size was used.`
+      )
+    );
+
+  const allGroups = doc.groups ?? [];
+  const groupIds = new Set(allGroups.map(g => g.id));
+  const parentAll = new Map<Id, Id>();
+  for (const g of allGroups)
+    if (g.parent !== undefined && groupIds.has(g.parent) && g.parent !== g.id)
+      parentAll.set(g.id, g.parent);
+  const nodeGroup = new Map<Id, Id>();
+  for (const n of nodes)
+    if (n.group !== undefined && groupIds.has(n.group))
+      nodeGroup.set(n.id, n.group);
+
+  const drawn = new Set<Id>();
+  for (const g of allGroups)
+    if (g.frame !== false && !g.hidden) drawn.add(g.id);
+
+  /* A group takes part when it is drawn, holds a visible node, or is the
+     end of an edge between visible things; and then so do the groups
+     around it. A group that is not drawn and holds nothing visible would
+     only leave an empty gap. */
+  const nodeIds = new Set(nodes.map(n => n.id));
+  const live = new Set<Id>();
+  const mark = (id: Id | undefined) => {
+    let at = id;
+    let depth = 0;
+    while (at !== undefined && !live.has(at) && depth++ < MAX_DEPTH) {
+      live.add(at);
+      at = parentAll.get(at);
+    }
+  };
+  for (const id of drawn) mark(id);
+  for (const g of nodeGroup.values()) mark(g);
+  const flow = doc.edges.filter(e => e.variant !== 'message');
+  const endOk = (id: Id) => nodeIds.has(id) || groupIds.has(id);
+  for (const e of flow)
+    if (endOk(e.from) && endOk(e.to)) {
+      if (groupIds.has(e.from)) mark(e.from);
+      if (groupIds.has(e.to)) mark(e.to);
+    }
+
+  const groups = allGroups.filter(g => live.has(g.id));
+  const groupParent = new Map<Id, Id>();
+  for (const [id, parent] of parentAll)
+    if (live.has(id)) groupParent.set(id, parent);
+
+  const titleSizes = new Map(sizes.groupTitles.map(t => [t.id, t]));
+  const titles = new Map<Id, Size>();
+  for (const id of drawn) {
+    const t = titleSizes.get(id);
+    if (t && t.w > 0 && t.h > 0) titles.set(id, { w: t.w, h: t.h });
+  }
+
+  const ends = new Set<Id>([...nodeIds, ...live]);
+  const edges = flow.filter(e => ends.has(e.from) && ends.has(e.to));
+  const labels = new Map<Id, EdgeLabelSizes>();
+  for (const l of sizes.edgeLabels) labels.set(l.id, l);
+  for (const e of edges) if (e.hidden) labels.delete(e.id);
+
+  return {
+    nodes,
+    nodeSize,
+    groups,
+    groupParent,
+    nodeGroup,
+    drawn,
+    titles,
+    edges,
+    labels,
+    ends,
+    order: new Map(doc.nodes.map((n, i) => [n.id, i])),
+  };
+}

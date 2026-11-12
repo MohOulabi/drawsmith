@@ -3,7 +3,7 @@
  * accepts and repairs exactly what `coerceDoc` would in a document.
  */
 
-import { COERCE_META_KEY } from '../coerce/coerce';
+import { COERCE_META_KEY, keepIn, root } from '../coerce/coerce';
 import type { Field, Rec, Spec } from '../coerce/fields';
 import {
   DOC,
@@ -22,8 +22,6 @@ import {
   own,
 } from '../coerce/fields';
 import type { JsonCopy } from '../coerce/json';
-import { toJson } from '../coerce/json';
-import { note } from '../coerce/notes';
 
 export type Kind = 'node' | 'group' | 'edge';
 
@@ -46,57 +44,30 @@ export const SPECS: Record<Kind | 'doc', KindSpec> = {
   doc: { spec: DOC_FIELDS, aliases: undefined, style: undefined },
 };
 
-/** A field context like coercion's, keeping unknowns in `overlay`. */
-function context(copy: JsonCopy, path: PropertyKey[], overlay: Rec): Field {
-  return {
-    copy,
-    path,
-    rel: [],
-    keep(rel, value, at) {
-      const v = toJson(value, rel.length + 1, [...at], copy);
-      if (v === undefined) return;
-      let into = overlay;
-      for (const key of rel.slice(0, -1)) {
-        let next = own(into, key);
-        if (!isRec(next)) {
-          next = {};
-          into[key] = next;
-        }
-        into = next as Rec;
-      }
-      into[rel[rel.length - 1] as string] = v;
-    },
-  };
-}
-
-/** `a` with `b` merged in, deeply, without changing either. */
-function merged(a: Rec, b: Rec): Rec {
-  const out: Rec = { ...a };
-  for (const key of Object.keys(b)) {
-    const x = own(out, key);
-    const y = b[key];
-    out[key] = isRec(x) && isRec(y) ? merged(x, y) : y;
+/** A copy of `r` whose nested objects are copies too, so `keepIn` can merge
+ *  into it without writing into the document. Arrays are only replaced by a
+ *  merge, never written into, so they stay shared. */
+function owned(r: Rec): Rec {
+  const out: Rec = { ...r };
+  for (const key of Object.keys(out)) {
+    const v = out[key];
+    if (isRec(v)) out[key] = owned(v);
   }
   return out;
 }
 
-/** Puts unknowns kept while reading into `el.meta`, under coercion's
- *  reserved key, without changing the meta object `el` had. */
+/** Puts unknowns kept while reading into `el.meta` under coercion's reserved
+ *  key. `el` is the caller's own, but its `meta` may still be the document's,
+ *  so `keepIn` gets copies to write into. */
 function keepUnknowns(el: Rec, overlay: Rec, f: Field): void {
   if (Object.keys(overlay).length === 0) return;
-  const meta: Rec = isRec(el.meta) ? { ...el.meta } : {};
-  const prev = own(meta, COERCE_META_KEY);
-  if (prev !== undefined && !isRec(prev)) {
-    note(
-      f.copy.notes,
-      [...f.path, 'meta', COERCE_META_KEY],
-      'dropped-value',
-      `meta.${COERCE_META_KEY} is reserved for values this release cannot read, but holds something else; those values could not be kept.`
-    );
-    return;
+  if (isRec(el.meta)) {
+    const meta: Rec = { ...el.meta };
+    const prev = own(meta, COERCE_META_KEY);
+    if (isRec(prev)) meta[COERCE_META_KEY] = owned(prev);
+    el.meta = meta;
   }
-  meta[COERCE_META_KEY] = prev === undefined ? overlay : merged(prev, overlay);
-  el.meta = meta;
+  keepIn(el, overlay, f);
 }
 
 /** Reads the content of a new or replaced element. Its references are left
@@ -108,7 +79,7 @@ export function readElement(
   copy: JsonCopy
 ): Rec {
   const overlay: Rec = {};
-  const f = context(copy, path, overlay);
+  const f = root(copy, path, overlay);
   const { spec, aliases, style } = SPECS[kind];
   const out = fields(normalize(raw, f, aliases, style), spec, f);
   keepUnknowns(out, overlay, f);
@@ -158,7 +129,7 @@ export function applySet(
   copy: JsonCopy
 ): void {
   const overlay: Rec = {};
-  const f = context(copy, path, overlay);
+  const f = root(copy, path, overlay);
   const { spec, aliases, style } = SPECS[kind];
   const given = normalize(raw, f, aliases, style);
   const values: Rec = {};

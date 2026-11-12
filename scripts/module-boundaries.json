@@ -46,9 +46,23 @@
         "packages/core/src/ops",
         "packages/core/src/store",
         "packages/core/src/commands",
-        "zod"
+        "zod",
+        "packages/core/src/layout",
+        "packages/core/src/mermaid",
+        "packages/core/src/mermaid-parser",
+        "elkjs"
       ],
-      "reason": "the main entry reads and draws a document; everything that changes one is behind @drawsmith/core/edit, and strict validation with zod is behind @drawsmith/core/validate"
+      "reason": "the main entry reads and draws a document; everything that changes one is behind @drawsmith/core/edit, strict validation with zod is behind @drawsmith/core/validate, and layout and Mermaid are their own entries, so a page pays only for what it imports"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": [
+        "packages/core/src/svg/measure",
+        "packages/core/src/svg/scene",
+        "packages/core/src/svg/render",
+        "packages/core/src/theme"
+      ],
+      "reason": "sizing, the scene, the SVG string renderer and the theme are @drawsmith/core/svg; the main entry keeps only the shape records of svg/shapes"
     }
   ]
 }

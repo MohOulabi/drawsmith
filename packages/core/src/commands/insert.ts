@@ -1,0 +1,238 @@
+/* Inserting copies of elements: paste, duplicate and templates. Where the
+   elements come from (the system clipboard, a template file) is the
+   editor's business; these commands only turn them into ops. */
+
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  Id,
+  Point,
+} from '../model/types';
+import type { Op } from '../ops/types';
+import type { TargetArgs } from './elements';
+import { lookup, targets, withDescendants } from './model';
+import type {
+  Command,
+  CommandContext,
+  CommandResult,
+  ElementKind,
+} from './types';
+
+/** A set of elements to insert, as copied from a document. */
+export interface Elements {
+  /** Nodes, in paint order. */
+  nodes: readonly DiagramNode[];
+  /** Edges, in paint order. */
+  edges: readonly DiagramEdge[];
+  /** Groups, in their order. */
+  groups: readonly DiagramGroup[];
+}
+
+/**
+ * The elements a copy of `ids` takes: the elements, everything in the
+ * groups among them, the nodes pinned to a copied node, and the edges among
+ * all those, with any listed edges. In document order.
+ */
+export function collectElements(doc: DiagramDoc, ids: readonly Id[]): Elements {
+  const chosen = new Set(withDescendants(doc, ids));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const n of doc.nodes)
+      if (!chosen.has(n.id) && n.lifeline && chosen.has(n.lifeline)) {
+        chosen.add(n.id);
+        grew = true;
+      }
+  }
+  return {
+    nodes: doc.nodes.filter(n => chosen.has(n.id)),
+    groups: (doc.groups ?? []).filter(g => chosen.has(g.id)),
+    edges: doc.edges.filter(
+      e => chosen.has(e.id) || (chosen.has(e.from) && chosen.has(e.to))
+    ),
+  };
+}
+
+/** Arguments of `paste`. */
+export interface PasteArgs {
+  /** What to insert. */
+  elements: Elements;
+  /** Added to every position. Absent: 28 units right and down, so a paste
+   *  over its source shows. */
+  offset?: Point;
+}
+
+type Shifted = { x?: number; y?: number };
+
+function shift<T extends Shifted>(el: T, by: Point): T {
+  const out = { ...el };
+  if (out.x !== undefined) out.x += by.x;
+  if (out.y !== undefined) out.y += by.y;
+  return out;
+}
+
+/**
+ * Inserts copies of elements with new ids, and selects what was inserted
+ * (its outermost groups and loose nodes; edges only when nothing else).
+ * References among the copies follow them. A reference to something not
+ * copied is kept when the document has it, so a member pasted alone lands in
+ * its group and an edge copied alone runs between the same nodes again;
+ * otherwise it is dropped, and so is an edge that loses an end.
+ */
+export const paste: Command<PasteArgs> = (ctx, args) => {
+  const { nodes, edges, groups } = args.elements;
+  const by = args.offset ?? { x: 28, y: 28 };
+  const ids = new Map<Id, Id>();
+  for (const [kind, list] of [
+    ['group', groups],
+    ['node', nodes],
+    ['edge', edges],
+  ] as const)
+    for (const el of list) ids.set(el.id, ctx.newId(kind));
+  const ref = (id: Id | undefined, kinds: ElementKind[]): Id | undefined => {
+    if (id === undefined) return undefined;
+    const copied = ids.get(id);
+    if (copied !== undefined) return copied;
+    const found = lookup(ctx.doc, id);
+    return found && kinds.includes(found.kind) ? id : undefined;
+  };
+  const ops: Op[] = [];
+  const later: Op[] = [];
+  const added = new Set<Id>();
+  // Parents before the groups nested in them.
+  const pending = [...groups];
+  while (pending.length > 0) {
+    let k = pending.findIndex(
+      g => !g.parent || !ids.has(g.parent) || added.has(g.parent)
+    );
+    if (k < 0) k = 0;
+    const g = pending.splice(k, 1)[0] as DiagramGroup;
+    const group = shift({ ...g, id: ids.get(g.id) as Id }, by);
+    const parent = ref(g.parent, ['group']);
+    if (
+      parent === undefined ||
+      (ids.has(g.parent as Id) && !added.has(g.parent as Id))
+    )
+      delete group.parent;
+    else group.parent = parent;
+    added.add(g.id);
+    ops.push({ op: 'add', group });
+  }
+  for (const n of nodes) {
+    const node = shift({ ...n, id: ids.get(n.id) as Id }, by);
+    const inGroup = ref(n.group, ['group']);
+    if (inGroup === undefined) delete node.group;
+    else node.group = inGroup;
+    const host = ref(n.lifeline, ['node']);
+    const hostEl =
+      n.lifeline !== undefined && ids.has(n.lifeline)
+        ? nodes.find(h => h.id === n.lifeline)
+        : lookup(ctx.doc, n.lifeline ?? '')?.el;
+    delete node.lifeline;
+    if (
+      host !== undefined &&
+      (hostEl as DiagramNode | undefined)?.shape === 'lifeline'
+    ) {
+      // A host pasted later is not there yet; pin once everything is in.
+      if (
+        n.lifeline === n.id ||
+        !ids.has(n.lifeline as Id) ||
+        added.has(n.lifeline as Id)
+      )
+        node.lifeline = host;
+      else later.push({ op: 'update', id: node.id, set: { lifeline: host } });
+    }
+    added.add(n.id);
+    ops.push({ op: 'add', node });
+  }
+  for (const e of edges) {
+    const from = ref(e.from, ['node', 'group']);
+    const to = ref(e.to, ['node', 'group']);
+    if (from === undefined || to === undefined) continue;
+    const edge: DiagramEdge = { ...e, id: ids.get(e.id) as Id, from, to };
+    if (edge.y !== undefined) edge.y += by.y;
+    if (edge.waypoints) edge.waypoints = edge.waypoints.map(p => shift(p, by));
+    ops.push({ op: 'add', edge });
+  }
+  ops.push(...later);
+  const top = [
+    ...groups.filter(g => !g.parent || !ids.has(g.parent)),
+    ...nodes.filter(n => !n.group || !ids.has(n.group)),
+  ].map(el => ids.get(el.id) as Id);
+  const select =
+    top.length > 0
+      ? top
+      : ops.flatMap(op => (op.op === 'add' && op.edge?.id ? [op.edge.id] : []));
+  return { ops, select };
+};
+
+/** Arguments of `duplicate`. */
+export interface DuplicateArgs extends TargetArgs {
+  /** Added to every position. Absent: 28 units right and down. */
+  offset?: Point;
+}
+
+/** Copies elements, or the selection, in place, offset, and selects the
+ *  copies. */
+export const duplicate: Command<DuplicateArgs> = (ctx, args) => {
+  const ids = targets(ctx, args.ids);
+  if (ids.length === 0) return { ops: [] };
+  const elements = collectElements(ctx.doc, ids);
+  return paste(
+    ctx,
+    args.offset ? { elements, offset: args.offset } : { elements }
+  );
+};
+
+/** Arguments of `insertTemplate`. */
+export interface InsertTemplateArgs {
+  /** The template: a valid document, laid out if it should arrive placed.
+   *  Its document fields (kind, layout, direction) are not taken over. */
+  template: DiagramDoc;
+  /** Where the top-left corner of the template's placed nodes goes.
+   *  Absent: 90 units below the document's placed nodes, aligned with their
+   *  left edge, or at 40,40 in an empty document. */
+  at?: Point;
+}
+
+/** The top-left corner and bottom of the placed nodes. */
+function extent(nodes: readonly DiagramNode[]): {
+  x: number;
+  y: number;
+  bottom: number;
+} | null {
+  let out: { x: number; y: number; bottom: number } | null = null;
+  for (const n of nodes) {
+    if (n.x === undefined || n.y === undefined) continue;
+    const bottom = n.y + (n.h ?? 0);
+    if (!out) out = { x: n.x, y: n.y, bottom };
+    else {
+      out.x = Math.min(out.x, n.x);
+      out.y = Math.min(out.y, n.y);
+      out.bottom = Math.max(out.bottom, bottom);
+    }
+  }
+  return out;
+}
+
+/** Inserts a template's elements with new ids and selects them. */
+export const insertTemplate: Command<InsertTemplateArgs> = (
+  ctx: CommandContext,
+  args: InsertTemplateArgs
+): CommandResult => {
+  const t = args.template;
+  const own = extent(t.nodes);
+  let offset: Point = { x: 0, y: 0 };
+  if (own) {
+    const there = extent(ctx.doc.nodes);
+    const to =
+      args.at ??
+      (there ? { x: there.x, y: there.bottom + 90 } : { x: 40, y: 40 });
+    offset = { x: to.x - own.x, y: to.y - own.y };
+  }
+  return paste(ctx, {
+    elements: { nodes: t.nodes, edges: t.edges, groups: t.groups ?? [] },
+    offset,
+  });
+};
