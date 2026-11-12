@@ -78,4 +78,12 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   // A context menu without a pointer, where someone listens for one.
   { keys: 'ContextMenu', action: { type: 'context-menu' } },
   { keys: 'Shift+F10', action: { type: 'context-menu' } },
+
+  // The host's own actions: the session tells whoever listens for the
+  // name, and leaves the key to the browser when nobody does.
+  { keys: 'Mod+K', action: { type: 'host', name: 'command-palette' } },
+
+  // Copying a style and pasting it onto others, as Figma has it.
+  { keys: 'Alt+Mod+C', action: { type: 'copy-style' } },
+  { keys: 'Alt+Mod+V', action: { type: 'paste-style' } },
 ];

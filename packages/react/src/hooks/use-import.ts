@@ -1,0 +1,50 @@
+/* Bringing a whole document into the canvas under a `Root`, as an import
+   dialog does: beside the diagram, laid out on its own the way pasted
+   Mermaid is, or in the diagram's place. */
+
+import type { DiagramDoc } from '@drawsmith/core';
+import { useMemo } from 'react';
+import {
+  addBeside,
+  type InsertContext,
+  type InsertOutcome,
+  replaceDoc,
+} from '../editor/clipboard';
+import { useRootContext } from './context';
+import { useEditor } from './use-editor';
+
+/** What `useImportDoc` returns. */
+export interface ImportDocValue {
+  /**
+   * Lays `doc` out on its own, keeping any positions it has, and adds it
+   * beside the diagram, clear of everything there, as one undo step that
+   * selects what it added. Ids are kept where the diagram does not use
+   * them.
+   */
+  beside(doc: DiagramDoc): Promise<InsertOutcome>;
+  /** Puts `doc` in place of the diagram as one undo step, laying it out
+   *  first when its nodes are not all placed. */
+  replace(doc: DiagramDoc): Promise<InsertOutcome>;
+}
+
+/** Adding a document beside the diagram, or replacing the diagram with
+ *  it, measured with the shapes and words of the `Root`. */
+export function useImportDoc(): ImportDocValue {
+  const { store, shapes, labels } = useRootContext('useImportDoc');
+  const editor = useEditor();
+  return useMemo(() => {
+    const registry = editor?.shapes ?? shapes;
+    const context: InsertContext = {
+      ...(registry ? { shapes: registry } : {}),
+      labels: () => labels,
+      ...(editor ? { visibleRect: () => editor.viewport.visibleRect() } : {}),
+    };
+    return {
+      beside: doc =>
+        addBeside(store, doc, context).then(
+          out => out ?? { status: 'failed', detail: '' }
+        ),
+      replace: doc => replaceDoc(store, doc, context),
+    };
+  }, [store, shapes, labels, editor]);
+}

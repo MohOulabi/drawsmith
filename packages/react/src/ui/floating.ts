@@ -45,13 +45,20 @@ export function useFloating(
       return;
     }
     const r = el.getBoundingClientRect();
-    setAt(
-      place(box, { w: r.width, h: r.height }, side, {
-        rtl: isRtl(el),
-        view: { w: window.innerWidth, h: window.innerHeight },
-        ...(gap === undefined ? {} : { gap }),
-      })
-    );
+    const spot = place(box, { w: r.width, h: r.height }, side, {
+      rtl: isRtl(el),
+      view: { w: window.innerWidth, h: window.innerHeight },
+      ...(gap === undefined ? {} : { gap }),
+    });
+    // A fixed element is placed against the window unless an ancestor
+    // contains it (a transform, a filter, or the containment of a
+    // container query): where it is now, less where it was put, is
+    // where that ancestor's corner is.
+    const origin = {
+      x: r.left - (Number.parseFloat(el.style.left) || 0),
+      y: r.top - (Number.parseFloat(el.style.top) || 0),
+    };
+    setAt({ x: spot.x - origin.x, y: spot.y - origin.y });
   }, [key, side]);
   return at;
 }

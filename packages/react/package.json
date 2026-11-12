@@ -63,6 +63,16 @@
         "default": "./dist/ui.cjs"
       }
     },
+    "./content": {
+      "import": {
+        "types": "./dist/content.d.ts",
+        "default": "./dist/content.js"
+      },
+      "require": {
+        "types": "./dist/content.d.cts",
+        "default": "./dist/content.cjs"
+      }
+    },
     "./ui.css": "./dist/ui.css",
     "./package.json": "./package.json"
   },

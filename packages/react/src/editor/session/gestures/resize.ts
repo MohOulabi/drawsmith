@@ -27,7 +27,7 @@ import {
 } from '../../../snap';
 import type { HandleMark } from '../overlay';
 import type { Picture } from '../picture';
-import { SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
+import { shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureContext, GestureFactory, LiveEdit } from './types';
 
 /** Side of a handle as drawn, in screen pixels. */
@@ -235,7 +235,7 @@ export const createResize: GestureFactory = ctx => {
         ? nodeLimits(ctx, found.el)
         : frameLimits(picture, r.id);
     r.snap = createSnap(stillBoxes(picture, doc, [r.id]), {
-      ...SNAP_OPTIONS,
+      ...snapOptions(doc),
       zoom: ctx.zoom(),
       view: ctx.view(),
     });

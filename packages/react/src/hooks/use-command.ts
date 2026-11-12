@@ -1,22 +1,34 @@
 /* Commands by name, from the registry `Root` was given: what a toolbar
-   button, a menu item or a command palette is built on. */
+   button, a menu item or a command palette is built on. With a canvas
+   under the `Root`, a command runs through its session, as a key bound to
+   it would: the session gives it the boxes it draws, and lays the diagram
+   out first for `tidy` and `tidySelection`. */
 
+import type { Geometry, Id, Rect } from '@drawsmith/core';
 import {
   type ApplyOutcome,
   type Command,
   type CommandEntry,
   contextFor,
   type DiagramState,
+  type DiagramStore,
   type RunOptions,
+  type TidySelectionArgs,
+  tidy,
+  tidyRequest,
+  tidySelection,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
 import { DEFAULT_LABELS, type Labels, wordsOf } from '../editor/labels';
+import type { Editor } from '../editor/session';
 import {
   type KeymapValue,
+  type Shortcut,
   type ShortcutLookup,
   useRootContext,
   useStoreSelector,
 } from './context';
+import { useEditor, useEditorValue } from './use-editor';
 
 /** A command as a menu lists it. */
 export interface CommandInfo {
@@ -34,15 +46,20 @@ export interface CommandInfo {
   /** The shortcut for a control's `aria-keyshortcuts`: `Meta+G` or
    *  `Control+G`. */
   readonly ariaKeyShortcuts: string | undefined;
+  /** Whether it needs arguments, as it was registered (`none` or `some`);
+   *  undefined when it did not say. */
+  readonly args: 'none' | 'some' | undefined;
 }
 
 /** What `useCommand` returns. */
 export interface CommandValue extends CommandInfo {
   /** True when running the command now, with the arguments the hook was
-   *  given, would change the document. */
+   *  given, would change the document. `tidy` and `tidySelection` are
+   *  enabled when there is something to lay out, a canvas to lay it out,
+   *  and no tidy already being laid out. */
   readonly enabled: boolean;
   /** Runs the command on the current state, with `args` or else the
-   *  arguments the hook was given, as one undo step. */
+   *  arguments the hook was given, as one undo step (see `runVia`). */
   run(args?: unknown, options?: RunOptions): ApplyOutcome;
 }
 
@@ -81,6 +98,109 @@ export function commandEnabled(
   }
 }
 
+/** The boxes of everything drawn, built once for each geometry. */
+const DRAWN = new WeakMap<Geometry, Record<Id, Rect>>();
+
+function drawnBoxes(g: Geometry): Record<Id, Rect> {
+  let out = DRAWN.get(g);
+  if (!out) {
+    out = {};
+    for (const b of [...g.nodes, ...g.groups])
+      out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+    DRAWN.set(g, out);
+  }
+  return out;
+}
+
+/** `args` as the session gives them to a command: a plain record without
+ *  boxes gets the boxes of everything drawn, which `align` and
+ *  `distribute` need for nodes whose size layout decides. */
+function asSessionGives(args: unknown, editor: Editor | null): unknown {
+  const g = editor?.getGeometry();
+  if (
+    !g ||
+    typeof args !== 'object' ||
+    args === null ||
+    Array.isArray(args) ||
+    'boxes' in args
+  )
+    return args;
+  return { ...args, boxes: drawnBoxes(g) };
+}
+
+/** True for `tidy`, false for `tidySelection`, null for any other command:
+ *  those two only lay out through a session, which finds the places
+ *  first. */
+function tidyScope(entry: CommandEntry, args: unknown): boolean | null {
+  if (entry.run !== tidy && entry.run !== tidySelection) return null;
+  // Places given: the command writes them as it is.
+  if (typeof args === 'object' && args !== null && 'places' in args)
+    return null;
+  return entry.run === tidy;
+}
+
+/** Whether running `entry` with `args` now, through `editor` when there
+ *  is one, would do anything. */
+function enabledNow(
+  entry: CommandEntry,
+  state: DiagramState,
+  args: unknown,
+  editor: Editor | null
+): boolean {
+  const whole = tidyScope(entry, args);
+  if (whole === null)
+    return commandEnabled(entry, state, asSessionGives(args, editor));
+  if (!editor || editor.isBusy()) return false;
+  try {
+    const ctx = contextFor(state.doc, {
+      selection: state.selection,
+      entered: state.entered,
+    });
+    return tidyRequest(ctx, whole, args as TidySelectionArgs) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** What the session's state means for whether commands are enabled: 0
+ *  before anything is drawn, 1 once it is, 2 while a tidy is laid out. A
+ *  hook re-renders on a change of this, not on every change of the
+ *  session. */
+function sessionPhase(editor: Editor): number {
+  return editor.isBusy() ? 2 : editor.getGeometry() ? 1 : 0;
+}
+
+/**
+ * Runs `entry` with `args`. With a canvas under the `Root` and no
+ * `options`, it goes through the session as a key bound to the command
+ * would (a run of nudges is ended first, the drawn boxes are added, a tidy
+ * is laid out before its places are written), and the outcome says only
+ * whether the document changed: `created` and `notes` are empty, and a
+ * tidy, laid out in the background, reports no change and lands as its
+ * own undo step a moment later. With no canvas, or with `options`, which
+ * the session does not take, it runs on the store.
+ */
+function runVia(
+  store: DiagramStore,
+  editor: Editor | null,
+  entry: CommandEntry,
+  args: unknown,
+  options: RunOptions | undefined
+): ApplyOutcome {
+  if (!editor || options !== undefined)
+    return store.run(entry.run as Command<unknown>, args, options);
+  const before = store.getState().version;
+  editor.perform({ type: 'command', name: entry.name, args });
+  const version = store.getState().version;
+  return {
+    ok: true,
+    changed: version !== before,
+    version,
+    created: [],
+    notes: [],
+  };
+}
+
 function infoOf(
   entry: CommandEntry,
   shortcut: ShortcutLookup,
@@ -94,6 +214,7 @@ function infoOf(
     shortcut: keys?.keys,
     shortcutLabel: keys?.label,
     ariaKeyShortcuts: keys?.aria,
+    args: entry.args,
   };
 }
 
@@ -106,14 +227,17 @@ function infoOf(
  * no command has the name.
  */
 export function useCommand(name: string, args?: unknown): CommandValue {
-  const { store, commands, shortcut, labels } = useRootContext('useCommand');
+  const { store, commands, shortcut, labels, editors } =
+    useRootContext('useCommand');
+  const editor = useEditor();
+  const phase = useEditorValue(editor, sessionPhase, 0);
   const entry = commands.get(name);
   if (!entry) throw new Error(`useCommand: no command is named ${name}`);
   const given = args ?? NO_ARGS;
   const enabled = useStoreSelector(
     store,
-    s => commandEnabled(entry, s, given),
-    [entry, given]
+    s => enabledNow(entry, s, given, editor),
+    [entry, given, editor, phase]
   );
   const info = useMemo(
     () => infoOf(entry, shortcut, labels, given),
@@ -124,9 +248,9 @@ export function useCommand(name: string, args?: unknown): CommandValue {
       ...info,
       enabled,
       run: (runArgs?: unknown, options?: RunOptions) =>
-        store.run(entry.run as Command<unknown>, runArgs ?? given, options),
+        runVia(store, editors.get(), entry, runArgs ?? given, options),
     }),
-    [info, enabled, entry, given, store]
+    [info, enabled, entry, given, store, editors]
   );
 }
 
@@ -144,9 +268,95 @@ export function useCommands(): readonly CommandInfo[] {
   );
 }
 
+/** A command by name with the arguments to run it with, as
+ *  `useCommandValues` takes it. */
+export interface CommandCall {
+  readonly name: string;
+  /** Absent: `{}`, so it acts on the selection. */
+  readonly args?: unknown;
+}
+
+function sameFlags(a: readonly boolean[], b: readonly boolean[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/**
+ * What `useCommand` gives, for many commands at once, as a command palette
+ * lists them: one value for each request whose command is registered, in
+ * order (the others are left out). Re-renders only when one of them
+ * becomes enabled or disabled. Pass a stable list.
+ */
+export function useCommandValues(
+  requests: readonly CommandCall[]
+): readonly CommandValue[] {
+  const { store, commands, shortcut, labels, editors } =
+    useRootContext('useCommandValues');
+  const editor = useEditor();
+  const phase = useEditorValue(editor, sessionPhase, 0);
+  const found = useMemo(
+    () =>
+      requests.flatMap(r => {
+        const entry = commands.get(r.name);
+        return entry ? [{ entry, args: r.args ?? NO_ARGS }] : [];
+      }),
+    [requests, commands]
+  );
+  const flags = useStoreSelector(
+    store,
+    s => found.map(f => enabledNow(f.entry, s, f.args, editor)),
+    [found, editor, phase],
+    sameFlags
+  );
+  return useMemo(
+    () =>
+      found.map(({ entry, args }, i) => ({
+        ...infoOf(entry, shortcut, labels, args),
+        enabled: flags[i] === true,
+        run: (runArgs?: unknown, options?: RunOptions) =>
+          runVia(store, editors.get(), entry, runArgs ?? args, options),
+      })),
+    [found, flags, shortcut, labels, store, editors]
+  );
+}
+
 /** The keys in force under the `Root`: its bindings, the platform they are
  *  read for, and the function from a key event to what to do, which the
  *  editing session takes. */
 export function useKeymap(): KeymapValue {
   return useRootContext('useKeymap').keys;
+}
+
+/** What `useRunCommand` returns. */
+export interface RunCommandValue {
+  /** Runs the command named `name` from the registry in force with `args`
+   *  (absent: `{}`, so it acts on the selection), as one undo step, or as
+   *  `options` say; through the canvas's session when there is one, as
+   *  `useCommand` does. Throws when no command has the name. */
+  run(name: string, args?: unknown, options?: RunOptions): ApplyOutcome;
+  /** The keys bound to the command with these arguments in the keymap in
+   *  force, or undefined when none are. */
+  shortcut(name: string, args?: unknown): Shortcut | undefined;
+}
+
+/**
+ * Commands by name at the moment of an event, from the registry and the
+ * keymap given to `Root`: for a control that decides what to run as it is
+ * used (a key on a row, a menu built on the fly) rather than when it
+ * renders. Never re-renders on its own.
+ */
+export function useRunCommand(): RunCommandValue {
+  const { store, commands, shortcut, editors } =
+    useRootContext('useRunCommand');
+  return useMemo(
+    () => ({
+      run: (name, args, options) => {
+        const entry = commands.get(name);
+        if (!entry)
+          throw new Error(`useRunCommand: no command is named ${name}`);
+        return runVia(store, editors.get(), entry, args ?? NO_ARGS, options);
+      },
+      shortcut,
+    }),
+    [store, commands, shortcut, editors]
+  );
 }

@@ -33,6 +33,33 @@ export function Example() {
 - Bad input never throws. Other Mermaid diagram types are recognised and reported as not supported yet, with the cleaned source handed back to you.
 - The engine has no React and no DOM, so the same steps run in Node, Bun and workers and give the same SVG bytes.
 
+And an editor, in one element or built from your own controls:
+
+```tsx
+import { Editor } from '@drawsmith/react/ui';
+import '@drawsmith/core/theme.css';
+import '@drawsmith/core/fonts.css';
+import '@drawsmith/react/ui.css';
+
+export function Example({ doc, save }) {
+  return (
+    <div style={{ height: 600 }}>
+      <Editor defaultDoc={doc} onChange={save} />
+    </div>
+  );
+}
+```
+
+- Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up, a grid, copy, cut and paste (Mermaid text too), and undo for all of it.
+- An edit changes only the lines it has to: every other edge keeps the route it had, and undo gives back the picture you had.
+- Everything the editor can do is a command or a hook. `Root` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
+- The kit in `@drawsmith/react/ui` is optional and built only from those hooks: `Editor`, or its toolbar, shape palette, inspector, layers panel, context menu, minimap, zoom controls, command palette, and import and export, each usable alone, restyled through CSS variables, or replaced.
+- Your own React components inside nodes and on edge labels, with `renderNode` and `renderEdgeLabel`.
+- Keys you can remap, every word translatable (the example runs in English and Arabic, mirrored), and editing by touch.
+- A page that only shows diagrams ships none of the editing code.
+
+Editing has been run in Chrome only, and touch only with emulated touch.
+
 To try it:
 
 ```sh
@@ -42,16 +69,18 @@ bun run --cwd examples/react-vite dev   # http://localhost:3142
 bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the server
 ```
 
+The Vite example has four pages: the viewer (`/`), the editor with the kit (`/kit.html`), an editor whose controls are built from the hooks (`/edit.html`), and nodes drawn with the page's own components (`/custom.html`).
+
 ## Where it is going
 
-Org charts and network diagrams. An editor in the same component, where everything it can do is a function or a hook, and the toolbar, palette and inspector are an optional kit you can restyle or replace with your own. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; of the packages below, only `core`, `react` and `icons` hold anything.
+Org charts and network diagrams. PNG and PDF export, a Markdown plugin, a CLI, and an MCP server and AI kit so models and pipelines can create, change and render diagrams. None of that is built yet; of the packages below, only `core`, `react` and `icons` hold anything.
 
 ## Packages
 
 | Package | What it holds |
 | --- | --- |
 | `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid |
-| `@drawsmith/react` | The `Diagram` view, the `Drawsmith.*` editing parts, hooks and the default UI parts |
+| `@drawsmith/react` | The `Diagram` view; editing in `@drawsmith/react/edit` (the canvas and the hooks); the optional kit in `@drawsmith/react/ui` |
 | `@drawsmith/export` | PNG and PDF from SVG, through resvg on servers and canvas in browsers |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |

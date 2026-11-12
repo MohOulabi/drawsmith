@@ -35,8 +35,8 @@ export function useEditor(): Editor | null {
 }
 
 /** Reads `get(editor)` again whenever the session says something
- *  changed. */
-function useEditorValue<T>(
+ *  changed; the component re-renders only when the value does. */
+export function useEditorValue<T>(
   editor: Editor | null,
   get: (editor: Editor) => T,
   none: T
@@ -164,4 +164,13 @@ export function useLabels(): Labels {
  *  for controls that grow larger after a touch. */
 export function usePointerType(): PointerKind {
   return useEditorValue(useEditor(), e => e.getPointerType(), 'mouse');
+}
+
+/**
+ * Whether the session is laying something out (a tidy), for a control to
+ * show it busy and hold back another. False with no canvas. Re-renders
+ * only when it changes.
+ */
+export function useBusy(): boolean {
+  return useEditorValue(useEditor(), e => e.isBusy(), false);
 }

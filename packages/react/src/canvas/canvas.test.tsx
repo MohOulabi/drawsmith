@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
-import { createDiagramStore } from '@drawsmith/core/edit';
+import { createDiagramStore, setGrid, setGridSize } from '@drawsmith/core/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -92,5 +92,58 @@ describe('Canvas', () => {
     const editor = ref.current?.getEditor();
     unmount();
     expect(editor?.getScene()).toBeNull();
+  });
+});
+
+describe('the grid', () => {
+  it('is drawn behind the diagram while the document shows one, and moves with the view', async () => {
+    const store = createDiagramStore({ doc: DOC });
+    const ref = createRef<CanvasHandle>();
+    const { container } = render(<Canvas store={store} ref={ref} />);
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+    );
+    expect(container.querySelector('.ds-grid')).toBeNull();
+    act(() => {
+      store.run(setGrid, { grid: 'lines' });
+      store.run(setGridSize, { size: 25 });
+    });
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    const grid = container.querySelector('.ds-grid');
+    // Before the drawing, so the drawing is over it.
+    expect(svg.firstElementChild?.tagName.toLowerCase()).toBe('style');
+    expect(
+      grid?.nextElementSibling?.querySelector('[data-kind]')
+    ).not.toBeNull();
+    expect(svg.getAttribute('data-grid')).toBe('lines');
+    const pattern = grid?.querySelector('pattern');
+    expect(pattern?.getAttribute('width')).toBe('25');
+    act(() =>
+      ref.current?.getEditor()?.viewport.set({ x: 10, y: 20, zoom: 2 })
+    );
+    await waitFor(() =>
+      expect(pattern?.getAttribute('patternTransform')).toBe(
+        'translate(10 20) scale(2) translate(-12.5 -12.5)'
+      )
+    );
+    expect(grid?.querySelector('path')?.getAttribute('stroke-width')).toBe(
+      '0.5'
+    );
+    expect(grid?.querySelector('rect')?.getAttribute('opacity')).toBe('1');
+    // Cells of two pixels on screen are not drawn.
+    act(() =>
+      ref.current?.getEditor()?.viewport.set({ x: 0, y: 0, zoom: 0.1 })
+    );
+    await waitFor(() =>
+      expect(grid?.querySelector('rect')?.getAttribute('opacity')).toBe('0')
+    );
+    // The editor's own drawing: not part of the scene a host exports.
+    const scene = JSON.stringify(ref.current?.getEditor()?.getScene());
+    expect(scene).not.toContain('pattern');
+    act(() => {
+      store.run(setGrid, { grid: 'none' });
+    });
+    expect(container.querySelector('.ds-grid')).toBeNull();
+    expect(svg.hasAttribute('data-grid')).toBe(false);
   });
 });

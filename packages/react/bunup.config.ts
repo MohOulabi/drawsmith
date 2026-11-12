@@ -10,7 +10,9 @@ import { defineConfig } from 'bunup';
    loads it; it reaches the scene renderer of the main entry by the
    package's name too. The UI kit is a fourth client entry that reaches the
    main and editing entries by name, so it holds no copy of the hooks, and
-   ships its stylesheet beside it as dist/ui.css. */
+   ships its stylesheet beside it as dist/ui.css. A host's own content in
+   nodes is a fifth client entry, which the main entry loads on demand and
+   the editing entry reaches by name. */
 const shared = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   /* For browsers as well as Node. Bun's `node` target, together with bunup's
@@ -27,7 +29,8 @@ export default defineConfig([
     name: 'client',
     entry: 'src/index.ts',
     ...shared,
-    external: ['react', 'react-dom'],
+    // Loaded on demand, by the package's name, so it stays its own file.
+    external: ['react', 'react-dom', '@drawsmith/react/content'],
     banner: "'use client';",
   },
   {
@@ -42,7 +45,12 @@ export default defineConfig([
     name: 'edit',
     entry: 'src/edit.ts',
     ...shared,
-    external: ['react', 'react-dom', '@drawsmith/react'],
+    external: [
+      'react',
+      'react-dom',
+      '@drawsmith/react',
+      '@drawsmith/react/content',
+    ],
     banner: "'use client';",
     clean: false,
   },
@@ -64,5 +72,13 @@ export default defineConfig([
         join(import.meta.dir, 'dist/ui.css')
       );
     },
+  },
+  {
+    name: 'content',
+    entry: 'src/content.ts',
+    ...shared,
+    external: ['react', 'react-dom'],
+    banner: "'use client';",
+    clean: false,
   },
 ]);

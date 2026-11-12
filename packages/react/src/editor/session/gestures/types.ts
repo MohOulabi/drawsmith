@@ -93,6 +93,9 @@ export interface GestureContext {
   index(): DiagramIndex | null;
   /** Measures one node as its document would, at the size it gives. */
   measureNode: MeasureNode;
+  /** Whether the text of an element may be edited where it is drawn.
+   *  Absent: it may. */
+  textEditable?(id: Id): boolean;
   /** The shapes nodes are drawn with. */
   readonly shapes: ShapeRegistry;
   /** Opens a live edit; null when the picture's positions are layout's

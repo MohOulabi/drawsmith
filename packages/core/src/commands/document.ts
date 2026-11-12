@@ -2,6 +2,7 @@
 
 import type {
   Color,
+  DiagramDoc,
   Direction,
   Id,
   JsonValue,
@@ -49,8 +50,8 @@ export interface DirectionArgs {
   direction: Direction;
 }
 
-/** Sets the flow direction. Laying the diagram out again is separate work
- *  (see the store's version guard). */
+/** Sets the flow direction. Laying the diagram out again is separate work:
+ *  `tidy` with a direction does both in one step. */
 export const setDirection: Command<DirectionArgs> = (ctx, args) =>
   field(ctx.doc.direction, 'direction', args.direction, 'TB');
 
@@ -69,24 +70,70 @@ export const setLayout: Command<LayoutArgs> = (ctx, args) =>
     ctx.doc.kind === 'mindmap' ? 'radial' : 'layered'
   );
 
-/** The grid styles the editor draws. */
+/** The grid styles the editor draws; `none` is no grid. */
 export type GridStyle = 'dots' | 'lines' | 'none';
 
-/** Arguments of `setGrid`. */
-export interface GridArgs {
-  /** The grid. `dots` is the default and is not written. */
-  grid: GridStyle;
+const GRID_STYLES: readonly string[] = ['dots', 'lines', 'none'];
+
+/** The grid's size in canvas units when the document gives none. */
+export const GRID_SIZE = 10;
+/** The smallest and largest grid size `setGridSize` writes. */
+export const GRID_SIZE_MIN = 2;
+export const GRID_SIZE_MAX = 400;
+
+/** The editor's grid as a document keeps it. */
+export interface EditorGrid {
+  /** How it is drawn; `none` when it is off. */
+  style: GridStyle;
+  /** The side of one cell in canvas units. */
+  size: number;
 }
 
-/** Sets the editor's grid, kept in the document's `meta.editor.grid`. */
-export const setGrid: Command<GridArgs> = (ctx, args) => {
-  const meta: Meta = ctx.doc.meta ?? {};
-  const raw = meta.editor;
-  const editor: Record<string, JsonValue> =
-    raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
-  if ((editor.grid ?? 'dots') === args.grid) return NOTHING;
-  if (args.grid === 'dots') delete editor.grid;
-  else editor.grid = args.grid;
+/** The editor's view settings, `meta.editor`, as a fresh object. */
+function editorMeta(meta: Meta | undefined): Record<string, JsonValue> {
+  const raw = meta?.editor;
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? { ...raw }
+    : {};
+}
+
+/**
+ * The editor's grid: `meta.editor.grid` (`dots` or `lines`; absent, `none`
+ * or anything else, no grid) and `meta.editor.gridSize` (a whole number of
+ * canvas units from `GRID_SIZE_MIN` to `GRID_SIZE_MAX`; absent or anything
+ * else, `GRID_SIZE`). `meta` is the host's, so nothing here is checked by
+ * the schema: whatever is there is read as safely as it can be.
+ */
+export function editorGrid(doc: DiagramDoc): EditorGrid {
+  const editor = editorMeta(doc.meta);
+  const style = GRID_STYLES.includes(editor.grid as string)
+    ? (editor.grid as GridStyle)
+    : 'none';
+  const size = editor.gridSize;
+  return {
+    style,
+    size:
+      typeof size === 'number' &&
+      Number.isInteger(size) &&
+      size >= GRID_SIZE_MIN &&
+      size <= GRID_SIZE_MAX
+        ? size
+        : GRID_SIZE,
+  };
+}
+
+/** Sets or clears one field of `meta.editor`, dropping `meta.editor` and
+ *  then `meta` when they are left empty. */
+function setEditorField(
+  doc: DiagramDoc,
+  key: string,
+  value: JsonValue | undefined
+): CommandResult {
+  const meta: Meta = doc.meta ?? {};
+  const editor = editorMeta(meta);
+  if (editor[key] === value) return NOTHING;
+  if (value === undefined) delete editor[key];
+  else editor[key] = value;
   let op: Op;
   if (Object.keys(editor).length > 0)
     op = { op: 'document', set: { meta: { editor } } };
@@ -94,6 +141,55 @@ export const setGrid: Command<GridArgs> = (ctx, args) => {
     op = { op: 'document', unset: ['meta.editor'] };
   else op = { op: 'document', unset: ['meta'] };
   return { ops: [op] };
+}
+
+/** Arguments of `setGrid`. */
+export interface GridArgs {
+  /** The grid. `none`, no grid, is the default and is not written. */
+  grid: GridStyle;
+}
+
+/** Sets the editor's grid, kept in the document's `meta.editor.grid`:
+ *  `dots` or `lines` shows it and snaps to it, `none` takes it away. */
+export const setGrid: Command<GridArgs> = (ctx, args) => {
+  const was = editorMeta(ctx.doc.meta).grid;
+  if (!GRID_STYLES.includes(args.grid)) return NOTHING;
+  if ((was ?? 'none') === args.grid) return NOTHING;
+  return setEditorField(
+    ctx.doc,
+    'grid',
+    args.grid === 'none' ? undefined : args.grid
+  );
+};
+
+/** Shows the grid as dots when it is off, and takes it away when it is
+ *  on. */
+export const toggleGrid: Command<Record<string, never>> = ctx =>
+  setGrid(ctx, {
+    grid: editorGrid(ctx.doc).style === 'none' ? 'dots' : 'none',
+  });
+
+/** Arguments of `setGridSize`. */
+export interface GridSizeArgs {
+  /** The side of one cell in canvas units, rounded to a whole number and
+   *  kept from `GRID_SIZE_MIN` to `GRID_SIZE_MAX`. `GRID_SIZE` is the
+   *  default and is not written. */
+  size: number;
+}
+
+/** Sets the size of the editor's grid, kept in `meta.editor.gridSize`. */
+export const setGridSize: Command<GridSizeArgs> = (ctx, args) => {
+  if (typeof args.size !== 'number' || !Number.isFinite(args.size))
+    return NOTHING;
+  const size = Math.min(
+    GRID_SIZE_MAX,
+    Math.max(GRID_SIZE_MIN, Math.round(args.size))
+  );
+  return setEditorField(
+    ctx.doc,
+    'gridSize',
+    size === GRID_SIZE ? undefined : size
+  );
 };
 
 /** Arguments of the row commands. */

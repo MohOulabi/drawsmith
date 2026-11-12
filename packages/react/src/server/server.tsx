@@ -20,6 +20,7 @@ import type { CSSProperties, ReactElement } from 'react';
 import {
   type DiagramInput,
   type DiagramResult,
+  type DrawOptions,
   drawDiagram,
 } from '../diagram/draw';
 import { inputFingerprint } from '../diagram/input-key';
@@ -38,6 +39,11 @@ export interface PrepareOptions {
    *  its first paint follows the reader's setting; see `themeCss` on
    *  `PreparedDiagram`. */
   theme?: DiagramTheme;
+  /** The size of nodes the browser draws with content of the host's own;
+   *  see `DrawOptions.nodeSize`. Give the same function as `Diagram` has,
+   *  so the drawing made here has the boxes the content needs. Here the
+   *  content itself is not drawn: such nodes show their shape and label. */
+  nodeSize?: DrawOptions['nodeSize'];
 }
 
 let scopes = 0;
@@ -66,6 +72,7 @@ export async function prepareDiagram(
   const result = (await drawDiagram(input, {
     worker: false,
     ...(options.icons ? { icons: options.icons } : {}),
+    ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
   })) ?? {
     status: 'error',
     message: 'The drawing was cancelled.',
@@ -99,6 +106,9 @@ export type ServerDiagramProps = Pick<
 > & {
   /** The icons to draw with here; not sent to the browser. */
   icons?: IconSet;
+  /** The size of nodes the browser draws with content of its own; see
+   *  `PrepareOptions.nodeSize`. Not sent to the browser. */
+  nodeSize?: PrepareOptions['nodeSize'];
 };
 
 /**
@@ -116,13 +126,14 @@ export type ServerDiagramProps = Pick<
 export async function ServerDiagram(
   props: ServerDiagramProps
 ): Promise<ReactElement> {
-  const { icons, ...rest } = props;
+  const { icons, nodeSize, ...rest } = props;
   const input: DiagramInput =
     typeof props.source === 'string'
       ? { source: props.source }
       : { doc: props.doc };
   const prepared = await prepareDiagram(input, {
     ...(icons ? { icons } : {}),
+    ...(nodeSize ? { nodeSize } : {}),
     ...(props.theme ? { theme: props.theme } : {}),
   });
   return <Diagram {...rest} prepared={prepared} />;
@@ -133,6 +144,9 @@ export interface StaticDiagramProps {
   source?: string;
   doc?: unknown;
   icons?: IconSet;
+  /** The size of nodes drawn elsewhere with content of the host's own;
+   *  see `PrepareOptions.nodeSize`. Here they show their shape and label. */
+  nodeSize?: PrepareOptions['nodeSize'];
   /** `light` or `dark` fixes the colours; `auto` follows the reader's
    *  setting with CSS of its own. Absent: the page's `theme.css`, so a
    *  class on the page switches it. */
@@ -158,6 +172,7 @@ export async function StaticDiagram(
       : { doc: props.doc };
   const p = await prepareDiagram(input, {
     ...(props.icons ? { icons: props.icons } : {}),
+    ...(props.nodeSize ? { nodeSize: props.nodeSize } : {}),
     ...(props.theme ? { theme: props.theme } : {}),
   });
   const themeAttr =
@@ -234,12 +249,19 @@ export interface RenderedSvg {
  */
 export async function renderDiagramSvg(
   input: DiagramInput,
-  options: { icons?: IconSet; colors?: EmbeddedMode; title?: string } = {}
+  options: {
+    icons?: IconSet;
+    colors?: EmbeddedMode;
+    title?: string;
+    /** See `PrepareOptions.nodeSize`: such nodes are drawn with their
+     *  shape and label at that size. */
+    nodeSize?: PrepareOptions['nodeSize'];
+  } = {}
 ): Promise<RenderedSvg> {
-  const p = await prepareDiagram(
-    input,
-    options.icons ? { icons: options.icons } : {}
-  );
+  const p = await prepareDiagram(input, {
+    ...(options.icons ? { icons: options.icons } : {}),
+    ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
+  });
   const { key: _, themeCss: __, ...result } = p;
   if (result.status !== 'ready') return { result, svg: null };
   return {

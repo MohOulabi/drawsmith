@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { patch } from '@drawsmith/core/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
@@ -163,5 +165,55 @@ describe('useLayers', () => {
       store.apply([]);
     });
     expect(result.current.items).toBe(before);
+  });
+
+  it("names an unlabelled edge by its ends, in the editor's words", () => {
+    const { result } = setup();
+    const e2 = result.current.items[3];
+    expect(e2).toMatchObject({
+      id: 'e2',
+      name: 'B to Named C',
+      ownName: false,
+    });
+    const { wrapper } = withStore(D, {
+      labels: { lineName: (from, to) => `${from} → ${to}` },
+    });
+    const other = renderHook(() => useLayers(), { wrapper });
+    expect(other.result.current.items[3]?.name).toBe('B → Named C');
+  });
+
+  it("says whether a name is the element's own, and gives a node its shape", () => {
+    const { result } = setup();
+    const [outer, , e1, , b] = result.current.items;
+    expect(outer?.children[1]).toMatchObject({ ownName: true, shape: 'rect' });
+    expect(outer).toMatchObject({ ownName: false, shape: undefined });
+    expect(e1).toMatchObject({ ownName: false, shape: undefined });
+    expect(b).toMatchObject({ ownName: false, shape: 'rect' });
+  });
+
+  it('keeps every row that did not change, so rows compare by identity', () => {
+    const { result, store } = setup();
+    const before = result.current.items;
+    act(() => {
+      store.run(patch, { id: 'b', set: { label: 'Bee' } });
+    });
+    const after = result.current.items;
+    expect(after).not.toBe(before);
+    // The outer group, the hidden group and the edge that does not end at
+    // b are the same objects; b and the edge named after it are not.
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toBe(before[1]);
+    expect(after[2]).toBe(before[2]);
+    expect(after[3]).not.toBe(before[3]);
+    expect(after[3]?.name).toBe('Bee to Named C');
+    expect(after[4]).not.toBe(before[4]);
+    expect(after[5]).toBe(before[5]);
+    act(() => store.select(['a']));
+    const selected = result.current.items;
+    // a sits in inner, in outer: those three change, the rest stay.
+    expect(selected[0]).not.toBe(after[0]);
+    expect(selected[0]?.children[1]).toBe(after[0]?.children[1]);
+    expect(selected[1]).toBe(after[1]);
+    expect(selected[4]).toBe(after[4]);
   });
 });

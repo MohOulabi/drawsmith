@@ -2,7 +2,7 @@
 // and which of the guides a snap returns are worth drawing.
 
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
-import { ancestors, lookup } from '@drawsmith/core/edit';
+import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
 import type { SnapBox, SnapGuide, SnapKind, SnapOptions } from '../../../snap';
 import type { Picture } from '../picture';
 
@@ -13,6 +13,15 @@ export const SNAP_OPTIONS: SnapOptions = {
   spacing: true,
   grid: 0,
 };
+
+/** How snapping behaves in `doc`: as `SNAP_OPTIONS`, and to the grid
+ *  while the document shows one, where no other box is in reach. */
+export function snapOptions(doc: DiagramDoc): SnapOptions {
+  const grid = editorGrid(doc);
+  return grid.style === 'none'
+    ? SNAP_OPTIONS
+    : { ...SNAP_OPTIONS, grid: grid.size };
+}
 
 /**
  * The boxes that stay still while `moving` (nodes and groups) change:

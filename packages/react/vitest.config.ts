@@ -30,6 +30,10 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/layout', replacement: core('layout/index.ts') },
       {
+        find: '@drawsmith/core/mermaid/write',
+        replacement: core('mermaid/write/index.ts'),
+      },
+      {
         find: '@drawsmith/core/mermaid',
         replacement: core('mermaid/index.ts'),
       },
@@ -45,6 +49,13 @@ export default defineConfig({
       {
         find: /^@drawsmith\/react\/edit$/,
         replacement: fileURLToPath(new URL('./src/edit.ts', import.meta.url)),
+      },
+      // The viewer loads the content entry by the package's name.
+      {
+        find: /^@drawsmith\/react\/content$/,
+        replacement: fileURLToPath(
+          new URL('./src/content.ts', import.meta.url)
+        ),
       },
       // The server entry reaches the client one by the package's name.
       {

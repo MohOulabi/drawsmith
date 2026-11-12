@@ -33,7 +33,7 @@ import { labelled, throughPath } from '../carry';
 import type { BendMark } from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
-import { SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
+import { shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureFactory, LiveEdit, PointerInput, Target } from './types';
 
 /** Side of the square round a bend handle that a press finds it in, in
@@ -381,7 +381,7 @@ export const createWaypoints: GestureFactory = ctx => {
       ends: [picture.box(e.edge.from), picture.box(e.edge.to)],
       edit,
       snap: createSnap(still, {
-        ...SNAP_OPTIONS,
+        ...snapOptions(doc()),
         spacing: false,
         zoom: ctx.zoom(),
         view: ctx.view(),

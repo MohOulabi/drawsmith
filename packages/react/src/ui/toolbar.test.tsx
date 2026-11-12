@@ -39,10 +39,40 @@ describe('Toolbar', () => {
       'Bring forward',
       'Send backward',
       'Lock',
+      'Tidy up',
     ]);
     expect(
       screen.getAllByRole('group').map(g => g.getAttribute('aria-label'))
     ).toEqual(['Tools', 'History', 'Arrange']);
+  });
+
+  it('tidies up the diagram, or the selection, and is busy meanwhile', async () => {
+    const s = store();
+    render(
+      <Kit store={s}>
+        <Toolbar />
+      </Kit>
+    );
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    const tidy = () => screen.getByRole('button', { name: /^Tidy up/ });
+    await waitFor(() =>
+      expect(tidy().getAttribute('aria-disabled')).toBeNull()
+    );
+    act(() => s.select(['a', 'b']));
+    expect(tidy().getAttribute('aria-label')).toBe('Tidy up selection');
+    act(() => s.clearSelection());
+    expect(tidy().getAttribute('aria-label')).toBe('Tidy up');
+    const before = JSON.stringify(s.getState().doc.nodes);
+    fireEvent.click(tidy());
+    expect(tidy().getAttribute('aria-busy')).toBe('true');
+    expect(tidy().hasAttribute('data-busy')).toBe(true);
+    expect(tidy().getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() => expect(tidy().getAttribute('aria-busy')).toBeNull());
+    expect(JSON.stringify(s.getState().doc.nodes)).not.toBe(before);
+    act(() => {
+      s.undo();
+    });
+    expect(JSON.stringify(s.getState().doc.nodes)).toBe(before);
   });
 
   it('is one tab stop, moved along by the arrow keys, Home and End', () => {

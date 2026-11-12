@@ -3965,6 +3965,429 @@ try {
     await shot('routes-4-undone');
   }
 
+  // Tidying, the grid, selecting connected and copying style.
+  console.log('\ntidying, the grid, selecting connected and copying style');
+  {
+    const errorsBefore = errors.length;
+    const MODT = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? 4
+      : CTRL;
+    const ALT = 1;
+    const canvasSel = '.edit-canvas svg';
+    /** Pairs of nodes whose boxes overlap. */
+    const overlapping = (g: Geometry): string[] => {
+      const out: string[] = [];
+      g.nodes.forEach((p, i) => {
+        for (const q of g.nodes.slice(i + 1))
+          if (
+            p.x < q.x + q.w &&
+            q.x < p.x + p.w &&
+            p.y < q.y + q.h &&
+            q.y < p.y + p.h
+          )
+            out.push(`${p.id}/${q.id}`);
+      });
+      return out;
+    };
+    const boxOf = (g: Geometry, id: string): Rect | undefined =>
+      g.nodes.find(n => n.id === id);
+    const pictureOf = (g: Geometry): string =>
+      JSON.stringify({ nodes: g.nodes, groups: g.groups, edges: g.edges });
+    /** Runs a command through the session, as a palette entry would, and
+     *  waits for the layout to finish: how long it took, the longest gap
+     *  between frames meanwhile, and how many items were moving on screen
+     *  just after the new picture was shown. */
+    async function tidyBy(
+      name: string,
+      args?: unknown
+    ): Promise<{ ran: boolean; ms: number; longest: number; moving: number }> {
+      return evaluate(`(async () => {
+        const ed = ${ED()};
+        const t0 = performance.now();
+        let last = t0, longest = 0, run = true;
+        const loop = now => {
+          if (!run) return;
+          longest = Math.max(longest, now - last);
+          last = now;
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+        const ran = ed.perform({ type: 'command', name: '${name}'${args ? `, args: ${JSON.stringify(args)}` : ''} });
+        while (ed.isBusy()) await new Promise(r => setTimeout(r, 5));
+        const ms = performance.now() - t0;
+        await new Promise(r => requestAnimationFrame(r));
+        const moving = [...document.querySelectorAll('${canvasSel} [data-kind]')]
+          .filter(el => el.getAnimations().some(a => a.playState === 'running')).length;
+        await new Promise(r => setTimeout(r, 450));
+        run = false;
+        return { ran, ms, longest, moving };
+      })()`);
+    }
+    const perform = (action: object) =>
+      evaluate<boolean>(`${ED()}.perform(${JSON.stringify(action)})`);
+    const selection = async () => (await state()).selection;
+
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html` });
+    check('the architecture sample is drawn for tidying', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    await settle();
+
+    // Lock AUTH with its key, then pile two nodes onto others by hand.
+    await click(await centreOf('AUTH'));
+    await key('L', 'KeyL', 76, MODT | SHIFT);
+    const lockedNow = await evaluate<boolean>(
+      `${STORE()}.getState().doc.nodes.find(n => n.id === 'AUTH').locked === true`
+    );
+    check('Shift+Mod+L locks the node to keep in place', lockedNow);
+    const authBox = boxOf(await geometry(), 'AUTH');
+    for (const [from, onto] of [
+      ['PAY', 'ORD'],
+      ['NOTIF', 'Q'],
+    ] as const) {
+      const a = await centreOf(from);
+      const b = await centreOf(onto);
+      await drag(a, { x: b.x + 12, y: b.y + 9 }, 12, { modifiers: ALT });
+      await Bun.sleep(150);
+    }
+    const messy = await geometry();
+    check(
+      'two nodes were dropped onto others',
+      overlapping(messy).length >= 2,
+      overlapping(messy).join(', ')
+    );
+    const messyDoc = await doc();
+    const messyPicture = pictureOf(messy);
+
+    // Tidy everything.
+    const all = await tidyBy('tidy');
+    await Bun.sleep(200);
+    const tidied = await geometry();
+    const tidiedDoc = JSON.parse(await doc()) as DiagramDoc;
+    console.log(
+      `     tidying the architecture sample: ${all.ms.toFixed(0)} ms, longest frame ${all.longest.toFixed(0)} ms, ${all.moving} items gliding`
+    );
+    check('tidy runs and finishes', all.ran);
+    check(
+      'after tidying no nodes overlap',
+      overlapping(tidied).length === 0,
+      overlapping(tidied).join(', ')
+    );
+    const through = edgesThroughNodes(tidiedDoc, tidied);
+    check(
+      'and no edge runs through a node',
+      through.length === 0,
+      through.slice(0, 3).join('; ')
+    );
+    check(
+      'the locked node did not move',
+      JSON.stringify(boxOf(tidied, 'AUTH')) === JSON.stringify(authBox),
+      `${JSON.stringify(authBox)} -> ${JSON.stringify(boxOf(tidied, 'AUTH'))}`
+    );
+    check(
+      'nodes glide to their places',
+      all.moving > 0,
+      `${all.moving} items moving`
+    );
+    await shot('50-tidied');
+    await key('z', 'KeyZ', 90, MODT);
+    await Bun.sleep(400);
+    check(
+      'one undo gives back the document from before the tidy',
+      (await doc()) === messyDoc
+    );
+    const undone = pictureOf(await geometry());
+    check(
+      'and the picture from before, point for point',
+      undone === messyPicture
+    );
+    await key('z', 'KeyZ', 90, MODT | SHIFT);
+    await Bun.sleep(400);
+    check(
+      'redo gives back the tidied picture',
+      pictureOf(await geometry()) === pictureOf(tidied)
+    );
+
+    // Tidy the Services and Data frames' members only, top to bottom.
+    const chosen = ['ORD', 'PAY', 'NOTIF', 'PG', 'RD', 'Q'];
+    await evaluate(`${STORE()}.select(${JSON.stringify(chosen)})`);
+    await settle();
+    const beforePart = await geometry();
+    const part = await tidyBy('tidySelection', { direction: 'TB' });
+    await Bun.sleep(200);
+    const afterPart = await geometry();
+    console.log(
+      `     tidying six selected nodes: ${part.ms.toFixed(0)} ms, longest frame ${part.longest.toFixed(0)} ms`
+    );
+    const movedOutside = beforePart.nodes
+      .filter(n => !chosen.includes(n.id))
+      .filter(n => JSON.stringify(n) !== JSON.stringify(boxOf(afterPart, n.id)))
+      .map(n => n.id);
+    check(
+      'tidying a selection moves nothing outside it',
+      part.ran && movedOutside.length === 0,
+      movedOutside.join(', ')
+    );
+    const inside = {
+      ...afterPart,
+      nodes: afterPart.nodes.filter(n => chosen.includes(n.id)),
+    };
+    check(
+      'and leaves its nodes clear of each other',
+      overlapping(inside).length === 0 &&
+        chosen.some(
+          id =>
+            JSON.stringify(boxOf(beforePart, id)) !==
+            JSON.stringify(boxOf(afterPart, id))
+        ),
+      overlapping(inside).join(', ')
+    );
+    await key('z', 'KeyZ', 90, MODT);
+    await Bun.sleep(300);
+
+    // Selecting what is connected.
+    await evaluate(`${STORE()}.select(['GW'])`);
+    await perform({ type: 'select-connected' });
+    const one = await selection();
+    check(
+      'select connected adds the edges at the selection and their ends',
+      ['CDN', 'M', 'AUTH', 'ORD', 'PAY'].every(id => one.includes(id)) &&
+        !one.includes('W'),
+      one.join(' ')
+    );
+    await perform({ type: 'select-reachable' });
+    const reach = await selection();
+    const nodeCount = (JSON.parse(await doc()) as DiagramDoc).nodes.length;
+    check(
+      'and select everything connected reaches every node',
+      reach.filter(id => !id.startsWith('link:')).length >= nodeCount,
+      `${reach.length} selected`
+    );
+
+    // Copying a style from one node and pasting it onto two.
+    await evaluate(
+      `${STORE()}.apply([{ op: 'update', id: 'W', set: { style: { fill: 'rose', color: 'indigo', strokeWidth: 3 } } }])`
+    );
+    await Bun.sleep(300);
+    await click(await centreOf('W'));
+    await key('c', 'KeyC', 67, ALT | MODT);
+    await click(await centreOf('M'));
+    await click(await centreOf('CDN'), SHIFT);
+    const styledBefore = await doc();
+    await key('v', 'KeyV', 86, ALT | MODT);
+    const styled = JSON.parse(await doc()) as DiagramDoc;
+    const styleOf = (id: string) => {
+      const st = (styled.nodes.find(n => n.id === id)?.style ?? {}) as Record<
+        string,
+        unknown
+      >;
+      return JSON.stringify(
+        Object.keys(st)
+          .sort()
+          .map(k => [k, st[k]])
+      );
+    };
+    check(
+      'Alt+Mod+C and Alt+Mod+V give two nodes the style of a third',
+      styleOf('M') === styleOf('W') && styleOf('CDN') === styleOf('W'),
+      `${styleOf('W')} ${styleOf('M')} ${styleOf('CDN')}`
+    );
+    await Bun.sleep(300);
+    await shot('51-style-pasted');
+    await key('z', 'KeyZ', 90, MODT);
+    check('and one undo takes it off both', (await doc()) === styledBefore);
+
+    // The align keys on a Mermaid import, whose sizes layout decides.
+    const lined = ['W', 'GW', 'ORD'];
+    await evaluate(`${STORE()}.select(${JSON.stringify(lined)})`);
+    await settle();
+    const lefts = async () => {
+      const g = await geometry();
+      return lined.map(id => boxOf(g, id)?.x);
+    };
+    const leftsBefore = await lefts();
+    await key('a', 'KeyA', 65, ALT);
+    await Bun.sleep(300);
+    const leftsAfter = await lefts();
+    check(
+      'Alt+A lines up the left edges of nodes from a Mermaid import',
+      new Set(leftsAfter).size === 1 &&
+        new Set(leftsBefore).size > 1 &&
+        (JSON.parse(await doc()) as DiagramDoc).nodes.every(
+          n => n.w === undefined
+        ),
+      `${leftsBefore.join(', ')} -> ${leftsAfter.join(', ')}`
+    );
+    await key('z', 'KeyZ', 90, MODT);
+    await Bun.sleep(300);
+
+    // The grid.
+    await evaluate(`${STORE()}.clearSelection()`);
+    await perform({ type: 'command', name: 'toggleGrid' });
+    await settle();
+    const drawn = await evaluate<{ grid: string | null; pattern: number }>(
+      `(() => { const svg = document.querySelector('${canvasSel}'); return { grid: svg.getAttribute('data-grid'), pattern: svg.querySelectorAll('.ds-grid pattern').length }; })()`
+    );
+    check(
+      'switching the grid on draws it behind the diagram',
+      drawn.grid === 'dots' && drawn.pattern === 1,
+      JSON.stringify(drawn)
+    );
+    const exported = await evaluate<string>(
+      `JSON.stringify(${ED()}.getScene())`
+    );
+    check(
+      'and it is not part of the scene an export draws',
+      !exported.includes('pattern') && !exported.includes('ds-grid')
+    );
+    await evaluate(`${ED()}.viewport.zoomTo(1)`);
+    await settle();
+    // A free spot in view: no node within 40 units of the box W would
+    // have there, and no node's lines within 10 of its own, so only the
+    // grid is in reach.
+    const spot = await evaluate<Point | null>(`(() => {
+      const ed = ${ED()};
+      const g = ed.getGeometry();
+      const w = g.nodes.find(n => n.id === 'W');
+      const r = ed.viewport.visibleRect();
+      const lines = (n, a) => a === 'x' ? [n.x, n.x + n.w / 2, n.x + n.w] : [n.y, n.y + n.h / 2, n.y + n.h];
+      const near = (v, a) => g.nodes.some(n => n.id !== 'W' && lines(n, a).some(l => Math.abs(l - v) < 10));
+      for (let y = Math.ceil(r.y / 10) * 10 + 60; y < r.y + r.height - w.h - 60; y += 10)
+        for (let x = Math.ceil(r.x / 10) * 10 + 60; x < r.x + r.width - w.w - 60; x += 10) {
+          const clear = !g.nodes.some(n => n.id !== 'W' && x - 40 < n.x + n.w && n.x < x + w.w + 40 && y - 40 < n.y + n.h && n.y < y + w.h + 40)
+            && !g.groups.some(f => x - 40 < f.x + f.w && f.x < x + w.w + 40 && y - 40 < f.y + f.h && f.y < y + w.h + 40);
+          if (clear && !lines({ x, y, w: w.w, h: w.h }, 'x').some(v => near(v, 'x')) && !lines({ x, y, w: w.w, h: w.h }, 'y').some(v => near(v, 'y')))
+            return { x, y };
+        }
+      return null;
+    })()`);
+    check('a free spot in view to drop a node on', spot !== null);
+    if (spot) {
+      const w = boxOf(await geometry(), 'W') as Rect;
+      const from = await centreOf('W');
+      const to = await toScreen({
+        x: spot.x + 3 + w.w / 2,
+        y: spot.y + 4 + w.h / 2,
+      });
+      await drag(from, to, 12);
+      await Bun.sleep(200);
+      const landed = boxOf(await geometry(), 'W') as Rect;
+      check(
+        'with the grid on a drag lands on grid points',
+        landed.x === spot.x && landed.y === spot.y,
+        `(${landed.x}, ${landed.y}) for (${spot.x}, ${spot.y})`
+      );
+      await key('ArrowRight', 'ArrowRight', 39);
+      const stepped = boxOf(await geometry(), 'W') as Rect;
+      check(
+        'and an arrow key moves the selection one grid step',
+        stepped.x === spot.x + 10 && stepped.y === spot.y,
+        `(${stepped.x}, ${stepped.y})`
+      );
+      await shotBoth('52-grid');
+      await key('z', 'KeyZ', 90, MODT);
+      await key('z', 'KeyZ', 90, MODT);
+      await Bun.sleep(300);
+      const back = await centreOf('W');
+      await drag(back, to, 12, { modifiers: ALT });
+      await Bun.sleep(200);
+      const free = boxOf(await geometry(), 'W') as Rect;
+      check(
+        'and Alt held does not snap',
+        free.x === spot.x + 3 && free.y === spot.y + 4,
+        `(${free.x}, ${free.y})`
+      );
+      await key('z', 'KeyZ', 90, MODT);
+    }
+    await perform({
+      type: 'command',
+      name: 'setGrid',
+      args: { grid: 'lines' },
+    });
+    await settle();
+    await shotBoth('53-grid-lines');
+    await evaluate(`${ED()}.viewport.zoomTo(0.25)`);
+    await settle();
+    const faded = await evaluate<string | null>(
+      `document.querySelector('${canvasSel} .ds-grid rect')?.getAttribute('opacity') ?? null`
+    );
+    check(
+      'the grid fades out when its cells get small on screen',
+      faded === '0',
+      String(faded)
+    );
+
+    // Frame times dragging with the grid on, and tidying, at 200 nodes.
+    await chooseSample('services-200');
+    const ready200 = await until(
+      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+      60_000
+    );
+    check('the 200-node sample is drawn for the grid', ready200);
+    if (ready200) {
+      await Bun.sleep(300);
+      await perform({ type: 'command', name: 'toggleGrid' });
+      await settle();
+      const g = await geometry();
+      const target = g.nodes.find(n => n.id === 's4_10') ?? g.nodes[90];
+      if (target)
+        await evaluate(
+          `(() => { const v = ${ED()}.viewport; const r = document.querySelector('${canvasSel}').getBoundingClientRect(); v.set({ x: r.width / 2 - ${target.x + target.w / 2}, y: r.height / 2 - ${target.y + target.h / 2}, zoom: 1 }); })()`
+        );
+      await settle();
+      const t = await timeDrag(
+        `200 nodes with the grid on, dragging ${target?.id}`,
+        target?.id ?? 's4_10'
+      );
+      const p95 = percentile(t.busy, 95);
+      check(
+        '60 frames a second dragging at 200 nodes with the grid on (p95 at or under 16.7 ms)',
+        p95 <= 16.7,
+        `p95 ${p95.toFixed(1)} ms`
+      );
+      await evaluate(`${STORE()}.undo()`);
+      await Bun.sleep(300);
+      const t200 = await tidyBy('tidy');
+      console.log(
+        `     tidying 200 nodes: ${t200.ms.toFixed(0)} ms, longest frame ${t200.longest.toFixed(0)} ms`
+      );
+      const g200 = await geometry();
+      check(
+        'tidying 200 nodes leaves none overlapping',
+        t200.ran && overlapping(g200).length === 0,
+        overlapping(g200).slice(0, 5).join(', ')
+      );
+    }
+
+    // Tidying 2,000 nodes runs in the layout worker and keeps the page
+    // drawing frames.
+    await chooseSample('large');
+    const ready2000 = await until(
+      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+      120_000
+    );
+    check('the 2,000-node sample is drawn for tidying', ready2000);
+    if (ready2000) {
+      await Bun.sleep(500);
+      const big = await tidyBy('tidy');
+      console.log(
+        `     tidying 2,000 nodes: ${big.ms.toFixed(0)} ms, longest frame ${big.longest.toFixed(0)} ms`
+      );
+      check(
+        'tidying 2,000 nodes finishes without freezing the page (no frame over a second)',
+        big.ran && big.longest < 1000,
+        `${big.ms.toFixed(0)} ms, longest frame ${big.longest.toFixed(0)} ms`
+      );
+    }
+
+    check(
+      'no console errors while tidying, with the grid, selecting and styling',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
   // Two canvases on one page.
   console.log('\ntwo canvases');
   await cdp.send('Page.navigate', { url: `${ORIGIN}/edit.html?two` });

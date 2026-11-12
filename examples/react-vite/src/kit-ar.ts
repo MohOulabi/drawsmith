@@ -62,6 +62,14 @@ const SHAPES: Forms = {
   many: '# شكلًا',
   other: '# شكل',
 };
+const COMMANDS: Forms = {
+  zero: 'لا أوامر',
+  one: 'أمر واحد',
+  two: 'أمران',
+  few: '# أوامر',
+  many: '# أمرًا',
+  other: '# أمر',
+};
 const ELEMENTS: Forms = {
   zero: 'لا عناصر',
   one: 'عنصر واحد',
@@ -211,6 +219,7 @@ export const EDITOR_AR: Labels = {
     setCollapsed: 'طي أو توسيع',
     setDirection: 'تعيين الاتجاه',
     setGrid: 'تعيين الشبكة',
+    setGridSize: 'تعيين حجم الشبكة',
     setGroup: 'تعيين المجموعة',
     setHidden: 'إخفاء أو إظهار',
     setLayout: 'تعيين التخطيط',
@@ -219,8 +228,38 @@ export const EDITOR_AR: Labels = {
     setRow: 'تعديل الصف',
     setWaypoints: 'تعيين الانحناءات',
     styleSelection: 'تنسيق',
+    tidy: 'ترتيب تلقائي',
+    tidySelection: 'ترتيب المحدد تلقائيًا',
+    toggleGrid: 'إظهار الشبكة أو إخفاؤها',
     ungroup: 'فك التجميع',
   },
+  actions: {
+    undo: 'تراجع',
+    redo: 'إعادة',
+    delete: 'حذف',
+    'select-all': 'تحديد الكل',
+    escape: 'إلغاء التحديد',
+    'select-connected': 'تحديد المتصل',
+    'select-reachable': 'تحديد كل المتصل',
+    'copy-style': 'نسخ التنسيق',
+    'paste-style': 'لصق التنسيق',
+  },
+  lineName: (from, to) => `${from} إلى ${to}`,
+  styleCopied: 'تم نسخ التنسيق.',
+  styleNotCopied: 'حدد عنصرًا واحدًا لنسخ تنسيقه.',
+};
+
+/** Types of diagram, by the importer's names. */
+const KINDS_AR: Readonly<Record<string, string>> = {
+  flowchart: 'مخطط انسيابي',
+  sequence: 'مخطط تسلسل',
+  class: 'مخطط أصناف',
+  er: 'مخطط كيانات وعلاقات',
+  state: 'مخطط حالات',
+  mindmap: 'خريطة ذهنية',
+  architecture: 'مخطط بنية',
+  org: 'هيكل تنظيمي',
+  network: 'مخطط شبكة',
 };
 
 const COLOURS: Readonly<Record<string, string>> = {
@@ -279,6 +318,12 @@ const DIRECTIONS: Readonly<Record<string, string>> = {
   RL: 'من اليمين إلى اليسار',
 };
 
+const GRIDS: Readonly<Record<string, string>> = {
+  none: 'إيقاف',
+  dots: 'نقاط',
+  lines: 'خطوط',
+};
+
 const ALIGNS: Readonly<Record<string, string>> = {
   left: 'محاذاة إلى اليسار',
   centerX: 'محاذاة المراكز أفقيًا',
@@ -294,8 +339,6 @@ export const UI_AR: UiLabels = {
   groupTools: 'الأدوات',
   groupHistory: 'السجل',
   groupArrange: 'الترتيب',
-  undo: 'تراجع',
-  redo: 'إعادة',
   lock: 'قفل',
   unlock: 'إلغاء القفل',
   palette: 'الأشكال',
@@ -360,6 +403,75 @@ export const UI_AR: UiLabels = {
   show: 'إظهار',
   layers: 'الطبقات',
   rename: name => `إعادة تسمية ${name}`,
+  commandPalette: 'الأوامر',
+  commandSearch: 'البحث في الأوامر',
+  commandPlaceholder: 'اكتب أمرًا',
+  noCommands: 'لا توجد أوامر مطابقة',
+  commandsShown: n => count(n, COMMANDS),
+  alignLeft: 'محاذاة الحواف اليسرى',
+  alignCentre: 'محاذاة المراكز أفقيًا',
+  alignRight: 'محاذاة الحواف اليمنى',
+  alignTop: 'محاذاة الحواف العليا',
+  alignMiddle: 'محاذاة المراكز رأسيًا',
+  alignBottom: 'محاذاة الحواف السفلى',
+  distributeAcross: 'توزيع متساوٍ أفقيًا',
+  distributeDown: 'توزيع متساوٍ رأسيًا',
+  flowDown: 'التدفق من الأعلى إلى الأسفل',
+  flowUp: 'التدفق من الأسفل إلى الأعلى',
+  flowRight: 'التدفق من اليسار إلى اليمين',
+  flowLeft: 'التدفق من اليمين إلى اليسار',
+  straightLines: 'خطوط مستقيمة',
+  squareLines: 'خطوط بزوايا قائمة',
+  curvedLines: 'خطوط منحنية',
+  zoomActual: 'تكبير إلى ١٠٠٪',
+  minimap: 'نظرة عامة على المخطط',
+  minimapRole: 'خريطة مصغرة',
+  minimapHint:
+    'اضغط أو اسحب لنقل العرض إلى هناك، ويمكنك نقله بمفاتيح الأسهم أيضًا.',
+  showMinimap: 'إظهار النظرة العامة',
+  hideMinimap: 'إخفاء النظرة العامة',
+  close: 'إغلاق',
+  export: 'تصدير',
+  exportTitle: 'تصدير المخطط',
+  exportFormat: 'الصيغة',
+  formatJson: 'ملف JSON من Drawsmith',
+  formatMermaid: 'نص Mermaid',
+  formatSvg: 'صورة SVG',
+  exportText: 'النص المُصدَّر',
+  exportWarnings: 'ما لا تحفظه هذه الصيغة',
+  exportNothing: 'لا توجد صورة لتصديرها بعد.',
+  exportFailed: reason => `تعذّر التصدير: ${reason}`,
+  download: 'تنزيل',
+  copied: 'تم النسخ.',
+  copyFailed: 'تعذّر النسخ.',
+  import: 'استيراد',
+  importTitle: 'استيراد مخطط',
+  importText: 'نص Mermaid أو ملف JSON من Drawsmith',
+  importPlaceholder: 'الصق هنا نص Mermaid أو JSON من Drawsmith',
+  importFile: 'اختيار ملف',
+  importFound: f => {
+    const from = f.source === 'mermaid' ? 'Mermaid' : 'JSON من Drawsmith';
+    return `${from}، ${f.kind}: ${count(f.nodes, NODES)} و${count(f.edges, EDGES)}.`;
+  },
+  diagramKind: kind => KINDS_AR[kind] ?? 'مخطط',
+  importUnsupported: keyword =>
+    `هذا مخطط Mermaid من نوع ${keyword}، ولا يمكن رسمه بعد.`,
+  importNothing: 'لم يُعثر على مخطط في هذا النص.',
+  importInvalid: 'يبدأ هذا النص مثل JSON لكنه ليس JSON صالحًا.',
+  importTooLarge: 'هذا النص أطول من أن يُستورد.',
+  importWarnings: 'ما غيّره الاستيراد أو تركه',
+  importReplace: 'استبدال المخطط',
+  importBeside: 'إضافته بجانبه',
+  importBusy: 'جارٍ ترتيب المخطط.',
+  importFailed: reason => `لم يُضف شيء: ${reason}`,
+  sidePanel: 'الخصائص والطبقات',
+  tidyDown: 'ترتيب تلقائي من الأعلى إلى الأسفل',
+  tidyUp: 'ترتيب تلقائي من الأسفل إلى الأعلى',
+  tidyRight: 'ترتيب تلقائي من اليسار إلى اليمين',
+  tidyLeft: 'ترتيب تلقائي من اليمين إلى اليسار',
+  grid: 'الشبكة',
+  gridSize: 'حجم الشبكة',
+  gridName: style => GRIDS[style] ?? style,
 };
 
 /** The page's own words, in both languages. */

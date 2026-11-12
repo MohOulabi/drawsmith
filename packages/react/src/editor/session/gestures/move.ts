@@ -33,7 +33,7 @@ import type { Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { type Press, pressClick, pressDown } from '../selection';
 import { frameUnder } from './drop';
-import { movingUnits, SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
+import { movingUnits, shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureFactory, LiveEdit } from './types';
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -145,7 +145,7 @@ export const createMove: GestureFactory = ctx => {
         ? createSnap(
             // What a collapsed frame holds has a box but is not drawn.
             stillBoxes(picture, doc, ids).filter(b => shown(b.id)),
-            { ...SNAP_OPTIONS, zoom: ctx.zoom(), view: ctx.view() }
+            { ...snapOptions(doc), zoom: ctx.zoom(), view: ctx.view() }
           )
         : null;
     const moving = withNested(doc, ids);

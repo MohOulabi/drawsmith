@@ -10,10 +10,14 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CommandPalette } from './command-palette';
 import { ContextMenu } from './context-menu';
+import { ExportDialog } from './export';
+import { ImportDialog } from './import';
 import { Inspector } from './inspector';
 import { DEFAULT_UI_LABELS, type UiLabels } from './labels';
 import { LayersPanel } from './layers-panel';
+import { Minimap } from './minimap';
 import { Palette } from './palette';
 import { Kit, marked, seen, store } from './test-kit';
 import { Toolbar } from './toolbar';
@@ -25,7 +29,8 @@ const MARK = '§';
 
 /** Every name and word the kit gives assistive technology: accessible
  *  names, placeholders, and text, leaving out what is hidden from it (the
- *  key names of shortcuts, pictures). */
+ *  key names of shortcuts, pictures) and what a field holds (the text
+ *  exported or pasted). */
 function words(root: HTMLElement): string[] {
   const out: string[] = [];
   for (const el of root.querySelectorAll<HTMLElement>('*')) {
@@ -33,7 +38,7 @@ function words(root: HTMLElement): string[] {
       const v = el.getAttribute(attr);
       if (v) out.push(v);
     }
-    if (el.closest('[aria-hidden="true"]')) continue;
+    if (el.closest('[aria-hidden="true"], textarea')) continue;
     for (const node of el.childNodes)
       if (node.nodeType === 3 && node.textContent?.trim())
         out.push(node.textContent.trim());
@@ -108,6 +113,34 @@ describe('the kit’s words', () => {
     expect(found.length).toBeGreaterThan(60);
     const english = found.filter(w => /[A-Za-z]/.test(w));
     expect([...new Set(english)]).toEqual([]);
+  });
+
+  it('come only from the two dictionaries in the palette, minimap and dialogs', async () => {
+    const editor: Labels = marked(DEFAULT_LABELS, MARK);
+    const ui: UiLabels = marked(DEFAULT_UI_LABELS, MARK);
+    const s = store();
+    const { container } = render(
+      <Kit store={s} labels={editor} ui={ui} canvas>
+        <CommandPalette open />
+        <Minimap />
+        <ExportDialog open onOpenChange={() => {}} />
+        <ImportDialog open onOpenChange={() => {}} />
+      </Kit>
+    );
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    const fields = screen.getAllByRole('textbox');
+    const paste = fields.find(f => !f.hasAttribute('readonly'));
+    if (!paste) throw new Error('no field to paste into');
+    fireEvent.change(paste, { target: { value: 'flowchart LR\n  a --> b' } });
+    await waitFor(() =>
+      expect(
+        container.querySelector('.ds-ui-dialog-summary')?.textContent
+      ).toBe(MARK)
+    );
+    const found = words(container);
+    expect(found.length).toBeGreaterThan(40);
+    const english = found.filter(w => /[A-Za-z]/.test(w));
+    expect(english).toEqual([]);
   });
 
   it('are English by default', () => {

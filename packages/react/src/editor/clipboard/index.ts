@@ -10,3 +10,9 @@ export {
   MAX_PASTE_CHARS,
   PASTE_STEP,
 } from './fragment';
+export {
+  addBeside,
+  type InsertContext,
+  type InsertOutcome,
+  replaceDoc,
+} from './insert';

@@ -31,14 +31,24 @@ import {
 import {
   type Command,
   type CommandRegistry,
+  connectedSelection,
+  contextFor,
   type DiagramStore,
   defaultCommandRegistry,
   deleteElements,
+  editorGrid,
+  elementStyle,
   type Gesture,
   lookup,
   moveBy,
   type Op,
   type ReplaceOp,
+  type StylePatch,
+  styleSelection,
+  type TidyArgs,
+  tidy,
+  tidyRequest,
+  tidySelection,
 } from '@drawsmith/core/edit';
 import {
   createDiagramIndex,
@@ -87,7 +97,7 @@ import {
   type Target,
 } from './gestures';
 import { createMarquee } from './gestures/marquee';
-import { isPlace, type PlaceControls } from './gestures/place';
+import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
 import { edgeRouting } from './gestures/waypoints';
 import type { EditorAction, Keymap } from './keymap';
 import {
@@ -105,6 +115,7 @@ import {
   pressDown,
   type SelectionChange,
 } from './selection';
+import { type Glide, layOutTidy, planGlide } from './tidy';
 import {
   DOUBLE_TAP_MS,
   DOUBLE_TAP_SLOP,
@@ -153,6 +164,13 @@ export interface EditorOptions {
   routeLimit?: number;
   /** What the editor says. Absent: the English defaults. */
   labels?: Labels;
+  /** The size of nodes the host draws itself, for those whose document
+   *  gives none; see `MeasureOptions.nodeSize`. */
+  nodeSize?: MeasureOptions['nodeSize'];
+  /** Whether the text of an element may be edited where it is drawn. False
+   *  for an element whose label the host's own content replaces: there is
+   *  no drawn label to put a field over. Absent: every element's may. */
+  textEditable?: (id: Id) => boolean;
 }
 
 /** A request for a context menu, for a host to draw one. */
@@ -240,6 +258,26 @@ export interface Editor {
   /** The kind of pointer last pressed on the canvas; `mouse` until one
    *  is. A host may draw larger targets after a touch. */
   getPointerType(): PointerKind;
+  /** Gives the element keyboard focus, so its keys are the session's
+   *  again (after a menu or a dialog closes, say). */
+  focus(): void;
+  /** Calls `listener` when a key bound to the host's own action `name`
+   *  (`{ type: 'host', name }`) is pressed on the element. The key's
+   *  default is prevented when a listener returns anything but false. */
+  onAction(name: string, listener: () => unknown): () => void;
+  /** The colours the canvas draws with where its element sits: the
+   *  nearest `data-theme`, or `dark` or `light` class, else light, as
+   *  `theme.css` reads them. */
+  getTheme(): 'light' | 'dark';
+  /** True while a tidy is being laid out; the canvas stays live
+   *  meanwhile. */
+  isBusy(): boolean;
+  /** The last tidy's movement, for a binding to animate once, before the
+   *  browser paints the new scene; null when there is none. */
+  getGlide(): Glide | null;
+  /** True once `copy-style` has kept a style, which `paste-style` can
+   *  give the selection. */
+  hasCopiedStyle(): boolean;
 }
 
 /** Room round the diagram when it is fitted, in pixels. */
@@ -461,6 +499,10 @@ export function createEditor(
   let routed = false;
   let overlay: Overlay = EMPTY_OVERLAY;
   let announcement = '';
+  /** The node being placed when listeners were last told, and how to
+   *  read it once the gestures are made. */
+  let lastPlaced: NodeSpec | null = null;
+  let placed: (() => NodeSpec | null) | null = null;
   let router: EditRouter | null = null;
   let routerFor: Picture | null = null;
   let index: DiagramIndex | null = null;
@@ -512,6 +554,18 @@ export function createEditor(
   let rerouteBatch = 2;
   let frameId = 0;
   let warmId = 0;
+
+  /** A tidy being laid out: cancelled by the next one. */
+  let tidyAbort: AbortController | null = null;
+  /** The picture a tidy started from, while its result is drawn. */
+  let glideFrom: Picture | null = null;
+  let glide: Glide | null = null;
+  let glideCount = 0;
+  /** Nodes a tidy moved, whose edges are routed once its picture is
+   *  shown in a diagram too large to route while it is edited. */
+  let rerouteNext: readonly Id[] | null = null;
+  /** The style copied by `copy-style`, kept in the session. */
+  let copiedStyle: StylePatch | null = null;
 
   /** The pictures shown, so undo and redo give their routes back. */
   const memory = createRouteMemory();
@@ -568,7 +622,7 @@ export function createEditor(
       if (next !== null) break;
       next = g.cursor?.(press ? null : hoverTarget) ?? null;
     }
-    const c = next ?? '';
+    const c = next ?? (tidyAbort ? 'progress' : '');
     if (c === cursor) return;
     cursor = c;
     element.style.cursor = c;
@@ -633,6 +687,7 @@ export function createEditor(
     targetAt,
     index: hitIndex,
     measureNode,
+    textEditable: id => options.textEditable?.(id) !== false,
     edit: openEdit,
     select(change) {
       selectionChange(change);
@@ -641,7 +696,13 @@ export function createEditor(
     changed() {
       if (destroyed) return;
       refreshCursor();
-      if (refreshOverlay()) notify();
+      // The node being placed is told even when the overlay stays the same
+      // (a drag in let go of outside the canvas), so `place.get()` never
+      // reaches a listener a change late.
+      const now = placed?.() ?? null;
+      const moved = now !== lastPlaced;
+      lastPlaced = now;
+      if (refreshOverlay() || moved) notify();
     },
     tool: () => tool,
     setTool,
@@ -663,6 +724,7 @@ export function createEditor(
   };
   const gestures: SessionGesture[] = GESTURES.map(make => make(context));
   const placing = gestures.find(isPlace)?.controls as PlaceControls;
+  placed = () => placing.get();
   const marquee = gestures[GESTURES.indexOf(createMarquee)] as SessionGesture;
   /** One finger on what no gesture takes pans the view; this draws the
    *  mark of a long press and says the last pointer was a finger. */
@@ -786,6 +848,7 @@ export function createEditor(
       shapes,
       measurer: m,
       ...(options.icons ? { icons: options.icons } : {}),
+      nodeSize: options.nodeSize,
     };
   }
 
@@ -1020,6 +1083,11 @@ export function createEditor(
 
   /** Shows a new picture, with the router that routed it if one did. */
   function adopt(next: Picture, kept: EditRouter | null = null): void {
+    if (glideFrom) {
+      const g = planGlide(glideFrom.geometry, next.geometry, ++glideCount);
+      if (g) glide = g;
+      glideFrom = null;
+    }
     picture = next;
     routed = next.editable && next.geometry.edges.length <= limit;
     router = routed ? kept : null;
@@ -1032,6 +1100,11 @@ export function createEditor(
     dirty.clear();
     movedSince.clear();
     reroute = null;
+    if (rerouteNext && !routed) {
+      for (const id of rerouteNext) movedSince.add(id);
+      idleLater();
+    }
+    rerouteNext = null;
     setBounds();
     refreshOverlay();
     notify();
@@ -1937,22 +2010,201 @@ export function createEditor(
         if (st.selection.length === 0 && st.entered === null) return false;
         store.clearSelection();
         return true;
-      case 'nudge':
-        return nudgeBy(action.dx, action.dy);
+      case 'nudge': {
+        // With the grid shown, an arrow moves by one cell.
+        const grid = editorGrid(st.doc);
+        const step = grid.style === 'none' ? 1 : grid.size;
+        return nudgeBy(action.dx * step, action.dy * step);
+      }
       case 'context-menu':
         return keyMenu();
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
         commitNudge();
-        const out = store.run(
-          entry.run as Command<unknown>,
-          action.args ?? NO_ARGS
+        const args = withBoxes(action.args ?? NO_ARGS);
+        if (
+          (entry.run === tidy || entry.run === tidySelection) &&
+          !(args as TidyArgs).places
+        )
+          return startTidy(entry.run === tidy, args as TidyArgs);
+        const out = store.run(entry.run as Command<unknown>, args);
+        return out.ok && out.changed;
+      }
+      case 'host': {
+        let handled = false;
+        for (const fn of [...(hostListeners.get(action.name) ?? [])])
+          if (fn() !== false) handled = true;
+        return handled;
+      }
+      case 'select-connected':
+      case 'select-reachable': {
+        const next = connectedSelection(
+          st.doc,
+          st.selection,
+          action.type === 'select-reachable'
         );
+        if (next.length === st.selection.length) return false;
+        commitNudge();
+        store.select(next, { entered: st.entered });
+        return true;
+      }
+      case 'copy-style': {
+        const only = st.selection.length === 1 ? st.selection[0] : undefined;
+        const style = only === undefined ? null : elementStyle(st.doc, only);
+        announcement = style ? labels.styleCopied : labels.styleNotCopied;
+        if (style) copiedStyle = style;
+        notify();
+        return style !== null;
+      }
+      case 'paste-style': {
+        if (!copiedStyle || st.selection.length === 0) return false;
+        commitNudge();
+        const out = store.run(styleSelection, { style: copiedStyle });
         return out.ok && out.changed;
       }
     }
   }
+
+  /**
+   * A command's arguments with the boxes of everything drawn, for those
+   * that line things up (`align`, `distribute`), which need them for
+   * nodes whose size layout decides. Arguments that give boxes, or are
+   * not a plain record, are left as they are; other commands ignore them.
+   */
+  function withBoxes(args: unknown): unknown {
+    if (
+      !picture ||
+      typeof args !== 'object' ||
+      args === null ||
+      Array.isArray(args) ||
+      'boxes' in args
+    )
+      return args;
+    const boxes: Record<Id, Rect> = {};
+    for (const b of [...picture.geometry.nodes, ...picture.geometry.groups])
+      boxes[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+    return { ...args, boxes };
+  }
+
+  /**
+   * Lays the diagram, or the selection, out again (see `tidy.ts`) and
+   * writes the places as one undo step. It runs in the layout worker and
+   * the canvas stays live meanwhile; a second request cancels the first.
+   * False when there is nothing to lay out.
+   */
+  function startTidy(whole: boolean, args: TidyArgs): boolean {
+    const p = picture;
+    if (!p?.editable || !measurer || destroyed) return false;
+    const st = store.getState();
+    const ctx = contextFor(st.doc, {
+      selection: st.selection,
+      entered: st.entered,
+    });
+    if (!tidyRequest(ctx, whole, args)) return false;
+    tidyAbort?.abort();
+    const abort = new AbortController();
+    tidyAbort = abort;
+    refreshCursor();
+    notify();
+    void runTidy(whole, args, abort).finally(() => {
+      if (tidyAbort !== abort) return;
+      tidyAbort = null;
+      if (destroyed) return;
+      refreshCursor();
+      notify();
+    });
+    return true;
+  }
+
+  async function runTidy(
+    whole: boolean,
+    args: TidyArgs,
+    abort: AbortController
+  ): Promise<void> {
+    for (;;) {
+      const p = picture;
+      const m = measurer;
+      if (!p || !m) return;
+      const st = store.getState();
+      const measured =
+        p.doc === st.doc ? p.measured : measure(st.doc, measureOptions(m));
+      const laid = await layOutTidy(
+        st.doc,
+        st.selection,
+        st.entered,
+        whole,
+        args,
+        measured.sizes,
+        {
+          shapes,
+          signal: abort.signal,
+          routeLimit: limit,
+          box: id => picture?.box(id),
+          ...(options.worker !== undefined ? { worker: options.worker } : {}),
+        }
+      );
+      if (abort.signal.aborted || destroyed) return;
+      // The document changed while it was laid out: lay it out again.
+      if (store.getState().version !== st.version) continue;
+      if (typeof laid === 'string') {
+        announcement = laid;
+        notify();
+      }
+      if (!laid || typeof laid === 'string') return;
+      const run = { ...args, places: laid.places };
+      if (!laid.geometry) {
+        // A selection: drawn again from the document, which routes only
+        // the edges at what moved.
+        glideFrom = picture;
+        rerouteNext = Object.keys(laid.places);
+        const out = store.run(tidySelection, run);
+        if (!out.ok || !out.changed) glideFrom = rerouteNext = null;
+        return;
+      }
+      // The whole diagram: shown as laid out, with its own routes.
+      writing = true;
+      let out: ReturnType<DiagramStore['run']>;
+      try {
+        out = store.run(tidy, run);
+      } finally {
+        writing = false;
+      }
+      if (!out.ok || !out.changed) return;
+      const doc = store.getState().doc;
+      const geometry = laid.geometry;
+      const labelSizes = new Map(
+        measured.sizes.edgeLabels.map(l => [l.id, l.label])
+      );
+      const at = new Map(geometry.nodes.map(b => [b.id, b]));
+      for (const id of laid.unrouted ?? []) {
+        const e = doc.edges.find(x => x.id === id);
+        const a = e && at.get(e.from);
+        const b = e && at.get(e.to);
+        if (a && b)
+          geometry.edges.push(
+            labelled(straightPath(id, a, b), labelSizes.get(id))
+          );
+      }
+      const next = new Picture(doc, measured, geometry, sceneOptions, true);
+      next.carry(next.move(doc).deltas);
+      next.redrawAll();
+      glideFrom = picture;
+      if (laid.unrouted?.length) {
+        const ends = new Set<Id>();
+        for (const id of laid.unrouted) {
+          const e = doc.edges.find(x => x.id === id);
+          if (e) ends.add(e.from).add(e.to);
+        }
+        rerouteNext = [...ends];
+      }
+      adopt(next);
+      return;
+    }
+  }
+
+  /** Listeners for the host's own actions, by name. */
+  const hostListeners = new Map<string, Set<() => unknown>>();
 
   function setTool(next: string): void {
     if (next === tool || destroyed) return;
@@ -2030,6 +2282,7 @@ export function createEditor(
       touches.clear();
       for (const k of TOUCH_STYLE) element.style.removeProperty(k);
       layoutAbort.abort();
+      tidyAbort?.abort();
       abort.abort();
       if (frameId) win.cancelAnimationFrame(frameId);
       frameId = 0;
@@ -2054,6 +2307,13 @@ export function createEditor(
     setLabels(next) {
       if (next === labels) return;
       labels = next;
+      // What was said last is said again in the new words.
+      if (announcement)
+        announcement = describeSelection(
+          store.getState().doc,
+          store.getState().selection,
+          labels
+        );
       notify();
     },
     zoomLimits,
@@ -2069,5 +2329,29 @@ export function createEditor(
       };
     },
     getPointerType: () => pointerType,
+    focus: () => {
+      if (!destroyed) element.focus({ preventScroll: true });
+    },
+    onAction(name, listener) {
+      const set = hostListeners.get(name) ?? new Set();
+      hostListeners.set(name, set);
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+      };
+    },
+    getTheme: () => {
+      const near = element.closest('[data-theme], .dark, .light');
+      const named = near?.getAttribute('data-theme');
+      if (named === 'dark' || named === 'light') return named;
+      if (named === 'auto')
+        return win.matchMedia?.('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
+      return near?.classList.contains('dark') ? 'dark' : 'light';
+    },
+    isBusy: () => tidyAbort !== null,
+    getGlide: () => glide,
+    hasCopiedStyle: () => copiedStyle !== null,
   };
 }

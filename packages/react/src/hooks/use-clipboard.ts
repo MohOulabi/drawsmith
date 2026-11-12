@@ -42,7 +42,7 @@ function clipboard(): WritableClipboard | null {
 
 /** Whether deleting the selection would remove anything (locked elements
  *  stay). */
-function deletable(s: DiagramState): boolean {
+export function deletable(s: DiagramState): boolean {
   if (s.selection.length === 0) return false;
   const ctx = contextFor(s.doc, {
     selection: s.selection,

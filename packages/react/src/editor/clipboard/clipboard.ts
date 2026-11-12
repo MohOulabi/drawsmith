@@ -20,11 +20,11 @@ import {
   CLIPBOARD_TYPE,
   copyFragment,
   MAX_PASTE_CHARS,
-  placeBeside,
   placeFragment,
   readElements,
 } from './fragment';
-import { type LayoutContext, layOut, mermaidKind } from './mermaid';
+import { addBeside, addedCounts } from './insert';
+import { type LayoutContext, mermaidKind } from './mermaid';
 
 /** What only an editing session knows. Everything is optional: without a
  *  session, pastes land stepped away from where they were copied. */
@@ -69,11 +69,20 @@ export interface ClipboardResult {
 
 type Source = ClipboardResult['source'];
 
-/** Lists whose lengths a result reports. */
+/** How many of each kind a result reports. */
 interface Counted {
-  readonly nodes: readonly unknown[];
-  readonly edges: readonly unknown[];
-  readonly groups?: readonly unknown[] | undefined;
+  readonly nodes: number;
+  readonly edges: number;
+  readonly groups: number;
+}
+
+/** The lengths of a fragment's lists. */
+function sizes(e: Elements): Counted {
+  return {
+    nodes: e.nodes.length,
+    edges: e.edges.length,
+    groups: e.groups?.length ?? 0,
+  };
 }
 
 function result(
@@ -88,22 +97,12 @@ function result(
     operation,
     status,
     source,
-    nodes: counted?.nodes.length ?? 0,
-    edges: counted?.edges.length ?? 0,
-    groups: counted?.groups?.length ?? 0,
+    nodes: counted?.nodes ?? 0,
+    edges: counted?.edges ?? 0,
+    groups: counted?.groups ?? 0,
     warnings,
     detail,
   };
-}
-
-/** What is in `a` and not in `b`, by count. */
-function added(a: DiagramDoc, b: DiagramDoc): Counted {
-  const ids = new Set(
-    [...b.nodes, ...b.edges, ...(b.groups ?? [])].map(e => e.id)
-  );
-  const keep = <T extends { id: string }>(list: readonly T[] = []) =>
-    list.filter(e => !ids.has(e.id));
-  return { nodes: keep(a.nodes), edges: keep(a.edges), groups: keep(a.groups) };
 }
 
 /**
@@ -147,10 +146,10 @@ export function attachClipboard(
     event.preventDefault();
     copied = { text, elements: fragment };
     last = null;
-    let counted: Counted = fragment;
+    let counted: Counted = sizes(fragment);
     if (operation === 'cut') {
       store.run(deleteElements, {});
-      counted = added(doc, store.getState().doc);
+      counted = addedCounts(doc, store.getState().doc);
     }
     report(result(operation, 'done', 'drawsmith', counted));
   }
@@ -168,7 +167,7 @@ export function attachClipboard(
         'paste',
         'done',
         source,
-        added(store.getState().doc, before),
+        addedCounts(store.getState().doc, before),
         warnings
       )
     );
@@ -181,19 +180,12 @@ export function attachClipboard(
     source: Source,
     warnings: readonly ClipboardWarning[]
   ): Promise<void> {
-    const laid = await layOut(doc, context);
-    if (typeof laid === 'string') {
-      report(result('paste', 'failed', source, undefined, [], laid));
-      return;
-    }
-    const now = store.getState().doc;
-    const { nodes, edges, groups = [] } = laid.doc;
-    if (detached) return;
-    add(
-      { nodes, edges, groups },
-      placeBeside(laid.box, laid.extent(now), now.direction, view()),
-      source,
-      warnings
+    const out = await addBeside(store, doc, context, () => !detached);
+    if (!out) return;
+    report(
+      out.status === 'done'
+        ? result('paste', 'done', source, out, warnings)
+        : result('paste', 'failed', source, undefined, [], out.detail)
     );
   }
 

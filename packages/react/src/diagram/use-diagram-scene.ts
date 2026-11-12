@@ -6,6 +6,7 @@ import {
   type DiagramInput,
   type DiagramReport,
   type DiagramResult,
+  type DrawOptions,
   drawDiagram,
 } from './draw';
 import { inputFingerprint, inputKey } from './input-key';
@@ -45,6 +46,10 @@ export interface DiagramSceneOptions {
   /** The icons nodes are drawn with; see `DrawOptions.icons`. Another set
    *  draws the input again; keep the same set object between renders. */
   icons?: IconSet;
+  /** The size of nodes the host draws itself; see `DrawOptions.nodeSize`.
+   *  Read when an input is drawn, so changing it alone draws nothing
+   *  again. */
+  nodeSize?: DrawOptions['nodeSize'];
   /** A drawing made ahead of time, on a server, by `prepareDiagram` from
    *  `@drawsmith/react/server`. When it was made from this same input it is
    *  shown at once, with no drawing and no loading state, so a page
@@ -143,6 +148,7 @@ interface Job {
   input: DiagramInput;
   worker: LayoutWorkerFactory | false | undefined;
   icons: IconSet | undefined;
+  nodeSize: DrawOptions['nodeSize'];
   /** The text is still arriving: hold back its last line, grow from the
    *  drawing on screen, and start at most once a frame. */
   arriving: boolean;
@@ -181,7 +187,7 @@ function jobOf(
   options: DiagramSceneOptions,
   arriving: boolean
 ): Job {
-  const { source, doc, worker, icons } = options;
+  const { source, doc, worker, icons, nodeSize } = options;
   const isSource = typeof source === 'string';
   // A document is always worth keeping in place when it is mostly the
   // same; text only while it arrives, or when the host keeps what grew.
@@ -192,6 +198,7 @@ function jobOf(
     input: isSource ? { source } : { doc },
     worker,
     icons,
+    nodeSize,
     arriving: arriving && isSource,
     keep,
   };
@@ -289,6 +296,7 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
       signal: alive.signal,
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
       ...(job.icons ? { icons: job.icons } : {}),
+      ...(job.nodeSize ? { nodeSize: job.nodeSize } : {}),
       ...(job.arriving ? { streaming: true } : {}),
       ...(previous ? { previous } : {}),
     }).then(result => {

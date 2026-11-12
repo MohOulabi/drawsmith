@@ -9,11 +9,15 @@ import {
   ariaKeys,
   type ContextMenuRequest,
   formatKeys,
+  type SessionActionName,
+  type SessionKeyActionName,
+  useAction,
   useClipboard,
   useCommand,
   useCommands,
   useContextMenu,
   useEdge,
+  useEditor,
   useKeymap,
   useViewport,
 } from '@drawsmith/react/edit';
@@ -45,6 +49,7 @@ const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
   sendBackward: 'backward',
   setLocked: 'lock',
   clearWaypoints: 'route',
+  tidy: 'tidy',
 };
 
 /** Props of `ContextMenu.Item`. */
@@ -145,6 +150,22 @@ function ClipboardItems(): ReactElement {
   );
 }
 
+/** One of the session's own actions, from `useAction`. */
+function ActionItem(props: {
+  action: SessionActionName | SessionKeyActionName;
+}): ReactElement {
+  const action = useAction(props.action);
+  return (
+    <MenuEntry
+      label={action.label}
+      disabled={!action.enabled}
+      shortcutLabel={action.shortcutLabel}
+      ariaKeyShortcuts={action.ariaKeyShortcuts}
+      onSelect={() => action.run()}
+    />
+  );
+}
+
 /** "Reset route", only for one edge that has bends. */
 function RouteItem(props: { id: string }): ReactElement | null {
   const edge = useEdge(props.id);
@@ -152,9 +173,9 @@ function RouteItem(props: { id: string }): ReactElement | null {
   return <ContextMenuItem command='clearWaypoints' />;
 }
 
-/** The items for a request: on elements, the commands on the selection;
- *  on empty canvas, select all (when a command for it is registered) and
- *  fit. */
+/** The items for a request: on elements, the commands on the selection
+ *  and copying and pasting a style; on empty canvas, select all, fit and
+ *  tidy up. */
 function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
   const { request } = props;
   const words = useUiLabels();
@@ -166,12 +187,13 @@ function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
   if (request.selection.length === 0)
     return (
       <>
-        {item('selectAll')}
+        <ActionItem action='select-all' />
         <ContextMenuItem
           label={words.fit}
           icon={<Icon name='fit' />}
           onSelect={() => view.fit()}
         />
+        {item('tidy')}
       </>
     );
   const only = request.selection.length === 1 ? request.selection[0] : null;
@@ -184,6 +206,9 @@ function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
       <ClipboardItems />
       {item('duplicate')}
       {item('deleteElements')}
+      <MenuSeparator />
+      <ActionItem action='copy-style' />
+      <ActionItem action='paste-style' />
       <MenuSeparator />
       {item('bringForward')}
       {item('sendBackward')}
@@ -237,6 +262,7 @@ function ContextMenuRoot(props: ContextMenuProps): ReactElement | null {
   const { request, close } = useContextMenu();
   const words = useUiLabels();
   const view = useViewport();
+  const editor = useEditor();
 
   // Panning or zooming the canvas moves what the menu is about.
   useEffect(() => {
@@ -269,6 +295,7 @@ function ContextMenuRoot(props: ContextMenuProps): ReactElement | null {
       gap={gap}
       placeKey={request}
       onClose={() => close()}
+      restoreFocus={() => editor?.focus()}
       {...(props.className === undefined ? {} : { className: props.className })}
       {...(props.style === undefined ? {} : { style: props.style })}
     >

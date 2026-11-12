@@ -240,3 +240,43 @@ describe('labels', () => {
     expect(one({ label: 'Error: خطأ' }).text?.label.rtl).toBe(false);
   });
 });
+
+describe('sizes a host gives', () => {
+  const doc: DiagramDoc = {
+    version: 1,
+    nodes: [
+      { id: 'card', label: 'Orders', meta: { card: true } },
+      { id: 'fixed', label: 'Fixed', w: 90, meta: { card: true } },
+      { id: 'plain', label: 'Plain' },
+    ],
+    edges: [],
+  };
+
+  it('takes the size for nodes it answers, under the document size', () => {
+    const asked: string[] = [];
+    const m = measure(doc, {
+      shapes: SHAPES,
+      measurer: MEASURER,
+      nodeSize: n => {
+        asked.push(n.id);
+        return n.meta?.card ? { w: 220, h: 120 } : undefined;
+      },
+    });
+    expect(asked).toEqual(['card', 'fixed', 'plain']);
+    expect(m.sizes.nodes).toEqual([
+      { id: 'card', w: 220, h: 120 },
+      { id: 'fixed', w: 90, h: 120 },
+      { id: 'plain', w: 138, h: 56 },
+    ]);
+  });
+
+  it('changes nothing for a document it answers nothing for', () => {
+    const plain = measure(doc, { shapes: SHAPES, measurer: MEASURER });
+    const asked = measure(doc, {
+      shapes: SHAPES,
+      measurer: MEASURER,
+      nodeSize: () => undefined,
+    });
+    expect(JSON.stringify(asked)).toBe(JSON.stringify(plain));
+  });
+});

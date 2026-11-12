@@ -16,7 +16,21 @@ export type EditorAction =
    *  so it acts on the selection), as one undo step. */
   | { type: 'command'; name: string; args?: unknown }
   /** Asks for a context menu over the selection. */
-  | { type: 'context-menu' };
+  | { type: 'context-menu' }
+  /** An action of the host's own, such as opening its command palette:
+   *  the session only tells whoever listens for `name`
+   *  (`Editor.onAction`). */
+  | { type: 'host'; name: string }
+  /** Adds to the selection the edges at it and what is at their other
+   *  ends, one step each time. */
+  | { type: 'select-connected' }
+  /** Adds to the selection everything connected to it. */
+  | { type: 'select-reachable' }
+  /** Keeps the style of the one selected element, in the session. */
+  | { type: 'copy-style' }
+  /** Gives the selection the style kept by `copy-style`, as one undo
+   *  step. */
+  | { type: 'paste-style' };
 
 /** The parts of a key event a keymap reads. */
 export interface KeyInput {

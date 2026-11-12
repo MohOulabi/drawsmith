@@ -1,0 +1,157 @@
+// A whole document brought into the editor, as an import does: added beside
+// the diagram, laid out on its own the way pasted Mermaid is, or put in the
+// diagram's place. Each is one undo step.
+
+import type { DiagramDoc } from '@drawsmith/core';
+import {
+  type ApplyOutcome,
+  type DiagramStore,
+  type Op,
+  paste,
+} from '@drawsmith/core/edit';
+import type { Rect as ViewRect } from '../viewport';
+import { placeBeside } from './fragment';
+import { type LayoutContext, layOut } from './mermaid';
+
+/** What bringing a document in needs: what layout needs, and the part of
+ *  the canvas in view, which places it when the diagram is empty. */
+export interface InsertContext extends LayoutContext {
+  visibleRect?(): ViewRect;
+}
+
+/** What bringing a document in did. */
+export type InsertOutcome =
+  | {
+      readonly status: 'done';
+      /** Elements added. */
+      readonly nodes: number;
+      readonly edges: number;
+      readonly groups: number;
+    }
+  | {
+      /** Layout gave nothing, or the store refused the change; nothing
+       *  changed. */
+      readonly status: 'failed';
+      /** Why, in words. */
+      readonly detail: string;
+    };
+
+/** Elements of `after` whose ids `before` does not have, by kind. */
+export function addedCounts(
+  after: DiagramDoc,
+  before: DiagramDoc
+): { nodes: number; edges: number; groups: number } {
+  const ids = new Set(
+    [...before.nodes, ...before.edges, ...(before.groups ?? [])].map(e => e.id)
+  );
+  const count = (list: readonly { id: string }[] = []) =>
+    list.filter(e => !ids.has(e.id)).length;
+  return {
+    nodes: count(after.nodes),
+    edges: count(after.edges),
+    groups: count(after.groups),
+  };
+}
+
+/**
+ * Lays `doc` out on its own (keeping any positions it has) and adds it
+ * beside the diagram in `store`, 80 units to the right with tops level
+ * (left in a right-to-left diagram), as one undo step that selects what it
+ * added. Ids are kept where the diagram does not use them. Resolves to
+ * null when `live` says the work is no longer wanted once layout is done.
+ */
+export async function addBeside(
+  store: DiagramStore,
+  doc: DiagramDoc,
+  context: InsertContext = {},
+  live: () => boolean = () => true
+): Promise<InsertOutcome | null> {
+  const laid = await layOut(doc, context);
+  if (!live()) return null;
+  if (typeof laid === 'string') return { status: 'failed', detail: laid };
+  const before = store.getState().doc;
+  const { nodes, edges, groups = [] } = laid.doc;
+  const offset = placeBeside(
+    laid.box,
+    laid.extent(before),
+    before.direction,
+    context.visibleRect?.() ?? null
+  );
+  const out = store.run(paste, {
+    elements: { nodes, edges, groups },
+    offset,
+    keepIds: true,
+  });
+  if (!out.ok) return { status: 'failed', detail: refusal(out) };
+  return { status: 'done', ...addedCounts(store.getState().doc, before) };
+}
+
+/** Why the store refused a batch, in words. */
+function refusal(out: ApplyOutcome): string {
+  if (out.ok) return '';
+  return out.reason === 'refused' ? out.issue.message : out.reason;
+}
+
+/** The document's own fields an import carries over. */
+const DOC_FIELDS = ['kind', 'direction', 'layout', 'background', 'meta'];
+
+/**
+ * Puts `doc` in place of the diagram in `store` as one undo step, so Undo
+ * brings the old diagram back: everything is removed, the document's own
+ * fields (kind, direction, layout, background, meta) are taken from `doc`,
+ * and its elements are added with their ids. A document whose nodes are not
+ * all placed is laid out first.
+ */
+export async function replaceDoc(
+  store: DiagramStore,
+  doc: DiagramDoc,
+  context: InsertContext = {}
+): Promise<InsertOutcome> {
+  let next = doc;
+  if (doc.nodes.some(n => n.x === undefined || n.y === undefined)) {
+    const laid = await layOut(doc, context);
+    if (typeof laid === 'string') return { status: 'failed', detail: laid };
+    next = laid.doc;
+  }
+  let failed = '';
+  store.transact(() => {
+    const has = (id: string) => {
+      const d = store.getState().doc;
+      return [d.nodes, d.edges, d.groups ?? []].some(list =>
+        list.some(e => e.id === id)
+      );
+    };
+    const now = store.getState().doc;
+    // One at a time, since removing a node takes its edges and the nodes
+    // pinned to it.
+    for (const el of [...now.edges, ...now.nodes, ...(now.groups ?? [])])
+      if (has(el.id)) store.apply([{ op: 'remove', id: el.id }]);
+    const was = now as unknown as Record<string, unknown>;
+    const given = next as unknown as Record<string, unknown>;
+    const set: Record<string, unknown> = {};
+    const unset: string[] = [];
+    for (const key of DOC_FIELDS)
+      if (given[key] !== undefined) set[key] = given[key];
+      else if (was[key] !== undefined) unset.push(key);
+    if (Object.keys(set).length + unset.length > 0) {
+      const op: Op = { op: 'document', set, unset };
+      store.apply([op]);
+    }
+    const { nodes, edges, groups = [] } = next;
+    const out = store.run(paste, {
+      elements: { nodes, edges, groups },
+      offset: { x: 0, y: 0 },
+      keepIds: true,
+    });
+    if (!out.ok) failed = refusal(out);
+    store.clearSelection();
+  });
+  if (failed) return { status: 'failed', detail: failed };
+  const after = store.getState().doc;
+  return {
+    status: 'done',
+    nodes: after.nodes.length,
+    edges: after.edges.length,
+    groups: after.groups?.length ?? 0,
+  };
+}

@@ -146,6 +146,8 @@ export interface InspectorNumberProps {
   /** Whether an empty field sets `null`. Default false: it puts the old
    *  value back. */
   clearable?: boolean;
+  /** Shown while the value is `null`, such as the theme's default. */
+  placeholder?: string | undefined;
   className?: PartClassName<FieldState>;
 }
 
@@ -181,7 +183,8 @@ function InspectorNumber(props: InspectorNumberProps): ReactElement {
           ? typed
           : typeof props.value === 'number'
             ? props.value
-            : (props.min ?? 0);
+            : // Unset: a step starts from the default it shows.
+              Number(props.placeholder) || (props.min ?? 0);
       const by = (props.step ?? 1) * (e.shiftKey ? 10 : 1);
       const next =
         Math.round((base + (e.key === 'ArrowUp' ? by : -by)) * 100) / 100;
@@ -212,7 +215,7 @@ function InspectorNumber(props: InspectorNumberProps): ReactElement {
           min={props.min}
           max={props.max}
           value={draft.text}
-          placeholder={mixed ? words.mixed : undefined}
+          placeholder={mixed ? words.mixed : props.placeholder}
           onChange={e => draft.change(e.target.value)}
           onFocus={() => {
             stepping.current = false;

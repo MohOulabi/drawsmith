@@ -4,6 +4,7 @@ import { DEFAULT_KEYMAP, type KeyInput } from '../session/keymap';
 import {
   addBinding,
   ariaKeys,
+  bindingName,
   createKeymap,
   DEFAULT_BINDINGS,
   detectPlatform,
@@ -196,7 +197,42 @@ describe('command registry', () => {
     styleSelection: 'needs a style: a picker',
     clearWaypoints:
       'gives the selected edges back to the router; no key is expected, a host binds one if it wants it',
+    setGridSize: 'a document setting with a value: a panel',
+    toggleGrid:
+      "a view setting; the chord others use for it (Mod+') needs Shift on many layouts, so a host binds one if it wants it",
+    tidy: 'moves every node at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
+    tidySelection:
+      'moves the selection at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
   };
+
+  // The session's own actions with no key, and why.
+  const ACTIONS_NOT_BOUND: Record<string, string> = {
+    'select-connected':
+      'no chord for it is common to the tools people know: a palette or a menu runs it',
+    'select-reachable':
+      'no chord for it is common to the tools people know: a palette or a menu runs it',
+  };
+
+  it('leaves the actions it lists unbound', () => {
+    const named = new Set(DEFAULT_BINDINGS.map(bindingName));
+    for (const name of Object.keys(ACTIONS_NOT_BOUND))
+      expect(named.has(name), name).toBe(false);
+  });
+
+  it('binds copying and pasting a style as Figma does', () => {
+    const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+    const mac = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
+    expect(keymap(event('c', { ctrlKey: true, altKey: true }))).toEqual({
+      type: 'copy-style',
+    });
+    // Option composes a character on a Mac; the key is read by its place.
+    expect(
+      mac(event('ç', { code: 'KeyC', metaKey: true, altKey: true }))
+    ).toEqual({ type: 'copy-style' });
+    expect(
+      mac(event('√', { code: 'KeyV', metaKey: true, altKey: true }))
+    ).toEqual({ type: 'paste-style' });
+  });
 
   it('binds every command or says why not', () => {
     const bound = new Set(

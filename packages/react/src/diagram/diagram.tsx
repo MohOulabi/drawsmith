@@ -28,7 +28,8 @@ import {
   type ViewportController,
   type ViewportMode,
 } from '../editor/viewport';
-import { useCulling } from './cull';
+import type { RenderEdgeLabel, RenderNode } from './content';
+import { CULL_ABOVE, useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { HIDDEN, StateView } from './states';
@@ -71,6 +72,9 @@ export interface DiagramHandle {
   relayout(): void;
 }
 
+/** The content module, once loaded: every diagram on the page shares it. */
+let contentKit: typeof import('@drawsmith/react/content') | null = null;
+
 /** The event that activated a node: a click, or Enter or Space on it. */
 export type ActivateEvent = MouseEvent | KeyboardEvent;
 
@@ -102,6 +106,19 @@ export interface DiagramProps extends DiagramSceneOptions {
   onStateChange?: (state: DiagramState) => void;
   /** Called at most once a frame while the view moves. */
   onViewportChange?: (view: Viewport) => void;
+  /** Draws nodes with the host's own React content: a node it returns
+   *  something for keeps its shape, with the content in place of its label
+   *  (see `HostContent` for other choices); undefined leaves it as usual.
+   *  Give `nodeSize` for such nodes the document gives no size. The
+   *  content is HTML in a layer over the drawing; a press on it is a press
+   *  on the node, except on elements marked `data-ds-interactive`, which
+   *  take their own pointer and keys. The server's markup, the SVG string
+   *  and exports cannot run it, and draw such nodes as if it were not
+   *  given. */
+  renderNode?: RenderNode;
+  /** Draws edges' middle labels with the host's own React content, as
+   *  `renderNode` draws nodes. */
+  renderEdgeLabel?: RenderEdgeLabel;
   /** Replace what is shown before the first drawing is ready. */
   renderLoading?: () => ReactNode;
   /** Replace what is shown for a Mermaid type that cannot be drawn yet;
@@ -206,6 +223,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   const themeAttr = useThemeAttribute(theme);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const viewport = useRef<ViewportController | null>(null);
   const descriptionId = useId();
   // The first render, on a server and in the browser alike, draws a still
@@ -290,8 +308,68 @@ export function Diagram(props: DiagramProps): ReactElement {
     pinned: [active, current],
   });
 
+  const { renderNode, renderEdgeLabel } = props;
+  const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
+  // Content only once the view is live in a browser: the first render, on
+  // a server and while hydrating, is the plain picture.
+  const culled = useMemo(() => {
+    if (!custom || !cull.visible || !scene) return undefined;
+    const ids = new Set<Id>();
+    for (const i of cull.visible) {
+      const id = scene.items[i]?.id;
+      if (id !== undefined) ids.add(id);
+    }
+    return ids;
+  }, [custom, cull.visible, scene]);
+  // A large scene drawn whole, before culling has planned or because the
+  // view takes it all in, still mounts content only for what is near the
+  // view: none until the view exists.
+  let sight = culled;
+  if (custom && !sight && scene && scene.items.length > CULL_ABOVE) {
+    sight = new Set();
+    const r = viewport.current?.visibleRect();
+    if (r)
+      for (const b of ready?.geometry.nodes ?? [])
+        if (
+          b.x + b.w >= r.x - r.width / 2 &&
+          b.x <= r.x + r.width * 1.5 &&
+          b.y + b.h >= r.y - r.height / 2 &&
+          b.y <= r.y + r.height * 1.5
+        )
+          sight.add(b.id);
+  }
+  const [, seen] = useState(0);
+  // The content code is loaded the first time a diagram is given a
+  // renderer, so a page that never draws content never loads it.
+  const [kit, setKit] = useState(contentKit);
+  useEffect(() => {
+    if (!custom || kit) return;
+    let on = true;
+    import('@drawsmith/react/content').then(
+      m => {
+        contentKit = m;
+        if (on) setKit(m);
+      },
+      () => {}
+    );
+    return () => {
+      on = false;
+    };
+  }, [custom, kit]);
+  const contentMemory = useRef<unknown>(null);
+  const content = kit?.resolveContent(contentMemory, {
+    renderNode,
+    renderEdgeLabel,
+    doc: mounted ? ready?.doc : undefined,
+    geometry: ready?.geometry,
+    scene,
+    only: sight,
+    theme: themeAttr,
+  });
+
   const apply = (v: Viewport): void => {
     groupRef.current?.setAttribute('transform', transformOf(v));
+    contentKit?.placeContent(contentRef.current, v);
     const seen = viewport.current?.visibleRect();
     if (seen)
       cull.view({ x: seen.x, y: seen.y, w: seen.width, h: seen.height });
@@ -320,6 +398,13 @@ export function Diagram(props: DiagramProps): ReactElement {
     };
   }, [live, mode]);
 
+  // A large scene's content waits for the view; ask for it once it exists.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per live view
+  useLayoutEffect(() => {
+    if (custom && live && (scene?.items.length ?? 0) > CULL_ABOVE)
+      seen(n => n + 1);
+  }, [custom, live]);
+
   // A new drawing of the same diagram: a fitted view follows it, gliding
   // along with the items, and a view the reader moved stays where it is.
   // The items set off from where they were before the first paint.
@@ -337,6 +422,13 @@ export function Diagram(props: DiagramProps): ReactElement {
         moving.current,
         viewport.current?.get().zoom ?? 1
       );
+    if (contentRef.current && plan.before)
+      startTransition(
+        contentRef.current,
+        plan,
+        moving.current,
+        viewport.current?.get().zoom ?? 1
+      );
     const fading = leavingRef.current;
     if (fading && leaving) fadeOut(fading, () => setFaded(plan));
     onScreen.current = { scene: plan.scene, geometry: ready.geometry };
@@ -347,6 +439,35 @@ export function Diagram(props: DiagramProps): ReactElement {
     });
     apply(vp.get());
   }, [plan]);
+
+  // The content layer goes where the view shows the drawing: moved with
+  // the view when it is live, else fitted where the still picture's
+  // viewBox puts it, again whenever the picture's box changes size.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the layer exists exactly when custom and mounted
+  useLayoutEffect(() => {
+    const layer = contentRef.current;
+    const svg = svgRef.current;
+    if (!layer || !svg || !scene) return;
+    const vp = viewport.current;
+    if (vp) return kit?.placeContent(layer, vp.get());
+    const vb = scene.viewBox;
+    const settle = (): void => {
+      const a = svg.getBoundingClientRect();
+      const root = layer.parentElement as HTMLElement;
+      const b = root.getBoundingClientRect();
+      const k = a.width / vb.w || 1;
+      kit?.placeContent(layer, {
+        x: a.left - b.left - root.clientLeft - vb.x * k,
+        y: a.top - b.top - root.clientTop - vb.y * k,
+        zoom: k,
+      });
+    };
+    settle();
+    if (typeof ResizeObserver !== 'function') return;
+    const watch = new ResizeObserver(settle);
+    watch.observe(svg);
+    return () => watch.disconnect();
+  }, [kit, custom, mounted, live, scene?.viewBox]);
 
   // A new diagram has new nodes: forget the way back and the ring. The
   // same diagram grown or rearranged keeps them, with the ring drawn
@@ -584,9 +705,11 @@ export function Diagram(props: DiagramProps): ReactElement {
           {...(focus ? { focus } : {})}
           {...(cull.visible ? { visible: cull.visible } : {})}
           {...(cull.cut ? { cut: cull.cut } : {})}
+          swap={content?.swap}
         />
       ) : null,
     [
+      content?.swap,
       scene,
       elements.links,
       clickNodes,
@@ -723,6 +846,9 @@ export function Diagram(props: DiagramProps): ReactElement {
             ) : null}
           </g>
         </svg>
+        {kit && content && custom && mounted ? (
+          <kit.ContentLayer ref={contentRef} placed={content.placed} />
+        ) : null}
       </>
     );
   } else {

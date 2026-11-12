@@ -1,21 +1,30 @@
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
+export { connectedSelection } from './connected';
 export type {
   BackgroundArgs,
   DirectionArgs,
+  EditorGrid,
   GridArgs,
+  GridSizeArgs,
   GridStyle,
   LayoutArgs,
   RowArgs,
 } from './document';
 export {
   addRow,
+  editorGrid,
+  GRID_SIZE,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
   removeRow,
   setBackground,
   setDirection,
   setGrid,
+  setGridSize,
   setLayout,
   setRow,
+  toggleGrid,
 } from './document';
 export type {
   AddNodeArgs,
@@ -107,7 +116,9 @@ export {
   ungroup,
 } from './structure';
 export type { StyleArgs, StylePatch } from './style';
-export { styleSelection } from './style';
+export { elementStyle, styleSelection } from './style';
+export type { TidyArgs, TidyRequest, TidySelectionArgs } from './tidy';
+export { tidy, tidyRequest, tidySelection } from './tidy';
 export type {
   Command,
   CommandContext,

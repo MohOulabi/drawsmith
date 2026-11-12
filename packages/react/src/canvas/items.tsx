@@ -8,7 +8,12 @@
 // exactly as the viewer draws them.
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
-import { fmt, type Scene, type SceneElement } from '@drawsmith/core/svg';
+import {
+  fmt,
+  type Scene,
+  type SceneElement,
+  type SceneItem,
+} from '@drawsmith/core/svg';
 import { SceneNode } from '@drawsmith/react';
 import { memo, type ReactElement } from 'react';
 import { itemShift } from '../editor/session';
@@ -135,16 +140,20 @@ export interface CanvasItemsProps {
   /** Ids of the elements to draw; absent: all of them. The background is
    *  always drawn. */
   only?: ReadonlySet<Id> | undefined;
+  /** The item to draw in place of each, as `SceneItems` takes it; given
+   *  the item as built, before any move. */
+  swap?: ((item: SceneItem) => SceneItem) | undefined;
 }
 
 /** The items of a large scene, in paint order. */
 export function CanvasItems(props: CanvasItemsProps): ReactElement {
-  const { scene, only } = props;
+  const { scene, only, swap } = props;
   const out: ReactElement[] = [];
   scene.items.forEach((item, index) => {
     if (only && item.id !== undefined && !only.has(item.id)) return;
     const s = itemShift(item);
-    const shown = s?.base ?? item;
+    const built = s?.base ?? item;
+    const shown = swap ? swap(built) : built;
     out.push(
       <Item
         key={

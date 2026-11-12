@@ -55,6 +55,7 @@ export {
   type EditorOptions,
   type EditorStatus,
 } from './session';
+export type { Glide } from './tidy';
 export {
   LONG_PRESS_MS,
   type PointerKind,

@@ -533,7 +533,7 @@ export interface DiagramGroup {
  *   `meta`, on the document, a node, an edge or a group. The engine carries it
  *   through every edit and never reads it to draw or lay out. The one
  *   convention is `meta.editor` on the document, where the editor's default
- *   UI keeps its view settings (the grid style).
+ *   UI keeps its view settings (the grid's style and size).
  * - **Array order is paint order.** Later nodes are drawn above earlier ones;
  *   groups are drawn beneath all nodes, outer groups beneath inner ones.
  * - **Adding fields and values after v1.** Later 1.x releases may add new
@@ -571,6 +571,6 @@ export interface DiagramDoc {
   /** The groups. Absent: none. */
   groups?: DiagramGroup[];
   /** Host data, and the editor's view settings under `meta.editor` (such as
-   *  the grid style). Absent: none. */
+   *  the grid's style and size). Absent: none. */
   meta?: Meta;
 }

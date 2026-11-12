@@ -39,11 +39,24 @@ const PATHS = {
   alignBottom: 'M3 20h18M7 4h4v12H7zM14 9h4v7h-4z',
   spaceAcross: 'M4 3v18M20 3v18M9 7h6v10H9z',
   spaceDown: 'M3 4h18M3 20h18M7 9h10v6H7z',
+  map: 'M3 5h18v14H3zM12 9h6v6h-6z',
+  command: 'M4 6h16M4 12h10M4 18h6',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  panelStart: 'M3 4h18v16H3zM9 4v16',
+  panelEnd: 'M3 4h18v16H3zM15 4v16',
+  tidy: 'M9 3h6v4H9zM3 17h6v4H3zM15 17h6v4h-6zM12 7v5M6 17v-5h12v5',
 } as const;
 
 /** Icons that point along the line of reading, drawn mirrored right to
  *  left by the stylesheet. */
-const FLIPS: readonly string[] = ['undo', 'redo', 'next'];
+const FLIPS: readonly string[] = [
+  'undo',
+  'redo',
+  'next',
+  'panelStart',
+  'panelEnd',
+];
 
 /** The name of a built-in icon. */
 export type IconName = keyof typeof PATHS;

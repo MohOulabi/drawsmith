@@ -22,7 +22,7 @@ import {
   type PreparedDiagram,
 } from '@drawsmith/react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 
 /** What a prepared file holds: the input and its drawing. */
 interface Prepared {
@@ -227,7 +227,12 @@ async function start(): Promise<void> {
   }
   const data = await (await fetch(`/bench-data/${file}`)).json();
   await document.fonts.ready;
-  createRoot(root).render(
+  // One root for the page's life: a hot reload in the dev server renders
+  // into the root it made before rather than making a second one.
+  const made: Root =
+    (import.meta.hot?.data.root as Root | undefined) ?? createRoot(root);
+  if (import.meta.hot) import.meta.hot.data.root = made;
+  made.render(
     viewFile ? <View data={data as Prepared} /> : <Chain doc={data} />
   );
 }

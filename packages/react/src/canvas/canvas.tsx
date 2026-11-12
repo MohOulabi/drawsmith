@@ -3,16 +3,25 @@
 // component only hosts its element, draws the scene and the overlay it
 // hands out, and applies the view as a transform without rendering.
 
-import type { ShapeRegistry } from '@drawsmith/core';
+import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import type { IconSet } from '@drawsmith/core/svg';
+import type { IconSet, Scene } from '@drawsmith/core/svg';
 import { CULL_ABOVE, SCENE_STYLE, SceneItems } from '@drawsmith/react';
+import {
+  ContentLayer,
+  type ContentOutput,
+  placeContent,
+  type RenderEdgeLabel,
+  type RenderNode,
+  resolveContent,
+} from '@drawsmith/react/content';
 import {
   type CSSProperties,
   type ReactElement,
   type Ref,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -38,6 +47,8 @@ import {
 } from '../editor/session';
 import type { Viewport } from '../editor/viewport';
 import { RootContext } from '../hooks/context';
+import { startGlide } from './glide';
+import { GridLayer, placeGrid, useGrid } from './grid';
 import { CanvasItems, type DrawnArea, inArea, planArea } from './items';
 import { OverlayLayer } from './overlay';
 import { TextFieldLayer } from './text-field';
@@ -53,6 +64,8 @@ export interface CanvasHandle {
   /** The editing session, for hosts that drive it directly; null before
    *  the canvas is in the page. */
   getEditor(): Editor | null;
+  /** Gives the canvas keyboard focus. */
+  focus(): void;
 }
 
 /** Props of `Canvas`. */
@@ -89,9 +102,26 @@ export interface CanvasProps {
   /** The shapes nodes are drawn with. Absent: the `Root`'s, else the
    *  default registry. */
   shapes?: ShapeRegistry;
+  /** Draws nodes with the host's own React content, as `Diagram` does,
+   *  told whether each is selected or hovered. A press on content selects
+   *  and drags its node; elements marked `data-ds-interactive` take their
+   *  own pointer and keys instead. A node whose label the content replaces
+   *  has no text field: a double click, Enter, F2 or typing leaves it
+   *  alone (return `{ content, under: 'all' }` to keep the label drawn and
+   *  editable). Exports draw such nodes as if it were not given. */
+  renderNode?: RenderNode;
+  /** Draws edges' middle labels with the host's own React content, as
+   *  `renderNode` draws nodes. */
+  renderEdgeLabel?: RenderEdgeLabel;
+  /** The size of nodes the host draws itself, for those the document
+   *  gives none; see `MeasureOptions.nodeSize`. Read whenever a node is
+   *  measured. */
+  nodeSize?: (node: DiagramNode) => { w: number; h: number } | undefined;
 }
 
 const ZOOM_STEP = 1.25;
+/** Leaves the scene's background out of a canvas showing the grid. */
+const GRID_STYLE = '.ds-diagram[data-grid] .ds-background{display:none}';
 
 const HIDDEN: CSSProperties = {
   position: 'absolute',
@@ -104,6 +134,15 @@ const HIDDEN: CSSProperties = {
 
 function transformOf(v: Viewport): string {
   return `translate(${v.x} ${v.y}) scale(${v.zoom})`;
+}
+
+/** The colour of a scene's background, which the canvas takes while the
+ *  grid is shown. */
+function backgroundOf(scene: Scene | null): string | undefined {
+  const el = scene?.items.find(i => i.part === 'background')?.elements[0];
+  return el && 'fill' in el && typeof el.fill === 'string'
+    ? el.fill
+    : undefined;
 }
 
 /** Where the canvas gets its store: its own prop, else the `Root` it is
@@ -162,6 +201,20 @@ export function Canvas(props: CanvasProps): ReactElement {
   const themeAttr = useThemeAttribute(theme);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
+  const itemsRef = useRef<SVGGElement>(null);
+  const gridRef = useRef<SVGGElement>(null);
+  const grid = useGrid(store);
+  const gridNow = useRef(grid);
+  gridNow.current = grid;
+  const gridId = useId();
+  /** The last glide started, so each runs once. */
+  const glided = useRef(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const overRef = useRef<SVGGElement>(null);
+  const nodeSize = useRef(props.nodeSize);
+  nodeSize.current = props.nodeSize;
+  const contentMemory = useRef<unknown>(null);
+  const content = useRef<ContentOutput | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   /** What part of a large diagram is drawn; null: all of it. */
   const [area, setArea] = useState<DrawnArea>(null);
@@ -189,6 +242,8 @@ export function Canvas(props: CanvasProps): ReactElement {
       ...(keymap ? { keymap } : {}),
       ...(commands ? { commands } : {}),
       onClipboard: result => onClipboard.current?.(result),
+      nodeSize: node => nodeSize.current?.(node),
+      textEditable: id => content.current?.labelShown(id) !== false,
     });
     // A large diagram keeps only what is near the view in the page: the
     // view is checked as it moves, without rendering, and what is drawn
@@ -210,6 +265,9 @@ export function Canvas(props: CanvasProps): ReactElement {
     };
     const apply = (v: Viewport): void => {
       groupRef.current?.setAttribute('transform', transformOf(v));
+      placeGrid(gridRef.current, gridNow.current, v);
+      overRef.current?.setAttribute('transform', transformOf(v));
+      placeContent(contentRef.current, v);
       onView.current?.(v);
       replan();
     };
@@ -239,6 +297,10 @@ export function Canvas(props: CanvasProps): ReactElement {
     editor?.setLabels(labels);
   }, [editor, labels]);
 
+  useLayoutEffect(() => {
+    if (editor) placeGrid(gridRef.current, grid, editor.viewport.get());
+  }, [editor, grid]);
+
   useEffect(() => {
     if (!editor || !listensForMenu) return;
     return editor.onContextMenu(request => onMenu.current?.(request));
@@ -265,6 +327,11 @@ export function Canvas(props: CanvasProps): ReactElement {
     () => editor?.getStatus() ?? 'loading',
     () => 'loading' as const
   );
+  const busy = useSyncExternalStore(
+    subscribe,
+    () => editor?.isBusy() ?? false,
+    () => false
+  );
 
   useImperativeHandle(
     ref,
@@ -274,6 +341,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       zoomOut: () => editor?.viewport.zoomBy(1 / ZOOM_STEP, { animate: true }),
       zoomTo: zoom => editor?.viewport.zoomTo(zoom, { animate: true }),
       getEditor: () => editor,
+      focus: () => editor?.focus(),
     }),
     [editor]
   );
@@ -284,32 +352,74 @@ export function Canvas(props: CanvasProps): ReactElement {
   // time the scene changes, so what is dragged is drawn wherever it goes
   // near the view.
   const big = scene !== null && scene.items.length > CULL_ABOVE;
+  // A tidy's nodes glide to their new places once the new scene is in the
+  // page and before it is painted; a culled scene changes at once.
+  useLayoutEffect(() => {
+    const glide = editor?.getGlide();
+    const geometry = editor?.getGeometry();
+    if (!glide || glide.id === glided.current || !scene) return;
+    glided.current = glide.id;
+    if (!big && itemsRef.current && geometry)
+      startGlide(itemsRef.current, glide, geometry);
+  }, [editor, scene, big]);
+  // With the grid shown the scene's background is left out, so the grid
+  // behind it shows, and the canvas takes its colour.
+  const gridOn = grid.style !== 'none';
+  const backdrop = gridOn ? backgroundOf(scene) : undefined;
   const only = useMemo(() => {
     const g = editor?.getGeometry();
     if (!big || !area || !g || !scene) return undefined;
     return inArea(g, area);
   }, [editor, big, area, scene]);
+  const { renderNode, renderEdgeLabel } = props;
+  const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
+  const shown = resolveContent(contentMemory, {
+    renderNode,
+    renderEdgeLabel,
+    doc: editor ? store.getState().doc : undefined,
+    geometry: editor?.getGeometry(),
+    scene,
+    only: big ? only : undefined,
+    selection: store.getState().selection,
+    hover: overlay?.hover?.id ?? null,
+    theme: themeAttr,
+  });
+  content.current = custom ? shown : null;
+  const swap = shown.swap;
   const items = useMemo(
     () =>
       scene ? (
         big ? (
-          <CanvasItems scene={scene} only={only} />
+          <CanvasItems scene={scene} only={only} swap={swap} />
         ) : (
-          <SceneItems scene={scene} />
+          <SceneItems scene={scene} swap={swap} />
         )
       ) : null,
-    [scene, big, only]
+    [scene, big, only, swap]
   );
+  // The layers follow the view from the start, and from when content is
+  // first given.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the layers appear when content is first given
+  useLayoutEffect(() => {
+    if (!editor) return;
+    const v = editor.viewport.get();
+    overRef.current?.setAttribute('transform', transformOf(v));
+    placeContent(contentRef.current, v);
+  }, [editor, custom]);
+  const over = overlay ? (
+    <OverlayLayer overlay={overlay} area={big ? area : null} />
+  ) : null;
 
   return (
     <div
       className={className ? `ds-canvas ${className}` : 'ds-canvas'}
       data-theme={themeAttr}
       data-status={status}
+      data-busy={busy || undefined}
       style={{
         position: 'relative',
         overflow: 'hidden',
-        background: 'var(--ds-bg)',
+        background: backdrop ?? 'var(--ds-bg)',
         color: 'var(--ds-ink)',
         ...style,
       }}
@@ -321,7 +431,8 @@ export function Canvas(props: CanvasProps): ReactElement {
         role='application'
         aria-roledescription={labels.canvasRole}
         aria-label={title ?? labels.canvas}
-        aria-busy={status === 'loading' || undefined}
+        aria-busy={status === 'loading' || busy || undefined}
+        data-grid={gridOn ? grid.style : undefined}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: an application takes keys while it has focus
         tabIndex={0}
         style={{
@@ -338,16 +449,41 @@ export function Canvas(props: CanvasProps): ReactElement {
           ...SCENE_STYLE,
         }}
       >
+        {gridOn ? (
+          <>
+            <style>{GRID_STYLE}</style>
+            <GridLayer id={gridId} grid={grid} ref={gridRef} />
+          </>
+        ) : null}
         <g ref={groupRef}>
           {/* The drawing is described by the editor's own announcements;
               its items are not read one by one. */}
           {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in the drawing takes focus; the canvas does */}
-          <g aria-hidden='true'>{items}</g>
-          {overlay ? (
-            <OverlayLayer overlay={overlay} area={big ? area : null} />
-          ) : null}
+          <g ref={itemsRef} aria-hidden='true'>
+            {items}
+          </g>
+          {custom ? null : over}
         </g>
       </svg>
+      {custom ? (
+        <>
+          <ContentLayer ref={contentRef} placed={shown.placed} />
+          {/* Selection, handles and guides go over the content. */}
+          <svg
+            aria-hidden='true'
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none',
+              ...SCENE_STYLE,
+            }}
+          >
+            <g ref={overRef}>{over}</g>
+          </svg>
+        </>
+      ) : null}
       <TextFieldLayer editor={editor} field={overlay?.field ?? null} />
       <div role='status' aria-live='polite' style={HIDDEN}>
         {said}

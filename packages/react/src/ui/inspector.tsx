@@ -11,7 +11,6 @@ import {
   DIRECTIONS,
   FONT_KEYS,
   FONT_WEIGHTS,
-  type Geometry,
   type Id,
   ROUTINGS,
 } from '@drawsmith/core';
@@ -21,8 +20,13 @@ import {
   type Box,
   type Command,
   distribute,
+  editorGrid,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
+  type GridStyle,
   lookup,
   moveBy,
+  type RunOptions,
   relabel,
   renameGroup,
   resize,
@@ -30,18 +34,21 @@ import {
   setBackground,
   setCollapsed,
   setDirection,
+  setGrid,
+  setGridSize,
   setHidden,
-  styleSelection,
 } from '@drawsmith/core/edit';
 import {
+  useBox,
+  useBoxes,
   useCommands,
   useDiagramStore,
-  useEditor,
   useIcons,
   useLabels,
   useSelection,
   useShapes,
   useStyle,
+  useStyleDefaults,
 } from '@drawsmith/react/edit';
 import {
   type ComponentType,
@@ -50,7 +57,6 @@ import {
   type ReactNode,
   useCallback,
   useRef,
-  useSyncExternalStore,
 } from 'react';
 import {
   type ColourPickerProps,
@@ -67,19 +73,17 @@ import { classOf, dataOf, type PartClassName } from './parts';
 import { allSelected, useRead } from './read';
 import { Toolbar } from './toolbar';
 
-/** Runs a command as one undo step; with `continued`, as part of the step
- *  this hook made last, when nothing has changed since. */
-type Run = <A>(command: Command<A>, args: A, continued?: boolean) => void;
+/** Does `act` as one undo step; with `continued`, as part of the step this
+ *  hook made last, when nothing has changed since. */
+type Step = (continued: boolean, act: (options?: RunOptions) => void) => void;
 
-function useRun(): Run {
+function useStep(): Step {
   const store = useDiagramStore();
   const last = useRef(-1);
   return useCallback(
-    <A,>(command: Command<A>, args: A, continued = false) => {
+    (continued, act) => {
       const version = store.getState().version;
-      store.run(
-        command,
-        args,
+      act(
         continued && version === last.current
           ? { merge: true, ifVersion: version }
           : undefined
@@ -90,23 +94,32 @@ function useRun(): Run {
   );
 }
 
-/** A style change to the selection, as `run` makes it. */
-function useSetStyle(): (patch: StylePatch, continued?: boolean) => void {
-  const run = useRun();
-  return (patch, continued) => run(styleSelection, { style: patch }, continued);
+/** Runs a command as one undo step; with `continued`, as part of the step
+ *  this hook made last, when nothing has changed since. */
+type Run = <A>(command: Command<A>, args: A, continued?: boolean) => void;
+
+function useRun(): Run {
+  const store = useDiagramStore();
+  const step = useStep();
+  return useCallback(
+    <A,>(command: Command<A>, args: A, continued = false) =>
+      step(continued, options => store.run(command, args, options)),
+    [store, step]
+  );
 }
 
-const NO_SUBSCRIBE = () => () => {};
+/** A style change to the selection, through `useStyle`, with a run of
+ *  arrow-key steps as one undo step. */
+function useSetStyle(): (patch: StylePatch, continued?: boolean) => void {
+  const { set } = useStyle();
+  const step = useStep();
+  return (patch, continued = false) =>
+    step(continued, options => set(patch, options));
+}
 
-/** Where the canvas draws everything, or null without a canvas. */
-function useGeometry(): Geometry | null {
-  const editor = useEditor();
-  const get = () => editor?.getGeometry() ?? null;
-  return useSyncExternalStore(
-    editor?.subscribe ?? NO_SUBSCRIBE,
-    get,
-    () => null
-  );
+/** A default as a field shows it while unset. */
+function shown(value: number | string | undefined): string | undefined {
+  return value === undefined ? undefined : String(value);
 }
 
 /** Props of `Inspector.Section`. */
@@ -133,6 +146,7 @@ function TextSection(props: { id: Id | null }): ReactElement | null {
   const { id } = props;
   const words = useUiLabels();
   const { values } = useStyle();
+  const defaults = useStyleDefaults();
   const run = useRun();
   const set = useSetStyle();
   const kind = useRead(s => (id ? lookup(s.doc, id)?.kind : undefined));
@@ -167,6 +181,7 @@ function TextSection(props: { id: Id | null }): ReactElement | null {
         <InspectorNumber
           label={words.fontSize}
           value={values.fontSize ?? null}
+          placeholder={shown(defaults.fontSize)}
           min={1}
           max={1000}
           clearable
@@ -194,6 +209,7 @@ function ShapeSection(): ReactElement | null {
   const words = useUiLabels();
   const labels = useLabels();
   const { values } = useStyle();
+  const defaults = useStyleDefaults();
   const set = useSetStyle();
   const shapes = useShapes();
   const icons = useIcons();
@@ -232,6 +248,7 @@ function ShapeSection(): ReactElement | null {
         <InspectorNumber
           label={words.radius}
           value={values.radius ?? null}
+          placeholder={shown(defaults.radius)}
           min={0}
           clearable
           onCommit={(radius, more) => set({ radius }, more)}
@@ -276,6 +293,7 @@ function ColourSection(props: {
 function LineSection(): ReactElement | null {
   const words = useUiLabels();
   const { values } = useStyle();
+  const defaults = useStyleDefaults();
   const set = useSetStyle();
   const heads = ARROW_HEADS.map(h => ({ value: h, label: words.headName(h) }));
   if (!('strokeWidth' in values) && !('dash' in values)) return null;
@@ -285,6 +303,7 @@ function LineSection(): ReactElement | null {
         <InspectorNumber
           label={words.strokeWidth}
           value={values.strokeWidth ?? null}
+          placeholder={shown(defaults.strokeWidth)}
           min={0}
           max={100}
           clearable
@@ -340,17 +359,13 @@ function PlaceSection(props: { id: Id }): ReactElement | null {
   const { id } = props;
   const words = useUiLabels();
   const run = useRun();
-  const geometry = useGeometry();
+  const drawn = useBox(id);
   // Read apart: the element is the store's own object, so it compares the
   // same until it changes.
   const kind = useRead(s => lookup(s.doc, id)?.kind);
   const found = useRead(s => lookup(s.doc, id)?.el);
   if (!found || !kind || kind === 'edge') return null;
   const el = found as { x?: number; y?: number; w?: number; h?: number };
-  const drawn =
-    kind === 'node'
-      ? geometry?.nodes.find(b => b.id === id)
-      : geometry?.groups.find(b => b.id === id);
   const x = el.x ?? drawn?.x;
   const y = el.y ?? drawn?.y;
   const w = el.w ?? drawn?.w;
@@ -400,19 +415,11 @@ function ArrangeSection(props: { count: number }): ReactElement {
   const { count } = props;
   const words = useUiLabels();
   const run = useRun();
-  const store = useDiagramStore();
-  const editor = useEditor();
   const registered = new Set(useCommands().map(c => c.name));
   const hidden = useRead(s => allSelected(s, 'hidden'));
   // Boxes as drawn, so nodes whose place is layout's count too.
-  const boxes = () => {
-    const out: Record<Id, Box> = {};
-    const g = editor?.getGeometry();
-    const ids = new Set(store.getState().selection);
-    for (const b of [...(g?.nodes ?? []), ...(g?.groups ?? [])])
-      if (ids.has(b.id)) out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
-    return out;
-  };
+  const drawn = useBoxes(useSelection().ids);
+  const boxes = (): Record<Id, Box> => ({ ...drawn });
   const button = (name: string, icon: IconName) =>
     registered.has(name) ? (
       <Toolbar.Button command={name} icon={<Icon name={icon} />} />
@@ -486,7 +493,10 @@ function FrameSection(props: { id: Id }): ReactElement | null {
   );
 }
 
-/** With nothing selected: the diagram's direction and background. */
+const GRIDS: readonly GridStyle[] = ['none', 'dots', 'lines'];
+
+/** With nothing selected: the diagram's direction, background and grid,
+ *  with the grid's size while it is shown. */
 function DiagramSection(props: {
   picker: ComponentType<ColourPickerProps> | undefined;
 }): ReactElement {
@@ -494,6 +504,8 @@ function DiagramSection(props: {
   const run = useRun();
   const direction = useRead(s => s.doc.direction ?? 'TB');
   const background = useRead(s => s.doc.background ?? null);
+  const grid = useRead(s => editorGrid(s.doc).style);
+  const gridSize = useRead(s => editorGrid(s.doc).size);
   return (
     <InspectorSection label={words.sectionDiagram}>
       <InspectorSelect
@@ -513,6 +525,25 @@ function DiagramSection(props: {
         picker={props.picker}
         onChange={color => run(setBackground, { color })}
       />
+      <InspectorSelect
+        label={words.grid}
+        value={grid}
+        options={GRIDS.map(g => ({ value: g, label: words.gridName(g) }))}
+        onChange={g => {
+          if (g) run(setGrid, { grid: g });
+        }}
+      />
+      {grid === 'none' ? null : (
+        <InspectorNumber
+          label={words.gridSize}
+          value={gridSize}
+          min={GRID_SIZE_MIN}
+          max={GRID_SIZE_MAX}
+          onCommit={(size, more) => {
+            if (size !== null) run(setGridSize, { size }, more);
+          }}
+        />
+      )}
     </InspectorSection>
   );
 }

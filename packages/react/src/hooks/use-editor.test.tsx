@@ -243,4 +243,26 @@ describe('useViewport', () => {
     expect(snap?.bounds).not.toBeNull();
     off?.();
   });
+
+  it('puts a canvas point in the middle of the view, and pans by pixels', async () => {
+    const { container } = setup(
+      <>
+        <View />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    await waitFor(() => expect(seen.view?.get()).not.toBeNull());
+    const middle = () => {
+      const r = seen.view?.get()?.visible;
+      return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+    };
+    act(() => seen.view?.panTo(300, -40));
+    const at = middle();
+    expect(at?.x).toBeCloseTo(300, 5);
+    expect(at?.y).toBeCloseTo(-40, 5);
+    const zoom = seen.view?.get()?.view.zoom ?? 1;
+    act(() => seen.view?.panBy(50, 0));
+    expect(middle()?.x).toBeCloseTo(300 - 50 / zoom, 5);
+  });
 });

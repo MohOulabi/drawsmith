@@ -1,3 +1,10 @@
+export type {
+  ContentState,
+  ContentUnder,
+  HostContent,
+  RenderEdgeLabel,
+  RenderNode,
+} from './content';
 export { CULL_ABOVE } from './cull';
 export {
   type ActivateEvent,

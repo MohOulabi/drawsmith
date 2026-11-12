@@ -36,6 +36,7 @@ import {
   setCollapsed,
   setDirection,
   setGrid,
+  setGridSize,
   setGroup,
   setHidden,
   setLayout,
@@ -44,6 +45,9 @@ import {
   setRow,
   setWaypoints,
   styleSelection,
+  tidy,
+  tidySelection,
+  toggleGrid,
   ungroup,
 } from '../commands';
 import type { Command } from '../commands/types';
@@ -70,6 +74,10 @@ export interface CommandEntry {
   readonly run: Command<never>;
   /** What a palette shows. Absent: the palette makes one from the name. */
   readonly title?: string;
+  /** Whether it needs arguments to do anything (`some`) or acts on the
+   *  selection with none (`none`), so a palette knows whether to list it.
+   *  Absent: not said. */
+  readonly args?: 'none' | 'some';
 }
 
 /** The built-in commands, by their stable names: the names they are
@@ -109,6 +117,7 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   setCollapsed,
   setDirection,
   setGrid,
+  setGridSize,
   setGroup,
   setHidden,
   setLayout,
@@ -117,6 +126,9 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   setRow,
   setWaypoints,
   styleSelection,
+  tidy,
+  tidySelection,
+  toggleGrid,
   ungroup,
 };
 
@@ -129,7 +141,11 @@ export function commandProblem(entry: CommandEntry): string | undefined {
     functionsProblem(entry, ['run']) ??
     (entry.title !== undefined && typeof entry.title !== 'string'
       ? 'title must be a string'
-      : undefined)
+      : entry.args !== undefined &&
+          entry.args !== 'none' &&
+          entry.args !== 'some'
+        ? 'args must be none or some'
+        : undefined)
   );
 }
 
@@ -150,13 +166,15 @@ export const defaultCommandRegistry: CommandRegistry =
 export function registerCommand<A>(
   name: string,
   run: Command<A>,
-  options: { title?: string } = {},
+  options: { title?: string; args?: 'none' | 'some' } = {},
   registry: CommandRegistry = defaultCommandRegistry
 ): void {
   const entry: CommandEntry = { name, run };
-  registry.register(
-    options.title === undefined ? entry : { ...entry, title: options.title }
-  );
+  registry.register({
+    ...entry,
+    ...(options.title === undefined ? {} : { title: options.title }),
+    ...(options.args === undefined ? {} : { args: options.args }),
+  });
 }
 
 /** Runs the command named `name` from `registry` on `store`. Throws when no

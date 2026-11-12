@@ -7,7 +7,8 @@ export default defineConfig({
   preview: { port: 3142, strictPort: true },
   /* bench.html is a bare page that scripts/bench.ts times the viewer
      with; it is built beside the app but nothing links to it. edit.html is
-     the editor, and kit.html the editor with the UI kit. */
+     the editor, and kit.html the editor with the UI kit. custom.html
+     draws nodes with the page's own React components. */
   build: {
     rolldownOptions: {
       input: {
@@ -15,6 +16,7 @@ export default defineConfig({
         edit: 'edit.html',
         kit: 'kit.html',
         bench: 'bench.html',
+        custom: 'custom.html',
       },
     },
   },

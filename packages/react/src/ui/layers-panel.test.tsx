@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
+import { rebind } from '@drawsmith/react/edit';
 import {
   act,
   cleanup,
@@ -171,6 +172,47 @@ describe('LayersPanel', () => {
     expect(s.getState().doc.nodes[2]?.hidden).toBe(true);
     key(tree, 'L', { ctrlKey: true, shiftKey: true });
     expect(s.getState().doc.nodes[2]?.locked).toBe(true);
+  });
+
+  it('hides and locks a row by the keys the host bound, and names them', () => {
+    const s = store(DOC);
+    render(
+      <Kit
+        store={s}
+        canvas={false}
+        keymap={d =>
+          rebind(rebind(d, 'setHidden', 'Alt+J'), 'setLocked', 'Alt+K')
+        }
+      >
+        <LayersPanel />
+      </Kit>
+    );
+    const tree = screen.getByRole('tree', { name: 'Layers' });
+    const start = screen.getByRole('treeitem', { name: 'Start' });
+    expect(
+      within(start)
+        .getByRole('button', { name: 'Hide' })
+        .getAttribute('aria-keyshortcuts')
+    ).toBe('Alt+J');
+    act(() => tree.focus());
+    key(tree, 'Home');
+    // The default chord no longer hides.
+    key(tree, 'H', { ctrlKey: true, shiftKey: true });
+    expect(s.getState().doc.nodes[2]?.hidden).toBeUndefined();
+    key(tree, 'j', { altKey: true });
+    expect(s.getState().doc.nodes[2]?.hidden).toBe(true);
+    key(tree, 'k', { altKey: true });
+    expect(s.getState().doc.nodes[2]?.locked).toBe(true);
+    // Only the row's element: nothing else is selected or changed.
+    expect(s.getState().doc.nodes[0]?.hidden).toBeUndefined();
+  });
+
+  it('names an unlabelled edge by its ends', () => {
+    setup({
+      ...DOC,
+      edges: [{ id: 'e', from: 'a', to: 'c' }],
+    } as DiagramDoc);
+    expect(rows()).toContain('Start to Store');
   });
 
   it('renames in place: a label, a frame’s title, or a name of its own', () => {

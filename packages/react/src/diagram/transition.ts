@@ -266,7 +266,8 @@ export type Movements = WeakMap<Element, Animation>;
 /**
  * Starts the plan's movements on the items drawn inside `layer` (each a
  * `<g>` with `data-kind`, `data-id` and a `ds-<part>` class, as
- * `SceneItems` draws them). Call it after the new scene is in the page and
+ * `SceneItems` draws them, or an element with `data-part`, as a host's
+ * content is placed). Call it after the new scene is in the page and
  * before the browser paints. An element still moving from an earlier plan
  * starts from where it is now. Does nothing where the browser has no
  * element animations.
@@ -291,7 +292,10 @@ export function startTransition(
     const kind = el.getAttribute('data-kind');
     const id = el.getAttribute('data-id');
     if (kind === null || id === null) continue;
-    const part = (el.getAttribute('class') ?? '').replace(/^ds-/, '');
+    // A host's content names its part; a scene item has it as its class.
+    const part =
+      el.getAttribute('data-part') ??
+      (el.getAttribute('class') ?? '').replace(/^ds-/, '');
     const key = `${part}:${kind}:${id}`;
     let shift = plan.moves.get(key) ?? null;
     const running = moving.get(el);

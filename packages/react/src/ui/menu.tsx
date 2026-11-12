@@ -60,6 +60,9 @@ export interface MenuFrameProps {
   onClose(reason: MenuCloseReason): void;
   /** The item to focus first. Default `first`. */
   focus?: 'first' | 'last';
+  /** Gives focus back when the menu closes. Absent: to whatever had it
+   *  when the menu opened. */
+  restoreFocus?: () => void;
   /** A press on this element does not count as outside (the button that
    *  opened the menu, which closes it itself). */
   ignore?: RefObject<HTMLElement | null>;
@@ -128,6 +131,8 @@ export function MenuFrame(props: MenuFrameProps): ReactElement {
   const typed = useRef<Typed>({ text: '', at: 0 });
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
+  const restore = useRef(props.restoreFocus);
+  restore.current = props.restoreFocus;
   const at = useFloating(
     ref,
     props.anchor,
@@ -149,7 +154,9 @@ export function MenuFrame(props: MenuFrameProps): ReactElement {
         active === null ||
         active === document.body ||
         (menu?.contains(active) ?? false);
-      if (lost && (back instanceof HTMLElement || back instanceof SVGElement))
+      if (!lost) return;
+      if (restore.current) restore.current();
+      else if (back instanceof HTMLElement || back instanceof SVGElement)
         back.focus();
     };
   }, []);

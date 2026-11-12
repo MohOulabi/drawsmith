@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import {
+  align,
   type CommandContext,
   createCommandRegistry,
   createDiagramStore,
@@ -761,6 +762,110 @@ describe('a document without positions', () => {
       const m = doc.nodes.find(d => d.id === n.id);
       expect({ x: m?.x, y: m?.y }).toEqual({ x: n.x, y: n.y });
     }
+  });
+});
+
+describe('commands from keys on a Mermaid import', () => {
+  it('aligns nodes whose size layout decides', async () => {
+    const read = fromMermaid(
+      'flowchart LR\n  a[Alpha] --> b[A longer label]\n  b --> c[Gamma]'
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const { store, editor } = await open(read.doc);
+    store.select(['a', 'b', 'c']);
+    // Nothing gives these nodes a size but the picture: the command on its
+    // own has nothing to line up.
+    expect(store.run(align, { edge: 'top' })).toMatchObject({ changed: false });
+    // Alt+W, bound to aligning tops: the session passes the drawn boxes.
+    key(svg, 'w', { altKey: true, code: 'KeyW' });
+    const boxes = () =>
+      ['a', 'b', 'c'].map(id =>
+        editor.getGeometry()?.nodes.find(n => n.id === id)
+      );
+    await vi.waitFor(() => {
+      const tops = boxes().map(b => b?.y);
+      expect(new Set(tops).size).toBe(1);
+    });
+    const doc = store.getState().doc;
+    expect(new Set(['a', 'b', 'c'].map(id => nodeAt(store, id).y)).size).toBe(
+      1
+    );
+    expect(doc.nodes.every(n => n.w === undefined)).toBe(true);
+    // Centres, through the action a host would run: one undo step each.
+    expect(
+      editor.perform({
+        type: 'command',
+        name: 'align',
+        args: { edge: 'centerX' },
+      })
+    ).toBe(true);
+    store.undo();
+    store.undo();
+    expect(store.getState().canUndo).toBe(false);
+  });
+});
+
+describe('selecting what is connected', () => {
+  it('grows the selection a step at a time, or to everything connected', async () => {
+    const { store, editor } = await open();
+    store.select(['c']);
+    expect(editor.perform({ type: 'select-connected' })).toBe(true);
+    expect(store.getState().selection).toEqual(['c', 'a', 'd', 'ac', 'cd']);
+    store.select(['ab']);
+    expect(editor.perform({ type: 'select-connected' })).toBe(true);
+    expect(store.getState().selection).toEqual(['ab', 'a', 'b']);
+    store.select(['a']);
+    expect(editor.perform({ type: 'select-reachable' })).toBe(true);
+    expect(new Set(store.getState().selection)).toEqual(
+      new Set(['a', 'b', 'c', 'd', 'ab', 'ac', 'bd', 'cd'])
+    );
+    // Nothing more to reach: nothing done, and the undo history is
+    // untouched by any of it.
+    expect(editor.perform({ type: 'select-reachable' })).toBe(false);
+    store.select(['lock']);
+    expect(editor.perform({ type: 'select-connected' })).toBe(false);
+    expect(store.getState().canUndo).toBe(false);
+  });
+});
+
+describe('copying and pasting a style', () => {
+  it('copies one element’s look and pastes it onto others as one step', async () => {
+    const styled: DiagramDoc = {
+      ...DOC,
+      nodes: DOC.nodes.map(n =>
+        n.id === 'a'
+          ? { ...n, style: { fill: 'rose', color: 'indigo', strokeWidth: 3 } }
+          : n.id === 'b'
+            ? { ...n, style: { textColor: 'amber' } }
+            : n
+      ),
+    };
+    const { store, editor } = await open(styled);
+    store.select(['a', 'b']);
+    // Two selected: nothing to copy from, and it says so.
+    expect(editor.perform({ type: 'copy-style' })).toBe(false);
+    expect(editor.getAnnouncement()).toBe(
+      'Select one element to copy its style.'
+    );
+    expect(editor.perform({ type: 'paste-style' })).toBe(false);
+    store.select(['a']);
+    key(svg, 'c', { altKey: true, ctrlKey: true, code: 'KeyC' });
+    expect(editor.getAnnouncement()).toBe('Style copied.');
+    store.select(['b', 'c', 'ab']);
+    key(svg, 'v', { altKey: true, ctrlKey: true, code: 'KeyV' });
+    const doc = store.getState().doc;
+    const look = { fill: 'rose', color: 'indigo', strokeWidth: 3 };
+    expect(doc.nodes.find(n => n.id === 'b')?.style).toEqual(look);
+    expect(doc.nodes.find(n => n.id === 'c')?.style).toEqual(look);
+    // An edge takes the line's colour and width, and no fill.
+    expect(doc.edges.find(e => e.id === 'ab')?.style).toEqual({
+      color: 'indigo',
+      strokeWidth: 3,
+    });
+    // The copy lives in the session, not the clipboard or the document.
+    expect(JSON.stringify(doc)).not.toContain('copied');
+    store.undo();
+    expect(store.getState().doc).toEqual(styled);
   });
 });
 

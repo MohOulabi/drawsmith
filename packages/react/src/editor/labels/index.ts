@@ -7,6 +7,8 @@ export {
   type Labels,
   type LabelsInput,
   mergeLabels,
+  type SessionActionName,
+  type SessionKeyActionName,
   type ToolName,
   wordsOf,
 } from './labels';

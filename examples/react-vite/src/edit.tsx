@@ -22,7 +22,7 @@ import {
   useViewport,
 } from '@drawsmith/react/edit';
 import { StrictMode, useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root as ReactRoot } from 'react-dom/client';
 import { EDIT_SAMPLES } from './edit-samples';
 
 /** The page follows the reader's light or dark setting. */
@@ -306,10 +306,17 @@ function EditPage() {
   );
 }
 
-const root = document.getElementById('root');
-if (root)
-  createRoot(root).render(
+// One root for the page's life: a hot reload in the dev server renders
+// into the root it made before rather than making a second one.
+const container = document.getElementById('root');
+if (container) {
+  const root: ReactRoot =
+    (import.meta.hot?.data.root as ReactRoot | undefined) ??
+    createRoot(container);
+  if (import.meta.hot) import.meta.hot.data.root = root;
+  root.render(
     <StrictMode>
       <EditPage />
     </StrictMode>
   );
+}

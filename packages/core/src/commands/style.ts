@@ -4,8 +4,10 @@
 import type {
   ArrowHead,
   Color,
+  DiagramDoc,
   FontName,
   FontWeight,
+  Id,
   MessageType,
   Padding,
   Routing,
@@ -78,6 +80,30 @@ const STYLE_KEYS = {
 } as const;
 
 type Fields = Record<string, unknown>;
+
+/** The fields of an edge's own (not under `style`) that make its look. */
+const EDGE_LOOK = ['fromHead', 'toHead', 'dash'] as const;
+
+/**
+ * The look of one element as a patch that gives another element the same
+ * look: every field its kind takes, with `null` for those it leaves to
+ * the theme, so pasting it clears what the source does not set. A node's
+ * shape and icon and a message's kind say what something is rather than
+ * how it looks, so they are left out. Null when `id` names nothing.
+ */
+export function elementStyle(doc: DiagramDoc, id: Id): StylePatch | null {
+  const found = lookup(doc, id);
+  if (!found) return null;
+  const el = found.el as unknown as Fields;
+  const style = (el.style ?? {}) as Fields;
+  const out: Fields = {};
+  for (const key of STYLE_KEYS[found.kind]) out[key] = style[key] ?? null;
+  if (found.kind === 'edge') {
+    if (el.variant !== 'message') out.routing = el.routing ?? null;
+    for (const key of EDGE_LOOK) out[key] = el[key] ?? null;
+  }
+  return out as StylePatch;
+}
 
 /**
  * Styles elements, or the selection. A group passes the change on to

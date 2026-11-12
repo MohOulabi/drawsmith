@@ -55,6 +55,11 @@ export interface ViewportValue {
   subscribe(listener: () => void): () => void;
   /** The view now; null before a canvas is in the page. */
   get(): ViewSnapshot | null;
+  /** Moves the view so the canvas point (`x`, `y`) is in its middle, at
+   *  once, keeping the zoom: what a press on a minimap does. */
+  panTo(x: number, y: number): void;
+  /** Moves the drawing by (`dx`, `dy`) screen pixels, at once. */
+  panBy(dx: number, dy: number): void;
 }
 
 const NOTHING = (): (() => void) => () => {};
@@ -130,6 +135,13 @@ export function useViewport(): ViewportValue {
             : null,
         };
       },
+      panTo: (x, y) => {
+        if (!vp) return;
+        const r = vp.visibleRect();
+        const { zoom: z } = vp.get();
+        vp.panBy((r.x + r.width / 2 - x) * z, (r.y + r.height / 2 - y) * z);
+      },
+      panBy: (dx, dy) => vp?.panBy(dx, dy),
     };
   }, [editor, zoom, canZoomIn, canZoomOut]);
 }

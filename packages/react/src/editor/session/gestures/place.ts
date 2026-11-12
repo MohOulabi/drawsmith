@@ -23,7 +23,7 @@ import type { Ghost, Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { pastThreshold } from '../selection';
 import { frameUnder } from './drop';
-import { SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
+import { shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureContext, SessionGesture } from './types';
 
 /** The tool a press is read with while a node is armed. */
@@ -123,7 +123,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         vis.nodes.has(b.id) || vis.frames.has(b.id) || vis.collapsed.has(b.id)
     );
     const made = createSnap(still, {
-      ...SNAP_OPTIONS,
+      ...snapOptions(doc),
       zoom,
       view: ctx.view(),
     });

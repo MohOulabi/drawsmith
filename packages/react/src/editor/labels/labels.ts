@@ -55,6 +55,7 @@ export type BuiltinCommandName =
   | 'setCollapsed'
   | 'setDirection'
   | 'setGrid'
+  | 'setGridSize'
   | 'setGroup'
   | 'setHidden'
   | 'setLayout'
@@ -63,7 +64,28 @@ export type BuiltinCommandName =
   | 'setRow'
   | 'setWaypoints'
   | 'styleSelection'
+  | 'tidy'
+  | 'tidySelection'
+  | 'toggleGrid'
   | 'ungroup';
+
+/** The session's own actions a control can offer: what Undo, Redo,
+ *  Delete, Select all and Escape do. */
+export type SessionActionName =
+  | 'undo'
+  | 'redo'
+  | 'delete'
+  | 'select-all'
+  | 'escape';
+
+/** The session's own actions that only keys and `Editor.perform` reach:
+ *  growing the selection along its edges, and copying the style of one
+ *  element and pasting it onto others. */
+export type SessionKeyActionName =
+  | 'select-connected'
+  | 'select-reachable'
+  | 'copy-style'
+  | 'paste-style';
 
 /** The tools the session reads a press with. */
 export type ToolName = 'select' | 'connect' | 'connect-many' | 'place';
@@ -111,12 +133,27 @@ export interface Labels {
   shape(name: string): string;
   /** The title of each built-in command, which `commandLabel` returns. */
   readonly commands: Readonly<Record<BuiltinCommandName, string>>;
+  /** The name of each of the session's own actions, which `useAction`
+   *  returns for those it offers. */
+  readonly actions: Readonly<
+    Record<SessionActionName | SessionKeyActionName, string>
+  >;
+  /** The name of an edge with no label or name of its own, given the
+   *  names of its ends, as a layers panel lists it. */
+  lineName(from: string, to: string): string;
+  /** Said when a style is copied, and when there is nothing to copy it
+   *  from (the selection is not one element). */
+  readonly styleCopied: string;
+  readonly styleNotCopied: string;
 }
 
 /** A part of a dictionary, as `Root` and `Canvas` take it. */
-export type LabelsInput = Partial<Omit<Labels, 'tools' | 'commands'>> & {
+export type LabelsInput = Partial<
+  Omit<Labels, 'tools' | 'commands' | 'actions'>
+> & {
   readonly tools?: Partial<Labels['tools']>;
   readonly commands?: Partial<Labels['commands']>;
+  readonly actions?: Partial<Labels['actions']>;
 };
 
 function many(n: number, one: string, more: string): string {
@@ -225,6 +262,7 @@ export const DEFAULT_LABELS: Labels = {
     setCollapsed: 'Collapse or expand',
     setDirection: 'Set direction',
     setGrid: 'Set grid',
+    setGridSize: 'Set grid size',
     setGroup: 'Set group',
     setHidden: 'Hide or show',
     setLayout: 'Set layout',
@@ -233,8 +271,25 @@ export const DEFAULT_LABELS: Labels = {
     setRow: 'Edit row',
     setWaypoints: 'Set bends',
     styleSelection: 'Style',
+    tidy: 'Tidy up',
+    tidySelection: 'Tidy up selection',
+    toggleGrid: 'Show or hide grid',
     ungroup: 'Ungroup',
   },
+  actions: {
+    undo: 'Undo',
+    redo: 'Redo',
+    delete: 'Delete',
+    'select-all': 'Select all',
+    escape: 'Clear selection',
+    'select-connected': 'Select connected',
+    'select-reachable': 'Select all connected',
+    'copy-style': 'Copy style',
+    'paste-style': 'Paste style',
+  },
+  lineName: (from, to) => `${from} to ${to}`,
+  styleCopied: 'Style copied.',
+  styleNotCopied: 'Select one element to copy its style.',
 };
 
 /** A part of a dictionary over another, the defaults unless given. */
@@ -248,6 +303,7 @@ export function mergeLabels(
     ...input,
     tools: { ...base.tools, ...input.tools },
     commands: { ...base.commands, ...input.commands },
+    actions: { ...base.actions, ...input.actions },
   } as Labels;
 }
 

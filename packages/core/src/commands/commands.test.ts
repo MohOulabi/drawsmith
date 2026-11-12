@@ -13,6 +13,10 @@ import {
   deleteElements,
   distribute,
   duplicate,
+  editorGrid,
+  GRID_SIZE,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
   group,
   insertTemplate,
   moveBy,
@@ -32,12 +36,14 @@ import {
   setBackground,
   setDirection,
   setGrid,
+  setGridSize,
   setHidden,
   setLayout,
   setMessageY,
   setRow,
   setWaypoints,
   styleSelection,
+  toggleGrid,
   ungroup,
 } from './index';
 import { doc, pure, undoable } from './test-commands';
@@ -923,14 +929,50 @@ describe('document fields', () => {
   it('keeps the grid under meta.editor, without writing the default', () => {
     const lines = pure(FLOW, setGrid, { grid: 'lines' });
     expect(lines.doc.meta).toEqual({ editor: { grid: 'lines' } });
-    expect(pure(lines.doc, setGrid, { grid: 'dots' }).doc).toEqual(FLOW);
+    expect(editorGrid(lines.doc)).toEqual({ style: 'lines', size: GRID_SIZE });
+    expect(pure(lines.doc, setGrid, { grid: 'none' }).doc).toEqual(FLOW);
+    expect(pure(FLOW, setGrid, { grid: 'none' }).ops).toEqual([]);
     const shared = doc({ meta: { acme: 1, editor: { zoom: 2 } } });
-    const none = pure(shared, setGrid, { grid: 'none' });
-    expect(none.doc.meta).toEqual({
+    const dots = pure(shared, setGrid, { grid: 'dots' });
+    expect(dots.doc.meta).toEqual({
       acme: 1,
-      editor: { zoom: 2, grid: 'none' },
+      editor: { zoom: 2, grid: 'dots' },
     });
-    expect(pure(none.doc, setGrid, { grid: 'dots' }).doc).toEqual(shared);
+    expect(pure(dots.doc, setGrid, { grid: 'none' }).doc).toEqual(shared);
+    // A grid written as none by an older editor is off already.
+    const off = doc({ meta: { editor: { grid: 'none' } } });
+    expect(editorGrid(off).style).toBe('none');
+    expect(pure(off, setGrid, { grid: 'none' }).ops).toEqual([]);
     undoable(shared, setGrid, { grid: 'lines' });
+  });
+
+  it('switches the grid on and off', () => {
+    const on = pure(FLOW, toggleGrid, {});
+    expect(editorGrid(on.doc).style).toBe('dots');
+    const lines = pure(FLOW, setGrid, { grid: 'lines' }).doc;
+    expect(pure(lines, toggleGrid, {}).doc).toEqual(FLOW);
+    undoable(FLOW, toggleGrid, {});
+  });
+
+  it('sets the grid size in whole units within its limits', () => {
+    const twenty = pure(FLOW, setGridSize, { size: 20.4 });
+    expect(twenty.doc.meta).toEqual({ editor: { gridSize: 20 } });
+    expect(editorGrid(twenty.doc)).toEqual({ style: 'none', size: 20 });
+    expect(pure(twenty.doc, setGridSize, { size: GRID_SIZE }).doc).toEqual(
+      FLOW
+    );
+    expect(editorGrid(pure(FLOW, setGridSize, { size: 1 }).doc).size).toBe(
+      GRID_SIZE_MIN
+    );
+    expect(editorGrid(pure(FLOW, setGridSize, { size: 1e6 }).doc).size).toBe(
+      GRID_SIZE_MAX
+    );
+    expect(pure(FLOW, setGridSize, { size: Number.NaN }).ops).toEqual([]);
+    // Whatever a host left in meta is read safely.
+    for (const gridSize of [-3, 0, 2.5, '20', null, 1e9])
+      expect(
+        editorGrid(doc({ meta: { editor: { grid: 'odd', gridSize } } }))
+      ).toEqual({ style: 'none', size: GRID_SIZE });
+    undoable(FLOW, setGridSize, { size: 24 });
   });
 });

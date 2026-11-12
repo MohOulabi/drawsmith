@@ -95,6 +95,46 @@ describe('Inspector', () => {
     expect(screen.queryByRole('group', { name: 'Fill' })).toBeNull();
   });
 
+  it('turns the grid on, off and to lines, and sizes it while it is on', () => {
+    const s = setup();
+    const grid = screen.getByRole('combobox', {
+      name: 'Grid',
+    }) as HTMLSelectElement;
+    expect(grid.value).toBe('none');
+    expect([...grid.options].map(o => o.textContent)).toEqual([
+      'Off',
+      'Dots',
+      'Lines',
+    ]);
+    expect(screen.queryByRole('spinbutton', { name: 'Grid size' })).toBeNull();
+    fireEvent.change(grid, { target: { value: 'dots' } });
+    expect(s.getState().doc.meta?.editor).toEqual({ grid: 'dots' });
+    const size = screen.getByRole('spinbutton', {
+      name: 'Grid size',
+    }) as HTMLInputElement;
+    expect(size.value).toBe('10');
+    fireEvent.change(size, { target: { value: '24' } });
+    fireEvent.keyDown(size, { key: 'Enter' });
+    expect(s.getState().doc.meta?.editor).toEqual({
+      grid: 'dots',
+      gridSize: 24,
+    });
+    fireEvent.focus(size);
+    fireEvent.keyDown(size, { key: 'ArrowUp' });
+    fireEvent.keyDown(size, { key: 'ArrowUp' });
+    expect(s.getState().doc.meta?.editor).toMatchObject({ gridSize: 26 });
+    // The run of arrow keys is one step.
+    act(() => {
+      s.undo();
+    });
+    expect(s.getState().doc.meta?.editor).toMatchObject({ gridSize: 24 });
+    fireEvent.change(grid, { target: { value: 'lines' } });
+    expect(s.getState().doc.meta?.editor).toMatchObject({ grid: 'lines' });
+    fireEvent.change(grid, { target: { value: 'none' } });
+    expect(s.getState().doc.meta?.editor).toEqual({ gridSize: 24 });
+    expect(screen.queryByRole('spinbutton', { name: 'Grid size' })).toBeNull();
+  });
+
   it('shows only the fields that apply to what is selected', () => {
     const s = setup();
     act(() => s.select(['a']));
@@ -237,6 +277,48 @@ describe('Inspector', () => {
     fireEvent.change(x, { target: { value: '30' } });
     fireEvent.keyDown(x, { key: 'Enter' });
     expect(s.getState().doc.nodes[0]).toMatchObject({ x: 30, w: 120 });
+  });
+
+  it('shows the theme’s default while unset, and steps a style from it in one undo step', () => {
+    const s = setup();
+    act(() => s.select(['a']));
+    const size = screen.getByRole('spinbutton', {
+      name: 'Text size',
+    }) as HTMLInputElement;
+    expect(size.value).toBe('');
+    expect(size.placeholder).toBe('15');
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: 'Line width',
+        }) as HTMLInputElement
+      ).placeholder
+    ).toBe('1.6');
+    // A node's corners are its shape's, so no number is shown for them.
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: 'Corner radius',
+        }) as HTMLInputElement
+      ).placeholder
+    ).toBe('');
+    fireEvent.focus(size);
+    fireEvent.keyDown(size, { key: 'ArrowUp' });
+    fireEvent.keyDown(size, { key: 'ArrowUp' });
+    expect(s.getState().doc.nodes[0]?.style?.fontSize).toBe(17);
+    act(() => {
+      s.undo();
+    });
+    expect(s.getState().doc.nodes[0]?.style?.fontSize).toBeUndefined();
+    // An edge and a node together share no text size.
+    act(() => s.select(['a', 'e']));
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: 'Text size',
+        }) as HTMLInputElement
+      ).placeholder
+    ).toBe('');
   });
 
   it('aligns, hides and locks the selection', () => {

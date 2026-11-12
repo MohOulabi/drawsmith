@@ -20,18 +20,26 @@ import {
   setHidden,
   ungroup,
 } from '@drawsmith/core/edit';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { DEFAULT_LABELS, type Labels } from '../editor/labels';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
 /** One row of a layers panel. */
 export interface LayerItem {
   readonly id: Id;
   readonly kind: 'node' | 'edge' | 'group';
-  /** What the row shows: the element's `name`, else its label, else its
-   *  id. */
+  /** What the row shows: the element's `name`, else its label; for an
+   *  edge with neither, its two ends (`lineName` in the editor's
+   *  words); else its id. */
   readonly name: string;
+  /** Whether `name` is the element's own `name`, which changes nothing
+   *  drawn, rather than its label or a name made for it. */
+  readonly ownName: boolean;
   /** The element's label, as drawn; undefined when it has none. */
   readonly label: string | undefined;
+  /** For a node, its shape (`rect` when it names none); undefined for
+   *  edges and groups. */
+  readonly shape: string | undefined;
   readonly hidden: boolean;
   readonly locked: boolean;
   /** True when the element itself is in the selection. */
@@ -47,7 +55,9 @@ export interface LayersValue {
    * The top-level rows, back to front in paint order: groups first (the
    * scene draws frames beneath everything), then edges, then nodes, each in
    * document order. A group's children are its inner groups, then its
-   * nodes. A panel that lists the front first reverses each list.
+   * nodes. A panel that lists the front first reverses each list. A row
+   * that did not change is the same object as before, children and all,
+   * so a panel can compare rows by identity.
    */
   readonly items: readonly LayerItem[];
   /** Moves an element to another's place in the same list (dragging a
@@ -78,30 +88,80 @@ export interface LayersValue {
 
 type Element = DiagramNode | DiagramEdge | DiagramGroup;
 
-function item(
-  kind: LayerItem['kind'],
-  el: Element,
-  selected: ReadonlySet<Id>,
-  children: readonly LayerItem[]
-): LayerItem {
-  return {
-    id: el.id,
-    kind,
-    name: el.name ?? el.label ?? el.id,
-    label: el.label,
-    hidden: el.hidden === true,
-    locked: el.locked === true,
-    selected: selected.has(el.id),
-    children,
-  };
+/** The rows a tree was last built with, by id, so rows that did not
+ *  change are given again as they were. */
+export type LayerMemory = Map<Id, LayerItem>;
+
+function sameItems(a: readonly LayerItem[], b: readonly LayerItem[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** Options of `layerTree`. */
+export interface LayerTreeOptions {
+  /** The words an unlabelled edge is named with. Absent: English. */
+  labels?: Labels;
+  /** The rows of the tree before, which are kept where nothing changed;
+   *  filled with the rows of this one. */
+  memory?: LayerMemory;
 }
 
 /** The layer tree of a document, in paint order. */
 export function layerTree(
   doc: DiagramDoc,
-  selection: readonly Id[]
+  selection: readonly Id[],
+  options: LayerTreeOptions = {}
 ): LayerItem[] {
+  const labels = options.labels ?? DEFAULT_LABELS;
+  const before = options.memory;
+  const after: LayerMemory = new Map();
   const selected = new Set(selection);
+  const named = new Map<Id, string>();
+  const nameOf = (el: Element) => el.name ?? el.label;
+  for (const n of doc.nodes) named.set(n.id, nameOf(n) ?? n.id);
+  for (const g of doc.groups ?? []) named.set(g.id, nameOf(g) ?? g.id);
+  const item = (
+    kind: LayerItem['kind'],
+    el: Element,
+    children: readonly LayerItem[]
+  ): LayerItem => {
+    let name = nameOf(el);
+    if (name === undefined && kind === 'edge') {
+      const e = el as DiagramEdge;
+      const from = named.get(e.from);
+      const to = named.get(e.to);
+      if (from !== undefined && to !== undefined)
+        name = labels.lineName(from, to);
+    }
+    const next: LayerItem = {
+      id: el.id,
+      kind,
+      name: name ?? el.id,
+      ownName: el.name !== undefined,
+      label: el.label,
+      shape:
+        kind === 'node' ? ((el as DiagramNode).shape ?? 'rect') : undefined,
+      hidden: el.hidden === true,
+      locked: el.locked === true,
+      selected: selected.has(el.id),
+      children,
+    };
+    const was = before?.get(el.id);
+    const kept =
+      was &&
+      was.kind === next.kind &&
+      was.name === next.name &&
+      was.ownName === next.ownName &&
+      was.label === next.label &&
+      was.shape === next.shape &&
+      was.hidden === next.hidden &&
+      was.locked === next.locked &&
+      was.selected === next.selected &&
+      sameItems(was.children, children)
+        ? was
+        : next;
+    after.set(el.id, kept);
+    return kept;
+  };
   // What each group holds directly, keyed by group id; '' is the top level,
   // which no id can be since ids are not empty.
   const groups = new Map<Id, DiagramGroup[]>();
@@ -114,13 +174,16 @@ export function layerTree(
   for (const g of doc.groups ?? []) add(groups, g.parent ?? '', g);
   for (const n of doc.nodes) add(nodes, n.group ?? '', n);
   const inside = (key: Id): LayerItem[] => [
-    ...(groups.get(key) ?? []).map(g =>
-      item('group', g, selected, inside(g.id))
-    ),
-    ...(key === '' ? doc.edges.map(e => item('edge', e, selected, [])) : []),
-    ...(nodes.get(key) ?? []).map(n => item('node', n, selected, [])),
+    ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
+    ...(key === '' ? doc.edges.map(e => item('edge', e, [])) : []),
+    ...(nodes.get(key) ?? []).map(n => item('node', n, [])),
   ];
-  return inside('');
+  const top = inside('');
+  if (before) {
+    before.clear();
+    for (const [id, it] of after) before.set(id, it);
+  }
+  return top;
 }
 
 function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
@@ -154,16 +217,21 @@ function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
 }
 
 /** The layer tree and the actions of a layers panel. Re-renders when the
- *  document or the selection changes. */
+ *  document, the selection or the editor's words change; rows that did
+ *  not change keep their identity. */
 export function useLayers(): LayersValue {
-  const { store } = useRootContext('useLayers');
+  const { store, labels } = useRootContext('useLayers');
   const { doc, selection } = useStoreSelector(
     store,
     s => ({ doc: s.doc, selection: s.selection }),
     [],
     shallowEqual
   );
-  const items = useMemo(() => layerTree(doc, selection), [doc, selection]);
+  const memory = useRef<LayerMemory>(new Map());
+  const items = useMemo(
+    () => layerTree(doc, selection, { labels, memory: memory.current }),
+    [doc, selection, labels]
+  );
   const actions = useMemo(() => layerActions(store), [store]);
   return useMemo(() => ({ items, ...actions }), [items, actions]);
 }

@@ -15,7 +15,7 @@ import type {
 } from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid';
-import type { IconSet, Scene } from '@drawsmith/core/svg';
+import type { IconSet, MeasureOptions, Scene } from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
@@ -37,6 +37,11 @@ export interface DrawOptions {
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
    *  Absent: none, and nodes are drawn as if they had no icon. */
   icons?: IconSet;
+  /** The size of nodes the host draws itself, for those whose document
+   *  gives none; see `MeasureOptions.nodeSize`. Required for custom node
+   *  content (`renderNode`) on nodes without `w` and `h`, since their
+   *  label says nothing of the content's size. */
+  nodeSize?: MeasureOptions['nodeSize'];
   /** The text is the start of a longer text still arriving, such as a
    *  model's reply being streamed: an unfinished last line is held back, so
    *  nothing half-written is drawn, and ids keep their meaning as text is
@@ -298,6 +303,7 @@ async function draw(
     shapes: e.shapes,
     measurer: e.measurer,
     icons: options.icons,
+    nodeSize: options.nodeSize,
   });
   const previous =
     options.previous && (options.streaming || sharesMost(doc, options.previous))

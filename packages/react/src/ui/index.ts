@@ -1,8 +1,38 @@
 export {
+  COMMAND_PALETTE_ACTION,
+  CommandPalette,
+  type CommandPaletteEntry,
+  type CommandPaletteItemState,
+  type CommandPaletteProps,
+  type CommandPaletteState,
+  filterEntries,
+} from './command-palette';
+export {
   ContextMenu,
   type ContextMenuItemProps,
   type ContextMenuProps,
 } from './context-menu';
+export type { DialogState } from './dialog';
+export {
+  EDITOR_NARROW,
+  Editor,
+  type EditorPart,
+  type EditorProps,
+  type EditorState,
+  NEXT_REGION_ACTION,
+  PREVIOUS_REGION_ACTION,
+} from './editor';
+export {
+  defaultExportFormats,
+  ExportButton,
+  type ExportButtonProps,
+  type ExportContext,
+  ExportDialog,
+  type ExportDialogProps,
+  type ExportFormat,
+  type ExportResult,
+  themeOf,
+} from './export';
 export type {
   ColourPickerProps,
   FieldState,
@@ -16,6 +46,14 @@ export type {
   SwatchState,
 } from './fields';
 export { ICON_NAMES, Icon, type IconName, type IconProps } from './icons';
+export {
+  ImportButton,
+  type ImportButtonProps,
+  ImportDialog,
+  type ImportDialogProps,
+  type ImportReading,
+  readImport,
+} from './import';
 export {
   Inspector,
   type InspectorDefaultsProps,
@@ -38,6 +76,7 @@ export {
   type LayersPanelState,
 } from './layers-panel';
 export type { MenuItemState, MenuState } from './menu';
+export { Minimap, type MinimapProps, type MinimapState } from './minimap';
 export {
   Palette,
   type PaletteItemState,
@@ -57,6 +96,7 @@ export {
   type ToolbarProps,
   type ToolbarSeparatorProps,
   type ToolbarState,
+  type ToolbarTidyProps,
   type ToolbarToolProps,
 } from './toolbar';
 export {

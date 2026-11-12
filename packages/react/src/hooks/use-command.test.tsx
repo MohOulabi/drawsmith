@@ -1,13 +1,37 @@
 // @vitest-environment happy-dom
+import type { DiagramDoc } from '@drawsmith/core';
 import {
+  type ApplyOutcome,
   type Command,
   createCommandRegistry,
+  createDiagramStore,
+  type DiagramStore,
   registerCommand,
 } from '@drawsmith/core/edit';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Canvas } from '../canvas';
+import { rebind } from '../editor/keys';
+import type { Editor } from '../editor/session';
+import { Root } from '../parts';
 import { row, withStore } from './test-root';
-import { commandLabel, useCommand, useCommands } from './use-command';
+import {
+  type CommandCall,
+  type CommandValue,
+  commandLabel,
+  type RunCommandValue,
+  useCommand,
+  useCommands,
+  useCommandValues,
+  useRunCommand,
+} from './use-command';
+import { useBusy, useEditor } from './use-editor';
 
 afterEach(cleanup);
 
@@ -134,5 +158,240 @@ describe('useCommands', () => {
       undefined
     );
     expect(result.current.at(-1)?.label).toBe('Tidy');
+  });
+});
+
+describe('useCommandValues', () => {
+  const CALLS: readonly CommandCall[] = [
+    { name: 'group' },
+    { name: 'align', args: { edge: 'left' } },
+    { name: 'custom:nowhere' },
+    { name: 'setDirection', args: { direction: 'LR' } },
+  ];
+
+  it('gives each registered command with its arguments, and re-renders only when one turns on or off', () => {
+    const { store, wrapper } = withStore(row(3), { platform: 'other' });
+    let renders = 0;
+    const { result } = renderHook(
+      () => {
+        renders++;
+        return useCommandValues(CALLS);
+      },
+      { wrapper }
+    );
+    expect(result.current.map(c => c.name)).toEqual([
+      'group',
+      'align',
+      'setDirection',
+    ]);
+    expect(result.current.map(c => c.enabled)).toEqual([false, false, true]);
+    expect(result.current[1]?.shortcut).toBe('Alt+A');
+    const before = renders;
+    act(() => store.select(['n0']));
+    expect(renders).toBe(before);
+    act(() => store.select(['n0', 'n1']));
+    expect(result.current[0]?.enabled).toBe(true);
+    act(() => {
+      result.current[2]?.run();
+    });
+    expect(store.getState().doc.direction).toBe('LR');
+    expect(result.current[2]?.enabled).toBe(false);
+  });
+});
+
+describe('a command that says whether it needs arguments', () => {
+  it('carries what it was registered with to useCommands', () => {
+    const commands = createCommandRegistry();
+    const none: Command<unknown> = () => ({ ops: [] });
+    registerCommand('custom:tidy', none, { args: 'none' }, commands);
+    registerCommand('custom:move', none, { args: 'some' }, commands);
+    registerCommand('custom:quiet', none, {}, commands);
+    expect(() =>
+      registerCommand('custom:odd', none, { args: 'maybe' as 'none' }, commands)
+    ).toThrow(/args/);
+    const { wrapper } = withStore(row(1), { commands });
+    const { result } = renderHook(() => useCommands(), { wrapper });
+    const args = (name: string) =>
+      result.current.find(c => c.name === name)?.args;
+    expect(args('custom:tidy')).toBe('none');
+    expect(args('custom:move')).toBe('some');
+    expect(args('custom:quiet')).toBeUndefined();
+  });
+});
+
+describe('useRunCommand', () => {
+  it('runs a command by name at the time of the event, with run options', () => {
+    const { store, wrapper } = withStore(row(2));
+    const { result } = renderHook(() => useRunCommand(), { wrapper });
+    act(() => store.select(['n0']));
+    act(() => {
+      result.current.run('setHidden', { ids: ['n1'] });
+    });
+    expect(store.getState().doc.nodes[1]?.hidden).toBe(true);
+    // Acting on the selection with no arguments.
+    act(() => {
+      result.current.run('setLocked');
+    });
+    expect(store.getState().doc.nodes[0]?.locked).toBe(true);
+    const version = store.getState().version;
+    act(() => {
+      result.current.run(
+        'setLocked',
+        { ids: ['n1'] },
+        { merge: true, ifVersion: version }
+      );
+    });
+    act(() => {
+      store.undo();
+    });
+    // The merged run was undone with the step before it.
+    expect(store.getState().doc.nodes[0]?.locked).toBeUndefined();
+    expect(store.getState().doc.nodes[1]?.locked).toBeUndefined();
+    expect(() => result.current.run('custom:none')).toThrow();
+  });
+
+  it("gives the keys in force, which follow a host's rebinding", () => {
+    const plain = withStore(row(1), { platform: 'other' });
+    const { result } = renderHook(() => useRunCommand(), {
+      wrapper: plain.wrapper,
+    });
+    expect(result.current.shortcut('setHidden')?.keys).toBe('Shift+Mod+H');
+    const moved = withStore(row(1), {
+      platform: 'other',
+      keymap: defaults => rebind(defaults, 'setHidden', 'Shift+Alt+J'),
+    });
+    const other = renderHook(() => useRunCommand(), {
+      wrapper: moved.wrapper,
+    });
+    expect(other.result.current.shortcut('setHidden')?.keys).toBe(
+      'Shift+Alt+J'
+    );
+    expect(other.result.current.shortcut('setHidden')?.aria).toBe(
+      'Alt+Shift+J'
+    );
+  });
+});
+
+/* A chain piled up where a person dropped it, for a tidy to lay out. */
+const PILED: DiagramDoc = {
+  version: 1,
+  nodes: [
+    { id: 'a', label: 'A', x: 0, y: 0 },
+    { id: 'b', label: 'B', x: 30, y: 20 },
+    { id: 'c', label: 'C', x: 60, y: 40 },
+  ],
+  edges: [
+    { id: 'ab', from: 'a', to: 'b' },
+    { id: 'bc', from: 'b', to: 'c' },
+  ],
+};
+
+const got: {
+  editor: Editor | null;
+  tidy: CommandValue | null;
+  values: readonly CommandValue[];
+  busy: boolean;
+  runner: RunCommandValue | null;
+} = { editor: null, tidy: null, values: [], busy: false, runner: null };
+
+const LINE_UP: readonly CommandCall[] = [
+  { name: 'align', args: { edge: 'left' } },
+  { name: 'tidySelection' },
+];
+
+function Probe(): null {
+  got.editor = useEditor();
+  got.tidy = useCommand('tidy');
+  got.values = useCommandValues(LINE_UP);
+  got.busy = useBusy();
+  got.runner = useRunCommand();
+  return null;
+}
+
+function places(store: DiagramStore): string {
+  return JSON.stringify(store.getState().doc.nodes.map(n => [n.x, n.y]));
+}
+
+describe('a command run from a control, with a canvas', () => {
+  it('lays the diagram out through the session, busy meanwhile, as one undo step', async () => {
+    const store = createDiagramStore({ doc: PILED });
+    render(
+      <Root store={store} platform='other'>
+        <Probe />
+        <Canvas />
+      </Root>
+    );
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(got.tidy?.enabled).toBe(true));
+    const before = places(store);
+    let outcome: ApplyOutcome | undefined;
+    act(() => {
+      outcome = got.tidy?.run();
+    });
+    // Laid out in the background: nothing has changed yet.
+    expect(outcome).toMatchObject({ ok: true, changed: false });
+    expect(got.busy).toBe(true);
+    expect(got.tidy?.enabled).toBe(false);
+    await waitFor(() => expect(got.busy).toBe(false));
+    expect(places(store)).not.toBe(before);
+    expect(got.tidy?.enabled).toBe(true);
+    act(() => {
+      store.undo();
+    });
+    expect(places(store)).toBe(before);
+  });
+
+  it('gives align the boxes the canvas draws, and tidies a selection by name', async () => {
+    // No sizes in the document: only the drawn boxes say where edges are.
+    const store = createDiagramStore({ doc: PILED });
+    render(
+      <Root store={store} platform='other'>
+        <Probe />
+        <Canvas />
+      </Root>
+    );
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    const [align, tidySel] = got.values;
+    expect(align?.enabled).toBe(false);
+    act(() => store.select(['a', 'b']));
+    await waitFor(() => expect(got.values[0]?.enabled).toBe(true));
+    act(() => {
+      got.values[0]?.run();
+    });
+    const nodes = store.getState().doc.nodes;
+    expect(nodes[0]?.x).toBe(nodes[1]?.x);
+    expect(tidySel?.name).toBe('tidySelection');
+    expect(got.values[1]?.enabled).toBe(true);
+    const version = store.getState().version;
+    act(() => {
+      got.runner?.run('tidySelection');
+    });
+    expect(got.busy).toBe(true);
+    await waitFor(() => expect(got.busy).toBe(false));
+    expect(store.getState().version).toBeGreaterThan(version);
+  });
+
+  it('falls back to the store with no canvas, where a tidy has nothing to do', () => {
+    const { store, wrapper } = withStore(PILED);
+    const tidy = renderHook(() => useCommand('tidy'), { wrapper });
+    const busy = renderHook(() => useBusy(), { wrapper });
+    expect(tidy.result.current.enabled).toBe(false);
+    expect(busy.result.current).toBe(false);
+    const version = store.getState().version;
+    act(() => {
+      expect(tidy.result.current.run()).toMatchObject({
+        ok: true,
+        changed: false,
+      });
+    });
+    expect(store.getState().version).toBe(version);
+    // Any other command still runs on the store.
+    const lock = renderHook(() => useCommand('setLocked', { ids: ['a'] }), {
+      wrapper,
+    });
+    act(() => {
+      lock.result.current.run();
+    });
+    expect(store.getState().doc.nodes[0]?.locked).toBe(true);
   });
 });

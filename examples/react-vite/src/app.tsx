@@ -193,6 +193,9 @@ export function App() {
         <a className='jump' href='kit.html'>
           Edit with the kit
         </a>
+        <a className='jump' href='custom.html'>
+          Content of your own
+        </a>
         <fieldset className='segmented' aria-label='Theme'>
           {(['light', 'dark', 'auto'] as const).map(t => (
             <label key={t} className={theme === t ? 'on' : undefined}>

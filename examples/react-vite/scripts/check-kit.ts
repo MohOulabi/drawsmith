@@ -271,7 +271,7 @@ try {
         const z = ed.viewport.get().zoom;
         return { x: a.x - 24, y: a.y - 24, w: b.w * z + 48, h: b.h * z + 48 };
       });
-      const r = document.querySelector('.kit-canvas').getBoundingClientRect();
+      const r = document.querySelector('.ds-ui-editor-stage .ds-canvas').getBoundingClientRect();
       for (let y = r.top + 40; y < r.bottom - 80; y += 20)
         for (let x = r.left + 40; x < r.right - 260; x += 20)
           if (!boxes.some(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h))
@@ -355,7 +355,7 @@ try {
   }
   const focusIsCanvas = () =>
     evaluate<boolean>(
-      "document.activeElement === document.querySelector('.kit-canvas svg')"
+      "document.activeElement === document.querySelector('.ds-ui-editor-stage svg.ds-diagram')"
     );
 
   await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
@@ -389,7 +389,7 @@ try {
   check(
     'the toolbar is one tab stop',
     await evaluate<boolean>(
-      "[...document.querySelectorAll('.kit-toolbar [data-ds-ui-item]')].filter(b => b.tabIndex === 0).length === 1"
+      "[...document.querySelectorAll('.ds-ui-editor-bar [data-ds-ui-item]')].filter(b => b.tabIndex === 0).length === 1"
     )
   );
 
@@ -454,11 +454,13 @@ try {
   await mouse('mouseReleased', pointer, { button: 'right' });
   await settle();
   const menu = await boxOf('.ds-ui-menu');
+  // Below the pointer, or above it when there is no room below.
   check(
     'a right click opens the context menu at the pointer',
     menu !== null &&
       Math.abs(menu.x - pointer.x) <= 1 &&
-      Math.abs(menu.y - pointer.y) <= 1,
+      (Math.abs(menu.y - pointer.y) <= 1 ||
+        Math.abs(menu.y + menu.h - pointer.y) <= 1),
     menu ? `menu at ${menu.x},${menu.y}, pointer ${pointer.x},${pointer.y}` : ''
   );
   check(
@@ -513,7 +515,9 @@ try {
   const clipboardText = () =>
     evaluate<string>('navigator.clipboard.readText().catch(e => String(e))');
   async function pasteOnCanvas(): Promise<void> {
-    await evaluate("document.querySelector('.kit-canvas svg').focus()");
+    await evaluate(
+      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+    );
     const mod = process.platform === 'darwin' ? 4 : 2;
     await cdp.send('Input.dispatchKeyEvent', {
       type: 'rawKeyDown',
@@ -605,9 +609,9 @@ try {
       "document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar'"
     )
   );
-  const palette = await boxOf('.kit-palette');
-  const stage = await boxOf('.kit-stage');
-  const zoom = await boxOf('.kit-zoom');
+  const palette = await boxOf('.ds-ui-editor-start');
+  const stage = await boxOf('.ds-ui-editor-stage');
+  const zoom = await boxOf('.ds-ui-editor-corner .ds-ui-zoom');
   check(
     'the palette moves to the right and the zoom controls to the left',
     palette !== null &&
@@ -618,10 +622,10 @@ try {
     `palette at ${palette?.x}, stage ${stage?.x} to ${(stage?.x ?? 0) + (stage?.w ?? 0)}, zoom at ${zoom?.x}`
   );
   const toolbarFirst = await evaluate<number>(
-    "document.querySelector('.kit-toolbar [data-ds-ui-item]').getBoundingClientRect().left"
+    "document.querySelector('.ds-ui-editor-bar [data-ds-ui-item]').getBoundingClientRect().left"
   );
   const toolbarLast = await evaluate<number>(
-    "[...document.querySelectorAll('.kit-toolbar [data-ds-ui-item]')].at(-1).getBoundingClientRect().left"
+    "[...document.querySelectorAll('.ds-ui-editor-bar [data-ds-ui-item]')].at(-1).getBoundingClientRect().left"
   );
   check(
     'the toolbar reads from the right',
@@ -695,17 +699,11 @@ try {
   await axe('dark, right to left');
   await theme('light');
 
-  check(
-    'no console errors',
-    errors.length === 0,
-    errors.slice(0, 5).join(' | ')
-  );
-
   // The inspector and the layers panel.
   {
     const errorsBefore = errors.length;
-    const side = '.kit-side';
-    const svg = '.kit-canvas svg';
+    const side = '.ds-ui-editor-end';
+    const svg = '.ds-ui-editor-stage svg.ds-diagram';
     const js = (v: unknown) => JSON.stringify(v);
     const doc = <T>(expr: string) =>
       evaluate<T>(
@@ -982,6 +980,969 @@ try {
       errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
     );
   }
+
+  // The editor as one component.
+  {
+    const errorsBefore = errors.length;
+    const js = (v: unknown) => JSON.stringify(v);
+    const ROOT = '.ds-ui-editor';
+    const regions = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll('${ROOT} [data-ds-region]')].filter(r => !r.closest('[hidden]')).map(r => r.dataset.dsRegion)`
+      );
+    const regionOfFocus = () =>
+      evaluate<string | null>(
+        "document.activeElement?.closest('[data-ds-region]')?.dataset.dsRegion ?? null"
+      );
+    const toggle = (side: 'start' | 'end') =>
+      `${ROOT} .ds-ui-editor-toggle[data-side="${side}"]`;
+    const shownSide = (side: 'start' | 'end') =>
+      evaluate<boolean>(
+        `!document.querySelector('${ROOT} .ds-ui-editor-${side}').hidden`
+      );
+    /** Presses what `selector` finds, and waits for any fade it starts
+     *  to end, so axe reads the colours as they settle. */
+    const pressAt = async (selector: string) => {
+      const b = await boxOf(selector);
+      if (!b) throw new Error(`nothing at ${selector}`);
+      await click(middle(b));
+      await until(
+        "document.getAnimations().every(a => a.playState !== 'running')",
+        2000
+      );
+    };
+    const setLanguage = async (lang: 'en' | 'ar') => {
+      if (
+        await evaluate<boolean>(`document.documentElement.lang !== ${js(lang)}`)
+      ) {
+        await pressAt('.kit-language');
+        await until(`document.documentElement.lang === ${js(lang)}`);
+      }
+      await settle();
+    };
+    const resize = async (width: number, height: number) => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await settle();
+      await Bun.sleep(100);
+    };
+
+    await setLanguage('en');
+    await theme('light');
+    await evaluate(`${STORE}.clearSelection(); ${ED}.viewport.fit()`);
+    await settle();
+
+    // Every region, with the minimap, the zoom and the bar's buttons.
+    const present = await regions();
+    check(
+      'the editor lays out every region from one element',
+      js(present) ===
+        js(['toolbar', 'palette', 'canvas', 'inspector', 'layers']) &&
+        (await evaluate<boolean>(
+          `['.ds-ui-minimap', '.ds-ui-zoom', '.ds-ui-editor-commands', '.ds-ui-editor-import', '.ds-ui-editor-export'].every(s => document.querySelector('${ROOT} ' + s))`
+        )),
+      present.join(', ')
+    );
+    check(
+      'it fills the page below the bar and no more',
+      await evaluate<boolean>(
+        `(() => { const r = document.querySelector('${ROOT}').getBoundingClientRect(); return Math.abs(r.bottom - innerHeight) <= 1 && Math.abs(r.width - innerWidth) <= 1; })()`
+      )
+    );
+    await shot('07-editor-wide');
+
+    // The side panel collapses, and the canvas takes its room.
+    const wideStage = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    await pressAt(toggle('end'));
+    const narrowerSide = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    check(
+      'the inspector and layers collapse from their button',
+      !(await shownSide('end')) &&
+        (narrowerSide?.w ?? 0) > (wideStage?.w ?? 0) + 200 &&
+        (await evaluate<boolean>(
+          `document.querySelector(${js(toggle('end'))}).getAttribute('aria-expanded') === 'false'`
+        )),
+      `${wideStage?.w} -> ${narrowerSide?.w}`
+    );
+    await pressAt(toggle('end'));
+    check(
+      'and open again',
+      (await shownSide('end')) &&
+        Math.abs(
+          ((await boxOf(`${ROOT} .ds-ui-editor-stage`))?.w ?? 0) -
+            (wideStage?.w ?? 0)
+        ) <= 1
+    );
+
+    // F6 goes round the regions from the canvas, and Shift+F6 back.
+    await evaluate(`${ED}.focus()`);
+    const round: (string | null)[] = [];
+    for (let i = 0; i < 5; i++) {
+      await key('F6', 'F6', 117);
+      round.push(await regionOfFocus());
+    }
+    check(
+      'F6 moves focus through every region in turn',
+      js(round) ===
+        js(['inspector', 'layers', 'toolbar', 'palette', 'canvas']) &&
+        (await focusIsCanvas()),
+      round.join(' > ')
+    );
+    await key('F6', 'F6', 117, SHIFT);
+    const back = await regionOfFocus();
+    await key('Escape', 'Escape', 27);
+    check(
+      'Shift+F6 goes back, and Escape from a panel returns to the canvas',
+      back === 'palette' && (await focusIsCanvas()),
+      `${back}`
+    );
+
+    // An edge with no label reads as its two ends in the layers.
+    const edge = await evaluate<{ id: string; name: string } | null>(`(() => {
+      const d = ${STORE}.getState().doc;
+      const name = id => { const e = d.nodes.find(n => n.id === id) ?? (d.groups ?? []).find(g => g.id === id); return e ? (e.name ?? e.label ?? e.id) : null; };
+      const e = d.edges.find(e => !e.label && !e.name && name(e.from) && name(e.to));
+      return e ? { id: e.id, name: name(e.from) + ' to ' + name(e.to) } : null;
+    })()`);
+    if (edge) {
+      await evaluate(`${STORE}.select(${js([edge.id])})`);
+      check(
+        'an unlabelled edge’s row reads as its two ends',
+        await until(
+          `[...document.querySelectorAll('${ROOT} [role="treeitem"]')].some(r => r.getAttribute('aria-label') === ${js(edge.name)})`
+        ),
+        edge.name
+      );
+    } else check('the sample has an unlabelled edge', false);
+
+    // A size left at its default shows the theme's as a placeholder.
+    const plain = await evaluate<string | null>(
+      `${STORE}.getState().doc.nodes.find(n => !n.hidden && !n.compartments && n.style?.fontSize === undefined)?.id ?? null`
+    );
+    await evaluate(`${STORE}.select(${js([plain])})`);
+    const sizeField = `[...document.querySelectorAll('${ROOT} .ds-ui-editor-end input[type="number"]')].find(e => document.querySelector('label[for="' + CSS.escape(e.id) + '"]')?.textContent === 'Text size')`;
+    check(
+      'the text size field shows the theme’s default while unset',
+      await until(
+        `${sizeField}?.value === '' && ${sizeField}?.placeholder === '15'`
+      ),
+      await evaluate<string>(`String(${sizeField}?.placeholder)`)
+    );
+    await evaluate(`${STORE}.clearSelection()`);
+    await settle();
+
+    await axe('the editor, wide, light, left to right');
+    await theme('dark');
+    await shot('07-editor-dark');
+    await axe('the editor, wide, dark, left to right');
+    await theme('light');
+
+    // Arabic mirrors the whole layout.
+    await setLanguage('ar');
+    const start = await boxOf(`${ROOT} .ds-ui-editor-start`);
+    const end = await boxOf(`${ROOT} .ds-ui-editor-end`);
+    const stage = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    const corner = await boxOf(`${ROOT} .ds-ui-editor-corner`);
+    const startButton = await boxOf(toggle('start'));
+    const endButton = await boxOf(toggle('end'));
+    check(
+      'in Arabic the shapes are on the right, the panels on the left, the corner and the bar mirrored',
+      !!start &&
+        !!end &&
+        !!stage &&
+        !!corner &&
+        !!startButton &&
+        !!endButton &&
+        start.x >= stage.x + stage.w - 1 &&
+        end.x + end.w <= stage.x + 1 &&
+        corner.x < stage.x + stage.w / 2 &&
+        startButton.x > endButton.x,
+      js({ start, end, stage, corner })
+    );
+    await shot('07-editor-arabic');
+    await axe('the editor, wide, light, right to left');
+    await theme('dark');
+    await axe('the editor, wide, dark, right to left');
+    await theme('light');
+
+    // A narrow box puts the panels over the canvas, closed until asked.
+    await setLanguage('en');
+    await resize(360, 760);
+    const box = await boxOf(ROOT);
+    check(
+      'at 360 pixels the editor is narrow and the panels are closed',
+      (await evaluate<boolean>(
+        `document.querySelector('${ROOT}').hasAttribute('data-narrow')`
+      )) &&
+        !(await shownSide('start')) &&
+        !(await shownSide('end')) &&
+        Math.abs((box?.w ?? 0) - 360) <= 1,
+      js(box)
+    );
+    await pressAt(toggle('start'));
+    const over = await boxOf(`${ROOT} .ds-ui-editor-start`);
+    const under = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    check(
+      'the shapes open over the canvas from the bar, with focus in them',
+      (await shownSide('start')) &&
+        !!over &&
+        !!under &&
+        over.x >= under.x - 1 &&
+        over.y >= under.y - 1 &&
+        over.x + over.w <= under.x + under.w + 1 &&
+        (await regionOfFocus()) === 'palette',
+      js({ over, under })
+    );
+    await shot('07-editor-narrow');
+    await axe('the editor, narrow, light, left to right, with the shapes open');
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape closes them and returns to the canvas',
+      !(await shownSide('start')) && (await focusIsCanvas())
+    );
+    await pressAt(toggle('end'));
+    const panel = await boxOf(`${ROOT} .ds-ui-editor-end`);
+    check(
+      'the inspector and layers open over the canvas, on the far side',
+      (await shownSide('end')) &&
+        !!panel &&
+        !!under &&
+        Math.abs(panel.x + panel.w - (under.x + under.w)) <= 1
+    );
+    await axe('the editor, narrow, light, left to right, with the panels open');
+    await theme('dark');
+    await axe('the editor, narrow, dark, left to right, with the panels open');
+    await theme('light');
+    await click({ x: (under?.x ?? 0) + 20, y: (under?.y ?? 0) + 40 });
+    check('a press on the canvas closes them', !(await shownSide('end')));
+    await setLanguage('ar');
+    await pressAt(toggle('start'));
+    const overAr = await boxOf(`${ROOT} .ds-ui-editor-start`);
+    const underAr = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    check(
+      'narrow in Arabic, the shapes open from the right',
+      !!overAr &&
+        !!underAr &&
+        Math.abs(overAr.x + overAr.w - (underAr.x + underAr.w)) <= 1
+    );
+    await shot('07-editor-narrow-arabic');
+    await axe('the editor, narrow, light, right to left, with the shapes open');
+    await theme('dark');
+    await axe('the editor, narrow, dark, right to left, with the shapes open');
+    await theme('light');
+    await key('Escape', 'Escape', 27);
+    await setLanguage('en');
+    await resize(1400, 900);
+    await evaluate(`${ED}.viewport.fit()`);
+    await settle();
+
+    check(
+      'no console errors from the editor as one component',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // Tidying, the grid and styles from the kit.
+  {
+    const errorsBefore = errors.length;
+    const js = (v: unknown) => JSON.stringify(v);
+    const MOD = process.platform === 'darwin' ? 4 : 2;
+    const side = '.ds-ui-editor-end';
+    const svg = '.ds-ui-editor-stage svg.ds-diagram';
+    const nodeOf = (id: string) =>
+      `${STORE}.getState().doc.nodes.find(n => n.id === ${js(id)})`;
+    /** Where the document puts each node. */
+    const places = () =>
+      evaluate<string>(
+        `JSON.stringify(${STORE}.getState().doc.nodes.map(n => [n.id, n.x, n.y]))`
+      );
+    /** What the canvas draws: every node's box and every edge's line. */
+    const picture = () =>
+      evaluate<string>(
+        `(() => { const g = ${ED}.getGeometry(); return JSON.stringify([g.nodes.map(n => [n.id, n.x, n.y, n.w, n.h]), g.edges.map(e => [e.id, e.points])]); })()`
+      );
+    /** The picture shows the document's places. */
+    const drawnAsKept = () =>
+      until(
+        `(() => { const g = ${ED}.getGeometry(); return ${STORE}.getState().doc.nodes.every(n => { const b = g.nodes.find(x => x.id === n.id); return !b || (b.x === n.x && b.y === n.y); }); })()`
+      );
+    const version = () => evaluate<number>(`${STORE}.getState().version`);
+    const field = (role: string, name: string) =>
+      `[...document.querySelectorAll(${js(`${side} [id]`)})].find(e => e.matches(${js(role)}) && document.querySelector('label[for="' + CSS.escape(e.id) + '"]')?.textContent === ${js(name)})`;
+    const optionLabels = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll('.ds-ui-command-item .ds-ui-command-label')].map(e => e.textContent)`
+      );
+    async function openPalette(): Promise<void> {
+      await evaluate(`document.querySelector(${js(svg)}).focus()`);
+      await key('k', 'KeyK', 75, MOD);
+      await until(
+        "document.querySelector('dialog.ds-ui-command-palette')?.open === true"
+      );
+    }
+    async function runInPalette(text: string): Promise<string> {
+      await openPalette();
+      await cdp.send('Input.insertText', { text });
+      await settle();
+      const firstOption = (await optionLabels())[0] ?? '';
+      await key('Enter', 'Enter', 13);
+      return firstOption;
+    }
+    /** Moves two nodes far from where layout put them, as a person
+     *  dragging them about would, so a tidy has something to do. */
+    async function muddle(ids: string[]): Promise<void> {
+      await evaluate(`(() => {
+        const s = ${STORE};
+        const ops = ${js(ids)}.map((id, i) => {
+          const n = s.getState().doc.nodes.find(x => x.id === id);
+          return { op: 'update', id, set: { x: (n.x ?? 0) + 420 + i * 60, y: (n.y ?? 0) + 260 } };
+        });
+        s.apply(ops, { source: 'user' });
+      })()`);
+      await drawnAsKept();
+      await settle();
+    }
+
+    // A fresh page, in English and light, with the inspector shown.
+    await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
+    check('the kit page draws its sample for tidying', await ready());
+    await evaluate(`(0, eval)(${js(AXE)})`);
+    if (await evaluate<boolean>("document.documentElement.lang === 'ar'")) {
+      const lang = await boxOf('.kit-language');
+      if (lang) await click(middle(lang));
+      await until("document.documentElement.lang === 'en'");
+    }
+    await theme('light');
+    if (
+      await evaluate<boolean>(`!!document.querySelector(${js(side)})?.hidden`)
+    ) {
+      const open = await boxOf('.ds-ui-editor-toggle[data-side="end"]');
+      if (open) await click(middle(open));
+    }
+    await evaluate(`${STORE}.clearSelection(); ${ED}.viewport.fit()`);
+    await settle();
+    const [a, b] = await evaluate<string[]>(
+      `${STORE}.getState().doc.nodes.filter(n => !n.hidden && !n.locked && n.label).slice(0, 2).map(n => n.id)`
+    );
+    if (!a || !b) throw new Error('no nodes to tidy');
+
+    // The toolbar's Tidy up lays the diagram out again, busy meanwhile,
+    // and one undo gives back the picture from before.
+    await muddle([a, b]);
+    await evaluate(`${ED}.viewport.fit()`);
+    await settle();
+    await shot('16-tidy-before');
+    const placesBefore = await places();
+    const pictureBefore = await picture();
+    const versionBefore = await version();
+    await evaluate(`(() => {
+      const b = ${button('Tidy up')};
+      window.__tidyBusy = [];
+      new MutationObserver(() => window.__tidyBusy.push(b.getAttribute('aria-busy') === 'true' && b.hasAttribute('data-busy') && b.getAttribute('aria-disabled') === 'true')).observe(b, { attributes: true });
+    })()`);
+    await pressButton('Tidy up');
+    check(
+      'the toolbar’s Tidy up lays the diagram out again',
+      (await until(
+        `!${ED}.isBusy() && ${STORE}.getState().version > ${versionBefore}`
+      )) && (await places()) !== placesBefore,
+      `version ${versionBefore} -> ${await version()}`
+    );
+    check(
+      'and shows itself busy while it runs',
+      await evaluate<boolean>('window.__tidyBusy.includes(true)'),
+      await evaluate<string>('JSON.stringify(window.__tidyBusy)')
+    );
+    await drawnAsKept();
+    await evaluate(`${ED}.viewport.fit()`);
+    await settle();
+    await Bun.sleep(500);
+    await shot('17-tidy-after');
+    await evaluate(`${STORE}.undo()`);
+    check(
+      'one undo gives back the picture from before the tidy',
+      (await until(
+        `JSON.stringify(${STORE}.getState().doc.nodes.map(n => [n.id, n.x, n.y])) === ${js(placesBefore)}`
+      )) &&
+        (await until(
+          `(() => { const g = ${ED}.getGeometry(); return JSON.stringify([g.nodes.map(n => [n.id, n.x, n.y, n.w, n.h]), g.edges.map(e => [e.id, e.points])]); })() === ${js(pictureBefore)}`
+        )),
+      (await picture()) === pictureBefore ? '' : 'the picture differs'
+    );
+
+    // The palette's Tidy up does the same.
+    const versionPalette = await version();
+    const chosen = await runInPalette('Tidy up');
+    check(
+      'the palette’s Tidy up lays the diagram out again',
+      chosen === 'Tidy up' &&
+        (await until(
+          `!${ED}.isBusy() && ${STORE}.getState().version > ${versionPalette}`
+        )) &&
+        (await places()) !== placesBefore,
+      `first option ${chosen}`
+    );
+    await drawnAsKept();
+    await evaluate(`${STORE}.undo()`);
+    check(
+      'and one undo gives that picture back too',
+      (await until(
+        `JSON.stringify(${STORE}.getState().doc.nodes.map(n => [n.id, n.x, n.y])) === ${js(placesBefore)}`
+      )) &&
+        (await until(
+          `(() => { const g = ${ED}.getGeometry(); return JSON.stringify([g.nodes.map(n => [n.id, n.x, n.y, n.w, n.h]), g.edges.map(e => [e.id, e.points])]); })() === ${js(pictureBefore)}`
+        ))
+    );
+
+    // The align entries of the palette still move nodes, with the boxes
+    // the canvas draws.
+    await evaluate(`${STORE}.select(${js([a, b])})`);
+    await settle();
+    const xs = () => evaluate<number[]>(`[${nodeOf(a)}.x, ${nodeOf(b)}.x]`);
+    const [ax, bx] = await xs();
+    const alignChosen = await runInPalette('Align left edges');
+    const [ax2, bx2] = await xs();
+    check(
+      'the palette’s Align left edges lines up the selected nodes',
+      alignChosen === 'Align left edges' &&
+        ax !== bx &&
+        ax2 === bx2 &&
+        ax2 === Math.min(ax ?? 0, bx ?? 0),
+      `${alignChosen}: ${ax}, ${bx} -> ${ax2}, ${bx2}`
+    );
+    await evaluate(`${STORE}.undo(); ${STORE}.clearSelection()`);
+    await drawnAsKept();
+
+    // The inspector shows the grid, and its size changes the spacing.
+    const gridSelect = field('select', 'Grid');
+    check(
+      'with nothing selected the inspector offers the grid, off',
+      await until(`${gridSelect}?.value === 'none'`)
+    );
+    await evaluate(
+      `(() => { const s = ${gridSelect}; s.value = 'dots'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`
+    );
+    const pattern = `document.querySelector(${js(`${svg} .ds-grid pattern`)})`;
+    check(
+      'choosing dots shows the grid on the canvas',
+      await until(
+        `${STORE}.getState().doc.meta?.editor?.grid === 'dots' && document.querySelector(${js(svg)}).dataset.grid === 'dots' && ${pattern}?.getAttribute('width') === '10'`
+      )
+    );
+    const sizeField = field('input', 'Grid size');
+    await evaluate(
+      `(() => { const e = ${sizeField}; e.focus(); e.select(); })()`
+    );
+    await cdp.send('Input.insertText', { text: '40' });
+    await key('Enter', 'Enter', 13);
+    check(
+      'and its size field changes the spacing',
+      await until(
+        `${STORE}.getState().doc.meta?.editor?.gridSize === 40 && ${pattern}?.getAttribute('width') === '40' && ${pattern}?.getAttribute('height') === '40'`
+      ),
+      await evaluate<string>(`${pattern}?.getAttribute('width') ?? 'none'`)
+    );
+    await evaluate(
+      `(() => { const s = ${gridSelect}; s.value = 'lines'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`
+    );
+    check(
+      'and lines draw it as lines',
+      await until(
+        `document.querySelector(${js(svg)}).dataset.grid === 'lines' && !!document.querySelector(${js(`${svg} .ds-grid pattern path`)})`
+      )
+    );
+    await shot('18-grid-lines');
+
+    // Copy style and Paste style from the context menu carry a fill.
+    await evaluate(
+      `${STORE}.apply([{ op: 'update', id: ${js(a)}, set: { style: { fill: 'violet' } } }])`
+    );
+    await click(await centreOf(a));
+    await key('F10', 'F10', 121, SHIFT);
+    await chooseInMenu('Copy style');
+    await click(await centreOf(b));
+    await key('F10', 'F10', 121, SHIFT);
+    await chooseInMenu('Paste style');
+    const drawnB = `document.querySelector(${js(`${svg} [data-kind="node"][data-id="${b}"]`)})`;
+    check(
+      'Copy style and Paste style in the context menu carry a fill to another node',
+      await until(
+        `${nodeOf(b)}.style?.fill === 'violet' && [...${drawnB}.querySelectorAll('[fill]')].some(e => e.getAttribute('fill').includes('--ds-violet'))`
+      ),
+      js(await evaluate(`${nodeOf(b)}.style ?? null`))
+    );
+    await shot('19-style-pasted');
+
+    // axe, light and dark, with the grid fields in the inspector.
+    await evaluate(`${STORE}.clearSelection()`);
+    await settle();
+    await axe('light, with the grid shown and its fields in the inspector');
+    await theme('dark');
+    await shot('20-grid-dark');
+    await axe('dark, with the grid shown and its fields in the inspector');
+    await theme('light');
+
+    // In Arabic: no English for what was added, in the toolbar, the
+    // inspector, the palette and the menu.
+    const lang = await boxOf('.kit-language');
+    if (lang) await click(middle(lang));
+    await until("document.documentElement.lang === 'ar'");
+    await settle();
+    const added = [
+      DEFAULT_LABELS.commands.tidy,
+      DEFAULT_LABELS.commands.tidySelection,
+      DEFAULT_LABELS.commands.toggleGrid,
+      DEFAULT_LABELS.actions['select-connected'],
+      DEFAULT_LABELS.actions['select-reachable'],
+      DEFAULT_LABELS.actions['copy-style'],
+      DEFAULT_LABELS.actions['paste-style'],
+      DEFAULT_UI_LABELS.tidyDown,
+      DEFAULT_UI_LABELS.tidyUp,
+      DEFAULT_UI_LABELS.tidyRight,
+      DEFAULT_UI_LABELS.tidyLeft,
+      DEFAULT_UI_LABELS.grid,
+      DEFAULT_UI_LABELS.gridSize,
+      ...['none', 'dots', 'lines'].map(g => DEFAULT_UI_LABELS.gridName(g)),
+    ];
+    const optionsText = `[...document.querySelectorAll('${side} option')].map(o => o.textContent)`;
+    let words = [
+      ...(await shown()),
+      ...(await evaluate<string[]>(optionsText)),
+    ];
+    await click(await centreOf(a));
+    await key('F10', 'F10', 121, SHIFT);
+    words = [...words, ...(await shown())];
+    await key('Escape', 'Escape', 27);
+    await click(await emptyPoint());
+    await key('F10', 'F10', 121, SHIFT);
+    words = [...words, ...(await shown())];
+    await key('Escape', 'Escape', 27);
+    await openPalette();
+    words = [...words, ...(await shown())];
+    await shot('21-tidy-arabic-palette');
+    await key('Escape', 'Escape', 27);
+    const leaks = words.filter(w => added.includes(w));
+    check(
+      'in Arabic, none of the new words show in English',
+      leaks.length === 0 &&
+        words.includes('ترتيب تلقائي') &&
+        words.includes('حجم الشبكة') &&
+        words.includes('نسخ التنسيق'),
+      `${words.length} strings; English: ${leaks.slice(0, 8).join(' | ')}`
+    );
+    await shot('22-tidy-arabic');
+    await axe('light, right to left, with the grid fields in the inspector');
+    await theme('dark');
+    await axe('dark, right to left, with the grid fields in the inspector');
+    await theme('light');
+    await click(
+      middle((await boxOf('.kit-language')) ?? { x: 0, y: 0, w: 0, h: 0 })
+    );
+    await until("document.documentElement.lang === 'en'");
+
+    check(
+      'no console errors from tidying, the grid and styles',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // The minimap, the command palette, and import and export.
+  {
+    const MOD = process.platform === 'darwin' ? 4 : 2;
+    const palette = "document.querySelector('dialog.ds-ui-command-palette')";
+    const openDialog = (name: string) =>
+      `[...document.querySelectorAll('dialog')].find(d => d.open && d.querySelector('h2')?.textContent === ${JSON.stringify(name)})`;
+    const selection = () =>
+      evaluate<string[]>(`[...${STORE}.getState().selection].sort()`);
+    /** Everything Select all selects, worked out by the store itself. */
+    const everything = () =>
+      evaluate<string[]>(
+        `(() => { const s = ${STORE}; const was = [...s.getState().selection]; s.selectAll(); const all = [...s.getState().selection].sort(); s.select(was); return all; })()`
+      );
+    const pressIn = async (selector: string) => {
+      const b = await boxOf(selector);
+      if (!b) throw new Error(`nothing at ${selector}`);
+      await click(middle(b));
+    };
+    const typeText = async (text: string) => {
+      await cdp.send('Input.insertText', { text });
+      await settle();
+    };
+    const optionLabels = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll('.ds-ui-command-item .ds-ui-command-label')].map(e => e.textContent)`
+      );
+    const field = (selector: string) =>
+      evaluate<string>(
+        `document.querySelector(${JSON.stringify(selector)})?.value ?? ''`
+      );
+    const chooseFormat = async (label: string) => {
+      const b = await evaluate<Box | null>(
+        `(() => { const l = [...document.querySelectorAll('.ds-ui-choice')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+      );
+      if (!b) throw new Error(`no format ${label}`);
+      await click(middle(b));
+      await until(
+        "(document.querySelector('dialog[open] .ds-ui-dialog-text')?.value ?? '') !== ''"
+      );
+    };
+    const frameAt = () =>
+      evaluate<string>(
+        "document.querySelector('.ds-ui-minimap-frame')?.style.transform ?? ''"
+      );
+    /** axe once fades have finished, so it reads the colours at rest. */
+    const axeAtRest = async (when: string) => {
+      await Bun.sleep(300);
+      await axe(when);
+    };
+    /** Opens the page afresh, with axe loaded into it again. */
+    const load = async (url: string): Promise<boolean> => {
+      await cdp.send('Page.navigate', { url });
+      const drawn = await ready();
+      await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
+      await settle();
+      return drawn;
+    };
+    const middleOfView = () =>
+      evaluate<Point>(
+        `(() => { const r = ${ED}.viewport.visibleRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
+      );
+
+    check(
+      'the kit page draws its sample again',
+      await load(`${ORIGIN}/kit.html`)
+    );
+    await shot('06-minimap-light');
+
+    // The command palette: Cmd or Ctrl+K on the canvas.
+    await evaluate(
+      `${STORE}.clearSelection(); document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()`
+    );
+    await key('k', 'KeyK', 75, MOD);
+    check(
+      'Cmd or Ctrl+K on the canvas opens the command palette, with focus in its field',
+      await until(
+        `${palette}?.open === true && document.activeElement?.getAttribute('role') === 'combobox'`
+      )
+    );
+    const allOptions = (await optionLabels()).length;
+    await shot('07-palette-light');
+    await axeAtRest('light, left to right, with the command palette open');
+    await typeText('select all');
+    const filtered = await optionLabels();
+    check(
+      'typing filters the list, the best match first',
+      filtered.length < allOptions && filtered[0] === 'Select all',
+      `${allOptions} -> ${filtered.length}: ${filtered.slice(0, 3).join(', ')}`
+    );
+    await key('Enter', 'Enter', 13);
+    check(
+      'Enter runs it and closes the palette, with focus back on the canvas',
+      JSON.stringify(await selection()) ===
+        JSON.stringify(await everything()) &&
+        (await selection()).length > 0 &&
+        (await evaluate<boolean>(`${palette}?.open === false`)) &&
+        (await focusIsCanvas())
+    );
+    await pressIn('.ds-ui-editor-commands');
+    check(
+      'the page’s own button opens it too',
+      await until(`${palette}?.open === true`)
+    );
+    await key('Escape', 'Escape', 27);
+    check(
+      'and Escape closes it, giving focus back to the canvas',
+      (await evaluate<boolean>(`${palette}?.open === false`)) &&
+        (await focusIsCanvas())
+    );
+
+    // Select all from the menu on empty canvas.
+    await evaluate(`${STORE}.clearSelection()`);
+    const empty = await emptyPoint();
+    await click(empty, 'right');
+    await chooseInMenu('Select all');
+    check(
+      'Select all in the empty-canvas menu selects everything',
+      JSON.stringify(await selection()) ===
+        JSON.stringify(await everything()) && (await selection()).length > 0
+    );
+    await evaluate(`${STORE}.clearSelection()`);
+
+    // The minimap.
+    await until(
+      "document.querySelector('.ds-ui-minimap-frame')?.style.visibility === ''"
+    );
+    const frameBefore = await frameAt();
+    await evaluate(`${ED}.viewport.panBy(-160, -90)`);
+    await settle();
+    const frameAfter = await frameAt();
+    check(
+      'the minimap’s outline moves when the canvas pans',
+      frameBefore !== '' && frameAfter !== frameBefore,
+      `${frameBefore} -> ${frameAfter}`
+    );
+    const map = await boxOf('.ds-ui-minimap-view');
+    const viewBefore = await middleOfView();
+    if (map) await click({ x: map.x + 20, y: map.y + map.h - 20 });
+    const viewAfter = await middleOfView();
+    check(
+      'a press on the minimap moves the view there',
+      map !== null &&
+        Math.hypot(viewAfter.x - viewBefore.x, viewAfter.y - viewBefore.y) > 40,
+      `${JSON.stringify(viewBefore)} -> ${JSON.stringify(viewAfter)}`
+    );
+    await evaluate(`${ED}.viewport.fit()`);
+    await settle();
+
+    // Export: three formats, and the Mermaid imports back.
+    const { fromMermaid } = await import('@drawsmith/core/mermaid');
+    await pressIn('.ds-ui-editor-export');
+    check(
+      'the export dialog opens',
+      await until(`!!${openDialog('Export the diagram')}`)
+    );
+    const json = await field('dialog[open] .ds-ui-dialog-text');
+    const docIds = await evaluate<string[]>(
+      `${STORE}.getState().doc.nodes.map(n => n.id).sort()`
+    );
+    let jsonIds: string[] = [];
+    try {
+      jsonIds = (JSON.parse(json) as { nodes: { id: string }[] }).nodes
+        .map(n => n.id)
+        .sort();
+    } catch {}
+    check(
+      'it gives the document as JSON',
+      JSON.stringify(jsonIds) === JSON.stringify(docIds) && docIds.length > 0
+    );
+    await shot('08-export-light');
+    await axeAtRest('light, left to right, with the export dialog open');
+    await chooseFormat('Mermaid text');
+    const mermaid = await field('dialog[open] .ds-ui-dialog-text');
+    const back = fromMermaid(mermaid);
+    const edgeCount = await evaluate<number>(
+      `${STORE}.getState().doc.edges.length`
+    );
+    check(
+      'as Mermaid that imports back to the same nodes and edges',
+      back.status === 'ok' &&
+        JSON.stringify(back.doc.nodes.map(n => n.id).sort()) ===
+          JSON.stringify(docIds) &&
+        back.doc.edges.length === edgeCount,
+      back.status === 'ok'
+        ? `${back.doc.nodes.length} nodes, ${back.doc.edges.length} edges`
+        : back.status
+    );
+    await chooseFormat('SVG picture');
+    const svg = await field('dialog[open] .ds-ui-dialog-text');
+    check(
+      'and as an SVG file',
+      svg.startsWith('<svg') && svg.includes('<style>'),
+      svg.slice(0, 40)
+    );
+    await shot('09-export-svg');
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape closes it',
+      await until(`!${openDialog('Export the diagram')}`)
+    );
+
+    // Import beside the diagram, and one undo.
+    const countBefore = (await nodes()).length;
+    await pressIn('.ds-ui-editor-import');
+    check(
+      'the import dialog opens',
+      await until(`!!${openDialog('Import a diagram')}`)
+    );
+    await pressIn('dialog[open] .ds-ui-dialog-text');
+    await typeText(
+      'flowchart LR\n  kitA[Alpha] --> kitB[Beta]\n  kitB --> kitC[Gamma]\n'
+    );
+    check(
+      'it says what it found',
+      await until(
+        "document.querySelector('dialog[open] .ds-ui-dialog-summary')?.textContent === 'Mermaid, flowchart: 3 nodes and 2 edges.'"
+      )
+    );
+    await shot('10-import-light');
+    await axeAtRest('light, left to right, with the import dialog open');
+    const beside = await evaluate<Box | null>(
+      `(() => { const b = [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === 'Add beside it'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+    );
+    if (beside) await click(middle(beside));
+    check(
+      'Add beside it adds the three nodes',
+      await until(
+        `${STORE}.getState().doc.nodes.length === ${countBefore + 3} && !${openDialog('Import a diagram')}`,
+        30_000
+      ),
+      `${countBefore} -> ${(await nodes()).length}`
+    );
+    const clear = await until(
+      `(() => { const g = ${ED}.getGeometry(); if (!g) return false; const fresh = new Set(['kitA', 'kitB', 'kitC']); const added = g.nodes.filter(n => fresh.has(n.id)); if (added.length !== 3) return false; const old = g.nodes.filter(n => !fresh.has(n.id)); return added.every(a => old.every(o => a.x + a.w <= o.x || o.x + o.w <= a.x || a.y + a.h <= o.y || o.y + o.h <= a.y)); })()`
+    );
+    check('clear of everything that was there', clear);
+    await evaluate(`${STORE}.undo()`);
+    await settle();
+    check(
+      'and one undo takes them away',
+      (await nodes()).length === countBefore &&
+        !(await nodes()).some(n => n.id === 'kitA')
+    );
+
+    // Dark, with the palette open.
+    await theme('dark');
+    await evaluate(
+      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+    );
+    await key('k', 'KeyK', 75, MOD);
+    await until(`${palette}?.open === true`);
+    await shot('11-palette-dark');
+    await axeAtRest('dark, left to right, with the command palette open');
+    await key('Escape', 'Escape', 27);
+    await pressIn('.ds-ui-editor-export');
+    await until(`!!${openDialog('Export the diagram')}`);
+    await shot('12-export-dark');
+    await axeAtRest('dark, left to right, with the export dialog open');
+    await key('Escape', 'Escape', 27);
+    await pressIn('.ds-ui-editor-import');
+    await until(`!!${openDialog('Import a diagram')}`);
+    await axeAtRest('dark, left to right, with the import dialog open');
+    await key('Escape', 'Escape', 27);
+    await theme('light');
+
+    // Arabic: no English from these parts, and axe with each dialog open.
+    check('the page opens in Arabic', await load(`${ORIGIN}/kit.html?lang=ar`));
+    let arabicWords = await shown();
+    await evaluate(
+      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+    );
+    await key('k', 'KeyK', 75, MOD);
+    await until(`${palette}?.open === true`);
+    await typeText('محاذاة');
+    arabicWords = [...arabicWords, ...(await shown())];
+    await shot('13-palette-arabic');
+    await axeAtRest('light, right to left, with the command palette open');
+    await key('Escape', 'Escape', 27);
+    await pressIn('.ds-ui-editor-export');
+    await until("!!document.querySelector('dialog.ds-ui-export[open]')");
+    arabicWords = [...arabicWords, ...(await shown())];
+    await shot('14-export-arabic');
+    await axeAtRest('light, right to left, with the export dialog open');
+    await key('Escape', 'Escape', 27);
+    await pressIn('.ds-ui-editor-import');
+    await until("!!document.querySelector('dialog.ds-ui-import[open]')");
+    await pressIn('dialog[open] .ds-ui-dialog-text');
+    await typeText('flowchart LR\n  a1[ألف] --> b1[باء]\n');
+    await until(
+      "(document.querySelector('dialog[open] .ds-ui-dialog-summary')?.textContent ?? '') !== ''"
+    );
+    arabicWords = [...arabicWords, ...(await shown())];
+    await shot('15-import-arabic');
+    await theme('dark');
+    await axeAtRest('dark, right to left, with the import dialog open');
+    await theme('light');
+    await key('Escape', 'Escape', 27);
+    check(
+      'in Arabic, the palette, minimap, import and export show no English',
+      english(arabicWords).length === 0,
+      english(arabicWords).slice(0, 8).join(' | ')
+    );
+
+    // What the minimap costs at 2,000 nodes: each redraw, and each frame
+    // while the canvas is panned with it open and with it closed.
+    await load(`${ORIGIN}/kit.html`);
+    await evaluate(
+      `(() => { const s = document.querySelector('.kit-sample select'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'large'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`
+    );
+    const large = await until(
+      `${STORE}.getState().doc.nodes.length >= 2000 && ${ED}.getStatus() === 'ready' && (${ED}.getGeometry()?.nodes.length ?? 0) >= 2000`,
+      120_000
+    );
+    check('the 2,000-node sample is drawn', large);
+    await Bun.sleep(500);
+    await evaluate(`(() => {
+      const draws = [];
+      window.kitMinimapDraws = draws;
+      const clear = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function (...a) {
+        const t0 = performance.now();
+        queueMicrotask(() => draws.push(performance.now() - t0));
+        return clear.apply(this, a);
+      };
+    })()`);
+    for (let i = 0; i < 6; i++) {
+      await theme(i % 2 ? 'light' : 'dark');
+      await settle();
+    }
+    await theme('light');
+    const draws = await evaluate<number[]>('window.kitMinimapDraws.slice()');
+    const sorted = [...draws].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
+    const worst = sorted.at(-1) ?? Number.NaN;
+    console.log(
+      `     minimap redraw at 2,000 nodes: median ${median.toFixed(2)} ms, worst ${worst.toFixed(2)} ms over ${draws.length}`
+    );
+    check(
+      'a minimap redraw at 2,000 nodes takes under 8 ms',
+      draws.length >= 3 && median < 8,
+      `${draws.length} redraws`
+    );
+    async function panCost(): Promise<{ task: number; draws: number }> {
+      const metric = async () => {
+        const m = (await cdp.send('Performance.getMetrics')) as {
+          metrics: { name: string; value: number }[];
+        };
+        return m.metrics.find(x => x.name === 'TaskDuration')?.value ?? 0;
+      };
+      const drawsBefore = await evaluate<number>(
+        'window.kitMinimapDraws.length'
+      );
+      const t0 = await metric();
+      await evaluate(`new Promise(resolve => {
+        let n = 0;
+        const step = () => {
+          ${ED}.viewport.panBy(n % 60 < 30 ? -6 : 6, 2 * (n % 2 ? 1 : -1));
+          if (++n < 120) requestAnimationFrame(step); else requestAnimationFrame(() => resolve());
+        };
+        requestAnimationFrame(step);
+      })`);
+      const t1 = await metric();
+      const drawsAfter = await evaluate<number>(
+        'window.kitMinimapDraws.length'
+      );
+      return {
+        task: ((t1 - t0) * 1000) / 120,
+        draws: drawsAfter - drawsBefore,
+      };
+    }
+    await cdp.send('Performance.enable');
+    const withMap = await panCost();
+    await pressIn('.ds-ui-minimap-toggle');
+    const without = await panCost();
+    await pressIn('.ds-ui-minimap-toggle');
+    console.log(
+      `     each frame while panning at 2,000 nodes: ${withMap.task.toFixed(2)} ms of work with the minimap, ${without.task.toFixed(2)} ms without`
+    );
+    check(
+      'panning at 2,000 nodes never redraws the minimap',
+      withMap.draws === 0,
+      `${withMap.draws} redraws`
+    );
+  }
+
+  check(
+    'no console errors',
+    errors.length === 0,
+    errors.slice(0, 5).join(' | ')
+  );
+
   cdp.close();
 } catch (error) {
   failures++;

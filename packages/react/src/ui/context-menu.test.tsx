@@ -52,6 +52,8 @@ describe('ContextMenu', () => {
       'Copy',
       'Duplicate',
       'Delete',
+      'Copy style',
+      'Paste style',
       'Bring forward',
       'Send backward',
       'Group',
@@ -75,6 +77,35 @@ describe('ContextMenu', () => {
     expect(document.activeElement).toBe(svg);
   });
 
+  it('copies a style from one node and pastes it on another', async () => {
+    const { store: s, svg } = await setup();
+    act(() => {
+      s.apply([{ op: 'update', id: 'a', set: { style: { fill: 'teal' } } }]);
+      s.select(['a']);
+    });
+    let menu = await openByKey(svg);
+    const paste = () => screen.getByRole('menuitem', { name: /Paste style/ });
+    // Nothing is copied yet.
+    expect(paste().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('menuitem', { name: /Copy style/ }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    act(() => s.select(['b']));
+    menu = await openByKey(svg);
+    expect(menu).toBeTruthy();
+    expect(paste().getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(paste());
+    expect(s.getState().doc.nodes[1]?.style?.fill).toBe('teal');
+  });
+
+  it('tidies the diagram up from empty canvas', async () => {
+    const { store: s, svg } = await setup();
+    await openByKey(svg);
+    const version = s.getState().version;
+    fireEvent.click(screen.getByRole('menuitem', { name: /Tidy up/ }));
+    await waitFor(() => expect(seen.editor?.isBusy()).toBe(false));
+    await waitFor(() => expect(s.getState().version).toBeGreaterThan(version));
+  });
+
   it('offers Reset route for one edge with bends', async () => {
     const { store: s, svg } = await setup();
     act(() => s.select(['e']));
@@ -84,11 +115,18 @@ describe('ContextMenu', () => {
     expect(s.getState().doc.edges[0]?.waypoints).toBeUndefined();
   });
 
-  it('offers fit on empty canvas', async () => {
-    const { svg } = await setup();
+  it('offers select all, fit and tidy up on empty canvas', async () => {
+    const { store: s, svg } = await setup();
     const menu = await openByKey(svg);
     expect(menu.getAttribute('aria-label')).toBe('Canvas');
-    expect(items(menu)).toEqual(['Fit']);
+    expect(items(menu)).toEqual(['Select all', 'Fit', 'Tidy up']);
+    const all = screen.getByRole('menuitem', { name: /Select all/ });
+    expect(all.getAttribute('aria-keyshortcuts')).toBe('Control+A');
+    fireEvent.click(all);
+    expect([...s.getState().selection].sort()).toEqual(['a', 'b', 'e']);
+    // Focus goes back to the canvas through the session.
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(document.activeElement).toBe(svg);
   });
 
   it('closes with Escape, Tab and a press outside, giving focus back', async () => {

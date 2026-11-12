@@ -407,7 +407,11 @@ export const createTextEdit: GestureFactory = ctx => {
   function start(id: Id, typed: string | null): boolean {
     const p = ctx.picture();
     const st = ctx.store.getState();
-    const can = p && !open && editablePart(st.doc, p, id);
+    const can =
+      p &&
+      !open &&
+      ctx.textEditable?.(id) !== false &&
+      editablePart(st.doc, p, id);
     if (!p || !can || (typed !== null && can.kind !== 'node')) return false;
     pending = null;
     if (st.selection.join() !== id)

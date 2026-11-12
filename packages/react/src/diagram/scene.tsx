@@ -91,6 +91,10 @@ export interface SceneItemsProps {
   /** Edge items, by position in `scene.items`, to draw cut to `box`: the
    *  same picture inside the box, for lines that reach far outside it. */
   cut?: { box: Rect; items: ReadonlySet<number> };
+  /** The item to draw in place of each item, such as one without the
+   *  label a host's content replaces. It must give the same object for the
+   *  same item, or every item is drawn again. */
+  swap?: ((item: SceneItem) => SceneItem) | undefined;
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -185,11 +189,12 @@ const Item = memo(
  * what was clicked with `closest('[data-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
-  const { scene, links, clickable, focus, visible, cut } = props;
+  const { scene, links, clickable, focus, visible, cut, swap } = props;
   const out: ReactElement[] = [];
-  scene.items.forEach((item, index) => {
-    if (props.background === false && item.part === 'background') return;
+  scene.items.forEach((given, index) => {
+    if (props.background === false && given.part === 'background') return;
     if (visible && !visible.has(index)) return;
+    const item = swap ? swap(given) : given;
     const link =
       item.kind === 'node' && item.id !== undefined
         ? links?.get(item.id)

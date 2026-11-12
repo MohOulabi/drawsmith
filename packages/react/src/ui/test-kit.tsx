@@ -2,10 +2,15 @@
    reaches the editor only through @drawsmith/react/edit, as a host does. */
 
 import type { DiagramDoc } from '@drawsmith/core';
-import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import {
+  type CommandRegistry,
+  createDiagramStore,
+  type DiagramStore,
+} from '@drawsmith/core/edit';
 import {
   Canvas,
   type Editor,
+  type KeyBinding,
   type LabelsInput,
   Root,
   useEditor,
@@ -45,12 +50,16 @@ export function Kit(props: {
   labels?: LabelsInput;
   ui?: UiLabelsInput;
   canvas?: boolean;
+  keymap?: (defaults: readonly KeyBinding[]) => readonly KeyBinding[];
+  commands?: CommandRegistry;
 }): ReactNode {
   return (
     <Root
       store={props.store}
       platform='other'
       {...(props.labels ? { labels: props.labels } : {})}
+      {...(props.keymap ? { keymap: props.keymap } : {})}
+      {...(props.commands ? { commands: props.commands } : {})}
     >
       <UiLabelsProvider {...(props.ui ? { labels: props.ui } : {})}>
         <Probe />

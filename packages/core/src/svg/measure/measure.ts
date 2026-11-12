@@ -144,6 +144,12 @@ export interface MeasureOptions {
   /** The icons that will be drawn. Absent: none, so every node is sized
    *  and drawn as if it had no icon (see `../icons.ts`). */
   icons?: IconSet;
+  /** The size of a node whose drawing is the host's own (custom content in
+   *  a React view), for nodes the document gives no `w` or `h`: layout
+   *  then makes room for that size instead of fitting the label. The
+   *  document's own `w` and `h` win. Undefined leaves the node to its
+   *  label. */
+  nodeSize?: (node: DiagramNode) => Size | undefined;
 }
 
 /**
@@ -918,7 +924,13 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
   for (const node of doc.nodes) {
     if (!vis.nodes.has(node.id) || seen.has(node.id)) continue;
     seen.add(node.id);
-    const m = measureNode(ctx, node);
+    // A size the host gives is taken as if the document fixed it, so the
+    // label kept for exports is fitted and cut to that box.
+    const given = options.nodeSize?.(node);
+    const m = measureNode(
+      ctx,
+      given ? { ...node, w: node.w ?? given.w, h: node.h ?? given.h } : node
+    );
     const ns: NodeSize = { id: node.id, w: m.size.w, h: m.size.h };
     const room = (b: TextBlock): Size => ({
       w: Math.ceil(b.w),

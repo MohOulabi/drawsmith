@@ -131,7 +131,7 @@ describe('host controls built from the hooks alone', () => {
     // Front first, as a panel lists it.
     expect(
       screen.getAllByRole('listitem').map(li => li.firstChild?.textContent)
-    ).toEqual(['Gamma', 'Beta', 'Alpha', 'e']);
+    ).toEqual(['Gamma', 'Beta', 'Alpha', 'Alpha to Beta']);
 
     click('Alpha');
     click('Beta', true);
@@ -148,7 +148,7 @@ describe('host controls built from the hooks alone', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows.map(li => li.firstChild?.textContent)).toEqual([
       'Gamma',
-      'e',
+      'Alpha to Beta',
       'g1',
       'Beta',
       'Alpha',

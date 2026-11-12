@@ -5,19 +5,19 @@
    closes it (mirrored right to left), Enter or Space selects (with Shift,
    Cmd or Ctrl, adds or takes out), F2 renames, Alt with Up or Down moves
    the row one place in paint order, and the editor's chords for hiding
-   and locking act on the row. Only the rows in view are in the page,
+   and locking, as the keymap in force binds them, act on the row. Only the rows in view are in the page,
    and a row draws again only when what it shows changes, so a diagram of
    thousands of elements stays smooth. */
 
 import type { Id } from '@drawsmith/core';
 import { relabel, renameGroup } from '@drawsmith/core/edit';
 import {
-  ariaKeys,
   type LayerItem,
   type LayersValue,
   useDiagramStore,
   useKeymap,
   useLayers,
+  useRunCommand,
   useSelection,
 } from '@drawsmith/react/edit';
 import {
@@ -105,7 +105,7 @@ export interface LayerRowState {
  *  panel's life, so rows do not draw again when it changes. */
 interface RowControls {
   words: UiLabels;
-  shortcuts: { hide: string; lock: string };
+  shortcuts: { hide: string | undefined; lock: string | undefined };
   layers: LayersValue;
   rowClassName: PartClassName<LayerRowState> | undefined;
   renderRow: ((item: LayerItem, state: LayerRowState) => ReactNode) | undefined;
@@ -130,17 +130,11 @@ interface RowProps {
   controls: RowControls;
 }
 
+/** `useLayers` keeps a row that did not change as the same object, so a
+ *  row compares its element by identity. */
 function sameRow(a: RowProps, b: RowProps): boolean {
-  const x = a.item;
-  const y = b.item;
   return (
-    x.id === y.id &&
-    x.name === y.name &&
-    x.label === y.label &&
-    x.hidden === y.hidden &&
-    x.locked === y.locked &&
-    x.selected === y.selected &&
-    x.children.length === y.children.length &&
+    a.item === b.item &&
     a.index === b.index &&
     a.depth === b.depth &&
     a.size === b.size &&
@@ -173,7 +167,7 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
     label: string,
     pressed: boolean,
     icon: 'hide' | 'show' | 'lock' | 'unlock',
-    keys: string,
+    keys: string | undefined,
     act: () => void
   ) => (
     <button
@@ -349,7 +343,8 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
   const layers = useLayers();
   const { ids } = useSelection();
   const store = useDiagramStore();
-  const { platform } = useKeymap();
+  const { keymap } = useKeymap();
+  const commands = useRunCommand();
   const [closed, setClosed] = useState<ReadonlySet<Id>>(() => new Set());
   const [active, setActive] = useState<Id | null>(null);
   const [renaming, setRenaming] = useState<Id | null>(null);
@@ -472,12 +467,11 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', up);
     };
-    const options = { platform };
     return {
       words,
       shortcuts: {
-        hide: ariaKeys('Shift+Mod+H', options),
-        lock: ariaKeys('Shift+Mod+L', options),
+        hide: commands.shortcut('setHidden')?.aria,
+        lock: commands.shortcut('setLocked')?.aria,
       },
       get layers() {
         return now.current.layers;
@@ -507,8 +501,7 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
         // The row shows the element's own name when it has one, else its
         // label: renaming changes what the row shows, so a label (or a
         // frame's title) is changed where the element has no name.
-        const own = item.name !== (item.label ?? item.id);
-        if (own) now.current.layers.rename(item.id, text);
+        if (item.ownName) now.current.layers.rename(item.id, text);
         else if (item.kind === 'group')
           store.run(renameGroup, { id: item.id, name: text });
         else store.run(relabel, { id: item.id, label: text });
@@ -521,7 +514,7 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
         if (e.button === 0) drag(e, at);
       },
     };
-  }, [words, platform, rowClassName, renderRow, store]);
+  }, [words, commands, rowClassName, renderRow, store]);
 
   const at = active === null ? -1 : (index.get(active) ?? -1);
   const go = (i: number) => {
@@ -537,9 +530,11 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
     const row = rows[at];
     const group = row !== undefined && row.item.children.length > 0;
     const rtl = isRtl(tree.current);
-    const mod = platform === 'apple' ? e.metaKey : e.ctrlKey;
     const key = e.key;
-    const letter = key.length === 1 ? key.toLowerCase() : '';
+    // The keys that hide and lock the selection on the canvas act on the
+    // row here, whatever the host bound them to.
+    const bound = keymap.find(e);
+    const command = bound && 'command' in bound ? bound.command : undefined;
     let handled = true;
     if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey) {
       if (row) {
@@ -561,10 +556,8 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
         controls.select(row.item.id, e.shiftKey || e.metaKey || e.ctrlKey);
     } else if (key === 'F2') {
       if (row) controls.startRename(row.item.id);
-    } else if (mod && e.shiftKey && letter === 'h') {
-      if (row) layers.setHidden(row.item.id);
-    } else if (mod && e.shiftKey && letter === 'l') {
-      if (row) layers.setLocked(row.item.id, !row.item.locked);
+    } else if (command === 'setHidden' || command === 'setLocked') {
+      if (row) commands.run(command, { ids: [row.item.id] });
     } else {
       const hit = typeahead(
         typed.current,

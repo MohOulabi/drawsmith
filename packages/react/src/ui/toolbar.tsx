@@ -4,9 +4,10 @@
    a host would use, so it says what the menus and keys say. */
 
 import {
+  useAction,
+  useBusy,
   useCommand,
   useCommands,
-  useHistory,
   useTool,
 } from '@drawsmith/react/edit';
 import {
@@ -21,7 +22,6 @@ import { useUiLabels } from './labels';
 import { useLockWord } from './lock';
 import { classOf, dataOf, type PartClassName } from './parts';
 import { useRoving } from './roving';
-import { type ShownShortcut, useActionShortcut } from './shortcut';
 import { useTooltip } from './tooltip';
 
 /** The state of a toolbar button, for `className` and `data-*`. */
@@ -29,6 +29,16 @@ export interface ToolbarItemState {
   readonly disabled: boolean;
   /** For a tool, or a button that toggles: whether it is on. */
   readonly active: boolean;
+  /** What it started is still under way, as a tidy being laid out. */
+  readonly busy: boolean;
+}
+
+/** A shortcut as a control shows it. */
+export interface ShownShortcut {
+  /** `⌘Z` on Apple platforms, `Ctrl+Z` elsewhere. */
+  readonly label: string;
+  /** The `aria-keyshortcuts` value. */
+  readonly aria: string;
 }
 
 /** Props of `Toolbar.Item`, a button of the host's own in the toolbar. */
@@ -43,6 +53,8 @@ export interface ToolbarItemProps {
   disabled?: boolean;
   /** Present for a button that toggles: whether it is on. */
   pressed?: boolean;
+  /** What it started is still under way: `aria-busy` and `data-busy`. */
+  busy?: boolean;
   /** The shortcut shown in the tooltip and given as
    *  `aria-keyshortcuts`. */
   shortcut?: ShownShortcut;
@@ -59,6 +71,7 @@ function ToolbarItem(props: ToolbarItemProps): ReactElement {
   const state: ToolbarItemState = {
     disabled,
     active: props.pressed === true,
+    busy: props.busy === true,
   };
   const tooltip = useTooltip(ref, props.label, props.shortcut?.label);
   const content = props.children ?? props.icon ?? props.label;
@@ -76,6 +89,7 @@ function ToolbarItem(props: ToolbarItemProps): ReactElement {
         aria-label={iconOnly ? props.label : undefined}
         aria-disabled={disabled || undefined}
         aria-pressed={props.pressed}
+        aria-busy={state.busy || undefined}
         aria-keyshortcuts={props.shortcut?.aria}
         {...tooltip.trigger}
         onClick={e => {
@@ -192,20 +206,22 @@ export interface ToolbarHistoryProps {
   className?: PartClassName<ToolbarItemState>;
 }
 
-/** Undo or redo, with the shortcut the keymap gives the action. */
+/** Undo or redo, from `useAction`: its label, state and shortcut. */
 function HistoryItem(
   props: ToolbarHistoryProps & { which: 'undo' | 'redo' }
 ): ReactElement {
   const { which } = props;
-  const history = useHistory();
-  const words = useUiLabels();
-  const shortcut = useActionShortcut(which);
+  const action = useAction(which);
+  const shortcut =
+    action.shortcutLabel && action.ariaKeyShortcuts
+      ? { label: action.shortcutLabel, aria: action.ariaKeyShortcuts }
+      : undefined;
   return (
     <ToolbarItem
-      label={words[which]}
+      label={action.label}
       icon={props.icon ?? <Icon name={which} />}
-      disabled={which === 'undo' ? !history.canUndo : !history.canRedo}
-      onClick={() => (which === 'undo' ? history.undo() : history.redo())}
+      disabled={!action.enabled}
+      onClick={() => action.run()}
       {...(shortcut ? { shortcut } : {})}
       {...(props.children === undefined ? {} : { children: props.children })}
       {...(props.className === undefined ? {} : { className: props.className })}
@@ -221,6 +237,40 @@ function ToolbarUndo(props: ToolbarHistoryProps): ReactElement {
 /** Redo, enabled while there is a step to redo. */
 function ToolbarRedo(props: ToolbarHistoryProps): ReactElement {
   return <HistoryItem {...props} which='redo' />;
+}
+
+/** Props of `Toolbar.Tidy`. */
+export interface ToolbarTidyProps {
+  /** The picture. Absent: the built-in one. */
+  icon?: ReactNode;
+  children?: ReactNode;
+  className?: PartClassName<ToolbarItemState>;
+}
+
+/** Tidy up: lays out the selection when it holds two or more nodes free
+ *  to move, else the whole diagram. While the layout runs it is busy and
+ *  does nothing. */
+function ToolbarTidy(props: ToolbarTidyProps): ReactElement {
+  const whole = useCommand('tidy');
+  const part = useCommand('tidySelection');
+  const busy = useBusy();
+  const command = part.enabled ? part : whole;
+  const shortcut =
+    command.shortcutLabel && command.ariaKeyShortcuts
+      ? { label: command.shortcutLabel, aria: command.ariaKeyShortcuts }
+      : undefined;
+  return (
+    <ToolbarItem
+      label={command.label}
+      icon={props.icon ?? <Icon name='tidy' />}
+      disabled={busy || !command.enabled}
+      busy={busy}
+      onClick={() => command.run()}
+      {...(shortcut ? { shortcut } : {})}
+      {...(props.children === undefined ? {} : { children: props.children })}
+      {...(props.className === undefined ? {} : { className: props.className })}
+    />
+  );
 }
 
 /** Props of `Toolbar.Group`. */
@@ -271,8 +321,8 @@ const ARRANGE: readonly string[] = [
   'setLocked',
 ];
 
-/** The default toolbar: the select and connect tools, undo and redo, and
- *  commands on the selection. */
+/** The default toolbar: the select and connect tools, undo and redo,
+ *  commands on the selection, and tidy up. */
 function DefaultItems(): ReactElement {
   const words = useUiLabels();
   const registered = new Set(useCommands().map(c => c.name));
@@ -292,6 +342,9 @@ function DefaultItems(): ReactElement {
         {ARRANGE.filter(name => registered.has(name)).map(name => (
           <ToolbarButton key={name} command={name} />
         ))}
+        {registered.has('tidy') && registered.has('tidySelection') ? (
+          <ToolbarTidy />
+        ) : null}
       </ToolbarGroup>
     </>
   );
@@ -318,6 +371,7 @@ export interface ToolbarProps {
  * A toolbar for the canvas under the same `Root`. With no children it
  * shows the default set; with children, those, built from `Toolbar.Button`
  * (a command by name), `Toolbar.Tool`, `Toolbar.Undo`, `Toolbar.Redo`,
+ * `Toolbar.Tidy`,
  * `Toolbar.Item` (a button of the host's own), `Toolbar.Group` and
  * `Toolbar.Separator`, among any elements of the host's. It is one tab
  * stop: the arrow keys, Home and End move between the buttons.
@@ -349,6 +403,7 @@ export const Toolbar: typeof ToolbarRoot & {
   Tool: typeof ToolbarTool;
   Undo: typeof ToolbarUndo;
   Redo: typeof ToolbarRedo;
+  Tidy: typeof ToolbarTidy;
   Item: typeof ToolbarItem;
   Group: typeof ToolbarGroup;
   Separator: typeof ToolbarSeparator;
@@ -357,6 +412,7 @@ export const Toolbar: typeof ToolbarRoot & {
   Tool: ToolbarTool,
   Undo: ToolbarUndo,
   Redo: ToolbarRedo,
+  Tidy: ToolbarTidy,
   Item: ToolbarItem,
   Group: ToolbarGroup,
   Separator: ToolbarSeparator,

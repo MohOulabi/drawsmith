@@ -27,7 +27,10 @@
 .ds-ui-toolbar,
 .ds-ui-palette,
 .ds-ui-menu,
-.ds-ui-tooltip {
+.ds-ui-tooltip,
+.ds-ui-dialog,
+.ds-ui-command-palette,
+.ds-ui-minimap {
   box-sizing: border-box;
   font-family: var(--ds-font, system-ui, sans-serif);
   font-size: var(--ds-ui-font-size);
@@ -37,7 +40,10 @@
 
 .ds-ui-toolbar *,
 .ds-ui-palette *,
-.ds-ui-menu * {
+.ds-ui-menu *,
+.ds-ui-dialog *,
+.ds-ui-command-palette *,
+.ds-ui-minimap * {
   box-sizing: border-box;
 }
 
@@ -133,6 +139,10 @@
   background: transparent;
 }
 
+.ds-ui-button[data-busy] {
+  cursor: progress;
+}
+
 .ds-ui-zoom-level {
   min-inline-size: 56px;
   font-variant-numeric: tabular-nums;
@@ -143,7 +153,10 @@
 .ds-ui-button:focus-visible,
 .ds-ui-menuitem:focus-visible,
 .ds-ui-palette-list:focus-visible,
-.ds-ui-search-field:focus-visible {
+.ds-ui-search-field:focus-visible,
+.ds-ui-command-field:focus-visible,
+.ds-ui-minimap-view:focus-visible,
+.ds-ui-dialog :is(button, textarea, input, select):focus-visible {
   outline: 2px solid var(--ds-selection);
   outline-offset: 2px;
 }
@@ -355,6 +368,289 @@
   text-align: center;
 }
 
+/* The command palette. */
+
+.ds-ui-command-palette {
+  inline-size: min(560px, calc(100vw - 32px));
+  max-block-size: min(480px, calc(100vh - 64px));
+  margin-block: 12vh auto;
+  margin-inline: auto;
+  padding: 8px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  background: var(--ds-surface);
+  box-shadow: 0 12px 40px color-mix(in oklab, var(--ds-ink) 20%, transparent);
+}
+
+.ds-ui-command-palette[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-command-palette::backdrop,
+.ds-ui-dialog::backdrop {
+  background: color-mix(in oklab, var(--ds-ink) 28%, transparent);
+}
+
+.ds-ui-command-field {
+  inline-size: 100%;
+  min-block-size: max(var(--ds-ui-target), 40px);
+  padding-block: 0;
+  padding-inline: 10px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: var(--ds-ui-radius);
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.ds-ui-command-field::placeholder {
+  color: var(--ds-muted);
+  opacity: 1;
+}
+
+.ds-ui-command-list {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.ds-ui-command-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--ds-ui-target);
+  padding-inline: 10px;
+  border-radius: var(--ds-ui-radius);
+  cursor: pointer;
+}
+
+.ds-ui-command-item[data-active] {
+  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+}
+
+.ds-ui-command-item[data-disabled] {
+  color: var(--ds-muted);
+  cursor: default;
+}
+
+.ds-ui-command-label {
+  flex: 1;
+}
+
+.ds-ui-command-keys {
+  color: var(--ds-muted);
+}
+
+.ds-ui-command-empty {
+  margin: 0;
+  padding-block: 8px;
+  color: var(--ds-muted);
+  text-align: center;
+}
+
+/* Dialogs: export and import. */
+
+.ds-ui-dialog {
+  inline-size: min(640px, calc(100vw - 32px));
+  max-block-size: calc(100vh - 64px);
+  padding: 16px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  background: var(--ds-surface);
+  color: var(--ds-ink);
+  font-family: var(--ds-font, system-ui, sans-serif);
+  font-size: var(--ds-ui-font-size);
+  line-height: 1.4;
+  box-shadow: 0 12px 40px color-mix(in oklab, var(--ds-ink) 20%, transparent);
+}
+
+.ds-ui-dialog[open] {
+  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.ds-ui-dialog-title {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ds-ui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ds-ui-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ds-ui-choices legend {
+  margin-block-end: 4px;
+  padding: 0;
+  color: var(--ds-muted);
+}
+
+.ds-ui-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: var(--ds-ui-target);
+  cursor: pointer;
+}
+
+.ds-ui-choice input {
+  accent-color: var(--ds-selection);
+  margin: 0;
+}
+
+.ds-ui-dialog-text {
+  inline-size: 100%;
+  min-block-size: 160px;
+  padding: 8px;
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border-radius: var(--ds-ui-radius);
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.ds-ui-dialog-notes h3 {
+  margin-block: 0 4px;
+  font-size: var(--ds-ui-font-size);
+  font-weight: 600;
+}
+
+.ds-ui-dialog-notes ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  max-block-size: 120px;
+  overflow-y: auto;
+  color: var(--ds-muted);
+}
+
+.ds-ui-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ds-ui-dialog-actions .ds-ui-button,
+.ds-ui-dialog-close {
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+}
+
+.ds-ui-dialog-primary {
+  background: var(--ds-selection);
+  color: var(--ds-surface);
+}
+
+.ds-ui-dialog-primary:hover {
+  background: color-mix(in oklab, var(--ds-selection) 85%, var(--ds-ink));
+}
+
+.ds-ui-button:disabled {
+  color: var(--ds-muted);
+  background: transparent;
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ds-ui-dialog-error {
+  margin: 0;
+  color: var(--ds-rose);
+}
+
+.ds-ui-dialog-said,
+.ds-ui-dialog-summary {
+  margin: 0;
+  color: var(--ds-muted);
+}
+
+.ds-ui-dialog-label {
+  font-weight: 600;
+}
+
+.ds-ui-file {
+  position: relative;
+  align-self: flex-start;
+}
+
+.ds-ui-file .ds-ui-button {
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+}
+
+/* The file input stays focusable, under the button that shows. */
+.ds-ui-file-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ds-ui-file:focus-within .ds-ui-button {
+  outline: 2px solid var(--ds-selection);
+  outline-offset: 2px;
+}
+
+/* The minimap. */
+
+.ds-ui-minimap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-ui-gap);
+}
+
+.ds-ui-minimap-panel {
+  padding: var(--ds-ui-gap);
+  background: var(--ds-surface);
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+}
+
+.ds-ui-minimap-view {
+  border-radius: var(--ds-ui-radius);
+  background: var(--ds-bg);
+  cursor: pointer;
+}
+
+.ds-ui-minimap-frame {
+  border-color: var(--ds-selection);
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--ds-selection) 10%, transparent);
+}
+
+.ds-ui-minimap-toggle {
+  background: var(--ds-surface);
+  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+}
+
 /* Motion: a short fade only, and none for a reader who asks for less. */
 
 @keyframes ds-ui-fade {
@@ -366,7 +662,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ds-ui-button,
   .ds-ui-menu,
-  .ds-ui-tooltip {
+  .ds-ui-tooltip,
+  .ds-ui-command-palette[open],
+  .ds-ui-dialog[open],
+  .ds-ui-minimap-panel {
     animation: none;
     transition: none;
   }
@@ -623,5 +922,221 @@ textarea.ds-ui-input {
 @media (prefers-reduced-motion: reduce) {
   .ds-ui-layer-toggle {
     transition: none;
+  }
+}
+
+/* The editor as one component: a grid that fills the box the host gives
+   it, with the toolbar along the top, the shapes on the side the page
+   starts reading from, the inspector over the layers on the side it reads
+   towards, and the minimap and zoom controls in the canvas's far corner.
+   Its own box is a container, so a narrow editor puts the side panels
+   over the canvas whatever the window's width. */
+
+.ds-ui-editor {
+  container: ds-ui-editor / inline-size;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 320px;
+  overflow: hidden;
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  font-family: var(--ds-font, system-ui, sans-serif);
+  font-size: var(--ds-ui-font-size);
+  line-height: 1.3;
+}
+
+/* After a touch on the canvas, every target is the larger size. */
+.ds-ui-editor[data-touch] {
+  --ds-ui-target: 44px;
+}
+
+.ds-ui-editor-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'bar bar bar'
+    'start stage end';
+  block-size: 100%;
+}
+
+.ds-ui-editor-bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-ui-gap);
+  min-inline-size: 0;
+  padding-block: 6px;
+  padding-inline: 8px;
+  background: var(--ds-surface);
+  border-block-end: 1px solid
+    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+}
+
+/* The toolbar takes what room is left and scrolls when it runs short. */
+.ds-ui-editor-bar > .ds-ui-toolbar {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.ds-ui-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-ui-gap);
+  margin-inline-start: auto;
+}
+
+.ds-ui-editor-start,
+.ds-ui-editor-end {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--ds-surface);
+}
+
+.ds-ui-editor-start[hidden],
+.ds-ui-editor-end[hidden] {
+  display: none;
+}
+
+.ds-ui-editor-start {
+  grid-area: start;
+  inline-size: 220px;
+  border-inline-end: 1px solid
+    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+}
+
+.ds-ui-editor-start > section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.ds-ui-editor-start .ds-ui-palette {
+  flex: 1 1 auto;
+  border: 0;
+  border-radius: 0;
+  overflow-y: auto;
+}
+
+.ds-ui-editor-stage {
+  grid-area: stage;
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.ds-ui-editor-stage > .ds-canvas {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.ds-ui-editor-stage > .ds-canvas:focus-within {
+  box-shadow: inset 0 0 0 2px
+    color-mix(in oklab, var(--ds-selection) 50%, transparent);
+}
+
+.ds-ui-editor-corner {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-end: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* The inspector and the layers share the side: the inspector takes the
+   larger part, and each scrolls on its own, so neither cuts the other
+   off on a short window. */
+.ds-ui-editor-end {
+  grid-area: end;
+  inline-size: 280px;
+  border-inline-start: 1px solid
+    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+}
+
+.ds-ui-editor-inspector {
+  flex: 3 1 0;
+  min-block-size: 96px;
+  overflow-y: auto;
+}
+
+.ds-ui-editor-layers {
+  display: flex;
+  flex: 2 1 0;
+  flex-direction: column;
+  min-block-size: 96px;
+  border-block-start: 1px solid
+    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+}
+
+.ds-ui-editor-inspector:only-child,
+.ds-ui-editor-layers:only-child {
+  flex-grow: 1;
+}
+
+.ds-ui-editor-layers > .ds-ui-layers {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.ds-ui-editor-heading {
+  margin: 0;
+  padding-block: 8px 4px;
+  padding-inline: 12px;
+  font-size: var(--ds-ui-font-size);
+  font-weight: 600;
+  color: var(--ds-muted);
+}
+
+/* A narrow editor: the canvas takes the width, and the panels open over
+   it from the buttons at the toolbar's ends. */
+@container ds-ui-editor (width < 720px) {
+  .ds-ui-editor-frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'bar'
+      'stage';
+  }
+
+  .ds-ui-editor-start,
+  .ds-ui-editor-end {
+    grid-area: stage;
+    z-index: 1;
+    inline-size: min(300px, calc(100% - 48px));
+    box-shadow: 0 8px 24px color-mix(in oklab, var(--ds-ink) 18%, transparent);
+    animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+  }
+
+  .ds-ui-editor-start {
+    justify-self: start;
+  }
+
+  .ds-ui-editor-end {
+    justify-self: end;
+  }
+
+  /* The buttons at the toolbar's end show their icons only; their names
+     stay for assistive technology. */
+  .ds-ui-editor-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-ui-editor-start,
+  .ds-ui-editor-end {
+    animation: none;
   }
 }

@@ -11,9 +11,11 @@ import {
   type ApplyOutcome,
   type DiagramState,
   lookup,
+  type RunOptions,
   type StylePatch,
   styleSelection,
 } from '@drawsmith/core/edit';
+import { DEFAULT_THEME, type TextRole, type Theme } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
@@ -47,8 +49,11 @@ export interface StyleValue {
   /** The theme's palette keys, which follow the theme (`var(--ds-<key>)`).
    *  A hex colour is accepted too, but does not re-theme. */
   readonly palette: readonly PaletteKey[];
-  /** Styles the selection as one undo step; `null` clears a field. */
-  set(patch: StylePatch): ApplyOutcome;
+  /** Styles the selection as one undo step; `null` clears a field.
+   *  `options` are the store's run options: `{ merge: true, ifVersion }`
+   *  folds a change into the step before it, as a run of arrow-key steps
+   *  in a number field does. */
+  set(patch: StylePatch, options?: RunOptions): ApplyOutcome;
 }
 
 type Fields = Record<string, unknown>;
@@ -159,8 +164,83 @@ export function useStyle(): StyleValue {
     () => ({
       ...slice,
       palette: PALETTE_KEYS,
-      set: (patch: StylePatch) => store.run(styleSelection, { style: patch }),
+      set: (patch: StylePatch, options?: RunOptions) =>
+        store.run(styleSelection, { style: patch }, options),
     }),
     [slice, store]
   );
+}
+
+/** What a style field is when it is not set, as the theme draws it. */
+export interface StyleDefaults {
+  readonly font?: string;
+  readonly fontSize?: number;
+  readonly fontWeight?: number;
+  readonly strokeWidth?: number;
+  readonly radius?: number;
+}
+
+/** The kinds of text and outline a style change reaches. A node with
+ *  compartments (a class or entity box) sets its title in a role of its
+ *  own. */
+type Drawn = 'node' | 'box' | 'edge' | 'group';
+
+/** The defaults of one kind in `theme`. A node's corner radius is not
+ *  here: each shape draws its own when none is set. */
+function defaultsOf(kind: Drawn, theme: Theme): StyleDefaults {
+  const text = (role: TextRole) => ({
+    font: 'sans',
+    fontSize: role.fontSize,
+    fontWeight: role.fontWeight,
+  });
+  if (kind === 'edge')
+    return { ...text(theme.edge), strokeWidth: theme.edge.strokeWidth };
+  if (kind === 'group')
+    return {
+      ...text(theme.frame),
+      strokeWidth: theme.frame.strokeWidth,
+      radius: theme.frame.radius,
+    };
+  return {
+    ...text(kind === 'box' ? theme.compartment.title : theme.node),
+    strokeWidth: theme.node.strokeWidth,
+  };
+}
+
+const NO_DEFAULTS: StyleDefaults = Object.freeze({});
+
+function kindsOf(state: DiagramState): string {
+  const kinds = new Set<Drawn>();
+  for (const id of styled(state.doc, state.selection)) {
+    const found = lookup(state.doc, id);
+    if (!found) continue;
+    kinds.add(
+      found.kind === 'node' && found.el.compartments ? 'box' : found.kind
+    );
+  }
+  return [...kinds].sort().join(' ');
+}
+
+/**
+ * What each style field of the selection is when it is left unset, as the
+ * theme draws it, for a panel to show as a placeholder: a field is present
+ * only when every element a change would reach has the same default (a
+ * node's text is 15 and an edge's 12.5, so the two together have none).
+ * A node's corner radius depends on its shape and is never here. `theme`
+ * is the theme the canvas draws with; absent, the default one. Re-renders
+ * only when the kinds of element selected change.
+ */
+export function useStyleDefaults(theme: Theme = DEFAULT_THEME): StyleDefaults {
+  const { store } = useRootContext('useStyleDefaults');
+  const kinds = useStoreSelector(store, kindsOf, []);
+  return useMemo(() => {
+    if (!kinds) return NO_DEFAULTS;
+    const each = (kinds.split(' ') as Drawn[]).map(k => defaultsOf(k, theme));
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(each[0] ?? {}) as (keyof StyleDefaults)[]) {
+      const v = each[0]?.[key];
+      if (each.every(d => d[key] === v)) out[key] = v;
+    }
+    return out as StyleDefaults;
+  }, [kinds, theme]);
 }

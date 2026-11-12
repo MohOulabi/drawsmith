@@ -70,11 +70,17 @@ export interface KeyHandler {
    *  (absent and `{}` are the same), the first in the list when it has
    *  several. */
   shortcut(command: string, args?: unknown): string | undefined;
+  /** The keys of the binding in force for one of the session's actions
+   *  (`undo`), or a host action by its name, the first in the list when
+   *  it has several. */
+  actionShortcut(name: string): string | undefined;
 }
 
-/** The command a binding runs, or its action's type. */
+/** The command a binding runs, its action's type, or the name of a host
+ *  action. */
 export function bindingName(b: KeyBinding): string {
-  return 'command' in b ? b.command : b.action.type;
+  if ('command' in b) return b.command;
+  return b.action.type === 'host' ? b.action.name : b.action.type;
 }
 
 function applies(b: KeyBinding, platform: Platform): boolean {
@@ -134,7 +140,21 @@ export function createKeymap(
         sameArgs(b.args, args) &&
         map.get(chordId(b.keys, platform)) === b
     )?.keys;
-  return Object.assign(handler, { bindings, platform, find, shortcut });
+  const actionShortcut = (name: string): string | undefined =>
+    bindings.find(
+      b =>
+        !('command' in b) &&
+        bindingName(b) === name &&
+        applies(b, platform) &&
+        map.get(chordId(b.keys, platform)) === b
+    )?.keys;
+  return Object.assign(handler, {
+    bindings,
+    platform,
+    find,
+    shortcut,
+    actionShortcut,
+  });
 }
 
 /** The list with `binding` added at the end, so it wins any chord it

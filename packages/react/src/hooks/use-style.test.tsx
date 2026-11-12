@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { PALETTE_KEYS } from '@drawsmith/core';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
-import { MIXED, useStyle } from './use-style';
+import { MIXED, useStyle, useStyleDefaults } from './use-style';
 
 afterEach(cleanup);
 
@@ -96,5 +97,81 @@ describe('useStyle', () => {
       store.apply([{ op: 'update', id: 'b', set: { label: 'x' } }]);
     });
     expect(result.current).toBe(before);
+  });
+
+  it("folds a change into the step before it with the store's run options", () => {
+    const { result, store } = setup(['a']);
+    act(() => {
+      result.current.set({ fontSize: 16 });
+    });
+    for (const size of [17, 18]) {
+      const version = store.getState().version;
+      act(() => {
+        result.current.set(
+          { fontSize: size },
+          { merge: true, ifVersion: version }
+        );
+      });
+    }
+    expect(result.current.values.fontSize).toBe(18);
+    act(() => {
+      store.undo();
+    });
+    expect(result.current.values.fontSize).toBeNull();
+  });
+});
+
+describe('useStyleDefaults', () => {
+  function defaults(selection: string[], d = D) {
+    const { store, wrapper } = withStore(d);
+    store.select(selection);
+    const { result } = renderHook(() => useStyleDefaults(), { wrapper });
+    return { result, store };
+  }
+
+  it('gives nothing with nothing selected', () => {
+    expect(defaults([]).result.current).toEqual({});
+  });
+
+  it("gives the theme's numbers for one kind, without a node's radius", () => {
+    const node = DEFAULT_THEME.node;
+    expect(defaults(['a']).result.current).toEqual({
+      font: 'sans',
+      fontSize: node.fontSize,
+      fontWeight: node.fontWeight,
+      strokeWidth: node.strokeWidth,
+    });
+    expect(defaults(['e']).result.current.fontSize).toBe(
+      DEFAULT_THEME.edge.fontSize
+    );
+    const frame = DEFAULT_THEME.frame;
+    const g = doc({ groups: [{ id: 'g', label: 'G' }] });
+    expect(defaults(['g'], g).result.current).toMatchObject({
+      fontSize: frame.fontSize,
+      radius: frame.radius,
+    });
+  });
+
+  it('leaves out what kinds selected together do not share', () => {
+    const { result } = defaults(['a', 'e']);
+    expect(result.current.fontSize).toBeUndefined();
+    expect(result.current.font).toBe('sans');
+    expect(result.current.strokeWidth).toBe(DEFAULT_THEME.node.strokeWidth);
+  });
+
+  it("reads a class box by its title's role", () => {
+    const d = doc({ nodes: [{ id: 'k', label: 'K', compartments: [['x']] }] });
+    expect(defaults(['k'], d).result.current.fontSize).toBe(
+      DEFAULT_THEME.compartment.title.fontSize
+    );
+  });
+
+  it('re-renders only when the kinds selected change', () => {
+    const { result, store } = defaults(['a']);
+    const before = result.current;
+    act(() => store.select(['b']));
+    expect(result.current).toBe(before);
+    act(() => store.select(['e']));
+    expect(result.current).not.toBe(before);
   });
 });
