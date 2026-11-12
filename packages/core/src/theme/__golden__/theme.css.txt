@@ -36,6 +36,8 @@
   --ds-sky: #2b7fb8;
   --ds-sky-soft: #d6e5f2;
   --ds-sky-faint: #e6eef2;
+  --ds-selection: #2563eb;
+  --ds-guide: #d6336c;
 }
 .dark,
 [data-theme="dark"] {
@@ -68,4 +70,6 @@
   --ds-sky: #6cb6e0;
   --ds-sky-soft: #263b41;
   --ds-sky-faint: #141e20;
+  --ds-selection: #7aa7ff;
+  --ds-guide: #f472a6;
 }

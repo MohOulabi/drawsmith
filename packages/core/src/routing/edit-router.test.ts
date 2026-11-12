@@ -140,3 +140,39 @@ describe('the editing router', () => {
     expect(geometryProblems(moved, geometry, shapes, sizes)).toEqual([]);
   });
 });
+
+describe('a collapsed frame', () => {
+  it('carries the edges to what it holds when its box moves', async () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'm', x: 300, y: 200, group: 'f' },
+      ],
+      edges: [{ id: 'am', from: 'a', to: 'm' }],
+      groups: [{ id: 'f', label: 'Folded', collapsed: true }],
+    };
+    const shapes = createShapeRegistry();
+    const sizes = testSizes(doc, shapes);
+    const out = await layoutDoc(doc, sizes, { shapes });
+    if (!out.ok) throw new Error('not laid out');
+    const box = out.geometry.groups.find(g => g.id === 'f');
+    if (!box) throw new Error('no box');
+    const r = createEditRouter(doc, out.geometry, sizes, { shapes });
+    const moved = { ...box, x: box.x + 200 };
+    r.move([
+      { id: 'f', x: moved.x, y: moved.y },
+      { id: 'm', x: 500, y: 200 },
+    ]);
+    const changed = r.settle();
+    const end = changed.find(p => p.id === 'am')?.points.at(-1);
+    expect(end).toBeDefined();
+    const p = end as Point;
+    expect(p.x).toBeGreaterThanOrEqual(moved.x - 0.01);
+    expect(p.x).toBeLessThanOrEqual(moved.x + moved.w + 0.01);
+    expect(
+      [moved.x, moved.x + moved.w].some(x => Math.abs(p.x - x) < 0.01) ||
+        [moved.y, moved.y + moved.h].some(y => Math.abs(p.y - y) < 0.01)
+    ).toBe(true);
+  });
+});

@@ -41,6 +41,17 @@
   ],
   "entries": [
     {
+      "entry": "packages/react/src/index.ts",
+      "mustNotReach": [
+        "packages/react/src/editor/session",
+        "packages/react/src/canvas",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "packages/core/src/ops"
+      ],
+      "reason": "everything that edits is reached through @drawsmith/react/edit, so a page that only shows diagrams ships no editing code"
+    },
+    {
       "entry": "packages/core/src/index.ts",
       "mustNotReach": [
         "packages/core/src/ops",

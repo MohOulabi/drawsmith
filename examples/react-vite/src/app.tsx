@@ -187,6 +187,9 @@ export function App() {
         <a className='jump' href='#in-a-page'>
           See it inside a page
         </a>
+        <a className='jump' href='edit.html'>
+          Edit a diagram
+        </a>
         <fieldset className='segmented' aria-label='Theme'>
           {(['light', 'dark', 'auto'] as const).map(t => (
             <label key={t} className={theme === t ? 'on' : undefined}>

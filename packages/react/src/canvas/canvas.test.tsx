@@ -1,0 +1,96 @@
+// @vitest-environment happy-dom
+import type { DiagramDoc } from '@drawsmith/core';
+import { createDiagramStore } from '@drawsmith/core/edit';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { createRef, StrictMode } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useHistory } from '../hooks';
+import { Root } from '../parts';
+import { Canvas, type CanvasHandle } from './canvas';
+
+afterEach(cleanup);
+
+const DOC: DiagramDoc = {
+  version: 1,
+  nodes: [
+    { id: 'a', label: 'Start', x: 0, y: 0 },
+    { id: 'b', label: 'End', x: 240, y: 0 },
+  ],
+  edges: [{ id: 'ab', from: 'a', to: 'b' }],
+};
+
+/** A host's own control, outside the canvas. */
+function Undo() {
+  const { canUndo, undo } = useHistory();
+  return (
+    <button type='button' disabled={!canUndo} onClick={undo}>
+      Undo
+    </button>
+  );
+}
+
+describe('Canvas', () => {
+  it('draws the store, in StrictMode too, and says what is selected', async () => {
+    const store = createDiagramStore({ doc: DOC });
+    const ref = createRef<CanvasHandle>();
+    const { container } = render(
+      <StrictMode>
+        <Canvas store={store} ref={ref} title='Plan' />
+      </StrictMode>
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+    );
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('aria-label')).toBe('Plan');
+    expect(svg?.getAttribute('tabindex')).toBe('0');
+    expect(ref.current?.getEditor()?.getStatus()).toBe('ready');
+    act(() => store.select(['a', 'b']));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      '2 nodes selected'
+    );
+    // One outline for each selected node.
+    expect(container.querySelectorAll('.ds-overlay rect').length).toBe(2);
+  });
+
+  it('takes its store from the Root it is inside', async () => {
+    const ref = createRef<CanvasHandle>();
+    const { container, getByText } = render(
+      <Root defaultDoc={DOC}>
+        <Undo />
+        <Canvas ref={ref} />
+      </Root>
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+    );
+    const store = ref.current?.getEditor()?.store;
+    expect(getByText('Undo')).toHaveProperty('disabled', true);
+    act(() => {
+      store?.apply([{ op: 'remove', id: 'b' }], { source: 'user' });
+    });
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(1)
+    );
+    // The button outside the canvas reads the same store.
+    expect(getByText('Undo')).toHaveProperty('disabled', false);
+    act(() => getByText('Undo').click());
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+    );
+  });
+
+  it('says what it needs when it has no store', () => {
+    expect(() => render(<Canvas />)).toThrow(/inside <Root>/);
+  });
+
+  it('lets go of its session when it leaves the page', async () => {
+    const store = createDiagramStore({ doc: DOC });
+    const ref = createRef<CanvasHandle>();
+    const { unmount } = render(<Canvas store={store} ref={ref} />);
+    await waitFor(() => expect(ref.current?.getEditor()).not.toBeNull());
+    const editor = ref.current?.getEditor();
+    unmount();
+    expect(editor?.getScene()).toBeNull();
+  });
+});

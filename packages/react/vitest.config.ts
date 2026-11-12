@@ -19,6 +19,15 @@ export default defineConfig({
         find: /^@drawsmith\/core\/text\/faces\/(.*)$/,
         replacement: core('text/faces/$1.ts'),
       },
+      { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
+      {
+        find: '@drawsmith/core/geometry',
+        replacement: core('geometry/query.ts'),
+      },
+      {
+        find: '@drawsmith/core/routing/edit',
+        replacement: core('routing/edit.ts'),
+      },
       { find: '@drawsmith/core/layout', replacement: core('layout/index.ts') },
       {
         find: '@drawsmith/core/mermaid',
@@ -26,12 +35,11 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
       { find: '@drawsmith/core/text', replacement: core('text/index.ts') },
-      { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
-      // The server entry reaches the client one by the package's name.
       {
-        find: /^@drawsmith\/react$/,
-        replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+        find: '@drawsmith/core/validate',
+        replacement: core('schema/index.ts'),
       },
+      { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
       // The server entry reaches the client one by the package's name.
       {
         find: /^@drawsmith\/react$/,

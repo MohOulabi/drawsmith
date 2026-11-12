@@ -5,6 +5,7 @@
     {
       "path": "../core"
     },
-    { "path": "./scripts/viewport" }
+    { "path": "./scripts/viewport" },
+    { "path": "./scripts/snap" }
   ]
 }

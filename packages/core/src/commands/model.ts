@@ -97,16 +97,21 @@ export function withDescendants(doc: DiagramDoc, ids: readonly Id[]): Id[] {
 }
 
 /**
- * What selecting `id` selects: the outermost group around it, or, when the
- * user has entered a group around it, the child of that group that holds
- * it (a nested group, or the element itself). Edges select themselves.
+ * What selecting `id` selects: the outermost group around it that can be
+ * reached without passing through a group drawn as a frame (a frame is a
+ * container whose members are picked one by one), or the element itself
+ * when there is none. When the user has entered a group around it, the
+ * search stops at that group. Edges select themselves.
  */
 export function unitOf(doc: DiagramDoc, id: Id, entered: Id | null): Id {
-  const chain = ancestors(doc, id);
-  if (chain.length === 0) return id;
-  const at = entered === null ? -1 : chain.indexOf(entered);
-  if (at < 0) return chain[chain.length - 1] as Id;
-  return at === 0 ? id : (chain[at - 1] as Id);
+  let unit = id;
+  for (const g of ancestors(doc, id)) {
+    if (g === entered) break;
+    const found = lookup(doc, g);
+    if (found?.kind === 'group' && found.el.frame !== false) break;
+    unit = g;
+  }
+  return unit;
 }
 
 /** True when the element is locked and the context respects locks. */

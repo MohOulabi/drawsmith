@@ -31,6 +31,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./edit": {
+      "import": {
+        "types": "./dist/edit.d.ts",
+        "default": "./dist/edit.js"
+      },
+      "require": {
+        "types": "./dist/edit.d.cts",
+        "default": "./dist/edit.cjs"
+      }
+    },
     "./server": {
       "import": {
         "types": "./dist/server.d.ts",

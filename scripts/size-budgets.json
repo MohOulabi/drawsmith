@@ -112,6 +112,12 @@
       "source": "the react viewer path stays under 40 kB on top of core, so core is left out of this measurement"
     },
     {
+      "entry": "@drawsmith/react/edit",
+      "limitKb": 37,
+      "external": ["@drawsmith/core", "@drawsmith/react"],
+      "source": "the editing session and the canvas on top of core and the main entry, whose scene renderer it reaches by the package's name: 12.0 kB when the first editor landed, about 4 kB of it the pan and zoom it shares with the viewer (bundled here too, since the main entry does not export it), the rest selection, dragging with live rerouting, keys, the overlay and the canvas; only an editing page loads it. 17.6 kB once Root and the editing hooks (about 3 kB) and snapping (2.6 kB) were exported from it too, so the budget went from 13 to 19 kB; the editor still has connecting, resizing, text editing, the keymap and the clipboard to come, and what the whole of it may weigh is settled when it is complete. 19.8 kB with the keyboard map (2.4 kB: reading and writing chords with the layout rule, the default bindings, and the functions that change a list), so the budget went to 21 kB, and to 23 kB with the clipboard (2.0 kB: the copy, cut and paste events, reading fragments, where a paste lands, and laying out pasted Mermaid, whose import and layout are loaded only when Mermaid is pasted). 26.7 kB once gestures became modules behind one interface (1.1 kB), moving snapped with guides (1.1 kB) and nodes were resized by handles (2.3 kB), with the keys and the clipboard joined to the session; the budget went to 28 kB. 29.9 kB with connecting and reconnecting edges (3.2 kB: the gesture with its connection points, preview and rules, and what the canvas draws for it), so 31 kB. 33.6 kB with text edited where it is drawn (3.8 kB: placing the field over a label, an edge label or a title, measuring as it is typed, hiding the drawn text, and the field itself), so 35 kB. 35.1 kB once a drag dropped things into and out of frames, drew what moves on top and showed the frame it would drop into (1.5 kB), so 37 kB"
+    },
+    {
       "entry": "@drawsmith/react/server",
       "limitKb": 6,
       "external": ["@drawsmith/core", "@drawsmith/react"],

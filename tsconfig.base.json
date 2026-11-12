@@ -60,7 +60,8 @@
       "@drawsmith/core/svg": ["./packages/core/src/svg/index.ts"],
       "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
-      "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"]
+      "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
+      "@drawsmith/react/edit": ["./packages/react/src/edit.ts"]
     }
   }
 }

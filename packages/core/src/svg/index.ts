@@ -53,7 +53,11 @@ export {
   type RenderOptions,
   renderSvg,
 } from './render/render-svg';
-export { buildScene, type SceneOptions } from './scene/build';
+export {
+  buildScene,
+  buildSceneItems,
+  type SceneOptions,
+} from './scene/build';
 export type {
   Scene,
   SceneElement,

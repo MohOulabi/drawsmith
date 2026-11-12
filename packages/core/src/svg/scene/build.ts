@@ -528,6 +528,18 @@ interface NodeDrawing {
   under?: SceneItem;
 }
 
+/** Whether a node is drawn as a sequence fragment, whose band may be the
+ *  backing of other items. The same choice of shape as `nodeItem`. */
+function isFragment(
+  ctx: Ctx,
+  node: DiagramNode,
+  text: NodeText | undefined
+): boolean {
+  const name =
+    node.compartments !== undefined ? 'rect' : (text?.shape ?? node.shape);
+  return text !== undefined && ctx.shapes.get(name).name === 'fragment';
+}
+
 function nodeItem(
   ctx: Ctx,
   node: DiagramNode,
@@ -1041,6 +1053,36 @@ export function buildScene(
   geometry: Geometry,
   options: SceneOptions
 ): Scene {
+  return draw(doc, measured, geometry, options, undefined);
+}
+
+/**
+ * The items of `buildScene` that draw the elements in `ids`, in paint
+ * order: the same records the whole scene holds for them, built without
+ * drawing anything else, for a view that redraws only what changed (an
+ * editor moving a few nodes). Frames are always read, since what lies
+ * behind a label decides its colours, but only the ones asked for are
+ * returned.
+ */
+export function buildSceneItems(
+  doc: DiagramDoc,
+  measured: Measured,
+  geometry: Geometry,
+  ids: ReadonlySet<Id>,
+  options: SceneOptions
+): SceneItem[] {
+  return draw(doc, measured, geometry, options, ids).items.filter(
+    item => item.id !== undefined && ids.has(item.id)
+  );
+}
+
+function draw(
+  doc: DiagramDoc,
+  measured: Measured,
+  geometry: Geometry,
+  options: SceneOptions,
+  want: ReadonlySet<Id> | undefined
+): Scene {
   const theme = options.theme ?? DEFAULT_THEME;
   const vis = visibility(doc);
   const nodesById = new Map<Id, DiagramNode>();
@@ -1119,6 +1161,10 @@ export function buildScene(
   for (const n of doc.nodes) {
     const box = nodeBoxes.get(n.id);
     if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
+    // A highlighted band is a backing for what lies over it, so it is
+    // drawn even when only other items are wanted.
+    if (want && !want.has(n.id) && !isFragment(ctx, n, nodeTexts.get(n.id)))
+      continue;
     done.add(n.id);
     const drawn = nodeItem(ctx, n, box, nodeTexts.get(n.id), messageY, bottom);
     (drawn.item.part === 'band' ? bands : nodeItems).push(drawn.item);
@@ -1130,6 +1176,7 @@ export function buildScene(
   for (const e of doc.edges) {
     const path = edgePaths.get(e.id);
     if (!path || !vis.edges.has(e.id) || done.has(e.id)) continue;
+    if (want && !want.has(e.id)) continue;
     done.add(e.id);
     const [line, label] = edgeItems(
       ctx,

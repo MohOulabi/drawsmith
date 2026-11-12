@@ -8,6 +8,7 @@ export {
 } from './color';
 export {
   type EmbeddedMode,
+  editorVariables,
   embeddedCss,
   fontVariables,
   themeCss,

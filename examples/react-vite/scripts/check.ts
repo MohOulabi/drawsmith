@@ -473,6 +473,24 @@ try {
   // node's place on screen is read every frame: nothing may jump between
   // two frames, and the picture at the end must be the one drawn from the
   // whole text at once.
+  // The sequence and radial layouts are loaded on demand, each from a file
+  // of its own, so every type is drawn once in the built page.
+  console.log('\nevery diagram type');
+  for (const label of ['Sequence: OAuth', 'Class', 'ER', 'State', 'Mind map']) {
+    await evaluate(
+      `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
+    );
+    await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+    const drawn = await evaluate<{ status: string; nodes: number }>(
+      `({ status: document.querySelector('${PLAY}').dataset.status, nodes: document.querySelectorAll('${PLAY} [data-kind="node"]').length })`
+    );
+    check(
+      `${label}: drawn`,
+      drawn.status === 'ready' && drawn.nodes > 0,
+      `${drawn.status}, ${drawn.nodes} nodes`
+    );
+  }
+
   console.log('\nstreaming');
   const streamFrames: number[] = [];
   for (const [id, label] of [
@@ -489,7 +507,10 @@ try {
     await evaluate(`document.querySelector('.zoom .fit').click()`);
     await Bun.sleep(500);
     await settle();
-    const picture = `(() => { const g = document.querySelector('${PLAY} svg > g'); return g.getAttribute('transform') + '\\n' + g.innerHTML; })()`;
+    // The picture as text, each element's attributes in name order: an
+    // element kept from the drawing before lists an attribute it gained
+    // last, which changes nothing a reader sees.
+    const picture = `(() => { const g = document.querySelector('${PLAY} svg > g'); const write = el => '<' + el.tagName + [...el.attributes].map(a => ' ' + a.name + '="' + a.value + '"').sort().join('') + '>' + [...el.childNodes].map(n => n.nodeType === 1 ? write(n) : n.textContent).join('') + '</' + el.tagName + '>'; return g.getAttribute('transform') + '\\n' + [...g.children].map(write).join(''); })()`;
     const whole = await evaluate<string>(picture);
     const run = await evaluate<{
       frames: number[];

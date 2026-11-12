@@ -223,12 +223,15 @@ export interface DiagramStore {
   /** Selects exactly `ids` (unknown ids are left out) and leaves any
    *  entered group, unless `entered` says which group is entered. */
   select(ids: readonly Id[], options?: { entered?: Id | null }): void;
-  /** Selects what a click on `id` selects: its outermost group, or within
-   *  the entered group the child holding it. With `toggle`, adds that to
-   *  the selection or takes it out. */
+  /** Selects what a click on `id` selects (see `unitOf`): the outermost
+   *  group round it short of a drawn frame, or within the entered group the
+   *  child holding it. With `toggle`, adds that to the selection or takes
+   *  it out. */
   selectUnit(id: Id, options?: { toggle?: boolean }): void;
-  /** Enters one level deeper towards `id` (a double click): selects the
-   *  child of the next group in that holds it. */
+  /** Enters one level deeper towards `id` (a double click): the group a
+   *  click on `id` selects becomes the entered group, and the child of it
+   *  that holds `id` is selected. Frames are never entered: their members
+   *  are selected by a click. */
   enter(id: Id): void;
   /** Selects every top-level node and group and every edge. */
   selectAll(): void;
@@ -725,11 +728,15 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       act(() => {
         const { doc, entered } = state;
         if (!lookup(doc, id)) return;
-        const outward = ancestors(doc, id).reverse();
-        const at = entered === null ? -1 : outward.indexOf(entered);
-        const next = outward[at + 1];
-        if (next === undefined) setSelection([id], at >= 0 ? entered : null);
-        else setSelection([unitOf(doc, id, next)], next);
+        // The group a click selects is the one to go into; a click that
+        // selects the element itself leaves nothing to enter.
+        const unit = unitOf(doc, id, entered);
+        if (unit !== id) setSelection([unitOf(doc, id, unit)], unit);
+        else {
+          const inside =
+            entered !== null && ancestors(doc, id).includes(entered);
+          setSelection([id], inside ? entered : null);
+        }
       }),
 
     selectAll: () =>

@@ -1,0 +1,437 @@
+// @vitest-environment happy-dom
+import type { DiagramDoc, Point } from '@drawsmith/core';
+import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEditor, type Editor } from '../session';
+import { LEAVE_MARGIN } from './move';
+
+// Dropping things into and out of frames, collapsed frames, what a drag
+// draws on top, and locks, through real pointer and key events on a
+// session. happy-dom lays nothing out, so the canvas is given a size by
+// hand, and animation frames are run by the tests.
+
+/* Two frames: f1 holds c and d, f2 (with bounds of its own, large enough
+   to take f1) holds e; a and b are loose. */
+const DOC: DiagramDoc = {
+  version: 1,
+  kind: 'flowchart',
+  groups: [
+    { id: 'f1', label: 'One' },
+    { id: 'f2', label: 'Two', x: 700, y: 300, w: 700, h: 500 },
+  ],
+  nodes: [
+    { id: 'a', label: 'A', x: 0, y: 0 },
+    { id: 'b', label: 'B', x: 300, y: 0 },
+    { id: 'c', label: 'C', x: 0, y: 300, group: 'f1' },
+    { id: 'd', label: 'D', x: 200, y: 300, group: 'f1' },
+    { id: 'e', label: 'E', x: 760, y: 360, group: 'f2' },
+  ],
+  edges: [
+    { id: 'ac', from: 'a', to: 'c' },
+    { id: 'be', from: 'b', to: 'e' },
+  ],
+};
+
+let frames: Map<number, FrameRequestCallback>;
+let nextFrame: number;
+let svg: SVGSVGElement;
+let editors: Editor[];
+
+function runFrames(): void {
+  for (let i = 0; i < 100 && frames.size > 0; i++) {
+    const batch = [...frames.values()];
+    frames.clear();
+    for (const fn of batch) fn(performance.now());
+  }
+}
+
+beforeEach(() => {
+  frames = new Map();
+  nextFrame = 1;
+  editors = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
+    const id = nextFrame++;
+    frames.set(id, fn);
+    return id;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
+    frames.delete(id);
+  });
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  document.body.append(svg);
+  svg.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
+  Object.defineProperty(svg, 'clientWidth', { value: 1000 });
+  Object.defineProperty(svg, 'clientHeight', { value: 800 });
+  Object.defineProperty(svg, 'clientLeft', { value: 0 });
+  Object.defineProperty(svg, 'clientTop', { value: 0 });
+});
+
+afterEach(() => {
+  for (const e of editors) e.destroy();
+  svg.remove();
+  vi.restoreAllMocks();
+});
+
+async function open(doc: DiagramDoc = DOC): Promise<{
+  store: DiagramStore;
+  editor: Editor;
+}> {
+  const store = createDiagramStore({ doc });
+  const editor = createEditor(svg, { store, worker: false });
+  editors.push(editor);
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  runFrames();
+  return { store, editor };
+}
+
+function screen(editor: Editor, p: Point): Point {
+  return editor.viewport.toClient(p.x, p.y);
+}
+
+function pointer(
+  target: EventTarget,
+  type: string,
+  at: Point,
+  init: PointerEventInit = {}
+): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: at.x,
+      clientY: at.y,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      ...init,
+    })
+  );
+}
+
+interface DragOptions {
+  steps?: number;
+  release?: boolean;
+  mod?: boolean;
+  each?: (step: number) => void;
+}
+
+/** A press at `from` in canvas units, moved in `steps` frames to `to`,
+ *  and let go unless `release` is false. Alt is held so nothing snaps. */
+function drag(
+  editor: Editor,
+  from: Point,
+  to: Point,
+  { steps = 6, release = true, mod = false, each }: DragOptions = {}
+): void {
+  const init = { altKey: true, ctrlKey: mod };
+  pointer(svg, 'pointerdown', screen(editor, from), init);
+  for (let i = 1; i <= steps; i++) {
+    const p = {
+      x: from.x + ((to.x - from.x) * i) / steps,
+      y: from.y + ((to.y - from.y) * i) / steps,
+    };
+    pointer(window, 'pointermove', screen(editor, p), init);
+    runFrames();
+    each?.(i);
+  }
+  if (release) pointer(window, 'pointerup', screen(editor, to), init);
+}
+
+function key(target: EventTarget, k: string, init: KeyboardEventInit = {}) {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+  );
+}
+
+function centre(editor: Editor, id: string): Point {
+  const b = editor.getGeometry()?.nodes.find(n => n.id === id);
+  if (!b) throw new Error(`no box for ${id}`);
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+}
+
+function frameBox(editor: Editor, id: string) {
+  const b = editor.getGeometry()?.groups.find(g => g.id === id);
+  if (!b) throw new Error(`no frame ${id}`);
+  return b;
+}
+
+const node = (store: DiagramStore, id: string) =>
+  store.getState().doc.nodes.find(n => n.id === id);
+const group = (store: DiagramStore, id: string) =>
+  store.getState().doc.groups?.find(g => g.id === id);
+
+/** Waits for the picture drawn again from the document after a drop. */
+async function redrawn(editor: Editor, test: () => boolean): Promise<void> {
+  await vi.waitFor(() => expect(test()).toBe(true));
+  runFrames();
+  expect(editor.getStatus()).toBe('ready');
+}
+
+describe('dropping into and out of frames', () => {
+  it('takes a node out of its frame onto open canvas, as one undo step', async () => {
+    const { store, editor } = await open();
+    const before = JSON.stringify(store.getState().doc);
+    const c = centre(editor, 'c');
+    drag(editor, c, { x: c.x, y: c.y + 300 });
+    expect(node(store, 'c')?.group).toBeUndefined();
+    await redrawn(editor, () => frameBox(editor, 'f1').x >= 180);
+    // The frame now fits only d.
+    const d = editor.getGeometry()?.nodes.find(n => n.id === 'd');
+    expect(frameBox(editor, 'f1').x).toBe((d?.x ?? 0) - 16);
+    expect(store.undo()).toBe(true);
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it('keeps a node in its frame after a small move inside it', async () => {
+    const { store, editor } = await open();
+    const c = centre(editor, 'c');
+    drag(editor, c, { x: c.x + 20, y: c.y + 15 });
+    expect(node(store, 'c')).toMatchObject({ x: 20, y: 315, group: 'f1' });
+  });
+
+  it('stops growing a frame once the node has clearly left it', async () => {
+    const { editor } = await open();
+    const f1 = frameBox(editor, 'f1');
+    const c = centre(editor, 'c');
+    // How far down the node's centre is from the frame's bottom.
+    const edge = f1.y + f1.h - c.y;
+    const far = { x: c.x, y: c.y + edge + LEAVE_MARGIN + 200 };
+    drag(editor, c, far, { steps: 2, release: false });
+    // Far away, its frame went back to fitting d alone.
+    expect(frameBox(editor, 'f1').h).toBe(f1.h);
+    key(window, 'Escape');
+    pointer(window, 'pointerup', screen(editor, far));
+    // A few units past the bottom, the frame still grows with it.
+    const near = { x: c.x, y: c.y + edge + 4 };
+    drag(editor, c, near, { release: false });
+    expect(frameBox(editor, 'f1').h).toBeGreaterThan(f1.h);
+    key(window, 'Escape');
+    pointer(window, 'pointerup', screen(editor, near));
+  });
+
+  it('drops a loose node into the frame under the pointer, outlined while over it', async () => {
+    const { store, editor } = await open();
+    const a = centre(editor, 'a');
+    const inside = { x: 1100, y: 650 };
+    const seen: (string | undefined)[] = [];
+    drag(editor, a, inside, {
+      each: () => {
+        const drop = editor.getOverlay().drop;
+        seen.push(drop?.id);
+      },
+    });
+    expect(seen.at(-1)).toBe('f2');
+    expect(seen[0]).toBeUndefined();
+    expect(node(store, 'a')?.group).toBe('f2');
+    expect(editor.getOverlay().drop).toBeNull();
+  });
+
+  it('moves a node from one frame to another, and Escape puts it all back', async () => {
+    const { store, editor } = await open();
+    const before = JSON.stringify(store.getState().doc);
+    const geometry = JSON.stringify(editor.getGeometry());
+    const c = centre(editor, 'c');
+    drag(editor, c, { x: 1100, y: 650 }, { release: false });
+    expect(editor.getOverlay().drop?.id).toBe('f2');
+    key(window, 'Escape');
+    pointer(window, 'pointerup', screen(editor, { x: 1100, y: 650 }));
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    expect(JSON.stringify(editor.getGeometry())).toBe(geometry);
+    expect(editor.getOverlay().drop).toBeNull();
+
+    drag(editor, c, { x: 1100, y: 650 });
+    expect(node(store, 'c')?.group).toBe('f2');
+    expect(store.undo()).toBe(true);
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+  });
+
+  it('keeps membership while Cmd or Ctrl is held', async () => {
+    const { store, editor } = await open();
+    const a = centre(editor, 'a');
+    let outlined = false;
+    drag(
+      editor,
+      a,
+      { x: 1100, y: 650 },
+      {
+        mod: true,
+        each: () => {
+          if (editor.getOverlay().drop) outlined = true;
+        },
+      }
+    );
+    expect(outlined).toBe(false);
+    expect(node(store, 'a')?.group).toBeUndefined();
+    const c = centre(editor, 'c');
+    drag(editor, c, { x: c.x, y: c.y + 400 }, { mod: true });
+    expect(node(store, 'c')?.group).toBe('f1');
+  });
+
+  it('nests a frame dropped into another, and never into itself', async () => {
+    const { store, editor } = await open();
+    const f1 = frameBox(editor, 'f1');
+    const title = { x: f1.x + 12, y: f1.y + 8 };
+    pointer(svg, 'pointerdown', screen(editor, title));
+    pointer(window, 'pointerup', screen(editor, title));
+    expect(store.getState().selection).toEqual(['f1']);
+    // A small move over itself changes nothing.
+    drag(editor, title, { x: title.x + 30, y: title.y + 10 });
+    expect(group(store, 'f1')?.parent).toBeUndefined();
+    const t2 = { x: title.x + 30, y: title.y + 10 };
+    drag(editor, t2, { x: 900, y: 420 });
+    expect(group(store, 'f1')?.parent).toBe('f2');
+    // Its members stay its own.
+    expect(node(store, 'c')?.group).toBe('f1');
+  });
+
+  it('keeps an emptied frame on the canvas with a box of its own', async () => {
+    const { store, editor } = await open();
+    const f2 = frameBox(editor, 'f2');
+    const e = centre(editor, 'e');
+    // f2 has bounds: emptying it changes nothing about them.
+    drag(editor, e, { x: e.x - 600, y: e.y + 500 });
+    expect(node(store, 'e')?.group).toBeUndefined();
+    expect(group(store, 'f2')).toMatchObject({
+      x: f2.x,
+      y: f2.y,
+      w: f2.w,
+      h: f2.h,
+    });
+    // f1 has none: once both members have gone it keeps a least size
+    // where it was, in the same undo step as the move.
+    const was = frameBox(editor, 'f1');
+    store.select(['c', 'd']);
+    const c = centre(editor, 'c');
+    drag(editor, c, { x: c.x, y: c.y + 500 });
+    expect(group(store, 'f1')).toMatchObject({ x: was.x, y: was.y, h: 100 });
+    expect(group(store, 'f1')?.w).toBeGreaterThanOrEqual(160);
+    await redrawn(
+      editor,
+      () =>
+        editor.getGeometry()?.groups.some(g => g.id === 'f1' && g.h === 100) ===
+        true
+    );
+    expect(store.undo()).toBe(true);
+    expect(group(store, 'f1')).toEqual({ id: 'f1', label: 'One' });
+  });
+});
+
+describe('what a drag draws on top', () => {
+  it('draws the moving node last, and back in place on release', async () => {
+    const { editor } = await open();
+    const order = () =>
+      (editor.getScene()?.items ?? [])
+        .filter(i => i.part === 'node')
+        .map(i => i.id);
+    expect(order()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    const a = centre(editor, 'a');
+    drag(editor, a, { x: a.x + 30, y: a.y + 30 }, { release: false });
+    expect(order()).toEqual(['b', 'c', 'd', 'e', 'a']);
+    pointer(window, 'pointerup', screen(editor, { x: a.x + 30, y: a.y + 30 }));
+    expect(order()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    drag(editor, a, { x: a.x + 30, y: a.y + 30 }, { release: false });
+    key(window, 'Escape');
+    expect(order()).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+});
+
+describe('collapsed frames', () => {
+  const FOLDED: DiagramDoc = {
+    ...DOC,
+    groups: [
+      { id: 'f1', label: 'One', collapsed: true },
+      ...(DOC.groups ?? []).slice(1),
+    ],
+  };
+
+  it('moves as one box and opens on a double click with members in place', async () => {
+    const { store, editor } = await open(FOLDED);
+    const box = frameBox(editor, 'f1');
+    const items = editor.getScene()?.items ?? [];
+    expect(items.some(i => i.part === 'collapsed' && i.id === 'f1')).toBe(true);
+    expect(items.some(i => i.part === 'node' && i.id === 'c')).toBe(false);
+    // The edge to c ends on the box.
+    const end = editor
+      .getGeometry()
+      ?.edges.find(e => e.id === 'ac')
+      ?.points.at(-1);
+    expect(end?.y).toBeCloseTo(box.y, 1);
+    const at = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    pointer(svg, 'pointerdown', screen(editor, at));
+    pointer(window, 'pointerup', screen(editor, at));
+    expect(store.getState().selection).toEqual(['f1']);
+    drag(editor, at, { x: at.x + 50, y: at.y + 40 });
+    expect(node(store, 'c')).toMatchObject({ x: 50, y: 340 });
+    expect(node(store, 'd')).toMatchObject({ x: 250, y: 340 });
+    const moved = frameBox(editor, 'f1');
+    expect(moved.x).toBe(box.x + 50);
+    svg.dispatchEvent(
+      new MouseEvent('dblclick', {
+        bubbles: true,
+        clientX: screen(editor, { x: moved.x + 10, y: moved.y + 10 }).x,
+        clientY: screen(editor, { x: moved.x + 10, y: moved.y + 10 }).y,
+        button: 0,
+      })
+    );
+    expect(group(store, 'f1')?.collapsed).toBeUndefined();
+    await redrawn(editor, () =>
+      (editor.getScene()?.items ?? []).some(
+        i => i.part === 'node' && i.id === 'c'
+      )
+    );
+  });
+});
+
+describe('locks and paint order by key', () => {
+  it('locks and unlocks the selection with Ctrl+Shift+L', async () => {
+    const { store, editor } = await open();
+    store.select(['a']);
+    key(svg, 'L', { ctrlKey: true, shiftKey: true });
+    expect(node(store, 'a')?.locked).toBe(true);
+    // Still selectable by a click, and not moved or deleted by hand.
+    store.clearSelection();
+    const a = centre(editor, 'a');
+    pointer(svg, 'pointerdown', screen(editor, a));
+    pointer(window, 'pointerup', screen(editor, a));
+    expect(store.getState().selection).toEqual(['a']);
+    drag(editor, a, { x: a.x + 60, y: a.y + 60 });
+    expect(node(store, 'a')).toMatchObject({ x: 0, y: 0 });
+    key(svg, 'Delete');
+    expect(node(store, 'a')).toBeDefined();
+    key(svg, 'L', { ctrlKey: true, shiftKey: true });
+    expect(node(store, 'a')?.locked).toBeUndefined();
+  });
+
+  it('frames the selection with Ctrl+Alt+G, titled and selected', async () => {
+    const { store } = await open();
+    store.select(['a', 'b']);
+    key(svg, 'g', { ctrlKey: true, altKey: true, code: 'KeyG' });
+    const made = store.getState().doc.groups?.at(-1);
+    expect(made).toMatchObject({ label: 'Frame' });
+    expect(made?.frame).toBeUndefined();
+    expect(store.getState().selection).toEqual([made?.id]);
+    expect(node(store, 'a')?.group).toBe(made?.id);
+  });
+
+  it('steps the selection forward and back one place', async () => {
+    const { store } = await open();
+    store.select(['a']);
+    key(svg, ']', { ctrlKey: true, code: 'BracketRight' } as KeyboardEventInit);
+    expect(store.getState().doc.nodes.map(n => n.id)).toEqual([
+      'b',
+      'a',
+      'c',
+      'd',
+      'e',
+    ]);
+    key(svg, '[', { ctrlKey: true, code: 'BracketLeft' } as KeyboardEventInit);
+    expect(store.getState().doc.nodes[0]?.id).toBe('a');
+  });
+});

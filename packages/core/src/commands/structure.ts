@@ -12,7 +12,7 @@ import {
   unitOf,
   withDescendants,
 } from './model';
-import type { Command, CommandResult } from './types';
+import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
@@ -32,20 +32,49 @@ export interface GroupArgs extends TargetArgs {
  * group to wrap.
  */
 export const group: Command<GroupArgs> = (ctx, args) => {
+  const units = unitsOf(ctx, args.ids);
+  const single = units.length === 1 && lookup(ctx.doc, units[0] as Id);
+  if (units.length === 0 || (single && single.kind !== 'group')) return NOTHING;
+  return wrap(ctx, units, { ...args.group });
+};
+
+/** The units a click on each of `ids` (or the selection) selects, each
+ *  once, without edges. */
+function unitsOf(ctx: CommandContext, ids: readonly Id[] | undefined): Id[] {
   const units: Id[] = [];
-  for (const id of targets(ctx, args.ids)) {
+  for (const id of targets(ctx, ids)) {
     if (lookup(ctx.doc, id)?.kind === 'edge') continue;
     const unit = unitOf(ctx.doc, id, ctx.entered);
     if (!units.includes(unit)) units.push(unit);
   }
-  const single = units.length === 1 && lookup(ctx.doc, units[0] as Id);
-  if (units.length === 0 || (single && single.kind !== 'group')) return NOTHING;
-  const content: GroupContent = { ...args.group };
+  return units;
+}
+
+function wrap(
+  ctx: CommandContext,
+  units: Id[],
+  content: GroupContent
+): CommandResult {
   content.id ??= ctx.newId('group');
   return {
     ops: [{ op: 'group', ids: units, group: content }],
     select: [content.id],
   };
+}
+
+/** The title a new frame gets until the user names it. */
+export const FRAME_TITLE = 'Frame';
+
+/**
+ * Puts the selected nodes and groups in a new frame drawn round them, with
+ * the title `Frame` for the user to change, and selects it. Units are taken
+ * as `group` takes them, but one node is enough: a frame round a single
+ * thing is a container for what comes next.
+ */
+export const frameSelection: Command<GroupArgs> = (ctx, args) => {
+  const units = unitsOf(ctx, args.ids);
+  if (units.length === 0) return NOTHING;
+  return wrap(ctx, units, { label: FRAME_TITLE, ...args.group });
 };
 
 /**
@@ -200,3 +229,45 @@ export const moveGroup: Command<ReorderLayerArgs> = (ctx, { id, over }) => {
   rest.splice(at, 0, ...block);
   return { ops: reorders(nodes, rest) };
 };
+
+/** Paint order of the selection one step forward or back, list by list:
+ *  each selected element trades places with the unselected element next to
+ *  its run, so the selection keeps its own order. Groups bring their
+ *  contents; messages keep their place. */
+function step(doc: DiagramDoc, ids: readonly Id[], forward: boolean): Op[] {
+  const chosen = new Set(
+    withDescendants(doc, ids).filter(id => {
+      const found = lookup(doc, id);
+      return found?.kind !== 'edge' || found.el.variant !== 'message';
+    })
+  );
+  const ops: Op[] = [];
+  for (const list of [doc.nodes, doc.edges, doc.groups ?? []]) {
+    const order = list.map(el => el.id);
+    const n = order.length;
+    for (let k = 0; k < n - 1; k++) {
+      // Forward walks from the front, back from the back, so a run of
+      // selected elements passes one neighbour as a block.
+      const i = forward ? n - 2 - k : k + 1;
+      const j = forward ? i + 1 : i - 1;
+      const a = order[i] as Id;
+      const b = order[j] as Id;
+      if (chosen.has(a) && !chosen.has(b)) {
+        order[i] = b;
+        order[j] = a;
+      }
+    }
+    ops.push(...reorders(list, order));
+  }
+  return ops;
+}
+
+/** Brings elements, or the selection, one step forward in paint order. */
+export const bringForward: Command<TargetArgs> = (ctx, args) => ({
+  ops: step(ctx.doc, targets(ctx, args.ids), true),
+});
+
+/** Sends elements, or the selection, one step back in paint order. */
+export const sendBackward: Command<TargetArgs> = (ctx, args) => ({
+  ops: step(ctx.doc, targets(ctx, args.ids), false),
+});

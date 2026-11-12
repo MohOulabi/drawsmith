@@ -117,6 +117,44 @@ function isBox(polys: OutlinePolygon[], box: Rect): boolean {
   );
 }
 
+/** For every node and group inside a collapsed group, the outermost
+ *  collapsed group round it. */
+function foldsOf(doc: DiagramDoc): Map<Id, Id> {
+  const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
+  const out = new Map<Id, Id>();
+  if (!(doc.groups ?? []).some(g => g.collapsed)) return out;
+  const outer = (start: Id | undefined): Id | undefined => {
+    let found: Id | undefined;
+    const seen = new Set<Id>();
+    for (let id = start; id !== undefined && !seen.has(id); ) {
+      seen.add(id);
+      const g = groups.get(id);
+      if (!g) break;
+      if (g.collapsed) found = g.id;
+      id = g.parent;
+    }
+    return found;
+  };
+  for (const n of doc.nodes) {
+    const f = outer(n.group);
+    if (f !== undefined) out.set(n.id, f);
+  }
+  for (const g of groups.values()) {
+    const f = outer(g.parent);
+    if (f !== undefined) out.set(g.id, f);
+  }
+  return out;
+}
+
+/** An edge with an end moved to the collapsed group it folds into; a
+ *  port means nothing on that box, so it goes. */
+function folded(e: DiagramEdge, from: Id, to: Id): DiagramEdge {
+  const out: DiagramEdge = { ...e, from, to };
+  if (from !== e.from) delete out.fromPort;
+  if (to !== e.to) delete out.toPort;
+  return out;
+}
+
 /**
  * A document read for routing: its boxes, its edges sorted into the
  * router's and the plain ones, and everything needed to turn routes back
@@ -155,27 +193,42 @@ export class DocRouting {
     );
     this.outlineOf = outlinesFor(this.nodeById, this.shapes);
     this.vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
-    this.nodes = boxes.nodes.map(n => ({ ...n }));
+    // What a collapsed frame holds is not drawn: an end inside one is
+    // routed to the frame's box, which stands in the way as a node does,
+    // and an edge with both ends folded into the same box is not drawn.
+    const fold = foldsOf(doc);
+    const collapsed = new Set(fold.values());
+    this.nodes = boxes.nodes.filter(n => !fold.has(n.id)).map(n => ({ ...n }));
     this.boxes = new Map<Id, Rect>();
     for (const n of this.nodes) this.boxes.set(n.id, n);
     const drawn = new Set(
       (doc.groups ?? [])
-        .filter(g => g.frame !== false && !g.hidden)
+        .filter(
+          g => g.frame !== false && !g.hidden && !g.collapsed && !fold.has(g.id)
+        )
         .map(g => g.id)
     );
     this.frames = [];
     for (const g of boxes.groups) {
+      if (fold.has(g.id)) continue;
       const box = { ...g };
       this.boxes.set(g.id, box);
       if (drawn.has(g.id)) this.frames.push(box);
+      else if (collapsed.has(g.id)) this.nodes.push(box);
     }
-    this.edges = doc.edges.filter(
-      e =>
-        !e.hidden &&
-        e.variant !== 'message' &&
-        this.boxes.has(e.from) &&
-        this.boxes.has(e.to)
-    );
+    this.edges = [];
+    for (const e of doc.edges) {
+      if (e.hidden || e.variant === 'message') continue;
+      const from = fold.get(e.from);
+      const to = fold.get(e.to);
+      const edge: DiagramEdge =
+        from === undefined && to === undefined
+          ? e
+          : folded(e, from ?? e.from, to ?? e.to);
+      if (edge.from === edge.to && e.from !== e.to) continue;
+      if (this.boxes.has(edge.from) && this.boxes.has(edge.to))
+        this.edges.push(edge);
+    }
     this.routed = new Set(
       this.edges.filter(e => routingOf(doc, e) === 'orthogonal').map(e => e.id)
     );

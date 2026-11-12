@@ -397,6 +397,15 @@ describe('moveBy', () => {
     expect(node(both.doc, 'd')).toMatchObject({ x: 410, y: 210 });
   });
 
+  it('moves a frame and one of its own members together only once', () => {
+    // A frame and a member are selected one by one now, so both can be in
+    // the selection; the member moves with its frame, not twice.
+    const r = pure(FLOW, moveBy, { ids: ['g1', 'c', 'd'], by: { x: 7, y: 3 } });
+    expect(node(r.doc, 'c')).toMatchObject({ x: 407, y: 103 });
+    expect(node(r.doc, 'd')).toMatchObject({ x: 407, y: 203 });
+    expect(edge(r.doc, 'cd')?.waypoints).toEqual([{ x: 457, y: 178 }]);
+  });
+
   it('leaves locked nodes, groups holding them, and unplaced nodes', () => {
     const r = pure(FLOW, moveBy, {
       ids: ['e', 'f', 'b'],
@@ -563,21 +572,45 @@ describe('group', () => {
     undoable(FLOW, group, {}, ['a', 'b']);
   });
 
-  it('brings a member in as its outermost group, which nests', () => {
-    const r = pure(FLOW, group, {}, { selection: ['a', 'd'] });
+  // Groups that are not drawn select as units, so a member comes in as
+  // its outermost one; frames are containers, so a member of one comes in
+  // as itself.
+  const UNDRAWN = doc({
+    ...FLOW,
+    groups: FLOW.groups?.map(g => ({ ...g, frame: false })),
+  });
+
+  it('brings a member in as its outermost undrawn group, which nests', () => {
+    const r = pure(UNDRAWN, group, {}, { selection: ['a', 'd'] });
     expect(r.ops[0]).toMatchObject({ ids: ['a', 'g1'] });
     expect(r.doc.groups?.find(g => g.id === 'g1')?.parent).toBe('g3');
   });
 
   it('groups inside an entered group, and stays inside it', () => {
-    const r = pure(FLOW, group, {}, { selection: ['c', 'd'], entered: 'g1' });
+    const r = pure(
+      UNDRAWN,
+      group,
+      {},
+      {
+        selection: ['c', 'd'],
+        entered: 'g1',
+      }
+    );
+    expect(r.ops[0]).toMatchObject({ ids: ['c', 'g2'] });
+    expect(r.doc.groups?.find(g => g.id === 'g3')?.parent).toBe('g1');
+  });
+
+  it('groups members of a frame inside that frame', () => {
+    const r = pure(FLOW, group, {}, { selection: ['c', 'g2'] });
     expect(r.ops[0]).toMatchObject({ ids: ['c', 'g2'] });
     expect(r.doc.groups?.find(g => g.id === 'g3')?.parent).toBe('g1');
   });
 
   it('needs two units, or one group to wrap', () => {
     expect(pure(FLOW, group, { ids: ['a'] }).ops).toEqual([]);
-    expect(pure(FLOW, group, { ids: ['c'] }).ops).toHaveLength(1);
+    expect(pure(UNDRAWN, group, { ids: ['c'] }).ops).toHaveLength(1);
+    // A member of a frame is a unit of its own.
+    expect(pure(FLOW, group, { ids: ['c'] }).ops).toEqual([]);
   });
 });
 
@@ -754,6 +787,28 @@ describe('paste and duplicate', () => {
       lifeline: 'a',
       lifelineTo: 'b',
     });
+  });
+
+  it('keeps ids that are free when asked, and renames the rest', () => {
+    const elements = collectElements(FLOW, ['a', 'b']);
+    const into = pure(doc({}), paste, { elements, keepIds: true });
+    expect(into.doc.nodes.map(n => n.id)).toEqual(['a', 'b']);
+    expect(into.doc.edges).toEqual([
+      { id: 'ab', from: 'a', to: 'b', waypoints: [{ x: 178, y: 53 }] },
+    ]);
+    const clash = doc({
+      nodes: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'n1', x: 0, y: 0 },
+      ],
+    });
+    const r = pure(clash, paste, { elements, keepIds: true });
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['a', 'n1', 'n2', 'b']);
+    expect(r.doc.edges).toEqual([
+      { id: 'ab', from: 'n2', to: 'b', waypoints: [{ x: 178, y: 53 }] },
+    ]);
+    expect(r.select).toEqual(['n2', 'b']);
+    undoable(clash, paste, { elements, keepIds: true });
   });
 
   it('duplicates the selection', () => {

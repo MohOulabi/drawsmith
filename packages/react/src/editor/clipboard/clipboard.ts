@@ -1,0 +1,292 @@
+// The editor's clipboard: copy, cut and paste of the selection, through the
+// browser's own clipboard events on the element. Those arrive when the
+// element has focus and the user presses the usual keys or uses the Edit
+// menu, so no key handling and no clipboard permission is needed.
+//
+// Pasted text is untrusted: it only ever goes through `coerceDoc` (inside
+// `readElements`) or `fromMermaid`, and never into the page.
+
+import { coerceDoc, type DiagramDoc, type Point } from '@drawsmith/core';
+import {
+  type DiagramStore,
+  deleteElements,
+  type Elements,
+  paste,
+} from '@drawsmith/core/edit';
+import type { Rect as ViewRect } from '../viewport';
+import {
+  boundsOf,
+  CLIPBOARD_TYPE,
+  copyFragment,
+  MAX_PASTE_CHARS,
+  placeBeside,
+  placeFragment,
+  readElements,
+} from './fragment';
+import { type LayoutContext, layOut, mermaidKind } from './mermaid';
+
+/** What only an editing session knows. Everything is optional: without a
+ *  session, pastes land stepped away from where they were copied. */
+export interface ClipboardContext extends LayoutContext {
+  /** A client point (as on a pointer event) in canvas units. Without it a
+   *  paste never lands at the pointer. */
+  toCanvas?(clientX: number, clientY: number): Point;
+  /** The part of the canvas in view, in canvas units. A paste is kept
+   *  inside it. */
+  visibleRect?(): ViewRect;
+  /** Told what each copy, cut and paste did. */
+  onResult?(result: ClipboardResult): void;
+}
+
+/** Something worth telling about a paste: a Mermaid import warning, or a
+ *  repair `coerceDoc` made. */
+export interface ClipboardWarning {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** What one copy, cut or paste did, for a host to say so. */
+export interface ClipboardResult {
+  readonly operation: 'copy' | 'cut' | 'paste';
+  /** `done`; `unsupported`, a Mermaid type that cannot be drawn yet;
+   *  `too-large`, text over `MAX_PASTE_CHARS`; `failed`, the import or its
+   *  layout gave nothing. Nothing changed unless it is `done`. */
+  readonly status: 'done' | 'unsupported' | 'too-large' | 'failed';
+  /** What the clipboard held: our own form, a document or fragment as JSON
+   *  text, Mermaid, or something else. */
+  readonly source: 'drawsmith' | 'json' | 'mermaid' | 'other';
+  /** Elements copied, removed by a cut, or added by a paste. */
+  readonly nodes: number;
+  readonly edges: number;
+  readonly groups: number;
+  readonly warnings: readonly ClipboardWarning[];
+  /** For `unsupported` the Mermaid keyword; for `failed`, why. */
+  readonly detail?: string | undefined;
+}
+
+type Source = ClipboardResult['source'];
+
+/** Lists whose lengths a result reports. */
+interface Counted {
+  readonly nodes: readonly unknown[];
+  readonly edges: readonly unknown[];
+  readonly groups?: readonly unknown[] | undefined;
+}
+
+function result(
+  operation: ClipboardResult['operation'],
+  status: ClipboardResult['status'],
+  source: Source,
+  counted?: Counted,
+  warnings: readonly ClipboardWarning[] = [],
+  detail?: string
+): ClipboardResult {
+  return {
+    operation,
+    status,
+    source,
+    nodes: counted?.nodes.length ?? 0,
+    edges: counted?.edges.length ?? 0,
+    groups: counted?.groups?.length ?? 0,
+    warnings,
+    detail,
+  };
+}
+
+/** What is in `a` and not in `b`, by count. */
+function added(a: DiagramDoc, b: DiagramDoc): Counted {
+  const ids = new Set(
+    [...b.nodes, ...b.edges, ...(b.groups ?? [])].map(e => e.id)
+  );
+  const keep = <T extends { id: string }>(list: readonly T[] = []) =>
+    list.filter(e => !ids.has(e.id));
+  return { nodes: keep(a.nodes), edges: keep(a.edges), groups: keep(a.groups) };
+}
+
+/**
+ * Gives `element` the clipboard of the document in `store`: copy and cut
+ * write the selection, and paste adds what the clipboard holds (our own
+ * form, a Drawsmith document or fragment as JSON text, or Mermaid text) as
+ * one undo step and selects it. A paste of anything else is left alone, and
+ * an event's default is prevented only when it was handled. Returns a
+ * function that removes every listener.
+ */
+export function attachClipboard(
+  element: HTMLElement | SVGElement,
+  store: DiagramStore,
+  context: ClipboardContext = {}
+): () => void {
+  /** The text of the last copy made here and its elements as they were,
+   *  trusted, so a selected edge whose ends were not copied can still run
+   *  between the same nodes when pasted into this document. */
+  let copied: { text: string; elements: Elements } | null = null;
+  /** The last text pasted, how many times in a row, and at which point. */
+  let last: { text: string; times: number; at: Point | null } | null = null;
+  let pointer: [number, number] | null = null;
+  let detached = false;
+
+  const report = (r: ClipboardResult) => detached || context.onResult?.(r);
+  const view = () => context.visibleRect?.() ?? null;
+
+  function write(event: ClipboardEvent, operation: 'copy' | 'cut'): void {
+    const data = event.clipboardData;
+    const { doc, selection } = store.getState();
+    const fragment = copyFragment(doc, selection);
+    if (!data || !fragment) return;
+    const text = JSON.stringify(fragment);
+    data.setData(CLIPBOARD_TYPE, text);
+    data.setData('text/plain', text);
+    event.preventDefault();
+    copied = { text, elements: fragment };
+    last = null;
+    let counted: Counted = fragment;
+    if (operation === 'cut') {
+      store.run(deleteElements, {});
+      counted = added(doc, store.getState().doc);
+    }
+    report(result(operation, 'done', 'drawsmith', counted));
+  }
+
+  function add(
+    elements: Elements,
+    offset: Point,
+    source: Source,
+    warnings: readonly ClipboardWarning[]
+  ): void {
+    const before = store.getState().doc;
+    store.run(paste, { elements, offset, keepIds: true });
+    report(
+      result(
+        'paste',
+        'done',
+        source,
+        added(store.getState().doc, before),
+        warnings
+      )
+    );
+  }
+
+  /** Lays out a document whose nodes are not all placed, then adds it
+   *  beside the diagram. */
+  async function beside(
+    doc: DiagramDoc,
+    source: Source,
+    warnings: readonly ClipboardWarning[]
+  ): Promise<void> {
+    const laid = await layOut(doc, context);
+    if (typeof laid === 'string') {
+      report(result('paste', 'failed', source, undefined, [], laid));
+      return;
+    }
+    const now = store.getState().doc;
+    const { nodes, edges, groups = [] } = laid.doc;
+    if (detached) return;
+    add(
+      { nodes, edges, groups },
+      placeBeside(laid.box, laid.extent(now), now.direction, view()),
+      source,
+      warnings
+    );
+  }
+
+  function later(work: Promise<void>, source: Source): void {
+    work.catch(error =>
+      report(result('paste', 'failed', source, undefined, [], String(error)))
+    );
+  }
+
+  function onPaste(event: ClipboardEvent): void {
+    const data = event.clipboardData;
+    const own = data?.getData(CLIPBOARD_TYPE) ?? '';
+    const plain = data?.getData('text/plain') ?? '';
+    if (own.length > MAX_PASTE_CHARS || plain.length > MAX_PASTE_CHARS) {
+      report(result('paste', 'too-large', 'other'));
+      return;
+    }
+    for (const [text, source] of [
+      [own, 'drawsmith'],
+      [plain, 'json'],
+    ] as const) {
+      const trusted = text && copied?.text === text ? copied.elements : null;
+      const read = trusted || !text ? null : readElements(text);
+      const elements = trusted ?? read?.elements;
+      if (!elements) continue;
+      event.preventDefault();
+      const notes = read?.notes ?? [];
+      if (elements.nodes.some(n => n.x === undefined || n.y === undefined)) {
+        // Laid out on their own, so references to what was not copied go.
+        later(
+          beside(coerceDoc({ version: 1, ...elements }).doc, source, notes),
+          source
+        );
+        return;
+      }
+      const at = pointer && context.toCanvas?.(...pointer);
+      const same = last?.text === text ? last : null;
+      // At the pointer, a paste that has not moved steps away from the last;
+      // elsewhere every paste of the same copy steps further.
+      const steps = at
+        ? same?.at?.x === at.x && same.at.y === at.y
+          ? same.times
+          : 0
+        : (same && !same.at ? same.times : 0) + 1;
+      last = { text, times: (same?.times ?? 0) + 1, at: at || null };
+      const box = boundsOf(elements);
+      add(
+        elements,
+        box ? placeFragment(box, { at, steps, view: view() }) : { x: 0, y: 0 },
+        source,
+        notes
+      );
+      return;
+    }
+    const kind = mermaidKind(plain);
+    if (typeof kind === 'string')
+      report(result('paste', 'unsupported', 'mermaid', undefined, [], kind));
+    if (kind !== true) return;
+    event.preventDefault();
+    later(
+      import('@drawsmith/core/mermaid').then(({ fromMermaid }) => {
+        const read = fromMermaid(plain);
+        if (read.status === 'ok')
+          return beside(read.doc, 'mermaid', read.warnings);
+        report(
+          read.status === 'unsupported'
+            ? result(
+                'paste',
+                'unsupported',
+                'mermaid',
+                undefined,
+                [],
+                read.keyword
+              )
+            : result('paste', 'failed', 'mermaid', undefined, [], 'No diagram.')
+        );
+      }),
+      'mermaid'
+    );
+  }
+
+  const listeners: [string, (event: Event) => void][] = [
+    ['copy', e => write(e as ClipboardEvent, 'copy')],
+    ['cut', e => write(e as ClipboardEvent, 'cut')],
+    ['paste', e => onPaste(e as ClipboardEvent)],
+    [
+      'pointermove',
+      e => {
+        pointer = [(e as PointerEvent).clientX, (e as PointerEvent).clientY];
+      },
+    ],
+    [
+      'pointerleave',
+      () => {
+        pointer = null;
+      },
+    ],
+  ];
+  for (const [type, fn] of listeners) element.addEventListener(type, fn);
+  return () => {
+    detached = true;
+    for (const [type, fn] of listeners) element.removeEventListener(type, fn);
+  };
+}

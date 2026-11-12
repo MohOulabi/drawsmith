@@ -18,6 +18,15 @@ const FLOW: DiagramDoc = doc({
   groups: [{ id: 'outer' }, { id: 'inner', parent: 'outer' }],
 });
 
+/** FLOW with groups that are not drawn: each selects as one unit. */
+const UNDRAWN: DiagramDoc = doc({
+  ...FLOW,
+  groups: [
+    { id: 'outer', frame: false },
+    { id: 'inner', parent: 'outer', frame: false },
+  ],
+});
+
 const LABEL_A: Op[] = [{ op: 'update', id: 'a', set: { label: 'A2' } }];
 
 /** Records every event of a store, by kind, in delivery order. */
@@ -202,8 +211,8 @@ describe('selection', () => {
     });
   });
 
-  it('selects the outermost group for a click on a member', () => {
-    const store = createDiagramStore({ doc: FLOW });
+  it('selects the outermost undrawn group for a click on a member', () => {
+    const store = createDiagramStore({ doc: UNDRAWN });
     store.selectUnit('c');
     expect(store.getState().selection).toEqual(['outer']);
     store.selectUnit('ab', { toggle: true });
@@ -213,7 +222,7 @@ describe('selection', () => {
   });
 
   it('enters one level per double click, then picks members', () => {
-    const store = createDiagramStore({ doc: FLOW });
+    const store = createDiagramStore({ doc: UNDRAWN });
     store.enter('c');
     expect(store.getState()).toMatchObject({
       selection: ['inner'],
@@ -238,6 +247,60 @@ describe('selection', () => {
     // Outside it, a click leaves the group.
     store.selectUnit('a');
     expect(store.getState()).toMatchObject({ selection: ['a'], entered: null });
+  });
+
+  it('selects a member of a drawn frame as itself, and the frame by itself', () => {
+    const store = createDiagramStore({ doc: FLOW });
+    store.selectUnit('c');
+    expect(store.getState().selection).toEqual(['c']);
+    store.selectUnit('d');
+    expect(store.getState().selection).toEqual(['d']);
+    // A frame in a frame, hit on its border or title.
+    store.selectUnit('inner');
+    expect(store.getState().selection).toEqual(['inner']);
+    store.selectUnit('outer', { toggle: true });
+    expect(store.getState().selection).toEqual(['inner', 'outer']);
+    // There is nothing to enter.
+    store.enter('c');
+    expect(store.getState()).toMatchObject({ selection: ['c'], entered: null });
+  });
+
+  it('stops at a drawn frame between a member and an undrawn group', () => {
+    // An undrawn group inside a frame, and an undrawn group holding a
+    // frame.
+    const mixed = doc({
+      nodes: [
+        { id: 'p', x: 0, y: 0, group: 'loose' },
+        { id: 'q', x: 0, y: 100, group: 'framed' },
+        { id: 'r', x: 0, y: 200, group: 'framed' },
+      ],
+      groups: [
+        { id: 'top', frame: false },
+        { id: 'framed', parent: 'top' },
+        { id: 'loose', parent: 'framed', frame: false },
+      ],
+    });
+    const store = createDiagramStore({ doc: mixed });
+    store.selectUnit('p');
+    expect(store.getState().selection).toEqual(['loose']);
+    store.selectUnit('q');
+    expect(store.getState().selection).toEqual(['q']);
+    // The frame itself is held by an undrawn group, which it selects.
+    store.selectUnit('framed');
+    expect(store.getState().selection).toEqual(['top']);
+    // Entering goes into the undrawn group a click selects.
+    store.enter('p');
+    expect(store.getState()).toMatchObject({
+      selection: ['p'],
+      entered: 'loose',
+    });
+    store.enter('framed');
+    expect(store.getState()).toMatchObject({
+      selection: ['framed'],
+      entered: 'top',
+    });
+    store.selectAll();
+    expect(store.getState().selection).toEqual(['top']);
   });
 
   it('selects all top-level units and edges, and clears', () => {

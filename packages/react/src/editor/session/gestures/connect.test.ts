@@ -1,0 +1,485 @@
+// @vitest-environment happy-dom
+import type { DiagramDoc, Point } from '@drawsmith/core';
+import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PortMark } from '../overlay';
+import { createEditor, type Editor } from '../session';
+import {
+  CONNECT_MANY_TOOL,
+  CONNECT_TOOL,
+  moveEndDrop,
+  newEdgeDrop,
+  PORT_OFFSET,
+  previewLine,
+} from './connect';
+
+// happy-dom lays nothing out, so the canvas is given a size by hand, and
+// animation frames are run by the tests.
+
+const DOC: DiagramDoc = {
+  version: 1,
+  kind: 'flowchart',
+  nodes: [
+    { id: 'a', label: 'A', x: 0, y: 0 },
+    { id: 'b', label: 'B', x: 300, y: 0 },
+    { id: 'c', label: 'C', x: 0, y: 240 },
+    { id: 'lock', label: 'Locked', x: 300, y: 240, locked: true },
+  ],
+  edges: [
+    { id: 'ab', from: 'a', to: 'b' },
+    { id: 'fixed', from: 'c', to: 'lock', locked: true },
+  ],
+};
+
+let frames: Map<number, FrameRequestCallback>;
+let nextFrame: number;
+let svg: SVGSVGElement;
+let editors: Editor[];
+
+function runFrames(): void {
+  for (let i = 0; i < 100 && frames.size > 0; i++) {
+    const batch = [...frames.values()];
+    frames.clear();
+    for (const fn of batch) fn(performance.now());
+  }
+}
+
+beforeEach(() => {
+  frames = new Map();
+  nextFrame = 1;
+  editors = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
+    const id = nextFrame++;
+    frames.set(id, fn);
+    return id;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
+    frames.delete(id);
+  });
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  document.body.append(svg);
+  svg.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
+  Object.defineProperty(svg, 'clientWidth', { value: 1000 });
+  Object.defineProperty(svg, 'clientHeight', { value: 800 });
+  Object.defineProperty(svg, 'clientLeft', { value: 0 });
+  Object.defineProperty(svg, 'clientTop', { value: 0 });
+});
+
+afterEach(() => {
+  for (const e of editors) e.destroy();
+  svg.remove();
+  vi.restoreAllMocks();
+});
+
+async function open(doc: DiagramDoc = DOC): Promise<{
+  store: DiagramStore;
+  editor: Editor;
+}> {
+  const store = createDiagramStore({ doc });
+  const editor = createEditor(svg, { store, worker: false });
+  editors.push(editor);
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  runFrames();
+  return { store, editor };
+}
+
+function screen(editor: Editor, p: Point): Point {
+  return editor.viewport.toClient(p.x, p.y);
+}
+
+function pointer(
+  target: EventTarget,
+  type: string,
+  at: Point,
+  init: PointerEventInit = {}
+): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: at.x,
+      clientY: at.y,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      ...init,
+    })
+  );
+}
+
+/** Moves the pointer over the canvas with nothing pressed. */
+function hover(editor: Editor, at: Point): void {
+  pointer(svg, 'pointermove', screen(editor, at));
+  runFrames();
+}
+
+/** Presses at `from`, moves through `via` and to `to` a frame at a time,
+ *  and lets go unless `release` is false. */
+function drag(
+  editor: Editor,
+  from: Point,
+  to: Point,
+  { via = [] as Point[], release = true } = {}
+): void {
+  pointer(svg, 'pointerdown', screen(editor, from));
+  for (const p of [...via, to]) {
+    pointer(window, 'pointermove', screen(editor, p));
+    runFrames();
+  }
+  if (release) pointer(window, 'pointerup', screen(editor, to));
+}
+
+function key(k: string): void {
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })
+  );
+}
+
+function box(editor: Editor, id: string) {
+  const b = editor.getGeometry()?.nodes.find(n => n.id === id);
+  if (!b) throw new Error(`no box for ${id}`);
+  return b;
+}
+
+function centre(editor: Editor, id: string): Point {
+  const b = box(editor, id);
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+}
+
+/** Where a side's connection point of node `id` is drawn. */
+function sidePoint(editor: Editor, id: string, side: string): Point {
+  const b = box(editor, id);
+  const o = PORT_OFFSET / editor.viewport.get().zoom;
+  const at: Record<string, Point> = {
+    top: { x: b.x + b.w / 2, y: b.y - o },
+    right: { x: b.x + b.w + o, y: b.y + b.h / 2 },
+    bottom: { x: b.x + b.w / 2, y: b.y + b.h + o },
+    left: { x: b.x - o, y: b.y + b.h / 2 },
+  };
+  return at[side] as Point;
+}
+
+function ports(editor: Editor): readonly PortMark[] {
+  return editor.getOverlay().connect?.ports ?? [];
+}
+
+const EMPTY: Point = { x: 900, y: 600 };
+
+/** Waits until the picture draws edge `id`. */
+async function drawn(editor: Editor, id: string): Promise<void> {
+  await vi.waitFor(() =>
+    expect(editor.getGeometry()?.edges.some(e => e.id === id)).toBe(true)
+  );
+  runFrames();
+}
+
+describe('connection points', () => {
+  it('shows the four sides of the hovered node and of the one selected', async () => {
+    const { store, editor } = await open();
+    expect(ports(editor)).toEqual([]);
+    hover(editor, centre(editor, 'a'));
+    expect(ports(editor).map(p => `${p.id}:${p.port}`)).toEqual([
+      'a:top',
+      'a:right',
+      'a:bottom',
+      'a:left',
+    ]);
+    // Moving out to a point keeps them; well clear of the node, they go.
+    hover(editor, sidePoint(editor, 'a', 'right'));
+    expect(ports(editor)).toHaveLength(4);
+    hover(editor, EMPTY);
+    expect(ports(editor)).toEqual([]);
+    store.select(['b']);
+    expect(ports(editor).map(p => p.id)).toEqual(['b', 'b', 'b', 'b']);
+  });
+
+  it('shows none on a locked node, and the shape names its own ports', async () => {
+    const { editor } = await open({
+      ...DOC,
+      nodes: [...DOC.nodes, { id: 'q', shape: 'diamond', x: 600, y: 0 }],
+    });
+    hover(editor, centre(editor, 'lock'));
+    expect(ports(editor)).toEqual([]);
+    hover(editor, centre(editor, 'q'));
+    expect(
+      ports(editor)
+        .map(p => p.port)
+        .slice(0, 4)
+    ).toEqual(['top', 'right', 'bottom', 'left']);
+  });
+
+  it('a press on a resize handle resizes and a press on a point connects', async () => {
+    const { store, editor } = await open();
+    store.select(['a']);
+    runFrames();
+    const b = box(editor, 'a');
+    const zoom = editor.viewport.get().zoom;
+    // The right resize handle sits four pixels out, the point twenty.
+    const handle = { x: b.x + b.w + 4 / zoom, y: b.y + b.h / 2 };
+    drag(editor, handle, { x: handle.x + 40, y: handle.y }, { release: false });
+    expect(store.getState().gesture).toBe(true);
+    expect(editor.getOverlay().connect?.preview ?? null).toBe(null);
+    key('Escape');
+    pointer(window, 'pointerup', screen(editor, handle));
+    const before = JSON.stringify(store.getState().doc);
+    const point = sidePoint(editor, 'a', 'right');
+    drag(
+      editor,
+      point,
+      { x: point.x + 60, y: point.y + 40 },
+      { release: false }
+    );
+    expect(store.getState().gesture).toBe(false);
+    expect(editor.getOverlay().connect?.preview?.length).toBeGreaterThan(1);
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    key('Escape');
+    pointer(window, 'pointerup', screen(editor, point));
+  });
+});
+
+describe('drawing an edge', () => {
+  it('connects two points as one undo step, records both sides and selects the edge', async () => {
+    const { store, editor } = await open();
+    const before = JSON.stringify(store.getState().doc);
+    hover(editor, centre(editor, 'a'));
+    const to = sidePoint(editor, 'b', 'left');
+    drag(editor, sidePoint(editor, 'a', 'right'), to, {
+      via: [{ x: to.x - 40, y: to.y + 30 }],
+    });
+    const doc = store.getState().doc;
+    expect(doc.edges).toHaveLength(3);
+    const edge = doc.edges[2];
+    expect(edge).toMatchObject({
+      from: 'a',
+      to: 'b',
+      fromPort: 'right',
+      toPort: 'left',
+    });
+    expect(store.getState().selection).toEqual([edge?.id]);
+    await drawn(editor, edge?.id ?? '');
+    expect(editor.getOverlay().connect?.preview ?? null).toBe(null);
+    store.undo();
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it('records no port for a drop on the body', async () => {
+    const { store, editor } = await open();
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'bottom'), centre(editor, 'c'));
+    const edge = store.getState().doc.edges[2];
+    expect(edge).toMatchObject({ from: 'a', to: 'c', fromPort: 'bottom' });
+    expect(edge?.toPort).toBeUndefined();
+  });
+
+  it('shows the target node and the point it snapped to while dragging', async () => {
+    const { editor } = await open();
+    hover(editor, centre(editor, 'a'));
+    const start = sidePoint(editor, 'a', 'right');
+    const near = sidePoint(editor, 'b', 'top');
+    drag(editor, start, { x: near.x + 3, y: near.y - 2 }, { release: false });
+    const marks = editor.getOverlay().connect;
+    expect(marks?.ports.filter(p => p.active).map(p => p.port)).toEqual([
+      'top',
+    ]);
+    expect(marks?.head).toBe(true);
+    // The line ends on the node's outline, arriving from above.
+    const end = marks?.preview?.at(-1);
+    expect(end).toEqual({ x: near.x, y: box(editor, 'b').y });
+    drag(editor, start, centre(editor, 'b'), { release: false });
+    expect(editor.getOverlay().connect?.target).toMatchObject({
+      x: box(editor, 'b').x,
+    });
+    key('Escape');
+  });
+
+  it('changes nothing when dropped on empty canvas, on a locked node, or after Escape', async () => {
+    const { store, editor } = await open();
+    const before = JSON.stringify(store.getState().doc);
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), EMPTY);
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'lock'));
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'b'), {
+      release: false,
+    });
+    key('Escape');
+    expect(editor.getOverlay().connect?.preview ?? null).toBe(null);
+    pointer(window, 'pointerup', screen(editor, centre(editor, 'b')));
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it('draws a loop only when the pointer left the node and came back', async () => {
+    const { store, editor } = await open();
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'a'));
+    expect(store.getState().doc.edges).toHaveLength(2);
+    hover(editor, centre(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'a'), {
+      via: [{ x: 600, y: 500 }],
+    });
+    expect(store.getState().doc.edges[2]).toMatchObject({
+      from: 'a',
+      to: 'a',
+      fromPort: 'right',
+    });
+  });
+
+  it('with the connect tool draws from the body, then goes back to select', async () => {
+    const { store, editor } = await open();
+    editor.setTool(CONNECT_TOOL);
+    drag(editor, centre(editor, 'a'), centre(editor, 'b'));
+    const edge = store.getState().doc.edges[2];
+    expect(edge).toEqual({ id: edge?.id, from: 'a', to: 'b' });
+    expect(editor.getTool()).toBe('select');
+    // Kept on, it draws one after another.
+    editor.setTool(CONNECT_MANY_TOOL);
+    drag(editor, centre(editor, 'b'), centre(editor, 'c'));
+    drag(editor, centre(editor, 'c'), centre(editor, 'a'));
+    expect(store.getState().doc.edges).toHaveLength(5);
+    expect(editor.getTool()).toBe(CONNECT_MANY_TOOL);
+    // A press on empty canvas does nothing, and Escape leaves the tool.
+    drag(editor, EMPTY, { x: EMPTY.x - 50, y: EMPTY.y });
+    expect(store.getState().selection).toHaveLength(1);
+    svg.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    expect(editor.getTool()).toBe('select');
+  });
+
+  it('does nothing where layout owns the picture', async () => {
+    const read = fromMermaid(
+      'sequenceDiagram\n  Alice->>Bob: Hi\n  Bob-->>Alice: Hello'
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const { store, editor } = await open(read.doc);
+    const before = JSON.stringify(store.getState().doc);
+    hover(editor, centre(editor, 'Alice'));
+    expect(ports(editor)).toEqual([]);
+    editor.setTool(CONNECT_TOOL);
+    drag(editor, centre(editor, 'Alice'), centre(editor, 'Bob'));
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    store.select([store.getState().doc.edges[0]?.id ?? '']);
+    expect(editor.getOverlay().connect).toBe(null);
+  });
+});
+
+describe('moving an edge end', () => {
+  it('shows a handle at each end of the one selected edge, none when locked', async () => {
+    const { store, editor } = await open();
+    store.select(['ab']);
+    const path = editor.getGeometry()?.edges.find(e => e.id === 'ab');
+    expect(editor.getOverlay().connect?.ends).toEqual([
+      { end: 'from', ...path?.points[0] },
+      { end: 'to', ...path?.points.at(-1) },
+    ]);
+    store.select(['fixed']);
+    expect(editor.getOverlay().connect).toBe(null);
+  });
+
+  it('moves an end to another node as one undo step, and back on a drop on nothing', async () => {
+    const { store, editor } = await open();
+    const before = JSON.stringify(store.getState().doc);
+    store.select(['ab']);
+    const end = editor
+      .getGeometry()
+      ?.edges.find(e => e.id === 'ab')
+      ?.points.at(-1);
+    if (!end) throw new Error('no end');
+    drag(editor, end, EMPTY);
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    drag(editor, end, centre(editor, 'c'));
+    expect(store.getState().doc.edges[0]).toEqual({
+      id: 'ab',
+      from: 'a',
+      to: 'c',
+    });
+    store.undo();
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+  });
+
+  it('records the point it is dropped on', async () => {
+    const { store, editor } = await open();
+    store.select(['ab']);
+    const start = editor.getGeometry()?.edges.find(e => e.id === 'ab')
+      ?.points[0];
+    if (!start) throw new Error('no end');
+    drag(editor, start, sidePoint(editor, 'c', 'top'));
+    expect(store.getState().doc.edges[0]).toEqual({
+      id: 'ab',
+      from: 'c',
+      to: 'b',
+      fromPort: 'top',
+    });
+  });
+});
+
+describe('the rules', () => {
+  it('a new edge needs a drop, and a loop needs the pointer to have left', () => {
+    expect(newEdgeDrop('a', 'right', null, true)).toEqual({ type: 'none' });
+    expect(newEdgeDrop('a', undefined, { id: 'a' }, false)).toEqual({
+      type: 'none',
+    });
+    expect(newEdgeDrop('a', undefined, { id: 'a' }, true)).toEqual({
+      type: 'connect',
+      from: 'a',
+      to: 'a',
+    });
+    expect(newEdgeDrop('a', 'right', { id: 'b', port: 'left' }, false)).toEqual(
+      {
+        type: 'connect',
+        from: 'a',
+        to: 'b',
+        fromPort: 'right',
+        toPort: 'left',
+      }
+    );
+  });
+
+  it('a moved end needs a drop', () => {
+    const edge = { id: 'e', from: 'a', to: 'b' };
+    expect(moveEndDrop(edge, 'to', null)).toEqual({ type: 'none' });
+    expect(moveEndDrop(edge, 'from', { id: 'c', port: 'top' })).toEqual({
+      type: 'reconnect',
+      id: 'e',
+      end: 'from',
+      target: 'c',
+      port: 'top',
+    });
+  });
+
+  it('the preview leaves and arrives square, or is a plain line', () => {
+    const line = previewLine(
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 100, y: 50 },
+      { x: 0, y: 1 }
+    );
+    expect(line).toEqual([
+      { x: 0, y: 0 },
+      { x: 16, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 34 },
+      { x: 100, y: 50 },
+    ]);
+    for (let i = 1; i < line.length; i++) {
+      const p = line[i - 1] as Point;
+      const q = line[i] as Point;
+      expect(p.x === q.x || p.y === q.y).toBe(true);
+    }
+    expect(
+      previewLine({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 9, y: 9 }, null, true)
+    ).toEqual([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+  });
+});

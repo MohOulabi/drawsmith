@@ -1,9 +1,12 @@
 import { defineConfig } from 'bunup';
 
-/* Two builds into one dist/: the client entry is marked 'use client', and
+/* Three builds into one dist/: the client entry is marked 'use client', and
    the server entry is not, since a Server Component must not be. The
    server entry imports `Diagram` by the package's name, so it stays a
-   reference to the client entry instead of a copy of it. */
+   reference to the client entry instead of a copy of it. The editing entry
+   is a client entry of its own, so a page that only shows diagrams never
+   loads it; it reaches the scene renderer of the main entry by the
+   package's name too. */
 const shared = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   /* For browsers as well as Node. Bun's `node` target, together with bunup's
@@ -29,6 +32,14 @@ export default defineConfig([
     ...shared,
     external: ['react', 'react-dom', '@drawsmith/react'],
     // The client build has already written dist/.
+    clean: false,
+  },
+  {
+    name: 'edit',
+    entry: 'src/edit.ts',
+    ...shared,
+    external: ['react', 'react-dom', '@drawsmith/react'],
+    banner: "'use client';",
     clean: false,
   },
 ]);

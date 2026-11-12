@@ -1,0 +1,229 @@
+// The editor's keyboard map as data: a list of bindings a host can replace,
+// extend or trim, and `createKeymap`, which turns the list into the function
+// from a key event to what to do that the session calls.
+
+import type { EditorAction } from '../session/keymap';
+import {
+  chordId,
+  eventIds,
+  formatKeys,
+  isEditableTarget,
+  type KeyEventFields,
+  type Platform,
+} from './chord';
+
+/** Runs a command from the registry by name. */
+export interface CommandRequest {
+  readonly type: 'command';
+  readonly name: string;
+  readonly args?: unknown;
+}
+
+/** What a key asks the editor to do: one of the session's own actions, or
+ *  a command by name. */
+export type KeyResult = EditorAction | CommandRequest;
+
+interface BindingFields {
+  /** The chord, such as `Mod+Z`, `Shift+ArrowLeft` or `Alt+Shift+H`. `Mod`
+   *  is Command on Apple platforms and Control elsewhere. */
+  readonly keys: string;
+  /** `canvas` (the default): not while the person types in a text field.
+   *  `always`: in text fields too, as Escape is. */
+  readonly when?: 'canvas' | 'always';
+  /** Whether a held key repeats it. Absent: it runs once per press. */
+  readonly repeat?: boolean;
+  /** Only on this platform. Absent: on both. */
+  readonly platform?: Platform;
+}
+
+/** Runs a command in the registry, with `args` when given. */
+export interface CommandBinding extends BindingFields {
+  readonly command: string;
+  readonly args?: unknown;
+}
+
+/** Asks the session for one of its own actions. */
+export interface ActionBinding extends BindingFields {
+  readonly action: EditorAction;
+}
+
+/** One key and what it does. */
+export type KeyBinding = CommandBinding | ActionBinding;
+
+/** Options of `createKeymap` and `findConflicts`. */
+export interface KeymapOptions {
+  readonly platform: Platform;
+}
+
+/** The function `createKeymap` gives, with what it was made from. */
+export interface KeyHandler {
+  /** What to do for a key, or null to leave it alone. */
+  (event: KeyEventFields): KeyResult | null;
+  readonly bindings: readonly KeyBinding[];
+  readonly platform: Platform;
+  /** The binding a chord is bound to, whatever the target and repeat. A
+   *  session may prevent the browser's default for a key this finds even
+   *  when the handler gave null, so a held Mod+D does not reach the
+   *  browser's own shortcut. */
+  find(event: KeyEventFields): KeyBinding | undefined;
+  /** The keys of the binding in force for a command with these arguments
+   *  (absent and `{}` are the same), the first in the list when it has
+   *  several. */
+  shortcut(command: string, args?: unknown): string | undefined;
+}
+
+/** The command a binding runs, or its action's type. */
+export function bindingName(b: KeyBinding): string {
+  return 'command' in b ? b.command : b.action.type;
+}
+
+function applies(b: KeyBinding, platform: Platform): boolean {
+  return b.platform === undefined || b.platform === platform;
+}
+
+/** True when two arguments are equal as JSON, keys in the same order;
+ *  absent equals `{}`. */
+export function sameArgs(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+}
+
+function resultOf(b: KeyBinding): KeyResult {
+  if (!('command' in b)) return b.action;
+  return b.args === undefined
+    ? { type: 'command', name: b.command }
+    : { type: 'command', name: b.command, args: b.args };
+}
+
+/**
+ * The function from a key event to what to do, for the session. A key goes
+ * to the binding in force for its chord on `platform` (a later binding for
+ * the same chord wins), and is left alone (null) when nothing is bound,
+ * when it was typed into a text field and the binding is not `always`, or
+ * when it is a held key's repeat and the binding does not `repeat`.
+ */
+export function createKeymap(
+  bindings: readonly KeyBinding[],
+  options: KeymapOptions
+): KeyHandler {
+  const { platform } = options;
+  // The binding in force for each chord: a later one wins.
+  const map = new Map<string, KeyBinding>();
+  for (const b of bindings)
+    if (applies(b, platform)) map.set(chordId(b.keys, platform), b);
+  const results = new Map(bindings.map(b => [b, resultOf(b)]));
+  const find = (e: KeyEventFields): KeyBinding | undefined => {
+    for (const id of eventIds(e)) {
+      const b = map.get(id);
+      if (b) return b;
+    }
+    return undefined;
+  };
+  const handler = (e: KeyEventFields): KeyResult | null => {
+    const b = find(e);
+    if (!b) return null;
+    if (b.when !== 'always' && (e.editable ?? isEditableTarget(e.target)))
+      return null;
+    if (e.repeat && !b.repeat) return null;
+    return results.get(b) ?? null;
+  };
+  const shortcut = (command: string, args?: unknown): string | undefined =>
+    bindings.find(
+      b =>
+        'command' in b &&
+        b.command === command &&
+        sameArgs(b.args, args) &&
+        map.get(chordId(b.keys, platform)) === b
+    )?.keys;
+  return Object.assign(handler, { bindings, platform, find, shortcut });
+}
+
+/** The list with `binding` added at the end, so it wins any chord it
+ *  shares. */
+export function addBinding(
+  bindings: readonly KeyBinding[],
+  binding: KeyBinding
+): KeyBinding[] {
+  return [...bindings, binding];
+}
+
+/** The list without the bindings of a command or action (`duplicate`,
+ *  `undo`). */
+export function removeBinding(
+  bindings: readonly KeyBinding[],
+  name: string
+): KeyBinding[] {
+  return bindings.filter(b => bindingName(b) !== name);
+}
+
+/**
+ * The list with a command or action on new keys: its bindings (only those
+ * with these `args` when given) are replaced, where the first of them
+ * stood, by one for each of `keys`, with the first one's other fields.
+ * Throws when nothing is bound to the name, since a misspelt name would
+ * otherwise do nothing.
+ */
+export function rebind(
+  bindings: readonly KeyBinding[],
+  name: string,
+  keys: string | readonly string[],
+  args?: unknown
+): KeyBinding[] {
+  const hit = (b: KeyBinding) =>
+    bindingName(b) === name &&
+    (args === undefined || ('command' in b && sameArgs(b.args, args)));
+  const at = bindings.findIndex(hit);
+  const first = bindings[at];
+  if (!first) throw new Error(`rebind: nothing is bound to ${name}`);
+  const list = typeof keys === 'string' ? [keys] : keys;
+  const { platform: _, ...rest } = first;
+  const fresh = list.map(k => ({ ...rest, keys: k }) as KeyBinding);
+  const out = bindings.filter(b => !hit(b));
+  out.splice(at, 0, ...fresh);
+  return out;
+}
+
+/** The list without whatever is bound to a chord on `platform` (on either
+ *  platform when absent), to turn a default off. A binding for both
+ *  platforms that `platform` takes off stays for the other one. */
+export function unbindKeys(
+  bindings: readonly KeyBinding[],
+  keys: string,
+  platform?: Platform
+): KeyBinding[] {
+  const hits = (b: KeyBinding, p: Platform) =>
+    applies(b, p) && chordId(b.keys, p) === chordId(keys, p);
+  return bindings.flatMap((b): KeyBinding[] => {
+    if (!platform) return hits(b, 'apple') || hits(b, 'other') ? [] : [b];
+    if (!hits(b, platform)) return [b];
+    const other: Platform = platform === 'apple' ? 'other' : 'apple';
+    return b.platform ? [] : [{ ...b, platform: other }];
+  });
+}
+
+/** Two or more bindings for one chord. The last one is in force. */
+export interface KeyConflict {
+  /** The chord as the platform shows it, such as `⌘D`. */
+  readonly label: string;
+  readonly bindings: readonly KeyBinding[];
+}
+
+/** The chords bound more than once on a platform, for a host that wants to
+ *  warn. */
+export function findConflicts(
+  bindings: readonly KeyBinding[],
+  options: KeymapOptions
+): KeyConflict[] {
+  const { platform } = options;
+  const groups = new Map<string, KeyBinding[]>();
+  for (const b of bindings) {
+    if (!applies(b, platform)) continue;
+    const id = chordId(b.keys, platform);
+    groups.set(id, [...(groups.get(id) ?? []), b]);
+  }
+  return [...groups.values()]
+    .filter(g => g.length > 1)
+    .map(g => ({
+      label: formatKeys((g[0] as KeyBinding).keys, { platform }),
+      bindings: g,
+    }));
+}

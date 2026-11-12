@@ -1,0 +1,406 @@
+// A press on an element: it is selected as it goes down (or on release,
+// when it was selected already), and once the pointer has gone a few
+// pixels the selection moves with it, by whole units, as one undo step.
+// While it moves, the moving set snaps into line and into even spacing
+// with the boxes that stay still, and the guides that hold are drawn;
+// Alt (Option) held turns snapping off. What moves is drawn above
+// everything else until it is let go.
+//
+// Frames take what is dropped on them. The frame under the pointer (the
+// innermost drawn frame that is not moving) is outlined while the drag is
+// over it, and on release everything moved belongs to it, or to no frame
+// over open canvas, in the same undo step. A moving element's own frame
+// grows to follow it as layout fits it, until the element's centre is
+// more than `LEAVE_MARGIN` outside where the frame was when the drag
+// began; from then on the frame fits what else it holds. Cmd (Ctrl
+// elsewhere) held moves without changing what belongs where.
+//
+// A double click enters the group a click selects, and expands a
+// collapsed frame.
+
+import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
+import {
+  ancestors,
+  lookup,
+  moveBy,
+  setCollapsed,
+  setGroup,
+} from '@drawsmith/core/edit';
+import { frameMinWidth } from '@drawsmith/core/routing/edit';
+import { visibility } from '@drawsmith/core/svg';
+import { createSnap, type SnapGuide, type Snapper } from '../../../snap';
+import type { Outline } from '../overlay';
+import type { Picture } from '../picture';
+import { type Press, pressClick, pressDown } from '../selection';
+import { movingUnits, SNAP_OPTIONS, shownGuides, stillBoxes } from './snapping';
+import type { GestureFactory, LiveEdit } from './types';
+
+const NO_GUIDES: readonly SnapGuide[] = [];
+
+/** The outline of the frame a drop would go into. */
+interface DropOutline extends Extract<Outline, { box: Rect }> {
+  kind: 'group';
+}
+
+/**
+ * How far, in canvas units, a moving element's centre must be outside its
+ * frame (as the frame was when the drag began) before the frame lets it
+ * go. A frame already leaves 16 units of padding round what it holds, so a
+ * node nudged until its edge pokes out, or dragged along the frame's edge,
+ * keeps its centre well inside this and the frame grows as before; only a
+ * node carried clearly past the edge is let go.
+ */
+export const LEAVE_MARGIN = 24;
+
+/** The size a frame emptied by a drag keeps when it had no bounds of its
+ *  own, so it stays on the canvas to drop things into. */
+export const EMPTY_FRAME = { w: 160, h: 100 } as const;
+
+interface Unit {
+  id: Id;
+  /** The drawn frames round it, innermost first: the first is its own. */
+  frames: Id[];
+  /** The middle of its box when the drag began. */
+  centre: Point;
+}
+
+interface Drag {
+  edit: LiveEdit;
+  /** Where the press went down, in canvas units. */
+  origin: Point;
+  /** The offset applied so far, in whole canvas units. */
+  applied: Point;
+  /** The latest pointer position not yet applied. */
+  pending: Point | null;
+  /** The latest pointer position, applied or not. */
+  last: Point;
+  /** Snapping for this drag, over the boxes that stay still. */
+  snap: Snapper | null;
+  /** The boxes of what moves, as they were when the drag started. */
+  boxes: Rect[];
+  /** What moves, as units that can change frame. */
+  units: Unit[];
+  /** Drawn frames that can take what moves. */
+  targets: Id[];
+  /** How deep each group is nested. */
+  depth: ReadonlyMap<Id, number>;
+  /** The boxes of the frames round what moves, when the drag began. */
+  was: Map<Id, Rect>;
+  /** Units seated elsewhere in the picture for now. */
+  seated: Map<Id, Id | undefined>;
+}
+
+function contains(r: Rect, p: Point, pad = 0): boolean {
+  return (
+    p.x >= r.x - pad &&
+    p.x <= r.x + r.w + pad &&
+    p.y >= r.y - pad &&
+    p.y <= r.y + r.h + pad
+  );
+}
+
+/** `units` and every node and group nested in them. */
+function withNested(doc: DiagramDoc, units: readonly Id[]): Set<Id> {
+  const out = new Set(units);
+  for (const el of [...doc.nodes, ...(doc.groups ?? [])])
+    if (ancestors(doc, el.id).some(a => out.has(a))) out.add(el.id);
+  return out;
+}
+
+/** Plain records compared by their contents. */
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export const createMove: GestureFactory = ctx => {
+  let press: Press | null = null;
+  let hit: string | undefined;
+  let origin: Point = { x: 0, y: 0 };
+  let drag: Drag | null = null;
+  /** The press cannot move anything: its release does nothing. */
+  let dead = false;
+  /** Alt held: no snapping. */
+  let alt = false;
+  /** Cmd (Ctrl) held: no change of frame. */
+  let mod = false;
+  let guides: readonly SnapGuide[] = NO_GUIDES;
+  /** The frame a drop would go into, drawn while the drag is over it. */
+  let drop: DropOutline | null = null;
+
+  function start(edit: LiveEdit): Drag {
+    const picture = ctx.picture();
+    const doc = ctx.store.getState().doc;
+    const ids = movingUnits(doc, ctx.store.getState().selection);
+    const boxes: Rect[] = [];
+    for (const id of ids) {
+      const b = picture?.box(id);
+      if (b) boxes.push(b);
+    }
+    const vis = visibility(doc);
+    const shown = (id: Id) =>
+      vis.nodes.has(id) || vis.frames.has(id) || vis.collapsed.has(id);
+    const snap =
+      picture && boxes.length > 0
+        ? createSnap(
+            // What a collapsed frame holds has a box but is not drawn.
+            stillBoxes(picture, doc, ids).filter(b => shown(b.id)),
+            { ...SNAP_OPTIONS, zoom: ctx.zoom(), view: ctx.view() }
+          )
+        : null;
+    const moving = withNested(doc, ids);
+    const was = new Map<Id, Rect>();
+    const units: Unit[] = [];
+    for (const id of ids) {
+      const b = picture?.box(id);
+      if (!b) continue;
+      const frames = ancestors(doc, id).filter(a => vis.frames.has(a));
+      for (const f of frames) {
+        const fb = picture?.box(f);
+        if (fb) was.set(f, fb);
+      }
+      units.push({
+        id,
+        frames,
+        centre: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+      });
+    }
+    const targets = [...vis.frames].filter(id => !moving.has(id));
+    picture?.lift(moving);
+    return {
+      edit,
+      origin,
+      applied: { x: 0, y: 0 },
+      pending: null,
+      last: origin,
+      snap,
+      boxes,
+      units,
+      targets,
+      depth: vis.depth,
+      was,
+      seated: new Map(),
+    };
+  }
+
+  /** Where each unit sits for now: its innermost frame that its centre
+   *  has not left, when that is not its own frame. */
+  function seats(d: Drag): Map<Id, Id | undefined> {
+    const out = new Map<Id, Id | undefined>();
+    if (mod) return out;
+    for (const u of d.units) {
+      const c = { x: u.centre.x + d.applied.x, y: u.centre.y + d.applied.y };
+      const keep = u.frames.find(f => {
+        const b = d.was.get(f);
+        return b !== undefined && contains(b, c, LEAVE_MARGIN);
+      });
+      if (keep !== u.frames[0]) out.set(u.id, keep);
+    }
+    return out;
+  }
+
+  /** The innermost drawn frame under `p` that is not moving. */
+  function targetAt(d: Drag, picture: Picture, p: Point): Id | undefined {
+    let best: Id | undefined;
+    let rank: [number, number] = [-1, 0];
+    for (const id of d.targets) {
+      const b = picture.box(id);
+      if (!b || !contains(b, p)) continue;
+      // Deepest first, then smallest.
+      const r: [number, number] = [d.depth.get(id) ?? 0, -b.w * b.h];
+      if (r[0] > rank[0] || (r[0] === rank[0] && r[1] > rank[1])) {
+        best = id;
+        rank = r;
+      }
+    }
+    return best;
+  }
+
+  /** Recomputes the frame a drop would go into; true when it changed. */
+  function aim(d: Drag): boolean {
+    const picture = ctx.picture();
+    let next: DropOutline | null = null;
+    if (picture && !mod && d.units.length > 0) {
+      const id = targetAt(d, picture, d.last);
+      const b = id === undefined ? undefined : picture.box(id);
+      if (id !== undefined && b) next = { kind: 'group', id, box: b };
+    }
+    if (same(next, drop)) return false;
+    drop = next;
+    return true;
+  }
+
+  function apply(d: Drag): void {
+    const p = d.pending as Point;
+    d.pending = null;
+    let dx = p.x - d.origin.x;
+    let dy = p.y - d.origin.y;
+    let next = NO_GUIDES;
+    if (d.snap && !alt) {
+      const r = d.snap.move(d.boxes, dx, dy, { zoom: ctx.zoom() });
+      dx = r.dx;
+      dy = r.dy;
+      if (r.guides.length > 0) next = shownGuides(r.guides, r, p);
+    }
+    // Whole units, so positions that were whole stay whole; a line a
+    // snap found half a unit away is drawn where it is.
+    const total = { x: Math.round(dx), y: Math.round(dy) };
+    const by = { x: total.x - d.applied.x, y: total.y - d.applied.y };
+    const guidesChanged = !sameGuides(next, guides);
+    guides = next;
+    if (by.x === 0 && by.y === 0) {
+      if (aim(d) || guidesChanged) ctx.changed();
+      return;
+    }
+    d.applied = total;
+    const seated = seats(d);
+    if (!same([...seated], [...d.seated])) {
+      d.seated = seated;
+      ctx.picture()?.regroup(seated);
+    }
+    d.edit.run(moveBy, { by });
+    aim(d);
+  }
+
+  /** On release: what moved goes into the frame under the pointer, or out
+   *  of every frame, and a frame it leaves empty keeps a box. */
+  function settle(d: Drag): void {
+    const picture = ctx.picture();
+    if (mod || !picture) return;
+    const target = drop?.id;
+    const leaving = d.units.filter(u => u.frames[0] !== target);
+    if (leaving.length === 0) return;
+    // A frame left empty with no bounds of its own would not be drawn:
+    // it keeps a least size where it was.
+    const empty: Record<Id, Rect> = {};
+    for (const [h, b] of d.was)
+      empty[h] = {
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        w: Math.max(EMPTY_FRAME.w, Math.ceil(frameMinWidth(picture.title(h)))),
+        h: EMPTY_FRAME.h,
+      };
+    d.edit.run(setGroup, {
+      ids: leaving.map(u => u.id),
+      group: target ?? null,
+      empty,
+    });
+    const seated = new Map<Id, Id | undefined>();
+    for (const u of leaving) seated.set(u.id, target);
+    picture.regroup(seated);
+  }
+
+  return {
+    press(input) {
+      const t = input.target;
+      if (input.tool !== 'select' || t.kind !== 'element') return false;
+      const st = ctx.store.getState();
+      if (!lookup(st.doc, t.hit.id)) return false;
+      const down = pressDown(
+        st.doc,
+        st.selection,
+        st.entered,
+        t.hit.id,
+        input.shift
+      );
+      press = down.press;
+      hit = t.hit.id;
+      origin = input.at;
+      drag = null;
+      dead = false;
+      alt = input.alt;
+      mod = input.mod;
+      guides = NO_GUIDES;
+      drop = null;
+      ctx.select(down.change);
+      return true;
+    },
+    move(input) {
+      if (dead) return;
+      if (!drag) {
+        const edit = ctx.edit();
+        if (!edit) {
+          dead = true;
+          return;
+        }
+        drag = start(edit);
+      }
+      alt = input.alt;
+      mod = input.mod;
+      drag.pending = input.at;
+      drag.last = input.at;
+      ctx.schedule();
+    },
+    frame() {
+      if (drag?.pending) apply(drag);
+    },
+    end(_input, moved) {
+      const d = drag;
+      drag = null;
+      if (dead) return;
+      if (d) {
+        if (d.pending) apply(d);
+        guides = NO_GUIDES;
+        ctx.picture()?.lift(null);
+        settle(d);
+        drop = null;
+        d.edit.commit();
+        return;
+      }
+      if (!moved && press) ctx.select(pressClick(press, hit));
+    },
+    doubleClick(input) {
+      const t = input.target;
+      if (input.tool !== 'select' || t.kind !== 'element') return false;
+      const found = lookup(ctx.store.getState().doc, t.hit.id);
+      if (!found) return false;
+      // A collapsed frame opens again, everything in it where it was.
+      if (found.kind === 'group' && found.el.collapsed) {
+        ctx.store.run(setCollapsed, { ids: [t.hit.id], collapsed: false });
+        return true;
+      }
+      // One level into the undrawn group a click selects; a member of a
+      // frame is selected by a click already.
+      ctx.store.enter(t.hit.id);
+      return true;
+    },
+    cancel() {
+      const d = drag;
+      drag = null;
+      dead = true;
+      guides = NO_GUIDES;
+      drop = null;
+      d?.edit.cancel();
+    },
+    key(e, down) {
+      if (!drag) return false;
+      const isMod = e.key === 'Meta' || e.key === 'Control';
+      if (e.key !== 'Alt' && !isMod) return false;
+      // Alt, Cmd or Ctrl pressed or let go without the pointer moving:
+      // snap again, and aim again, from where the pointer is.
+      e.preventDefault();
+      if (isMod) mod = down;
+      else alt = down;
+      drag.pending = drag.last;
+      ctx.schedule();
+      return true;
+    },
+    overlay: () => {
+      if (guides.length === 0 && !drop) return null;
+      return {
+        ...(guides.length > 0 ? { guides } : {}),
+        ...(drop ? { drop } : {}),
+      };
+    },
+  };
+};
+
+function sameGuides(a: readonly SnapGuide[], b: readonly SnapGuide[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((g, i) => {
+    const h = b[i] as SnapGuide;
+    if (g.kind !== h.kind || g.axis !== h.axis) return false;
+    if (g.kind === 'align' && h.kind === 'align')
+      return g.at === h.at && g.from === h.from && g.to === h.to;
+    return JSON.stringify(g) === JSON.stringify(h);
+  });
+}

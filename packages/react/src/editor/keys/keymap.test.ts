@@ -1,0 +1,506 @@
+import { createCommandRegistry } from '@drawsmith/core/edit';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_KEYMAP, type KeyInput } from '../session/keymap';
+import {
+  addBinding,
+  ariaKeys,
+  createKeymap,
+  DEFAULT_BINDINGS,
+  detectPlatform,
+  findConflicts,
+  formatKeys,
+  isEditableTarget,
+  type KeyBinding,
+  type KeyEventFields,
+  type Platform,
+  parseKeys,
+  rebind,
+  removeBinding,
+  unbindKeys,
+} from '.';
+
+const PLATFORMS: readonly Platform[] = ['apple', 'other'];
+
+/** A key event from a chord as written, pressed on `platform` with a US
+ *  layout. */
+function press(
+  keys: string,
+  platform: Platform,
+  extra: Partial<KeyEventFields> = {}
+): KeyEventFields {
+  const c = parseKeys(keys, platform);
+  const key = c.key.length === 1 && c.shift ? c.key.toUpperCase() : c.key;
+  return {
+    key,
+    shiftKey: c.shift,
+    altKey: c.alt,
+    ctrlKey: c.ctrl,
+    metaKey: c.meta,
+    ...extra,
+  };
+}
+
+function event(
+  key: string,
+  mods: Partial<KeyEventFields> = {}
+): KeyEventFields {
+  return {
+    key,
+    shiftKey: false,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...mods,
+  };
+}
+
+describe('parseKeys', () => {
+  it('reads modifiers in any order and case, with Mod for the platform', () => {
+    expect(parseKeys('shift+MOD+z', 'apple')).toEqual({
+      key: 'z',
+      ctrl: false,
+      meta: true,
+      alt: false,
+      shift: true,
+    });
+    expect(parseKeys('Mod+Shift+Z', 'other')).toEqual({
+      key: 'z',
+      ctrl: true,
+      meta: false,
+      alt: false,
+      shift: true,
+    });
+    expect(parseKeys('Cmd+Option+Escape', 'other')).toMatchObject({
+      key: 'Escape',
+      meta: true,
+      alt: true,
+    });
+    expect(parseKeys('Mod++', 'other').key).toBe('+');
+    expect(parseKeys('Ctrl+Space', 'other').key).toBe(' ');
+  });
+
+  it('refuses an unknown modifier or a missing key', () => {
+    expect(() => parseKeys('Hyper+Z', 'other')).toThrow(/Hyper/);
+    expect(() => parseKeys('Mod+', 'other')).toThrow();
+    expect(() => parseKeys('', 'other')).toThrow();
+  });
+});
+
+describe('every default binding', () => {
+  for (const platform of PLATFORMS) {
+    it(`does what it says on ${platform}`, () => {
+      const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
+      for (const b of DEFAULT_BINDINGS) {
+        if (b.platform && b.platform !== platform) continue;
+        const got = keymap(press(b.keys, platform));
+        if ('command' in b)
+          expect(got, b.keys).toEqual({
+            type: 'command',
+            name: b.command,
+            ...(b.args === undefined ? {} : { args: b.args }),
+          });
+        else expect(got, b.keys).toEqual(b.action);
+      }
+    });
+
+    it(`has no chord bound twice on ${platform}`, () => {
+      expect(findConflicts(DEFAULT_BINDINGS, { platform })).toEqual([]);
+    });
+  }
+
+  it('takes no chord browsers keep for themselves', () => {
+    for (const b of DEFAULT_BINDINGS)
+      for (const platform of PLATFORMS) {
+        if (b.platform && b.platform !== platform) continue;
+        const c = parseKeys(b.keys, platform);
+        if (c.ctrl || c.meta) expect('wtnrq', b.keys).not.toContain(c.key);
+        // Cmd or Ctrl with L goes to the address bar; with Shift it is free.
+        if ((c.ctrl || c.meta) && !c.shift) expect(c.key, b.keys).not.toBe('l');
+        if (platform === 'apple' && c.meta && !c.shift && !c.alt)
+          expect('hm', b.keys).not.toContain(c.key);
+      }
+  });
+});
+
+describe("today's keys", () => {
+  // Every key the session's own keymap answers must give the same action.
+  const KEYS = [
+    ...'abcdefghijklmnopqrstuvwxyz0123456789[]',
+    'Delete',
+    'Backspace',
+    'Escape',
+    'Enter',
+    'Tab',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+  ];
+  for (const platform of PLATFORMS)
+    it(`are unchanged on ${platform}`, () => {
+      const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
+      let answered = 0;
+      for (const key of KEYS)
+        for (let m = 0; m < 16; m++) {
+          const e: KeyInput = {
+            key: key.length === 1 && m & 1 ? key.toUpperCase() : key,
+            shiftKey: (m & 1) !== 0,
+            altKey: (m & 2) !== 0,
+            ctrlKey: (m & 4) !== 0,
+            metaKey: (m & 8) !== 0,
+          };
+          // Cmd and Ctrl held together: not a chord anyone presses.
+          if (e.ctrlKey && e.metaKey) continue;
+          const before = DEFAULT_KEYMAP(e);
+          if (!before) continue;
+          answered++;
+          expect(keymap(e), JSON.stringify(e)).toEqual(before);
+        }
+      expect(answered).toBe(22);
+    });
+});
+
+describe('command registry', () => {
+  // Commands that need something a key cannot give (an id, a place, a
+  // value) or that a session action already reaches.
+  const NOT_BOUND: Record<string, string> = {
+    addNode: 'needs what to add and where: a tool or a palette chooses',
+    addRow: 'needs a table node and a row index',
+    removeRow: 'needs a table node and a row index',
+    setRow: 'needs a table node, a row index and its text',
+    addWaypoint: 'needs an edge and a point: a pointer gesture',
+    moveWaypoint: 'needs an edge and a point: a pointer gesture',
+    removeWaypoint: 'needs an edge and a waypoint index',
+    setWaypoints: 'needs an edge and points',
+    connect: 'needs two ends: a pointer gesture',
+    reconnect: 'needs an edge end and a target: a pointer gesture',
+    deleteElements: 'Delete and Backspace reach it through the delete action',
+    moveBy: 'the arrows reach it through the nudge action',
+    insertTemplate: 'needs a template',
+    paste: 'needs elements from the clipboard, which binds its own keys',
+    patch:
+      'needs one id and fields: an inspector; setLocked locks the selection',
+    relabel: 'needs the text: the inline text editor will start it',
+    renameGroup: 'needs the name: a layers panel or the text editor',
+    resize: 'needs a box: a pointer gesture',
+    reorderLayer: 'needs two ids: a layers panel drag',
+    moveGroup: 'needs two ids: a layers panel drag',
+    moveLayer:
+      'one step for one id: a layers panel; bringForward and sendBackward step the selection',
+    setGroup: 'needs the group to go into: dropping on a frame chooses it',
+    setBackground: 'a document setting with a value: a panel',
+    setDirection: 'a document setting with a value: a panel',
+    setGrid: 'a document setting with a value: a panel',
+    setLayout: 'a document setting with a value: a panel',
+    setMessageY: 'needs a message and a y: a pointer gesture',
+    styleSelection: 'needs a style: a picker',
+  };
+
+  it('binds every command or says why not', () => {
+    const bound = new Set(
+      DEFAULT_BINDINGS.flatMap(b => ('command' in b ? [b.command] : []))
+    );
+    const registry = createCommandRegistry();
+    for (const { name } of registry.list())
+      expect(
+        bound.has(name) || name in NOT_BOUND,
+        `${name} is neither bound nor listed as unbound`
+      ).toBe(true);
+    for (const name of [...bound, ...Object.keys(NOT_BOUND)])
+      expect(registry.get(name), name).toBeDefined();
+    for (const name of bound) expect(NOT_BOUND[name]).toBeUndefined();
+  });
+});
+
+describe('layouts', () => {
+  const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+  const mac = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
+
+  it('reads the physical key for letters on Arabic and Russian layouts', () => {
+    expect(keymap(event('ئ', { code: 'KeyZ', ctrlKey: true }))).toEqual({
+      type: 'undo',
+    });
+    expect(keymap(event('я', { code: 'KeyZ', ctrlKey: true }))).toEqual({
+      type: 'undo',
+    });
+    expect(
+      mac(event('Я', { code: 'KeyZ', metaKey: true, shiftKey: true }))
+    ).toEqual({ type: 'redo' });
+    expect(keymap(event('в', { code: 'KeyD', ctrlKey: true }))).toEqual({
+      type: 'command',
+      name: 'duplicate',
+    });
+    expect(keymap(event('ي', { code: 'KeyD', ctrlKey: true }))).toEqual({
+      type: 'command',
+      name: 'duplicate',
+    });
+  });
+
+  it('follows a Latin layout by the character, not the position', () => {
+    // AZERTY: Z is where QWERTY has W.
+    expect(keymap(event('z', { code: 'KeyW', ctrlKey: true }))).toEqual({
+      type: 'undo',
+    });
+    expect(keymap(event('w', { code: 'KeyZ', ctrlKey: true }))).toBeNull();
+    expect(
+      keymap(event('W', { code: 'KeyZ', ctrlKey: true, shiftKey: true }))
+    ).toBeNull();
+  });
+
+  it('reads the physical key when Option composes a character', () => {
+    expect(mac(event('å', { code: 'KeyA', altKey: true }))).toEqual({
+      type: 'command',
+      name: 'align',
+      args: { edge: 'left' },
+    });
+    expect(mac(event('Dead', { code: 'KeyD', altKey: true }))).toMatchObject({
+      args: { edge: 'right' },
+    });
+    expect(
+      mac(event('‘', { code: 'BracketRight', altKey: true, metaKey: true }))
+    ).toEqual({ type: 'command', name: 'bringToFront' });
+  });
+
+  it('reads punctuation by position when Shift changes it', () => {
+    expect(
+      keymap(
+        event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true })
+      )
+    ).toEqual({ type: 'command', name: 'bringToFront' });
+  });
+});
+
+describe('text fields', () => {
+  const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+
+  it('knows a text field', () => {
+    expect(isEditableTarget({ tagName: 'INPUT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'textarea' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'SELECT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'DIV', isContentEditable: true })).toBe(
+      true
+    );
+    expect(isEditableTarget({ tagName: 'svg' })).toBe(false);
+    expect(isEditableTarget(null)).toBe(false);
+  });
+
+  it('leaves typing alone except Escape', () => {
+    const target = { tagName: 'INPUT' };
+    for (const keys of ['Mod+Z', 'Delete', 'Backspace', 'ArrowLeft', 'Mod+D'])
+      expect(keymap(press(keys, 'other', { target })), keys).toBeNull();
+    expect(keymap(press('Escape', 'other', { target }))).toEqual({
+      type: 'escape',
+    });
+    expect(keymap(press('Delete', 'other', { editable: true }))).toBeNull();
+    expect(
+      keymap(press('Delete', 'other', { editable: false, target }))
+    ).toEqual({ type: 'delete' });
+  });
+
+  it('lets a host binding work while typing', () => {
+    const custom = createKeymap(
+      addBinding(DEFAULT_BINDINGS, {
+        keys: 'Mod+Enter',
+        command: 'custom:commit',
+        when: 'always',
+      }),
+      { platform: 'other' }
+    );
+    expect(
+      custom(press('Mod+Enter', 'other', { target: { tagName: 'TEXTAREA' } }))
+    ).toEqual({ type: 'command', name: 'custom:commit' });
+  });
+});
+
+describe('repeat', () => {
+  const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
+
+  it('repeats held arrows only', () => {
+    expect(keymap(press('Shift+ArrowUp', 'apple', { repeat: true }))).toEqual({
+      type: 'nudge',
+      dx: 0,
+      dy: -10,
+    });
+    for (const keys of ['Mod+Z', 'Delete', 'Mod+D', 'Mod+G'])
+      expect(keymap(press(keys, 'apple', { repeat: true })), keys).toBeNull();
+  });
+
+  it('still finds the binding of a repeat, so its default can be stopped', () => {
+    expect(keymap.find(press('Mod+D', 'apple', { repeat: true }))).toEqual({
+      keys: 'Mod+D',
+      command: 'duplicate',
+    });
+  });
+
+  it('repeats a binding that asks to', () => {
+    const custom = createKeymap(
+      rebind(DEFAULT_BINDINGS, 'undo', 'Mod+Z').map(b =>
+        b.keys === 'Mod+Z' ? { ...b, repeat: true } : b
+      ),
+      { platform: 'apple' }
+    );
+    expect(custom(press('Mod+Z', 'apple', { repeat: true }))).toEqual({
+      type: 'undo',
+    });
+  });
+});
+
+describe('changing the list', () => {
+  const opts = { platform: 'other' } as const;
+
+  it('replaces the whole list', () => {
+    const keymap = createKeymap(
+      [{ keys: 'U', action: { type: 'undo' } }],
+      opts
+    );
+    expect(keymap(event('u'))).toEqual({ type: 'undo' });
+    expect(keymap(press('Mod+Z', 'other'))).toBeNull();
+  });
+
+  it('adds a binding, which wins a chord it shares', () => {
+    const list = addBinding(DEFAULT_BINDINGS, {
+      keys: 'Mod+D',
+      command: 'custom:dupe-right',
+      args: { dx: 10 },
+    });
+    expect(createKeymap(list, opts)(press('Mod+D', 'other'))).toEqual({
+      type: 'command',
+      name: 'custom:dupe-right',
+      args: { dx: 10 },
+    });
+    const [conflict] = findConflicts(list, opts);
+    expect(conflict?.label).toBe('Ctrl+D');
+    expect(conflict?.bindings.map(b => 'command' in b && b.command)).toEqual([
+      'duplicate',
+      'custom:dupe-right',
+    ]);
+    expect(createKeymap(list, opts).shortcut('duplicate')).toBeUndefined();
+  });
+
+  it('removes a command', () => {
+    const keymap = createKeymap(removeBinding(DEFAULT_BINDINGS, 'group'), opts);
+    expect(keymap(press('Mod+G', 'other'))).toBeNull();
+    expect(keymap(press('Shift+Mod+G', 'other'))).toEqual({
+      type: 'command',
+      name: 'ungroup',
+    });
+  });
+
+  it('rebinds a command, keeping its place and fields', () => {
+    const list = rebind(DEFAULT_BINDINGS, 'duplicate', ['Mod+J', 'Alt+J']);
+    const keymap = createKeymap(list, opts);
+    expect(keymap(press('Mod+D', 'other'))).toBeNull();
+    expect(keymap(press('Mod+J', 'other'))).toEqual({
+      type: 'command',
+      name: 'duplicate',
+    });
+    expect(keymap(press('Alt+J', 'other'))).toMatchObject({
+      name: 'duplicate',
+    });
+    expect(keymap.shortcut('duplicate')).toBe('Mod+J');
+    expect(list.length).toBe(DEFAULT_BINDINGS.length + 1);
+  });
+
+  it('rebinds one of several by its arguments', () => {
+    const list = rebind(DEFAULT_BINDINGS, 'align', 'Alt+L', { edge: 'left' });
+    const keymap = createKeymap(list, opts);
+    expect(keymap.shortcut('align', { edge: 'left' })).toBe('Alt+L');
+    expect(keymap.shortcut('align', { edge: 'right' })).toBe('Alt+D');
+    expect(keymap(press('Alt+A', 'other'))).toBeNull();
+  });
+
+  it('refuses to rebind a name nothing is bound to', () => {
+    expect(() => rebind(DEFAULT_BINDINGS, 'dupliate', 'Mod+J')).toThrow(
+      /dupliate/
+    );
+  });
+
+  it('turns a default off by its chord', () => {
+    const list = unbindKeys(DEFAULT_BINDINGS, 'Backspace');
+    const keymap = createKeymap(list, opts);
+    expect(keymap(event('Backspace'))).toBeNull();
+    expect(keymap(event('Delete'))).toEqual({ type: 'delete' });
+    // `Ctrl+Y` is `Mod+Y` off Apple platforms only.
+    const off = unbindKeys(DEFAULT_BINDINGS, 'Ctrl+Y', 'other');
+    expect(createKeymap(off, opts)(press('Mod+Y', 'other'))).toBeNull();
+    expect(
+      createKeymap(off, { platform: 'apple' })(press('Mod+Y', 'apple'))
+    ).toEqual({ type: 'redo' });
+  });
+});
+
+describe('a command with arguments', () => {
+  it('passes them and finds its shortcut by them', () => {
+    const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+    expect(keymap(press('Alt+Shift+V', 'other'))).toEqual({
+      type: 'command',
+      name: 'distribute',
+      args: { axis: 'v' },
+    });
+    expect(keymap.shortcut('distribute', { axis: 'v' })).toBe('Alt+Shift+V');
+    expect(keymap.shortcut('distribute')).toBeUndefined();
+    expect(keymap.shortcut('group', {})).toBe('Mod+G');
+  });
+});
+
+describe('formatKeys and ariaKeys', () => {
+  const CASES: [string, string, string, string, string][] = [
+    ['Mod+Z', '⌘Z', 'Ctrl+Z', 'Meta+Z', 'Control+Z'],
+    ['Shift+Mod+Z', '⇧⌘Z', 'Ctrl+Shift+Z', 'Shift+Meta+Z', 'Control+Shift+Z'],
+    ['Mod+Shift+Z', '⇧⌘Z', 'Ctrl+Shift+Z', 'Shift+Meta+Z', 'Control+Shift+Z'],
+    ['Alt+Mod+]', '⌥⌘]', 'Ctrl+Alt+]', 'Alt+Meta+]', 'Control+Alt+]'],
+    ['Delete', '⌦', 'Del', 'Delete', 'Delete'],
+    ['Backspace', '⌫', 'Backspace', 'Backspace', 'Backspace'],
+    ['Escape', '⎋', 'Esc', 'Escape', 'Escape'],
+    ['Shift+ArrowLeft', '⇧←', 'Shift+←', 'Shift+ArrowLeft', 'Shift+ArrowLeft'],
+    [
+      'Alt+Shift+ArrowUp',
+      '⌥⇧↑',
+      'Alt+Shift+↑',
+      'Alt+Shift+ArrowUp',
+      'Alt+Shift+ArrowUp',
+    ],
+    ['Ctrl+Space', '⌃Space', 'Ctrl+Space', 'Control+Space', 'Control+Space'],
+  ];
+  for (const [keys, mac, pc, macAria, pcAria] of CASES)
+    it(`writes ${keys}`, () => {
+      expect(formatKeys(keys, { platform: 'apple' })).toBe(mac);
+      expect(formatKeys(keys, { platform: 'other' })).toBe(pc);
+      expect(ariaKeys(keys, { platform: 'apple' })).toBe(macAria);
+      expect(ariaKeys(keys, { platform: 'other' })).toBe(pcAria);
+    });
+
+  it('writes every default binding on both platforms', () => {
+    for (const b of DEFAULT_BINDINGS)
+      for (const platform of PLATFORMS) {
+        expect(formatKeys(b.keys, { platform })).not.toBe('');
+        expect(ariaKeys(b.keys, { platform })).toMatch(/^[\w+\][]+$/);
+      }
+  });
+});
+
+describe('detectPlatform', () => {
+  it('reads the navigator it is given', () => {
+    expect(detectPlatform({ platform: 'MacIntel' })).toBe('apple');
+    expect(detectPlatform({ userAgentData: { platform: 'macOS' } })).toBe(
+      'apple'
+    );
+    expect(detectPlatform({ userAgent: 'Mozilla/5.0 (iPhone; ...)' })).toBe(
+      'apple'
+    );
+    expect(detectPlatform({ platform: 'Win32' })).toBe('other');
+    expect(detectPlatform({ platform: 'Linux x86_64' })).toBe('other');
+    expect(detectPlatform({})).toBe('other');
+  });
+});
+
+describe('a session can take it', () => {
+  it('has the key event fields the session reads', () => {
+    const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+    const input: KeyInput = event('z', { ctrlKey: true });
+    const result = keymap(input);
+    expect(result).toEqual({ type: 'undo' });
+    const b: KeyBinding | undefined = keymap.find(input);
+    expect(b?.keys).toBe('Mod+Z');
+  });
+});

@@ -1,3 +1,5 @@
+export type { ConnectSelectedArgs } from './connect-selected';
+export { connectSelected } from './connect-selected';
 export type {
   BackgroundArgs,
   DirectionArgs,
@@ -33,6 +35,12 @@ export {
   relabel,
   setHidden,
 } from './elements';
+export type {
+  SetCollapsedArgs,
+  SetGroupArgs,
+  SetLockedArgs,
+} from './frames';
+export { setCollapsed, setGroup, setLocked } from './frames';
 export type {
   AlignArgs,
   AlignEdge,
@@ -84,12 +92,16 @@ export type {
   ReorderLayerArgs,
 } from './structure';
 export {
+  bringForward,
   bringToFront,
+  FRAME_TITLE,
+  frameSelection,
   group,
   moveGroup,
   moveLayer,
   renameGroup,
   reorderLayer,
+  sendBackward,
   sendToBack,
   ungroup,
 } from './structure';

@@ -24,6 +24,15 @@ export interface ThemeColors {
   muted: string;
   /** Edges that name no colour (`--ds-edge`). */
   edge: string;
+  /** What an editor draws over the diagram: the outline round the
+   *  selection and what the pointer is over, and the selection rectangle
+   *  (`--ds-selection`). Never part of a drawing, so a standalone SVG does not carry
+   *  it. */
+  selection: string;
+  /** The guides an editor draws while something snaps into line or into
+   *  even spacing with its neighbours (`--ds-guide`). Editor only, like
+   *  `selection`. */
+  guide: string;
   /** The palette (`--ds-<key>`). */
   palette: Record<PaletteKey, string>;
 }
@@ -233,6 +242,8 @@ export const DEFAULT_THEME: Theme = {
     ink: '#14201f',
     muted: '#5c6b6a',
     edge: '#5d6c6a',
+    selection: '#2563eb',
+    guide: '#d6336c',
     palette: {
       teal: '#0d9488',
       indigo: '#4f5bd5',
@@ -250,6 +261,8 @@ export const DEFAULT_THEME: Theme = {
     ink: '#e7edec',
     muted: '#93a1a0',
     edge: '#8f9e9c',
+    selection: '#7aa7ff',
+    guide: '#f472a6',
     palette: {
       teal: '#2dd4bf',
       indigo: '#8b93f0',

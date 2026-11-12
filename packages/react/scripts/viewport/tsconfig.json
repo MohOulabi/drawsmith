@@ -8,5 +8,5 @@
     "isolatedDeclarations": false,
     "rootDir": "../.."
   },
-  "include": [".", "../../src/editor"]
+  "include": [".", "../../src/editor/viewport"]
 }

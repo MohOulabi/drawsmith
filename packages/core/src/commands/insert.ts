@@ -61,6 +61,11 @@ export interface PasteArgs {
   /** Added to every position. Absent: 28 units right and down, so a paste
    *  over its source shows. */
   offset?: Point;
+  /** Keep each element's id when no element of the document has it, so a
+   *  copy pasted into another document, or Mermaid pasted into one, keeps
+   *  the names it had. Ids that are taken are renamed as usual. Absent:
+   *  every copy gets a new id. */
+  keepIds?: boolean;
 }
 
 type Shifted = { x?: number; y?: number };
@@ -84,12 +89,28 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   const { nodes, edges, groups } = args.elements;
   const by = args.offset ?? { x: 28, y: 28 };
   const ids = new Map<Id, Id>();
-  for (const [kind, list] of [
+  const kept = new Set<Id>();
+  const lists = [
     ['group', groups],
     ['node', nodes],
     ['edge', edges],
-  ] as const)
-    for (const el of list) ids.set(el.id, ctx.newId(kind));
+  ] as const;
+  if (args.keepIds)
+    for (const [, list] of lists)
+      for (const el of list)
+        if (!kept.has(el.id) && !lookup(ctx.doc, el.id)) {
+          ids.set(el.id, el.id);
+          kept.add(el.id);
+        }
+  for (const [kind, list] of lists)
+    for (const el of list) {
+      if (ids.has(el.id)) continue;
+      // The id source knows the document, not the ids kept above.
+      let id: Id;
+      do id = ctx.newId(kind);
+      while (kept.has(id));
+      ids.set(el.id, id);
+    }
   const ref = (id: Id | undefined, kinds: ElementKind[]): Id | undefined => {
     if (id === undefined) return undefined;
     const copied = ids.get(id);

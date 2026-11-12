@@ -28,6 +28,18 @@ export function themeVariables(
   return out;
 }
 
+/** The variables an editor draws its overlay with, in one mode. They are
+ *  in `theme.css` but never in a standalone SVG, which has no editor. */
+export function editorVariables(
+  theme: Theme,
+  mode: ColorMode
+): [string, string][] {
+  return [
+    ['--ds-selection', theme[mode].selection],
+    ['--ds-guide', theme[mode].guide],
+  ];
+}
+
 /** The font stacks, which do not change with the mode. */
 export function fontVariables(theme: Theme): [string, string][] {
   return FONT_KEYS.map(k => [
@@ -48,8 +60,15 @@ function block(selector: string, vars: [string, string][]): string {
  * file reads well.
  */
 export function themeCss(theme: Theme): string {
-  const light = [...fontVariables(theme), ...themeVariables(theme, 'light')];
-  const dark = themeVariables(theme, 'dark');
+  const light = [
+    ...fontVariables(theme),
+    ...themeVariables(theme, 'light'),
+    ...editorVariables(theme, 'light'),
+  ];
+  const dark = [
+    ...themeVariables(theme, 'dark'),
+    ...editorVariables(theme, 'dark'),
+  ];
   const lines = (sel: string, vars: [string, string][]): string =>
     `${sel} {\n${vars.map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}\n`;
   return (

@@ -1,0 +1,163 @@
+// What a pointer gesture is to the session, and what the session offers
+// it. The session owns the picture, the store subscription, the viewport,
+// the listeners and the dispatch; a gesture owns one way of using the
+// pointer (moving, the selection rectangle, panning, resizing) and plugs
+// in through this one interface. Every member is optional, so a gesture
+// says only what it needs.
+
+import type {
+  Id,
+  Point,
+  Rect,
+  ShapeRegistry,
+  TextMeasurer,
+} from '@drawsmith/core';
+import type { Command, DiagramStore } from '@drawsmith/core/edit';
+import type { DiagramIndex, Hit } from '@drawsmith/core/geometry';
+import type { Scene } from '@drawsmith/core/svg';
+import type { SnapHandle } from '../../../snap';
+import type { FieldEvent, FieldReply } from '../field';
+import type { OverlayParts } from '../overlay';
+import type { MeasureNode, Picture } from '../picture';
+import type { SelectionChange } from '../selection';
+
+/** What is under a point, in the order the session asks: something a
+ *  gesture draws over the diagram (a resize handle, a port), then the
+ *  diagram (an element, by the part of it drawn there), else nothing. */
+export type Target =
+  /** A node or an edge, or a frame by its border or its title. */
+  | { kind: 'element'; hit: Hit }
+  /** A resize handle round element `id`. */
+  | { kind: 'handle'; id: Id; handle: SnapHandle }
+  /** A point on element `id` that edges attach to. */
+  | { kind: 'port'; id: Id; port: string }
+  | { kind: 'empty' }
+  /** The handle at the `from` or `to` end of edge `id`. */
+  | { kind: 'end'; id: Id; end: 'from' | 'to' };
+
+/** A pointer as a gesture reads it. */
+export interface PointerInput {
+  /** Where it is, in canvas units. */
+  at: Point;
+  /** Where it is on screen, in client pixels. */
+  client: Point;
+  shift: boolean;
+  /** Alt, Option on a Mac. */
+  alt: boolean;
+  /** Cmd on a Mac, Ctrl elsewhere. */
+  mod: boolean;
+}
+
+/** A press going down. */
+export interface PressInput extends PointerInput {
+  /** What it went down on. */
+  target: Target;
+  /** The tool in force, `select` unless the host chose another. */
+  tool: string;
+}
+
+/** A change made a frame at a time inside one store gesture: the picture
+ *  follows each frame at once, edges are rerouted a frame's worth at a
+ *  time, and it ends as one undo step or as if it never happened. */
+export interface LiveEdit {
+  /** True until it is committed or cancelled. */
+  readonly open: boolean;
+  /** Runs a command as one frame. */
+  run<A>(command: Command<A>, args: A): void;
+  /** Routes edges exactly, draws the whole scene once and makes every
+   *  frame one undo step. */
+  commit(): void;
+  /** Takes every frame back and puts back the picture from before. */
+  cancel(): void;
+}
+
+/** What the session offers a gesture. */
+export interface GestureContext {
+  readonly store: DiagramStore;
+  /** The element the session listens on. */
+  readonly element: SVGSVGElement;
+  /** The picture on screen, or null before the first is ready. */
+  picture(): Picture | null;
+  /** Screen pixels per canvas unit. */
+  zoom(): number;
+  /** The part of the canvas on screen, in canvas units. */
+  view(): Rect;
+  /** What is under a canvas point. */
+  targetAt(at: Point): Target;
+  /** The picture's parts by place, for questions about a rectangle. */
+  index(): DiagramIndex | null;
+  /** Measures one node as its document would, at the size it gives. */
+  measureNode: MeasureNode;
+  /** The shapes nodes are drawn with. */
+  readonly shapes: ShapeRegistry;
+  /** Opens a live edit; null when the picture's positions are layout's
+   *  (a sequence diagram, a mind map) or there is no picture. Only one is
+   *  open at a time. */
+  edit(): LiveEdit | null;
+  /** Changes the selection as a press does. */
+  select(change: SelectionChange): void;
+  /** Asks for a frame: the running gesture's `frame` is called in it. */
+  schedule(): void;
+  /** Says that what the gesture draws or its cursor has changed. */
+  changed(): void;
+  /** The tool in force. */
+  tool(): string;
+  /** Chooses the tool, as the host's `setTool` does. */
+  setTool(tool: string): void;
+  /** Draws what a live edit changed now, rather than in the next frame. */
+  draw(): void;
+  /** The measurer labels are measured with; null until it is loaded. */
+  measurer(): TextMeasurer | null;
+  /** Says something in the session's polite announcement. */
+  announce(text: string): void;
+  /** Whether the keymap does something with a key, so a gesture leaves
+   *  it alone. */
+  bound(event: KeyboardEvent): boolean;
+}
+
+/**
+ * One way of using the pointer. The session asks every gesture, in order,
+ * whether it wants a press; the first that does runs it until the press
+ * ends: `move` for each pointer move once the pointer has gone past the
+ * drag threshold, `frame` once an animation frame while it asks for them,
+ * then `end` on release, or `cancel` on Escape, a lost pointer or teardown.
+ */
+export interface SessionGesture {
+  /** Leaves a press to the viewport, which pans with it. */
+  pans?(event: PointerEvent): boolean;
+  /** What this gesture draws that can be pressed (a handle, a port) under
+   *  a canvas point, before the diagram is asked. */
+  hit?(at: Point): Target | null;
+  /** Takes the press, or returns false to leave it to the next gesture. */
+  press?(input: PressInput): boolean;
+  move?(input: PointerInput): void;
+  frame?(): void;
+  /** The press let go; `moved` is false for a click. */
+  end?(input: PointerInput, moved: boolean): void;
+  cancel?(): void;
+  /** A double click; true when this gesture used it. */
+  doubleClick?(input: PressInput): boolean;
+  /** A key going down or up. Asked before the keymap, and while the
+   *  gesture runs it is asked first; true when it took the key. */
+  key?(event: KeyboardEvent, down: boolean): boolean;
+  /** The element lost focus: let go of held keys. */
+  blur?(): void;
+  /** What it draws over the diagram now. */
+  overlay?(): OverlayParts | null;
+  /** The cursor over `target` while nothing is pressed, or while this
+   *  gesture runs; null to leave it to the next gesture. */
+  cursor?(target: Target | null): string | null;
+  /** The pointer moved over the canvas with nothing pressed: where it is
+   *  and what is under it, or nulls when it left. */
+  hover?(at: Point | null, target: Target | null): void;
+  /** The scene to draw, given the picture's: the same object when this
+   *  gesture changes nothing in it, and the same answer for the same
+   *  scene. Used to leave out text a field is showing instead. */
+  scene?(scene: Scene): Scene;
+  /** Something happened in the text field this gesture shows; null when
+   *  it shows none. */
+  field?(event: FieldEvent): FieldReply | null;
+}
+
+/** Makes one gesture for one session. */
+export type GestureFactory = (ctx: GestureContext) => SessionGesture;

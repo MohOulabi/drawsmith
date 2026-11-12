@@ -88,6 +88,17 @@ describe('the theme', () => {
     const auto = embeddedCss(DEFAULT_THEME, 'auto', 'd1');
     expect(auto).toContain('@media (prefers-color-scheme:dark){#d1{');
   });
+
+  it('gives the page the editor colours, and a standalone SVG none', () => {
+    const css = themeCss(DEFAULT_THEME);
+    expect(css).toContain(`--ds-selection: ${DEFAULT_THEME.light.selection};`);
+    expect(css).toContain(`--ds-selection: ${DEFAULT_THEME.dark.selection};`);
+    expect(css).toContain(`--ds-guide: ${DEFAULT_THEME.light.guide};`);
+    expect(css).toContain(`--ds-guide: ${DEFAULT_THEME.dark.guide};`);
+    const embedded = embeddedCss(DEFAULT_THEME, 'auto', 'd1');
+    expect(embedded).not.toContain('--ds-selection');
+    expect(embedded).not.toContain('--ds-guide');
+  });
 });
 
 describe('ink on an author fill', () => {

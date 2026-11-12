@@ -1,0 +1,166 @@
+/* The selection's style, field by field, as a colour picker or a style
+   panel reads it, and `styleSelection` to change it. */
+
+import {
+  type DiagramDoc,
+  type Id,
+  PALETTE_KEYS,
+  type PaletteKey,
+} from '@drawsmith/core';
+import {
+  type ApplyOutcome,
+  type DiagramState,
+  lookup,
+  type StylePatch,
+  styleSelection,
+} from '@drawsmith/core/edit';
+import { useMemo } from 'react';
+import { shallowEqual, useRootContext, useStoreSelector } from './context';
+
+/** What a style field reads when the selected elements differ. */
+export const MIXED: unique symbol = Symbol('drawsmith.mixed');
+
+/** The type of `MIXED`. */
+export type Mixed = typeof MIXED;
+
+/** A style field of the selection: its value, `null` when it is not set
+ *  (the theme's default applies), or `MIXED` when the elements differ. */
+export type StyleField<T> = T | null | Mixed;
+
+/** The selection's style. A field is present only when some selected
+ *  element takes it (a fill for nodes and frames, arrowheads for edges), so
+ *  a panel shows a control exactly when it would do something. */
+export type StyleValues = {
+  readonly [K in keyof StylePatch]?: StyleField<
+    Exclude<StylePatch[K], null | undefined>
+  >;
+};
+
+/** What `useStyle` returns. */
+export interface StyleValue {
+  /** The selection's style, field by field. `color` is the stroke: the
+   *  outline and accent of nodes and frames, the line of edges. */
+  readonly values: StyleValues;
+  /** How many elements a change would style: the selection, groups
+   *  standing for what they hold, without locked elements. */
+  readonly count: number;
+  /** The theme's palette keys, which follow the theme (`var(--ds-<key>)`).
+   *  A hex colour is accepted too, but does not re-theme. */
+  readonly palette: readonly PaletteKey[];
+  /** Styles the selection as one undo step; `null` clears a field. */
+  set(patch: StylePatch): ApplyOutcome;
+}
+
+type Fields = Record<string, unknown>;
+
+const SHARED = [
+  'color',
+  'textColor',
+  'strokeWidth',
+  'font',
+  'fontSize',
+  'fontWeight',
+] as const;
+
+/** The fields under `style` each kind takes, as `styleSelection` writes
+ *  them. */
+const STYLE_KEYS = {
+  node: [...SHARED, 'fill', 'radius', 'padding'],
+  group: [...SHARED, 'fill', 'radius'],
+  edge: SHARED,
+} as const;
+
+/** The selection with what its groups hold, as `styleSelection` reaches
+ *  it, without locked elements, which it leaves alone. */
+function styled(doc: DiagramDoc, selection: readonly Id[]): Id[] {
+  const children = new Map<Id, Id[]>();
+  const add = (parent: Id | undefined, id: Id) => {
+    if (parent === undefined) return;
+    const list = children.get(parent);
+    if (list) list.push(id);
+    else children.set(parent, [id]);
+  };
+  if (selection.some(id => lookup(doc, id)?.kind === 'group')) {
+    for (const g of doc.groups ?? []) add(g.parent, g.id);
+    for (const n of doc.nodes) add(n.group, n.id);
+  }
+  const out: Id[] = [];
+  const seen = new Set<Id>();
+  const visit = (id: Id) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const found = lookup(doc, id);
+    if (!found) return;
+    if (found.el.locked !== true) out.push(id);
+    for (const c of children.get(id) ?? []) visit(c);
+  };
+  for (const id of selection) visit(id);
+  return out;
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The style values of `ids` in `doc`. */
+export function styleOf(doc: DiagramDoc, ids: readonly Id[]): StyleValues {
+  const out: Record<string, unknown> = {};
+  const take = (key: string, value: unknown) => {
+    const v = value ?? null;
+    if (!(key in out)) out[key] = v;
+    else if (out[key] !== MIXED && !same(out[key], v)) out[key] = MIXED;
+  };
+  for (const id of ids) {
+    const found = lookup(doc, id);
+    if (!found) continue;
+    const el = found.el as unknown as Fields;
+    const style = (el.style ?? {}) as Fields;
+    for (const key of STYLE_KEYS[found.kind]) take(key, style[key]);
+    if (found.kind === 'node') {
+      // A lifeline keeps its shape, so it does not show one to change.
+      if (el.shape !== 'lifeline') take('shape', el.shape);
+      take('icon', el.icon);
+    } else if (found.kind === 'edge') {
+      const message = el.variant === 'message';
+      if (!message) take('routing', el.routing);
+      take('fromHead', el.fromHead);
+      take('toHead', el.toHead);
+      take('dash', el.dash);
+      if (message) take('messageType', el.messageType);
+    }
+  }
+  return out as StyleValues;
+}
+
+/** The style slice of a state. */
+export interface StyleSlice {
+  values: StyleValues;
+  count: number;
+}
+
+export function selectStyle(state: DiagramState): StyleSlice {
+  const ids = styled(state.doc, state.selection);
+  return { values: styleOf(state.doc, ids), count: ids.length };
+}
+
+function sameSlice(a: StyleSlice, b: StyleSlice): boolean {
+  return a.count === b.count && shallowEqual(a.values, b.values);
+}
+
+/** The selection's style and how to change it: what a host's own colour
+ *  picker and style panel are built on. Re-renders only when the style it
+ *  reports changes. */
+export function useStyle(): StyleValue {
+  const { store } = useRootContext('useStyle');
+  const slice = useStoreSelector(store, selectStyle, [], sameSlice);
+  return useMemo(
+    () => ({
+      ...slice,
+      palette: PALETTE_KEYS,
+      set: (patch: StylePatch) => store.run(styleSelection, { style: patch }),
+    }),
+    [slice, store]
+  );
+}

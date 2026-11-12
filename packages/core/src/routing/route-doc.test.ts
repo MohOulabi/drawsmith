@@ -220,6 +220,57 @@ describe('routing a document over its positions', () => {
     expect(edge(g, 'c').points).toHaveLength(2);
   });
 
+  it('routes edges to what a collapsed frame holds to its box', async () => {
+    const d = doc({
+      nodes: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'm1', x: 300, y: 200, group: 'f' },
+        { id: 'm2', x: 300, y: 320, group: 'inner' },
+        { id: 'b', x: 700, y: 260 },
+      ],
+      edges: [
+        { id: 'in', from: 'a', to: 'm1', toPort: 'left' },
+        { id: 'out', from: 'm2', to: 'b' },
+        { id: 'inside', from: 'm1', to: 'm2' },
+        { id: 'loose', from: 'a', to: 'b', fromPort: 'bottom', toPort: 'left' },
+      ],
+      groups: [
+        { id: 'f', label: 'Folded', collapsed: true },
+        { id: 'inner', parent: 'f' },
+      ],
+    });
+    const sizes = testSizes(d, createShapeRegistry());
+    const out = await layoutDoc(d, sizes, { shapes: createShapeRegistry() });
+    if (!out.ok) throw new Error(out.reason);
+    const box = out.geometry.groups.find(f => f.id === 'f');
+    if (!box) throw new Error('no box for the collapsed frame');
+    expect(out.geometry.edges.map(e => e.id)).toEqual(['in', 'out', 'loose']);
+    const onBox = (p: Point | undefined) =>
+      !!p &&
+      p.x >= box.x - 0.01 &&
+      p.x <= box.x + box.w + 0.01 &&
+      p.y >= box.y - 0.01 &&
+      p.y <= box.y + box.h + 0.01 &&
+      (Math.abs(p.x - box.x) < 0.01 ||
+        Math.abs(p.x - box.x - box.w) < 0.01 ||
+        Math.abs(p.y - box.y) < 0.01 ||
+        Math.abs(p.y - box.y - box.h) < 0.01);
+    expect(onBox(edge(out.geometry, 'in').points.at(-1))).toBe(true);
+    expect(onBox(edge(out.geometry, 'out').points[0])).toBe(true);
+    // The box is in the way of other edges, as a node is.
+    const loose = edge(out.geometry, 'loose').points;
+    for (let i = 1; i < loose.length; i++) {
+      const p = loose[i - 1] as Point;
+      const q = loose[i] as Point;
+      const crosses =
+        Math.max(p.x, q.x) > box.x + 0.01 &&
+        Math.min(p.x, q.x) < box.x + box.w - 0.01 &&
+        Math.max(p.y, q.y) > box.y + 0.01 &&
+        Math.min(p.y, q.y) < box.y + box.h - 0.01;
+      expect(crosses).toBe(false);
+    }
+  });
+
   it('leaves out hidden edges and edges to hidden nodes', async () => {
     const g = await drawn(
       doc({
