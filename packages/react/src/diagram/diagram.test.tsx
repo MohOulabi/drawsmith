@@ -79,8 +79,10 @@ describe('Diagram', () => {
       'loading'
     );
     const svg = await drawn(container);
-    expect(svg.getAttribute('role')).toBe('img');
-    expect(svg.getAttribute('aria-label')).toBe('Flowchart');
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('role')).toBe('figure');
+    expect(root.getAttribute('aria-label')).toBe('Flowchart');
+    expect(svg.getAttribute('role')).toBe('group');
     expect(container.querySelectorAll('[data-kind="node"]')).toHaveLength(2);
     // The viewport's transform is on the group around the items.
     expect(svg.querySelector(':scope > g')?.getAttribute('transform')).toMatch(
@@ -239,5 +241,111 @@ describe('Diagram', () => {
     const svg = await drawn(container);
     expect(svg.getAttribute('viewBox')).toBeTruthy();
     expect(svg.hasAttribute('tabindex')).toBe(false);
+  });
+});
+
+describe('Diagram by keyboard', () => {
+  const ARCH = [
+    'flowchart LR',
+    '  a[Start] --> b{Ok?}',
+    '  b -->|yes| c[Ship]',
+    '  b -->|no| d[Fix]',
+    '  d --> b',
+  ].join('\n');
+
+  function focused(): string | null {
+    return document.activeElement?.getAttribute('data-focus') ?? null;
+  }
+
+  it('is one tab stop, with each node named for a screen reader', async () => {
+    const { container } = render(<Diagram source={ARCH} worker={false} />);
+    await drawn(container);
+    const stops = container.querySelectorAll('[tabindex="0"]');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.getAttribute('data-focus')).toBe('a');
+    expect(
+      container.querySelectorAll('[tabindex="-1"][data-focus]')
+    ).toHaveLength(3);
+    expect(
+      container.querySelector('[data-focus="b"]')?.getAttribute('aria-label')
+    ).toBe(
+      'Ok? Leads to Ship (labelled “yes”) and Fix (labelled “no”). From Start and Fix. 2 of 4.'
+    );
+    // Edges and the background are left to the description.
+    expect(
+      container.querySelector('[data-kind="edge"]')?.getAttribute('aria-hidden')
+    ).toBe('true');
+    const root = container.firstElementChild as HTMLElement;
+    const desc = document.getElementById(
+      root.getAttribute('aria-describedby') ?? ''
+    );
+    expect(desc?.textContent).toContain('Start leads to Ok?');
+  });
+
+  it('walks the nodes in reading order and along edges', async () => {
+    const { container } = render(<Diagram source={ARCH} worker={false} />);
+    const svg = await drawn(container);
+    const key = (k: string, shiftKey = false) =>
+      fireEvent.keyDown(document.activeElement ?? svg, { key: k, shiftKey });
+    (container.querySelector('[data-focus="a"]') as SVGElement).focus();
+    key('ArrowDown');
+    expect(focused()).toBe('b');
+    key('End');
+    expect(focused()).toBe('d');
+    key('Home');
+    expect(focused()).toBe('a');
+    // Right follows an edge; from a branch, the next Right takes the next
+    // edge after coming back.
+    key('ArrowRight');
+    expect(focused()).toBe('b');
+    key('ArrowRight');
+    expect(focused()).toBe('c');
+    key('ArrowLeft');
+    expect(focused()).toBe('b');
+    key('ArrowRight');
+    expect(focused()).toBe('d');
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(focused()).toBe('a');
+    // The roving tab stop follows the focus.
+    expect(
+      container.querySelector('[tabindex="0"]')?.getAttribute('data-focus')
+    ).toBe('a');
+  });
+
+  it('activates a node with Enter and Space', async () => {
+    const onNodeClick = vi.fn();
+    const { container } = render(
+      <Diagram source={ARCH} worker={false} onNodeClick={onNodeClick} />
+    );
+    await drawn(container);
+    const b = container.querySelector('[data-focus="b"]') as SVGElement;
+    expect(b.getAttribute('role')).toBe('button');
+    b.focus();
+    fireEvent.keyDown(b, { key: 'Enter' });
+    fireEvent.keyDown(b, { key: ' ' });
+    expect(onNodeClick).toHaveBeenCalledTimes(2);
+    expect(onNodeClick.mock.calls[0]?.[0]).toBe('b');
+  });
+
+  it('puts a node link in the tab order instead of its group', async () => {
+    const { container } = render(<Diagram source={FLOW} worker={false} />);
+    await drawn(container);
+    const link = container.querySelector('[data-id="b"] a');
+    expect(link?.getAttribute('data-focus')).toBe('b');
+    expect(link?.getAttribute('aria-label')).toContain('End');
+  });
+
+  it('moves focus from the handle', async () => {
+    const ref = createRef<DiagramHandle>();
+    const { container } = render(
+      <Diagram ref={ref} source={ARCH} worker={false} />
+    );
+    await drawn(container);
+    act(() => {
+      expect(ref.current?.focusNode('c')).toBe(true);
+    });
+    expect(focused()).toBe('c');
+    expect(ref.current?.focusNode('nope')).toBe(false);
   });
 });

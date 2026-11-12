@@ -59,7 +59,7 @@ describe('the corpus', () => {
       expect(
         geometryProblems(doc, out.geometry, defaultShapeRegistry, sizes)
       ).toEqual([]);
-      expect(out.notes.filter(n => n.code !== 'radial-as-layered')).toEqual([]);
+      expect(out.notes).toEqual([]);
     },
     20_000
   );

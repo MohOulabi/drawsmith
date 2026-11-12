@@ -7,7 +7,11 @@
 // for documents without positions) for both. Bundlers split each import into
 // its own chunk.
 
-import type { CoerceNote, DiagramDoc } from '@drawsmith/core';
+import type {
+  CoerceNote,
+  DiagramDescription,
+  DiagramDoc,
+} from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid';
 import type { IconSet, Scene } from '@drawsmith/core/svg';
@@ -50,6 +54,9 @@ export interface DiagramReady extends DiagramReport {
   scene: Scene;
   /** The document drawn, for looking up what was clicked. */
   doc: DiagramDoc;
+  /** The diagram in words, for screen readers and as a text alternative,
+   *  with the nodes in reading order; see `describeDoc`. */
+  description: DiagramDescription;
 }
 
 /** A Mermaid type, or a document kind, that cannot be drawn yet. */
@@ -90,6 +97,7 @@ export type DiagramResult =
 /** The engine modules a drawing needs besides Mermaid, loaded together. */
 interface Engine {
   coerceDoc: typeof import('@drawsmith/core').coerceDoc;
+  describeDoc: typeof import('@drawsmith/core').describeDoc;
   shapes: typeof import('@drawsmith/core').defaultShapeRegistry;
   measure: typeof import('@drawsmith/core/svg').measure;
   buildScene: typeof import('@drawsmith/core/svg').buildScene;
@@ -109,6 +117,7 @@ function loadEngine(): Promise<Engine> {
       import('@drawsmith/core/text/faces/default'),
     ]).then(([core, svg, layout, text, faces]) => ({
       coerceDoc: core.coerceDoc,
+      describeDoc: core.describeDoc,
       shapes: core.defaultShapeRegistry,
       measure: svg.measure,
       buildScene: svg.buildScene,
@@ -280,6 +289,7 @@ async function draw(
     status: 'ready',
     scene,
     doc,
+    description: e.describeDoc(doc),
     ...report({ warnings, notes, layoutNotes }),
   };
 }

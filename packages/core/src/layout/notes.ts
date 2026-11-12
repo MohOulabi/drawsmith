@@ -11,10 +11,15 @@ export const LAYOUT_CODES = [
    *  holding the other. Both were drawn over the messages they name, so
    *  their boxes cross. */
   'fragments-cross',
-  /** The document asked for a radial layout (or is a mind map, which
-   *  implies one). Radial layout is not built yet; it was laid out layered
-   *  instead. */
-  'radial-as-layered',
+  /** A radial document (or a mind map) that is not one tree: some edges
+   *  join a node to a second parent, close a cycle, loop back to their
+   *  node, or end on a group. The tree was laid out without them and they
+   *  were drawn as plain curves over it. */
+  'radial-not-a-tree',
+  /** A group drawn as a frame in a radial document whose members are not
+   *  one whole branch. Its frame was fitted around its members where the
+   *  branches put them, so it may cover other nodes. */
+  'radial-group-not-subtree',
   /** The document asked for a `custom:<name>` layout that is not in the
    *  layout registry given, or no registry was given. It was laid out
    *  layered instead. */

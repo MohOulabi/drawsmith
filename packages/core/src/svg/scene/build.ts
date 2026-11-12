@@ -112,6 +112,74 @@ interface Ctx {
   extent: Extent;
   /** Every node by id, the first holder of an id winning. */
   nodes: ReadonlyMap<Id, DiagramNode>;
+  /** Radial documents: the colour of each node's first-level branch. */
+  branch: ReadonlyMap<Id, Color>;
+}
+
+/** The colours mind map branches take in turn, after the default. */
+const BRANCH_COLORS: readonly Color[] = [
+  'indigo',
+  'amber',
+  'rose',
+  'emerald',
+  'violet',
+  'sky',
+  'teal',
+];
+
+/**
+ * For a radial document (a mind map), the colour of each node that has
+ * none of its own: the colour of its first-level branch, so each branch
+ * reads as one, as mind maps are drawn. A branch takes its first-level
+ * node's own colour if it has one, else the next of `BRANCH_COLORS`. A
+ * node's parent is the start of the first flow edge into it; the root,
+ * and nodes no branch reaches, keep the theme's colour.
+ */
+function branchColors(doc: DiagramDoc): Map<Id, Color> {
+  const out = new Map<Id, Color>();
+  if (doc.layout !== 'radial' && (doc.layout || doc.kind !== 'mindmap'))
+    return out;
+  const parent = new Map<Id, Id>();
+  for (const e of doc.edges)
+    if (e.variant !== 'message' && e.from !== e.to && !parent.has(e.to))
+      parent.set(e.to, e.from);
+  const own = new Map(doc.nodes.map(n => [n.id, n.style?.color]));
+  /* Each node's first-level node, found by walking up and remembered for
+     every node on the way; null for roots and for cycles with no root. */
+  const branchOf = new Map<Id, Id | null>();
+  const find = (id: Id): Id | null => {
+    const chain: Id[] = [];
+    const seen = new Set<Id>();
+    let at: Id | undefined = id;
+    let found: Id | null = null;
+    while (at !== undefined && !seen.has(at)) {
+      const known = branchOf.get(at);
+      if (known !== undefined) {
+        found = known;
+        break;
+      }
+      seen.add(at);
+      chain.push(at);
+      const up: Id | undefined = parent.get(at);
+      if (up !== undefined && !parent.has(up)) found = at;
+      at = found === null ? up : undefined;
+    }
+    for (const c of chain) branchOf.set(c, found);
+    return found;
+  };
+  const colorOf = new Map<Id, Color>();
+  let next = 0;
+  for (const n of doc.nodes) {
+    const b = find(n.id);
+    if (b === null) continue;
+    let c = colorOf.get(b);
+    if (c === undefined) {
+      c = own.get(b) ?? (BRANCH_COLORS[next++ % BRANCH_COLORS.length] as Color);
+      colorOf.set(b, c);
+    }
+    out.set(n.id, c);
+  }
+  return out;
 }
 
 /** The font stack for a font name: a key's variable, or the name as the
@@ -343,7 +411,14 @@ function edgeItems(
   const th = ctx.theme.edge;
   const style = edge.style ?? {};
   const message = edge.variant === 'message';
-  const own = style.color ?? (message ? nodeColor(edge.from) : undefined);
+  // A mind map's branch lines take the colour of the node they lead to.
+  const own =
+    style.color ??
+    (message
+      ? nodeColor(edge.from)
+      : ctx.branch.size > 0
+        ? (ctx.nodes.get(edge.to)?.style?.color ?? ctx.branch.get(edge.to))
+        : undefined);
   const color = own !== undefined ? ctx.edge.solid(own) : EDGE;
   const sw = style.strokeWidth ?? th.strokeWidth;
   const routing = routingOf(ctx.doc, edge);
@@ -478,7 +553,8 @@ function nodeItem(
     def.name === 'rect' && node.lifeline !== undefined
       ? ctx.nodes.get(node.lifeline)
       : undefined;
-  const color: Color = style.color ?? owner?.style?.color ?? th.color;
+  const color: Color =
+    style.color ?? owner?.style?.color ?? ctx.branch.get(node.id) ?? th.color;
   const stroke = ctx.node.solid(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
   const actor = text?.mark === 'actor';
@@ -980,6 +1056,7 @@ export function buildScene(
     frames: [],
     background: BACKGROUND,
     nodes: nodesById,
+    branch: branchColors(doc),
     extent: {
       x0: Number.POSITIVE_INFINITY,
       y0: Number.POSITIVE_INFINITY,

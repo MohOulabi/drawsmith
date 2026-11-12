@@ -153,11 +153,19 @@ export function createViewport(
     return { bounds, size, padding, mode, minZoom, maxZoom };
   }
 
+  /** The element's inner size. `clientWidth` is rounded to whole pixels,
+   *  so a box 243.45 pixels high would be fitted as 243 and drawn a little
+   *  smaller than the same picture scaled by CSS (as a page rendered on a
+   *  server shows it before the viewport starts). Where the two agree to
+   *  within a pixel there is no border, and the exact size is used. */
   function measure(): Size {
-    const width = element.clientWidth || element.getBoundingClientRect().width;
-    const height =
-      element.clientHeight || element.getBoundingClientRect().height;
-    return { width: width || 0, height: height || 0 };
+    const r = element.getBoundingClientRect();
+    const exact = (client: number, box: number): number =>
+      Math.abs(box - client) < 1 ? box : client || box;
+    return {
+      width: exact(element.clientWidth, r.width) || 0,
+      height: exact(element.clientHeight, r.height) || 0,
+    };
   }
 
   /** A client point relative to the element's content box. The element

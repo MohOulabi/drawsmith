@@ -5,6 +5,7 @@
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { layoutDoc } from './layout-doc';
+import { mindMap, radialFixtures } from './radial/test-maps';
 import { testSizes } from './test-sizes';
 
 const CORPUS = here('../../../../corpus');
@@ -20,7 +21,8 @@ export function determinismFiles(): string[] {
   ];
 }
 
-/** One line per document: its path, then its layout outcome as JSON. */
+/** One line per document: its path, then its layout outcome as JSON. The
+ *  radial fixtures and a made-up 500-node mind map follow the files. */
 export async function corpusGeometry(): Promise<string> {
   const lines: string[] = [];
   for (const file of determinismFiles()) {
@@ -30,6 +32,13 @@ export async function corpusGeometry(): Promise<string> {
       ? file.slice(CORPUS.length + 1)
       : (file.split('/').pop() as string);
     lines.push(`${name} ${JSON.stringify(out)}`);
+  }
+  for (const [name, doc] of [
+    ...radialFixtures(),
+    ['map-500', mindMap(500)] as const,
+  ]) {
+    const out = await layoutDoc(doc, testSizes(doc));
+    lines.push(`radial/${name} ${JSON.stringify(out)}`);
   }
   return lines.join('\n');
 }

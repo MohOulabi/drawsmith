@@ -6,15 +6,19 @@ import type {
 } from '@drawsmith/core';
 import {
   type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import {
   createViewport,
@@ -24,8 +28,8 @@ import {
   type ViewportMode,
 } from '../editor/viewport';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
-import { SCENE_STYLE, SceneItems } from './scene';
-import { StateView } from './states';
+import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
+import { HIDDEN, StateView } from './states';
 import { type DiagramTheme, useThemeAttribute } from './theme';
 import {
   type DiagramSceneOptions,
@@ -48,7 +52,13 @@ export interface DiagramHandle {
   reset(): void;
   /** The current view, or null when none is shown. */
   getViewport(): Viewport | null;
+  /** Moves keyboard focus to a node, by id; to the first node in reading
+   *  order without one. False when there is no such node. */
+  focusNode(id?: Id): boolean;
 }
+
+/** The event that activated a node: a click, or Enter or Space on it. */
+export type ActivateEvent = MouseEvent | KeyboardEvent;
 
 /** Props of `Diagram`. */
 export interface DiagramProps extends DiagramSceneOptions {
@@ -56,7 +66,8 @@ export interface DiagramProps extends DiagramSceneOptions {
    *  nowhere to move. `full-page`: the diagram takes every wheel gesture,
    *  for a canvas that fills the window. */
   mode?: ViewportMode;
-  /** False for a still picture: no pan, no zoom, no focus. Default true. */
+  /** False for a still picture: no pan, no zoom, no keyboard. Default
+   *  true. */
   interactive?: boolean;
   /** The diagram's own colours: `light`, `dark` or `auto` (the reader's
    *  system setting). Absent: the page's, from `theme.css`. */
@@ -68,11 +79,12 @@ export interface DiagramProps extends DiagramSceneOptions {
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram (`Flowchart`). */
   title?: string;
-  /** A node was clicked (not panned), with the document's node. */
-  onNodeClick?: (id: Id, node: DiagramNode, event: MouseEvent) => void;
+  /** A node was clicked (not panned), or Enter or Space was pressed on it,
+   *  with the document's node. */
+  onNodeClick?: (id: Id, node: DiagramNode, event: ActivateEvent) => void;
   /** An edge or its label was clicked, with the document's edge. */
   onEdgeClick?: (id: Id, edge: DiagramEdge, event: MouseEvent) => void;
-  /** Called with every new state: warnings, notes, status. */
+  /** Called with every new state: warnings, notes, status, description. */
   onStateChange?: (state: DiagramState) => void;
   /** Called at most once a frame while the view moves. */
   onViewportChange?: (view: Viewport) => void;
@@ -89,6 +101,10 @@ export interface DiagramProps extends DiagramSceneOptions {
 }
 
 const ZOOM_STEP = 1.25;
+/** Room kept around a node scrolled into view by keyboard, in pixels. */
+const FOCUS_MARGIN = 24;
+/** Room between a focused node and its ring, in canvas units. */
+const RING_GAP = 4;
 
 function toRect(r: SceneRect): Rect {
   return { x: r.x, y: r.y, width: r.w, height: r.h };
@@ -98,6 +114,36 @@ function transformOf(v: Viewport): string {
   return `translate(${v.x} ${v.y}) scale(${v.zoom})`;
 }
 
+/** A box in the scene's own units. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Zoom keys handled about a focused node: a factor, or 1 for the
+ *  natural size (the `1` key). The viewport's own keys do the same about
+ *  the centre when no node has focus; 0 (fit) is left to it. */
+const ZOOM_KEYS: Record<string, number> = {
+  '+': 1.25,
+  '=': 1.25,
+  '-': 0.8,
+  _: 0.8,
+  '1': 1,
+};
+
+/** Keys that move the keyboard focus between nodes. Shift with an arrow
+ *  is left to the viewport, which pans. */
+const MOVES = new Set([
+  'ArrowRight',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowUp',
+  'Home',
+  'End',
+]);
+
 /**
  * Draws Mermaid text or a Drawsmith document, with pan, zoom and fit.
  *
@@ -106,6 +152,15 @@ function transformOf(v: Viewport): string {
  * It needs `@drawsmith/core/theme.css` for its colours and
  * `@drawsmith/core/fonts.css` for the fonts its labels are measured with.
  * Bad input never throws: it shows a quiet state, which a host can replace.
+ *
+ * For people who use a keyboard or a screen reader, the diagram is a figure
+ * named by its kind and described in words (`describeDoc`), and its nodes
+ * are one tab stop: Tab reaches the current node, Down and Up go through
+ * all of them in reading order, Right follows an edge out (again for the
+ * next edge), Left goes back the way it came, Home and End jump to the
+ * first and last, and Enter or Space activates the node (its link, or
+ * `onNodeClick`). Shift with an arrow pans; + and - zoom, 0 fits, 1 is the
+ * natural size.
  */
 export function Diagram(props: DiagramProps): ReactElement {
   const {
@@ -124,6 +179,12 @@ export function Diagram(props: DiagramProps): ReactElement {
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const viewport = useRef<ViewportController | null>(null);
+  const descriptionId = useId();
+  // The first render, on a server and in the browser alike, draws a still
+  // picture that needs no script; once mounted, the viewport takes over
+  // before the browser paints, with the same picture.
+  const [mounted, setMounted] = useState(false);
+  useLayoutEffect(() => setMounted(true), []);
 
   // Callbacks are read through a ref, so a host passing new functions on
   // every render does not rebuild the viewport.
@@ -132,7 +193,7 @@ export function Diagram(props: DiagramProps): ReactElement {
 
   const ready = state.status === 'ready' ? state : null;
   const scene = ready?.scene ?? null;
-  const live = ready !== null && interactive;
+  const live = ready !== null && interactive && mounted;
 
   const elements = useMemo(() => {
     const nodes = new Map<Id, DiagramNode>();
@@ -146,13 +207,42 @@ export function Diagram(props: DiagramProps): ReactElement {
     return { nodes, edges, links };
   }, [ready?.doc]);
 
+  // Keyboard reading order, with where each node's edges lead.
+  const order = ready?.description.nodes;
+  const byId = useMemo(
+    () => new Map((order ?? []).map((n, i) => [n.id, { ...n, index: i }])),
+    [order]
+  );
+  const [current, setCurrent] = useState<Id | null>(null);
+  const active =
+    current !== null && byId.has(current) ? current : order?.[0]?.id;
+  const [ring, setRing] = useState<Box | null>(null);
+  // How the reader got to each node, so Left goes back, and which edge
+  // Right takes next from each node.
+  const trail = useRef<Id[]>([]);
+  const branch = useRef(new Map<Id, number>());
+
+  const focus = useMemo(() => {
+    if (!interactive || !order) return undefined;
+    const map = new Map<Id, SceneFocus>();
+    const count = order.length;
+    order.forEach((n, i) => {
+      map.set(n.id, {
+        label: `${n.text} ${i + 1} of ${count}.`,
+        tabIndex: n.id === active ? 0 : -1,
+        role: onNodeClick ? 'button' : 'img',
+      });
+    });
+    return map;
+  }, [interactive, order, active, onNodeClick]);
+
   const apply = (v: Viewport): void => {
     groupRef.current?.setAttribute('transform', transformOf(v));
     callbacks.current.onViewportChange?.(v);
   };
 
-  // The viewport lives as long as the drawing's <svg>. Layout effects, so
-  // the first frame the reader sees is already fitted.
+  // The viewport lives as long as the live drawing. Layout effects, so the
+  // first frame the reader sees is already fitted.
   // biome-ignore lint/correctness/useExhaustiveDependencies: scene is read once, at creation; later scenes go through setBounds below
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -183,10 +273,150 @@ export function Diagram(props: DiagramProps): ReactElement {
     apply(vp.get());
   }, [scene]);
 
+  // A new drawing has new nodes: forget the way back and the ring.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new scene only
+  useEffect(() => {
+    trail.current = [];
+    branch.current.clear();
+    setRing(null);
+  }, [scene]);
+
   useEffect(() => {
     callbacks.current.onStateChange?.(state);
   }, [state]);
 
+  /** The element that takes focus for a node: its link, or its group. */
+  const targetOf = (id: Id): SVGElement | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    for (const el of svg.querySelectorAll<SVGElement>('[data-focus]'))
+      if (el.getAttribute('data-focus') === id) return el;
+    return null;
+  };
+
+  /** Brings a node into view when the reader has zoomed in past it. */
+  const reveal = (el: Element): void => {
+    const svg = svgRef.current;
+    const vp = viewport.current;
+    if (!svg || !vp) return;
+    const box = el.getBoundingClientRect();
+    const view = svg.getBoundingClientRect();
+    const dx =
+      box.left < view.left + FOCUS_MARGIN
+        ? view.left + FOCUS_MARGIN - box.left
+        : box.right > view.right - FOCUS_MARGIN
+          ? view.right - FOCUS_MARGIN - box.right
+          : 0;
+    const dy =
+      box.top < view.top + FOCUS_MARGIN
+        ? view.top + FOCUS_MARGIN - box.top
+        : box.bottom > view.bottom - FOCUS_MARGIN
+          ? view.bottom - FOCUS_MARGIN - box.bottom
+          : 0;
+    if (dx || dy) vp.panBy(dx, dy);
+  };
+
+  const moveTo = (id: Id): boolean => {
+    const el = targetOf(id);
+    if (!el) return false;
+    setCurrent(id);
+    // Focus by script still counts as keyboard focus, so the ring shows.
+    el.focus({ preventScroll: true });
+    return true;
+  };
+
+  /** Draws the ring around a focused node, in the scene's units. */
+  const onFocus = (event: FocusEvent): void => {
+    const el = event.target as Element;
+    const id = el.getAttribute?.('data-focus');
+    if (!id) return;
+    setCurrent(id);
+    reveal(el);
+    const node = el.closest('[data-kind="node"]') as SVGGraphicsElement | null;
+    let keyboard = true;
+    try {
+      keyboard = el.matches(':focus-visible');
+    } catch {
+      // A browser without :focus-visible shows the ring on every focus.
+    }
+    if (!node || !keyboard || typeof node.getBBox !== 'function') {
+      setRing(null);
+      return;
+    }
+    const b = node.getBBox();
+    setRing({
+      x: b.x - RING_GAP,
+      y: b.y - RING_GAP,
+      w: b.width + 2 * RING_GAP,
+      h: b.height + 2 * RING_GAP,
+    });
+  };
+
+  const onBlur = (event: FocusEvent): void => {
+    const to = event.relatedTarget as Element | null;
+    if (!to?.getAttribute?.('data-focus')) setRing(null);
+  };
+
+  /** Arrow keys walk the nodes; Enter and Space activate one. Runs in the
+   *  capture phase, before the viewport's own keys, which a handled key
+   *  then leaves alone. */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const id = (event.target as Element).getAttribute?.('data-focus');
+    if (!id || !order) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const here = byId.get(id);
+    if (!here) return;
+    if ((event.key === 'Enter' || event.key === ' ') && !event.shiftKey) {
+      // A link opens itself on Enter, and its click reaches onNodeClick.
+      if (event.key === 'Enter' && (event.target as Element).tagName === 'a')
+        return;
+      const node = elements.nodes.get(id);
+      if (!node) return;
+      event.preventDefault();
+      if (onNodeClick) onNodeClick(id, node, event);
+      else if (event.key === ' ' && elements.links.has(id))
+        (event.target as SVGElement).dispatchEvent(
+          new window.MouseEvent('click', { bubbles: true, cancelable: true })
+        );
+      return;
+    }
+    // Zoom keys on a focused node zoom about that node, so it stays where
+    // the reader is looking instead of sliding off the edge.
+    const zoom = ZOOM_KEYS[event.key];
+    const vp = viewport.current;
+    if (zoom !== undefined && vp) {
+      const r = (event.target as Element).getBoundingClientRect();
+      const at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      event.preventDefault();
+      if (zoom === 1) vp.zoomTo(1, { at, animate: true });
+      else vp.zoomBy(zoom, { at, animate: true });
+      return;
+    }
+    if (!MOVES.has(event.key) || event.shiftKey) return;
+    let next: Id | undefined;
+    if (event.key === 'ArrowDown') next = order[here.index + 1]?.id;
+    else if (event.key === 'ArrowUp') next = order[here.index - 1]?.id;
+    else if (event.key === 'Home') next = order[0]?.id;
+    else if (event.key === 'End') next = order.at(-1)?.id;
+    else if (event.key === 'ArrowRight') {
+      const out = here.next.filter(n => byId.has(n));
+      if (out.length) {
+        const k = branch.current.get(id) ?? 0;
+        next = out[k % out.length];
+        branch.current.set(id, k + 1);
+        trail.current.push(id);
+      }
+    } else {
+      next = trail.current.pop() ?? here.previous.find(n => byId.has(n));
+    }
+    // Every handled key is the diagram's, even at the end of the walk, so
+    // the viewport does not pan instead.
+    event.preventDefault();
+    if (next !== undefined && next !== id) moveTo(next);
+  };
+
+  // moveTo reads refs and state setters only; order changes the target.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useImperativeHandle(
     ref,
     (): DiagramHandle => ({
@@ -196,8 +426,12 @@ export function Diagram(props: DiagramProps): ReactElement {
       zoomTo: zoom => viewport.current?.zoomTo(zoom, { animate: true }),
       reset: () => viewport.current?.fit({ animate: true }),
       getViewport: () => viewport.current?.get() ?? null,
+      focusNode: id => {
+        const target = id ?? order?.[0]?.id;
+        return target !== undefined && moveTo(target);
+      },
     }),
-    []
+    [order]
   );
 
   /** One listener for every node and edge: the item's `<g>` says what it
@@ -224,6 +458,15 @@ export function Diagram(props: DiagramProps): ReactElement {
     ...(onEdgeClick ? (['edge'] as const) : []),
   ];
 
+  const prepared = props.prepared;
+  // A server that drew this diagram for `theme="auto"` sent the colours of
+  // both modes, scoped to this diagram, so the first paint already follows
+  // the reader's setting.
+  const autoCss =
+    theme === 'auto' && ready && prepared?.themeCss
+      ? prepared.themeCss
+      : undefined;
+
   const rootStyle: CSSProperties = {
     position: 'relative',
     overflow: 'hidden',
@@ -235,7 +478,6 @@ export function Diagram(props: DiagramProps): ReactElement {
   let body: ReactNode;
   if (ready && scene) {
     const vb = scene.viewBox;
-    const label = title ?? scene.title;
     const svgStyle: CSSProperties = live
       ? {
           position: 'absolute',
@@ -248,7 +490,8 @@ export function Diagram(props: DiagramProps): ReactElement {
         }
       : {
           // A still picture scales like an image, inside the box and never
-          // beyond its natural size, with no script at all.
+          // beyond its natural size, with no script at all. The viewport's
+          // fitted view draws exactly this.
           position: 'absolute',
           inset: 0,
           margin: 'auto',
@@ -257,8 +500,10 @@ export function Diagram(props: DiagramProps): ReactElement {
           display: 'block',
           ...SCENE_STYLE,
         };
+    const d = ready.description;
     body = (
       <>
+        {autoCss ? <style>{autoCss.css}</style> : null}
         {/* Gives the root the diagram's height at the width it has, like a
             responsive image, capped at the natural height. A host height
             on the root wins over it. */}
@@ -270,26 +515,61 @@ export function Diagram(props: DiagramProps): ReactElement {
             maxHeight: vb.h,
           }}
         />
-        {/* Clicks are delegated from here to the items; reaching nodes by
-            keyboard comes with focusable nodes, not with this handler. */}
+        {/* The diagram in words, for screen readers; a host shows it with
+            the state's `description`. */}
+        <div id={descriptionId} style={HIDDEN}>
+          <p>{d.summary}</p>
+          {d.lines.length > 0 ? (
+            <ul>
+              {d.lines.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: lines never reorder
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          {d.more > 0 ? <p>{`And ${d.more} more.`}</p> : null}
+        </div>
+        {/* Clicks are delegated from here to the items; the keyboard
+            reaches nodes through their own focus targets. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
+        {/* biome-ignore lint/a11y/useSemanticElements: an <svg> cannot be a fieldset; group is its role here */}
         <svg
           ref={svgRef}
           xmlns='http://www.w3.org/2000/svg'
           className='ds-diagram'
-          role='img'
-          aria-label={label}
+          role='group'
+          aria-roledescription='diagram'
+          // The nodes are the tab stop; the viewport must not add another.
+          tabIndex={focus ? -1 : undefined}
           viewBox={live ? undefined : `${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
           style={svgStyle}
           onClick={onClick}
+          onKeyDownCapture={onKeyDown}
+          onFocus={onFocus}
+          onBlur={onBlur}
         >
-          <desc>{scene.description}</desc>
           <g ref={groupRef}>
             <SceneItems
               scene={scene}
               links={elements.links}
               clickable={clickable}
+              {...(focus ? { focus } : {})}
             />
+            {ring ? (
+              <rect
+                className='ds-focus-ring'
+                x={ring.x}
+                y={ring.y}
+                width={ring.w}
+                height={ring.h}
+                rx={6}
+                fill='none'
+                stroke='var(--ds-ink)'
+                strokeWidth={2.5}
+                vectorEffect='non-scaling-stroke'
+                pointerEvents='none'
+              />
+            ) : null}
           </g>
         </svg>
       </>
@@ -300,11 +580,19 @@ export function Diagram(props: DiagramProps): ReactElement {
 
   return (
     <div
+      id={autoCss?.id}
       className={className ? `ds-view ${className}` : 'ds-view'}
       style={rootStyle}
       data-theme={themeAttr}
       data-status={state.status}
       aria-busy={state.pending || undefined}
+      {...(ready
+        ? {
+            role: 'figure',
+            'aria-label': title ?? ready.scene.title,
+            'aria-describedby': descriptionId,
+          }
+        : {})}
     >
       {body}
     </div>

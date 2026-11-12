@@ -1,0 +1,30 @@
+{
+  "name": "@drawsmith/example-next-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drawsmith in a Next.js App Router app: a diagram drawn on the server, one drawn in the browser, and one with no script.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3143",
+    "build": "next build",
+    "start": "next start -p 3143",
+    "type-check": "tsc --noEmit",
+    "check": "bun scripts/check.ts"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "next": "^16.4.6",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,15 +1,34 @@
 import { defineConfig } from 'bunup';
 
-export default defineConfig({
-  entry: 'src/index.ts',
-  format: ['esm', 'cjs'],
+/* Two builds into one dist/: the client entry is marked 'use client', and
+   the server entry is not, since a Server Component must not be. The
+   server entry imports `Diagram` by the package's name, so it stays a
+   reference to the client entry instead of a copy of it. */
+const shared = {
+  format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   /* For browsers as well as Node. Bun's `node` target, together with bunup's
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
-  target: 'browser',
-  external: ['react', 'react-dom'],
+  target: 'browser' as const,
   /* The production JSX runtime: Bun picks the development one unless told,
      and that one is missing from React's production builds. */
-  jsx: { runtime: 'automatic', development: false },
-  banner: "'use client';",
-});
+  jsx: { runtime: 'automatic' as const, development: false },
+};
+
+export default defineConfig([
+  {
+    name: 'client',
+    entry: 'src/index.ts',
+    ...shared,
+    external: ['react', 'react-dom'],
+    banner: "'use client';",
+  },
+  {
+    name: 'server',
+    entry: 'src/server.ts',
+    ...shared,
+    external: ['react', 'react-dom', '@drawsmith/react'],
+    // The client build has already written dist/.
+    clean: false,
+  },
+]);

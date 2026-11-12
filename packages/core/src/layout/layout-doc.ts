@@ -16,6 +16,7 @@ import { isSequence, prepare } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
 import { placeLabelsOn } from './place-labels';
 import { allPlaced, placeAsGiven } from './positioned';
+import { layoutRadial } from './radial/layout-radial';
 import { routeEdge } from './route-edge';
 import { layoutSequence } from './sequence/layout-sequence';
 
@@ -41,11 +42,13 @@ export interface LayoutDocOptions {
 
 /** How the geometry was made: from the document's own positions, by ELK's
  *  layered layout, by the sequence layout (lifelines across, messages down,
- *  no engine), or by a host's custom layout. */
+ *  no engine), by the radial layout (a mind map round its root, no engine),
+ *  or by a host's custom layout. */
 export type LayoutMethod =
   | 'positions'
   | 'layered'
   | 'sequence'
+  | 'radial'
   | `custom:${string}`;
 
 /** A layout that gave geometry. */
@@ -101,7 +104,11 @@ function messageOf(error: unknown): string {
  *   are laid out as a grid of lifelines and message rows, with no engine;
  *   when every lifeline has a position and every message a `y`, those are
  *   kept. Anything else in them is placed below.
- * - Radial layout (and mind maps) are laid out layered, with a note.
+ * - Radial documents (`layout: 'radial'`, or a mind map without another
+ *   layout) are laid out round their root with no engine: first-level
+ *   branches on both sides, each subtree in a band of its own, curved
+ *   edges from parent to child. Positions already in the document are not
+ *   kept. See `radial/layout-radial.ts`.
  *
  * The same document and sizes always give the same geometry, byte for byte,
  * in every engine. Never throws and never changes its input.
@@ -144,12 +151,9 @@ async function run(
     const custom = await runCustom(doc, sizes, o, shapes, asked, notes);
     if (custom) return custom;
   } else if (asked === 'radial') {
-    notes.push(
-      layoutNote(
-        'radial-as-layered',
-        'Radial layout is not available yet; the diagram was laid out layered.'
-      )
-    );
+    const p = prepare(doc, sizes, shapes, notes);
+    const geometry = finish(layoutRadial(doc, p, shapes, notes));
+    return { ok: true, method: 'radial', geometry, notes };
   }
   if (o.signal?.aborted) return aborted(notes);
 

@@ -15,15 +15,15 @@
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 23,
+      "limitKb": 26,
       "external": ["elkjs"],
-      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout",
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout",
       "mustNotBundle": ["elkjs"]
     },
     {
       "entry": "@drawsmith/core/mermaid",
-      "limitKb": 32,
-      "source": "the Mermaid parser and its adapters for flowcharts, sequence and architecture diagrams measured 22.8 kB: flowcharts and the shared front end about 15.7 kB, the CSS colour names 2 kB, sequence diagrams 5.1 kB. Class, ER and state diagrams brought it to 31.3 kB: class 2.8 kB, ER 1.8 kB, state 2.2 kB, and 1.5 kB of line-walking, styling and id code the three share. Another diagram type should raise this budget when it lands"
+      "limitKb": 34,
+      "source": "the Mermaid parser and its adapters for flowcharts, sequence and architecture diagrams measured 22.8 kB: flowcharts and the shared front end about 15.7 kB, the CSS colour names 2 kB, sequence diagrams 5.1 kB. Class, ER and state diagrams brought it to 31.3 kB: class 2.8 kB, ER 1.8 kB, state 2.2 kB, and 1.5 kB of line-walking, styling and id code the three share. Mind maps brought it to 33.7 kB: 2.4 kB for the indentation parser, the adapter and the table of Font Awesome names drawn with built-in icons. Another diagram type should raise this budget when it lands"
     },
     {
       "entry": "@drawsmith/core/svg",
@@ -63,6 +63,12 @@
       "limitKb": 40,
       "external": ["@drawsmith/core"],
       "source": "the react viewer path stays under 40 kB on top of core, so core is left out of this measurement"
+    },
+    {
+      "entry": "@drawsmith/react/server",
+      "limitKb": 6,
+      "external": ["@drawsmith/core", "@drawsmith/react"],
+      "source": "the server entry stays small on top of core and the client entry, which a page loads anyway; it holds no pan and zoom code"
     }
   ],
   "modules": [

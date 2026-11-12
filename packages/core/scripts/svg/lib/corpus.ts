@@ -28,7 +28,7 @@ function list(dir: string, suffix = '.json'): string[] {
 const MERMAID = join(CORPUS, '..', 'mermaid');
 
 /** The Mermaid flowcharts, architecture, sequence, class, ER and state
- *  diagrams of the corpus, and the messy sequence diagram wrapped in prose,
+ *  diagrams and mind maps of the corpus, and the messy sequence diagram wrapped in prose,
  *  as name and text. */
 export function mermaidSources(): { name: string; text: string }[] {
   const files = [
@@ -39,6 +39,7 @@ export function mermaidSources(): { name: string; text: string }[] {
       'class',
       'er',
       'state',
+      'mindmap',
     ].flatMap(dir => list(join(MERMAID, dir), '.mmd')),
     join(MERMAID, 'messy', 'sequence-with-explanations.mmd'),
   ];

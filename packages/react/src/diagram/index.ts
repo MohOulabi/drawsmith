@@ -1,4 +1,5 @@
 export {
+  type ActivateEvent,
   Diagram,
   type DiagramHandle,
   type DiagramProps,
@@ -18,6 +19,7 @@ export {
 export {
   isSafeLink,
   SCENE_STYLE,
+  type SceneFocus,
   SceneItems,
   type SceneItemsProps,
   SceneSvg,
@@ -28,5 +30,6 @@ export {
   type DiagramLoading,
   type DiagramSceneOptions,
   type DiagramState,
+  type PreparedDiagram,
   useDiagramScene,
 } from './use-diagram-scene';

@@ -27,7 +27,7 @@ const STRONG: CSSProperties = {
 };
 
 /** Hidden from sight, read by screen readers. */
-const HIDDEN: CSSProperties = {
+export const HIDDEN: CSSProperties = {
   position: 'absolute',
   width: 1,
   height: 1,

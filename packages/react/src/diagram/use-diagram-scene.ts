@@ -7,6 +7,7 @@ import {
   type DiagramResult,
   drawDiagram,
 } from './draw';
+import { inputFingerprint, inputKey } from './input-key';
 
 /** Options for `useDiagramScene`: what to draw, and how. */
 export interface DiagramSceneOptions {
@@ -23,7 +24,24 @@ export interface DiagramSceneOptions {
   /** The icons nodes are drawn with; see `DrawOptions.icons`. Another set
    *  draws the input again; keep the same set object between renders. */
   icons?: IconSet;
+  /** A drawing made ahead of time, on a server, by `prepareDiagram` from
+   *  `@drawsmith/react/server`. When it was made from this same input it is
+   *  shown at once, with no drawing and no loading state, so a page
+   *  rendered on a server hydrates without a change; otherwise it is
+   *  ignored. Later inputs are drawn as usual. */
+  prepared?: PreparedDiagram;
 }
+
+/** A drawing made ahead of time, with a fingerprint of the input it was
+ *  made from. Plain JSON, so it crosses from a server to the browser. */
+export type PreparedDiagram = DiagramResult & {
+  /** The input's fingerprint; see `inputFingerprint`. */
+  key: string;
+  /** For `theme="auto"`: the colours of both modes as CSS scoped to the
+   *  element with this id, so a page rendered on a server follows the
+   *  reader's setting from its first paint. */
+  themeCss?: { id: string; css: string };
+};
 
 /** Nothing drawn yet. */
 export interface DiagramLoading extends DiagramReport {
@@ -48,22 +66,6 @@ const LOADING: DiagramState = {
   notes: [],
   layoutNotes: [],
 };
-
-/** A key that changes only when the input does: the text itself, or the
- *  document's JSON, so a host that rebuilds an equal document on every
- *  render does not lay it out again. */
-function inputKey(source: string | undefined, doc: unknown): string {
-  if (typeof source === 'string') return `m${source}`;
-  if (doc === undefined || doc === null) return 'none';
-  if (typeof doc === 'string') return `j${doc}`;
-  try {
-    return `d${JSON.stringify(doc)}`;
-  } catch {
-    // Something JSON cannot write (a cycle): coerceDoc says what it makes
-    // of it. Each new object is a new input.
-    return `o${Math.random()}`;
-  }
-}
 
 /** A number for each icon set seen, so a new set makes a new key. */
 const ICON_SETS = new WeakMap<IconSet, number>();
@@ -129,7 +131,16 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
     () => iconsKey(icons) + inputKey(source, doc),
     [source, doc, icons]
   );
-  const [state, setState] = useState<DiagramState>(LOADING);
+  // A prepared drawing of this very input is the first state, here and on
+  // the server alike, so hydration finds nothing to change.
+  const [state, setState] = useState<DiagramState>(() => {
+    const p = options.prepared;
+    if (!p || p.key !== inputFingerprint(source, doc)) return LOADING;
+    const { key: _, themeCss: __, ...result } = p;
+    return { ...result, pending: false };
+  });
+  // The key of the input on screen, so the same input is not drawn again.
+  const shown = useRef<string | null>(state.status === 'loading' ? null : key);
   // The input and options as of the latest render, read by the effects so
   // they depend on the key alone.
   const latest = useRef(options);
@@ -157,7 +168,10 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
       const next = q.waiting;
       q.waiting = null;
       // Newer than what is on screen, since drawings run one at a time.
-      if (result) setState({ ...result, pending: next !== null });
+      if (result) {
+        shown.current = job.key;
+        setState({ ...result, pending: next !== null });
+      }
       if (next) start(next);
     });
   };
@@ -166,7 +180,15 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
   const request = (job: Job): void => {
     const q = queue.current;
     if (!q.alive) return;
-    if (q.running === null) start(job);
+    if (q.running === null) {
+      // Already on screen: nothing to draw, and nothing pending.
+      if (job.key === shown.current) {
+        q.waiting = null;
+        setState(prev => (prev.pending ? { ...prev, pending: false } : prev));
+        return;
+      }
+      start(job);
+    }
     // The drawing in flight is already this input: nothing needs to wait.
     else if (q.running === job.key) q.waiting = null;
     else {

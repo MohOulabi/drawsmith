@@ -39,6 +39,24 @@
       "licence": "MPL-2.0",
       "scope": "not-shipped",
       "reason": "CSS compiler used at build time by bunup and by vite (under vitest). Unmodified; never bundled into any package. Covers the platform binaries."
+    },
+    {
+      "package": "@img/sharp-libvips-*",
+      "licence": "LGPL-3.0-or-later",
+      "scope": "not-shipped",
+      "reason": "The native image library of sharp, an optional dependency of next, installed for the Next.js example only. Unmodified, never bundled into any package."
+    },
+    {
+      "package": "axe-core",
+      "licence": "MPL-2.0",
+      "scope": "not-shipped",
+      "reason": "The accessibility checker the examples' browser checks run inside headless Chrome. Unmodified, never bundled into any package or example page."
+    },
+    {
+      "package": "caniuse-lite",
+      "licence": "CC-BY-4.0",
+      "scope": "not-shipped",
+      "reason": "Browser support data that next's build tooling reads, for the Next.js example only. Never bundled into any package."
     }
   ]
 }

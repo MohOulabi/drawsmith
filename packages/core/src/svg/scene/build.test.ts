@@ -168,6 +168,61 @@ describe('edge lines', () => {
   });
 });
 
+describe('mind map branches', () => {
+  const map: DiagramDoc = {
+    version: 1,
+    kind: 'mindmap',
+    nodes: [
+      { id: 'root', label: 'Root' },
+      { id: 'a', label: 'A' },
+      { id: 'a1', label: 'A one' },
+      { id: 'b', label: 'B', style: { color: 'emerald' } },
+      { id: 'b1', label: 'B one' },
+      { id: 'c', label: 'C' },
+    ],
+    edges: [
+      { id: 'ra', from: 'root', to: 'a' },
+      { id: 'aa', from: 'a', to: 'a1' },
+      { id: 'rb', from: 'root', to: 'b' },
+      { id: 'bb', from: 'b', to: 'b1' },
+      { id: 'rc', from: 'root', to: 'c', style: { color: 'slate' } },
+    ],
+  };
+  const strokeOf = (doc: DiagramDoc, id: string): string | undefined => {
+    const item = drawDoc(doc).scene.items.find(
+      i => i.id === id && (i.part === 'node' || i.part === 'edge')
+    );
+    const path = flat(item?.elements ?? []).find(
+      (e): e is ScenePath => e.type === 'path' && e.stroke !== 'none'
+    );
+    return path?.stroke;
+  };
+
+  it('colours each branch as one, nodes and the lines into them', () => {
+    const ids = ['root', 'a', 'a1', 'b', 'b1', 'c', 'ra', 'aa', 'bb', 'rc'];
+    expect(ids.map(id => strokeOf(map, id))).toEqual([
+      'var(--ds-teal)',
+      'var(--ds-indigo)',
+      'var(--ds-indigo)',
+      'var(--ds-emerald)',
+      'var(--ds-emerald)',
+      'var(--ds-amber)',
+      'var(--ds-indigo)',
+      'var(--ds-indigo)',
+      'var(--ds-emerald)',
+      'var(--ds-slate)',
+    ]);
+  });
+
+  it('leaves documents that are not radial in the theme colours', () => {
+    const flow = { ...map, kind: 'flowchart' as const };
+    expect(strokeOf(flow, 'a1')).toBe('var(--ds-teal)');
+    expect(strokeOf(flow, 'aa')).toBe('var(--ds-edge)');
+    const asked = { ...flow, layout: 'radial' as const };
+    expect(strokeOf(asked, 'a1')).toBe('var(--ds-indigo)');
+  });
+});
+
 describe('arrowheads', () => {
   it('draws every head at both ends, in the edge colour', () => {
     const doc: DiagramDoc = {

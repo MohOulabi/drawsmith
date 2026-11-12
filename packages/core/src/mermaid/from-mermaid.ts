@@ -8,6 +8,7 @@ import type {
   ErDiagram,
   FlowchartDiagram,
   MermaidType,
+  MindmapDiagram,
   ParseResult,
   SequenceDiagram,
   StateDiagram,
@@ -18,6 +19,7 @@ import { architectureToDoc } from './architecture';
 import { classToDoc } from './class';
 import { erToDoc } from './er';
 import { flowchartToDoc } from './flowchart';
+import { mindmapToDoc } from './mindmap';
 import { sequenceToDoc } from './sequence';
 import { stateToDoc } from './state';
 import type { MermaidWarning, Warnings } from './warnings';
@@ -57,12 +59,13 @@ export type MermaidTree =
   | ArchitectureDiagram
   | ClassDiagram
   | ErDiagram
-  | StateDiagram;
+  | StateDiagram
+  | MindmapDiagram;
 
 /** A Mermaid diagram of a type that is recognised but not read yet. */
 export interface MermaidUnsupported {
   status: 'unsupported';
-  /** Which type it is: `mindmap`, `gantt`, `pie`, ... */
+  /** Which type it is: `gantt`, `pie`, `timeline`, ... */
   type: MermaidType;
   /** The header keyword as written (`stateDiagram-v2`). */
   keyword: string;
@@ -90,8 +93,8 @@ export type MermaidImport = MermaidImported | MermaidUnsupported | MermaidEmpty;
  * - It never throws.
  * - Flowcharts (`flowchart`, `graph`), sequence diagrams
  *   (`sequenceDiagram`), architecture diagrams (`architecture-beta`), class
- *   diagrams (`classDiagram`), ER diagrams (`erDiagram`) and state diagrams
- *   (`stateDiagram`) become documents. Other Mermaid types come back as
+ *   diagrams (`classDiagram`), ER diagrams (`erDiagram`), state diagrams
+ *   (`stateDiagram`) and mind maps (`mindmap`) become documents. Other Mermaid types come back as
  *   `unsupported`, naming the type; text with no diagram as `empty`.
  * - Mermaid ids are kept verbatim. Flowchart edges take their Mermaid edge
  *   id (`e1@-->`) or else `link:<n>`, where `n` counts every link from 0 in
@@ -103,7 +106,9 @@ export type MermaidImport = MermaidImported | MermaidUnsupported | MermaidEmpty;
  *   the edges tying a note to its element `note-link:<n>`; a state
  *   diagram's `[*]` is `start:<scope>` or `end:<scope>`, where the scope is
  *   empty for the diagram and the composite state's id inside one (with
- *   `:<n>` for its concurrent region n). No Mermaid id contains `:` (a
+ *   `:<n>` for its concurrent region n). A mind map node keeps the id
+ *   written before its shape; one with none, or with an id an earlier node
+ *   already has, is `node:<n>`, and the edge to each child `link:<n>`. No Mermaid id contains `:` (a
  *   quoted ER name or backtick class name that does is wrapped in double
  *   quotes), so these never collide with one, and the same text always
  *   gives the same ids.
@@ -153,6 +158,7 @@ function convert(
     case 'class':
     case 'er':
     case 'state':
+    case 'mindmap':
       return {
         status: 'ok',
         type: parsed.type,
@@ -195,5 +201,7 @@ function toDoc(
       return erToDoc(tree, own);
     case 'state':
       return stateToDoc(tree, own);
+    case 'mindmap':
+      return mindmapToDoc(tree, own);
   }
 }

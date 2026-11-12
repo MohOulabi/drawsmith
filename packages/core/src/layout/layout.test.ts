@@ -312,15 +312,21 @@ describe('what layered layout does not draw', () => {
     expect(out.notes).toEqual([]);
   });
 
-  it('lays out radial layouts and mind maps layered, with a note', async () => {
+  it('lays out radial layouts and mind maps round their root', async () => {
     for (const d of [
       doc({ ...CHAIN, layout: 'radial' }),
       doc({ ...CHAIN, kind: 'mindmap' }),
     ]) {
-      const out = await layoutDoc(d, testSizes(d));
-      expect(out.ok && out.method).toBe('layered');
-      expect(out.notes.map(n => n.code)).toEqual(['radial-as-layered']);
+      const out = await layoutDoc(d, testSizes(d), { elk: NO_ELK });
+      expect(out.ok && out.method).toBe('radial');
+      expect(out.notes).toEqual([]);
     }
+  });
+
+  it('lays out a mind map that asks for layered layout layered', async () => {
+    const d = doc({ ...CHAIN, kind: 'mindmap', layout: 'layered' });
+    const out = await layoutDoc(d, testSizes(d));
+    expect(out.ok && out.method).toBe('layered');
   });
 });
 

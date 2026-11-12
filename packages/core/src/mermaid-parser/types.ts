@@ -66,6 +66,15 @@ export const PARSE_WARNING_CODES = [
   'ignored-config',
   /** An `else`, `and` or `option` outside the fragment it belongs to. */
   'misplaced-section',
+  /** A mind map node that is not indented under the root. Mermaid allows
+   *  one root and rejects the diagram; it was read as the root of a tree
+   *  of its own. */
+  'second-root',
+  /** A mind map indents some lines with tabs and others with spaces. A tab
+   *  was read as reaching the next multiple of four columns, as editors
+   *  show it; Mermaid counts it as one space, so the two may nest such
+   *  lines differently. */
+  'mixed-indentation',
   /** More warnings were found than are reported. */
   'too-many-warnings',
   /** The parser failed unexpectedly. Reported instead of throwing. */
@@ -910,6 +919,77 @@ export interface StateDiagram extends DiagramBase {
   body: StateStatement[];
 }
 
+// ------------------------------------------------------------- mindmap ---
+
+/** A mind map node's shape as written: `default` for bare text, `square`
+ *  for `[...]`, `rounded` for `(...)`, `circle` for `((...))`, `bang` for
+ *  `))...((`, `cloud` for `)...(` and `hexagon` for `{{...}}`. */
+export type MindmapShape =
+  | 'default'
+  | 'square'
+  | 'rounded'
+  | 'circle'
+  | 'bang'
+  | 'cloud'
+  | 'hexagon';
+
+/** One mind map node: a line of text, indented under its parent. */
+export interface MindmapNode {
+  kind: 'node';
+  /** The id written before the shape, such as `root` in `root((Launch))`.
+   *  Absent for bare text and for a shape with nothing before it. */
+  id?: string;
+  /** Where the id is. */
+  idSpan?: Span;
+  /** The text: inside the shape's brackets, or the whole line. */
+  label: Label;
+  shape: MindmapShape;
+  /** How far the line is indented, in columns; a tab reaches the next
+   *  multiple of four. */
+  indent: number;
+  /** The index, among the diagram's nodes in source order, of the nearest
+   *  node before this one that is indented less: its parent, as Mermaid
+   *  reads it. Absent for the root, and for a node indented no deeper
+   *  than the root (a `second-root` warning). */
+  parent?: number;
+  /** The node, from its indentation to the end of its text. */
+  span: Span;
+}
+
+/** `::icon(fa fa-book)`: an icon for the node before it. */
+export interface MindmapIcon {
+  kind: 'icon';
+  /** The index, among the diagram's nodes, of the node it belongs to. */
+  node: number;
+  /** What is between the parentheses, as written. */
+  text: string;
+  span: Span;
+}
+
+/** `:::urgent large`: CSS classes for the node before it. */
+export interface MindmapClass {
+  kind: 'class';
+  /** The index, among the diagram's nodes, of the node it belongs to. */
+  node: number;
+  names: string[];
+  span: Span;
+}
+
+/** Any mind map statement. */
+export type MindmapStatement =
+  | MindmapNode
+  | MindmapIcon
+  | MindmapClass
+  | FlowAccessibility
+  | FlowComment;
+
+/** A mind map (`mindmap`). */
+export interface MindmapDiagram extends DiagramBase {
+  type: 'mindmap';
+  /** The statements, in source order. Nodes nest through `parent`. */
+  body: MindmapStatement[];
+}
+
 // ------------------------------------------------------------- results ---
 
 /** A Mermaid diagram whose type this parser recognises but does not read
@@ -939,6 +1019,7 @@ export type ParseResult =
   | ClassDiagram
   | ErDiagram
   | StateDiagram
+  | MindmapDiagram
   | UnsupportedDiagram
   | NoDiagram;
 

@@ -763,7 +763,7 @@ describe('outcomes', () => {
   });
 
   it.each([
-    ['mindmap\n  root', 'mindmap'],
+    ['timeline\n  title History', 'timeline'],
     ['gantt\n  title Plan', 'gantt'],
     ['pie title Pets\n  "Dogs" : 3', 'pie'],
     ['gitGraph\n  commit', 'gitGraph'],

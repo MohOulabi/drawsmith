@@ -22,6 +22,16 @@ export default defineConfig({
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
       { find: '@drawsmith/core/text', replacement: core('text/index.ts') },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
+      // The server entry reaches the client one by the package's name.
+      {
+        find: /^@drawsmith\/react$/,
+        replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      },
+      // The server entry reaches the client one by the package's name.
+      {
+        find: /^@drawsmith\/react$/,
+        replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      },
     ],
   },
 });

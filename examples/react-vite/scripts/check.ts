@@ -17,6 +17,7 @@ import {
   readFileSync,
   rmSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 
@@ -110,7 +111,7 @@ mkdirSync(shots, { recursive: true });
 // With --dev, the check runs against Vite's dev server instead, to prove
 // the layout worker starts there too.
 const DEV = process.argv.includes('--dev');
-const DEV_PORT = 3143;
+const DEV_PORT = 3144;
 const devServer = DEV
   ? Bun.spawn(['bunx', 'vite', '--port', String(DEV_PORT), '--strictPort'], {
       cwd: HERE,
@@ -746,6 +747,83 @@ try {
     `document.querySelectorAll('${ART}')[2].scrollIntoView({ block: 'center' })`
   );
   await shot('10-article-nested');
+
+  // Accessibility: the keyboard walk over the architecture sample, and axe
+  // over the whole page (the playground and the article) in both themes.
+  console.log('\naccessibility');
+  await cdp.send('Page.reload');
+  await until(
+    `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+  );
+  const press = async (k: string, keyCode: number) => {
+    const base = { key: k, code: k, windowsVirtualKeyCode: keyCode };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await settle();
+  };
+  const focusedNode = () =>
+    evaluate<string | null>(
+      "document.activeElement?.getAttribute('data-focus') ?? null"
+    );
+  // Tab from the editor into the playground's diagram.
+  await evaluate("document.querySelector('textarea').focus()");
+  for (let i = 0; i < 12 && (await focusedNode()) === null; i++)
+    await press('Tab', 9);
+  const walk: (string | null)[] = [await focusedNode()];
+  for (let i = 0; i < 10; i++) {
+    await press('ArrowDown', 40);
+    walk.push(await focusedNode());
+  }
+  check(
+    'the keyboard walks the architecture in reading order',
+    walk.join(' ') === 'W M CDN GW AUTH ORD PAY NOTIF PG RD Q',
+    walk.join(' ')
+  );
+  check(
+    'the focused node has a ring',
+    await evaluate<boolean>("!!document.querySelector('.ds-focus-ring')")
+  );
+  const unzoomed = await evaluate<string>(
+    `document.querySelector('${PLAY} svg > g').getAttribute('transform')`
+  );
+  await press('+', 187);
+  await Bun.sleep(400);
+  const zoomed = await evaluate<string>(
+    `document.querySelector('${PLAY} svg > g').getAttribute('transform')`
+  );
+  check(
+    'zoom keys zoom about the focused node, which stays in view',
+    zoomed !== unzoomed &&
+      (await focusedNode()) === 'Q' &&
+      (await evaluate<boolean>(`(() => {
+        const n = document.activeElement.getBoundingClientRect();
+        const v = document.querySelector('${PLAY} svg').getBoundingClientRect();
+        return n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom;
+      })()`)),
+    `${unzoomed} -> ${zoomed}`
+  );
+  await shot('12-keyboard-focus');
+  const AXE = readFileSync(
+    createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
+    'utf8'
+  );
+  await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
+  for (const mode of ['Light', 'Dark']) {
+    await evaluate(
+      `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === '${mode}').click()`
+    );
+    await settle();
+    const found = await evaluate<
+      { id: string; nodes: number; help: string; targets: string }[]
+    >(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ': ' + ((n.any[0] || n.all[0] || {}).message || '')).join(' | ') })))"
+    );
+    check(
+      `axe: no violations on the playground and article, ${mode.toLowerCase()}`,
+      found.length === 0,
+      found.map(v => `${v.id} x${v.nodes}: ${v.help} [${v.targets}]`).join('; ')
+    );
+  }
 
   // A narrow screen.
   await cdp.send('Emulation.setDeviceMetricsOverride', {

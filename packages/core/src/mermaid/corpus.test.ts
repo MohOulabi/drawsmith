@@ -294,20 +294,41 @@ describe('the corpus class, ER and state diagrams', () => {
   });
 });
 
-describe('the other diagram types', () => {
-  it('reports mind maps as unsupported', () => {
-    const files = mermaidFiles('mindmap');
-    expect(files.length).toBeGreaterThan(0);
-    for (const [path, text] of files) {
-      const r = fromMermaid(text);
-      expect(r.status, path).toBe('unsupported');
-      if (r.status !== 'unsupported') continue;
-      expect(r.type, path).toBe('mindmap');
-      expect(r.source.startsWith(r.keyword), path).toBe(true);
-      expect(
-        r.warnings.map(w => w.code),
-        path
-      ).toEqual(['unsupported-diagram']);
-    }
+describe('the corpus mind maps', () => {
+  const files = mermaidFiles('mindmap');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(files)('%s converts with the manifest counts', (path, text) => {
+    const r = expectCounts(path, text);
+    expect(r.type).toBe('mindmap');
+    expect(r.doc.kind).toBe('mindmap');
+    // One root, and every other node has exactly one edge into it.
+    const into = new Set(r.doc.edges.map(e => e.to));
+    expect(into.size).toBe(r.doc.edges.length);
+    expect(r.doc.nodes.filter(n => !into.has(n.id))).toHaveLength(1);
+    expect(r.doc.edges.every(e => e.toHead === 'none')).toBe(true);
+  });
+
+  it.each(files)('%s has no warning about its syntax', (_, text) => {
+    const codes = fromMermaid(text).warnings.map(w => w.code);
+    for (const code of [
+      'invalid-line',
+      'unclosed-bracket',
+      'unterminated-string',
+      'second-root',
+      'mixed-indentation',
+    ])
+      expect(codes).not.toContain(code);
+  });
+
+  it('draws the icon line with the built-in warning icon', () => {
+    const [path, text] = files.find(([p]) =>
+      p.endsWith('product-launch.mmd')
+    ) as [string, string];
+    const doc = expectCounts(path, text).doc;
+    expect(doc.nodes.find(n => n.label === 'Risks')?.icon).toBe('warning');
   });
 });

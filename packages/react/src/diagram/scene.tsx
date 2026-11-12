@@ -70,6 +70,24 @@ export interface SceneItemsProps {
   clickable?: readonly SceneKind[];
   /** Whether to paint the background item. Default true. */
   background?: boolean;
+  /** Nodes a keyboard reaches, by id, with what a screen reader says for
+   *  each. Present: those nodes are focusable (on their link, if they have
+   *  one), and every other item is hidden from assistive technology, since
+   *  the nodes and the description say what it shows. */
+  focus?: ReadonlyMap<Id, SceneFocus>;
+}
+
+/** How one node is reached by keyboard and announced. */
+export interface SceneFocus {
+  /** What a screen reader says on reaching it. */
+  label: string;
+  /** 0 for the one node of the diagram in the tab order, -1 for the rest:
+   *  a roving focus, so a diagram is one tab stop however many nodes it
+   *  has. */
+  tabIndex: 0 | -1;
+  /** `button` when clicking it does something; `img` otherwise. A node
+   *  with a link is a link. */
+  role: 'button' | 'img';
 }
 
 function itemKey(item: SceneItem, index: number): string {
@@ -85,7 +103,7 @@ function itemKey(item: SceneItem, index: number): string {
  * what was clicked with `closest('[data-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
-  const { scene, links, clickable } = props;
+  const { scene, links, clickable, focus } = props;
   const items =
     props.background === false
       ? scene.items.filter(i => i.part !== 'background')
@@ -101,19 +119,42 @@ export function SceneItems(props: SceneItemsProps): ReactElement {
           item.kind === 'node' && item.id !== undefined
             ? links?.get(item.id)
             : undefined;
-        const pointer =
-          (href !== undefined && isSafeLink(href)) ||
-          (clickable?.includes(item.kind) ?? false);
+        const safe = href !== undefined && isSafeLink(href);
+        const pointer = safe || (clickable?.includes(item.kind) ?? false);
+        const reach =
+          item.kind === 'node' && item.id !== undefined
+            ? focus?.get(item.id)
+            : undefined;
+        // The focusable element carries the name; its drawing is not read.
+        // The viewer draws its own ring, which a browser's outline around
+        // an SVG element would only double.
+        const target = reach && {
+          tabIndex: reach.tabIndex,
+          'aria-label': reach.label,
+          'data-focus': item.id,
+          style: { outline: 'none' },
+        };
         return (
           <g
             key={itemKey(item, index)}
             className={`ds-${item.part}`}
             data-kind={item.kind}
             data-id={item.id}
-            style={pointer ? { cursor: 'pointer' } : undefined}
+            aria-hidden={focus && !reach ? true : undefined}
+            {...(target && !safe ? { ...target, role: reach.role } : {})}
+            style={
+              pointer || (target && !safe)
+                ? {
+                    ...(pointer ? { cursor: 'pointer' } : {}),
+                    ...(target && !safe ? target.style : {}),
+                  }
+                : undefined
+            }
           >
-            {href !== undefined && isSafeLink(href) ? (
-              <a href={href}>{children}</a>
+            {safe ? (
+              <a href={href} {...(target ?? {})}>
+                {children}
+              </a>
             ) : (
               children
             )}

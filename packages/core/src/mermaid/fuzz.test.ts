@@ -132,6 +132,18 @@ const TOKENS = [
   '--\n',
   'note left of ',
   'end note',
+  'mindmap\n',
+  '::icon(fa fa-book)',
+  ':::urgent',
+  '))',
+  '((',
+  '{{',
+  '}}',
+  ')',
+  '\t',
+  '    ',
+  '["`',
+  '`"]',
   '\u0000',
   '�',
   '\r',
@@ -184,6 +196,7 @@ describe('random input', { timeout: 60_000 }, () => {
         'classDiagram\n',
         'erDiagram\n',
         'stateDiagram-v2\n',
+        'mindmap\n',
         '',
       ]);
       const text = head + soup(rand, 1 + Math.floor(rand() * 60));
@@ -211,6 +224,7 @@ describe('random input', { timeout: 60_000 }, () => {
         'classDiagram\n',
         'erDiagram\n',
         'stateDiagram-v2\n',
+        'mindmap\n',
       ]);
       const text = head + bytes(rand, Math.floor(rand() * 300));
       const p = problem(text, rand() < 0.5);
@@ -330,6 +344,19 @@ const ADVERSARIAL: [string, (n: number) => string][] = [
   [
     'concurrent regions',
     n => `stateDiagram-v2\nstate A {\n${'[*] --> x\n--\n'.repeat(n / 13)}`,
+  ],
+  [
+    'mind map labels never closed',
+    n => `mindmap\nroot\n${'  a["`x\n'.repeat(n / 10)}`,
+  ],
+  [
+    'mind map indentation in and out',
+    n => `mindmap\nroot\n${'        a\n  b\n\t\tc\n'.repeat(n / 18)}`,
+  ],
+  ['mind map openers', n => `mindmap\nroot\n  a${'(['.repeat(n / 2)}`],
+  [
+    'mind map icons',
+    n => `mindmap\nroot\n${'::icon(fa fa-x\n:::c d\n'.repeat(n / 22)}`,
   ],
   [
     'architecture garbage',

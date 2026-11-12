@@ -2,7 +2,8 @@
 // the table measurer, the grid stand-in for layout or sequence layout, the
 // scene and the SVG string) draws every sample, every corpus JSON document
 // (those with icons twice, the second time with every built-in icon of
-// @drawsmith/icons) and every Mermaid sequence diagram, in light, dark and
+// @drawsmith/icons), every Mermaid sequence diagram and every mind map,
+// JSON and Mermaid, laid out round its root, in light, dark and
 // auto, in Node, in Bun and in headless Chrome. Every engine must produce
 // the same bytes, and the hash stored in determinism.expected.json.
 //
@@ -45,7 +46,25 @@ const sequences = mermaidSources()
 const withIcons = corpusInputs()
   .filter(i => i.doc.nodes.some(n => n.icon))
   .map(i => ({ ...i, name: `icons/${i.name}`, icons: 'builtin' }));
-const inputs = [...samples(), ...corpusInputs(), ...sequences, ...withIcons];
+/* The mind maps, laid out round their roots: radial layout is pure too, so
+   the bundle checks its numbers in every engine as well. */
+const mindmaps = [
+  ...mermaidSources()
+    .filter(m => m.name.includes('mindmap'))
+    .map(m => {
+      const read = fromMermaid(m.text);
+      if (read.status !== 'ok') throw new Error(`${m.name}: ${read.status}`);
+      return { name: m.name, doc: read.doc };
+    }),
+  ...corpusInputs().filter(i => i.doc.kind === 'mindmap'),
+].map(i => ({ ...i, name: `radial/${i.name}`, radial: true }));
+const inputs = [
+  ...samples(),
+  ...corpusInputs(),
+  ...sequences,
+  ...withIcons,
+  ...mindmaps,
+];
 const inputsFile = join(OUT, 'svg-inputs.json');
 writeFileSync(inputsFile, JSON.stringify(inputs));
 

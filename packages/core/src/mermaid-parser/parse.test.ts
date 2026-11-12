@@ -36,12 +36,12 @@ describe('headers', () => {
     ['erDiagram', 'er'],
     ['stateDiagram', 'state'],
     ['stateDiagram-v2', 'state'],
+    ['mindmap', 'mindmap'],
   ])('%s is read', (header, type) => {
     expect(parseMermaid(`${header}\n`).type).toBe(type);
   });
 
   it.each([
-    ['mindmap', 'mindmap'],
     ['timeline', 'timeline'],
     ['quadrantChart', 'quadrant'],
     ['requirementDiagram', 'requirement'],

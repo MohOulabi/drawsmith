@@ -41,6 +41,43 @@ export function placeAsGiven(
     nodes.push({ id: n.id, ...box });
   }
 
+  const groups = fitFrames(p, boxes, notes);
+
+  const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
+  const nodeById = new Map(p.nodes.map(n => [n.id, n]));
+  const outlineOf = outlinesFor(nodeById, shapes);
+  const edges: EdgePath[] = [];
+  for (const e of p.edges) {
+    if (e.hidden) continue;
+    const path = routeEdge(
+      e,
+      boxes,
+      nodeById,
+      shapes,
+      vertical,
+      p.labels.get(e.id),
+      nodes,
+      outlineOf
+    );
+    if (path) edges.push(path);
+  }
+  const placed = { nodes, groups, edges };
+  placeLabelsOn(placed, p);
+  return placed;
+}
+
+/**
+ * The frame of every group that takes part in layout, given the boxes of
+ * the nodes in `boxes`: the group's own bounds when it has all four, or
+ * fitted around its members with room for its title. Frames are added to
+ * `boxes` as they are found. Returns the frames that are drawn, in document
+ * order; a drawn group with nothing to fit and no bounds gets a note.
+ */
+export function fitFrames(
+  p: Prepared,
+  boxes: Map<Id, Rect>,
+  notes: LayoutNote[]
+): GroupBox[] {
   const content = new Map<Id, Id[]>();
   const add = (group: Id, id: Id) => {
     const list = content.get(group);
@@ -107,25 +144,5 @@ export function placeAsGiven(
     if (p.drawn.has(g.id)) groups.push({ id: g.id, ...box });
   }
 
-  const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
-  const nodeById = new Map(p.nodes.map(n => [n.id, n]));
-  const outlineOf = outlinesFor(nodeById, shapes);
-  const edges: EdgePath[] = [];
-  for (const e of p.edges) {
-    if (e.hidden) continue;
-    const path = routeEdge(
-      e,
-      boxes,
-      nodeById,
-      shapes,
-      vertical,
-      p.labels.get(e.id),
-      nodes,
-      outlineOf
-    );
-    if (path) edges.push(path);
-  }
-  const placed = { nodes, groups, edges };
-  placeLabelsOn(placed, p);
-  return placed;
+  return groups;
 }

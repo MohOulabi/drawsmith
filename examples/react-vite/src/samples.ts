@@ -8,6 +8,7 @@ import pipeline from '../../../corpus/mermaid/flowchart/ci-cd-pipeline.mmd?raw';
 import k8s from '../../../corpus/mermaid/flowchart/k8s-cluster.mmd?raw';
 import release from '../../../corpus/mermaid/flowchart/mixed-ar-en-release.mmd?raw';
 import reply from '../../../corpus/mermaid/messy/model-reply-fenced.mmd?raw';
+import launch from '../../../corpus/mermaid/mindmap/product-launch.mmd?raw';
 import payment from '../../../corpus/mermaid/sequence/checkout-payment.mmd?raw';
 import oauth from '../../../corpus/mermaid/sequence/oauth-pkce.mmd?raw';
 import lifecycle from '../../../corpus/mermaid/state/order-lifecycle.mmd?raw';
@@ -40,6 +41,7 @@ export const SAMPLES: Sample[] = [
   { id: 'domain', name: 'Class', text: domain },
   { id: 'billing', name: 'ER', text: billing },
   { id: 'lifecycle', name: 'State', text: lifecycle },
+  { id: 'launch', name: 'Mind map', text: launch },
   { id: 'reply', name: "A model's reply", text: reply },
   { id: 'gantt', name: 'Gantt (not yet)', text: GANTT },
 ];

@@ -1,8 +1,11 @@
 // The whole drawing pipeline for the SVG scripts, with the grid stand-in for
-// layout (or sequence layout, which is pure and synchronous): measure,
+// layout (or sequence or radial layout, which are pure and synchronous): measure,
 // place, build the scene, write the string. Pure: it is
 // bundled once and run unchanged in Node and Bun by the determinism check.
 
+import { finish } from '../../../src/layout/finish.ts';
+import { prepare } from '../../../src/layout/graph.ts';
+import { layoutRadial } from '../../../src/layout/radial/layout-radial.ts';
 import type { DiagramDoc } from '../../../src/model/types.ts';
 import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
 import { measure } from '../../../src/svg/measure/measure.ts';
@@ -23,6 +26,8 @@ export interface Input {
   columns?: number;
   /** Laid out as a sequence diagram rather than on the grid. */
   sequence?: boolean;
+  /** Laid out round its root, as `layoutDoc` lays out a mind map. */
+  radial?: boolean;
   /** The icon set to draw with, by name (see `icon-sets.ts`). Absent:
    *  none. */
   icons?: string;
@@ -40,7 +45,16 @@ export function draw(input: Input, options: RenderOptions = {}): string {
   });
   const geometry = input.sequence
     ? sequenceGeometry(input.doc, measured.sizes, shapes)
-    : gridLayout(input.doc, measured.sizes, { columns: input.columns });
+    : input.radial
+      ? finish(
+          layoutRadial(
+            input.doc,
+            prepare(input.doc, measured.sizes, shapes, []),
+            shapes,
+            []
+          )
+        )
+      : gridLayout(input.doc, measured.sizes, { columns: input.columns });
   const scene = buildScene(input.doc, measured, geometry, { shapes });
   return renderSvg(scene, options);
 }
