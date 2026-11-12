@@ -96,13 +96,29 @@ describe('documents with positions', () => {
     });
   });
 
-  it('routes edges straight when the ends face each other', async () => {
-    const g = await geometryOf(placed);
-    const a = byId(g.nodes, 'a');
+  it('routes an edge straight when its ends face each other', async () => {
+    const two = doc({
+      direction: 'LR',
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 100, h: 50 },
+        { id: 'b', x: 300, y: 0, w: 100, h: 50 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'go' }],
+    });
+    const g = await geometryOf(two);
     expect(byId(g.edges, 'ab').points).toEqual([
-      { x: a.x + a.w, y: 25 },
+      { x: 100, y: 25 },
       { x: 300, y: 25 },
     ]);
+    expect(byId(g.edges, 'ab').label).toBeDefined();
+  });
+
+  it('leaves and arrives on the sides that face each other', async () => {
+    const g = await geometryOf(placed);
+    const a = byId(g.nodes, 'a');
+    const ab = byId(g.edges, 'ab').points;
+    expect(ab[0]?.x).toBe(a.x + a.w);
+    expect(ab[ab.length - 1]?.x).toBe(300);
     expect(byId(g.edges, 'ab').label).toBeDefined();
   });
 

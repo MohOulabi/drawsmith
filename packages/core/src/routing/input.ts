@@ -1,0 +1,377 @@
+/* A document as the router's input, and the router's routes as the
+   document's edge paths.
+
+   The router knows boxes, outlines and frames, not documents. Here every
+   visible node becomes an obstacle (with its flattened outline when its
+   shape is not a plain rectangle), every drawn group a frame, and every
+   orthogonal edge between ends that have boxes a request: a side named in
+   `fromPort` or `toPort` limits the sides the end may use, a named port of
+   the shape fixes the end at that point and direction, waypoints and the
+   loop side pass through, and each end keeps a straight run long enough
+   for its arrowhead at the edge's stroke. Edges drawn `straight` or
+   `curved` are not the router's: the scene draws them through their
+   points as a polyline or a curve, so they keep the plain line between
+   their ends. Hidden edges, and edges to anything without a box, are left
+   out.
+
+   Every number that comes back is rounded to 0.01 with the rule text
+   measurement and layout use, so routes compare byte for byte in every
+   engine. */
+
+import type {
+  EdgeLabelSizes,
+  EdgePath,
+  GroupBox,
+  NodeBox,
+  Rect,
+  Size,
+  Sizes,
+} from '../geometry/types';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramNode,
+  Id,
+  Point,
+  Routing,
+} from '../model/types';
+import type {
+  EdgeEnd,
+  EdgeRequest,
+  Frame,
+  LabelSlot,
+  Obstacle,
+  RoutedEdge,
+  RouteInput,
+  RouterOptions,
+} from '../router';
+import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
+import { defaultShapeRegistry, type ShapeRegistry } from '../shapes/registry';
+import { roundPx } from '../text/rules';
+import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
+import { placeEndLabels } from './end-labels';
+import {
+  anchorOf,
+  CORNER_RADIUS,
+  DEFAULT_STROKE,
+  headRun,
+  headsOf,
+  isSide,
+} from './ends';
+import { type LabelPlan, placeLabels } from './labels';
+import { plainEdge } from './plain-route';
+
+/** The boxes of a document's visible parts: a `Geometry`'s nodes and
+ *  groups, or boxes made from the document's own positions. */
+export interface RoutingBoxes {
+  /** Every visible node. */
+  nodes: readonly NodeBox[];
+  /** Group frames: every drawn group, and any group not drawn that an
+   *  edge ends at. Groups that are not drawn are only edge ends. */
+  groups: readonly GroupBox[];
+}
+
+/** The sizes routing reads: the edge labels, and the frame titles labels
+ *  keep clear of. */
+export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'>;
+
+/** Options for routing a document. All optional. */
+export interface RoutingOptions {
+  /** Where node shapes are looked up. Absent: `defaultShapeRegistry`. */
+  shapes?: ShapeRegistry;
+  /** Tuning passed to the router. Absent: its defaults, with the corner
+   *  radius the scene draws. */
+  router?: RouterOptions;
+}
+
+/** The run kept at an end with no head: a corner and a little air, the
+ *  same as the router's own clearance. */
+const BARE_RUN = 12;
+/** How far off its outline an end may come back before it is moved. */
+const OUTLINE_SLACK = 0.25;
+
+/** How an edge is drawn when it does not say. */
+export function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
+  if (edge.routing) return edge.routing;
+  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
+    ? 'curved'
+    : 'orthogonal';
+}
+
+function round(v: number): number {
+  return roundPx(v) + 0;
+}
+
+function roundPoint(p: Point): Point {
+  return { x: round(p.x), y: round(p.y) };
+}
+
+/** Whether an outline is just its box, which the router assumes anyway. */
+function isBox(polys: OutlinePolygon[], box: Rect): boolean {
+  if (polys.length !== 1) return false;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  return (polys[0] as OutlinePolygon).every(
+    p =>
+      (near(p.x, box.x) || near(p.x, box.x + box.w)) &&
+      (near(p.y, box.y) || near(p.y, box.y + box.h))
+  );
+}
+
+/**
+ * A document read for routing: its boxes, its edges sorted into the
+ * router's and the plain ones, and everything needed to turn routes back
+ * into edge paths. Made once; the editing router keeps one for its life.
+ */
+export class DocRouting {
+  readonly doc: DiagramDoc;
+  readonly shapes: ShapeRegistry;
+  /** Node and group boxes by id. */
+  readonly boxes: Map<Id, Rect>;
+  readonly nodes: NodeBox[];
+  /** Drawn frames, in the order given. */
+  readonly frames: GroupBox[];
+  /** The edges drawn, in document order. */
+  readonly edges: DiagramEdge[];
+  /** Which of `edges` the router routes. */
+  readonly routed: Set<Id>;
+  readonly labels: Map<Id, EdgeLabelSizes>;
+  readonly titles: Map<Id, Size>;
+  readonly options: RouterOptions;
+  private readonly nodeById: Map<Id, DiagramNode>;
+  private readonly outlineOf: OutlineOf;
+  private readonly vertical: boolean;
+
+  constructor(
+    doc: DiagramDoc,
+    boxes: RoutingBoxes,
+    sizes: RoutingSizes,
+    options: RoutingOptions = {}
+  ) {
+    this.doc = doc;
+    this.shapes = options.shapes ?? defaultShapeRegistry;
+    this.options = { cornerRadius: CORNER_RADIUS, ...options.router };
+    this.nodeById = new Map(
+      doc.nodes.filter(n => !n.hidden).map(n => [n.id, n])
+    );
+    this.outlineOf = outlinesFor(this.nodeById, this.shapes);
+    this.vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
+    this.nodes = boxes.nodes.map(n => ({ ...n }));
+    this.boxes = new Map<Id, Rect>();
+    for (const n of this.nodes) this.boxes.set(n.id, n);
+    const drawn = new Set(
+      (doc.groups ?? [])
+        .filter(g => g.frame !== false && !g.hidden)
+        .map(g => g.id)
+    );
+    this.frames = [];
+    for (const g of boxes.groups) {
+      const box = { ...g };
+      this.boxes.set(g.id, box);
+      if (drawn.has(g.id)) this.frames.push(box);
+    }
+    this.edges = doc.edges.filter(
+      e =>
+        !e.hidden &&
+        e.variant !== 'message' &&
+        this.boxes.has(e.from) &&
+        this.boxes.has(e.to)
+    );
+    this.routed = new Set(
+      this.edges.filter(e => routingOf(doc, e) === 'orthogonal').map(e => e.id)
+    );
+    const shown = new Set(this.edges.map(e => e.id));
+    this.labels = new Map(
+      sizes.edgeLabels.filter(l => shown.has(l.id)).map(l => [l.id, l])
+    );
+    this.titles = new Map();
+    for (const t of sizes.groupTitles)
+      if (drawn.has(t.id) && t.w > 0 && t.h > 0)
+        this.titles.set(t.id, { w: t.w, h: t.h });
+  }
+
+  /** The router's obstacle for a node at `box`. */
+  obstacle(id: Id, box: Rect): Obstacle {
+    const o: Obstacle = { id, x: box.x, y: box.y, w: box.w, h: box.h };
+    const polys = this.outlineOf(id, box);
+    if (polys && !isBox(polys, box))
+      o.outline = polys.map(poly => poly.map(p => ({ x: p.x, y: p.y })));
+    return o;
+  }
+
+  /** The router's frames: the drawn ones, and the boxes of undrawn groups
+   *  that edges end at, which the router needs as ends. */
+  routerFrames(): Frame[] {
+    const out: Frame[] = this.frames.map(f => ({
+      id: f.id,
+      x: f.x,
+      y: f.y,
+      w: f.w,
+      h: f.h,
+    }));
+    const have = new Set(out.map(f => f.id));
+    for (const e of this.edges) {
+      if (!this.routed.has(e.id)) continue;
+      for (const id of [e.from, e.to]) {
+        if (have.has(id) || this.nodeById.has(id)) continue;
+        const box = this.boxes.get(id) as Rect;
+        out.push({ id, x: box.x, y: box.y, w: box.w, h: box.h });
+        have.add(id);
+      }
+    }
+    return out;
+  }
+
+  /** One end of an edge as the router reads it. */
+  private end(id: Id, port: string | undefined, run: number): EdgeEnd {
+    const end: EdgeEnd = { id, run };
+    const node = this.nodeById.get(id);
+    // Ports are ignored on an end at a group.
+    if (!node || port === undefined) return end;
+    if (isSide(port)) {
+      end.sides = [port];
+      return end;
+    }
+    const box = this.boxes.get(id) as Rect;
+    const a = anchorOf(this.shapes, node, box, port);
+    if (!a) return end;
+    end.port = { x: a.x, y: a.y };
+    if (a.side) end.sides = [a.side];
+    return end;
+  }
+
+  /** The router's request for one of its edges. */
+  request(e: DiagramEdge): EdgeRequest {
+    const heads = headsOf(e);
+    const stroke = e.style?.strokeWidth ?? DEFAULT_STROKE;
+    const req: EdgeRequest = {
+      id: e.id,
+      from: this.end(
+        e.from,
+        e.fromPort,
+        headRun(heads.from, stroke) ?? BARE_RUN
+      ),
+      to: this.end(e.to, e.toPort, headRun(heads.to, stroke) ?? BARE_RUN),
+    };
+    if (e.waypoints && e.waypoints.length > 0)
+      req.waypoints = e.waypoints.map(p => ({ x: p.x, y: p.y }));
+    if (e.loopSide) req.loopSide = e.loopSide;
+    const label = this.labels.get(e.id)?.label;
+    if (label) req.label = { w: label.w, h: label.h };
+    return req;
+  }
+
+  /** Everything the router needs to route this document's edges. */
+  input(): RouteInput {
+    return {
+      obstacles: this.nodes.map(n => this.obstacle(n.id, n)),
+      frames: this.routerFrames(),
+      edges: this.edges
+        .filter(e => this.routed.has(e.id))
+        .map(e => this.request(e)),
+    };
+  }
+
+  /** The plain line of an edge the router does not route. */
+  plain(e: DiagramEdge): EdgePath | undefined {
+    const path = plainEdge(
+      e,
+      this.boxes,
+      this.nodeById,
+      this.shapes,
+      this.vertical,
+      this.labels.get(e.id),
+      this.nodes,
+      this.outlineOf
+    );
+    if (path) path.points = path.points.map(roundPoint);
+    return path;
+  }
+
+  /** The route with any end that missed its node's outline moved onto it
+   *  along its last stretch. The router means every end to lie on the
+   *  outline, and nearly all do; a few ends on shapes made of several
+   *  parts, and some self-loops, come back a few units off it. */
+  private onOutlines(points: Point[], e: DiagramEdge): Point[] {
+    const off = (id: Id, p: Point): OutlinePolygon[] | undefined => {
+      const box = this.nodeById.has(id) ? this.boxes.get(id) : undefined;
+      const polys = box && this.outlineOf(id, box);
+      return polys && distanceToOutline(polys, p) > OUTLINE_SLACK
+        ? polys
+        : undefined;
+    };
+    if (points.length < 2) return points;
+    const from = off(e.from, points[0] as Point);
+    const to = off(e.to, points[points.length - 1] as Point);
+    return from || to ? clipEnds(points, from, to) : points;
+  }
+
+  /** A routed edge as a path, with its end labels; the middle label is
+   *  placed with every other label afterwards. */
+  path(r: RoutedEdge, edge: DiagramEdge): EdgePath {
+    const path: EdgePath = {
+      id: r.id,
+      points: this.onOutlines(r.points, edge).map(roundPoint),
+    };
+    placeEndLabels(path, this.labels.get(r.id), this.nodes);
+    return path;
+  }
+
+  /** The middle labels of `paths`, placed clear of every node, frame
+   *  border and title, and of `taken`. */
+  placeLabels(
+    paths: EdgePath[],
+    slots: Map<Id, LabelSlot[]>,
+    only?: ReadonlySet<Id>,
+    taken: readonly Rect[] = []
+  ): void {
+    const middle = new Map<Id, Size>();
+    for (const [id, l] of this.labels) if (l.label) middle.set(id, l.label);
+    const roundedSlots = new Map<Id, { a: Point; b: Point }[]>();
+    for (const [id, list] of slots)
+      roundedSlots.set(
+        id,
+        list.map(s => ({ a: roundPoint(s.a), b: roundPoint(s.b) }))
+      );
+    const plan: LabelPlan = {
+      edges: this.edges,
+      nodes: [...this.nodeById.values()],
+      labels: middle,
+      titles: this.titles,
+      slots: roundedSlots,
+      ...(only ? { only } : {}),
+    };
+    placeLabels(
+      { nodes: this.nodes, groups: this.frames, edges: paths },
+      plan,
+      taken
+    );
+    for (const p of paths) {
+      if (only && !only.has(p.id)) continue;
+      for (const k of ['label', 'fromLabel', 'toLabel'] as const) {
+        const r = p[k];
+        if (r)
+          p[k] = { x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) };
+      }
+    }
+  }
+
+  /** Every drawn edge as a path, from the router's routes for its edges
+   *  and the plain line for the rest, labels placed, in document order. */
+  read(routes: readonly RoutedEdge[]): EdgePath[] {
+    const byId = new Map(routes.map(r => [r.id, r]));
+    const slots = new Map<Id, LabelSlot[]>();
+    const paths: EdgePath[] = [];
+    for (const e of this.edges) {
+      const r = byId.get(e.id);
+      if (r) {
+        paths.push(this.path(r, e));
+        if (r.slots) slots.set(e.id, r.slots);
+        continue;
+      }
+      const plain = this.plain(e);
+      if (plain) paths.push(plain);
+    }
+    this.placeLabels(paths, slots);
+    return paths;
+  }
+}

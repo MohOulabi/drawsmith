@@ -1,0 +1,1238 @@
+/* The router: routes every edge, spreads the ports on each side, settles
+   corridors and finds label slots, and keeps all of it so that moving one
+   obstacle reroutes only what the move affects.
+
+   Each edge is routed first with its ports at the middle of a side (or at
+   its exact port). Then the edges on each side of each box are spread
+   along it, in the order their routes leave in, so they do not cross each
+   other on the way out; spreading slides an end along its side, and when
+   the slid route would no longer be clear the edge is searched again with
+   its port fixed there. Last, corridors are settled (see settle.ts).
+
+   While something is dragged, `move` marks the edges it affects and `step`
+   reroutes them, as many as fit in the caller's frame, nearest first, and
+   settles only the corridors they touch. Edges still waiting keep their old
+   route with the moved end carried along. `settle` finishes the work and
+   settles everything, for when the drag ends. */
+
+import {
+  Buckets,
+  backs,
+  DX,
+  DY,
+  headingOf,
+  outlineHit,
+  overlaps,
+  segBox,
+  simplify,
+} from './geom';
+import {
+  type Block,
+  type Costs,
+  Searcher,
+  type SearchSpec,
+  type Terminal,
+} from './search';
+import {
+  CHANNEL,
+  clear,
+  nudge,
+  place,
+  type SettleContext,
+  type Settling,
+  unstair,
+} from './settle';
+import { slotsOf } from './slots';
+import type {
+  Box,
+  EdgeRequest,
+  Frame,
+  Obstacle,
+  Point,
+  RoutedEdge,
+  RouteInput,
+  RouterOptions,
+} from './types';
+
+interface Item extends Box {
+  id: string;
+  outline?: Point[][];
+  frame: boolean;
+}
+
+interface Ed {
+  req: EdgeRequest;
+  n: number;
+  /** Items at the two ends. */
+  ends: [number, number];
+  /** The route with ports at the middle of their sides. */
+  base: Point[];
+  /** The route with its ports spread along their sides. */
+  raw: Point[];
+  /** The settled route. */
+  out: Point[];
+  /** The side each end uses, as a heading out of its box; -1 for an exact
+   *  port or no route yet. */
+  sides: [number, number];
+  /** Where each end sits along its side after spreading; undefined at the
+   *  middle (or where the route was first found). */
+  t: [number | undefined, number | undefined];
+  runs: [number, number];
+  failed: boolean;
+  /** How many other edges the route crossed when it was found. */
+  crossed: number;
+  boxes: Box[];
+  slots?: RoutedEdge['slots'];
+}
+
+/** A router that keeps its work between calls. */
+export interface Router {
+  /** Every edge's current route, in input order. */
+  routes(): RoutedEdge[];
+  /**
+   * New boxes for some obstacles or frames, by id. An outline given
+   * replaces the old one; with none, the old outline moves with the box,
+   * or is dropped when the box changes size. Marks the edges this affects
+   * for rerouting; nothing is rerouted until `step`.
+   */
+  move(changes: (Obstacle | Frame)[]): void;
+  /**
+   * Reroutes marked edges until `timeUp` says the frame's time is up (at
+   * least one edge per call), then spreads their ports and settles the
+   * corridors they touch. Returns true when no marked edge is left.
+   */
+  step(timeUp?: () => boolean): boolean;
+  /** Reroutes every marked edge and settles every corridor. */
+  settle(): RoutedEdge[];
+  /** The edges marked and not yet rerouted, whose routes are their old
+   *  ones carried along with the moved boxes. */
+  waiting(): string[];
+}
+
+const PADS = [80, 320];
+/** Bits of a segment's number in the segment index that hold its place
+ *  in the route; the rest hold the edge's number. */
+const SEG_BITS = 8;
+/** How far either side of a segment its corridor is looked for. */
+const REACH = 56;
+/** Edges a timed frame slides along their sides besides those it
+ *  reroutes; the rest follow in the next frames. */
+const SLIDES = 12;
+/** The weight on the distance estimate while dragging. */
+const DRAG_GREED = 1.1;
+
+function contains(f: Box, b: Box): boolean {
+  return (
+    b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h
+  );
+}
+
+/** Heading of the step from a to b. */
+function heading(a: Point, b: Point): number {
+  if (b.x > a.x) return 0;
+  if (b.y > a.y) return 1;
+  if (b.x < a.x) return 2;
+  return 3;
+}
+
+/** Along a side: y for left and right, x for top and bottom. */
+function lat(p: Point, s: number): number {
+  return s & 1 ? p.x : p.y;
+}
+
+function withLat(p: Point, s: number, v: number): Point {
+  return s & 1 ? { x: v, y: p.y } : { x: p.x, y: v };
+}
+
+/** Where side `s` of `b` is at position `t` along it. */
+function face(b: Box, s: number, t: number): Point {
+  if (s === 0) return { x: b.x + b.w, y: t };
+  if (s === 2) return { x: b.x, y: t };
+  if (s === 1) return { x: t, y: b.y + b.h };
+  return { x: t, y: b.y };
+}
+
+function span(b: Box, s: number): [number, number] {
+  return s & 1 ? [b.x, b.x + b.w] : [b.y, b.y + b.h];
+}
+
+class Engine implements Router {
+  private items: Item[] = [];
+  private byId = new Map<string, number>();
+  private frames: number[] = [];
+  private edges: Ed[] = [];
+  private endsAt = new Map<number, number[]>();
+  private index = new Buckets();
+  private segs = new Buckets();
+  /** The ends on each side of each box: item * 4 + side, to edge * 2 + end. */
+  private groups = new Map<number, number[]>();
+  private queue: number[] = [];
+  /** Edges rerouted quickly during a drag, to route exactly on settle. */
+  private rough = new Set<number>();
+  private queued = new Set<number>();
+  /** Edges whose ports moved along their sides in a frame that ran out of
+   *  time; their routes follow in the next. */
+  private later = new Set<number>();
+  private searcher: Searcher;
+  private ctx: SettleContext;
+  private o: Required<RouterOptions>;
+  /** Whether the diagram runs in rows (its edges mostly join boxes side by
+   *  side) rather than in columns. */
+  private rows = true;
+
+  constructor(input: RouteInput, options: RouterOptions = {}) {
+    this.o = {
+      margin: 12,
+      run: 22,
+      cornerRadius: 8,
+      spacing: 8,
+      bendCost: 40,
+      crossingCost: 30,
+      frameCost: 120,
+      hysteresis: 0.15,
+      ...options,
+    };
+    const costs: Costs = {
+      margin: this.o.margin,
+      bend: this.o.bendCost,
+      crossing: this.o.crossingCost,
+      frame: this.o.frameCost,
+      hysteresis: 0,
+      greed: 1,
+    };
+    this.searcher = new Searcher(costs);
+    for (const o of input.obstacles) this.addItem(o, false);
+    for (const f of input.frames ?? []) this.addItem(f, true);
+    this.ctx = {
+      boxes: this.items,
+      frames: this.frames.map(i => this.items[i] as Item),
+      index: this.index,
+      margin: this.o.margin,
+      spacing: this.o.spacing,
+      radius: this.o.cornerRadius,
+    };
+    for (const req of input.edges) {
+      const a = this.byId.get(req.from.id);
+      const b = this.byId.get(req.to.id);
+      if (a === undefined || b === undefined) continue;
+      const n = this.edges.length;
+      this.edges.push({
+        req,
+        n,
+        ends: [a, b],
+        base: [],
+        raw: [],
+        out: [],
+        sides: [-1, -1],
+        t: [undefined, undefined],
+        runs: [0, 0],
+        failed: false,
+        crossed: 0,
+        boxes: [],
+      });
+      for (const i of a === b ? [a] : [a, b]) {
+        const list = this.endsAt.get(i);
+        if (list) list.push(n);
+        else this.endsAt.set(i, [n]);
+      }
+    }
+    let across = 0;
+    for (const e of this.edges) {
+      const [gx, gy] = apart(
+        this.items[e.ends[0]] as Item,
+        this.items[e.ends[1]] as Item
+      );
+      if (gx > 0 !== gy > 0) across += gx > 0 ? 1 : -1;
+    }
+    this.rows = across >= 0;
+    for (const e of this.edges) this.routeBase(e, e.req.previous);
+    // Each edge saw only the edges before it. Edges that cross others
+    // are searched again now that every route is known.
+    for (const e of this.edges)
+      if (e.crossed) this.routeBase(e, e.req.previous);
+    // Twice, so a straight edge's two ends can agree on their line.
+    const keys = [...this.groups.keys()].sort((x, y) => x - y);
+    for (const key of [...keys, ...keys]) this.spread(key);
+    for (const e of this.edges) this.applySlides(e);
+    this.settleEdges(this.edges);
+  }
+
+  private addItem(b: Obstacle | Frame, frame: boolean): void {
+    if (this.byId.has(b.id)) return;
+    const n = this.items.length;
+    const item: Item = { id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, frame };
+    const outline = (b as Obstacle).outline;
+    if (outline) item.outline = outline;
+    this.items.push(item);
+    this.byId.set(b.id, n);
+    if (frame) this.frames.push(n);
+    else this.index.add(n, item);
+  }
+
+  waiting(): string[] {
+    return [...this.queue, ...this.later].map(
+      n => (this.edges[n] as Ed).req.id
+    );
+  }
+
+  routes(): RoutedEdge[] {
+    return this.edges.map(e => {
+      const r: RoutedEdge = { id: e.req.id, points: e.out };
+      if (e.slots) r.slots = e.slots;
+      if (e.failed) r.failed = true;
+      return r;
+    });
+  }
+
+  /* ---- Searching one edge ---- */
+
+  /** Whether the stretch at the far end of b, seen from a, is inside it:
+   *  a frame end whose other end is one of its members. */
+  private inward(e: Ed, end: number): boolean {
+    const x = this.items[e.ends[end] as number] as Item;
+    const y = this.items[e.ends[1 - end] as number] as Item;
+    return x.frame && x !== y && contains(x, y);
+  }
+
+  private terminal(
+    e: Ed,
+    end: number,
+    s: number,
+    t: number,
+    L: number,
+    exact?: Point
+  ): Terminal {
+    const x = this.items[e.ends[end] as number] as Item;
+    // Within the reach of the shape, so the port lands on its outline.
+    const [lo, hi] = reach(x, s, false) as [number, number];
+    t = Math.min(hi, Math.max(lo, t));
+    const f = exact ?? face(x, s, t);
+    const d = this.inward(e, end) ? (s + 2) & 3 : s;
+    const stub = {
+      x: f.x + (DX[d] as number) * L,
+      y: f.y + (DY[d] as number) * L,
+    };
+    const port =
+      exact ?? ((!x.frame && x.outline && outlineHit(x.outline, s, t)) || f);
+    return { port, stub, d, extra: 0 };
+  }
+
+  /** The terminals one end may use. `fix` pins the side the end uses now,
+   *  and its position along it where one is given. */
+  private terminals(
+    e: Ed,
+    end: number,
+    L: (side: number) => number,
+    prev: Point[] | undefined,
+    fix?: [number | undefined, number | undefined]
+  ): Terminal[] {
+    const r = end ? e.req.to : e.req.from;
+    const x = this.items[e.ends[end] as number] as Item;
+    if (r.port) {
+      const p = r.port;
+      let s = r.sides?.[0] ? headingOf(r.sides[0]) : -1;
+      if (s < 0) {
+        // The box side nearest the port.
+        const ds = [x.x + x.w - p.x, x.y + x.h - p.y, p.x - x.x, p.y - x.y];
+        s = 0;
+        for (let i = 1; i < 4; i++)
+          if ((ds[i] as number) < (ds[s] as number)) s = i;
+      }
+      return [this.terminal(e, end, s, 0, L(s), p)];
+    }
+    const loop = e.ends[0] === e.ends[1];
+    let sides = loop
+      ? [headingOf(e.req.loopSide ?? 'right')]
+      : r.sides?.length
+        ? r.sides.map(headingOf)
+        : [0, 1, 2, 3];
+    if (fix && (e.sides[end] as number) >= 0) sides = [e.sides[end] as number];
+    else if (!loop && !r.sides?.length && !x.frame) {
+      // A node with twice as many edges as its sides have room for sends
+      // each edge out of the side that faces its other end, so its fans
+      // keep to one direction each and do not cross.
+      const busy = (this.endsAt.get(e.ends[end] as number) ?? []).length;
+      if (busy > (4 * (x.w + x.h)) / this.o.spacing) {
+        const y = this.items[e.ends[1 - end] as number] as Item;
+        sides = [facing(x, y, this.rows)];
+      }
+    }
+    // The side the previous route used, for hysteresis.
+    let was = -1;
+    if (prev && prev.length > 1) {
+      const p0 = (end ? prev[prev.length - 1] : prev[0]) as Point;
+      const p1 = (end ? prev[prev.length - 2] : prev[1]) as Point;
+      was = heading(p0, p1);
+      if (this.inward(e, end)) was = (was + 2) & 3;
+    }
+    const out: Terminal[] = [];
+    const y = this.items[e.ends[1 - end] as number] as Item;
+    for (const s of sides) {
+      const [lo, hi] = reach(x, s, false) as [number, number];
+      const ts = [
+        fix?.[end] ?? (loop ? lo + ((hi - lo) * (end + 1)) / 3 : (lo + hi) / 2),
+      ];
+      // Where this side faces the other end's opposite side across a gap,
+      // a port in the middle of their common stretch joins them with one
+      // straight line.
+      const common =
+        fix || loop || x.frame || y.frame
+          ? undefined
+          : aligned(x, y, s, this.o.spacing);
+      if (common !== undefined && Math.abs(common - (ts[0] as number)) > 0.5)
+        ts.push(common);
+      for (const t of ts) {
+        const term = this.terminal(e, end, s, t, L(s));
+        if (was >= 0 && s !== was) term.extra += this.o.bendCost;
+        if (this.stubFree(term.stub, e)) out.push(term);
+      }
+    }
+    return out;
+  }
+
+  /** Whether p is outside every obstacle other than the edge's ends. */
+  private stubFree(p: Point, e: Ed): boolean {
+    for (const i of this.index.query({ x: p.x, y: p.y, w: 0, h: 0 })) {
+      if (i === e.ends[0] || i === e.ends[1]) continue;
+      const o = this.items[i] as Item;
+      if (p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h)
+        return false;
+    }
+    return true;
+  }
+
+  /** Searches a route for e, optionally with both ports pinned. A
+   *  self-loop leaves and comes back at the same distance from its side,
+   *  shorter if a neighbour is close. */
+  private search(
+    e: Ed,
+    prev: Point[] | undefined,
+    fix?: [number | undefined, number | undefined],
+    loopRun?: number
+  ): { points: Point[]; runs: [number, number]; crossings: number } | null {
+    const { margin: m, run } = this.o;
+    const A = this.items[e.ends[0]] as Item;
+    const B = this.items[e.ends[1]] as Item;
+    if (A === B && loopRun === undefined) {
+      const L = Math.max(e.req.from.run ?? m, e.req.to.run ?? run);
+      for (const l of [L, m, m / 2]) {
+        const found = this.search(e, prev, fix, l);
+        if (found) return found;
+      }
+      return null;
+    }
+    const LA = Math.max(1, loopRun ?? e.req.from.run ?? m);
+    const LB = Math.max(1, loopRun ?? e.req.to.run ?? run);
+    let sA = LA;
+    let sB = LB;
+    // The side of each end that faces the other across a gap, if any.
+    let fA = -1;
+    let fB = -1;
+    if (A !== B && !A.frame && !B.frame) {
+      // Ends closer than their two runs: across that gap the runs are
+      // shortened, the start's first, and each end's clearance kept inside
+      // its own run, so neighbours connect straight across a narrow gap.
+      const gx = Math.max(A.x, B.x) - Math.min(A.x + A.w, B.x + B.w);
+      const gy = Math.max(A.y, B.y) - Math.min(A.y + A.h, B.y + B.h);
+      const g = Math.max(gx, gy);
+      if (g > 0 && g < LA + LB + 2) {
+        sB = Math.min(LB, Math.max(1, g - 2));
+        sA = Math.max(1, Math.min(LA, g - sB - 1));
+        const before = gx >= gy ? A.x < B.x : A.y < B.y;
+        fA = (gx >= gy ? 0 : 1) + (before ? 0 : 2);
+        fB = (fA + 2) & 3;
+      }
+    }
+    const mA = Math.min(m, sA);
+    const mB = A === B ? mA : Math.min(m, sB);
+    const starts = this.terminals(e, 0, s => (s === fA ? sA : LA), prev, fix);
+    const goals = this.terminals(e, 1, s => (s === fB ? sB : LB), prev, fix);
+    if (!starts.length || !goals.length) return null;
+    const wps = e.req.waypoints ?? [];
+    const stops: (Terminal[] | Point)[] = [starts, ...wps, goals];
+    this.searcher.costs.hysteresis = prev ? this.o.hysteresis : 0;
+    const asTerm = (p: Terminal[] | Point): Terminal[] =>
+      Array.isArray(p) ? p : [{ port: p, stub: p, d: -1, extra: 0 }];
+    // A window round each leg, larger if no route fits, and last the whole
+    // diagram. With both ports pinned (after spreading) a nearby route or
+    // none: an unreachable port would otherwise flood the whole window.
+    for (const pad of fix ? PADS : [...PADS, -1]) {
+      const pts: Point[] = [];
+      let crossings = 0;
+      let ok = true;
+      for (let k = 0; k + 1 < stops.length && ok; k++) {
+        const st = asTerm(stops[k] as Terminal[] | Point);
+        const go = asTerm(stops[k + 1] as Terminal[] | Point);
+        const lw = grow(
+          boxOf(
+            pad < 0
+              ? [...wps, ...this.items.flatMap(corners)]
+              : [...st, ...go].flatMap(t => [t.port, t.stub])
+          ),
+          pad < 0 ? 2 * m : pad
+        );
+        const spec: SearchSpec = {
+          win: lw,
+          blocks: this.blocks(lw, e, mA, mB),
+          frames: this.framesIn(lw),
+          others: this.othersIn(lw, e.n),
+          starts: st,
+          goals: go,
+          xs: this.extraLines(st, go, A, B, true),
+          ys: this.extraLines(st, go, A, B, false),
+          free: wps,
+          ...(prev && { prev }),
+          ...(fix && { limit: 60_000 }),
+        };
+        // Across a dense diagram the tolls for crossing other edges can
+        // make the search run out of steps; a route that crosses is still
+        // better than none.
+        const found =
+          this.searcher.find(spec) ??
+          (spec.others.length
+            ? this.searcher.find({ ...spec, others: [] })
+            : null);
+        if (!found) ok = false;
+        else {
+          pts.push(...found.points);
+          crossings += found.crossings;
+        }
+      }
+      if (!ok) continue;
+      const out = simplify(pts);
+      const n = out.length;
+      const d0 = n > 1 ? heading(out[0] as Point, out[1] as Point) : -1;
+      const d1 = n > 1 ? heading(out[n - 1] as Point, out[n - 2] as Point) : -1;
+      return {
+        points: out,
+        runs: [d0 === fA ? sA : LA, d1 === fB ? sB : LB],
+        crossings,
+      };
+    }
+    return null;
+  }
+
+  private extraLines(
+    st: Terminal[],
+    go: Terminal[],
+    A: Box,
+    B: Box,
+    xAxis: boolean
+  ): number[] {
+    const v: number[] = [];
+    for (const t of [...st, ...go])
+      v.push(xAxis ? t.port.x : t.port.y, xAxis ? t.stub.x : t.stub.y);
+    const [a0, a1, b0, b1] = xAxis
+      ? [A.x, A.x + A.w, B.x, B.x + B.w]
+      : [A.y, A.y + A.h, B.y, B.y + B.h];
+    // The middle of the gap between the ends, where a clean route runs.
+    if (b0 > a1 || a0 > b1) v.push((Math.max(a0, b0) + Math.min(a1, b1)) / 2);
+    return v;
+  }
+
+  private blocks(win: Box, e: Ed, mA: number, mB: number): Block[] {
+    const out: Block[] = [];
+    for (const i of this.index.query(grow(win, this.o.margin))) {
+      const o = this.items[i] as Item;
+      const mo = i === e.ends[0] ? mA : i === e.ends[1] ? mB : this.o.margin;
+      if (overlaps(o, win, mo))
+        out.push({ x: o.x, y: o.y, w: o.w, h: o.h, m: mo });
+    }
+    return out;
+  }
+
+  private framesIn(win: Box): Box[] {
+    return this.frames
+      .map(i => this.items[i] as Item)
+      .filter(f => overlaps(f, win))
+      .sort((a, b) => a.w * a.h - b.w * b.h)
+      .slice(0, 32);
+  }
+
+  private othersIn(win: Box, self: number): number[] {
+    const out: number[] = [];
+    for (const id of this.segs.query(win)) {
+      if (id >> SEG_BITS === self) continue;
+      const [a, b] = this.segment(id);
+      if (overlaps(segBox(a, b), win, 1)) out.push(a.x, a.y, b.x, b.y);
+    }
+    return out;
+  }
+
+  /** The ends of a raw segment, by its number in the segment index: the
+   *  edge's number, shifted, and the segment's place in the route. */
+  private segment(id: number): [Point, Point] {
+    const pts = (this.edges[id >> SEG_BITS] as Ed).raw;
+    const k = id & ((1 << SEG_BITS) - 1);
+    return [pts[k] as Point, pts[k + 1] as Point];
+  }
+
+  /** Routes e with its ports at the middle of their sides. */
+  private routeBase(e: Ed, prev: Point[] | undefined): void {
+    this.leaveGroups(e);
+    const found = this.search(e, prev);
+    e.t = [undefined, undefined];
+    if (!found) {
+      const A = this.items[e.ends[0]] as Item;
+      const B = this.items[e.ends[1]] as Item;
+      const a = { x: A.x + A.w / 2, y: A.y + A.h / 2 };
+      const b = { x: B.x + B.w / 2, y: B.y + B.h / 2 };
+      e.base = simplify([a, { x: b.x, y: a.y }, b]);
+      e.sides = [-1, -1];
+      e.failed = true;
+      e.runs = [0, 0];
+    } else {
+      const fixed = this.fixedIndices(e, found.points);
+      e.base = unstair(this.ctx, found.points, fixed);
+      e.runs = found.runs;
+      e.crossed = found.crossings;
+      e.failed = false;
+      const n = e.base.length;
+      for (const end of [0, 1]) {
+        if ((end ? e.req.to : e.req.from).port || n < 2) {
+          e.sides[end] = -1;
+          continue;
+        }
+        const p0 = (end ? e.base[n - 1] : e.base[0]) as Point;
+        const p1 = (end ? e.base[n - 2] : e.base[1]) as Point;
+        const d = heading(p0, p1);
+        e.sides[end] = this.inward(e, end) ? (d + 2) & 3 : d;
+      }
+    }
+    for (const end of [0, 1]) {
+      const s = e.sides[end] as number;
+      if (s < 0) continue;
+      const key = (e.ends[end] as number) * 4 + s;
+      const list = this.groups.get(key);
+      if (list) list.push(e.n * 2 + end);
+      else this.groups.set(key, [e.n * 2 + end]);
+    }
+    this.setRaw(e, e.base);
+  }
+
+  private fixedIndices(e: Ed, pts: Point[]): number[] {
+    const out: number[] = [];
+    for (const w of e.req.waypoints ?? []) {
+      const i = pts.findIndex(p => p.x === w.x && p.y === w.y);
+      if (i >= 0) out.push(i);
+    }
+    return out;
+  }
+
+  private leaveGroups(e: Ed): number[] {
+    const keys: number[] = [];
+    for (const end of [0, 1]) {
+      const s = e.sides[end] as number;
+      if (s < 0) continue;
+      const key = (e.ends[end] as number) * 4 + s;
+      const list = this.groups.get(key);
+      if (!list) continue;
+      const at = list.indexOf(e.n * 2 + end);
+      if (at >= 0) list.splice(at, 1);
+      keys.push(key);
+    }
+    return keys;
+  }
+
+  private setRaw(e: Ed, pts: Point[]): void {
+    e.boxes.forEach((b, k) => {
+      this.segs.remove((e.n << SEG_BITS) + k, b);
+    });
+    e.raw = pts;
+    e.boxes = [];
+    for (let k = 1; k < pts.length; k++) {
+      const b = grow(segBox(pts[k - 1] as Point, pts[k] as Point), 1);
+      // Segments beyond the index's room are left out of it.
+      if (k > 1 << SEG_BITS) break;
+      e.boxes.push(b);
+      this.segs.add((e.n << SEG_BITS) + k - 1, b);
+    }
+  }
+
+  /* ---- Spreading ports along a side ---- */
+
+  /** Orders the ends on one side and gives each its place along it.
+   *  Returns the edges whose place changed. */
+  private spread(key: number): number[] {
+    const refs = this.groups.get(key) ?? [];
+    const item = this.items[key >> 2] as Item;
+    const s = key & 3;
+    const rows = refs.map(ref => {
+      const e = this.edges[ref >> 1] as Ed;
+      const end = ref & 1;
+      const pts = end ? [...e.base].reverse() : e.base;
+      const p0 = pts[0] as Point;
+      const l0 = lat(p0, s);
+      // Which way the route turns first, and how far out.
+      let turn = 0;
+      let depth = 0;
+      for (let k = 1; k < pts.length; k++) {
+        const q = pts[k] as Point;
+        if (lat(q, s) !== l0) {
+          turn = lat(q, s) < l0 ? -1 : 1;
+          const p = pts[k - 1] as Point;
+          depth = Math.abs(p.x - p0.x) + Math.abs(p.y - p0.y);
+          break;
+        }
+      }
+      const far = lat(pts[pts.length - 1] as Point, s);
+      return { ref, turn, depth, far };
+    });
+    rows.sort(
+      (a, b) =>
+        a.turn - b.turn ||
+        (a.turn < 0 ? a.depth - b.depth : b.depth - a.depth) ||
+        a.far - b.far ||
+        a.ref - b.ref
+    );
+    // Along the flat part of the side where there is one, so a spread end
+    // sits as deep in the shape as the middle one.
+    const [lo, hi] =
+      reach(item, s, true) ?? (reach(item, s, false) as [number, number]);
+    const n = rows.length;
+    const changed: number[] = [];
+    // The first wish of each end is to stay in line with its other end,
+    // for a straight edge: where that end already sits, else where the
+    // search put it. The second is an even spread. Then the ends keep
+    // their order and some room between them, as near their wishes as
+    // that allows.
+    const weight: number[] = [];
+    const wish = rows.map((row, k) => {
+      const e = this.edges[row.ref >> 1] as Ed;
+      const end = row.ref & 1;
+      const straight = e.base.length === 2 && !e.failed;
+      weight.push(straight ? 20 : 1);
+      return straight
+        ? (e.t[1 - end] ?? lat(e.base[end ? 1 : 0] as Point, s))
+        : lo + ((k + 1) * (hi - lo)) / (n + 1);
+    });
+    const gap = Math.min(2 * this.o.spacing, (hi - lo) / (n + 1));
+    const at =
+      n < 2
+        ? wish.map(w => Math.min(hi, Math.max(lo, w)))
+        : (place(
+            wish,
+            wish.map(() => lo + gap / 2),
+            wish.map(() => hi - gap / 2),
+            gap,
+            true,
+            weight
+          ) as number[]);
+    rows.forEach((row, k) => {
+      const e = this.edges[row.ref >> 1] as Ed;
+      const end = row.ref & 1;
+      const base = lat(e.base[end ? e.base.length - 1 : 0] as Point, s);
+      const t = Math.abs((at[k] as number) - base) < 1e-9 ? undefined : at[k];
+      if (e.t[end] !== t) {
+        e.t[end] = t;
+        changed.push(e.n);
+      }
+    });
+    return changed;
+  }
+
+  /** Builds the raw route from the base route and the spread positions. */
+  private applySlides(e: Ed): void {
+    if (e.failed || (e.t[0] === undefined && e.t[1] === undefined)) {
+      this.setRaw(e, e.base);
+      return;
+    }
+    let pts = e.base.map(p => ({ x: p.x, y: p.y }));
+    const n = pts.length;
+    const [s0, s1] = e.sides;
+    // A straight route stays straight when its ends agree; otherwise it is
+    // searched again between its two ports.
+    let ok = true;
+    if (n === 2) {
+      const a = pts[0] as Point;
+      const b = pts[1] as Point;
+      const ta = e.t[0] ?? lat(a, s0 as number);
+      const tb = e.t[1] ?? lat(b, s1 as number);
+      ok = ta === tb;
+      pts = [withLat(a, s0 as number, ta), withLat(b, s1 as number, tb)];
+    } else {
+      for (const end of [0, 1]) {
+        const t = e.t[end];
+        if (t === undefined) continue;
+        const s = e.sides[end] as number;
+        const i0 = end ? n - 1 : 0;
+        const i1 = end ? n - 2 : 1;
+        pts[i0] = withLat(pts[i0] as Point, s, t);
+        pts[i1] = withLat(pts[i1] as Point, s, t);
+      }
+    }
+    // Ports back onto the outline.
+    for (const end of [0, 1]) {
+      const t = e.t[end];
+      if (t === undefined) continue;
+      const x = this.items[e.ends[end] as number] as Item;
+      if (x.frame || !x.outline) continue;
+      const i0 = end ? pts.length - 1 : 0;
+      const hit = outlineHit(x.outline, e.sides[end] as number, t);
+      if (hit) pts[i0] = hit;
+    }
+    if (ok && this.slidOk(e, pts)) {
+      this.setRaw(e, simplify(pts));
+      return;
+    }
+    const found = this.search(e, e.base, e.t);
+    this.setRaw(
+      e,
+      found
+        ? unstair(this.ctx, found.points, this.fixedIndices(e, found.points))
+        : e.base
+    );
+  }
+
+  private slidOk(e: Ed, raw: Point[]): boolean {
+    const pts = simplify(raw);
+    const n = pts.length;
+    if (n < 2 || backs(pts) > backs(e.base)) return false;
+    const m = this.o.margin - 0.5;
+    const len = (i: number): number => {
+      const a = pts[i] as Point;
+      const b = pts[i + 1] as Point;
+      return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    };
+    if (len(0) < e.runs[0] - 1e-9 || len(n - 2) < e.runs[1] - 1e-9)
+      return false;
+    for (let i = 0; i + 1 < n; i++) {
+      const a = pts[i] as Point;
+      const b = pts[i + 1] as Point;
+      if (a.x !== b.x && a.y !== b.y) return false;
+      const ends = i === 0 || i === n - 2;
+      if (!clear(this.ctx, a, b, m, e.ends)) return false;
+      // Away from its own ends, a route keeps out of them too.
+      if (!ends && !clear(this.ctx, a, b, 0, [])) return false;
+    }
+    return true;
+  }
+
+  /* ---- Settling ---- */
+
+  /** Settles `list`, fitting it around `around`, which stays as it is. */
+  private settleEdges(list: Ed[], around: Ed[] = []): void {
+    // Of the edges that stay, only the segments that can share a corridor
+    // with those that move matter, each on its own and pinned.
+    const near = new Buckets();
+    list.forEach((e, i) => {
+      for (const b of e.boxes) near.add(i, grow(b, CHANNEL));
+    });
+    const still: Settling[] = [];
+    for (const e of around)
+      for (let k = 1; k < e.out.length && !e.failed; k++) {
+        const a = e.out[k - 1] as Point;
+        const b = e.out[k] as Point;
+        if (near.query(segBox(a, b)).length)
+          still.push({
+            pts: [{ ...a }, { ...b }],
+            runs: [0, 0],
+            fixed: [0, 1],
+            slide: [null, null],
+            ends: [],
+          });
+      }
+    const work: Settling[] = list.map(e => ({
+      pts: e.raw.map(p => ({ x: p.x, y: p.y })),
+      runs: e.runs,
+      fixed: this.fixedIndices(e, e.raw),
+      // An end may still slide along its side, to keep it off an edge
+      // that ends on the facing side at the same place.
+      slide: [0, 1].map(end => {
+        const s = e.sides[end] as number;
+        if (s < 0 || this.inward(e, end)) return null;
+        const flat = reach(this.items[e.ends[end] as number] as Item, s, true);
+        if (!flat) return null;
+        const [lo, hi] = flat;
+        const inset = Math.min(this.o.spacing, (hi - lo) / 4);
+        return [lo + inset, hi - inset];
+      }) as Settling['slide'],
+      ends: e.ends,
+    }));
+    nudge(this.ctx, [
+      ...work.filter((_, i) => !(list[i] as Ed).failed),
+      ...still,
+    ]);
+    list.forEach((e, i) => {
+      let pts = (work[i] as Settling).pts;
+      // Never let settling turn a route back on itself.
+      if (backs(pts) > backs(e.raw)) pts = e.raw.map(p => ({ ...p }));
+      // Ends that slid go back onto their outline.
+      for (const end of [0, 1]) {
+        const x = this.items[e.ends[end] as number] as Item;
+        const s = e.sides[end] as number;
+        if (!x.outline || x.frame || s < 0) continue;
+        const at = end ? pts.length - 1 : 0;
+        const hit = outlineHit(x.outline, s, lat(pts[at] as Point, s));
+        if (hit) pts[at] = hit;
+      }
+      e.out = pts;
+      const label = e.req.label;
+      if (label) e.slots = slotsOf(this.ctx, e.out, label, e.runs);
+    });
+  }
+
+  /** The seeds and the edges with a segment that runs alongside one of
+   *  theirs, close enough to share its corridor, in edge order. */
+  private around(seeds: Set<number>): Ed[] {
+    const all = new Set(seeds);
+    for (const n of seeds) {
+      const pts = (this.edges[n] as Ed).raw;
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1] as Point;
+        const b = pts[k] as Point;
+        const horiz = a.y === b.y;
+        const s = segBox(a, b);
+        const q = horiz
+          ? { x: s.x, y: s.y - REACH, w: s.w, h: 2 * REACH }
+          : { x: s.x - REACH, y: s.y, w: 2 * REACH, h: s.h };
+        for (const id of this.segs.query(q)) {
+          const m = id >> SEG_BITS;
+          if (all.has(m)) continue;
+          const [c, d] = this.segment(id);
+          if ((c.y === d.y) === horiz && overlaps(segBox(c, d), q)) all.add(m);
+        }
+      }
+    }
+    return [...all].sort((a, b) => a - b).map(n => this.edges[n] as Ed);
+  }
+
+  /** Settles the `seeds` in their corridors, around the edges beside
+   *  them, which stay. Where an edge that stayed is left lying on a
+   *  settled one, it is settled too, up to `rounds` times; what is still
+   *  left over waits for the full settle when the drag ends. */
+  private settleNear(seeds: Set<number>, rounds: number): void {
+    const waiting = (e: Ed): boolean => this.queued.has(e.n);
+    let inner = seeds;
+    for (let round = 0; round < rounds; round++) {
+      // The seeds move; the edges in their corridors stay put.
+      const near = this.around(inner);
+      const moved = near.filter(e => inner.has(e.n) && !waiting(e));
+      const still = near.filter(e => !moved.includes(e));
+      this.settleEdges(moved, still);
+      const lines = new Map<string, [number, number][]>();
+      const each = (
+        e: Ed,
+        f: (key: string, lo: number, hi: number) => void
+      ) => {
+        for (let k = 1; k < e.out.length; k++) {
+          const a = e.out[k - 1] as Point;
+          const b = e.out[k] as Point;
+          const h = a.y === b.y;
+          f(
+            `${h ? 'h' : 'v'}${h ? a.y : a.x}`,
+            Math.min(h ? a.x : a.y, h ? b.x : b.y),
+            Math.max(h ? a.x : a.y, h ? b.x : b.y)
+          );
+        }
+      };
+      for (const e of moved)
+        each(e, (key, lo, hi) => {
+          const list = lines.get(key);
+          if (list) list.push([lo, hi]);
+          else lines.set(key, [[lo, hi]]);
+        });
+      // The edges that stayed and now share a stretch of line with one
+      // that moved.
+      const hit = still.filter(f => {
+        let on = false;
+        each(f, (key, lo, hi) => {
+          for (const [l, h] of lines.get(key) ?? [])
+            if (Math.min(h, hi) - Math.max(l, lo) > 0.5) on = true;
+        });
+        return on;
+      });
+      if (!hit.length) return;
+      inner = new Set([...inner, ...hit.map(e => e.n)]);
+    }
+  }
+
+  /* ---- Moving things ---- */
+
+  move(changes: (Obstacle | Frame)[]): void {
+    const fresh: { n: number; d: number }[] = [];
+    for (const c of changes) {
+      const i = this.byId.get(c.id);
+      if (i === undefined) continue;
+      const it = this.items[i] as Item;
+      const old: Box = { x: it.x, y: it.y, w: it.w, h: it.h };
+      if (!it.frame) this.index.remove(i, it);
+      it.x = c.x;
+      it.y = c.y;
+      it.w = c.w;
+      it.h = c.h;
+      const dx = c.x - old.x;
+      const dy = c.y - old.y;
+      const outline = (c as Obstacle).outline;
+      if (outline) it.outline = outline;
+      else if (it.outline && c.w === old.w && c.h === old.h)
+        it.outline = it.outline.map(poly =>
+          poly.map(p => ({ x: p.x + dx, y: p.y + dy }))
+        );
+      else delete it.outline;
+      if (!it.frame) this.index.add(i, it);
+      const cx = c.x + c.w / 2;
+      const cy = c.y + c.h / 2;
+      for (const n of this.endsAt.get(i) ?? []) {
+        const e = this.edges[n] as Ed;
+        this.carry(e, i, dx, dy);
+        const other = this.items[e.ends[e.ends[0] === i ? 1 : 0]] as Item;
+        fresh.push({
+          n,
+          d:
+            Math.abs(other.x + other.w / 2 - cx) +
+            Math.abs(other.y + other.h / 2 - cy),
+        });
+      }
+      if (it.frame) continue;
+      // Edges the box now comes too close to are rerouted at once; those
+      // that went round where it was may take a shorter way, which can
+      // wait for the settle when the drag ends.
+      for (const b of [old, it])
+        for (const id of this.segs.query(grow(b, this.o.margin))) {
+          const [p, q] = this.segment(id);
+          if (!overlaps(segBox(p, q), b, this.o.margin - 0.5)) continue;
+          if (b === it)
+            fresh.push({ n: id >> SEG_BITS, d: Number.POSITIVE_INFINITY });
+          else this.rough.add(id >> SEG_BITS);
+        }
+    }
+    // Nearest first; those already waiting keep their place.
+    fresh.sort((a, b) => a.d - b.d || a.n - b.n);
+    for (const { n } of fresh)
+      if (!this.queued.has(n)) {
+        this.queued.add(n);
+        this.queue.push(n);
+      }
+  }
+
+  /** Carries the end of a waiting edge along with its moved box, so it
+   *  stays attached until it is rerouted. */
+  private carry(e: Ed, item: number, dx: number, dy: number): void {
+    const pts = e.out.map(p => ({ x: p.x, y: p.y }));
+    for (const end of [0, 1]) {
+      if (e.ends[end] !== item || pts.length < 2) continue;
+      const i0 = end ? pts.length - 1 : 0;
+      const i1 = end ? pts.length - 2 : 1;
+      const p0 = pts[i0] as Point;
+      const p1 = pts[i1] as Point;
+      const level = p0.y === p1.y;
+      pts[i0] = { x: p0.x + dx, y: p0.y + dy };
+      if (pts.length === 2) {
+        const q = pts[i0] as Point;
+        pts.splice(1, 0, level ? { x: p1.x, y: q.y } : { x: q.x, y: p1.y });
+        continue;
+      }
+      if (pts.length > 3) {
+        // The end's first corner moves with it, so its run keeps its
+        // length; the next corner follows across.
+        const i2 = end ? pts.length - 3 : 2;
+        const p2 = pts[i2] as Point;
+        pts[i1] = { x: p1.x + dx, y: p1.y + dy };
+        pts[i2] = level ? { x: p2.x + dx, y: p2.y } : { x: p2.x, y: p2.y + dy };
+      } else
+        pts[i1] = level ? { x: p1.x, y: p1.y + dy } : { x: p1.x + dx, y: p1.y };
+    }
+    e.out = simplify(pts);
+  }
+
+  step(timeUp?: () => boolean): boolean {
+    return this.advance(timeUp, false);
+  }
+
+  /** Reroutes marked edges; while dragging (`exact` false) with a search
+   *  that is quicker and a little less thorough. */
+  private advance(
+    timeUp: (() => boolean) | undefined,
+    exact: boolean
+  ): boolean {
+    if (!this.queue.length && !this.later.size) return true;
+    // While dragging, crossing tolls are left out: they make the search
+    // look much further for little gain in a route that lasts one frame.
+    this.searcher.costs.greed = exact ? 1 : DRAG_GREED;
+    this.searcher.costs.crossing = exact ? this.o.crossingCost : 0;
+    const touched = new Set<number>(this.later);
+    this.later.clear();
+    const routed = new Set<number>();
+    const keys = new Set<number>();
+    while (this.queue.length && !(routed.size && timeUp?.())) {
+      const n = this.queue.shift() as number;
+      this.queued.delete(n);
+      const e = this.edges[n] as Ed;
+      // The sides the edge leaves, before and after, are spread again.
+      const sides = (): void => {
+        for (const end of [0, 1])
+          if ((e.sides[end] as number) >= 0)
+            keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
+      };
+      sides();
+      this.routeBase(e, e.base.length ? e.base : e.req.previous);
+      if (exact) this.rough.delete(n);
+      else this.rough.add(n);
+      sides();
+      routed.add(n);
+      touched.add(n);
+    }
+    // On drop twice, so a straight edge's two ends agree on their line.
+    const sorted = [...keys].sort((a, b) => a - b);
+    for (const k of exact ? [...sorted, ...sorted] : sorted)
+      for (const n of this.spread(k)) touched.add(n);
+    // Edges still waiting keep the route carried along with their end;
+    // their base belongs to where the box was. In a timed frame, edges
+    // whose ports only moved along their side follow a few at a time, and
+    // all of them wait when the frame's time is up.
+    const late = timeUp?.();
+    let slid = 0;
+    for (const n of [...touched].sort((a, b) => a - b))
+      if (this.queued.has(n)) touched.delete(n);
+      else if (timeUp && !routed.has(n) && (late || ++slid > SLIDES)) {
+        touched.delete(n);
+        this.later.add(n);
+      }
+    for (const n of [...touched].sort((a, b) => a - b))
+      this.applySlides(this.edges[n] as Ed);
+    // While edges still wait, frames stay short: one round of settling,
+    // and the rest once the queue is empty.
+    const rest = this.queue.length + this.later.size;
+    this.settleNear(touched, exact && !rest ? 3 : 2);
+    return rest === 0;
+  }
+
+  settle(): RoutedEdge[] {
+    // Everything rerouted quickly while dragging is routed again exactly.
+    for (const n of [...this.rough].sort((a, b) => a - b))
+      if (!this.queued.has(n)) {
+        this.queued.add(n);
+        this.queue.push(n);
+      }
+    this.rough.clear();
+    while (!this.advance(undefined, true)) {
+      // Every marked edge, without a time limit.
+    }
+    this.settleEdges(this.edges);
+    return this.routes();
+  }
+}
+
+/** Where side `s` of the item is straight and on its box: all of it for a
+ *  box, the flat part of an outline that touches the side, or undefined
+ *  when the outline only touches it at a point. An end can slide along
+ *  this part and stay on the outline at the same depth. */
+/** How far the shape reaches along side `s`: the extent of its outline's
+ *  corners, or the box's; a port outside it would be in the air beside the
+ *  shape. With `flat`, only where the side is straight and on its box (all
+ *  of it for a box), or undefined when the outline only touches it at a
+ *  point: an end can slide along that part and stay at the same depth. */
+function reach(
+  x: Item,
+  s: number,
+  flat: boolean
+): [number, number] | undefined {
+  if (!x.outline || x.frame) return span(x, s);
+  const at = lat(face(x, s, 0), s + 1);
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const poly of x.outline)
+    for (const p of poly)
+      if (!flat || Math.abs(lat(p, s + 1) - at) < 0.01) {
+        lo = Math.min(lo, lat(p, s));
+        hi = Math.max(hi, lat(p, s));
+      }
+  return hi > lo || !flat ? [lo, hi] : undefined;
+}
+
+/** The middle of the stretch where side `s` of `a` and the opposite side
+ *  of `b` face each other across a gap, along the flat parts of both;
+ *  undefined when they do not, or share less than `room`. */
+function aligned(
+  a: Item,
+  b: Item,
+  s: number,
+  room: number
+): number | undefined {
+  const gap =
+    s === 0
+      ? b.x - a.x - a.w
+      : s === 2
+        ? a.x - b.x - b.w
+        : s === 1
+          ? b.y - a.y - a.h
+          : a.y - b.y - b.h;
+  // A side with no flat part (a diamond's corner, a circle) meets the
+  // line only at its middle.
+  const mid = (x: Item, t: number): [number, number] => {
+    const [l, h] = reach(x, t, false) as [number, number];
+    return [(l + h) / 2, (l + h) / 2];
+  };
+  const fa = reach(a, s, true) ?? mid(a, s);
+  const fb = reach(b, (s + 2) & 3, true) ?? mid(b, (s + 2) & 3);
+  const lo = Math.max(fa[0], fb[0]);
+  const hi = Math.min(fa[1], fb[1]);
+  // Two flat sides must share some room, not just touch at a corner.
+  const point = fa[0] === fa[1] || fb[0] === fb[1];
+  return gap > 0 && hi - lo >= (point ? 0 : room) ? (lo + hi) / 2 : undefined;
+}
+
+/** How two boxes lie apart: the gap between them across x and across y
+ *  (negative where they overlap), and the offset of their centres. */
+function apart(a: Box, b: Box): [number, number, number, number] {
+  return [
+    Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w),
+    Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h),
+    b.x + b.w / 2 - (a.x + a.w / 2),
+    b.y + b.h / 2 - (a.y + a.h / 2),
+  ];
+}
+
+/** The side of `a` that faces `b`: across the gap between them, and when
+ *  they are apart on both axes, across the axis the diagram runs along
+ *  (`rows`: left to right). */
+function facing(a: Box, b: Box, rows: boolean): number {
+  const [gx, gy, dx, dy] = apart(a, b);
+  const across =
+    gx > 0 && gy > 0
+      ? rows
+      : gx > 0 || (gy <= 0 && Math.abs(dx) >= Math.abs(dy));
+  return across ? (dx >= 0 ? 0 : 2) : dy >= 0 ? 1 : 3;
+}
+
+function corners(b: Box): Point[] {
+  return [
+    { x: b.x, y: b.y },
+    { x: b.x + b.w, y: b.y + b.h },
+  ];
+}
+
+function boxOf(pts: Point[]): Box {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const p of pts) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function grow(b: Box, d: number): Box {
+  return { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d };
+}
+
+/** A router over `input` that has routed and settled every edge. */
+export function createRouter(
+  input: RouteInput,
+  options?: RouterOptions
+): Router {
+  return new Engine(input, options);
+}
+
+/** Routes every edge of `input` once and settles them. */
+export function routeEdges(
+  input: RouteInput,
+  options?: RouterOptions
+): RoutedEdge[] {
+  return new Engine(input, options).routes();
+}

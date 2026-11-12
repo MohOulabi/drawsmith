@@ -63,6 +63,47 @@
         "packages/core/src/theme"
       ],
       "reason": "sizing, the scene, the SVG string renderer and the theme are @drawsmith/core/svg; the main entry keeps only the shape records of svg/shapes"
+    },
+    {
+      "entry": "packages/core/src/routing/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/svg",
+        "packages/core/src/mermaid",
+        "packages/core/src/mermaid-parser",
+        "packages/core/src/theme",
+        "packages/core/src/routing/edit-router.ts",
+        "elkjs"
+      ],
+      "reason": "routing turns a document and boxes already placed into edge paths with the router; it never runs a layout engine and never draws, so layout can load it on demand, and the router kept for editing is its own entry, @drawsmith/core/routing/edit, so a read-only page never loads it"
+    },
+    {
+      "entry": "packages/core/src/routing/edit.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/svg",
+        "packages/core/src/mermaid",
+        "packages/core/src/theme",
+        "elkjs",
+        "react",
+        "react-dom"
+      ],
+      "reason": "the editing router is framework-free and needs no layout engine or drawing code"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/routing", "packages/core/src/router"],
+      "reason": "the edge router is reached only through @drawsmith/core/routing, which layout loads on demand, so the main, Mermaid and drawing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/mermaid/index.ts",
+      "mustNotReach": ["packages/core/src/routing", "packages/core/src/router"],
+      "reason": "the edge router is reached only through @drawsmith/core/routing, which layout loads on demand, so the main, Mermaid and drawing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": ["packages/core/src/routing", "packages/core/src/router"],
+      "reason": "the edge router is reached only through @drawsmith/core/routing, which layout loads on demand, so the main, Mermaid and drawing entries never carry it"
     }
   ]
 }

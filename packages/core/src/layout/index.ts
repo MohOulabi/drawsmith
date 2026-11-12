@@ -19,6 +19,7 @@ export type {
 } from './elk-types';
 export { FRAME_PADDING, FRAME_TITLE_GAP } from './graph';
 export {
+  type EdgeRoutes,
   type LaidOut,
   type LayoutDocOptions,
   type LayoutMethod,

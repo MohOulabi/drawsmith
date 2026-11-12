@@ -85,6 +85,36 @@
         "default": "./dist/mermaid/index.cjs"
       }
     },
+    "./mermaid/write": {
+      "import": {
+        "types": "./dist/mermaid/write/index.d.ts",
+        "default": "./dist/mermaid/write/index.js"
+      },
+      "require": {
+        "types": "./dist/mermaid/write/index.d.cts",
+        "default": "./dist/mermaid/write/index.cjs"
+      }
+    },
+    "./routing": {
+      "import": {
+        "types": "./dist/routing/index.d.ts",
+        "default": "./dist/routing/index.js"
+      },
+      "require": {
+        "types": "./dist/routing/index.d.cts",
+        "default": "./dist/routing/index.cjs"
+      }
+    },
+    "./routing/edit": {
+      "import": {
+        "types": "./dist/routing/edit.d.ts",
+        "default": "./dist/routing/edit.js"
+      },
+      "require": {
+        "types": "./dist/routing/edit.d.cts",
+        "default": "./dist/routing/edit.cjs"
+      }
+    },
     "./svg": {
       "import": {
         "types": "./dist/svg/index.d.ts",

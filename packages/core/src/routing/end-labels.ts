@@ -1,66 +1,22 @@
-/* An edge routed without ELK: its plain route between the boxes of its
-   ends, and its label boxes along that route. Used for documents whose
-   nodes all have positions, and for any edge ELK left without a route. */
+/* Labels at the ends of an edge, such as a cardinality: each sits beside
+   the first stretch of the line just off its end, then further along and
+   further out until it touches no node and no label already placed. */
 
 import type { EdgeLabelSizes, EdgePath, Rect, Size } from '../geometry/types';
-import type { DiagramEdge, DiagramNode, Id, Point } from '../model/types';
-import { resolvePort } from '../shapes/ports';
-import type { ShapeRegistry } from '../shapes/registry';
-import { clipEnds, type OutlineOf } from './clip-ends';
-import { portSide } from './elk-graph';
-import { type RouteAnchor, simpleRoute } from './simple-route';
+import type { Point } from '../model/types';
 
 /** Space between an end label and the end it belongs to. */
 const END_LABEL_GAP = 6;
 
-/** The anchor a port name gives on a placed node, or undefined. */
-function anchor(
-  shapes: ShapeRegistry,
-  node: DiagramNode | undefined,
-  box: Rect,
-  port: string | undefined
-): RouteAnchor | undefined {
-  if (!node || port === undefined) return undefined;
-  const placed = { ...node, x: box.x, y: box.y, w: box.w, h: box.h };
-  const a = resolvePort(shapes, placed, port);
-  if (!a) return undefined;
-  const side = a.dir ?? portSide(shapes, placed, port);
-  return side ? { x: a.x, y: a.y, side } : { x: a.x, y: a.y };
-}
-
-/** The route and label boxes of `edge`, or undefined when an end has no
- *  box. Ends on nodes lie on their outlines. Labels keep clear of
- *  `obstacles` (the node boxes) where they can. */
-export function routeEdge(
-  edge: DiagramEdge,
-  boxes: Map<Id, Rect>,
-  nodes: Map<Id, DiagramNode>,
-  shapes: ShapeRegistry,
-  vertical: boolean,
+/** Sets the `fromLabel` and `toLabel` boxes of `path` from `labels`,
+ *  keeping clear of `obstacles` where it can. */
+export function placeEndLabels(
+  path: EdgePath,
   labels: EdgeLabelSizes | undefined,
-  obstacles: readonly Rect[],
-  outlineOf: OutlineOf
-): EdgePath | undefined {
-  const from = boxes.get(edge.from);
-  const to = boxes.get(edge.to);
-  if (!from || !to) return undefined;
-  const fromAnchor = anchor(shapes, nodes.get(edge.from), from, edge.fromPort);
-  const toAnchor = anchor(shapes, nodes.get(edge.to), to, edge.toPort);
-  const boxPoints = simpleRoute(from, to, {
-    vertical,
-    ...(fromAnchor ? { fromAnchor } : {}),
-    ...(toAnchor ? { toAnchor } : {}),
-    ...(edge.waypoints ? { waypoints: edge.waypoints } : {}),
-    ...(edge.loopSide ? { loopSide: edge.loopSide } : {}),
-  });
-  const points = clipEnds(
-    boxPoints,
-    outlineOf(edge.from, from),
-    outlineOf(edge.to, to)
-  );
-  const path: EdgePath = { id: edge.id, points };
-  // The middle label is placed later, once every route is known.
-  if (!labels?.fromLabel && !labels?.toLabel) return path;
+  obstacles: readonly Rect[]
+): void {
+  if (!labels?.fromLabel && !labels?.toLabel) return;
+  const points = path.points;
   const near = nearby(points, obstacles);
   const taken: Rect[] = [];
   const place = (candidates: Point[], size: Size) => {
@@ -78,7 +34,6 @@ export function routeEdge(
       endSpots([...points].reverse(), labels.toLabel),
       labels.toLabel
     );
-  return path;
 }
 
 /** How far, in steps of `STEP`, a label may move off its spot to keep

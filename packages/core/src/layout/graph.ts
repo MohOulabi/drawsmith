@@ -14,13 +14,12 @@ import type {
 import type { ShapeRegistry } from '../shapes/registry';
 import { type LayoutNote, layoutNote } from './notes';
 
-/** Space between a frame's edge and its members, on every side but the top
- *  when the frame has a title. */
-export const FRAME_PADDING = 16;
-/** Space above and below a frame's title. The title sits at
- *  `FRAME_PADDING` from the frame's left edge and `FRAME_TITLE_GAP` from its
- *  top; members start `FRAME_TITLE_GAP` below the title. */
-export const FRAME_TITLE_GAP = 10;
+export {
+  FRAME_PADDING,
+  FRAME_TITLE_GAP,
+  frameInsets,
+  frameMinWidth,
+} from '../routing/frames';
 
 /** Nesting deeper than this is treated as a loop. A valid document cannot
  *  have one; the guard only keeps a bad document from hanging layout. */
@@ -79,20 +78,6 @@ export function ancestry(p: Prepared, id: Id): Id[] {
     at = p.groupParent.get(at);
   }
   return chain;
-}
-
-/** The room a frame leaves around its members: `[top, right, bottom,
- *  left]`. */
-export function frameInsets(
-  title: Size | undefined
-): [number, number, number, number] {
-  const top = title ? FRAME_TITLE_GAP * 2 + title.h : FRAME_PADDING;
-  return [top, FRAME_PADDING, FRAME_PADDING, FRAME_PADDING];
-}
-
-/** The smallest width a frame may have: wide enough for its title. */
-export function frameMinWidth(title: Size | undefined): number {
-  return title ? title.w + FRAME_PADDING * 2 : FRAME_PADDING * 2;
 }
 
 function sizeOf(n: DiagramNode, shapes: ShapeRegistry): Size {

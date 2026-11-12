@@ -1,0 +1,172 @@
+/* Checks on routed geometry, for tests: what the router promises on top of
+   what any layout must hold (see layout/test-checks.ts). Each returns a
+   list of problems, empty when all is well. Only orthogonal edges are
+   checked: straight and curved ones keep the plain line, which may cross
+   nodes. */
+
+import type { EdgePath, Geometry, Rect } from '../geometry/types';
+import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
+import { DEFAULT_STROKE, headRun, headsOf } from './ends';
+import { routingOf } from './input';
+
+/** Rounding to 0.01 can move a point by up to half of that. */
+const SLACK = 0.02;
+
+/** The doc's orthogonal edges that were drawn, with their paths. */
+function orthogonal(doc: DiagramDoc, g: Geometry): [DiagramEdge, EdgePath][] {
+  const byId = new Map(doc.edges.map(e => [e.id, e]));
+  const out: [DiagramEdge, EdgePath][] = [];
+  for (const p of g.edges) {
+    const e = byId.get(p.id);
+    if (e && routingOf(doc, e) === 'orthogonal') out.push([e, p]);
+  }
+  return out;
+}
+
+function through(a: Point, b: Point, r: Rect, tol: number): boolean {
+  return (
+    Math.min(a.x, b.x) < r.x + r.w - tol &&
+    Math.max(a.x, b.x) > r.x + tol &&
+    Math.min(a.y, b.y) < r.y + r.h - tol &&
+    Math.max(a.y, b.y) > r.y + tol
+  );
+}
+
+/** Orthogonal edges that run through a node that is not one of their
+ *  ends, by half a unit or more. */
+export function edgesThroughNodes(doc: DiagramDoc, g: Geometry): string[] {
+  const out: string[] = [];
+  for (const [e, p] of orthogonal(doc, g))
+    for (const n of g.nodes) {
+      if (n.id === e.from || n.id === e.to) continue;
+      for (let i = 1; i < p.points.length; i++)
+        if (through(p.points[i - 1] as Point, p.points[i] as Point, n, 0.5)) {
+          out.push(`edge ${e.id} runs through node ${n.id}`);
+          break;
+        }
+    }
+  return out;
+}
+
+/** Orthogonal segments that are not horizontal or vertical. */
+export function slantedEdges(doc: DiagramDoc, g: Geometry): string[] {
+  const out: string[] = [];
+  for (const [e, p] of orthogonal(doc, g))
+    for (let i = 1; i < p.points.length; i++) {
+      const a = p.points[i - 1] as Point;
+      const b = p.points[i] as Point;
+      if (Math.abs(a.x - b.x) > SLACK && Math.abs(a.y - b.y) > SLACK) {
+        out.push(`edge ${e.id} has a slanted segment`);
+        break;
+      }
+    }
+  return out;
+}
+
+interface Seg {
+  edge: Id;
+  /** The fixed coordinate, and the span along the other axis. */
+  at: number;
+  lo: number;
+  hi: number;
+  horizontal: boolean;
+}
+
+/** Pairs of different edges whose segments lie on top of each other for
+ *  more than a unit, ignoring stretches that both edges must share: the
+ *  run into one exact port, or a run through a shared waypoint. */
+export function overlappingSegments(doc: DiagramDoc, g: Geometry): string[] {
+  const segs: Seg[] = [];
+  for (const [e, p] of orthogonal(doc, g))
+    for (let i = 1; i < p.points.length; i++) {
+      const a = p.points[i - 1] as Point;
+      const b = p.points[i] as Point;
+      const horizontal = Math.abs(a.y - b.y) <= SLACK;
+      if (!horizontal && Math.abs(a.x - b.x) > SLACK) continue;
+      segs.push({
+        edge: e.id,
+        at: horizontal ? a.y : a.x,
+        lo: horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y),
+        hi: horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y),
+        horizontal,
+      });
+    }
+  const found = new Set<string>();
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++) {
+      const s = segs[i] as Seg;
+      const t = segs[j] as Seg;
+      if (s.edge === t.edge || s.horizontal !== t.horizontal) continue;
+      if (Math.abs(s.at - t.at) > SLACK) continue;
+      if (Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) <= 1) continue;
+      const [x, y] = s.edge < t.edge ? [s.edge, t.edge] : [t.edge, s.edge];
+      found.add(`edges ${x} and ${y} overlap`);
+    }
+  return [...found];
+}
+
+function length(a: Point, b: Point): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** Orthogonal edges whose straight run at an end with a head is shorter
+ *  than the head needs. Self-loops and ends with a waypoint close by are
+ *  left out: their runs are the waypoint's or the loop's. */
+export function shortRuns(doc: DiagramDoc, g: Geometry): string[] {
+  const out: string[] = [];
+  for (const [e, p] of orthogonal(doc, g)) {
+    if (e.from === e.to || (e.waypoints?.length ?? 0) > 0) continue;
+    const heads = headsOf(e);
+    const stroke = e.style?.strokeWidth ?? DEFAULT_STROKE;
+    const pts = p.points;
+    const n = pts.length;
+    if (n < 2) continue;
+    const ends: [string, number | undefined, Point, Point][] = [
+      ['start', headRun(heads.from, stroke), pts[0] as Point, pts[1] as Point],
+      [
+        'end',
+        headRun(heads.to, stroke),
+        pts[n - 1] as Point,
+        pts[n - 2] as Point,
+      ],
+    ];
+    for (const [name, run, a, b] of ends) {
+      if (run === undefined) continue;
+      // A straight edge has one stretch for both ends' heads.
+      const need = n === 2 ? 0 : run;
+      if (length(a, b) < need - 0.5)
+        out.push(
+          `edge ${e.id} keeps ${length(a, b).toFixed(2)} at its ${name}, under ${need}`
+        );
+    }
+  }
+  return out;
+}
+
+/** Middle labels that cover the line of another edge. */
+export function labelsOnOtherLines(g: Geometry): string[] {
+  const out: string[] = [];
+  for (const p of g.edges) {
+    const l = p.label;
+    if (!l) continue;
+    for (const q of g.edges) {
+      if (q.id === p.id) continue;
+      for (let i = 1; i < q.points.length; i++)
+        if (through(q.points[i - 1] as Point, q.points[i] as Point, l, 0.5)) {
+          out.push(`label of ${p.id} covers edge ${q.id}`);
+          break;
+        }
+    }
+  }
+  return out;
+}
+
+/** Every routing problem in `g`. */
+export function routingProblems(doc: DiagramDoc, g: Geometry): string[] {
+  return [
+    ...edgesThroughNodes(doc, g),
+    ...slantedEdges(doc, g),
+    ...overlappingSegments(doc, g),
+    ...shortRuns(doc, g),
+  ];
+}

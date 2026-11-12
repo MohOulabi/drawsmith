@@ -12,7 +12,11 @@ import { largeDoc, retainedBytes } from './test-large';
 const MB = 1024 * 1024;
 const DOC = largeDoc(2_000);
 
-describe('memory for 100 undo steps on 2,000 nodes', () => {
+// Building and editing 2,000 nodes a hundred times takes seconds when the
+// suite shares a busy machine; the limit under test is memory, not time.
+describe('memory for 100 undo steps on 2,000 nodes', {
+  timeout: 60_000,
+}, () => {
   it('is far under 5 MB for typical edits', () => {
     const store = createDiagramStore({ doc: DOC });
     for (let i = 0; i < 100; i++) {

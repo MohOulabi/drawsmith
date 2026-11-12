@@ -34,9 +34,9 @@ import type {
   Size,
 } from '../../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../../model/types';
+import { clipEnds, outlinesFor } from '../../routing/clip-ends';
 import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
 import type { ShapeRegistry } from '../../shapes/registry';
-import { clipEnds, outlinesFor } from '../clip-ends';
 import {
   FRAME_PADDING,
   frameInsets,

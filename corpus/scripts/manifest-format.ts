@@ -54,9 +54,13 @@ export interface ManifestEntry {
   description: string;
   source: string;
   licence: string;
-  expect: 'parse' | 'fail';
-  /** required when expect is "fail": what goes wrong with today's code */
-  reason?: string;
+  /**
+   * What the corpus tests hold the file to. `import`: `fromMermaid` reads it
+   * into a document with these counts and `detail`. `unsupported`: the
+   * Mermaid type is recognised but not read yet. `valid`: a JSON document
+   * that `validateDoc` accepts and `coerceDoc` returns unchanged.
+   */
+  expect: 'import' | 'unsupported' | 'valid';
   generated?: boolean;
 }
 
@@ -81,7 +85,6 @@ const KEY_ORDER: (keyof ManifestEntry)[] = [
   'source',
   'licence',
   'expect',
-  'reason',
   'generated',
 ];
 

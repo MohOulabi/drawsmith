@@ -4,5 +4,15 @@
     "lib": ["ES2023"]
   },
   "include": ["src"],
-  "references": [{ "path": "./scripts/text" }, { "path": "./scripts/svg" }]
+  "references": [
+    {
+      "path": "./scripts/text"
+    },
+    {
+      "path": "./scripts/svg"
+    },
+    {
+      "path": "./scripts/router"
+    }
+  ]
 }

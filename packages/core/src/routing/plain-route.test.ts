@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { simpleRoute } from './simple-route';
+import { simpleRoute } from './plain-route';
 
 const A = { x: 0, y: 0, w: 100, h: 50 };
 

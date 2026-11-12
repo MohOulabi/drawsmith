@@ -16,14 +16,30 @@
     {
       "entry": "@drawsmith/core/layout",
       "limitKb": 26,
-      "external": ["elkjs"],
-      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout",
+      "external": ["elkjs", "@drawsmith/core/routing"],
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout; 25.9 kB once documents with positions were routed by the edge router, which it loads on demand from @drawsmith/core/routing and never bundles (left out here, as elkjs is), the 0.4 kB added being the label slots, end labels and the arrowhead runs the plain line shares; 26.0 kB once fresh layouts were routed both ways by default and the better kept, the choosing itself in @drawsmith/core/routing; at the budget, so the next addition to layout should move something out or raise it with a reason",
       "mustNotBundle": ["elkjs"]
     },
     {
       "entry": "@drawsmith/core/mermaid",
       "limitKb": 34,
       "source": "the Mermaid parser and its adapters for flowcharts, sequence and architecture diagrams measured 22.8 kB: flowcharts and the shared front end about 15.7 kB, the CSS colour names 2 kB, sequence diagrams 5.1 kB. Class, ER and state diagrams brought it to 31.3 kB: class 2.8 kB, ER 1.8 kB, state 2.2 kB, and 1.5 kB of line-walking, styling and id code the three share. Mind maps brought it to 33.7 kB: 2.4 kB for the indentation parser, the adapter and the table of Font Awesome names drawn with built-in icons. Another diagram type should raise this budget when it lands"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/write",
+      "limitKb": 15,
+      "source": "toMermaid, a document to Mermaid text, is its own entry so a page that only reads Mermaid never loads it; 14.4 kB when it landed: sequence diagrams 3.3 kB, state 2.0 kB, flowcharts 1.7 kB, class 1.6 kB, ER 1.1 kB, architecture 1.0 kB, mind maps 0.7 kB, and about 3 kB of warnings, ids, escaping and the front door they share",
+      "mustNotLoad": ["@drawsmith/core/mermaid"]
+    },
+    {
+      "entry": "@drawsmith/core/routing",
+      "limitKb": 26,
+      "source": "a document's edges routed over placed boxes: the edge router (11.9 kB), the shape catalogue and outline flattener, the label placer and the plain line, 24.2 kB measured on its own when built; on top of the layout entry, which a page drawing a document always loads first, it adds 13.2 kB. 25.1 kB once it scored ELK's routes against the router's for fresh layouts, adding 14.0 kB on top of layout; a page that draws Mermaid now loads it, on demand, for every layered diagram of up to 300 edges"
+    },
+    {
+      "entry": "@drawsmith/core/routing/edit",
+      "limitKb": 27,
+      "source": "the router kept for editing, with everything @drawsmith/core/routing holds, 24.8 kB measured on its own when built; only an editing page loads it"
     },
     {
       "entry": "@drawsmith/core/svg",

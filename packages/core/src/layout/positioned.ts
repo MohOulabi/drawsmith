@@ -1,22 +1,13 @@
-/* Geometry for a document whose visible nodes all have positions. Nothing
-   is laid out: nodes sit where the document says, each frame takes the
-   author's bounds or is fitted around its members with room for its title,
-   and edges get a plain route. No layout engine is loaded. */
+/* Boxes for a document whose visible nodes all have positions. Nothing is
+   laid out: nodes sit where the document says, and each frame takes the
+   author's bounds or is fitted around its members with room for its
+   title. Edges are routed afterwards, over these boxes, by `routing`,
+   which layout loads only when it is needed. No layout engine is loaded. */
 
-import type {
-  EdgePath,
-  Geometry,
-  GroupBox,
-  NodeBox,
-  Rect,
-} from '../geometry/types';
+import type { GroupBox, NodeBox, Rect } from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
-import type { ShapeRegistry } from '../shapes/registry';
-import { outlinesFor } from './clip-ends';
 import { frameInsets, frameMinWidth, type Prepared } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
-import { placeLabelsOn } from './place-labels';
-import { routeEdge } from './route-edge';
 
 /** Whether every visible node has a position. */
 export function allPlaced(doc: DiagramDoc): boolean {
@@ -25,13 +16,19 @@ export function allPlaced(doc: DiagramDoc): boolean {
   );
 }
 
-/** Geometry from the positions in the document, before rounding. */
-export function placeAsGiven(
-  doc: DiagramDoc,
-  p: Prepared,
-  shapes: ShapeRegistry,
-  notes: LayoutNote[]
-): Omit<Geometry, 'bounds'> {
+/** Boxes from the positions in the document, before rounding. */
+export interface PlacedBoxes {
+  /** Every visible node, in document order. */
+  nodes: NodeBox[];
+  /** The frames that are drawn, in document order. */
+  groups: GroupBox[];
+  /** Every group with a box, drawn or not, in document order: groups that
+   *  are not drawn can still be the end of an edge. */
+  ends: GroupBox[];
+}
+
+/** Node and frame boxes from the positions in the document. */
+export function placeAsGiven(p: Prepared, notes: LayoutNote[]): PlacedBoxes {
   const boxes = new Map<Id, Rect>();
   const nodes: NodeBox[] = [];
   for (const n of p.nodes) {
@@ -40,30 +37,13 @@ export function placeAsGiven(
     boxes.set(n.id, box);
     nodes.push({ id: n.id, ...box });
   }
-
   const groups = fitFrames(p, boxes, notes);
-
-  const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
-  const nodeById = new Map(p.nodes.map(n => [n.id, n]));
-  const outlineOf = outlinesFor(nodeById, shapes);
-  const edges: EdgePath[] = [];
-  for (const e of p.edges) {
-    if (e.hidden) continue;
-    const path = routeEdge(
-      e,
-      boxes,
-      nodeById,
-      shapes,
-      vertical,
-      p.labels.get(e.id),
-      nodes,
-      outlineOf
-    );
-    if (path) edges.push(path);
+  const ends: GroupBox[] = [];
+  for (const g of p.groups) {
+    const box = boxes.get(g.id);
+    if (box) ends.push({ id: g.id, ...box });
   }
-  const placed = { nodes, groups, edges };
-  placeLabelsOn(placed, p);
-  return placed;
+  return { nodes, groups, ends };
 }
 
 /**

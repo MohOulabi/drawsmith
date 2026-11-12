@@ -108,13 +108,33 @@ const noSourcePaths: BunPlugin = {
   },
 };
 
+/* Layout loads the edge router only for documents it routes over boxes
+   already placed, by a dynamic `import('../routing')`. Built, that import
+   names the published entry, `@drawsmith/core/routing`, so it stays a
+   separate file a page loads on first use (as elkjs is), and a page that
+   draws only Mermaid never loads it. */
+const routingOnDemand: BunPlugin = {
+  name: 'routing-on-demand',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/routing$/ }, args =>
+      args.importer.endsWith('/layout/layout-doc.ts')
+        ? { path: '@drawsmith/core/routing', external: true }
+        : undefined
+    );
+  },
+};
+
 export default defineConfig({
   /* The text module is its own entry point, and so is each font face, so a
      page that uses one weight loads one table. The main entry never loads a
      table. Strict validation is its own entry point too (`./validate`), so
      the main entry never loads zod, and so is everything that changes a
-     document (`./edit`). The layout worker is an entry of its own so a
-     bundler can start it as a worker. */
+     document (`./edit`). Writing Mermaid (`./mermaid/write`) is apart from
+     reading it, so a page that only reads never loads the writer. The layout
+     worker is an entry of its own so a bundler can start it as a worker.
+     Routing over placed boxes is its own entry, which layout loads on
+     demand, and the router kept for editing another (`./routing/edit`), so a
+     read-only page never loads it. */
   entry: [
     'src/index.ts',
     'src/edit.ts',
@@ -122,6 +142,9 @@ export default defineConfig({
     'src/layout/index.ts',
     'src/layout/elk-worker.ts',
     'src/mermaid/index.ts',
+    'src/mermaid/write/index.ts',
+    'src/routing/index.ts',
+    'src/routing/edit.ts',
     'src/svg/index.ts',
     'src/text/index.ts',
     'src/text/faces/400.ts',
@@ -140,6 +163,6 @@ export default defineConfig({
      catch-all resolver, starts every CommonJS file with an unused
      require("node:module"). */
   target: 'browser',
-  plugins: [noSourcePaths],
+  plugins: [noSourcePaths, routingOnDemand],
   onSuccess: writeGenerated,
 });

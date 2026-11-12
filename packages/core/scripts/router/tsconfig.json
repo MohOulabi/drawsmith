@@ -1,0 +1,13 @@
+{
+  /* The router's dev scripts: fixtures, the picture page and timings. They
+     run under Bun, drive Chrome and are never part of the package. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "allowImportingTsExtensions": true,
+    "isolatedDeclarations": false,
+    "rootDir": "../.."
+  },
+  "include": [".", "../text/lib/chrome.ts", "../text/lib/fonts.ts", "../../src"]
+}

@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+
+import { coerceDoc } from '../../coerce';
+import type { DiagramDoc } from '../../model/types';
+import { listFiles, readText } from '../../schema/test-files';
+import { fromMermaid } from '../from-mermaid';
+import {
+  CORPUS,
+  expectValidDoc,
+  mermaidFiles,
+  stressFiles,
+} from '../test-helpers';
+import { toMermaid } from './to-mermaid';
+
+/**
+ * The differences between two documents, element by element: an element
+ * missing or added, the order of elements, and each field that differs.
+ */
+function differences(a: DiagramDoc, b: DiagramDoc): string[] {
+  const out: string[] = [];
+  const field = (path: string, x: unknown, y: unknown): void => {
+    if (JSON.stringify(x) !== JSON.stringify(y))
+      out.push(`${path}: ${JSON.stringify(x)} -> ${JSON.stringify(y)}`);
+  };
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (k !== 'nodes' && k !== 'edges' && k !== 'groups')
+      field(k, a[k as keyof DiagramDoc], b[k as keyof DiagramDoc]);
+  for (const [list, word] of [
+    ['nodes', 'node'],
+    ['edges', 'edge'],
+    ['groups', 'group'],
+  ] as const) {
+    const xs = (a[list] ?? []) as { id: string }[];
+    const ys = (b[list] ?? []) as { id: string }[];
+    const yById = new Map(ys.map(y => [y.id, y]));
+    const xIds = new Set(xs.map(x => x.id));
+    for (const x of xs) {
+      const y = yById.get(x.id);
+      if (!y) {
+        out.push(`${word} ${x.id}: missing`);
+        continue;
+      }
+      for (const k of new Set([...Object.keys(x), ...Object.keys(y)]))
+        field(
+          `${word} ${x.id}.${k}`,
+          (x as Record<string, unknown>)[k],
+          (y as Record<string, unknown>)[k]
+        );
+    }
+    for (const y of ys) if (!xIds.has(y.id)) out.push(`${word} ${y.id}: added`);
+    const order = (zs: { id: string }[], keep: Set<string>) =>
+      zs.map(z => z.id).filter(id => keep.has(id));
+    const both = new Set(xs.map(x => x.id).filter(id => yById.has(id)));
+    field(`${list} order`, order(xs, both), order(ys, both));
+  }
+  return out;
+}
+
+/**
+ * The differences a round trip may show, and only these: each is something
+ * the document says that Mermaid cannot, and `toMermaid` warns about the
+ * element named first.
+ */
+const ALLOWED: Record<string, [string, string[]]> = {
+  'mermaid/state/media-player-concurrent.mmd': [
+    'start:Active:1',
+    [
+      // The document has no concurrent regions (the import warned that it
+      // draws them in one frame), so the second region's start is written
+      // as the composite's one [*] and read back as its first start.
+      'node start:Active:1: missing',
+      'edge link:9.from: "start:Active:1" -> "start:Active"',
+    ],
+  ],
+};
+
+/** Minted ids as they would look in the text. */
+const MINTED =
+  /(^|[\s>|([{,])(link|note|note-link|message|fragment|activation|box|subgraph|node):\d+/m;
+
+describe('a Mermaid corpus file, written out and read back', {
+  timeout: 120_000,
+}, () => {
+  const files = [
+    ...[
+      'flowchart',
+      'architecture',
+      'messy',
+      'sequence',
+      'class',
+      'er',
+      'state',
+      'mindmap',
+    ].flatMap(f => mermaidFiles(f)),
+    ...stressFiles(),
+  ].filter(([, text]) => fromMermaid(text).status === 'ok');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(53);
+  });
+
+  it.each(files)('%s gives the same document', (path, text) => {
+    const first = expectValidDoc(fromMermaid(text));
+    const written = toMermaid(first);
+    const again = fromMermaid(written.text);
+    const second = expectValidDoc(again);
+    const [id, allowed] = ALLOWED[path] ?? ['', []];
+    expect(differences(first, second)).toEqual(allowed);
+    if (allowed.length) expect(written.warnings.map(w => w.id)).toContain(id);
+    else
+      expect(
+        written.warnings.filter(w => w.code !== 'dropped'),
+        path
+      ).toEqual([]);
+    // Nothing the writer wrote is a syntax the reader cannot read.
+    for (const code of [
+      'invalid-line',
+      'foreign-syntax',
+      'unterminated-string',
+      'unclosed-bracket',
+      'unclosed-block',
+      'unexpected-end',
+    ])
+      expect(again.warnings.map(w => w.code)).not.toContain(code);
+    expect(MINTED.test(written.text)).toBe(false);
+  });
+
+  it.each(files)('%s writes the same text again', (_, text) => {
+    const doc = (fromMermaid(text) as { doc: DiagramDoc }).doc;
+    const once = toMermaid(doc).text;
+    expect(toMermaid(doc).text).toBe(once);
+    const again = fromMermaid(once) as { doc: DiagramDoc };
+    expect(toMermaid(again.doc).text).toBe(once);
+  });
+});
+
+describe('a JSON corpus document, written out', { timeout: 60_000 }, () => {
+  const files = [
+    ...listFiles(`${CORPUS}/json`, '.json'),
+    ...listFiles(`${CORPUS}/stress`, '.json'),
+  ].map(f => [f.slice(CORPUS.length + 1), f] as const);
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it.each(files)('%s reads back as a valid document', (_, file) => {
+    const doc = coerceDoc(JSON.parse(readText(file))).doc;
+    const written = toMermaid(doc);
+    expect(written.warnings.map(w => w.code)).not.toContain('internal-error');
+    const again = fromMermaid(written.text);
+    expectValidDoc(again);
+    for (const code of [
+      'invalid-line',
+      'foreign-syntax',
+      'unterminated-string',
+      'unclosed-bracket',
+      'unclosed-block',
+      'unexpected-end',
+    ])
+      expect(again.warnings.map(w => w.code)).not.toContain(code);
+    // Each kind of dropped field is reported once.
+    const dropped = written.warnings
+      .filter(w => w.code === 'dropped')
+      .map(w => w.message.split(' cannot be written')[0]);
+    expect(new Set(dropped).size).toBe(dropped.length);
+    expect(MINTED.test(written.text)).toBe(false);
+  });
+});

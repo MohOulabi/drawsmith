@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { coerceDoc } from '../coerce';
+import type { DiagramDoc } from '../model/types';
+import { validateDoc } from '../schema';
+import { readText } from '../schema/test-files';
 import type { MermaidImported } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
 import type { ManifestEntry } from './test-helpers';
 import {
+  CORPUS,
   expectValidDoc,
   manifest,
   mermaidFiles,
@@ -220,30 +225,21 @@ describe('the corpus sequence diagrams', () => {
 
 /**
  * Converts a class, ER or state file and checks it against its manifest
- * entry. Notes, and the edges that tie them to what they are about, are
- * not counted, as the manifest does not count them; groups are checked
- * where the entry gives them, and each class's rows where it lists them.
+ * entry: every node, edge and group (notes and the dashed edges that tie
+ * them to what they are about included, as the README's counting rules
+ * say), then each class's rows where the entry lists them.
  */
 function expectGraph(path: string, text: string): MermaidImported {
-  const r = fromMermaid(text);
-  const doc = expectValidDoc(r);
+  const r = expectCounts(path, text);
   const e = entry(path);
-  expect((r as MermaidImported).type).toBe(e.kind);
-  expect(doc.kind).toBe(e.kind);
-  const notes = new Set(
-    doc.nodes.filter(n => n.shape === 'note').map(n => n.id)
-  );
-  expect({
-    nodes: doc.nodes.length - notes.size,
-    edges: doc.edges.filter(x => !notes.has(x.from)).length,
-  }).toEqual({ nodes: e.nodes, edges: e.edges });
-  if (e.groups !== undefined) expect(doc.groups?.length ?? 0).toBe(e.groups);
+  expect(r.type).toBe(e.kind);
+  expect(r.doc.kind).toBe(e.kind);
   for (const [label, rows] of Object.entries(e.detail?.members ?? {})) {
-    const node = doc.nodes.find(n => n.label?.replace(/<.*>$/, '') === label);
+    const node = r.doc.nodes.find(n => n.label?.replace(/<.*>$/, '') === label);
     expect(node, label).toBeDefined();
     expect((node?.compartments ?? []).flat().length, label).toBe(rows);
   }
-  return r as MermaidImported;
+  return r;
 }
 
 describe('the corpus class, ER and state diagrams', () => {
@@ -284,7 +280,7 @@ describe('the corpus class, ER and state diagrams', () => {
       expect(codes, path).not.toContain(code);
   });
 
-  it('keeps a namespace as a group the manifest does not count', () => {
+  it('keeps a namespace as a group', () => {
     const [path, text] = mermaidFiles('class').find(([p]) =>
       p.endsWith('generics-lollipop-self.mmd')
     ) as [string, string];
@@ -331,4 +327,54 @@ describe('the corpus mind maps', () => {
     const doc = expectCounts(path, text).doc;
     expect(doc.nodes.find(n => n.label === 'Risks')?.icon).toBe('warning');
   });
+});
+
+/**
+ * Every entry of the manifest, held to its `expect`: a Mermaid file that
+ * `fromMermaid` imports with the entry's counts, one whose type it does not
+ * read yet, or a JSON document that is valid as it stands. The counting
+ * rules are the README's: for a sequence diagram, lifelines, messages and
+ * boxes; for every other kind, all the nodes, edges and groups.
+ */
+describe('every manifest entry', () => {
+  const counts = (doc: DiagramDoc, kind: string) =>
+    kind === 'sequence'
+      ? {
+          nodes: doc.nodes.filter(n => n.shape === 'lifeline').length,
+          edges: doc.edges.filter(x => x.variant === 'message').length,
+          groups: doc.groups?.length ?? 0,
+        }
+      : {
+          nodes: doc.nodes.length,
+          edges: doc.edges.length,
+          groups: doc.groups?.length ?? 0,
+        };
+
+  it.each(manifest().map(e => [e.path, e] as const))(
+    '%s is what its entry says',
+    (path, e) => {
+      const text = readText(`${CORPUS}/${path}`);
+      let doc: DiagramDoc;
+      if (e.format === 'json') {
+        expect(e.expect).toBe('valid');
+        doc = JSON.parse(text) as DiagramDoc;
+        expect(validateDoc(doc).ok).toBe(true);
+        expect(coerceDoc(doc).notes).toEqual([]);
+      } else {
+        const r = fromMermaid(text);
+        expect(['import', 'unsupported']).toContain(e.expect);
+        if (e.expect === 'unsupported') {
+          expect(r).toMatchObject({ status: 'unsupported', type: e.kind });
+          return;
+        }
+        doc = expectValidDoc(r);
+        expect((r as MermaidImported).type).toBe(e.kind);
+      }
+      expect(counts(doc, e.kind)).toEqual({
+        nodes: e.nodes,
+        edges: e.edges,
+        groups: e.groups ?? 0,
+      });
+    }
+  );
 });

@@ -161,7 +161,9 @@ function expectWellFormed(input: unknown): void {
   }
 }
 
-describe('fuzz', () => {
+// Thousands of random inputs per test: quick on an idle machine, but well
+// past the default five seconds when the suite shares a busy one.
+describe('fuzz', { timeout: 60_000 }, () => {
   afterAll(() => {
     // Nothing leaked onto Object.prototype.
     expect(Object.getOwnPropertyNames(Object.prototype).sort()).toEqual(

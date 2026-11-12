@@ -22,7 +22,9 @@ export function determinismFiles(): string[] {
 }
 
 /** One line per document: its path, then its layout outcome as JSON. The
- *  radial fixtures and a made-up 500-node mind map follow the files. */
+ *  radial fixtures and a made-up 500-node mind map follow the files, then
+ *  the graph documents of `corpus/json` again with the router's routes in
+ *  place of ELK's. */
 export async function corpusGeometry(): Promise<string> {
   const lines: string[] = [];
   for (const file of determinismFiles()) {
@@ -39,6 +41,13 @@ export async function corpusGeometry(): Promise<string> {
   ]) {
     const out = await layoutDoc(doc, testSizes(doc));
     lines.push(`radial/${name} ${JSON.stringify(out)}`);
+  }
+  for (const file of listFiles(`${CORPUS}/json`, '.json')) {
+    const doc = JSON.parse(readText(file)) as DiagramDoc;
+    const out = await layoutDoc(doc, testSizes(doc), { routes: 'router' });
+    lines.push(
+      `router/${file.slice(CORPUS.length + 1)} ${JSON.stringify(out)}`
+    );
   }
   return lines.join('\n');
 }

@@ -1,14 +1,19 @@
-/* A plain route between two boxes, for documents whose nodes all have
-   positions and so never go through ELK. It is a stand-in until the edge
-   router exists: a straight segment when the boxes face each other, else
-   the simplest orthogonal line that leaves square from one side and
+/* The plain line between two boxes, for the edges the router does not
+   route: `straight` and `curved` edges, which the scene draws through
+   these points as a polyline or a curve, and the stray flow edges of a
+   sequence diagram. A straight segment when the boxes face each other,
+   else the simplest orthogonal line that leaves square from one side and
    arrives square on the other, with a straight run at each end long enough
    for a corner and an arrowhead where the boxes leave room for one. It
    leaves and arrives at the middle of a side or at the port the edge
    names, and does not avoid other nodes. */
 
-import type { Rect } from '../geometry/types';
-import type { Point, Side } from '../model/types';
+import type { EdgeLabelSizes, EdgePath, Rect } from '../geometry/types';
+import type { DiagramEdge, DiagramNode, Id, Point, Side } from '../model/types';
+import type { ShapeRegistry } from '../shapes/registry';
+import { clipEnds, type OutlineOf } from './clip-ends';
+import { placeEndLabels } from './end-labels';
+import { anchorOf } from './ends';
 
 /** A fixed end: a point on the box's outline and the side it leaves by. */
 export interface RouteAnchor {
@@ -301,4 +306,45 @@ function connect(starts: End[], ends: End[], from: Rect, to: Rect): Point[] {
     { x: e.x, y: s.y },
     { x: e.x, y: e.y },
   ]);
+}
+
+/** The plain route and end label boxes of `edge`, or undefined when an end
+ *  has no box. Ends on nodes lie on their outlines. End labels keep clear
+ *  of `obstacles` (the node boxes) where they can; the middle label is
+ *  placed later, once every route is known. */
+export function plainEdge(
+  edge: DiagramEdge,
+  boxes: ReadonlyMap<Id, Rect>,
+  nodes: ReadonlyMap<Id, DiagramNode>,
+  shapes: ShapeRegistry,
+  vertical: boolean,
+  labels: EdgeLabelSizes | undefined,
+  obstacles: readonly Rect[],
+  outlineOf: OutlineOf
+): EdgePath | undefined {
+  const from = boxes.get(edge.from);
+  const to = boxes.get(edge.to);
+  if (!from || !to) return undefined;
+  const fromAnchor = anchorOf(
+    shapes,
+    nodes.get(edge.from),
+    from,
+    edge.fromPort
+  );
+  const toAnchor = anchorOf(shapes, nodes.get(edge.to), to, edge.toPort);
+  const boxPoints = simpleRoute(from, to, {
+    vertical,
+    ...(fromAnchor ? { fromAnchor } : {}),
+    ...(toAnchor ? { toAnchor } : {}),
+    ...(edge.waypoints ? { waypoints: edge.waypoints } : {}),
+    ...(edge.loopSide ? { loopSide: edge.loopSide } : {}),
+  });
+  const points = clipEnds(
+    boxPoints,
+    outlineOf(edge.from, from),
+    outlineOf(edge.to, to)
+  );
+  const path: EdgePath = { id: edge.id, points };
+  placeEndLabels(path, labels, obstacles);
+  return path;
 }

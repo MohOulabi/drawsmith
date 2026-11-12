@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Rect } from '../geometry/types';
+import { layoutDoc } from '../layout/layout-doc';
+import { geometryProblems } from '../layout/test-checks';
+import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc, Point } from '../model/types';
 import { BUILTIN_DEFINITIONS } from '../shapes/builtins';
 import { distanceToOutline, flattenPath } from '../shapes/outline';
 import { clipEnds } from './clip-ends';
-import { layoutDoc } from './layout-doc';
-import { geometryProblems } from './test-checks';
-import { testSizes } from './test-sizes';
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const OFFSETS = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98];

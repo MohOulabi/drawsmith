@@ -17,12 +17,12 @@ import type {
   Sizes,
 } from '../../geometry/types';
 import type { DiagramDoc, DiagramNode, Id, Point } from '../../model/types';
+import { outlinesFor } from '../../routing/clip-ends';
+import { plainEdge } from '../../routing/plain-route';
 import type { ShapeRegistry } from '../../shapes/registry';
-import { outlinesFor } from '../clip-ends';
 import { finish } from '../finish';
 import { frameInsets, frameMinWidth, type Prepared } from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
-import { routeEdge } from '../route-edge';
 import { selfReach, spaceColumns } from './columns';
 import {
   BAR_MIN_H,
@@ -413,7 +413,7 @@ export function layoutSequence(
       routed.has(e.id) ||
       (e.variant === 'message' && ends2.has(e.from) && ends2.has(e.to));
     if (!plain) continue;
-    const r = routeEdge(
+    const r = plainEdge(
       e,
       ends2,
       nodeById,

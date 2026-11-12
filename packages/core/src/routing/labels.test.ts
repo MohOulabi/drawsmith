@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EdgePath, Rect } from '../geometry/types';
+import { layoutDoc } from '../layout/layout-doc';
+import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc } from '../model/types';
-import { layoutDoc } from './layout-doc';
-import { placeMiddleLabels } from './place-labels';
-import { testSizes } from './test-sizes';
+import { placeMiddleLabels } from './labels';
 
 const NONE = { nodes: [], frames: [], titles: [] };
 const SIZE = { w: 40, h: 20 };

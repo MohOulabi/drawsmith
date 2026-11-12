@@ -10,6 +10,11 @@
      branches they name.
    - On any other edge it goes in the middle of the longest stretch.
 
+   A route from the router comes with its label slots: the stretches where
+   the label clears every node, the corners and the arrowheads. Those are
+   tried first, in the same order (nearest the source for a branch, else
+   longest first), before the plain stretches of the line.
+
    If that spot touches a node, another label, a frame's border or the
    corner of a frame where its title is drawn, the label slides along the stretch, then tries
    the other stretches, longest first. A spot that hides another edge's line
@@ -21,9 +26,15 @@
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
-import type { EdgePath, Geometry, Rect, Size } from '../geometry/types';
-import type { Id, Point } from '../model/types';
-import { FRAME_PADDING, frameInsets, type Prepared } from './graph';
+import type {
+  EdgePath,
+  GroupBox,
+  NodeBox,
+  Rect,
+  Size,
+} from '../geometry/types';
+import type { DiagramEdge, DiagramNode, Id, Point } from '../model/types';
+import { titleCorners } from './frames';
 
 /** What labels must keep clear of. */
 export interface LabelObstacles {
@@ -42,6 +53,9 @@ export interface MiddleLabel {
   size: Size;
   /** Put it near the start of the edge rather than in the middle. */
   nearStart: boolean;
+  /** Where the router found the label fits on its line, if it was asked:
+   *  stretches of the route a label centre may slide along. */
+  slots?: readonly { a: Point; b: Point }[];
 }
 
 /** Room kept between a label and anything it must not touch. */
@@ -161,6 +175,54 @@ function extents(ux: number, uy: number, s: Size): [number, number] {
   return [along, across];
 }
 
+/** How far along the route `p` lies, when it lies on the route. */
+function distanceAlong(points: Point[], p: Point): number | undefined {
+  let at = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i] as Point;
+    const b = points[i + 1] as Point;
+    const d = len(a, b);
+    const onIt =
+      (a.x === b.x && p.x === a.x) || (a.y === b.y && p.y === a.y)
+        ? Math.min(a.x, b.x) <= p.x &&
+          p.x <= Math.max(a.x, b.x) &&
+          Math.min(a.y, b.y) <= p.y &&
+          p.y <= Math.max(a.y, b.y)
+        : false;
+    if (onIt) return at + len(a, p);
+    at += d;
+  }
+  return undefined;
+}
+
+/** Spots inside the router's slots, best first: the first slot along the
+ *  route from its source end for a branch, else the middle of the longest
+ *  slot; then sliding along each slot in steps. */
+function slotSpots(points: Point[], label: MiddleLabel): Point[] {
+  if (!label.slots || label.slots.length === 0) return [];
+  const slots = label.slots.map((s, i) => {
+    const da = distanceAlong(points, s.a) ?? 0;
+    const db = distanceAlong(points, s.b) ?? 0;
+    // Each slot as running away from the source.
+    const [a, b] = da <= db ? [s.a, s.b] : [s.b, s.a];
+    return { a, b, d: len(a, b), from: Math.min(da, db), i };
+  });
+  if (label.nearStart) slots.sort((p, q) => p.from - q.from || p.i - q.i);
+  const out: Point[] = [];
+  for (const s of slots) {
+    const ux = s.d > 0 ? (s.b.x - s.a.x) / s.d : 0;
+    const uy = s.d > 0 ? (s.b.y - s.a.y) / s.d : 0;
+    const start = label.nearStart ? 0 : s.d / 2;
+    const ts = [start];
+    for (let k = 1; start - k * STEP >= 0 || start + k * STEP <= s.d; k++) {
+      if (start + k * STEP <= s.d) ts.push(start + k * STEP);
+      if (start - k * STEP >= 0) ts.push(start - k * STEP);
+    }
+    for (const t of ts) out.push({ x: s.a.x + ux * t, y: s.a.y + uy * t });
+  }
+  return out;
+}
+
 /** Spots on the line, best first, and spots beside it after them. */
 function spots(
   points: Point[],
@@ -192,7 +254,7 @@ function spots(
   } else {
     order = [...segs].sort((p, q) => q.d - p.d || p.i - q.i);
   }
-  const on: Point[] = [];
+  const on: Point[] = slotSpots(points, label);
   const close: Point[] = [];
   const off: { k: number; rank: number; p: Point }[] = [];
   order.forEach((s, rank) => {
@@ -293,40 +355,64 @@ export function placeMiddleLabels(
   }
 }
 
-/** Places the middle label of every drawn edge of `p` that has one, on
+/** What `placeLabels` reads besides the routes. */
+export interface LabelPlan {
+  /** The edges that may have labels, in the order labels are placed. */
+  edges: readonly DiagramEdge[];
+  /** The nodes, for telling a decision from a class or entity box. */
+  nodes: readonly DiagramNode[];
+  /** The size of each drawn edge's middle label, by edge id. */
+  labels: ReadonlyMap<Id, Size>;
+  /** The size of each drawn frame's title, by group id. */
+  titles: ReadonlyMap<Id, Size>;
+  /** The router's label slots, by edge id, for edges it routed. */
+  slots?: ReadonlyMap<Id, readonly { a: Point; b: Point }[]>;
+  /** Place only these edges' labels. Absent: every edge's. The others
+   *  still count when telling a decision's branches apart. */
+  only?: ReadonlySet<Id>;
+}
+
+/** Places the middle label of every edge in `plan` that has one, on
  *  geometry that has its nodes, frames and routes. */
-export function placeLabelsOn(g: Omit<Geometry, 'bounds'>, p: Prepared): void {
+export function placeLabels(
+  g: {
+    nodes: readonly NodeBox[];
+    groups: readonly GroupBox[];
+    edges: EdgePath[];
+  },
+  plan: LabelPlan,
+  /** Boxes already taken, such as labels that are not being placed again. */
+  taken: readonly Rect[] = []
+): void {
   const labelledOut = new Map<Id, number>();
   const list: MiddleLabel[] = [];
-  for (const e of p.edges) {
-    const size = e.hidden ? undefined : p.labels.get(e.id)?.label;
-    if (!size) continue;
-    labelledOut.set(e.from, (labelledOut.get(e.from) ?? 0) + 1);
-  }
+  for (const e of plan.edges)
+    if (plan.labels.has(e.id))
+      labelledOut.set(e.from, (labelledOut.get(e.from) ?? 0) + 1);
   /* A node with several labelled ways out is a decision: each label names
      its branch. A class or entity box with several labelled relations is
      not; its labels name the relation and go in the middle. */
-  const boxes = new Set(p.nodes.filter(n => n.compartments).map(n => n.id));
-  for (const e of p.edges) {
-    const size = e.hidden ? undefined : p.labels.get(e.id)?.label;
-    if (!size) continue;
+  const boxes = new Set(plan.nodes.filter(n => n.compartments).map(n => n.id));
+  for (const e of plan.edges) {
+    const size = plan.labels.get(e.id);
+    if (!size || (plan.only && !plan.only.has(e.id))) continue;
     const branch = (labelledOut.get(e.from) ?? 0) > 1 && !boxes.has(e.from);
-    list.push({ id: e.id, size, nearStart: branch });
+    const slots = plan.slots?.get(e.id);
+    list.push({
+      id: e.id,
+      size,
+      nearStart: branch,
+      ...(slots ? { slots } : {}),
+    });
   }
   if (list.length === 0) return;
   const titles: Rect[] = [];
   for (const f of g.groups) {
-    const title = p.titles.get(f.id);
-    if (!title) continue;
-    /* The title sits at the frame's top-left corner, or its top-right for
-       right-to-left text; keep both corners clear. */
-    const w = Math.min(f.w, title.w + 2 * FRAME_PADDING);
-    const h = frameInsets(title)[0];
-    titles.push({ x: f.x, y: f.y, w, h });
-    titles.push({ x: f.x + f.w - w, y: f.y, w, h });
+    const title = plan.titles.get(f.id);
+    if (title) titles.push(...titleCorners(f, title));
   }
   placeMiddleLabels(g.edges, list, {
-    nodes: g.nodes,
+    nodes: [...g.nodes, ...taken],
     frames: g.groups,
     titles,
   });

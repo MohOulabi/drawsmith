@@ -18,17 +18,10 @@ import type {
   NodeBox,
   Rect,
 } from '../geometry/types';
-import {
-  type DiagramDoc,
-  type DiagramEdge,
-  type DiagramNode,
-  type Id,
-  SIDES,
-  type Side,
-} from '../model';
-import { shapePorts } from '../shapes/ports';
+import type { DiagramDoc, DiagramEdge, Id, Side } from '../model';
+import { clipEnds, type OutlineOf } from '../routing/clip-ends';
+import { portSide } from '../routing/ends';
 import type { ShapeRegistry } from '../shapes/registry';
-import { clipEnds, type OutlineOf } from './clip-ends';
 import { edgesToReverse } from './cycles';
 import { rootOptions } from './elk-options';
 import type {
@@ -64,32 +57,6 @@ export interface BuiltGraph {
   edgeByElkId: Map<string, Id>;
   /** Edges handed to ELK reversed by the cycle pass. */
   reversed: Set<Id>;
-}
-
-/**
- * The side a port name stands for on `node`: the side itself, or the side
- * a named port of its shape faces (its direction, else the nearest side).
- * Undefined when the shape has no such port.
- */
-export function portSide(
-  shapes: ShapeRegistry,
-  node: DiagramNode,
-  port: string | undefined
-): Side | undefined {
-  if (port === undefined) return undefined;
-  if ((SIDES as readonly string[]).includes(port)) return port as Side;
-  const p = shapePorts(shapes.get(node.shape), node).find(q => q.name === port);
-  if (!p) return undefined;
-  if (p.dir) return p.dir;
-  const d: [Side, number][] = [
-    ['top', p.y],
-    ['right', 1 - p.x],
-    ['bottom', 1 - p.y],
-    ['left', p.x],
-  ];
-  let best = d[0] as [Side, number];
-  for (const x of d) if (x[1] < best[1]) best = x;
-  return best[0];
 }
 
 /** Builds the ELK graph for a prepared document. */
@@ -293,8 +260,9 @@ function straighten(points: ElkPoint[]): void {
   }
 }
 
-/** ELK's answer as geometry, in document order, before rounding. Edge ends
- *  on nodes are moved onto the outline `outlineOf` gives. An edge ELK gave
+/** ELK's answer as geometry, in document order, before rounding, with the
+ *  box of every group, drawn or not, as `ends`. Edge ends on nodes are
+ *  moved onto the outline `outlineOf` gives. An edge ELK gave
  *  no route gets the one `fallback` makes from the boxes of every node and
  *  group, drawn or not, keeping its labels clear of `nodes`. */
 export function readElkGraph(
@@ -307,7 +275,7 @@ export function readElkGraph(
     boxes: Map<Id, Rect>,
     nodes: readonly Rect[]
   ) => EdgePath | undefined
-): Omit<Geometry, 'bounds'> {
+): Omit<Geometry, 'bounds'> & { ends: GroupBox[] } {
   const nodeBoxes = new Map<Id, Rect>();
   const groupBoxes = new Map<Id, Rect>();
   const walk = (n: ElkGraph) => {
@@ -374,9 +342,12 @@ export function readElkGraph(
     if (b) nodes.push({ id: n.id, ...b });
   }
   const groups: GroupBox[] = [];
+  const ends: GroupBox[] = [];
   for (const g of p.groups) {
     const b = groupBoxes.get(g.id);
-    if (b && p.drawn.has(g.id)) groups.push({ id: g.id, ...b });
+    if (!b) continue;
+    ends.push({ id: g.id, ...b });
+    if (p.drawn.has(g.id)) groups.push({ id: g.id, ...b });
   }
   const edges: EdgePath[] = [];
   const boxes = new Map([...nodeBoxes, ...groupBoxes]);
@@ -385,5 +356,5 @@ export function readElkGraph(
     const r = routes.get(e.id) ?? fallback(e, boxes, nodes);
     if (r) edges.push(r);
   }
-  return { nodes, groups, edges };
+  return { nodes, groups, edges, ends };
 }

@@ -1,0 +1,555 @@
+/* After the search: fewer bends, and room between parallel edges.
+
+   Staircases. On a sparse grid a long diagonal run can come out as many
+   small steps of equal length. Any part of a route that only ever moves
+   one way in x and one way in y can be drawn with a single corner instead,
+   when that corner's two legs are clear.
+
+   Nudging. Edges that share a corridor are found by their segments: those
+   that run the same way, overlap along it and lie in the same channel (the
+   free space between the nearest obstacles on either side). Each such set
+   is spread `spacing` apart with the smallest total movement (pool adjacent
+   violators), then held inside each segment's own channel. The order
+   across the corridor follows where each segment turns at its two ends,
+   which avoids most crossings it could otherwise add. A segment never
+   moves so far that the stretches either side of it get shorter than a
+   corner's rounding, or an end's straight run shorter than it asked for.
+   End segments and the segments at a waypoint stay where they are: ports
+   are spread before this pass, and waypoints are where the user put them. */
+
+import { type Buckets, backs, simplify } from './geom';
+import type { Box, Point } from './types';
+
+/** One route as the settle pass sees it. */
+export interface Settling {
+  pts: Point[];
+  /** Straight run kept at the start and at the end. */
+  runs: [number, number];
+  /** Indices of points that must not move (waypoints). */
+  fixed: number[];
+  /** For each end, the range its end segment may slide in across its
+   *  direction, or null when the end must stay where it is. */
+  slide: ([number, number] | null)[];
+  /** The obstacles at the two ends, which end segments may enter. */
+  ends: number[];
+}
+
+export interface SettleContext {
+  boxes: Box[];
+  /** Frame boxes: staircase removal never makes a route cross more of
+   *  their borders. */
+  frames: Box[];
+  index: Buckets;
+  margin: number;
+  spacing: number;
+  radius: number;
+}
+
+/** Whether the segment from a to b keeps clear of every box, each grown by
+ *  `m` except `skip`. */
+export function clear(
+  ctx: SettleContext,
+  a: Point,
+  b: Point,
+  m: number,
+  skip: number[]
+): boolean {
+  const s = {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(a.x - b.x),
+    h: Math.abs(a.y - b.y),
+  };
+  const near = ctx.index.query({
+    x: s.x - m,
+    y: s.y - m,
+    w: s.w + 2 * m,
+    h: s.h + 2 * m,
+  });
+  for (const n of near) {
+    if (skip.includes(n)) continue;
+    const o = ctx.boxes[n] as Box;
+    // Strictly inside the grown box: touching its border is fine.
+    if (
+      s.x < o.x + o.w + m &&
+      s.x + s.w > o.x - m &&
+      s.y < o.y + o.h + m &&
+      s.y + s.h > o.y - m
+    )
+      return false;
+  }
+  return true;
+}
+
+/** How many frame borders the segment from a to b passes through. */
+function borders(ctx: SettleContext, a: Point, b: Point): number {
+  let n = 0;
+  for (const f of ctx.frames) {
+    const h = a.y === b.y;
+    const c = h ? a.y : a.x;
+    const lo = Math.min(h ? a.x : a.y, h ? b.x : b.y);
+    const hi = Math.max(h ? a.x : a.y, h ? b.x : b.y);
+    const [c0, c1, l0, l1] = h
+      ? [f.y, f.y + f.h, f.x, f.x + f.w]
+      : [f.x, f.x + f.w, f.y, f.y + f.h];
+    if (c <= c0 || c >= c1) continue;
+    if (l0 > lo && l0 < hi) n++;
+    if (l1 > lo && l1 < hi) n++;
+  }
+  return n;
+}
+
+/** The route with monotone runs drawn with one corner where that is clear.
+ *  The first and last two points and every fixed point stay. */
+export function unstair(
+  ctx: SettleContext,
+  pts: Point[],
+  fixed: number[]
+): Point[] {
+  let p = pts;
+  const m = ctx.margin - 0.5;
+  for (let i = 1; i + 3 < p.length; i++) {
+    for (let k = Math.min(p.length - 2 - i, 8); k >= 2; k--) {
+      const a = p[i] as Point;
+      const b = p[i + k] as Point;
+      let fx = false;
+      for (const f of fixed) if (f > i && f < i + k) fx = true;
+      if (fx) continue;
+      let mono = true;
+      for (let q = i + 1; q <= i + k && mono; q++) {
+        const u = p[q - 1] as Point;
+        const v = p[q] as Point;
+        if ((v.x - u.x) * (b.x - a.x) < 0 || (v.y - u.y) * (b.y - a.y) < 0)
+          mono = false;
+      }
+      if (!mono) continue;
+      const before = p[i - 1] as Point;
+      // Prefer the corner that carries on the way the route came in.
+      const corners =
+        before.y === a.y
+          ? [
+              { x: b.x, y: a.y },
+              { x: a.x, y: b.y },
+            ]
+          : [
+              { x: a.x, y: b.y },
+              { x: b.x, y: a.y },
+            ];
+      for (const c of corners) {
+        if (!clear(ctx, a, c, m, []) || !clear(ctx, c, b, m, [])) continue;
+        let was = 0;
+        for (let q = i; q < i + k; q++)
+          was += borders(ctx, p[q] as Point, p[q + 1] as Point);
+        if (borders(ctx, a, c) + borders(ctx, c, b) > was) continue;
+        const next = simplify([...p.slice(0, i + 1), c, ...p.slice(i + k)]);
+        if (next.length < p.length && keepsRuns(p, next)) {
+          const moved = p.length - next.length;
+          fixed = fixed.map(f => (f >= i + k ? f - moved : f));
+          p = next;
+          k = 0;
+          break;
+        }
+      }
+    }
+  }
+  return p;
+}
+
+function run(p: Point[], end: number): number {
+  const a = p[end ? p.length - 1 : 0] as Point;
+  const b = p[end ? p.length - 2 : 1] as Point;
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** Whether `next` keeps both of `p`'s straight runs at its ends and never
+ *  doubles back on itself where `p` did not. */
+function keepsRuns(p: Point[], next: Point[]): boolean {
+  return (
+    next.length >= 2 &&
+    run(next, 0) >= run(p, 0) - 1e-9 &&
+    run(next, 1) >= run(p, 1) - 1e-9 &&
+    backs(next) <= backs(p)
+  );
+}
+
+/** How far either side of a segment its channel can reach. */
+export const CHANNEL = 240;
+
+interface Seg {
+  r: Settling;
+  k: number;
+  c: number;
+  lo: number;
+  hi: number;
+  /** Channel: where the segment may go. */
+  cLo: number;
+  cHi: number;
+  /** The far ends of the stretches before and after, with the length
+   *  each must keep, and whether it is an end's run. */
+  fars: [number, number, boolean][];
+  /** Where an end segment may slide, when it may. */
+  range: [number, number] | null;
+  key: number;
+  n: number;
+  /** A segment that must not move. */
+  pin: boolean;
+}
+
+/** Spreads overlapping parallel segments of one orientation apart. */
+function nudgeAxis(
+  ctx: SettleContext,
+  routes: Settling[],
+  horiz: boolean
+): void {
+  const { spacing: sep, radius } = ctx;
+  const R = CHANNEL;
+  const co = (p: Point): number => (horiz ? p.y : p.x);
+  const along = (p: Point): number => (horiz ? p.x : p.y);
+  const segs: Seg[] = [];
+  let n = 0;
+  for (const r of routes) {
+    const pts = r.pts;
+    const last = pts.length - 1;
+    for (let k = 0; k < last; k++) {
+      const a = pts[k] as Point;
+      const b = pts[k + 1] as Point;
+      if (co(a) !== co(b) || along(a) === along(b)) continue;
+      const c = co(a);
+      const lo = Math.min(along(a), along(b));
+      const hi = Math.max(along(a), along(b));
+      let cLo = c - R;
+      let cHi = c + R;
+      let pin = r.fixed.includes(k) || r.fixed.includes(k + 1);
+      // A segment that stays needs no channel of its own.
+      const q: Box = horiz
+        ? { x: lo, y: c - R, w: hi - lo, h: 2 * R }
+        : { x: c - R, y: lo, w: 2 * R, h: hi - lo };
+      for (const i of pin ? [] : ctx.index.query(q)) {
+        const o = ctx.boxes[i] as Box;
+        const oLo = horiz ? o.x : o.y;
+        const oHi = horiz ? o.x + o.w : o.y + o.h;
+        if (oHi <= lo || oLo >= hi) continue;
+        const o0 = horiz ? o.y : o.x;
+        const o1 = horiz ? o.y + o.h : o.x + o.w;
+        if (o1 <= c) cLo = Math.max(cLo, o1);
+        else if (o0 >= c) cHi = Math.min(cHi, o0);
+      }
+      let range: [number, number] | null = null;
+      for (const [end, at] of [
+        [0, k === 0],
+        [1, k + 1 === last],
+      ] as const) {
+        if (!at) continue;
+        const own = r.slide[end];
+        if (!own) pin = true;
+        else
+          range = range
+            ? [Math.max(range[0], own[0]), Math.min(range[1], own[1])]
+            : [own[0], own[1]];
+      }
+      // The stretches before and after must keep their direction and their
+      // length for a rounded corner, or for the end's run.
+      const fars: [number, number, boolean][] = [];
+      for (const [far, isEnd, run] of [
+        [k - 1, k - 1 === 0, r.runs[0]],
+        [k + 2, k + 2 === last, r.runs[1]],
+      ] as const)
+        if (far >= 0 && far <= last)
+          fars.push([co(pts[far] as Point), isEnd ? run : 2 * radius, isEnd]);
+      // Ties are ordered by where the segment turns at its two ends: -1
+      // turning towards smaller values, +1 towards larger. A segment whose
+      // later end turns that way sits on that side, so they do not cross.
+      const first = along(a) < along(b) ? k : k + 1;
+      const tl = Math.sign(co(pts[first === k ? k - 1 : k + 2] ?? a) - c);
+      const tr = Math.sign(co(pts[first === k ? k + 2 : k - 1] ?? a) - c);
+      const key = tl * 4 + tr * 2 + (tl * lo - tr * hi) * 1e-7;
+      segs.push({
+        r,
+        k,
+        c,
+        lo,
+        hi,
+        cLo,
+        cHi,
+        fars,
+        range,
+        key,
+        n: n++,
+        pin,
+      });
+    }
+  }
+  segs.sort((s, t) => s.c - t.c || s.key - t.key || s.n - t.n);
+  const up = segs.map((_, i) => i);
+  const find = (i: number): number => {
+    while (up[i] !== i) {
+      up[i] = up[up[i] as number] as number;
+      i = up[i] as number;
+    }
+    return i;
+  };
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i] as Seg;
+    for (let j = i + 1; j < segs.length; j++) {
+      const t = segs[j] as Seg;
+      if (t.c >= s.cHi && t.c - s.c >= 0.5) break;
+      const same = t.c - s.c < 0.5;
+      // A route that doubles back on itself at a waypoint is left alone.
+      if (
+        t.r !== s.r &&
+        t.lo < s.hi - 0.5 &&
+        s.lo < t.hi - 0.5 &&
+        (same || (s.c > t.cLo && t.c <= s.cHi))
+      )
+        up[find(j)] = find(i);
+    }
+  }
+  const comps = new Map<number, Seg[]>();
+  for (let i = 0; i < segs.length; i++) {
+    const root = find(i);
+    const list = comps.get(root);
+    if (list) list.push(segs[i] as Seg);
+    else comps.set(root, [segs[i] as Seg]);
+  }
+  for (const comp of comps.values()) {
+    const cn = comp.length;
+    if (cn < 2) continue;
+    // Each segment's own bounds: inside its channel, a little off the
+    // obstacles, and within what keeps its corners. When that leaves no
+    // room, corners may get tighter (never turning back) while ends still
+    // slide; when even that leaves none, the ends stay where spreading put
+    // them and the rest fit around them as well as they go.
+    let v: number[] | undefined;
+    let order = comp.map((_, i) => i);
+    for (const mode of [0, 1, 2]) {
+      const lo: number[] = [];
+      const hi: number[] = [];
+      for (const t of comp) {
+        const room = t.cHi > t.cLo ? Math.min(sep, (t.cHi - t.cLo) / 2) : 0;
+        let l = t.cLo + room;
+        let h = t.cHi - room;
+        if (t.pin || (mode === 2 && t.range)) l = h = t.c;
+        else {
+          if (t.range) {
+            l = Math.max(l, t.range[0]);
+            h = Math.min(h, t.range[1]);
+          }
+          for (const [far, need, isRun] of t.fars) {
+            // Corners may get tighter; an end's run, which may hold an
+            // arrowhead, never.
+            const keep = mode && !isRun ? Math.min(need, 1) : need;
+            if (far < t.c) l = Math.max(l, far + keep);
+            else h = Math.min(h, far - keep);
+          }
+        }
+        lo.push(Math.min(t.c, l));
+        hi.push(Math.max(t.c, h));
+      }
+      v = place(
+        comp.map(t => t.c),
+        lo,
+        hi,
+        sep,
+        false
+      );
+      if (v) break;
+      if (mode < 2) continue;
+      // Last, the order that avoids crossings may not fit the bounds at
+      // all; the order of the bounds themselves might.
+      const by = comp
+        .map((_, i) => i)
+        .sort(
+          (a, b) =>
+            (lo[a] as number) +
+              (hi[a] as number) -
+              ((lo[b] as number) + (hi[b] as number)) || a - b
+        );
+      const w = place(
+        by.map(i => (comp[i] as Seg).c),
+        by.map(i => lo[i] as number),
+        by.map(i => hi[i] as number),
+        sep,
+        mode === 2
+      );
+      if (w) {
+        order = by;
+        v = w;
+        break;
+      }
+    }
+    if (!v) continue;
+    for (let j = 0; j < cn; j++) {
+      const i = order[j] as number;
+      const t = comp[i] as Seg;
+      for (const p of [t.r.pts[t.k] as Point, t.r.pts[t.k + 1] as Point])
+        if (horiz) p.y = v[j] as number;
+        else p.x = v[j] as number;
+    }
+  }
+}
+
+/** Positions for one corridor's segments (or one side's ports), in order,
+ *  as close to where each wants to be as the spacing allows (least squares
+ *  weighted by `weight`, by pooling adjacent violators), within each one's
+ *  bounds. Tries smaller spacings when the room is narrow; undefined when
+ *  even the smallest does not fit, unless `force`. */
+export function place(
+  want: number[],
+  lo: number[],
+  hi: number[],
+  sep: number,
+  force = false,
+  weight?: number[]
+): number[] | undefined {
+  const cn = want.length;
+  for (const gap of [sep, sep / 2, sep / 4, sep / 16]) {
+    const blocks: { start: number; sum: number; w: number; n: number }[] = [];
+    for (let i = 0; i < cn; i++) {
+      const w = weight?.[i] ?? 1;
+      blocks.push({
+        start: i,
+        sum: ((want[i] as number) - i * gap) * w,
+        w,
+        n: 1,
+      });
+      while (blocks.length > 1) {
+        const b = blocks[blocks.length - 1] as (typeof blocks)[number];
+        const a = blocks[blocks.length - 2] as (typeof blocks)[number];
+        if (a.sum / a.w < b.sum / b.w) break;
+        a.sum += b.sum;
+        a.w += b.w;
+        a.n += b.n;
+        blocks.pop();
+      }
+    }
+    const v: number[] = [];
+    for (const b of blocks)
+      for (let i = 0; i < b.n; i++) v.push(b.sum / b.w + (b.start + i) * gap);
+    // Into each one's bounds, keeping the order and the gaps where the
+    // bounds leave room, so that holding them in never lays two on one
+    // line where they need not be.
+    for (let i = 0; i < cn; i++)
+      v[i] = Math.min(
+        hi[i] as number,
+        Math.max(
+          v[i] as number,
+          lo[i] as number,
+          i ? (v[i - 1] as number) + gap : Number.NEGATIVE_INFINITY
+        )
+      );
+    for (let i = cn - 1; i >= 0; i--)
+      v[i] = Math.max(
+        lo[i] as number,
+        Math.min(
+          v[i] as number,
+          i < cn - 1 ? (v[i + 1] as number) - gap : Number.POSITIVE_INFINITY
+        )
+      );
+    let ok = true;
+    for (let i = 1; i < cn; i++)
+      if ((v[i] as number) - (v[i - 1] as number) < gap - 1e-9) ok = false;
+    if (ok || (force && gap === sep / 16)) return v;
+  }
+  return undefined;
+}
+
+/** Nudges the routes in place: vertical runs, horizontal ones, then the
+ *  vertical ones again. */
+export function nudge(ctx: SettleContext, routes: Settling[]): void {
+  nudgeAxis(ctx, routes, false);
+  nudgeAxis(ctx, routes, true);
+  // Moving horizontal runs lengthens or shortens the vertical ones, which
+  // can make two of them overlap that did not before; one more pass
+  // separates those.
+  nudgeAxis(ctx, routes, false);
+  for (const r of routes) r.pts = simplify(r.pts);
+  const lines = linesOf(routes);
+  for (const r of routes) unjog(ctx, r, lines);
+}
+
+/** Every segment, by the line it lies on: `h` or `v` and the coordinate,
+ *  with its extent along the line and its route. */
+type Lines = Map<string, [number, number, Settling][]>;
+
+function lineKey(horiz: boolean, c: number): string {
+  return `${horiz ? 'h' : 'v'}${c}`;
+}
+
+function linesOf(routes: Settling[]): Lines {
+  const lines: Lines = new Map();
+  for (const r of routes)
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1] as Point;
+      const b = r.pts[i] as Point;
+      const horiz = a.y === b.y;
+      const key = lineKey(horiz, horiz ? a.y : a.x);
+      const span: [number, number, Settling] = horiz
+        ? [Math.min(a.x, b.x), Math.max(a.x, b.x), r]
+        : [Math.min(a.y, b.y), Math.max(a.y, b.y), r];
+      const list = lines.get(key);
+      if (list) list.push(span);
+      else lines.set(key, [span]);
+    }
+  return lines;
+}
+
+/**
+ * Removes small steps: a stretch shorter than a corner's rounding between
+ * two parallel runs that go on the same way is taken out by moving one of
+ * the runs onto the other's line, when that run is clear of obstacles and
+ * of other routes there. Ends and waypoints stay.
+ */
+function unjog(ctx: SettleContext, r: Settling, lines: Lines): void {
+  const m = ctx.margin - 1;
+  for (let k = 1; k + 2 < r.pts.length; k++) {
+    const p = r.pts;
+    const a = p[k] as Point;
+    const b = p[k + 1] as Point;
+    if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= 2 * ctx.radius) continue;
+    // Move the run before onto the line of the run after, or the other
+    // way round; never an end segment or a waypoint.
+    for (const [from, to] of [
+      [k - 1, k + 1],
+      [k + 1, k - 1],
+    ] as const) {
+      if (r.fixed.includes(from) || r.fixed.includes(from + 1)) continue;
+      const u = p[from] as Point;
+      const v = p[from + 1] as Point;
+      const horiz = u.y === v.y;
+      const line = horiz ? (p[to] as Point).y : (p[to] as Point).x;
+      // An end segment moves only along its side, as far as it may slide.
+      const end = from === 0 ? 0 : from + 1 === p.length - 1 ? 1 : -1;
+      const range = end < 0 ? undefined : r.slide[end];
+      if (end >= 0 && (!range || line < range[0] || line > range[1])) continue;
+      const nu = horiz ? { x: u.x, y: line } : { x: line, y: u.y };
+      const nv = horiz ? { x: v.x, y: line } : { x: line, y: v.y };
+      const lo = horiz ? Math.min(u.x, v.x) : Math.min(u.y, v.y);
+      const hi = horiz ? Math.max(u.x, v.x) : Math.max(u.y, v.y);
+      const next = [...p];
+      next[from] = nu;
+      next[from + 1] = nv;
+      const out = simplify(next);
+      if (
+        out.length >= p.length ||
+        backs(out) > backs(p) ||
+        !clear(ctx, nu, nv, m, end < 0 ? [] : r.ends) ||
+        (lines.get(lineKey(horiz, line)) ?? []).some(
+          ([l, h, o]) => o !== r && Math.min(h, hi) - Math.max(l, lo) > 0.5
+        )
+      )
+        continue;
+      // The stretches either side of the moved run change length too.
+      const before = p[from - 1];
+      const after = p[from + 2];
+      if (
+        (before && !clear(ctx, before, nu, m, [])) ||
+        (after && !clear(ctx, nv, after, m, []))
+      )
+        continue;
+      r.pts = out;
+      lines.get(lineKey(horiz, line))?.push([lo, hi, r]);
+      k = 0;
+      break;
+    }
+  }
+}

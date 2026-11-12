@@ -1,0 +1,391 @@
+/**
+ * What every Mermaid writer shares: the warning list, the lines being
+ * written, label escaping, Mermaid ids, style declarations, and the fields
+ * of a document no Mermaid type can carry.
+ */
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  EdgeStyle,
+  GroupStyle,
+  NodeStyle,
+} from '../../model/types';
+
+/** The stable codes a writer reports. Messages may change; codes do not. */
+export const WRITE_WARNING_CODES = [
+  /** The document is written as another Mermaid type than its kind names
+   *  (a network or org chart as a flowchart). */
+  'written-as',
+  /** A field Mermaid cannot carry was left out: positions, sizes, palette
+   *  colours, `meta`, lock and visibility flags, and the like. Reported
+   *  once per kind of field. */
+  'dropped',
+  /** Written as the nearest thing Mermaid has: a shape, an arrowhead, a
+   *  message type, a fragment operator. */
+  'approximate',
+  /** An id that is not a valid Mermaid id for the type was replaced. */
+  'renamed-id',
+  /** An element that cannot be written at all was left out: an edge whose
+   *  end is not there, a fragment with no messages, a second parent in a
+   *  mind map. */
+  'skipped',
+  /** Written as well as Mermaid allows, but reading the text back gives
+   *  something else: a made-up id that will be renumbered, two start
+   *  states in one scope that become one. */
+  'not-reimported',
+  /** The writer failed unexpectedly. Reported instead of throwing. */
+  'internal-error',
+] as const;
+
+/** A stable writer warning code. */
+export type WriteWarningCode = (typeof WRITE_WARNING_CODES)[number];
+
+/** Something the text cannot say as the document says it. */
+export interface MermaidWriteWarning {
+  code: WriteWarningCode;
+  /** A sentence for people and models. Not stable. */
+  message: string;
+  /** The id of the element it is about, when it is about one. */
+  id?: string;
+}
+
+/** The warnings of one write, each said once. */
+export class Notes {
+  readonly list: MermaidWriteWarning[] = [];
+  private readonly seen = new Set<string>();
+
+  /** Adds a warning; the same `key` (default: code, id and message) is
+   *  reported once. */
+  add(
+    code: WriteWarningCode,
+    message: string,
+    id?: string,
+    key?: string
+  ): void {
+    const k = key ?? `${code}\u0000${id ?? ''}\u0000${message}`;
+    if (this.seen.has(k)) return;
+    this.seen.add(k);
+    this.list.push(
+      id === undefined ? { code, message } : { code, message, id }
+    );
+  }
+
+  /** Elements the document names that Mermaid does not (messages,
+   *  relations, notes): read back with the ids the import gives them.
+   *  Reported once per kind, naming the first. */
+  renumbered(what: string, id: string, as: string): void {
+    this.add(
+      'not-reimported',
+      `Mermaid does not name ${what}; "${id}" and any other ${what} the document names itself are read back with the ids the import gives them ("${as}" for this one).`,
+      id,
+      `renumbered ${what}`
+    );
+  }
+
+  /** Something written as the nearest thing Mermaid has: reported once per
+   *  kind, naming the first element. */
+  approx(what: string, id: string): void {
+    this.add(
+      'approximate',
+      `${what} (first on "${id}").`,
+      id,
+      `approx ${what}`
+    );
+  }
+
+  /** A field of one kind left out: reported once for the whole document,
+   *  naming the first element that had it. */
+  dropped(what: string, id?: string): void {
+    this.add(
+      'dropped',
+      `${what} cannot be written in Mermaid and ${id === undefined ? 'was' : `was left out (first on "${id}")`}${id === undefined ? ' left out' : ''}.`,
+      id,
+      `dropped ${what}`
+    );
+  }
+}
+
+/** Lines of text with indentation. */
+export class Lines {
+  private readonly out: string[] = [];
+  private depth = 0;
+
+  line(s: string): void {
+    this.out.push(`${'  '.repeat(this.depth)}${s}`);
+  }
+  open(s: string): void {
+    this.line(s);
+    this.depth++;
+  }
+  close(s?: string): void {
+    this.depth = Math.max(0, this.depth - 1);
+    if (s !== undefined) this.line(s);
+  }
+  indent(by: number): void {
+    this.depth = Math.max(0, this.depth + by);
+  }
+  text(): string {
+    return `${this.out.join('\n')}\n`;
+  }
+}
+
+/**
+ * Text for inside a Mermaid label or string: line breaks as `<br/>`, and the
+ * characters that would end the string, start a tag or read as an entity
+ * code written as entity codes, which every Mermaid type decodes.
+ */
+export function escapeText(s: string, extra = ''): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i] as string;
+    if (c === '\n') out += '<br/>';
+    else if (c === '\r') continue;
+    else if (c === '"') out += '#quot;';
+    else if (c === '<') out += '#lt;';
+    else if (c === '>') out += '#gt;';
+    else if (
+      (c === '#' || c === '&') &&
+      /^#?[A-Za-z0-9]{1,10};/.test(s.slice(i + 1, i + 13))
+    )
+      out += c === '#' ? '#35;' : '#38;';
+    else if (extra.includes(c)) out += `#${c.charCodeAt(0)};`;
+    else out += c;
+  }
+  return out;
+}
+
+/** A label as a person writes it inside brackets or bars: bare when it is
+ *  plain words, quoted and escaped otherwise. */
+export function quoted(s: string): string {
+  return /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _.,!?+*%':]*$/u.test(s) &&
+    !/\s$/.test(s) &&
+    !/^(end|subgraph)$/i.test(s)
+    ? s
+    : `"${escapeText(s)}"`;
+}
+
+/** Whether `s` holds a control character, which no Mermaid id may. */
+export function hasControl(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) < 32) return true;
+  return false;
+}
+
+/** Hands out ids: the document's own when `valid` accepts it, otherwise a
+ *  readable replacement, unique among every id handed out. */
+export class Ids {
+  private readonly map = new Map<string, string>();
+  private readonly used = new Set<string>();
+
+  private readonly notes: Notes;
+  private readonly valid: (id: string) => boolean;
+
+  constructor(notes: Notes, valid: (id: string) => boolean) {
+    this.notes = notes;
+    this.valid = valid;
+  }
+
+  /** Reserves ids the text will hold anyway. */
+  reserve(id: string): void {
+    this.used.add(id);
+  }
+
+  get(id: string): string {
+    const known = this.map.get(id);
+    if (known !== undefined) return known;
+    let out = id;
+    // A valid id is its own: the document's ids are unique, and replacements
+    // are chosen clear of every id reserved.
+    if (!this.valid(id)) {
+      const base =
+        id
+          .replace(/[^\p{L}\p{N}_]+/gu, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 60) || 'id';
+      out = this.valid(base) && !this.used.has(base) ? base : `${base}_1`;
+      for (let n = 2; this.used.has(out) || !this.valid(out); n++)
+        out = `${base}_${n}`;
+      this.notes.add(
+        'renamed-id',
+        `"${id.slice(0, 60)}" is not an id Mermaid can hold here; it is written as "${out}".`,
+        id
+      );
+    }
+    this.map.set(id, out);
+    this.used.add(out);
+    return out;
+  }
+}
+
+/** A hex colour as Mermaid's styles write it, or undefined for a palette
+ *  key, which follows the theme and has no Mermaid counterpart. */
+export function hexOnly(c: string | undefined): string | undefined {
+  return c?.startsWith('#') ? c : undefined;
+}
+
+/** `rgb(r, g, b)` or `rgba(...)` for a hex colour: Mermaid's `rect` and
+ *  `box` read colours in that form. */
+export function rgb(hex: string): string | undefined {
+  const h = hex.slice(1);
+  const full =
+    h.length <= 4
+      ? [...h].map(c => c + c).join('')
+      : h.length === 6 || h.length === 8
+        ? h
+        : '';
+  if (!/^[0-9a-fA-F]+$/.test(full)) return undefined;
+  const n = (i: number): number => Number.parseInt(full.slice(i, i + 2), 16);
+  if (full.length === 6) return `rgb(${n(0)}, ${n(2)}, ${n(4)})`;
+  const a = Math.round((n(6) / 255) * 1000) / 1000;
+  return `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${a})`;
+}
+
+/**
+ * A node, group or edge style as Mermaid declarations, the reverse of how
+ * the import reads them: `color` is the outline (`stroke`), `textColor` the
+ * label (`color`). Palette colours and properties Mermaid has no name for
+ * are reported and left out.
+ */
+export function declarations(
+  style: (NodeStyle & GroupStyle & EdgeStyle) | undefined,
+  edge: boolean,
+  notes: Notes,
+  id: string
+): string[] {
+  if (!style) return [];
+  const out: string[] = [];
+  const colour = (name: string, value: string | undefined): void => {
+    if (value === undefined) return;
+    const hex = hexOnly(value);
+    if (hex) out.push(`${name}:${hex}`);
+    else notes.dropped('A palette colour (it follows the theme)', id);
+  };
+  if (!edge) colour('fill', style.fill);
+  colour('stroke', style.color);
+  colour('color', style.textColor);
+  if (style.strokeWidth !== undefined)
+    out.push(
+      style.strokeWidth === 0 && !edge
+        ? 'stroke:none'
+        : `stroke-width:${style.strokeWidth}px`
+    );
+  if (!edge && style.radius !== undefined) out.push(`rx:${style.radius}px`);
+  if (style.fontSize !== undefined) out.push(`font-size:${style.fontSize}px`);
+  if (style.fontWeight !== undefined)
+    out.push(`font-weight:${style.fontWeight}`);
+  if (style.font !== undefined) out.push(`font-family:${style.font}`);
+  for (const k of [
+    'padding',
+    'align',
+    'valign',
+    'iconColor',
+    'iconSize',
+    'iconGap',
+  ] as const)
+    if ((style as NodeStyle)[k] !== undefined)
+      notes.dropped(`The style property "${k}"`, id);
+  return out;
+}
+
+/** The fields every element may carry that no Mermaid type holds. */
+const NODE_FIELDS: [keyof DiagramNode, string][] = [
+  ['x', 'A position'],
+  ['y', 'A position'],
+  ['w', 'A size'],
+  ['h', 'A size'],
+  ['name', 'A display name'],
+  ['locked', 'A lock'],
+  ['hidden', 'Hiding'],
+  ['meta', 'Host data (meta)'],
+];
+const EDGE_FIELDS: [keyof DiagramEdge, string][] = [
+  ['waypoints', 'A bend point'],
+  ['fromPort', 'A port'],
+  ['toPort', 'A port'],
+  ['name', 'A display name'],
+  ['locked', 'A lock'],
+  ['meta', 'Host data (meta)'],
+  ['loopSide', 'A loop side'],
+  ['y', 'A position'],
+];
+const GROUP_FIELDS: [keyof DiagramGroup, string][] = [
+  ['x', 'A position'],
+  ['w', 'A size'],
+  ['frame', 'An undrawn frame'],
+  ['collapsed', 'Collapsing'],
+  ['hidden', 'Hiding'],
+  ['name', 'A display name'],
+  ['locked', 'A lock'],
+  ['meta', 'Host data (meta)'],
+];
+
+/** Reports the fields of `item` in `skip`-less `fields` that it holds. */
+export function droppedFields<T extends object>(
+  item: T & { id: string },
+  fields: [keyof T, string][],
+  notes: Notes,
+  keep: readonly (keyof T)[] = []
+): void {
+  for (const [k, what] of fields)
+    if (item[k] !== undefined && !keep.includes(k))
+      notes.dropped(what, item.id);
+}
+
+export function nodeFields(
+  n: DiagramNode,
+  notes: Notes,
+  keep: readonly (keyof DiagramNode)[] = []
+): void {
+  droppedFields(n, NODE_FIELDS, notes, keep);
+}
+export function edgeFields(
+  e: DiagramEdge,
+  notes: Notes,
+  keep: readonly (keyof DiagramEdge)[] = []
+): void {
+  droppedFields(e, EDGE_FIELDS, notes, keep);
+}
+export function groupFields(
+  g: DiagramGroup,
+  notes: Notes,
+  keep: readonly (keyof DiagramGroup)[] = []
+): void {
+  droppedFields(g, GROUP_FIELDS, notes, keep);
+}
+
+/** Document-level fields no Mermaid type holds. */
+export function docFields(doc: DiagramDoc, notes: Notes): void {
+  if (doc.layout !== undefined) notes.dropped('The layout name');
+  if (doc.background !== undefined) notes.dropped('The background colour');
+  if (doc.meta !== undefined) notes.dropped('Host data (meta)');
+}
+
+/** The groups by their parent (`undefined` for the top), siblings in
+ *  document order. A parent that is missing, or that leads round a loop,
+ *  counts as none. */
+export function groupTree(
+  groups: readonly DiagramGroup[]
+): Map<string | undefined, DiagramGroup[]> {
+  const byId = new Map(groups.map(g => [g.id, g]));
+  const parentOf = (g: DiagramGroup): string | undefined => {
+    const p = g.parent;
+    if (p === undefined || !byId.has(p)) return undefined;
+    const seen = new Set<string>([g.id]);
+    for (
+      let q: string | undefined = p;
+      q !== undefined;
+      q = byId.get(q)?.parent
+    ) {
+      if (seen.has(q)) return undefined;
+      seen.add(q);
+    }
+    return p;
+  };
+  const out = new Map<string | undefined, DiagramGroup[]>();
+  for (const g of groups) {
+    const p = parentOf(g);
+    out.set(p, [...(out.get(p) ?? []), g]);
+  }
+  return out;
+}

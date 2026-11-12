@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EdgePath, Geometry, NodeBox } from '../geometry/types';
+import { layoutDoc } from '../layout/layout-doc';
+import { geometryProblems } from '../layout/test-checks';
+import { testSizes } from '../layout/test-sizes';
+import type { DiagramDoc, Point } from '../model/types';
+import { createShapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
+import { createEditRouter } from './edit-router';
+import { routeDoc } from './route-doc';
+import { routingProblems } from './test-checks';
+
+/* A drag simulated frame by frame: the node moves a little each frame,
+   the router gets a frame's worth of work, and on drop everything settles.
+   Whatever happens in between, the end state must be as clean as a fresh
+   route, and only edges the drag touched may change. */
+
+const GATE: ShapeDefinition = {
+  name: 'custom:gate',
+  size: { w: 100, h: 60 },
+  outline: (w, h) =>
+    `M0,0 L${w * 0.7},0 L${w},${h / 2} L${w * 0.7},${h} L0,${h} Z`,
+  ports: [{ name: 'out', x: 1, y: 0.5, dir: 'right' }],
+};
+
+const DOC: DiagramDoc = {
+  version: 1,
+  nodes: [
+    { id: 'a', x: 0, y: 0 },
+    { id: 'b', x: 300, y: 0 },
+    { id: 'c', x: 0, y: 200 },
+    { id: 'd', x: 300, y: 200, shape: 'diamond' },
+    { id: 'far1', x: 0, y: 600 },
+    { id: 'far2', x: 300, y: 600 },
+    { id: 'g', shape: 'custom:gate', x: 600, y: 0 },
+  ],
+  edges: [
+    { id: 'ab', from: 'a', to: 'b', label: 'go' },
+    { id: 'cd', from: 'c', to: 'd', label: 'then' },
+    { id: 'ad', from: 'a', to: 'd' },
+    { id: 'far', from: 'far1', to: 'far2', label: 'away' },
+    { id: 'gb', from: 'g', to: 'b', fromPort: 'out' },
+    { id: 'curve', from: 'c', to: 'b', routing: 'curved' },
+  ],
+};
+
+function setup() {
+  const shapes = createShapeRegistry();
+  shapes.register(GATE);
+  const sizes = testSizes(DOC, shapes);
+  return { shapes, sizes };
+}
+
+async function laid(doc: DiagramDoc): Promise<Geometry> {
+  const { shapes, sizes } = setup();
+  const out = await layoutDoc(doc, sizes, { shapes });
+  if (!out.ok) throw new Error('not laid out');
+  return out.geometry;
+}
+
+function at(doc: DiagramDoc, id: string, x: number, y: number): DiagramDoc {
+  return {
+    ...doc,
+    nodes: doc.nodes.map(n => (n.id === id ? { ...n, x, y } : n)),
+  };
+}
+
+describe('the editing router', () => {
+  it('starts from the same paths as a single route', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    expect(r.paths()).toEqual(routeDoc(DOC, g, sizes, { shapes }));
+  });
+
+  it('follows a dragged node and settles clean on drop', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    const before = new Map(r.paths().map(p => [p.id, p]));
+    const touched = new Set<string>();
+    const start = g.nodes.find(n => n.id === 'b') as NodeBox;
+    let x = start.x;
+    let y = start.y;
+    for (let frame = 0; frame < 20; frame++) {
+      x += 7;
+      y += 11;
+      r.move([{ id: 'b', x, y }]);
+      // A tight frame: one edge per step.
+      const { changed } = r.step(() => true);
+      for (const p of changed) touched.add(p.id);
+      // Every path shown mid-drag still ends at the moved node.
+      for (const p of r.paths().filter(q => q.id === 'ab' || q.id === 'gb')) {
+        const end = p.points[p.points.length - 1] as Point;
+        expect(end.x).toBeGreaterThanOrEqual(x - 0.5);
+        expect(end.x).toBeLessThanOrEqual(x + start.w + 0.5);
+      }
+    }
+    for (const p of r.settle()) touched.add(p.id);
+    expect(touched.has('ab')).toBe(true);
+    expect(touched.has('gb')).toBe(true);
+    expect(touched.has('curve')).toBe(true);
+    expect(touched.has('far')).toBe(false);
+    expect(r.paths().find(p => p.id === 'far')).toEqual(before.get('far'));
+
+    // The end state is as clean as a fresh layout of the moved document.
+    const moved = at(DOC, 'b', x, y);
+    const geometry: Geometry = {
+      ...g,
+      nodes: g.nodes.map(n => (n.id === 'b' ? { ...n, x, y } : n)),
+      edges: r.paths(),
+    };
+    expect(geometryProblems(moved, geometry, shapes, sizes)).toEqual([]);
+    expect(routingProblems(moved, geometry)).toEqual([]);
+  });
+
+  it('carries a named port along with its node', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    r.move([{ id: 'g', x: 640, y: 120 }]);
+    r.settle();
+    const gb = r.paths().find(p => p.id === 'gb') as EdgePath;
+    expect(gb.points[0]).toEqual({ x: 740, y: 150 });
+  });
+
+  it('places a moved edge’s label clear of labels that stayed', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    r.move([{ id: 'd', x: 160, y: 320 }]);
+    r.settle();
+    const geometry: Geometry = {
+      ...g,
+      nodes: g.nodes.map(n => (n.id === 'd' ? { ...n, x: 160, y: 320 } : n)),
+      edges: r.paths(),
+    };
+    const moved = at(DOC, 'd', 160, 320);
+    expect(geometryProblems(moved, geometry, shapes, sizes)).toEqual([]);
+  });
+});

@@ -1,9 +1,18 @@
-import type { Geometry, Sizes } from '../geometry/types';
+import type {
+  EdgePath,
+  Geometry,
+  GroupBox,
+  NodeBox,
+  Size,
+  Sizes,
+} from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
 import type { LayoutRegistry } from '../plugins/layouts';
+import { outlinesFor } from '../routing/clip-ends';
+import { placeLabels } from '../routing/labels';
+import { plainEdge } from '../routing/plain-route';
 import type { ShapeRegistry } from '../shapes/registry';
 import { defaultShapeRegistry } from '../shapes/registry';
-import { outlinesFor } from './clip-ends';
 import { buildElkGraph, readElkGraph } from './elk-graph';
 import {
   type LayoutSignal,
@@ -12,12 +21,10 @@ import {
 } from './elk-runner';
 import type { ElkInstance } from './elk-types';
 import { finish } from './finish';
-import { isSequence, prepare } from './graph';
+import { isSequence, type Prepared, prepare } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
-import { placeLabelsOn } from './place-labels';
 import { allPlaced, placeAsGiven } from './positioned';
 import { layoutRadial } from './radial/layout-radial';
-import { routeEdge } from './route-edge';
 import { layoutSequence } from './sequence/layout-sequence';
 
 /** Options for `layoutDoc`. All optional. */
@@ -38,7 +45,24 @@ export interface LayoutDocOptions {
    *  calling thread. Absent: a worker in a browser page, the calling thread
    *  elsewhere. */
   worker?: LayoutWorkerFactory | false;
+  /** Who routes the edges of a document laid out layered: `elk`, the
+   *  layout engine's own routes; `router`, the orthogonal edge router over
+   *  ELK's boxes; or `auto`, both, keeping whichever reads better (see
+   *  `routing/score.ts`), and ELK's alone above `AUTO_ROUTE_LIMIT` edges.
+   *  Absent: `auto`. Documents whose nodes all have positions are always
+   *  routed by the router. */
+  routes?: EdgeRoutes;
 }
+
+/** Who routes the edges of a freshly laid-out document. */
+export type EdgeRoutes = 'auto' | 'elk' | 'router';
+
+/** The most edges (hidden ones included) `routes: 'auto'` tries the router
+ *  on. The router's time follows how crowded a diagram is more than its
+ *  size: a few milliseconds for most diagrams, about 0.1 s for a grouped
+ *  service map just under this limit, then 0.5 s at 700 edges and 1.9 s at
+ *  760. Above it ELK's routes are kept and the router is never loaded. */
+export const AUTO_ROUTE_LIMIT = 300;
 
 /** How the geometry was made: from the document's own positions, by ELK's
  *  layered layout, by the sequence layout (lifelines across, messages down,
@@ -58,6 +82,9 @@ export interface LaidOut {
   geometry: Geometry;
   /** What layout noticed or decided. Empty when there is nothing to say. */
   notes: LayoutNote[];
+  /** Layered layouts only: whose routes the edges have, ELK's or the
+   *  edge router's. */
+  routes?: 'elk' | 'router';
 }
 
 /** A layout that gave no geometry. */
@@ -94,10 +121,12 @@ function messageOf(error: unknown): string {
  *
  * - When every visible node has a position, nothing is laid out: nodes sit
  *   where the document says, frames take their bounds or fit their members,
- *   and edges get a plain route. No layout engine is loaded.
+ *   and orthogonal edges are routed around the nodes by the edge router,
+ *   loaded on first use. No layout engine is loaded.
  * - Otherwise everything is laid out with ELK's layered layout, behind a
  *   cycle-breaking pass of our own. Positions already in the document are
- *   not kept.
+ *   not kept. Edges take ELK's routes, or the edge router's over ELK's
+ *   boxes with `routes: 'router'`.
  * - `custom:<name>` layouts run the engine registered under that name in
  *   `options.layouts`, if there is one.
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
@@ -142,7 +171,14 @@ async function run(
 
   if (allPlaced(doc)) {
     const p = prepare(doc, sizes, shapes, notes);
-    const geometry = finish(placeAsGiven(doc, p, shapes, notes));
+    const placed = placeAsGiven(p, notes);
+    const edges = await routed(doc, placed.nodes, placed.ends, sizes, shapes);
+    if (o.signal?.aborted) return aborted(notes);
+    const geometry = finish({
+      nodes: placed.nodes,
+      groups: placed.groups,
+      edges,
+    });
     return { ok: true, method: 'positions', geometry, notes };
   }
 
@@ -182,7 +218,7 @@ async function run(
     p,
     outlineOf,
     (edge, boxes, nodes) =>
-      routeEdge(
+      plainEdge(
         edge,
         boxes,
         nodeById,
@@ -193,8 +229,64 @@ async function run(
         outlineOf
       )
   );
-  placeLabelsOn(read, p);
-  return { ok: true, method: 'layered', geometry: finish(read), notes };
+  const mode = o.routes ?? 'auto';
+  let byRouter: Geometry | undefined;
+  let routes: 'elk' | 'router' = 'router';
+  if (
+    mode === 'router' ||
+    (mode === 'auto' && p.edges.length <= AUTO_ROUTE_LIMIT)
+  ) {
+    // ELK's boxes, routed afresh; the document's waypoints belong to its
+    // old positions, which layered layout does not keep.
+    const fresh = {
+      ...doc,
+      edges: doc.edges.map(({ waypoints: _w, ...e }) => e),
+    };
+    const routing = await import('../routing');
+    if (o.signal?.aborted) return aborted(notes);
+    const edges = routing.routeDoc(
+      fresh,
+      { nodes: read.nodes, groups: read.ends },
+      sizes,
+      { shapes }
+    );
+    byRouter = finish({ nodes: read.nodes, groups: read.groups, edges });
+    if (mode === 'auto') {
+      placeLabelsOn(read, p);
+      routes = routing.chooseRoutes(fresh, finish(read), byRouter);
+    }
+  } else {
+    placeLabelsOn(read, p);
+    routes = 'elk';
+  }
+  const geometry = routes === 'router' ? (byRouter as Geometry) : finish(read);
+  return { ok: true, method: 'layered', geometry, notes, routes };
+}
+
+/** Routes every drawn edge over placed boxes with the edge router, which is
+ *  loaded on first use, so a page that never needs it never loads it. */
+async function routed(
+  doc: DiagramDoc,
+  nodes: NodeBox[],
+  groups: GroupBox[],
+  sizes: Sizes,
+  shapes: ShapeRegistry
+): Promise<EdgePath[]> {
+  const { routeDoc } = await import('../routing');
+  return routeDoc(doc, { nodes, groups }, sizes, { shapes });
+}
+
+/** Places the middle labels of ELK's routes, which ELK placed beside its
+ *  lines, on their own lines instead. */
+function placeLabelsOn(g: Omit<Geometry, 'bounds'>, p: Prepared): void {
+  const middle = new Map<Id, Size>();
+  for (const [id, l] of p.labels) if (l.label) middle.set(id, l.label);
+  placeLabels(g, {
+    edges: p.edges.filter(e => !e.hidden),
+    nodes: p.nodes,
+    labels: middle,
+    titles: p.titles,
+  });
 }
 
 /** Runs a custom layout. Undefined when it cannot be used, after noting
@@ -247,10 +339,10 @@ async function runCustom(
     );
     return undefined;
   }
-  const placed = new Set<Id>();
+  const given = new Set<Id>();
   for (const n of laid.nodes)
-    if (Number.isFinite(n.x) && Number.isFinite(n.y)) placed.add(n.id);
-  const left = doc.nodes.filter(n => !n.hidden && !placed.has(n.id));
+    if (Number.isFinite(n.x) && Number.isFinite(n.y)) given.add(n.id);
+  const left = doc.nodes.filter(n => !n.hidden && !given.has(n.id));
   if (left.length > 0 || !Array.isArray(laid.edges)) {
     notes.push(
       layoutNote(
@@ -261,6 +353,13 @@ async function runCustom(
     return undefined;
   }
   const p = prepare(laid, sizes, shapes, notes);
-  const geometry = finish(placeAsGiven(laid, p, shapes, notes));
+  const placed = placeAsGiven(p, notes);
+  const edges = await routed(laid, placed.nodes, placed.ends, sizes, shapes);
+  if (o.signal?.aborted) return aborted(notes);
+  const geometry = finish({
+    nodes: placed.nodes,
+    groups: placed.groups,
+    edges,
+  });
   return { ok: true, method: name as LayoutMethod, geometry, notes };
 }
