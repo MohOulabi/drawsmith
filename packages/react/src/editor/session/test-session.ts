@@ -5,7 +5,11 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
-import { createEditor, type EditorSession } from './session';
+import {
+  createEditor,
+  type EditorOptions,
+  type EditorSession,
+} from './session';
 
 /** What a test file gets from `setUpSessions`. */
 export interface Sessions {
@@ -14,7 +18,8 @@ export interface Sessions {
   /** A session on a store holding `doc`, once its first picture is
    *  drawn. */
   open(
-    doc: DiagramDoc
+    doc: DiagramDoc,
+    options?: Partial<EditorOptions>
   ): Promise<{ store: DiagramStore; editor: EditorSession }>;
   svg(): SVGSVGElement;
   /** A pointer event at a canvas point. */
@@ -104,9 +109,9 @@ export function setUpSessions(): Sessions {
   return {
     runFrames,
     svg: () => svg,
-    async open(doc) {
+    async open(doc, options = {}) {
       const store = createDiagramStore({ doc });
-      const editor = createEditor(svg, { store, worker: false });
+      const editor = createEditor(svg, { store, worker: false, ...options });
       editors.push(editor);
       await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
       runFrames();

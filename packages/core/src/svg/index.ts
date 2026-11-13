@@ -24,6 +24,7 @@ export {
   type FrameTheme,
   type NodeTheme,
   type SequenceTheme,
+  scopedThemeCss,
   type TextRole,
   type Theme,
   type ThemeColors,
@@ -52,6 +53,7 @@ export {
   type NodeText,
   type TitleCut,
 } from './measure/measure';
+export type { MeasureNote } from './measure/not-drawn';
 export type { TextBlock, TextFont } from './measure/text-block';
 export {
   elementToSvg,
@@ -63,6 +65,11 @@ export {
   buildScene,
   buildSceneItems,
 } from './scene/build';
+export {
+  applySceneTransform,
+  type SceneTransform,
+  type SceneTransformContext,
+} from './scene/transform';
 export type {
   Scene,
   SceneElement,

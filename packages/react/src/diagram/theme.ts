@@ -1,5 +1,6 @@
-import type { ColorMode, Colors } from '@drawsmith/core/svg';
-import { useSyncExternalStore } from 'react';
+import type { ColorMode, Colors, Theme } from '@drawsmith/core/svg';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { themeKey, themeScope } from './input-key';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -35,4 +36,38 @@ export function useColorModeAttribute(
   if (colors === 'light' || colors === 'dark') return colors;
   if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
   return undefined;
+}
+
+/**
+ * A host's own theme for a viewer: its print, for `data-drawsmith-theme`
+ * on the root, and its variables scoped to that attribute, once the
+ * drawing code is loaded (the main entry loads none until it draws).
+ * `given` is the stylesheet a server made for the same theme, shown from
+ * the first render.
+ */
+export function useViewerTheme(
+  theme: Theme | undefined,
+  given: { scope: string; css: string } | undefined
+): { key: string; css: string | undefined } | undefined {
+  const key = theme ? themeKey(theme) : undefined;
+  const [made, setMade] = useState<{ key: string; css: string } | null>(() =>
+    key && given?.scope === key ? { key, css: given.css } : null
+  );
+  const ready = made !== null && made.key === key;
+  useEffect(() => {
+    if (!theme || !key || ready) return;
+    let live = true;
+    import('@drawsmith/core/svg').then(
+      svg => {
+        if (live)
+          setMade({ key, css: svg.scopedThemeCss(theme, themeScope(key)) });
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [theme, key, ready]);
+  if (!key) return undefined;
+  return { key, css: made !== null && made.key === key ? made.css : undefined };
 }

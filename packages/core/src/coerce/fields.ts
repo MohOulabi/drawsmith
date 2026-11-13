@@ -47,16 +47,22 @@ export interface Field {
   copy: JsonCopy;
   /** Path of the value in the input, for notes. */
   path: PropertyKey[];
-  /** Path below the element, where unknown fields and values are kept; null
-   *  inside lists, where nothing can be kept. */
-  rel: string[] | null;
+  /** Path below the element, where unknown fields and values are kept.
+   *  Inside a list item it is relative to the item, and `keep` only marks the
+   *  list, which is then kept whole. */
+  rel: string[];
   /** Keeps a value under the element's reserved `meta` key. */
   keep: (rel: string[], value: unknown, path: PropertyKey[]) => void;
 }
 
 /** Turns an input value into the value to write, or undefined to leave the
- *  field out. */
-export type Coercer = (value: unknown, f: Field) => unknown;
+ *  field out. An object's coercer carries the spec of its fields and a
+ *  list's says so, for lifting kept values back (`lift.ts`). */
+export interface Coercer {
+  (value: unknown, f: Field): unknown;
+  spec?: Spec;
+  list?: true;
+}
 
 /** The coercers for each known key of one object of the format. */
 export type Spec = Record<string, Coercer>;
@@ -85,9 +91,9 @@ function drop(f: Field, message: string): undefined {
 }
 
 /** A value from a closed list this release does not know: the field takes
- *  its default and the value is kept for a release that knows it. */
-function unknownValue(f: Field, value: unknown): undefined {
-  if (!f.rel) return drop(f, `${describe(value)} is not a known value.`);
+ *  its default and the value is kept for a release that knows it. Exported
+ *  for the tests' older reader. */
+export function unknownValue(f: Field, value: unknown): undefined {
   f.keep(f.rel, value, f.path);
   tell(
     f,
@@ -257,7 +263,7 @@ export function meta(value: unknown, f: Field): unknown {
 
 /**
  * Reads the fields of `src` with `spec`. Unknown keys are kept under the
- * element's reserved `meta` key, or left out inside lists. A field whose
+ * element's reserved `meta` key (inside a list, the list is kept). A field whose
  * value cannot even be read (a throwing getter) is left out.
  */
 export function fields(src: Rec, spec: Spec, f: Field): Rec {
@@ -268,21 +274,21 @@ export function fields(src: Rec, spec: Spec, f: Field): Rec {
       note(f.copy.notes, path, 'dropped-forbidden-key', 'Left out.');
       continue;
     }
-    const rel = f.rel && [...f.rel, key];
+    const rel = [...f.rel, key];
     const at: Field = { ...f, path, rel };
     try {
       const value = src[key];
       if (Object.hasOwn(spec, key)) {
         const v = (spec[key] as Coercer)(value, at);
         if (v !== undefined) out[key] = v;
-      } else if (rel) {
+      } else {
         f.keep(rel, value, path);
         tell(
           at,
           'kept-unknown-field',
           `"${key}" is not a field this release knows; kept under meta.`
         );
-      } else drop(at, `"${key}" is not a field here.`);
+      }
     } catch {
       f.copy.onPath.clear();
       drop(at, 'The value could not be read.');
@@ -368,26 +374,41 @@ function object(
   aliases?: Record<string, string>,
   finish?: (out: Rec, f: Field) => Rec | undefined
 ): Coercer {
-  return (value, f) => {
+  const read: Coercer = (value, f) => {
     if (!isRec(value))
       return drop(f, `Expected an object, got ${describe(value)}.`);
     const out = fields(normalize(value, f, aliases), spec, f);
     return finish ? finish(out, f) : out;
   };
+  read.spec = spec;
+  return read;
 }
 
-/** A list of `item`; entries that cannot be repaired are left out. */
+/**
+ * A list of `item`; entries that cannot be repaired are left out. When an
+ * entry holds a field or a value this release does not know, the whole list
+ * is kept as written under the element's reserved `meta` key, once, beside
+ * the known parts read here, so a release that knows them can put the list
+ * back while the known parts still match.
+ */
 function list(item: Coercer): Coercer {
-  return (value, f) => {
+  const read: Coercer = (value, f) => {
     if (!Array.isArray(value))
       return drop(f, `Expected a list, got ${describe(value)}.`);
+    let lost = false;
+    const keep = (): void => {
+      lost = true;
+    };
     const out: unknown[] = [];
     for (let i = 0; i < value.length; i++) {
-      const v = item(value[i], { ...f, path: [...f.path, i], rel: null });
+      const v = item(value[i], { ...f, path: [...f.path, i], rel: [], keep });
       if (v !== undefined) out.push(v);
     }
+    if (lost) f.keep(f.rel, value, f.path);
     return out;
   };
+  read.list = true;
+  return read;
 }
 
 /** Rejects an object that lacks one of `keys`. */
@@ -427,6 +448,7 @@ const paddingObject = object(PADDING, {
 function padding(value: unknown, f: Field): unknown {
   return isRec(value) ? paddingObject(value, f) : inset(value, f);
 }
+padding.spec = PADDING;
 
 /** The fields of `NodeStyle`. */
 export const NODE_STYLE: Spec = {
@@ -483,12 +505,12 @@ function messageRange(out: Rec, f: Field): Rec | undefined {
   return undefined;
 }
 
+/** The fields of a fragment's `FragmentBranch`. */
+export const BRANCH: Spec = { at: index, label: text };
+const branchObject = object(BRANCH, undefined, needs('at'));
+
 function branch(value: unknown, f: Field): unknown {
-  const out = object(
-    { at: index, label: text },
-    undefined,
-    needs('at')
-  )(value, f) as Rec | undefined;
+  const out = branchObject(value, f) as Rec | undefined;
   if (out && out.label === undefined) {
     out.label = '';
     tell(f, 'added-field', 'A branch needs a label; wrote "".');
@@ -496,11 +518,9 @@ function branch(value: unknown, f: Field): unknown {
   return out;
 }
 
-const point = object(
-  { x: coordinate, y: coordinate },
-  undefined,
-  needs('x', 'y')
-);
+/** The fields of a waypoint. */
+export const POINT: Spec = { x: coordinate, y: coordinate };
+const point = object(POINT, undefined, needs('x', 'y'));
 
 function waypoint(value: unknown, f: Field): unknown {
   if (Array.isArray(value) && value.length === 2) {

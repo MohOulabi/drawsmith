@@ -1,5 +1,6 @@
 import type { Rect, Size } from '../geometry/types';
 import type { DiagramNode, Side } from '../model';
+import type { ShapeCorners } from './corners';
 
 /** A width and a height in canvas units: the same record as `Size`. */
 export type ShapeSize = Size;
@@ -88,13 +89,29 @@ export interface ShapeDefinition {
    * `w` by `h`. Every subpath is closed. It is what is drawn as the body and
    * what hit testing, edge clipping and routing read; marks outside it, such
    * as a lollipop's stem, are parts.
+   *
+   * `corners` is the corner scale in force, the theme's `node.radii`, as
+   * the registry `withCorners` gives passes it. It is absent on the default
+   * scale, so a host shape with rounded corners follows the theme as the
+   * built-ins do by reading it with `DEFAULT_CORNERS` as the default:
+   * `(w, h, node, c = DEFAULT_CORNERS) => …c.round…`.
    */
-  outline(w: number, h: number, node: DiagramNode): string;
+  outline(
+    w: number,
+    h: number,
+    node: DiagramNode,
+    corners?: ShapeCorners
+  ): string;
   /** How the outline is painted. `none` when the parts draw the body
    *  themselves. Absent: `body`. */
   outlinePaint?: ShapePaint;
   /** Extra static marks, drawn above the outline in order. Absent: none. */
-  parts?(w: number, h: number, node: DiagramNode): readonly ShapePart[];
+  parts?(
+    w: number,
+    h: number,
+    node: DiagramNode,
+    corners?: ShapeCorners
+  ): readonly ShapePart[];
   /** The box the label is laid out in, before padding, in the node's own
    *  coordinates. Absent: the whole box. */
   label?(w: number, h: number, node: DiagramNode): ShapeBox;

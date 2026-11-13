@@ -14,6 +14,7 @@
 import type {
   DiagramDoc,
   DiagramEdge,
+  DiagramGroup,
   DiagramNode,
   Geometry,
   Id,
@@ -80,12 +81,39 @@ export type RenderEdgeLabel = (
   state: ContentState
 ) => ReactNode | HostContent;
 
+/** Draws one of an edge's end labels (`fromLabel` at the `from` end,
+ *  `toLabel` at the `to` end) with the host's own content, on the box
+ *  layout gave it; as `RenderNode`. Asked only for ends with a label. A
+ *  sibling of `RenderEdgeLabel`, so a renderer written for middle labels
+ *  is never handed an end. */
+export type RenderEndLabel = (
+  edge: DiagramEdge,
+  end: 'from' | 'to',
+  state: ContentState
+) => ReactNode | HostContent;
+
+/** Draws a frame's title with the host's own content, on the box of the
+ *  title's backing, from its start; as `RenderNode`. Asked only for drawn
+ *  frames with a title. */
+export type RenderFrameTitle = (
+  group: DiagramGroup,
+  state: ContentState
+) => ReactNode | HostContent;
+
+/** Which piece of an element content takes the place of. */
+export type ContentPart =
+  | 'node'
+  | 'edge-label'
+  | 'edge-from'
+  | 'edge-to'
+  | 'frame-title';
+
 /** One piece of content, placed. */
 export interface PlacedContent {
   /** `<part>:<id>`. */
   key: string;
   id: Id;
-  part: 'node' | 'edge-label';
+  part: ContentPart;
   /** The box, in canvas units. */
   x: number;
   y: number;
@@ -99,6 +127,8 @@ export interface PlacedContent {
 export interface ContentInput {
   renderNode?: RenderNode | undefined;
   renderEdgeLabel?: RenderEdgeLabel | undefined;
+  renderEndLabel?: RenderEndLabel | undefined;
+  renderFrameTitle?: RenderFrameTitle | undefined;
   /** Absent: nothing is drawn (before the view is live, on a server). */
   doc?: DiagramDoc | undefined;
   geometry?: Geometry | null | undefined;
@@ -168,19 +198,80 @@ type Box = { x: number; y: number; w: number; h: number };
 function boxesOf(g: Geometry): Map<string, Box> {
   const m = new Map<string, Box>();
   for (const b of g.nodes) m.set(`node:${b.id}`, b);
-  for (const e of g.edges) if (e.label) m.set(`edge-label:${e.id}`, e.label);
+  for (const e of g.edges) {
+    if (e.label) m.set(`edge-label:${e.id}`, e.label);
+    if (e.fromLabel) m.set(`edge-from:${e.id}`, e.fromLabel);
+    if (e.toLabel) m.set(`edge-to:${e.id}`, e.toLabel);
+  }
   return m;
+}
+
+/** The box of a frame title's backing, read from the path the scene drew
+ *  it with: the bounds of its points. */
+function titleBox(item: SceneItem): Box | undefined {
+  // An item moved by a transform as it is drawn (see the session's
+  // `itemShift`) holds the item as built inside one group.
+  let els = item.elements;
+  let dx = 0;
+  let dy = 0;
+  const only = els[0];
+  if (els.length === 1 && only?.type === 'g' && only.transform) {
+    const [x = 0, y = 0] = (only.transform.match(/-?[\d.]+/g) ?? []).map(
+      Number
+    );
+    dx = x;
+    dy = y;
+    els = only.children;
+  }
+  const first = els[0];
+  if (first?.type !== 'path') return undefined;
+  const tokens = first.d.match(/[A-Za-z]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let command = '';
+  let args: number[] = [];
+  const take = (): void => {
+    if (command === 'H') xs.push(...args);
+    else if (command === 'V') ys.push(...args);
+    else if (command === 'M' || command === 'L' || command === 'A')
+      for (let i = command === 'A' ? 5 : 0; i + 1 < args.length; i += 2) {
+        xs.push(args[i] as number);
+        ys.push(args[i + 1] as number);
+      }
+    args = [];
+  };
+  for (const t of tokens)
+    if (/[A-Za-z]/.test(t)) {
+      take();
+      command = t;
+    } else args.push(Number(t));
+  take();
+  if (!xs.length || !ys.length) return undefined;
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return {
+    x: x + dx,
+    y: y + dy,
+    w: Math.max(...xs) - x,
+    h: Math.max(...ys) - y,
+  };
 }
 
 const BY_ID = new WeakMap<DiagramDoc, Map<string, object>>();
 
-/** The document's nodes and edges by id, made once per document. */
+/** The document's nodes, edges and groups by `<part>:<id>`, made once per
+ *  document. */
 function byId(doc: DiagramDoc): Map<string, object> {
   let m = BY_ID.get(doc);
   if (!m) {
     m = new Map();
     for (const n of doc.nodes) m.set(`node:${n.id}`, n);
-    for (const e of doc.edges) m.set(`edge-label:${e.id}`, e);
+    for (const e of doc.edges) {
+      m.set(`edge-label:${e.id}`, e);
+      m.set(`edge-from:${e.id}`, e);
+      m.set(`edge-to:${e.id}`, e);
+    }
+    for (const g of doc.groups ?? []) m.set(`frame-title:${g.id}`, g);
     BY_ID.set(doc, m);
   }
   return m;
@@ -212,16 +303,29 @@ export function resolveContent(
         placed: [],
         swap: undefined,
         labelShown: id => {
-          const k = m.kept.get(`node:${id}`) ?? m.kept.get(`edge-label:${id}`);
+          const k =
+            m.kept.get(`node:${id}`) ??
+            m.kept.get(`edge-label:${id}`) ??
+            m.kept.get(`frame-title:${id}`);
           if (k) return !k.out || k.out.under === 'all';
           // Not in sight, so never asked: ask now.
           const { doc, geometry, renderNode, renderEdgeLabel } = m.input;
           const all = doc && byId(doc);
           const node = all?.get(`node:${id}`) as DiagramNode | undefined;
           const edge = all?.get(`edge-label:${id}`) as DiagramEdge | undefined;
+          const group = all?.get(`frame-title:${id}`) as
+            | DiagramGroup
+            | undefined;
+          const titled = group
+            ? m.input.scene?.items.find(
+                i => i.part === 'frame-title' && i.id === id
+              )
+            : undefined;
           const box = node
             ? geometry?.nodes.find(b => b.id === id)
-            : geometry?.edges.find(e => e.id === id)?.label;
+            : group
+              ? titled && titleBox(titled)
+              : geometry?.edges.find(e => e.id === id)?.label;
           if (!box) return true;
           const state = {
             width: box.w,
@@ -233,7 +337,9 @@ export function resolveContent(
           const out = normal(
             node
               ? renderNode?.(node, state)
-              : edge && renderEdgeLabel?.(edge, state)
+              : group
+                ? m.input.renderFrameTitle?.(group, state)
+                : edge && renderEdgeLabel?.(edge, state)
           );
           return !out || out.under === 'all';
         },
@@ -243,8 +349,20 @@ export function resolveContent(
   }
   const m = memory.current as Memory;
   m.input = input;
-  const { doc, geometry, renderNode, renderEdgeLabel, only } = input;
-  if (!doc || !geometry || !(renderNode || renderEdgeLabel)) {
+  const {
+    doc,
+    geometry,
+    renderNode,
+    renderEdgeLabel,
+    renderEndLabel,
+    renderFrameTitle,
+    only,
+  } = input;
+  if (
+    !doc ||
+    !geometry ||
+    !(renderNode || renderEdgeLabel || renderEndLabel || renderFrameTitle)
+  ) {
     if (m.kept.size) {
       m.kept = new Map();
       m.placed = new Map();
@@ -310,14 +428,30 @@ export function resolveContent(
     placed.push(p);
   };
   const boxes = boxesOf(geometry);
+  const fromEnd: RenderEdgeLabel | undefined =
+    renderEndLabel && ((edge, state) => renderEndLabel(edge, 'from', state));
+  const toEnd: RenderEdgeLabel | undefined =
+    renderEndLabel && ((edge, state) => renderEndLabel(edge, 'to', state));
   for (const item of input.scene?.items ?? []) {
     const id = item.id;
     if (id === undefined) continue;
-    const box = boxes.get(`${item.part}:${id}`);
-    if (!box) continue;
-    if (item.part === 'node' && renderNode) visit('node', id, box, renderNode);
-    else if (item.part === 'edge-label' && renderEdgeLabel)
-      visit('edge-label', id, box, renderEdgeLabel);
+    const at = (part: string): Box | undefined => boxes.get(`${part}:${id}`);
+    if (item.part === 'node') {
+      const box = at('node');
+      if (box && renderNode) visit('node', id, box, renderNode);
+    } else if (item.part === 'edge-label')
+      for (const [part, draw] of [
+        ['edge-label', renderEdgeLabel],
+        ['edge-from', fromEnd],
+        ['edge-to', toEnd],
+      ] as const) {
+        const box = at(part);
+        if (box && draw) visit(part, id, box, draw);
+      }
+    else if (item.part === 'frame-title' && renderFrameTitle) {
+      const box = titleBox(item);
+      if (box) visit('frame-title', id, box, renderFrameTitle);
+    }
   }
   m.kept = kept;
   const before = m.output.placed;
@@ -330,9 +464,26 @@ export function resolveContent(
     const under = new Map(placed.map(p => [p.key, p.under]));
     swap = under.size
       ? item => {
-          const u =
-            item.id !== undefined && under.get(`${item.part}:${item.id}`);
-          return u && u !== 'all' ? stripItem(item, u) : item;
+          if (item.id === undefined) return item;
+          if (item.part !== 'edge-label') {
+            const u = under.get(`${item.part}:${item.id}`);
+            return u && u !== 'all' ? stripItem(item, u) : item;
+          }
+          // An edge's labels are one item, a block each: the middle, the
+          // `from` end and the `to` end, those it has, in that order.
+          const edge =
+            m.input.doc && byId(m.input.doc).get(`edge-label:${item.id}`);
+          const blocks: ContentUnder[] = [];
+          for (const [key, part] of [
+            ['label', 'edge-label'],
+            ['fromLabel', 'edge-from'],
+            ['toLabel', 'edge-to'],
+          ] as const)
+            if ((edge as DiagramEdge | undefined)?.[key])
+              blocks.push(under.get(`${part}:${item.id}`) ?? 'all');
+          return blocks.some(u => u !== 'all')
+            ? stripLabels(item, blocks)
+            : item;
         }
       : undefined;
   }
@@ -375,15 +526,11 @@ export function stripItem(item: SceneItem, under: ContentUnder): SceneItem {
   if (!out) {
     const els = item.elements;
     let elements: SceneElement[];
-    if (item.part === 'edge-label') {
-      // The middle label comes first: its backing, then its lines.
-      let end = 1;
-      while (els[end]?.type === 'text') end++;
-      elements = [
-        ...(under === 'shape' ? els.slice(0, 1) : []),
-        ...els.slice(end),
-      ];
-    } else
+    if (item.part === 'edge-label') return stripLabels(item, [under]);
+    if (item.part === 'frame-title')
+      // The backing, then the lines of the title.
+      elements = under === 'shape' ? els.filter(el => el.type !== 'text') : [];
+    else
       elements =
         under === 'nothing'
           ? hollow(els)
@@ -394,6 +541,35 @@ export function stripItem(item: SceneItem, under: ContentUnder): SceneItem {
             );
     out = { ...item, elements };
     made.set(under, out);
+  }
+  return out;
+}
+
+const STRIPPED_LABELS = new WeakMap<SceneItem, Map<string, SceneItem>>();
+
+/** An edge's labels without what content takes the place of, given what
+ *  is under the content of each block in order (`all` for a block that
+ *  keeps everything): a block is its backing, then its lines. The same
+ *  object for the same item and blocks. */
+function stripLabels(item: SceneItem, blocks: ContentUnder[]): SceneItem {
+  let made = STRIPPED_LABELS.get(item);
+  if (!made) {
+    made = new Map();
+    STRIPPED_LABELS.set(item, made);
+  }
+  const key = blocks.join();
+  let out = made.get(key);
+  if (!out) {
+    const elements: SceneElement[] = [];
+    let block = -1;
+    for (const el of item.elements) {
+      if (el.type !== 'text') block++;
+      const u = blocks[block] ?? 'all';
+      if (u === 'all' || (u === 'shape' && el.type !== 'text'))
+        elements.push(el);
+    }
+    out = { ...item, elements };
+    made.set(key, out);
   }
   return out;
 }
@@ -431,7 +607,9 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
     <div
       ref={ref}
       data-drawsmith-part={p.part}
-      data-drawsmith-kind={p.part === 'node' ? 'node' : 'edge'}
+      data-drawsmith-kind={
+        p.part === 'node' ? 'node' : p.part === 'frame-title' ? 'group' : 'edge'
+      }
       data-drawsmith-id={p.id}
       style={{
         position: 'absolute',
@@ -441,13 +619,15 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
         width: p.w,
         height: p.h,
         // A node's content fills its box; an edge label's is centred on
-        // its box and may be wider, overflowing both ways alike.
+        // its box and may be wider, overflowing both ways alike; a frame
+        // title's starts where the title does.
         ...(p.part === 'node'
           ? { display: 'grid', gridTemplate: 'minmax(0,1fr) / minmax(0,1fr)' }
           : {
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent:
+                p.part === 'frame-title' ? 'flex-start' : 'center',
             }),
       }}
     >

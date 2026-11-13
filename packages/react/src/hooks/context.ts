@@ -8,7 +8,7 @@ import type {
   DiagramStore,
   StoreState,
 } from '@drawsmith/core/edit';
-import type { IconSet } from '@drawsmith/core/svg';
+import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
 import {
   type Context,
   createContext,
@@ -75,6 +75,11 @@ export interface RootContextValue {
   readonly labels: Labels;
   /** The shapes the canvases draw with, when the host gave some. */
   readonly shapes: ShapeRegistry | undefined;
+  /** The theme the canvases measure and draw with, when the host gave
+   *  one. */
+  readonly theme: Theme | undefined;
+  /** The scene transform the canvases draw with, when the host gave one. */
+  readonly transformScene: SceneTransform | undefined;
 }
 
 /** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through

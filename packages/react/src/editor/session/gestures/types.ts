@@ -15,7 +15,7 @@ import type {
 } from '@drawsmith/core';
 import type { DiagramIndex, Hit } from '@drawsmith/core/diagram-index';
 import type { Command, DiagramStore } from '@drawsmith/core/edit';
-import type { Scene } from '@drawsmith/core/svg';
+import type { Scene, Theme } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
 import type { Labels } from '../../labels';
 import type { FieldEvent, FieldReply } from '../field';
@@ -98,6 +98,8 @@ export interface GestureContext {
   textEditable?(id: Id): boolean;
   /** The shapes nodes are drawn with. */
   readonly shapes: ShapeRegistry;
+  /** The theme text is measured with. Absent: the default one. */
+  readonly theme?: Theme | undefined;
   /** Opens a live edit; null when the picture's positions are layout's
    *  (a sequence diagram, a mind map) or there is no picture. Only one is
    *  open at a time. */

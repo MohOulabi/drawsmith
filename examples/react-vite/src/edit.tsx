@@ -121,12 +121,13 @@ function Palette() {
             onClick={e => (e.detail === 0 ? add(spec) : arm(spec))}
           >
             <svg
-              viewBox='-1 -1 26 18'
+              viewBox={s.preview.viewBox}
               width='26'
               height='18'
+              overflow='visible'
               aria-hidden='true'
             >
-              <path d={s.outline(24, 16)} />
+              <path d={s.preview.outline} vectorEffect='non-scaling-stroke' />
             </svg>
             {s.label}
           </button>

@@ -15,6 +15,7 @@ import {
   readJson,
   readSource,
 } from '../source';
+import { readTheme } from '../theme';
 import type { Context } from './context';
 import { writePlanned } from './write';
 
@@ -35,6 +36,7 @@ export async function render(
 ): Promise<FileReport[]> {
   const encode = await loadEncoder(options.format);
   const fonts = await readFonts(options.fonts, ctx.io.cwd);
+  const theme = await readTheme(options.theme, ctx.io.cwd);
   // Loaded here, not at the top, so commands that draw nothing start fast.
   const { prepareRender, writePrepared } = await import(
     '@drawsmith/core/render'
@@ -47,7 +49,7 @@ export async function render(
       input,
       options,
       ctx,
-      { encode, fonts, prepareRender, writePrepared },
+      { encode, fonts, prepareRender, writePrepared, theme },
       plan,
       base
     );
@@ -60,6 +62,7 @@ export async function render(
 interface Tools {
   encode: Encoder;
   fonts: (string | Uint8Array)[];
+  theme: import('@drawsmith/core/svg').Theme | undefined;
   prepareRender: typeof import('@drawsmith/core/render').prepareRender;
   writePrepared: typeof import('@drawsmith/core/render').writePrepared;
 }
@@ -68,7 +71,7 @@ async function renderOne(
   input: Input,
   options: RenderOptions,
   ctx: Context,
-  { encode, fonts, prepareRender, writePrepared }: Tools,
+  { encode, fonts, prepareRender, writePrepared, theme }: Tools,
   plan: OutputPlan,
   base: string | undefined
 ): Promise<FileReport> {
@@ -109,6 +112,7 @@ async function renderOne(
       colors,
       background: options.background,
       ...(options.title !== undefined ? { title: options.title } : {}),
+      ...(theme ? { theme } : {}),
     };
     let result: RenderResult;
     if (prepared) {
@@ -119,6 +123,9 @@ async function renderOne(
         format: source.kind,
         ...write,
         ...(options.direction ? { direction: options.direction } : {}),
+        ...(ctx.options.transformScene
+          ? { transformScene: ctx.options.transformScene }
+          : {}),
       });
       if (first.status === 'ok') {
         prepared = first;

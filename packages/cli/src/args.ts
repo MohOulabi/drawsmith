@@ -47,6 +47,8 @@ export interface RenderOptions extends CommonOptions {
   scale?: number;
   /** For PNG: font files to draw with after the bundled ones, as given. */
   fonts: string[];
+  /** A JSON file of theme overrides, as given. */
+  theme?: string;
   strict: boolean;
 }
 
@@ -110,6 +112,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     to: { type: 'string' },
     scale: { type: 'string' },
     font: { type: 'string', multiple: true },
+    theme: { type: 'string' },
     strict: { type: 'boolean' },
   },
   convert: {
@@ -276,6 +279,8 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       if (flag('background') && flag('no-background'))
         throw new UsageError('Give --background or --no-background, not both.');
       const title = str('title');
+      const theme = str('theme');
+      if (theme === '') throw new UsageError('--theme needs a file.');
       return {
         command,
         ...common,
@@ -297,6 +302,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         format,
         ...(scale !== undefined ? { scale } : {}),
         fonts,
+        ...(theme !== undefined ? { theme } : {}),
         strict: flag('strict'),
       };
     }

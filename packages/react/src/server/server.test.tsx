@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { createTheme } from '@drawsmith/core/svg';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Diagram } from '../diagram/diagram';
 import { drawDiagram } from '../diagram/draw';
-import { inputFingerprint } from '../diagram/input-key';
+import { inputFingerprint, themeKey } from '../diagram/input-key';
 import { prepareDiagram, ServerDiagram, StaticDiagram } from './server';
 
 const FLOW = 'flowchart LR\n  a[Start] -->|go| b{Ok?}\n  b --> c[Done]';
@@ -60,6 +61,36 @@ describe('drawing on a server', () => {
     expect(html).toContain('Start leads to Ok?');
     expect(html).not.toContain('tabindex');
     expect(html).not.toContain('<script');
+  });
+
+  it('draws in a host theme and sends its colours with the drawing', async () => {
+    const theme = createTheme({
+      node: { fontSize: 30 },
+      dark: { palette: { teal: '#00ffcc' } },
+    });
+    const p = await prepareDiagram({ source: FLOW }, { theme });
+    expect(p.key).toBe(inputFingerprint(FLOW, undefined, theme));
+    expect(p.key).not.toBe(inputFingerprint(FLOW, undefined));
+    expect(p.themeCss?.scope).toBe(themeKey(theme));
+    expect(p.themeCss?.css).toContain('--drawsmith-teal:#00ffcc;');
+    if (p.status !== 'ok') throw new Error('not drawn');
+    expect(JSON.stringify(p.scene)).toContain('"fontSize":30');
+    // A browser given the same theme hydrates the drawing as it is; one
+    // given none draws again.
+    const html = renderToString(
+      <Diagram source={FLOW} theme={theme} prepared={p} />
+    );
+    expect(html).toContain('data-drawsmith-status="ok"');
+    expect(html).toContain(`data-drawsmith-theme="${themeKey(theme)}"`);
+    expect(html).toContain('--drawsmith-teal:#00ffcc;');
+    expect(renderToString(<Diagram source={FLOW} prepared={p} />)).toContain(
+      'data-drawsmith-status="loading"'
+    );
+    const still = renderToStaticMarkup(
+      await StaticDiagram({ source: FLOW, theme })
+    );
+    expect(still).toContain(`data-drawsmith-theme="${themeKey(theme)}"`);
+    expect(still).toContain('font-size="30"');
   });
 
   it('renders a quiet state for input it cannot draw', async () => {

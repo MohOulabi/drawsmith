@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PALETTE_KEYS } from '../model/constants';
 import { contrast, isHexColor, luminance, mixOklab } from './color';
-import { embeddedCss, themeCss, themeVariables } from './css';
+import { embeddedCss, scopedThemeCss, themeCss, themeVariables } from './css';
 import { createTheme, DEFAULT_THEME, inkOnFill, softTint } from './theme';
 
 describe('mixOklab', () => {
@@ -108,6 +108,34 @@ describe('the theme', () => {
     const embedded = embeddedCss(DEFAULT_THEME, 'system', 'd1');
     expect(embedded).not.toContain('--drawsmith-selection');
     expect(embedded).not.toContain('--drawsmith-guide');
+  });
+
+  it('scopes a theme to the elements a selector names', () => {
+    const theme = createTheme({
+      light: { palette: { teal: '#111111' }, selection: '#222222' },
+      dark: { palette: { teal: '#eeeeee' } },
+      fonts: { mono: 'Menlo' },
+    });
+    const css = scopedThemeCss(theme, '[data-x="1"]');
+    const rules = css.split('}').filter(Boolean);
+    expect(rules.map(r => r.slice(0, r.indexOf('{')))).toEqual([
+      '[data-x="1"]',
+      ':is(.dark,[data-theme="dark"]) [data-x="1"]',
+      '[data-x="1"]:is(.light,[data-theme="light"])',
+      '[data-x="1"]:is(.dark,[data-theme="dark"])',
+    ]);
+    expect(rules[0]).toContain('--drawsmith-teal:#111111;');
+    expect(rules[0]).toContain('--drawsmith-selection:#222222;');
+    expect(rules[0]).toContain('--drawsmith-font-mono:Menlo;');
+    expect(rules[1]).toContain('--drawsmith-teal:#eeeeee;');
+    expect(rules[1]).not.toContain('--drawsmith-font');
+    expect(rules[2]).toContain('--drawsmith-teal:#111111;');
+    expect(rules[3]).toContain('--drawsmith-teal:#eeeeee;');
+    // Every variable theme.css sets is set here too, so nothing of the
+    // page's theme shows through.
+    const names = (text: string): string[] =>
+      [...text.matchAll(/(--drawsmith-[a-z-]+)\s*:/g)].map(m => m[1] ?? '');
+    expect(new Set(names(css))).toEqual(new Set(names(themeCss(theme))));
   });
 });
 

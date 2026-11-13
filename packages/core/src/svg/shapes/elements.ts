@@ -66,8 +66,11 @@ export type SvgElement = SvgPath | SvgLine | SvgText | SvgGroup;
 export interface ShapeStyle {
   fill: string;
   stroke: string;
-  /** Absent: 1.6. */
+  /** Outline and parts thickness. Absent: 1.6, the default theme's. */
   strokeWidth?: number;
+  /** Size of a text part that gives none. Absent: 12, the default
+   *  theme's. */
+  textSize?: number;
 }
 
 const RECT = BUILTIN_DEFINITIONS[0] as ShapeDefinition;
@@ -126,7 +129,7 @@ function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
           x: part.x,
           y: part.y,
           fill: s.stroke,
-          fontSize: part.size ?? 12,
+          fontSize: part.size ?? s.textSize ?? 12,
           textAnchor: part.anchor ?? 'middle',
           className: 'drawsmith-shape-text',
           text: String(part.text),
@@ -176,5 +179,56 @@ export function shapeElements(
     'data-drawsmith-shape': definition.name,
     transform: `translate(${num(box.x)} ${num(box.y)})`,
     children,
+  };
+}
+
+/** A shape drawn small: see `shapePreview`. */
+export interface ShapePreview {
+  /** The shape's default size, the box the records are drawn in. */
+  w: number;
+  h: number;
+  /** `0 0 w h`: an `<svg>` with this viewBox and the width and height
+   *  wanted scales the drawing to fit. */
+  viewBox: string;
+  /** The outline as path data, the same the scene draws for a node of
+   *  the shape at its default size. */
+  outline: string;
+  /** The outline and the parts, as `shapeElements` draws them for that
+   *  node: draw them with `vector-effect: non-scaling-stroke`, so lines
+   *  keep the stroke width given however small the picture is. */
+  elements: SvgElement[];
+}
+
+/**
+ * A small picture of a shape that cannot disagree with the node it adds:
+ * the scene's own records for a node of the shape at its default size, at
+ * 0,0, with that size as the viewBox. Pass a definition from the registry
+ * the canvas draws with (`withCorners(shapes, theme.node.radii)`), so its
+ * corners are the theme's.
+ */
+export function shapePreview(
+  definition: ShapeDefinition,
+  style: ShapeStyle
+): ShapePreview {
+  const { w, h } = definition.size;
+  const node = { id: '', shape: definition.name } as DiagramNode;
+  const { children } = shapeElements(
+    definition,
+    node,
+    { x: 0, y: 0, w, h },
+    style
+  );
+  let outline: string;
+  try {
+    outline = definition.outline(w, h, node);
+  } catch {
+    outline = '';
+  }
+  return {
+    w,
+    h,
+    viewBox: `0 0 ${num(w)} ${num(h)}`,
+    outline: isClosedPath(outline) ? outline : RECT.outline(w, h, node),
+    elements: children,
   };
 }

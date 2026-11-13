@@ -201,7 +201,7 @@ async function layoutOne(
     worker: false,
     ...(options.fresh ? { positions: 'fresh' as const } : {}),
   });
-  for (const n of laid.notes)
+  for (const n of [...measured.notes, ...laid.notes])
     problems.push({
       severity: 'warning',
       code: n.code,

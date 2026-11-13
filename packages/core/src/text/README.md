@@ -39,8 +39,13 @@ is its own module, so a page loads only what it uses:
 | `@drawsmith/core/text/faces/default` (`DEFAULT_FACES`) | all five | 55 kB |
 
 A measurer uses only the faces it is given, and snaps a style to them as CSS
-Fonts 4 does: family, then italic (the other style when none matches), then
-weight (`snapWeight`: 550 becomes 600, 650 becomes 700). Coverage: Latin,
+Fonts 4 does: family (matched without regard to case), then italic (the
+other style when none matches), then weight (`snapWeight`: 550 becomes 600,
+650 becomes 700). A family with no face is measured with the first face's
+family; `hasFamily(family)` says whether a family has faces, and `covers()`
+answers false for text in a family that has none. A second family is a
+`FaceData` with its own `family`, built from its font file as the bundled
+faces are (see below), passed beside the default faces. Coverage: Latin,
 Greek, Cyrillic and symbols (U+0020 to U+052F, U+1E00 to U+1FFF, U+2000 to
 U+2BFF) and Arabic (U+0600 to U+06FF). Anything else (emoji, CJK, Hebrew,
 Indic) is estimated, deterministically, at 1.29 em per emoji, 1 em per CJK

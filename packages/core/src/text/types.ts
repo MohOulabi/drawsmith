@@ -1,6 +1,7 @@
 /** What a label is drawn with. */
 export interface TextStyle {
-  /** a family the measurer knows; unknown or undefined = its default */
+  /** a family the measurer knows; unknown or undefined = its default
+   *  (see `TextMeasurer.hasFamily`) */
   family?: string;
   /** px */
   size: number;
@@ -28,8 +29,15 @@ export interface TextMeasurer {
    *  breaks inside `text` are not interpreted. */
   measure(text: string, style: TextStyle): number;
   metrics(style: TextStyle): FontMetrics;
-  /** false when any part of `text` is an estimate (no table covers it) */
+  /** false when any part of `text` is an estimate: a character no table
+   *  covers, or a family with no face of its own, measured with the
+   *  default face instead */
   covers?(text: string, style: TextStyle): boolean;
+  /** Whether text set in `family` is measured with a face of that family;
+   *  false when the default face measures it instead. A measurer without
+   *  this is taken to measure every family in that family, as a measurer
+   *  over the page's own fonts does. */
+  hasFamily?(family: string): boolean;
 }
 
 /** A text broken into lines to fit a width, as `wrap` gives it. */

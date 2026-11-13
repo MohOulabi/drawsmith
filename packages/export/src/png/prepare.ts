@@ -48,8 +48,9 @@ export interface PngOptions {
    */
   background?: boolean | string;
   /** The family names to write, as `flattenSvg` takes them, for a host
-   *  that registers its own font. Absent: `Inter Arabic`, then `Noto
-   *  Emoji`. */
+   *  that registers its own font. The server and wasm renderers add the
+   *  families of the fonts they are given to `available`. Absent: `Inter
+   *  Arabic`, then `Noto Emoji`. */
   families?: FlattenFonts;
   /** The most pixels the PNG may have; a larger picture is refused with
    *  a `RangeError` before anything is drawn. Absent: 40 million. */

@@ -365,6 +365,11 @@
 
 .drawsmith-ui-shape {
   color: var(--drawsmith-muted);
+  margin: 1px;
+}
+
+.drawsmith-ui-shape * {
+  vector-effect: non-scaling-stroke;
 }
 
 .drawsmith-ui-palette-item[data-armed] .drawsmith-ui-shape {
@@ -752,7 +757,7 @@
 }
 
 /* Swatches take the panel's width, under their label. */
-.drawsmith-ui-field:has(> .drawsmith-ui-colour) {
+.drawsmith-ui-field:has(> .drawsmith-ui-color) {
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
@@ -805,7 +810,7 @@ textarea.drawsmith-ui-input {
   grid-template-columns: auto 1fr;
 }
 
-.drawsmith-ui-colour {
+.drawsmith-ui-color {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

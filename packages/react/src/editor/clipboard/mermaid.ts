@@ -11,7 +11,7 @@ import {
   type TextMeasurer,
 } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { IconSet } from '@drawsmith/core/svg';
+import type { IconSet, Theme } from '@drawsmith/core/svg';
 import { DEFAULT_LABELS, type Labels } from '../labels';
 import { boundsOf } from './fragment';
 
@@ -41,6 +41,8 @@ export interface LayoutContext {
   measurer?: TextMeasurer;
   /** The icons nodes are drawn with. Absent: none. */
   icons?: IconSet;
+  /** The theme text is measured with. Absent: the default one. */
+  theme?: Theme;
   /** Where layout runs; see `layoutDoc`. */
   worker?: LayoutWorkerFactory | false;
   /** What the editor says. Absent: the English defaults. */

@@ -9,7 +9,11 @@ import type { Geometry } from '../geometry';
 import { type EdgeRoutes, layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
 import type { DiagramDoc, Direction } from '../model';
-import { defaultShapeRegistry, type ShapeRegistry } from '../shapes';
+import {
+  defaultShapeRegistry,
+  type ShapeRegistry,
+  withCorners,
+} from '../shapes';
 import {
   buildScene,
   type Colors,
@@ -18,6 +22,7 @@ import {
   measure,
   renderSvg,
   type Scene,
+  type SceneTransform,
   type Theme,
 } from '../svg';
 import { createTableMeasurer } from '../text';
@@ -80,11 +85,16 @@ export interface RenderDiagramOptions {
   idPrefix?: string;
   /** Whether to paint the background. Absent: true. */
   background?: boolean;
+  /** The host's own drawing, applied to the scene once it is built: see
+   *  `SceneTransform`. `prepareRender` applies it, so the scene it gives
+   *  and every SVG written from it are drawn with it. */
+  transformScene?: SceneTransform;
 }
 
 /** Something said about the input on its way to a picture. */
 export interface RenderWarning {
-  /** Which step said it: reading Mermaid, repairing a document, or layout. */
+  /** Which step said it: reading Mermaid, repairing a document, or layout
+   *  (sizing text, which comes before it, says `font-not-measured`). */
   from: 'mermaid' | 'document' | 'layout';
   /** Stable across versions within its step. */
   code: string;
@@ -114,6 +124,13 @@ export interface RenderOk {
   /** The diagram in words; see `describeDoc`. */
   description: DiagramDescription;
   warnings: RenderWarning[];
+  /** True when every label was measured from a table in the face it is
+   *  drawn in, with no character estimated, so the picture is the same
+   *  wherever it is drawn with the fonts the measurer was made from. False
+   *  for a font no face measured (a `font-not-measured` warning says
+   *  which), for emoji and for text no table covers, such as Chinese,
+   *  Japanese and Korean with the bundled faces. */
+  deterministic: boolean;
 }
 
 /** A diagram read, measured and laid out, not yet written. */
@@ -279,7 +296,11 @@ async function prepare(
   if (doc.nodes.length === 0 && (doc.groups ?? []).length === 0)
     return { status: 'empty', reason: 'empty', warnings };
 
-  const shapes = options.shapes ?? defaultShapeRegistry;
+  // Layout routes to the outlines the scene draws: on the theme's corners.
+  const shapes = withCorners(
+    options.shapes ?? defaultShapeRegistry,
+    options.theme?.node.radii
+  );
   const measured = measure(doc, {
     shapes,
     measurer: options.measurer ?? defaultMeasurer(),
@@ -292,7 +313,7 @@ async function prepare(
     worker: false,
     ...(options.routes ? { routes: options.routes } : {}),
   });
-  for (const n of laid.notes)
+  for (const n of [...measured.notes, ...laid.notes])
     warnings.push({
       from: 'layout',
       code: n.code,
@@ -311,6 +332,9 @@ async function prepare(
   const scene = buildScene(doc, measured, laid.geometry, {
     shapes,
     ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.transformScene
+      ? { transformScene: options.transformScene }
+      : {}),
   });
   return {
     status: 'ok',
@@ -321,6 +345,7 @@ async function prepare(
     doc,
     description: describeDoc(doc),
     warnings,
+    deterministic: measured.deterministic,
   };
 }
 

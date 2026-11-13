@@ -6,7 +6,13 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +26,7 @@ import {
   type RenderUnsupported,
   renderDiagram,
 } from '@drawsmith/core/render';
+import { withFamiliesOf } from '../png/font-names';
 import {
   type PngImage,
   type PngOptions,
@@ -54,8 +61,9 @@ export interface NodePngOptions extends PngOptions {
    * More fonts, as file paths or the bytes of TrueType, OpenType or WOFF
    * 1.0 files, registered after the bundled ones. A glyph the bundled
    * fonts lack (Chinese, Japanese and Korean text) is drawn from the first
-   * font that has it; a family of your own is used where the SVG names it
-   * (see `families`). Absent: none.
+   * font that has it, and text whose font names one of their families
+   * first is drawn in it (each file's `name` table gives its families;
+   * see `FlattenFonts.available`). Absent: none.
    */
   fonts?: readonly (string | Uint8Array)[];
   /**
@@ -98,6 +106,23 @@ export function bundledFontDir(): string {
 export function bundledFontFiles(): string[] {
   const dir = bundledFontDir();
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
+}
+
+/** The SVG flattened for drawing, keeping each family a font given in
+ *  `fonts` names. */
+function prepare(svg: string, options: NodePngOptions): Prepared {
+  const given: Uint8Array[] = [];
+  for (const font of options.fonts ?? []) {
+    let bytes: Uint8Array;
+    try {
+      bytes = typeof font === 'string' ? readFileSync(font) : font;
+    } catch {
+      continue; // resvg says what is wrong with a file it cannot read
+    }
+    if (isWoff(bytes)) given.push(woffToSfnt(bytes, inflateSync));
+    else if (!isWoff2(bytes)) given.push(bytes);
+  }
+  return preparePng(svg, withFamiliesOf(options, given));
 }
 
 /** Font bytes written once to a file of their own, named by their hash,
@@ -151,7 +176,7 @@ export async function renderPng(
   svg: string,
   options: NodePngOptions = {}
 ): Promise<PngImage> {
-  return draw(preparePng(svg, options), options);
+  return draw(prepare(svg, options), options);
 }
 
 async function draw(
@@ -235,7 +260,7 @@ export async function renderDiagramPng(
   });
   if (drawn.status !== 'ok') return drawn;
   try {
-    const image = await draw(preparePng(drawn.svg, options), options);
+    const image = await draw(prepare(drawn.svg, options), options);
     const { svg: _svg, ...rest } = drawn;
     return {
       ...rest,

@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc } from '@drawsmith/core';
+import {
+  type DiagramDoc,
+  defaultShapeRegistry,
+  withCorners,
+} from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import { createTheme } from '@drawsmith/core/svg';
 import {
   act,
   cleanup,
@@ -185,6 +190,36 @@ describe('useShapes', () => {
     const diamond = seen.shapes?.find(s => s.name === 'diamond');
     expect(diamond?.label).toBe('Diamond');
     expect(diamond?.outline(20, 10)).toMatch(/^M/);
+  });
+
+  it('gives each a preview drawn as the node it adds, in the theme', async () => {
+    const theme = createTheme({ node: { radii: { rect: 2, round: 10 } } });
+    const store = createDiagramStore({ doc: DOC });
+    const { container } = render(
+      <EditorRoot store={store} theme={theme}>
+        <Shapes />
+        <Editor_ />
+        <Canvas />
+      </EditorRoot>
+    );
+    await ready(container);
+    const rect = seen.shapes?.find(s => s.name === 'rect');
+    const outline = withCorners(defaultShapeRegistry, theme.node.radii)
+      .get('rect')
+      .outline(138, 56, { id: '', shape: 'rect' });
+    expect(rect?.preview.viewBox).toBe('0 0 138 56');
+    expect(rect?.preview.outline).toBe(outline);
+    expect(rect?.preview.outline).not.toBe(
+      defaultShapeRegistry.get('rect').outline(138, 56, { id: '' })
+    );
+    // The session routes and hits on the outline the preview shows.
+    expect(
+      seen.editor?.shapes
+        .get('rect')
+        .outline(138, 56, { id: '', shape: 'rect' })
+    ).toBe(outline);
+    const component = seen.shapes?.find(s => s.name === 'component');
+    expect(component?.preview.elements.length).toBe(3);
   });
 });
 

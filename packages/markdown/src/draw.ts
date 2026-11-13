@@ -8,7 +8,7 @@ import {
   type RenderResult,
   renderDiagram,
 } from '@drawsmith/core/render';
-import type { Colors, IconSet } from '@drawsmith/core/svg';
+import type { Colors, IconSet, Theme } from '@drawsmith/core/svg';
 import type { Element, ElementContent, Properties } from 'hast';
 import { fromFolder, fromMemory, sha256, toFolder, toMemory } from './cache';
 import type { FenceOptions } from './meta';
@@ -48,6 +48,11 @@ export interface DrawsmithMarkdownOptions {
   colors?: Colors;
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`. */
   icons?: IconSet;
+  /** The theme to measure and draw with, from `createTheme` in
+   *  `@drawsmith/core/svg`: its sizes and weights, and its colours unless
+   *  `colors` is `page`, where the page's stylesheet decides them. Part of
+   *  the cache key by its content. Absent: the default theme. */
+  theme?: Theme;
   /** The shapes nodes are drawn with. Absent: the built-in catalogue. */
   shapes?: ShapeRegistry;
   /** The fence languages to draw. Absent: both, `mermaid` and `drawsmith`. */
@@ -179,6 +184,7 @@ export async function drawBlock(
     colors: settings.colors,
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.shapes ? { shapes: options.shapes } : {}),
+    ...(options.theme ? { theme: options.theme } : {}),
     ...(options.background === false ? { background: false } : {}),
     ...(block.fence.title ? { title: block.fence.title } : {}),
     ...(block.fence.direction ? { direction: block.fence.direction } : {}),
@@ -192,6 +198,8 @@ export async function drawBlock(
     block.fence.title ?? null,
     block.fence.direction ?? null,
     options.cacheKey ?? null,
+    // Only with a theme, so drawings without one keep their ids.
+    ...(options.theme ? [options.theme] : []),
   ]);
   // The id prefix is part of the drawing, so it comes from the key's text
   // without the identities, which differ from process to process.

@@ -11,8 +11,7 @@ import {
   DEFAULT_ITALIC_WEIGHTS,
   DEFAULT_WEIGHTS,
   type FlattenFonts,
-  familyFor,
-  fontKey,
+  familyOf,
   snapWeight,
   weightNumber,
 } from './fonts';
@@ -54,7 +53,8 @@ export interface FlattenSvgOptions {
    */
   background?: boolean | string;
   /** The font families and faces to write. Absent: the bundled family,
-   *  `Inter Arabic`, with `Noto Emoji` after it. */
+   *  `Inter Arabic`, with `Noto Emoji` after it, for all text; a family
+   *  listed in `available` is kept where the SVG names it first. */
   families?: FlattenFonts;
 }
 
@@ -111,6 +111,8 @@ interface Ctx {
 
 interface Settings {
   fonts: FlattenFonts;
+  /** The theme's font stacks, for a key the SVG sets no variable for. */
+  stacks: Theme['fonts'];
   weights: readonly number[];
   italicWeights: readonly number[];
 }
@@ -195,7 +197,13 @@ function fixValue(
   ctx: Ctx,
   settings: Settings
 ): string | undefined {
-  if (prop === 'font-family') return familyFor(fontKey(value), settings.fonts);
+  if (prop === 'font-family')
+    return familyOf(
+      value,
+      settings.fonts,
+      key =>
+        lookup(ctx.scope)(`--drawsmith-font-${key}`) ?? settings.stacks[key]
+    );
   const v = value.includes('var(')
     ? resolveVars(value, lookup(ctx.scope))
     : value;
@@ -327,6 +335,7 @@ export function flattenSvg(
   const fonts = options.families ?? {};
   const settings: Settings = {
     fonts,
+    stacks: theme.fonts,
     weights: fonts.weights ?? DEFAULT_WEIGHTS,
     italicWeights: fonts.italicWeights ?? DEFAULT_ITALIC_WEIGHTS,
   };

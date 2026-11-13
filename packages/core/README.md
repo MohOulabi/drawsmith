@@ -26,3 +26,14 @@ Each part is an entry of its own, so an app bundles only what it imports:
 | `@drawsmith/core/render` | `renderDiagram`: Mermaid text or a document to an SVG string in one call, for servers and build steps |
 
 Pages that draw need `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`. Entries under `@drawsmith/core/internal/` are loaded by other entries and are not for hosts.
+
+## Documents from other releases
+
+The format is at version 1, and later releases add optional fields to it without a new version. `coerceDoc` is how any release reads a document, so that one written by a newer release survives being opened, edited and saved by an older one:
+
+- A field it does not know, or a value it does not know in a closed list (a shape, an arrowhead, a colour name), is kept under the element's `meta.$drawsmith`, in the element's own shape: `{ "meta": { "$drawsmith": { "shape": "blob", "style": { "shadow": true } } } }`. The field takes its default meanwhile.
+- When an item of a list (`waypoints`, `branches`, `compartments`) holds a field or a value it does not know, the whole list is kept there as written, once, beside the list read from it.
+- An edge whose end names another edge is left out of the drawing and kept under the document's `meta.$drawsmith.edges` as `{ "at": <its place in the list>, "edge": { ... } }`.
+- A value of the wrong type for a field it knows is dropped, as before: the format never widens a field's type, it adds a sibling field.
+
+A release that knows a kept field or value puts it back (note `lifted-kept-value`). This is the one change `coerceDoc` makes to a document that is otherwise valid. When the element has a value of its own for the field, an older editor set it since, so the element's value wins and the kept one is dropped (`dropped-kept-value`); a kept list comes back only while the element's list still matches it, item by item, and is dropped otherwise; a kept edge comes back once both its ends name a node or a group, and is dropped once an end names nothing at all. Whatever a release still cannot read stays exactly as it is, with no note, so reading a document twice gives the same bytes as reading it once, and a document with nothing kept comes back unchanged. `validateDoc` stays strict and refuses unknown fields.

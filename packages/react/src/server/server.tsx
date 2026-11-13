@@ -8,8 +8,17 @@
 // bundled into the server entry, which never loads the viewport or any
 // other browser code.
 
-import type { Colors, IconSet } from '@drawsmith/core/svg';
-import { DEFAULT_THEME, embeddedCss } from '@drawsmith/core/svg';
+import type {
+  Colors,
+  IconSet,
+  SceneTransform,
+  Theme,
+} from '@drawsmith/core/svg';
+import {
+  DEFAULT_THEME,
+  embeddedCss,
+  scopedThemeCss,
+} from '@drawsmith/core/svg';
 import { Diagram, type DiagramProps } from '@drawsmith/react';
 import type { CSSProperties, ReactElement } from 'react';
 import {
@@ -17,7 +26,7 @@ import {
   type DrawDiagramOptions,
   drawDiagram,
 } from '../diagram/draw';
-import { inputFingerprint } from '../diagram/input-key';
+import { inputFingerprint, themeKey, themeScope } from '../diagram/input-key';
 import { SCENE_STYLE, SceneItems } from '../diagram/scene';
 import { HIDDEN, StateView } from '../diagram/states';
 import type { PreparedDiagram } from '../diagram/use-diagram-scene';
@@ -37,6 +46,15 @@ export interface PrepareDiagramOptions {
    *  so the drawing made here has the boxes the content needs. Here the
    *  content itself is not drawn: such nodes show their shape and label. */
   nodeSize?: DrawDiagramOptions['nodeSize'];
+  /** The theme to measure and draw with; see `DrawDiagramOptions.theme`.
+   *  Give `Diagram` the same theme, so the drawing made here is the one it
+   *  would make. Its colours are sent with the drawing as `themeCss`. */
+  theme?: Theme;
+  /** The host's own drawing, applied to the scene made here: see
+   *  `SceneTransform` in `@drawsmith/core/svg`. The browser shows the
+   *  drawing as made here; give `Diagram` the same function for the
+   *  drawings it makes later. */
+  transformScene?: SceneTransform;
 }
 
 let scopes = 0;
@@ -66,19 +84,33 @@ export async function prepareDiagram(
     worker: false,
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
+    ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.transformScene
+      ? { transformScene: options.transformScene }
+      : {}),
   })) ?? {
     status: 'error',
     message: 'The drawing was cancelled.',
     warnings: [],
   };
-  const key = inputFingerprint(input.source, input.doc);
+  const { theme } = options;
+  const key = inputFingerprint(input.source, input.doc, theme);
+  const own = theme
+    ? {
+        themeCss: {
+          scope: themeKey(theme),
+          css: scopedThemeCss(theme, themeScope(themeKey(theme))),
+        },
+      }
+    : {};
   if (options.colors !== 'system' || result.status !== 'ok')
-    return { ...result, key };
+    return { ...result, key, ...own };
   const id = scopeId();
   return {
     ...result,
     key,
-    colorsCss: { id, css: embeddedCss(DEFAULT_THEME, 'system', id) },
+    ...own,
+    colorsCss: { id, css: embeddedCss(theme ?? DEFAULT_THEME, 'system', id) },
   };
 }
 
@@ -94,12 +126,16 @@ export type ServerDiagramProps = Pick<
   | 'className'
   | 'style'
   | 'label'
+  | 'theme'
 > & {
   /** The icons to draw with here; not sent to the browser. */
   icons?: IconSet;
   /** The size of nodes the browser draws with content of its own; see
    *  `PrepareDiagramOptions.nodeSize`. Not sent to the browser. */
   nodeSize?: PrepareDiagramOptions['nodeSize'];
+  /** The host's own drawing, applied here; see
+   *  `PrepareDiagramOptions.transformScene`. Not sent to the browser. */
+  transformScene?: SceneTransform;
 };
 
 /**
@@ -117,7 +153,7 @@ export type ServerDiagramProps = Pick<
 export async function ServerDiagram(
   props: ServerDiagramProps
 ): Promise<ReactElement> {
-  const { icons, nodeSize, ...rest } = props;
+  const { icons, nodeSize, transformScene, ...rest } = props;
   const input: DiagramInput =
     typeof props.source === 'string'
       ? { source: props.source }
@@ -125,7 +161,9 @@ export async function ServerDiagram(
   const prepared = await prepareDiagram(input, {
     ...(icons ? { icons } : {}),
     ...(nodeSize ? { nodeSize } : {}),
+    ...(transformScene ? { transformScene } : {}),
     ...(props.colors ? { colors: props.colors } : {}),
+    ...(props.theme ? { theme: props.theme } : {}),
   });
   return <Diagram {...rest} prepared={prepared} />;
 }
@@ -142,6 +180,11 @@ export interface StaticDiagramProps {
    *  setting with CSS of its own; `page` takes the page's `theme.css`, so a
    *  class on the page switches it. Absent: `page`. */
   colors?: Colors;
+  /** The theme to measure and draw with, whose colours are scoped to this
+   *  diagram as `Diagram` scopes them. Absent: the default theme. */
+  theme?: Theme;
+  /** The host's own drawing; see `PrepareDiagramOptions.transformScene`. */
+  transformScene?: SceneTransform;
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram. */
@@ -165,7 +208,10 @@ export async function StaticDiagram(
     ...(props.icons ? { icons: props.icons } : {}),
     ...(props.nodeSize ? { nodeSize: props.nodeSize } : {}),
     ...(props.colors ? { colors: props.colors } : {}),
+    ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.transformScene ? { transformScene: props.transformScene } : {}),
   });
+  const own = p.themeCss;
   const colorMode =
     props.colors === 'light' || props.colors === 'dark'
       ? props.colors
@@ -184,8 +230,10 @@ export async function StaticDiagram(
         }
         style={root}
         data-theme={colorMode}
+        data-drawsmith-theme={own?.scope}
         data-drawsmith-status={p.status}
       >
+        {own ? <style>{own.css}</style> : null}
         <StateView state={p} props={{}} />
       </div>
     );
@@ -202,8 +250,10 @@ export async function StaticDiagram(
       }
       style={root}
       data-theme={colorMode}
+      data-drawsmith-theme={own?.scope}
       data-drawsmith-status='ok'
     >
+      {own ? <style>{own.css}</style> : null}
       {p.colorsCss ? <style>{p.colorsCss.css}</style> : null}
       <svg
         xmlns='http://www.w3.org/2000/svg'

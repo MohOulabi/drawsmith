@@ -15,6 +15,7 @@ import {
   type OpsEvent,
   type SelectionEvent,
 } from '@drawsmith/core/edit';
+import type { SceneTransform, Theme } from '@drawsmith/core/svg';
 import {
   type ReactNode,
   useEffect,
@@ -102,6 +103,18 @@ export interface EditorRootProps {
    *  Absent: the default registry, with whatever the host registered
    *  there. */
   shapes?: ShapeRegistry;
+  /** The theme the canvases inside measure and draw with, and the theme
+   *  `useStyleDefaults` and exports read. Its sizes, weights and paddings
+   *  decide where things go. `EditorRoot` draws nothing, so its colours
+   *  reach the page through each `Canvas` (or the kit's `Editor`), scoped
+   *  to it. Another theme draws each canvas's document again in it,
+   *  keeping the selection, the history and the view. Absent: the default
+   *  theme. */
+  theme?: Theme;
+  /** The host's own drawing, applied to every scene the canvases inside
+   *  build, and so to the kit's SVG and PNG exports: see `SceneTransform`
+   *  in `@drawsmith/core/svg`. Keep the same function between renders. */
+  transformScene?: SceneTransform;
 }
 
 const NO_ICONS: readonly IconLibrary[] = [];
@@ -176,6 +189,8 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
     iconLibraries,
     bindings,
     shapes,
+    theme,
+    transformScene,
   } = props;
   const [editors] = useState(createEditorSlot);
   const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
@@ -247,8 +262,20 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       editors,
       labels,
       shapes,
+      theme,
+      transformScene,
     }),
-    [store, commands, iconLibraries, keys, editors, labels, shapes]
+    [
+      store,
+      commands,
+      iconLibraries,
+      keys,
+      editors,
+      labels,
+      shapes,
+      theme,
+      transformScene,
+    ]
   );
   return (
     <RootContext.Provider value={value}>{props.children}</RootContext.Provider>

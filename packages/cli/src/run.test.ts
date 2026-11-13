@@ -148,6 +148,30 @@ describe('run', () => {
     expect(io.err()).toBe('render: 1 file, 1 written, 0 failed.\n');
   });
 
+  it('warns of a font no face measured', async () => {
+    writeFileSync(
+      join(dir, 'typed.json'),
+      '{\n  "version": 1,\n  "nodes": [{ "id": "a", "label": "Typed", "style": { "font": "Courier New" } }],\n  "edges": []\n}\n'
+    );
+    for (const command of ['render', 'layout']) {
+      const io = world(dir);
+      const code = await run(
+        [command, 'typed.json', '--out', join(dir, 'out'), '--json'],
+        io
+      );
+      expect(io.err()).toBe('');
+      expect(code).toBe(0);
+      const problems = JSON.parse(io.out()).files[0].problems;
+      expect(problems).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'font-not-measured',
+          id: 'a',
+        }),
+      ]);
+    }
+  });
+
   it('refuses what standard output cannot hold', async () => {
     expect(
       await run(['render', '-', '--colors', 'light,dark'], world(dir))
@@ -211,6 +235,84 @@ describe('run', () => {
       expect(bad.err()).toBe(said);
       expect(bad.out()).toBe('');
     }
+  });
+
+  it('draws in a theme given as a file, and stops at one it cannot use', async () => {
+    writeFileSync(
+      join(dir, 'big.theme.json'),
+      '{ "node": { "fontSize": 29, "strokeWidth": 3.25 } }'
+    );
+    const io = world(dir);
+    expect(
+      await run(
+        [
+          'render',
+          'flow.mmd',
+          '--colors',
+          'light',
+          '--out',
+          'themed',
+          '--theme',
+          'big.theme.json',
+        ],
+        io
+      )
+    ).toBe(0);
+    const themed = readFileSync(join(dir, 'themed', 'flow.svg'), 'utf8');
+    expect(themed).toContain('font-size="29"');
+    expect(themed).toContain('stroke-width="3.25"');
+    writeFileSync(join(dir, 'list.theme.json'), '[1, 2]');
+    writeFileSync(join(dir, 'broken.theme.json'), '{ "node": ');
+    for (const [given, said] of [
+      ['nowhere.json', 'drawsmith: Cannot read the theme nowhere.json.\n'],
+      [
+        'broken.theme.json',
+        'drawsmith: The theme broken.theme.json is not valid JSON.\n',
+      ],
+      [
+        'list.theme.json',
+        'drawsmith: The theme list.theme.json must hold a JSON object of theme overrides, such as {"node": {"fontSize": 16}}.\n',
+      ],
+    ] as const) {
+      const bad = world(dir);
+      expect(await run(['render', 'flow.mmd', '--theme', given], bad)).toBe(2);
+      expect(bad.err()).toBe(said);
+      expect(bad.out()).toBe('');
+    }
+  });
+
+  it('draws with a scene transform given from code', async () => {
+    const io = world(dir);
+    expect(
+      await run(
+        ['render', 'flow.mmd', '--colors', 'light', '--out', 'marked'],
+        io,
+        {
+          transformScene: scene => ({
+            ...scene,
+            items: scene.items.map(item =>
+              item.part === 'node'
+                ? {
+                    ...item,
+                    elements: [
+                      ...item.elements,
+                      {
+                        type: 'path',
+                        d: 'M0 0 h4',
+                        fill: 'none',
+                        stroke: '#ff0000',
+                        strokeWidth: 0.7,
+                      },
+                    ],
+                  }
+                : item
+            ),
+          }),
+        }
+      )
+    ).toBe(0);
+    const marked = readFileSync(join(dir, 'marked', 'flow.svg'), 'utf8');
+    expect(marked.match(/stroke="#ff0000"/g)?.length).toBe(2);
   });
 
   it('writes beside the input and says what it wrote', async () => {

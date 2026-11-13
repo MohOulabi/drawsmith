@@ -53,7 +53,10 @@ export type Color = PaletteKey | HexColor;
 /** A font key, resolved to a font stack by the renderer. */
 export type FontKey = (typeof FONT_KEYS)[number];
 /** A font: a font key, or a font family name the host provides (letters,
- *  digits, spaces, commas, quotes, dots, hyphens and underscores only). */
+ *  marks and digits of any script, spaces, commas, quotes, full stops,
+ *  hyphens, underscores, and & + # @ only). Text is measured with a face for the family when the
+ *  measurer has one; otherwise it is measured with the default face, and
+ *  a host family is drawn first with the default font after it. */
 export type FontName = FontKey | (string & {});
 /** A CSS font weight the bundled fonts ship. */
 export type FontWeight = (typeof FONT_WEIGHTS)[number];

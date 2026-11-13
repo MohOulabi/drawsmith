@@ -20,6 +20,7 @@ import {
   useKeymap,
   useLabels,
   usePointerType,
+  useThemeScope,
 } from '@drawsmith/react/edit';
 import {
   type CSSProperties,
@@ -79,6 +80,10 @@ export interface EditorProps extends Omit<EditorRootProps, 'children'> {
   /** The colours of the whole editor: `light`, `dark`, `system` or
    *  `page`. Absent: `page`. */
   colors?: Colors;
+  /** The theme the canvas measures and draws with, as `EditorRoot` takes
+   *  it. Its colours are scoped to the whole editor's box, so the kit's
+   *  parts take theirs from it too. Pass a stable value. */
+  theme?: EditorRootProps['theme'];
   /** As `Canvas` takes it: told the view whenever it changes. */
   onViewportChange?: CanvasProps['onViewportChange'];
   /** As `Canvas` takes it: told what each copy, cut and paste did. */
@@ -87,6 +92,8 @@ export interface EditorProps extends Omit<EditorRootProps, 'children'> {
    *  edge labels, and the size of nodes it draws itself. */
   renderNode?: CanvasProps['renderNode'];
   renderEdgeLabel?: CanvasProps['renderEdgeLabel'];
+  renderEndLabel?: CanvasProps['renderEndLabel'];
+  renderFrameTitle?: CanvasProps['renderFrameTitle'];
   nodeSize?: CanvasProps['nodeSize'];
   /** The kit's words: any part of its dictionary. The editor's own words
    *  are `labels`, as `EditorRoot` takes them. Pass a stable value. */
@@ -234,6 +241,8 @@ const ROOT_PROPS = [
   'platform',
   'labels',
   'shapes',
+  'theme',
+  'transformScene',
 ] as const;
 
 function rootPropsOf(props: EditorProps): EditorRootProps {
@@ -257,6 +266,7 @@ function EditorFrame(props: EditorProps): ReactElement {
   const icons = useIcons();
   const touch = usePointerType() === 'touch';
   const colorMode = useColorModeOf(props.colors);
+  const scope = useThemeScope(props.theme);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -405,9 +415,11 @@ function EditorFrame(props: EditorProps): ReactElement {
       className={classOf('drawsmith-ui-editor', props.className, state)}
       {...dataOf(state)}
       data-theme={colorMode}
+      data-drawsmith-theme={scope?.key}
       style={props.style}
       onKeyDown={onKeyDown}
     >
+      {scope ? <style>{scope.css}</style> : null}
       <div className='drawsmith-ui-editor-frame'>
         <section
           className='drawsmith-ui-editor-bar'
@@ -496,6 +508,12 @@ function EditorFrame(props: EditorProps): ReactElement {
             {...(props.renderNode ? { renderNode: props.renderNode } : {})}
             {...(props.renderEdgeLabel
               ? { renderEdgeLabel: props.renderEdgeLabel }
+              : {})}
+            {...(props.renderEndLabel
+              ? { renderEndLabel: props.renderEndLabel }
+              : {})}
+            {...(props.renderFrameTitle
+              ? { renderFrameTitle: props.renderFrameTitle }
               : {})}
             {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
           />

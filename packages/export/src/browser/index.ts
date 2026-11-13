@@ -6,7 +6,7 @@
  */
 
 import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
-import { renderSvg, type Scene } from '@drawsmith/core/svg';
+import { renderSvg, type Scene, type Theme } from '@drawsmith/core/svg';
 import { selectionScene } from '@drawsmith/core/svg/selection';
 import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
 import { type PngOptions, preparePng, sizedSvg } from '../png/prepare';
@@ -170,6 +170,8 @@ export interface PngExportContext {
   readonly session: {
     getScene(): Scene | null;
     getGeometry(): Geometry | null;
+    /** The theme the canvas draws with, when it was given one. */
+    readonly theme?: Theme | undefined;
     readonly store: {
       getState(): { readonly selection: readonly Id[] };
     };
@@ -238,10 +240,11 @@ export function pngFormat(options: PngFormatOptions = {}): PngExportFormat {
       }
       if (!scene) throw new Error(nothingHere);
       const colorMode = png.colorMode ?? context.colorMode;
-      return renderPng(renderSvg(scene, { colors: colorMode }), {
-        ...png,
-        colorMode,
-      });
+      const theme = png.theme ?? session.theme;
+      return renderPng(
+        renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) }),
+        { ...png, colorMode, ...(theme ? { theme } : {}) }
+      );
     },
   };
 }

@@ -40,6 +40,15 @@ export interface FlattenFonts {
   weights?: readonly number[];
   /** The weights an italic face exists for. Absent: 400. */
   italicWeights?: readonly number[];
+  /**
+   * Families a face is given for besides the bundled ones, such as a
+   * brand font registered with the PNG renderer (which fills this in from
+   * the fonts it is given). Text whose font names one of them first keeps
+   * it, with the `sans` family after it for what it lacks; text in any
+   * other family is drawn in its key's family. Matched without regard to
+   * case. Absent: none.
+   */
+  available?: readonly string[];
 }
 
 type FontKey = 'sans' | 'serif' | 'mono' | 'rounded';
@@ -56,6 +65,40 @@ export function fontKey(value: string): FontKey {
   const m =
     /^\s*var\(\s*--drawsmith-font(?:-(serif|mono|rounded))?\s*[,)]/.exec(value);
   return (m?.[1] as FontKey | undefined) ?? 'sans';
+}
+
+/** The first family of a CSS family list, without its quotes:
+ *  `'IBM Plex Sans', var(--drawsmith-font)` gives `IBM Plex Sans`. */
+function firstFamily(list: string): string {
+  const m = /^\s*(?:"([^"]*)"|'([^']*)'|([^,]*))/.exec(list);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * The `font-family` value written for a value the SVG gives. A family
+ * list that names first a family a face was given for keeps it, with the
+ * `sans` family after it; so does a key whose stack (`stack`, the value
+ * its variable has) names one first, when no family is set for the key.
+ * Anything else is written as its key's family: a host family no face
+ * was given for is drawn in the bundled family, which is what measured
+ * it.
+ */
+export function familyOf(
+  value: string,
+  fonts: FlattenFonts,
+  stack: (key: FontKey) => string | undefined
+): string {
+  const key = fontKey(value);
+  const named = /^\s*var\(/.test(value)
+    ? key !== 'sans' && fonts[key] === undefined
+      ? stack(key)
+      : undefined
+    : value;
+  const first = named === undefined ? '' : firstFamily(named).toLowerCase();
+  const own = fonts.available?.find(f => f.toLowerCase() === first);
+  return own === undefined
+    ? familyFor(key, fonts)
+    : `${quoteFamily(own)}, ${familyFor('sans', fonts)}`;
 }
 
 /** The `font-family` value written for a theme font key. */

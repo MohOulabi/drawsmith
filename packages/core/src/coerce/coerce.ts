@@ -22,15 +22,19 @@ import {
 } from './fields';
 import type { JsonCopy } from './json';
 import { jsonCopy, toJson } from './json';
+import { lift } from './lift';
 import type { CoerceNote, Notes } from './notes';
-import { describe, finishNotes, note } from './notes';
+import { addNotes, describe, finishNotes, note } from './notes';
 
 /**
  * The key under each element's `meta` where `coerceDoc` keeps what this
- * release could not read: fields it does not know, and values it does not
- * know in a closed list. Its value mirrors the element (`{ "shape": "blob",
- * "style": { "shadow": true } }`), so a later release that knows them can
- * lift them back out. Hosts keep their own data under other keys.
+ * release could not read: fields it does not know, values it does not know
+ * in a closed list, and a whole list when one of its items holds either.
+ * Its value mirrors the element (`{ "shape": "blob", "style": { "shadow":
+ * true }, "waypoints": [...] }`), so a later release that knows them lifts
+ * them back out. The document's own also holds, under `edges`, each edge
+ * left out because an end names an edge, with its place in the list. Hosts
+ * keep their own data under other keys.
  */
 export const COERCE_META_KEY = '$drawsmith' as const;
 
@@ -53,6 +57,10 @@ interface Item {
   raw: string | undefined;
   /** The id it ends up with. */
   id?: string;
+  /** For an edge kept under the document's meta and read again: its kept
+   *  record, and the notes reading it gave, which count only if it is put
+   *  back. */
+  kept?: { entry: unknown; notes: Notes };
 }
 
 const KINDS: Record<
@@ -86,7 +94,16 @@ const ARTICLE: Record<Kind, string> = {
  *   explicit ones are kept, and nothing is reordered.
  * - The same input gives the same output, byte for byte, everywhere.
  * - Fields and closed-list values this release does not know are kept under
- *   `meta[COERCE_META_KEY]` instead of being dropped.
+ *   `meta[COERCE_META_KEY]` instead of being dropped; a list holding an item
+ *   with either is kept there whole, beside the parts this release reads;
+ *   and an edge left out because an end names an edge is kept under the
+ *   document's. A value of the wrong type is still dropped.
+ * - What an older release kept there and this release reads is put back
+ *   (`lifted-kept-value`), and what has gone stale is dropped
+ *   (`dropped-kept-value`); see `lift.ts`. This is the one change made to a
+ *   document that is otherwise valid. What this release cannot read either
+ *   stays as it is, so `coerceDoc(coerceDoc(x).doc).doc` is
+ *   `coerceDoc(x).doc`, byte for byte.
  * - Ids share one namespace and are assigned in document order: nodes, then
  *   groups, then edges. An authored id (a non-empty string of at most 256
  *   characters, or a number written as one) is kept verbatim by its first
@@ -164,6 +181,31 @@ function merge(into: Rec, from: Rec): void {
     if (isRec(a) && isRec(b)) merge(a, b);
     else into[key] = b;
   }
+}
+
+/** Leaves out the reserved key once it is empty, and `meta` once that is.
+ *  Called only after values were lifted out of it. */
+function prune(out: Rec): void {
+  const meta = out.meta as Rec;
+  if (Object.keys(own(meta, COERCE_META_KEY) as Rec).length === 0)
+    delete meta[COERCE_META_KEY];
+  if (Object.keys(meta).length === 0) delete out.meta;
+}
+
+/** The record kept under `el`'s reserved meta key, when there is one. */
+function keptOf(el: Rec): Rec | undefined {
+  const kept = isRec(el.meta) ? own(el.meta, COERCE_META_KEY) : undefined;
+  return isRec(kept) ? kept : undefined;
+}
+
+/** Lifts what an older release kept on `out`, which is the caller's own,
+ *  meta included. */
+function liftKept(out: Rec, spec: Spec, f: Field): void {
+  const kept = keptOf(out);
+  if (!kept) return;
+  const before = Object.keys(kept).length;
+  lift(out, kept, spec, f, [...f.path, 'meta', COERCE_META_KEY]);
+  if (Object.keys(kept).length < before) prune(out);
 }
 
 /** Puts what was kept into the element's `meta`, writing into `out.meta`
@@ -266,6 +308,7 @@ function element(
       for (const k of bounds) delete out[k];
     }
   }
+  liftKept(out, spec, f);
   keepIn(out, overlay, f);
   const id = out.id as string | undefined;
   return { kind, out, path, raw: id ?? keyId };
@@ -516,11 +559,41 @@ function build(source: unknown, notes: Notes): DiagramDoc {
   }
   if (version === undefined) doc = { version: 1, ...doc };
   else doc.version = 1;
+  liftKept(doc, DOC, f);
 
   const nodes = collect(doc, 'nodes', 'node', copy) ?? [];
   const groups = collect(doc, 'groups', 'group', copy);
   const allGroups = groups ?? [];
   const edges = collect(doc, 'edges', 'edge', copy) ?? [];
+  // Edges kept by an earlier read go back into the list where they were, to
+  // be read with the rest; those still not drawable are kept again as they
+  // were, along with malformed records.
+  const kept = keptOf(doc);
+  const entries = kept && own(kept, 'edges');
+  const later: unknown[] = [];
+  if (Array.isArray(entries)) {
+    const back: [number, Item][] = [];
+    for (const [i, entry] of entries.entries()) {
+      const at = isRec(entry) ? entry.at : undefined;
+      const quiet: Notes = { list: [], more: 0 };
+      const item =
+        Number.isInteger(at) && (at as number) >= 0
+          ? element(
+              'edge',
+              (entry as Rec).edge,
+              ['meta', COERCE_META_KEY, 'edges', i],
+              undefined,
+              jsonCopy(quiet)
+            )
+          : undefined;
+      if (item) {
+        item.kept = { entry, notes: quiet };
+        back.push([at as number, item]);
+      } else later.push(entry);
+    }
+    back.sort((a, b) => a[0] - b[0]);
+    for (const [at, item] of back) edges.splice(at, 0, item);
+  }
 
   const placed = [...nodes, ...allGroups];
   const ids = newIds([...placed, ...edges], notes);
@@ -528,29 +601,110 @@ function build(source: unknown, notes: Notes): DiagramDoc {
   for (const item of placed) mint(ids, item);
   for (const item of placed) hold(ids, item);
 
-  const kept = edges.filter(edge => {
-    let ok = true;
-    for (const end of ['from', 'to'] as const) {
+  const ends = edges.map(edge =>
+    (['from', 'to'] as const).map(end => {
       const r = edge.out[end];
       const h = typeof r === 'string' ? ids.holders.get(r) : undefined;
-      const target = h?.node ?? h?.group;
-      if (target) edge.out[end] = target.id;
+      return h?.node ?? h?.group;
+    })
+  );
+  // An edge whose end names an edge is kept for a release that can draw it,
+  // as long as that edge is drawn, or kept under an id it keeps.
+  const onEdge = edges.map(() => true);
+  for (let changed = true; changed; ) {
+    changed = false;
+    const alive = new Set<unknown>();
+    for (const [i, e] of edges.entries())
+      if (
+        onEdge[i] &&
+        e.raw &&
+        ((ends[i]?.[0] && ends[i]?.[1]) || e.raw.length <= LIMITS.idLength)
+      )
+        alive.add(e.raw);
+    for (const [i, edge] of edges.entries())
+      if (
+        onEdge[i] &&
+        !ends[i]?.every((t, k) => t || alive.has(edge.out[k ? 'to' : 'from']))
+      ) {
+        onEdge[i] = false;
+        changed = true;
+      }
+  }
+  let keptChanged = false;
+  const dropped: [number, Rec][] = [];
+  const drawn = edges.filter((edge, i) => {
+    const targets = ends[i] as (Item | undefined)[];
+    if (targets[0] && targets[1]) {
+      edge.out.from = targets[0].id;
+      edge.out.to = targets[1].id;
+      if (edge.kept) {
+        keptChanged = true;
+        addNotes(notes, edge.kept.notes);
+        note(
+          notes,
+          edge.path,
+          'lifted-kept-value',
+          'This release reads the edge kept under meta; put it back.'
+        );
+      }
+      return true;
+    }
+    if (edge.kept) {
+      if (onEdge[i]) later.push(edge.kept.entry);
       else {
-        ok = false;
+        keptChanged = true;
+        note(
+          notes,
+          edge.path,
+          'dropped-kept-value',
+          'An end of the edge kept under meta names nothing in the document now; dropped it.'
+        );
+      }
+      return false;
+    }
+    for (const [k, end] of (['from', 'to'] as const).entries()) {
+      const r = edge.out[end];
+      if (!targets[k])
         note(
           notes,
           [...edge.path, end],
           'dropped-edge',
           r === undefined
             ? `The edge has no usable "${end}". Left out the edge.`
-            : `No node or group has the id "${r}". Left out the edge.`
+            : `No node or group has the id "${r}". Left out the edge${onEdge[i] ? ', and kept it under meta' : ''}.`
         );
-      }
     }
-    return ok;
+    if (onEdge[i]) {
+      keptChanged = true;
+      const entry: Rec = { at: i };
+      later.push(entry);
+      dropped.push([i, entry]);
+    }
+    return false;
   });
-  for (const item of kept) claim(ids, item);
-  for (const item of kept) mint(ids, item);
+  for (const item of drawn) claim(ids, item);
+  for (const item of drawn) mint(ids, item);
+  if (keptChanged) {
+    // Ends of edges kept now name what they mean in the document written:
+    // a node's or group's final id, or the first drawn edge's.
+    const firstDrawn = new Map<unknown, unknown>();
+    for (const d of drawn)
+      if (d.raw && !firstDrawn.has(d.raw)) firstDrawn.set(d.raw, d.id);
+    for (const [i, entry] of dropped) {
+      const { out, raw } = edges[i] as Item;
+      for (const [k, end] of (['from', 'to'] as const).entries())
+        out[end] = ends[i]?.[k]?.id ?? firstDrawn.get(out[end]) ?? out[end];
+      entry.edge =
+        raw === undefined || Object.hasOwn(out, 'id')
+          ? out
+          : { id: raw, ...out };
+    }
+    if (later.length > 0) f.keep(['edges'], later, ['edges']);
+    else if (kept) {
+      delete kept.edges;
+      prune(doc);
+    }
+  }
 
   for (const item of nodes) {
     resolve(item, 'group', ids, notes);
@@ -561,7 +715,7 @@ function build(source: unknown, notes: Notes): DiagramDoc {
   breakCycles(allGroups, notes);
 
   doc.nodes = nodes.map(finish);
-  doc.edges = kept.map(finish);
+  doc.edges = drawn.map(finish);
   if (groups) doc.groups = groups.map(finish);
   else delete doc.groups;
   keepIn(doc, overlay, f);

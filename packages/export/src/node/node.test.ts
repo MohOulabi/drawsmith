@@ -1,10 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DiagramDoc } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
+import type {
+  SceneElement,
+  SceneItem,
+  SceneTransform,
+} from '@drawsmith/core/svg';
+import { createTableMeasurer, type FaceData } from '@drawsmith/core/text';
+import { INTER_ARABIC_400_ITALIC } from '@drawsmith/core/text/faces/400-italic';
+import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import { flattenSvg } from '../flatten/flatten';
 import { corpusScenes, svgOf } from '../flatten/test-corpus';
+import { fontFamilies } from '../png/font-names';
 import {
   bundledFontDir,
   bundledFontFiles,
@@ -156,6 +166,51 @@ describe('renderPng on a server', () => {
     expect(ink(own)).toBeGreaterThan(ink(plain) * 1.15);
   });
 
+  it('draws a block set in a second family in that family', async () => {
+    // The bundled italic under a family name of its own stands in for a
+    // second font: its tables measure the block, its file draws it.
+    const italic = readFileSync(
+      join(bundledFontDir(), 'InterArabic-Italic.ttf')
+    );
+    const slanted = renameFont(new Uint8Array(italic), 'Slanted Face');
+    expect(fontFamilies(slanted)).toEqual(['Slanted Face']);
+    const face: FaceData = {
+      ...INTER_ARABIC_400_ITALIC,
+      family: 'Slanted Face',
+      weight: 500,
+      italic: false,
+    };
+    const drawn = await renderDiagram(
+      {
+        version: 1,
+        nodes: [
+          { id: 'a', label: 'Slanted words', style: { font: 'Slanted Face' } },
+        ],
+        edges: [],
+      },
+      {
+        colors: 'light',
+        measurer: createTableMeasurer([...DEFAULT_FACES, face]),
+      }
+    );
+    if (drawn.status !== 'ok') throw new Error(drawn.status);
+    expect(drawn.warnings).toEqual([]);
+    const svg = drawn.svg;
+    expect(svg).toContain('font-family="Slanted Face"');
+    const own = await renderPng(svg, { fonts: [slanted], scale: 2 });
+    // the same text in the bundled upright face, and in the bundled italic
+    const bundled = await renderPng(svg, { scale: 2 });
+    const asItalic = await renderPng(
+      svg.replace('font-family="Slanted Face"', 'font-style="italic"'),
+      { scale: 2 }
+    );
+    const pixels = (png: Uint8Array) => decodePng(png).data;
+    expect(Buffer.compare(pixels(own.png), pixels(bundled.png))).not.toBe(0);
+    // glyphs, not boxes: the very outlines of the face it was given
+    expect(Buffer.compare(pixels(own.png), pixels(asItalic.png))).toBe(0);
+    expect(ink(decodePng(own.png))).toBeGreaterThan(0);
+  });
+
   it('reads extra fonts as files and as WOFF', async () => {
     const path = join(bundledFontDir(), 'InterArabic-Bold.ttf');
     const svg = textSvg('Hi');
@@ -170,6 +225,93 @@ describe('renderPng on a server', () => {
 });
 
 describe('renderDiagramPng', () => {
+  it('draws with a scene transform, the same picture as its SVG', async () => {
+    // The transform the React package's tests draw in every other output:
+    // a second outline on teal nodes, an underline under frame titles.
+    const outlined: SceneTransform = (scene, { doc }) => {
+      const teal = new Set(
+        doc.nodes.filter(n => n.style?.color === 'teal').map(n => n.id)
+      );
+      return {
+        ...scene,
+        items: scene.items.map((item): SceneItem => {
+          const shape = item.elements[0];
+          if (
+            item.part === 'node' &&
+            item.id &&
+            teal.has(item.id) &&
+            shape?.type === 'g'
+          ) {
+            const outline = shape.children.find(c => c.type === 'path');
+            if (outline?.type !== 'path') return item;
+            const second: SceneElement = {
+              ...outline,
+              fill: 'none',
+              strokeWidth: 0.8,
+            };
+            return {
+              ...item,
+              elements: [
+                { ...shape, children: [...shape.children, second] },
+                ...item.elements.slice(1),
+              ],
+            };
+          }
+          const text = item.elements.find(e => e.type === 'text');
+          if (item.part === 'frame-title' && text?.type === 'text')
+            return {
+              ...item,
+              elements: [
+                ...item.elements,
+                {
+                  type: 'line',
+                  x1: text.x,
+                  y1: text.y + 3,
+                  x2: text.x + 40,
+                  y2: text.y + 3,
+                  stroke: text.fill,
+                  strokeWidth: 1,
+                },
+              ],
+            };
+          return item;
+        }),
+      };
+    };
+    const doc: DiagramDoc = {
+      version: 1,
+      groups: [{ id: 'g', label: 'Team' }],
+      nodes: [
+        {
+          id: 'a',
+          label: 'Teal',
+          group: 'g',
+          x: 0,
+          y: 0,
+          style: { color: 'teal' },
+        },
+        { id: 'b', label: 'Rose', x: 260, y: 0, style: { color: 'rose' } },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'go' }],
+    };
+    const png = await renderDiagramPng(doc, { transformScene: outlined });
+    const plain = await renderDiagramPng(doc);
+    const svg = await renderDiagram(doc, {
+      transformScene: outlined,
+      colors: 'light',
+    });
+    if (png.status !== 'ok' || plain.status !== 'ok' || svg.status !== 'ok')
+      throw new Error('not drawn');
+    const drawn = decodePng(png.png);
+    const again = decodePng((await renderPng(svg.svg)).png);
+    expect(Buffer.from(drawn.data).equals(Buffer.from(again.data))).toBe(true);
+    const without = decodePng(plain.png);
+    let differ = 0;
+    for (let i = 0; i < drawn.data.length; i += 4)
+      if (drawn.data[i] !== without.data[i]) differ++;
+    expect(differ).toBeGreaterThan(40);
+  });
+
   it('draws Mermaid text to a PNG with what renderDiagram gives', async () => {
     const r = await renderDiagramPng(FLOW, {
       scale: 2,

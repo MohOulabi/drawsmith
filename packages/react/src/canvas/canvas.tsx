@@ -5,7 +5,13 @@
 
 import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import type { Colors, IconSet, Scene } from '@drawsmith/core/svg';
+import type {
+  Colors,
+  IconSet,
+  Scene,
+  SceneTransform,
+  Theme,
+} from '@drawsmith/core/svg';
 import {
   CULL_ABOVE,
   FAR_STYLE,
@@ -17,6 +23,8 @@ import {
   farNear,
   farSizes,
   type RenderEdgeLabel,
+  type RenderEndLabel,
+  type RenderFrameTitle,
   type RenderNode,
   SCENE_STYLE,
   SceneItems,
@@ -64,6 +72,7 @@ import { GridLayer, placeGrid, useGrid } from './grid';
 import { CanvasItems, type DrawnArea, inArea, planArea } from './items';
 import { OverlayLayer } from './overlay';
 import { TextFieldLayer } from './text-field';
+import { useThemeScope } from './theme-scope';
 
 /** What a host can do to a canvas's view, through `ref`. */
 export interface CanvasHandle {
@@ -114,6 +123,19 @@ export interface CanvasProps {
   /** The shapes nodes are drawn with. Absent: the `EditorRoot`'s, else the
    *  default registry. */
   shapes?: ShapeRegistry;
+  /** The theme the document is measured and drawn with: its sizes,
+   *  weights and paddings decide where things go, and its colours are
+   *  given to the canvas, scoped to it, in the mode `colors` says (or for
+   *  `page`, the mode the page sets on an ancestor). Another theme draws
+   *  the document again in it, keeping the selection, the history and the
+   *  view (`EditorSession.setTheme`). Absent: the `EditorRoot`'s, else the
+   *  default theme, with the colours left to the page. */
+  theme?: Theme;
+  /** The host's own drawing, applied to every scene the session builds:
+   *  see `SceneTransform` in `@drawsmith/core/svg`. Another function draws
+   *  the scene again; keep the same one between renders. Absent: the
+   *  `EditorRoot`'s. */
+  transformScene?: SceneTransform;
   /** Draws nodes with the host's own React content, as `Diagram` does,
    *  told whether each is selected or hovered. A press on content selects
    *  and drags its node; elements marked `data-drawsmith-interactive` take their
@@ -125,6 +147,13 @@ export interface CanvasProps {
   /** Draws edges' middle labels with the host's own React content, as
    *  `renderNode` draws nodes. */
   renderEdgeLabel?: RenderEdgeLabel;
+  /** Draws edges' end labels with the host's own React content, told
+   *  which end, as `renderEdgeLabel` draws middle labels. */
+  renderEndLabel?: RenderEndLabel;
+  /** Draws frames' titles with the host's own React content, as
+   *  `renderNode` draws nodes. A title the content replaces has no text
+   *  field, as a node's label has none. */
+  renderFrameTitle?: RenderFrameTitle;
   /** The size of nodes the host draws itself, for those the document
    *  gives none; see `MeasureOptions.nodeSize`. Read whenever a node is
    *  measured. */
@@ -207,6 +236,13 @@ export function Canvas(props: CanvasProps): ReactElement {
   onMenu.current = props.onContextMenu;
   const listensForMenu = props.onContextMenu !== undefined;
   const shapes = props.shapes ?? root?.shapes;
+  const theme = props.theme ?? root?.theme;
+  const themeNow = useRef(theme);
+  themeNow.current = theme;
+  const transform = props.transformScene ?? root?.transformScene;
+  const transformNow = useRef(transform);
+  transformNow.current = transform;
+  const scope = useThemeScope(theme);
   const editors = root?.editors;
   const labels = useMemo(
     () => mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
@@ -257,11 +293,17 @@ export function Canvas(props: CanvasProps): ReactElement {
           { find: (e: KeyInput): unknown => keys.current?.find(e) }
         )
       : undefined;
+    // The theme and the transform in force when the session starts; later
+    // ones are given to it below, so they never start it again.
+    const startTheme = themeNow.current;
+    const startTransform = transformNow.current;
     const ed = createEditor(svg, {
       store,
       labels: labelsNow.current,
       ...(shapes ? { shapes } : {}),
       ...(icons ? { icons } : {}),
+      ...(startTheme ? { theme: startTheme } : {}),
+      ...(startTransform ? { transformScene: startTransform } : {}),
       ...(keymap ? { keymap } : {}),
       ...(commands ? { commands } : {}),
       onClipboard: result => onClipboard.current?.(result),
@@ -354,6 +396,14 @@ export function Canvas(props: CanvasProps): ReactElement {
   }, [editor, labels]);
 
   useLayoutEffect(() => {
+    editor?.setTheme(theme);
+  }, [editor, theme]);
+
+  useLayoutEffect(() => {
+    editor?.setSceneTransform(transform);
+  }, [editor, transform]);
+
+  useLayoutEffect(() => {
     if (editor) placeGrid(gridRef.current, grid, editor.viewport.get());
   }, [editor, grid]);
 
@@ -432,14 +482,21 @@ export function Canvas(props: CanvasProps): ReactElement {
     if (!big || !area || !g || !scene || far.level === 2) return undefined;
     return inArea(g, area);
   }, [editor, big, area, scene, far.level]);
-  const { renderNode, renderEdgeLabel } = props;
-  const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
+  const { renderNode, renderEdgeLabel, renderEndLabel, renderFrameTitle } =
+    props;
+  const custom =
+    renderNode !== undefined ||
+    renderEdgeLabel !== undefined ||
+    renderEndLabel !== undefined ||
+    renderFrameTitle !== undefined;
   // Seen from so far that labels are hidden, a host's content is too, and
   // its nodes are drawn plain.
   const farOut = far.level > 0;
   const shown = resolveContent(contentMemory, {
     renderNode,
     renderEdgeLabel,
+    renderEndLabel,
+    renderFrameTitle,
     doc: editor ? store.getState().doc : undefined,
     geometry: editor?.getGeometry(),
     scene,
@@ -487,6 +544,7 @@ export function Canvas(props: CanvasProps): ReactElement {
         className ? `drawsmith-canvas ${className}` : 'drawsmith-canvas'
       }
       data-theme={colorMode}
+      data-drawsmith-theme={scope?.key}
       data-drawsmith-status={status}
       data-busy={busy || undefined}
       style={{
@@ -497,6 +555,7 @@ export function Canvas(props: CanvasProps): ReactElement {
         ...style,
       }}
     >
+      {scope ? <style>{scope.css}</style> : null}
       <svg
         ref={svgRef}
         xmlns='http://www.w3.org/2000/svg'

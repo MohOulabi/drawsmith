@@ -278,7 +278,11 @@ export const createTextEdit: GestureFactory = ctx => {
             edges: [],
             groups: [{ id: g.id, label, ...(g.style && { style: g.style }) }],
           },
-      { shapes: ctx.shapes, measurer: m }
+      {
+        shapes: ctx.shapes,
+        measurer: m,
+        ...(ctx.theme ? { theme: ctx.theme } : {}),
+      }
     );
     const b = o.kind === 'edge' ? out.edges[0]?.label : out.groups[0]?.title;
     if (!b || o.value) return b;

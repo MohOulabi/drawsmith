@@ -1,6 +1,6 @@
 import type { Geometry } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { IconSet } from '@drawsmith/core/svg';
+import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiagramInput,
@@ -10,7 +10,7 @@ import {
   type DrawDiagramOptions,
   drawDiagram,
 } from './draw';
-import { inputFingerprint, inputKey } from './input-key';
+import { inputFingerprint, inputKey, themeKey } from './input-key';
 
 /** Options for `useDiagramScene`: what to draw, and how. */
 export interface DiagramSceneOptions {
@@ -51,6 +51,18 @@ export interface DiagramSceneOptions {
    *  Read when an input is drawn, so changing it alone draws nothing
    *  again. */
   nodeSize?: DrawDiagramOptions['nodeSize'];
+  /** The theme to measure and draw with; see `DrawDiagramOptions.theme`.
+   *  A theme with other content draws the input again. `Diagram` also
+   *  gives its root the theme's colours, scoped to it, so a page can show
+   *  diagrams in several themes. */
+  theme?: Theme;
+  /** The host's own drawing, applied to every scene drawn: see
+   *  `SceneTransform` in `@drawsmith/core/svg`. Another function draws the
+   *  input again; keep the same function between renders (defined outside
+   *  the component, or memoised). A `prepared` drawing is shown as it was
+   *  made, since a function cannot be sent from a server; give
+   *  `prepareDiagram` the same one. */
+  transformScene?: SceneTransform;
   /** A drawing made ahead of time, on a server, by `prepareDiagram` from
    *  `@drawsmith/react/server`. When it was made from this same input it is
    *  shown at once, with no drawing and no loading state, so a page
@@ -69,6 +81,10 @@ export type PreparedDiagram = DiagramResult & {
    *  element with this id, so a page rendered on a server follows the
    *  reader's setting from its first paint. */
   colorsCss?: { id: string; css: string };
+  /** For a drawing made in a theme of the host's own: that theme's
+   *  variables, scoped to elements whose `data-drawsmith-theme` is
+   *  `scope`, so the first paint has its colours. */
+  themeCss?: { scope: string; css: string };
 };
 
 /** Nothing drawn yet. Also the state while text is arriving that is not
@@ -131,18 +147,19 @@ function nextFrame(fn: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** A number for each icon set seen, so a new set makes a new key. */
-const ICON_SETS = new WeakMap<IconSet, number>();
-let iconSetCount = 0;
+/** A number for each icon set and each scene transform seen, so a new
+ *  one makes a new key. */
+const SEEN = new WeakMap<object, number>();
+let seenCount = 0;
 
-function iconsKey(icons: IconSet | undefined): string {
-  if (!icons) return '';
-  let n = ICON_SETS.get(icons);
+function objectKey(tag: string, value: object | undefined): string {
+  if (!value) return '';
+  let n = SEEN.get(value);
   if (n === undefined) {
-    n = ++iconSetCount;
-    ICON_SETS.set(icons, n);
+    n = ++seenCount;
+    SEEN.set(value, n);
   }
-  return `i${n}:`;
+  return `${tag}${n}:`;
 }
 
 /** One input waiting to be drawn, with what it is drawn with. */
@@ -154,6 +171,8 @@ interface Job {
   worker: LayoutWorkerFactory | false | undefined;
   icons: IconSet | undefined;
   nodeSize: DrawDiagramOptions['nodeSize'];
+  theme: Theme | undefined;
+  transformScene: SceneTransform | undefined;
   /** The text is still arriving: hold back its last line, grow from the
    *  drawing on screen, and start at most once a frame. */
   arriving: boolean;
@@ -192,7 +211,8 @@ function jobOf(
   options: DiagramSceneOptions,
   arriving: boolean
 ): Job {
-  const { source, doc, worker, icons, nodeSize } = options;
+  const { source, doc, worker, icons, nodeSize, theme, transformScene } =
+    options;
   const isSource = typeof source === 'string';
   // A document is always worth keeping in place when it is mostly the
   // same; text only while it arrives, or when the host keeps what grew.
@@ -204,6 +224,8 @@ function jobOf(
     worker,
     icons,
     nodeSize,
+    theme,
+    transformScene,
     arriving: arriving && isSource,
     keep,
   };
@@ -234,17 +256,21 @@ function jobOf(
 export function useDiagramScene(
   options: DiagramSceneOptions
 ): DiagramSceneState {
-  const { source, doc, icons } = options;
+  const { source, doc, icons, theme, transformScene } = options;
   const baseKey = useMemo(
-    () => iconsKey(icons) + inputKey(source, doc),
-    [source, doc, icons]
+    () =>
+      objectKey('i', icons) +
+      objectKey('x', transformScene) +
+      (theme ? `t${themeKey(theme)}:` : '') +
+      inputKey(source, doc),
+    [source, doc, icons, theme, transformScene]
   );
   // A prepared drawing of this very input is the first state, here and on
   // the server alike, so hydration finds nothing to change.
   const [state, setState] = useState<Kept>(() => {
     const p = options.prepared;
-    if (!p || p.key !== inputFingerprint(source, doc)) return LOADING;
-    const { key: _, colorsCss: __, ...result } = p;
+    if (!p || p.key !== inputFingerprint(source, doc, theme)) return LOADING;
+    const { key: _, colorsCss: __, themeCss: ___, ...result } = p;
     return { ...result, pending: false, streaming: false };
   });
   // The key of the input on screen, so the same input is not drawn again,
@@ -314,6 +340,8 @@ export function useDiagramScene(
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
       ...(job.icons ? { icons: job.icons } : {}),
       ...(job.nodeSize ? { nodeSize: job.nodeSize } : {}),
+      ...(job.theme ? { theme: job.theme } : {}),
+      ...(job.transformScene ? { transformScene: job.transformScene } : {}),
       ...(job.arriving ? { streaming: true } : {}),
       ...(previous ? { previous } : {}),
       ...(onProgress ? { onProgress } : {}),

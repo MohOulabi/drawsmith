@@ -1,13 +1,18 @@
 /* The shapes a palette can offer: the canvas's registry, so a host's own
-   shapes appear beside the built-ins. */
+   shapes appear beside the built-ins, on the theme's corner scale, so each
+   picture is the node it adds. */
 
 import {
   type DiagramNode,
   defaultShapeRegistry,
   type ShapeDefinition,
   type ShapeName,
+  type ShapePreview,
   type ShapeSize,
+  shapePreview,
+  withCorners,
 } from '@drawsmith/core';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { useRootContext } from './context';
 import { useEditorSession, useLabels } from './use-editor';
@@ -21,8 +26,16 @@ export interface ShapeOption {
   /** The size a new node of this shape starts from. */
   readonly size: ShapeSize;
   /** The outline as SVG path data for a box `w` by `h` with its top-left
-   *  corner at 0,0, to draw a small picture of the shape. */
+   *  corner at 0,0, with the theme's corners. Drawn at a small size its
+   *  corners are the full-size node's and look rounder: for a picture,
+   *  use `preview`. */
   outline(w: number, h: number): string;
+  /** The node it adds, drawn at its default size under the theme with
+   *  its parts, for a picture scaled by `viewBox`: stroked in
+   *  `currentColor` at the theme's node stroke width (draw it with
+   *  `vector-effect: non-scaling-stroke`, so that width holds at any size)
+   *  and filled with `--drawsmith-surface`. */
+  readonly preview: ShapePreview;
   /** The whole definition, for a host that draws more of it. */
   readonly definition: ShapeDefinition;
 }
@@ -43,7 +56,11 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
   const root = useRootContext('useShapes');
   const editor = useEditorSession();
   const labels = useLabels();
-  const registry = editor?.shapes ?? root.shapes ?? defaultShapeRegistry;
+  const theme = editor?.theme ?? root.theme ?? DEFAULT_THEME;
+  const registry = withCorners(
+    editor?.shapes ?? root.shapes ?? defaultShapeRegistry,
+    theme.node.radii
+  );
   const all = registry.names();
   const key = names ? names.join('\n') : `${all.length}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the registry only grows, and `key` says when the list asked for changed.
@@ -59,9 +76,15 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
             size: definition.size,
             outline: (w: number, h: number) =>
               definition.outline(w, h, { id: '', shape: name } as DiagramNode),
+            preview: shapePreview(definition, {
+              fill: 'var(--drawsmith-surface)',
+              stroke: 'currentColor',
+              strokeWidth: theme.node.strokeWidth,
+              textSize: theme.node.shapeTextSize,
+            }),
             definition,
           };
         }),
-    [registry, labels, key]
+    [registry, theme, labels, key]
   );
 }

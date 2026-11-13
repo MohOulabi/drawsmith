@@ -518,7 +518,7 @@
       "additionalProperties": false
     },
     "FontName": {
-      "description": "A font: a font key, or a font family name the host provides (letters, digits, spaces, commas, quotes, dots, hyphens and underscores only).",
+      "description": "A font: a font key, or a font family name the host provides (letters, marks and digits of any script, spaces, commas, quotes, full stops, hyphens, underscores, and & + # @ only). Text is measured with a face for the family when the measurer has one; otherwise it is measured with the default face, and a host family is drawn first with the default font after it.",
       "anyOf": [
         {
           "type": "string",
@@ -531,7 +531,7 @@
         },
         {
           "type": "string",
-          "pattern": "^[A-Za-z0-9\"'][A-Za-z0-9 ,'\"._-]{0,127}$"
+          "pattern": "^[\\p{L}\\p{N}\"'][\\p{L}\\p{M}\\p{N} ,'\"._&+#@-]{0,127}$"
         }
       ]
     },

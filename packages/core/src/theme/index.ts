@@ -11,6 +11,7 @@ export {
   editorVariables,
   embeddedCss,
   fontVariables,
+  scopedThemeCss,
   themeCss,
   themeVariables,
 } from './css';

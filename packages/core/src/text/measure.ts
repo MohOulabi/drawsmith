@@ -161,7 +161,8 @@ export function fnv1a(s: string): string {
 
 /** A deterministic measurer over metric tables. Faces are decoded the first
  *  time a style asks for them. A style's face is chosen as CSS Fonts 4 does:
- *  family (unknown = the first face's), then italic or not (the other style
+ *  family (unknown = the first face's; `hasFamily` and `covers` say when
+ *  that happened), then italic or not (the other style
  *  if none matches, as a browser synthesises an oblique), then weight
  *  (snapWeight). Text is split into font runs (the first table of the face
  *  that has a character) and script runs (weak characters join the run they
@@ -172,6 +173,9 @@ export function createTableMeasurer(
   options: TableMeasurerOptions = {}
 ): TextMeasurer {
   const fb: Fallback = { emoji: 1.29, cjk: 1, other: 0.6, ...options.fallback };
+  // CSS matches family names without regard to case
+  const known = (family = faces[0]?.family ?? ''): boolean =>
+    faces.some(f => f.family.toLowerCase() === family.toLowerCase());
   const decoded = new Map<FaceData, Font[]>();
   const chosen = new Map<string, Font[]>();
   let estimated = false;
@@ -180,7 +184,8 @@ export function createTableMeasurer(
     const key = `${style.family}|${!!style.italic}|${style.weight}`;
     let fonts = chosen.get(key);
     if (!fonts) {
-      let set = faces.filter(f => f.family === style.family);
+      const wanted = style.family?.toLowerCase();
+      let set = faces.filter(f => f.family.toLowerCase() === wanted);
       if (!set.length) set = faces.filter(f => f.family === faces[0]?.family);
       const styled = set.filter(f => f.italic === !!style.italic);
       if (styled.length) set = styled;
@@ -310,7 +315,8 @@ export function createTableMeasurer(
     },
     covers(text: string, style: TextStyle): boolean {
       measureRaw(text, style);
-      return !estimated;
+      return !estimated && known(style.family);
     },
+    hasFamily: known,
   };
 }

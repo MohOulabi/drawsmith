@@ -103,7 +103,7 @@ A diagram is drawn by `renderDiagram` from `@drawsmith/core/render`, which a bui
 
 ## Frameworks
 
-The lines below are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
+The Astro lines below have been run with Astro 7.4; the others are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
 
 **Fumadocs** (`source.config.ts`, and the two stylesheets imported in `global.css`; dark mode is a `dark` class):
 
@@ -120,7 +120,11 @@ presets: [['classic', { docs: { beforeDefaultRemarkPlugins: [remarkDrawsmith] },
   theme: { customCss: ['./src/css/custom.css', require.resolve('@drawsmith/core/theme.css'), require.resolve('@drawsmith/core/fonts.css')] } }]],
 ```
 
-**Astro** (`astro.config.mjs`, which MDX inherits; import the two stylesheets in your layout):
+**Astro** (`astro.config.mjs`, which MDX inherits; import the two stylesheets in your layout). Since Astro 7, remark plugins run only with Astro's remark processor installed; without it the build stops and says so:
+
+```sh
+npm install @astrojs/markdown-remark
+```
 
 ```js
 import { remarkDrawsmith } from '@drawsmith/markdown';

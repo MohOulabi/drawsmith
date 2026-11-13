@@ -12,6 +12,7 @@ import type {
   Routing,
 } from '../../model/types';
 import type { ShapeRegistry } from '../../shapes/registry';
+import { withCorners } from '../../shapes/with-corners';
 import { isHexColor } from '../../theme/color';
 import {
   DEFAULT_THEME,
@@ -22,6 +23,7 @@ import {
 import { fmt, fmtPoint, round2 } from '../format';
 import { writePath } from '../glyph-path';
 import { contentBox, fitsOutline, resolvePadding } from '../measure/fit';
+import { firstFamily, isFontKey, quotedFamily } from '../measure/fonts';
 import type {
   EdgeText,
   GroupText,
@@ -29,7 +31,7 @@ import type {
   NodeIcon,
   NodeText,
 } from '../measure/measure';
-import type { TextBlock } from '../measure/text-block';
+import type { TextBlock, TextFont } from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
 import { visibility } from '../visibility';
 import { headInset, headPaths, headScale } from './arrows';
@@ -50,6 +52,7 @@ import {
   midpoint,
 } from './edge-path';
 import { rectPath } from './rect';
+import { applySceneTransform, type SceneTransform } from './transform';
 import type { Scene, SceneElement, SceneItem, SceneText } from './types';
 
 /** What the scene reads besides the document, its sizes and its geometry. */
@@ -59,6 +62,9 @@ export interface BuildSceneOptions {
   shapes: ShapeRegistry;
   /** Absent: the default theme. Use the theme it was measured with. */
   theme?: Theme;
+  /** The host's own drawing, applied to everything built: see
+   *  `SceneTransform`. */
+  transformScene?: SceneTransform;
 }
 
 const KIND_TITLES: Record<string, string> = {
@@ -189,13 +195,18 @@ function branchColors(doc: DiagramDoc): Map<Id, Color> {
   return out;
 }
 
-/** The font stack for a font name: a key's variable, or the name as the
- *  host gave it. Absent for the default. */
-function fontFamily(family: string | undefined): string | undefined {
+/** The font stack text is drawn with: a key's variable, or the host's
+ *  family list as written, when a face measured it. A key no face measured
+ *  is drawn in the default font, as it was measured; a host family no face
+ *  measured is drawn first, with the default font after it, so a reader
+ *  without it sees the face that measured it. Absent for the default. */
+function fontFamily(font: TextFont): string | undefined {
+  const family = font.family;
   if (family === undefined || family === 'sans') return undefined;
-  if (family === 'serif' || family === 'mono' || family === 'rounded')
-    return `var(--drawsmith-font-${family})`;
-  return family;
+  if (isFontKey(family))
+    return font.unmeasured ? undefined : `var(--drawsmith-font-${family})`;
+  if (!font.unmeasured) return family;
+  return `${quotedFamily(firstFamily(family))}, var(--drawsmith-font)`;
 }
 
 /** Text lines of `block`, the first line's box top at `top`. */
@@ -220,7 +231,7 @@ function lines(
       textAnchor: anchor,
       text: line,
     };
-    const family = fontFamily(block.font.family);
+    const family = fontFamily(block.font);
     if (family !== undefined) t.fontFamily = family;
     if (block.font.italic) t.fontStyle = 'italic';
     if (block.rtl) t.direction = 'rtl';
@@ -317,7 +328,7 @@ function frameItem(
     /* The title is drawn above the edges, on a backing of the frame's own
        fill, so an edge that crosses it passes under it rather than through
        the letters. */
-    const pad = 3;
+    const pad = th.titlePad;
     const left = title.rtl ? x - title.w : x;
     const titleItem: SceneItem = {
       kind: 'group',
@@ -374,8 +385,9 @@ function collapsedItem(
     ...(sw > 0 && { strokeWidth: sw }),
   });
   /* A second card peeking out behind the box says it holds more. */
-  const elements: SceneElement[] = [outline(5), outline(0)];
-  grow(ctx.extent, { ...box, w: box.w + 5, h: box.h + 5 });
+  const off = th.stackOffset;
+  const elements: SceneElement[] = [outline(off), outline(0)];
+  grow(ctx.extent, { ...box, w: box.w + off, h: box.h + off });
   const title = text?.title;
   if (title)
     elements.push(
@@ -578,10 +590,14 @@ function nodeItem(
   const sw = style.strokeWidth ?? th.strokeWidth;
   const actor = text?.mark === 'actor';
   /* A bar is narrow, so its corners stay small: rounded like a node's they
-     would turn a short bar into a circle. */
+     would turn a short bar into a circle. Every other corner is the
+     outline's, from the registry's corner scale. */
   const drawn =
     owner && style.radius === undefined
-      ? { ...node, style: { ...style, radius: 2 } }
+      ? {
+          ...node,
+          style: { ...style, radius: ctx.theme.sequence.barRadius },
+        }
       : node;
   const shape = shapeElements(def, drawn, box, {
     /* An actor is its person mark and its name, with no box. */
@@ -592,6 +608,7 @@ function nodeItem(
         : ctx.node.soft(color),
     stroke: sw > 0 && !actor ? stroke : 'none',
     strokeWidth: sw,
+    textSize: th.shapeTextSize,
   });
   const elements: SceneElement[] = [];
   grow(ctx.extent, box);
@@ -664,7 +681,7 @@ function nodeItem(
               rowTop,
               anchorFor(rtl ? 'right' : 'left', cell.rtl),
               key ? muted : ink,
-              key ? { fontWeight: 600 } : undefined
+              key ? { fontWeight: tc.keyWeight } : undefined
             )
           );
         });
@@ -825,7 +842,7 @@ function actorMark(
       d: `M${p(0, 11)} L${p(0, 21)} M${p(-9, 14)} L${p(9, 14)} M${p(-8, 30)} L${p(0, 21)} L${p(8, 30)}`,
       fill: 'none',
       stroke,
-      strokeWidth: 1.6,
+      strokeWidth: seq.actorStrokeWidth,
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
     },
@@ -834,7 +851,7 @@ function actorMark(
       d: `M${p(-5, 5.5)} A${r},${r} 0 1 1 ${p(5, 5.5)} A${r},${r} 0 1 1 ${p(-5, 5.5)} Z`,
       fill: ctx.node.soft(color),
       stroke,
-      strokeWidth: 1.6,
+      strokeWidth: seq.actorStrokeWidth,
     },
   ];
 }
@@ -895,7 +912,8 @@ function backed(
   const leftEnd = anchor === (block.rtl ? 'end' : 'start');
   const left =
     anchor === 'middle' ? x - block.w / 2 : leftEnd ? x : x - block.w;
-  const pad = 3;
+  const seq = ctx.theme.sequence;
+  const pad = seq.labelPad;
   const visible = block.lines.some(l => l !== '');
   if (!visible) return [];
   const backing = behind(ctx, {
@@ -910,7 +928,7 @@ function backed(
         round2(top),
         round2(block.w + 2 * pad),
         round2(block.h),
-        3
+        seq.labelRadius
       ),
       fill: backing,
       stroke: 'none',
@@ -1038,7 +1056,7 @@ function fragmentDrawing(
       y2: y,
       stroke,
       strokeWidth: 1,
-      strokeDasharray: '6 4',
+      strokeDasharray: seq.sectionDash,
     });
     const l = text.branches?.[i];
     if (l) elements.push(...backed(ctx, l, px(8), y + 2, pin(side, l), MUTED));
@@ -1060,7 +1078,16 @@ export function buildScene(
   geometry: Geometry,
   options: BuildSceneOptions
 ): Scene {
-  return draw(doc, measured, geometry, options, undefined);
+  const scene = draw(doc, measured, geometry, options, undefined);
+  const t = options.transformScene;
+  return t
+    ? applySceneTransform(scene, t, {
+        doc,
+        geometry,
+        theme: options.theme ?? DEFAULT_THEME,
+        partial: false,
+      })
+    : scene;
 }
 
 /**
@@ -1078,9 +1105,19 @@ export function buildSceneItems(
   ids: ReadonlySet<Id>,
   options: BuildSceneOptions
 ): SceneItem[] {
-  return draw(doc, measured, geometry, options, ids).items.filter(
+  const scene = draw(doc, measured, geometry, options, ids);
+  const items = scene.items.filter(
     item => item.id !== undefined && ids.has(item.id)
   );
+  const t = options.transformScene;
+  return t
+    ? applySceneTransform({ ...scene, items }, t, {
+        doc,
+        geometry,
+        theme: options.theme ?? DEFAULT_THEME,
+        partial: true,
+      }).items
+    : items;
 }
 
 function draw(
@@ -1097,7 +1134,9 @@ function draw(
   const ctx: Ctx = {
     doc,
     theme,
-    shapes: options.shapes,
+    // The theme's corners reach the outlines here; a host hands layout and
+    // routing the same `withCorners` registry, so all of them agree.
+    shapes: withCorners(options.shapes, theme.node.radii),
     node: colors(theme, theme.node.color),
     edge: colors(theme, theme.node.color),
     frame: colors(theme, theme.frame.color),

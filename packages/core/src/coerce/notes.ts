@@ -19,11 +19,21 @@ export const COERCE_CODES = [
    *  a string, `source` for `from`, `nodes` as an object keyed by id, an edge
    *  written as `"a -> b"`, a style field outside `style`, and so on. */
   'converted',
-  /** A field this release does not know was moved under `meta`. */
+  /** A field this release does not know was moved under `meta`. Inside a
+   *  list item, the whole list as written was kept there. */
   'kept-unknown-field',
   /** A value this release does not know in a closed list (a shape, an
-   *  arrowhead) was moved under `meta`; the field now takes its default. */
+   *  arrowhead) was moved under `meta`; the field now takes its default.
+   *  Inside a list item, the whole list as written was kept there. */
   'kept-unknown-value',
+  /** A field, value, list or edge that an older release kept under
+   *  `meta.$drawsmith` is one this release reads, and was put back where it
+   *  was. The path is where it was kept. */
+  'lifted-kept-value',
+  /** A value kept under `meta.$drawsmith` had gone stale and was dropped:
+   *  the element has its own value of the field, the list it was kept beside
+   *  has been changed, or a kept edge names an element that is gone. */
+  'dropped-kept-value',
   /** A value of the wrong type, form or range was left out; the field now
    *  takes its default. */
   'dropped-value',
@@ -33,7 +43,9 @@ export const COERCE_CODES = [
    *  left out. */
   'dropped-element',
   /** An edge without a usable end, or whose end names no node or group, was
-   *  left out. */
+   *  left out. When the end names an edge, the edge is kept under the
+   *  document's `meta.$drawsmith.edges`, for a release where an edge may end
+   *  on an edge. */
   'dropped-edge',
   /** A `group`, `lifeline` or `lifelineTo` that names nothing suitable was
    *  left out. */
@@ -93,6 +105,14 @@ export function note(
   if (notes.list.length < MAX_ISSUES)
     notes.list.push({ path: formatPath(path), code, message });
   else notes.more++;
+}
+
+/** Adds notes gathered apart, such as those of a kept edge put back. */
+export function addNotes(notes: Notes, from: Notes): void {
+  for (const n of from.list)
+    if (notes.list.length < MAX_ISSUES) notes.list.push(n);
+    else notes.more++;
+  notes.more += from.more;
 }
 
 /** The notes, with one final `too-many-notes` when some were not kept. */

@@ -27,6 +27,7 @@ import {
   type Rect,
   type ShapeRegistry,
   type TextMeasurer,
+  withCorners,
 } from '@drawsmith/core';
 import {
   createDiagramIndex,
@@ -69,6 +70,7 @@ import {
   type MeasureOptions,
   measure,
   type Scene,
+  type SceneTransform,
   type Theme,
   visibility,
 } from '@drawsmith/core/svg';
@@ -136,8 +138,13 @@ export interface EditorOptions {
   measurer?: TextMeasurer;
   /** The icons nodes are drawn with. Absent: none. */
   icons?: IconSet;
-  /** The theme the scene is built with. Absent: the default one. */
+  /** The theme the document is measured and drawn with: its sizes and
+   *  weights decide where things go. Absent: the default one. */
   theme?: Theme;
+  /** The host's own drawing, applied to every scene the session builds,
+   *  the items built again while something is dragged included: see
+   *  `SceneTransform` in `@drawsmith/core/svg`. */
+  transformScene?: SceneTransform;
   /** Which key does what. Absent: the default bindings for this platform
    *  (`DEFAULT_BINDINGS`). */
   keymap?: SessionKeymap;
@@ -233,6 +240,16 @@ export interface EditorSession {
   destroy(): void;
   /** The shapes nodes are drawn with. */
   readonly shapes: ShapeRegistry;
+  /** The theme the session measures and draws with, when it was given
+   *  one; exports draw in it too. */
+  readonly theme?: Theme | undefined;
+  /** Measures and draws the document again in another theme (undefined:
+   *  the default), keeping the selection, the history and the view. A
+   *  gesture in progress ends as Escape would end it. */
+  setTheme(theme: Theme | undefined): void;
+  /** Draws the scene again with another scene transform (undefined:
+   *  none), from where everything is now, without laying it out again. */
+  setSceneTransform(transform: SceneTransform | undefined): void;
   /** Replaces what the editor says. */
   setLabels(labels: Labels): void;
   /** The lowest and highest zoom the view allows now. */
@@ -488,16 +505,26 @@ export function createEditor(
   options: EditorOptions
 ): EditorSession {
   const { store } = options;
-  const shapes = options.shapes ?? defaultShapeRegistry;
+  const givenShapes = options.shapes ?? defaultShapeRegistry;
   const keymap: SessionKeymap =
     options.keymap ??
     createKeymap(DEFAULT_BINDINGS, { platform: detectPlatform() });
   const commands = options.commands ?? defaultCommandRegistry;
   const budget = options.routeBudget ?? DEFAULT_ROUTE_BUDGET;
   const limit = options.routeLimit ?? DEFAULT_ROUTE_LIMIT;
+  let theme = options.theme;
+  /** The shapes on the theme's corner scale: layout, routing, hit testing
+   *  and the scene all read their outlines from this one registry. */
+  let shapes = withCorners(givenShapes, theme?.node.radii);
+  /** What every picture builds its scene with; `setTheme` and
+   *  `setSceneTransform` change it in place, so pictures already made
+   *  build with it too. */
   const sceneOptions: BuildSceneOptions = {
     shapes,
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(theme ? { theme } : {}),
+    ...(options.transformScene
+      ? { transformScene: options.transformScene }
+      : {}),
   };
   const win = element.ownerDocument.defaultView ?? window;
   const now = (): number => win.performance.now();
@@ -699,7 +726,9 @@ export function createEditor(
   const context: GestureContext = {
     store,
     element,
-    shapes,
+    get shapes() {
+      return shapes;
+    },
     picture: () => picture,
     zoom: () => viewport.get().zoom,
     view() {
@@ -711,6 +740,9 @@ export function createEditor(
     targetAt,
     index: hitIndex,
     measureNode,
+    get theme() {
+      return theme;
+    },
     textEditable: id => options.textEditable?.(id) !== false,
     edit: openEdit,
     select(change) {
@@ -872,6 +904,7 @@ export function createEditor(
       shapes,
       measurer: m,
       ...(options.icons ? { icons: options.icons } : {}),
+      ...(theme ? { theme } : {}),
       nodeSize: options.nodeSize,
     };
   }
@@ -2348,9 +2381,15 @@ export function createEditor(
       attachClipboard(element, store, {
         toCanvas: extensionContext.toCanvas,
         visibleRect: () => viewport.visibleRect(),
-        shapes,
+        get shapes() {
+          return shapes;
+        },
         ...(options.measurer ? { measurer: options.measurer } : {}),
         ...(options.icons ? { icons: options.icons } : {}),
+        // Read at each paste, so a theme set later measures what is pasted.
+        get theme() {
+          return theme;
+        },
         ...(options.worker !== undefined ? { worker: options.worker } : {}),
         ...(options.onClipboard ? { onResult: options.onClipboard } : {}),
         labels: () => labels,
@@ -2422,7 +2461,34 @@ export function createEditor(
       menu = null;
       menuListeners.clear();
     },
-    shapes,
+    get shapes() {
+      return shapes;
+    },
+    get theme() {
+      return theme;
+    },
+    setTheme(next) {
+      if (destroyed || next === theme) return;
+      theme = next;
+      shapes = withCorners(givenShapes, next?.node.radii);
+      sceneOptions.shapes = shapes;
+      if (next) sceneOptions.theme = next;
+      else delete sceneOptions.theme;
+      // Every size may change: routes kept from the old sizes do not fit.
+      if (current) perform({ type: 'escape' });
+      endPress();
+      fresh = true;
+      memory.clear();
+      redraw();
+    },
+    setSceneTransform(next) {
+      if (destroyed || next === sceneOptions.transformScene) return;
+      if (next) sceneOptions.transformScene = next;
+      else delete sceneOptions.transformScene;
+      if (!picture) return;
+      picture.redrawAll();
+      notify();
+    },
     setLabels(next) {
       if (next === labels) return;
       labels = next;

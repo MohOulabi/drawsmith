@@ -5,10 +5,12 @@
 
 import { readFileSync } from 'node:fs';
 import { type Parsed, parseCommandLine, UsageError } from './args';
+import type { RunOptions } from './commands/context';
 import { type CliIo, collectInputs } from './files';
 import { Printer } from './printer';
 import { exitCodeOf, type FileReport, jsonReport } from './report';
 
+export type { RunOptions } from './commands/context';
 export type { CliIo } from './files';
 export type {
   FileReport,
@@ -74,17 +76,19 @@ function writesToStdout(parsed: Parsed, stdin: boolean): boolean {
 /**
  * Runs the command line given (the arguments after `drawsmith`) and gives
  * the exit code: 0 when all went well, 1 when an input was invalid or
- * failed, 2 when the command was called wrongly. Never throws.
+ * failed, 2 when the command was called wrongly. Never throws. `options`
+ * gives what a command line cannot, such as a scene transform.
  */
 export async function run(
   argv: readonly string[],
-  io: CliIo = processIo()
+  io: CliIo = processIo(),
+  options: RunOptions = {}
 ): Promise<number> {
   const verbose = argv.includes('--verbose');
   const json = argv.includes('--json');
   const command = argv[0] ?? '';
   try {
-    return await runParsed(parseCommandLine(argv), io);
+    return await runParsed(parseCommandLine(argv), io, options);
   } catch (error) {
     if (error instanceof UsageError) {
       if (json) io.stdout(jsonReport(command, 2, [], error.message));
@@ -102,7 +106,11 @@ export async function run(
   }
 }
 
-async function runParsed(parsed: Parsed, io: CliIo): Promise<number> {
+async function runParsed(
+  parsed: Parsed,
+  io: CliIo,
+  options: RunOptions
+): Promise<number> {
   if (parsed.command === 'help') {
     io.stdout(parsed.text);
     return 0;
@@ -151,7 +159,7 @@ async function runParsed(parsed: Parsed, io: CliIo): Promise<number> {
     contentOnStdout: toStdout,
   });
   for (const report of unmatched) printer.file(report);
-  const ctx = { io, printer, inputs };
+  const ctx = { io, printer, inputs, options };
 
   let reports: FileReport[];
   switch (parsed.command) {

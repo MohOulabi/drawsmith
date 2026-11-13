@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import { relabel } from '@drawsmith/core/edit';
+import { createTheme } from '@drawsmith/core/svg';
 import { type CanvasHandle, useEditorSession } from '@drawsmith/react/edit';
 import {
   act,
@@ -98,6 +99,21 @@ describe('Editor', () => {
     expect(
       root.querySelector('dialog.drawsmith-ui-command-palette')
     ).not.toBeNull();
+  });
+
+  it('gives its theme to the canvas and its colours to the whole box', async () => {
+    const theme = createTheme({
+      node: { fontSize: 22 },
+      light: { surface: '#fafafa' },
+    });
+    const { root } = await setup({ theme });
+    expect(seen.editor?.theme).toBe(theme);
+    const key = root.getAttribute('data-drawsmith-theme');
+    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    const own = [...root.children].find(c => c.tagName === 'STYLE');
+    expect(own?.textContent).toContain(`[data-drawsmith-theme="${key}"]{`);
+    expect(own?.textContent).toContain('--drawsmith-surface:#fafafa;');
+    expect(JSON.stringify(seen.editor?.getScene())).toContain('"fontSize":22');
   });
 
   it('leaves out each region given false', async () => {

@@ -101,7 +101,8 @@ export function defaultExportFormats(words: UiLabels): ExportFormat[] {
         const scene = session?.getScene();
         if (!scene) throw new Error(words.exportNothing);
         const { renderSvg } = await import('@drawsmith/core/svg');
-        return `${renderSvg(scene, { colors: colorMode })}\n`;
+        const theme = session?.theme;
+        return `${renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) })}\n`;
       },
     },
   ];

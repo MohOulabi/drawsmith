@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { defaultShapeRegistry } from '@drawsmith/core';
 import {
   act,
   cleanup,
@@ -30,6 +32,18 @@ describe('Palette', () => {
     expect(options()).toEqual(['Rectangle', 'Diamond', 'Ellipse', 'Cylinder']);
     for (const o of screen.getAllByRole('option'))
       expect(o.querySelector('path')?.getAttribute('d')).toMatch(/^M/);
+    // The picture is the node at its default size, scaled by the viewBox,
+    // not an outline worked out at the picture's size.
+    const rect = screen.getByRole('option', { name: 'Rectangle' });
+    expect(rect.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 138 56'
+    );
+    expect(rect.querySelector('path')?.getAttribute('d')).toBe(
+      defaultShapeRegistry.get('rect').outline(138, 56, { id: '' })
+    );
+    // A cylinder brings the rim drawn over its body.
+    const cylinder = screen.getByRole('option', { name: 'Cylinder' });
+    expect(cylinder.querySelectorAll('path')).toHaveLength(2);
   });
 
   it('filters by name, and says when nothing matches', () => {

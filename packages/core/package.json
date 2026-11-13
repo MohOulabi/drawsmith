@@ -20,6 +20,7 @@
   ],
   "files": [
     "dist",
+    "LICENSE",
     "THIRD-PARTY-NOTICES.md"
   ],
   "main": "./dist/index.cjs",

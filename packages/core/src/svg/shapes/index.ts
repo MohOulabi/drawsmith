@@ -1,4 +1,5 @@
 export {
+  type ShapePreview,
   type ShapeStyle,
   type SvgElement,
   type SvgGroup,
@@ -6,5 +7,6 @@ export {
   type SvgPath,
   type SvgText,
   shapeElements,
+  shapePreview,
 } from './elements';
 export { escapeXml, shapeSvg, svgElementToString } from './serialize';

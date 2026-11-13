@@ -16,7 +16,13 @@ import type {
 } from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid/load';
-import type { IconSet, MeasureOptions, Scene } from '@drawsmith/core/svg';
+import type {
+  IconSet,
+  MeasureOptions,
+  Scene,
+  SceneTransform,
+  Theme,
+} from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
@@ -43,6 +49,13 @@ export interface DrawDiagramOptions {
    *  content (`renderNode`) on nodes without `w` and `h`, since their
    *  label says nothing of the content's size. */
   nodeSize?: MeasureOptions['nodeSize'];
+  /** The theme to measure and draw with: its sizes, weights and paddings
+   *  decide the layout, so a diagram drawn in one theme and shown in
+   *  another would not fit its labels. Absent: the default theme. */
+  theme?: Theme;
+  /** The host's own drawing, applied to the scene once it is built: see
+   *  `SceneTransform` in `@drawsmith/core/svg`. */
+  transformScene?: SceneTransform;
   /** The text is the start of a longer text still arriving, such as a
    *  model's reply being streamed: an unfinished last line is held back, so
    *  nothing half-written is drawn, and ids keep their meaning as text is
@@ -154,6 +167,7 @@ interface Engine {
   coerceDoc: typeof import('@drawsmith/core').coerceDoc;
   describeDoc: typeof import('@drawsmith/core').describeDoc;
   shapes: typeof import('@drawsmith/core').defaultShapeRegistry;
+  withCorners: typeof import('@drawsmith/core').withCorners;
   measure: typeof import('@drawsmith/core/svg').measure;
   buildScene: typeof import('@drawsmith/core/svg').buildScene;
   layoutDoc: typeof import('@drawsmith/core/layout').layoutDoc;
@@ -174,6 +188,7 @@ function loadEngine(): Promise<Engine> {
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
       shapes: core.defaultShapeRegistry,
+      withCorners: core.withCorners,
       measure: svg.measure,
       buildScene: svg.buildScene,
       layoutDoc: layout.layoutDoc,
@@ -351,11 +366,14 @@ async function draw(
 
   const counts = { nodes: doc.nodes.length, edges: doc.edges.length };
   onProgress?.({ step: 'measuring', ...counts });
+  // Layout routes to the outlines the scene draws: on the theme's corners.
+  const shapes = e.withCorners(e.shapes, options.theme?.node.radii);
   const measured = e.measure(doc, {
-    shapes: e.shapes,
+    shapes,
     measurer: e.measurer,
     icons: options.icons,
     nodeSize: options.nodeSize,
+    ...(options.theme ? { theme: options.theme } : {}),
   });
   const previous =
     options.previous && (options.streaming || sharesMost(doc, options.previous))
@@ -363,13 +381,13 @@ async function draw(
       : undefined;
   onProgress?.({ step: 'laying-out', ...counts });
   const laid = await e.layoutDoc(doc, measured.sizes, {
-    shapes: e.shapes,
+    shapes,
     ...(previous ? { previous } : {}),
     ...(signal ? { signal } : {}),
     ...(options.worker !== undefined ? { worker: options.worker } : {}),
   });
   if (signal?.aborted) return null;
-  const layoutNotes = laid.notes;
+  const layoutNotes = [...measured.notes, ...laid.notes];
   if (!laid.ok) {
     if (laid.reason === 'aborted') return null;
     if (laid.reason === 'unsupported')
@@ -389,7 +407,11 @@ async function draw(
   }
   onProgress?.({ step: 'drawing', ...counts });
   const scene = e.buildScene(doc, measured, laid.geometry, {
-    shapes: e.shapes,
+    shapes,
+    ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.transformScene
+      ? { transformScene: options.transformScene }
+      : {}),
   });
   return {
     status: 'ok',

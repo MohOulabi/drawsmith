@@ -98,8 +98,8 @@
     },
     {
       "entry": "@drawsmith/core/routing",
-      "limitKb": 30,
-      "source": "a document's edges routed over placed boxes: the edge router (11.9 kB), the shape catalogue and outline flattener, the label placer and the plain line, 24.2 kB measured on its own when built; on top of the layout entry, which a page drawing a document always loads first, it adds 13.2 kB. 25.1 kB once it scored ELK's routes against the router's for fresh layouts, adding 14.0 kB on top of layout; a page that draws Mermaid now loads it, on demand, for every layered diagram of up to 300 edges. 27.2 kB once the router kept drawn routes until an edit had to change them (1.5 kB: holding given routes and the ends on their sides, spreading round held ends, settling only what an edit changed and searching again an edge squeezed beside another, and giving a crossed edge its route back), so 28 kB; 30.0 kB once routes of a fresh layout were slid off the borders of its fitted frames, ELK's and the router's, and the router tried both with and without keeping off borders, so 30 kB"
+      "limitKb": 31,
+      "source": "a document's edges routed over placed boxes: the edge router (11.9 kB), the shape catalogue and outline flattener, the label placer and the plain line, 24.2 kB measured on its own when built; on top of the layout entry, which a page drawing a document always loads first, it adds 13.2 kB. 25.1 kB once it scored ELK's routes against the router's for fresh layouts, adding 14.0 kB on top of layout; a page that draws Mermaid now loads it, on demand, for every layered diagram of up to 300 edges. 27.2 kB once the router kept drawn routes until an edit had to change them (1.5 kB: holding given routes and the ends on their sides, spreading round held ends, settling only what an edit changed and searching again an edge squeezed beside another, and giving a crossed edge its route back), so 28 kB; 30.0 kB once routes of a fresh layout were slid off the borders of its fitted frames, ELK's and the router's, and the router tried both with and without keeping off borders, so 30 kB; 30.02 kB once the shape catalogue drew every rounded corner from the corner scale a registry hands its outlines (the theme's node.radii), so edge ends are clipped to the corners the scene draws, so 31 kB"
     },
     {
       "entry": "@drawsmith/core/routing/edit",
@@ -124,9 +124,9 @@
     },
     {
       "entry": "@drawsmith/core/svg",
-      "limitKb": 21,
+      "limitKb": 23,
       "mustNotBundle": ["flatbush"],
-      "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer; 20.3 kB once icons were drawn, about 1.5 kB of it reading, checking and placing the glyphs of an icon set",
+      "source": "sizing, the scene, the SVG string renderer and the theme, with the shape catalogue they draw, stay under 20 kB; 16.1 kB when first built, the catalogue about 2.5 kB of it. Font tables are not counted: the page passes in a measurer; 20.3 kB once icons were drawn, about 1.5 kB of it reading, checking and placing the glyphs of an icon set; 21.7 kB once each font a document names was measured in the face it is drawn in or reported, about 0.9 kB of it resolving font names to faces, drawing an unmeasured family ahead of the default and the font-not-measured notes; 22.5 kB once a host could change the scene before it is drawn, with the check of what it gives back, and the scene's last fixed sizes moved into the theme, so 23 kB",
       "mustNotLoad": ["@drawsmith/core/text/faces/*"]
     },
     {
@@ -183,9 +183,9 @@
     },
     {
       "entry": "@drawsmith/export",
-      "limitKb": 8,
+      "limitKb": 9,
       "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
-      "source": "the export entry, which holds only the SVG flattener: 7.8 kB when it landed, about 6.5 kB of it the flattener (reading and writing the SVG, the stylesheet and var() with fallbacks, color-mix() and Oklab, Oklch and the sRGB forms it reads, fonts, weights and right-to-left lines, and the check) and the rest the default theme's colours from @drawsmith/core/svg; the PNG code has entries of its own, ./node, ./wasm and ./browser, so this entry stays the flattener alone"
+      "source": "the export entry, which holds only the SVG flattener: 7.8 kB when it landed, about 6.5 kB of it the flattener (reading and writing the SVG, the stylesheet and var() with fallbacks, color-mix() and Oklab, Oklch and the sRGB forms it reads, fonts, weights and right-to-left lines, and the check) and the rest the default theme's colours from @drawsmith/core/svg; the PNG code has entries of its own, ./node, ./wasm and ./browser, so this entry stays the flattener alone; 8.04 kB once a host's font keeps its family where a face is given and the theme carries the scene's last fixed sizes, so 9 kB"
     },
     {
       "entry": "@drawsmith/export/node",

@@ -68,6 +68,9 @@ Options:
       --font <file>       For png: a TrueType, OpenType or WOFF font to draw
                           with after the bundled ones, for Chinese, Japanese
                           or Korean text or a font of your own. Repeatable.
+      --theme <file>      A JSON file of theme overrides: sizes, weights and
+                          colours to draw with in place of the defaults, such
+                          as {"node": {"fontSize": 16}}.
       --strict            Count a Mermaid type that is not drawn yet as a
                           failure instead of skipping it with a warning.
 

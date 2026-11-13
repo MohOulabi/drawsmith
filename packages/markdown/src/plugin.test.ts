@@ -119,6 +119,24 @@ describe('remarkDrawsmith', () => {
     expect(system).toContain('prefers-color-scheme:dark');
   });
 
+  it('draws in the theme it is given, and keys the drawing by it', async () => {
+    const { createTheme } = await import('@drawsmith/core/svg');
+    const theme = createTheme({ node: { fontSize: 27, strokeWidth: 3.25 } });
+    const plain = await viaRemark(fence('mermaid', FLOW), { colors: 'light' });
+    const themed = await viaRemark(fence('mermaid', FLOW), {
+      colors: 'light',
+      theme,
+    });
+    expect(themed.html).toContain('font-size="27"');
+    expect(themed.html).toContain('stroke-width="3.25"');
+    expect(plain.html).not.toContain('font-size="27"');
+    const again = await viaRemark(fence('mermaid', FLOW), {
+      colors: 'light',
+      theme: createTheme({ node: { fontSize: 27, strokeWidth: 3.25 } }),
+    });
+    expect(again.html).toBe(themed.html);
+  });
+
   it('names the diagram from the fence title', async () => {
     const { html } = await viaRemark(
       fence('mermaid', FLOW, 'title="Release flow" direction=TB')

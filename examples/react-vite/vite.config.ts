@@ -8,7 +8,8 @@ export default defineConfig({
   /* bench.html is a bare page that scripts/bench.ts times the viewer
      with; it is built beside the app but nothing links to it. edit.html is
      the editor, and kit.html the editor with the UI kit. custom.html
-     draws nodes with the page's own React components. */
+     draws nodes with the page's own React components. looks.html shows
+     the candidate looks in src/looks one at a time. */
   build: {
     rolldownOptions: {
       input: {
@@ -17,6 +18,7 @@ export default defineConfig({
         kit: 'kit.html',
         bench: 'bench.html',
         custom: 'custom.html',
+        looks: 'looks.html',
       },
     },
   },

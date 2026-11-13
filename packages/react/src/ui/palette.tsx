@@ -4,6 +4,7 @@
    and Enter or Space on the focused shape adds one in the middle of the
    view. The armed shape is the selected option. */
 
+import { svgElementToString } from '@drawsmith/core';
 import {
   type NodeSpec,
   type ShapeOption,
@@ -65,28 +66,28 @@ export interface ShapePictureProps {
   size?: number;
 }
 
-/** A small picture of a shape, from its outline, kept in proportion. */
+/** A small picture of a shape: the node it adds at its default size,
+ *  scaled down whole by the viewBox, its lines kept at the node's width
+ *  by the stylesheet's `vector-effect`. */
 export function ShapePicture(props: ShapePictureProps): ReactElement {
   const box = props.size ?? 28;
-  const { w, h } = props.shape.size;
+  const { w, h, viewBox, elements } = props.shape.preview;
   const scale = Math.min(box / w, (box * 0.72) / h);
-  const pw = Math.max(4, Math.round(w * scale));
-  const ph = Math.max(4, Math.round(h * scale));
   return (
     <svg
       className='drawsmith-ui-shape'
-      viewBox={`-1 -1 ${pw + 2} ${ph + 2}`}
-      width={pw + 2}
-      height={ph + 2}
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={1.25}
-      strokeLinejoin='round'
+      viewBox={viewBox}
+      width={Math.max(4, Math.round(w * scale))}
+      height={Math.max(4, Math.round(h * scale))}
+      overflow='visible'
       aria-hidden='true'
       focusable='false'
-    >
-      <path d={props.shape.outline(pw, ph)} />
-    </svg>
+      // The engine's own writer, which escapes any text a part draws.
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
+      dangerouslySetInnerHTML={{
+        __html: elements.map(el => svgElementToString(el)).join(''),
+      }}
+    />
   );
 }
 

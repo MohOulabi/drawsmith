@@ -49,6 +49,19 @@ export const LAYOUT_CODES = [
   'aborted',
   /** The layout engine failed. The message says why. */
   'engine-failed',
+  /** Sizing, before layout: text in a font that no face given to the
+   *  measurer has was measured with the default face. A theme key (`mono`)
+   *  is then drawn in the default font, as measured; a host family is
+   *  drawn first with the default font after it, so it may not fit its
+   *  box where the reader has it. One note per font, with its first
+   *  element as `id`; `measure` gives these, not `layoutDoc`. */
+  'font-not-measured',
+  /** Sizing, before layout: an element sets a field this release reads and
+   *  keeps but does not draw yet, so the drawing leaves it out. One note
+   *  per element and field, with the element as `id` (none for the
+   *  document's own fields); `measure` gives these, from the fields listed
+   *  in `NOT_DRAWN`. */
+  'not-drawn',
 ] as const;
 
 /** A stable layout note code. */

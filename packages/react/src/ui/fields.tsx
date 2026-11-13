@@ -395,7 +395,7 @@ function InspectorSwatches(props: InspectorSwatchesProps): ReactElement {
         tabIndex={-1}
         className={classOf('drawsmith-ui-swatch', props.swatchClassName, state)}
         {...dataOf(state)}
-        data-colour={key ?? undefined}
+        data-color={key ?? undefined}
         aria-label={key ? words.colorName(key) : words.byDefault}
         aria-pressed={state.pressed}
         style={key ? { background: `var(--drawsmith-${key})` } : undefined}
@@ -421,7 +421,7 @@ function InspectorSwatches(props: InspectorSwatchesProps): ReactElement {
       {...(props.className ? { className: props.className } : {})}
     >
       {id => (
-        <div className='drawsmith-ui-colour'>
+        <div className='drawsmith-ui-color'>
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this groups toggle buttons */}
           <div
             ref={group}

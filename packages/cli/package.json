@@ -21,7 +21,9 @@
     "drawsmith": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/bin.cjs",
+    "LICENSE"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

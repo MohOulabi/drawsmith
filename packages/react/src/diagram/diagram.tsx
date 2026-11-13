@@ -23,7 +23,12 @@ import {
   type ViewportController,
   type ViewportMode,
 } from '../editor/viewport';
-import type { RenderEdgeLabel, RenderNode } from './content';
+import type {
+  RenderEdgeLabel,
+  RenderEndLabel,
+  RenderFrameTitle,
+  RenderNode,
+} from './content';
 import { CULL_ABOVE, useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { FAR_STYLE, type FarLevel, farLevel, farNear, farSizes } from './far';
@@ -31,7 +36,7 @@ import { FarItems, type FarWant, useFarDrawing } from './far-layer';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { useSlow } from './slow';
 import { HIDDEN, progressWords, StateView } from './states';
-import { useColorModeAttribute } from './theme';
+import { useColorModeAttribute, useViewerTheme } from './theme';
 import {
   type Drawing,
   fadeOut,
@@ -89,7 +94,9 @@ export interface DiagramProps extends DiagramSceneOptions {
   interactive?: boolean;
   /** The diagram's colours: `light`, `dark`, `system` (the reader's
    *  system setting) or `page` (the page's, from `theme.css`). Absent:
-   *  `page`. */
+   *  `page`. With `theme`, the colours are that theme's, in the mode this
+   *  says, or for `page` in the mode the page sets with a `dark` class or
+   *  `data-theme` on an ancestor. */
   colors?: Colors;
   /** Classes for the root element. A height given here (or in `style`)
    *  makes the diagram fill that box; without one it takes its own height
@@ -120,6 +127,12 @@ export interface DiagramProps extends DiagramSceneOptions {
   /** Draws edges' middle labels with the host's own React content, as
    *  `renderNode` draws nodes. */
   renderEdgeLabel?: RenderEdgeLabel;
+  /** Draws edges' end labels with the host's own React content, told
+   *  which end, as `renderEdgeLabel` draws middle labels. */
+  renderEndLabel?: RenderEndLabel;
+  /** Draws frames' titles with the host's own React content, as
+   *  `renderNode` draws nodes. */
+  renderFrameTitle?: RenderFrameTitle;
   /** Replace what is shown before the first drawing is ready. The state
    *  says which step is running (`progress`); `slow` turns true once the
    *  drawing has taken half a second, when the default view starts saying
@@ -223,6 +236,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   } = props;
   const state = useDiagramScene(props);
   const colorMode = useColorModeAttribute(colors);
+  const own = useViewerTheme(props.theme, props.prepared?.themeCss);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -308,6 +322,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     live,
     wantIndex: onNodeClick !== undefined || onEdgeClick !== undefined,
     pinned: [active, current],
+    corners: props.theme?.node.radii,
   });
 
   // How much is drawn for the zoom (see far.ts): read from the view every
@@ -328,8 +343,13 @@ export function Diagram(props: DiagramProps): ReactElement {
   const farDrawing = useFarDrawing(live ? scene : null, far.want);
   const farOut = live && far.level > 0;
 
-  const { renderNode, renderEdgeLabel } = props;
-  const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
+  const { renderNode, renderEdgeLabel, renderEndLabel, renderFrameTitle } =
+    props;
+  const custom =
+    renderNode !== undefined ||
+    renderEdgeLabel !== undefined ||
+    renderEndLabel !== undefined ||
+    renderFrameTitle !== undefined;
   // Content only once the view is live in a browser: the first render, on
   // a server and while hydrating, is the plain picture. Seen from so far
   // that labels are hidden, so is content, and its nodes are drawn plain.
@@ -382,6 +402,8 @@ export function Diagram(props: DiagramProps): ReactElement {
   const content = kit?.resolveContent(contentMemory, {
     renderNode,
     renderEdgeLabel,
+    renderEndLabel,
+    renderFrameTitle,
     doc: mounted ? ready?.doc : undefined,
     geometry: ready?.geometry,
     scene,
@@ -947,6 +969,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       className={className ? `drawsmith-view ${className}` : 'drawsmith-view'}
       style={rootStyle}
       data-theme={colorMode}
+      data-drawsmith-theme={own?.key}
       data-drawsmith-status={state.status}
       aria-busy={state.pending || state.streaming || undefined}
       {...(ready
@@ -957,6 +980,7 @@ export function Diagram(props: DiagramProps): ReactElement {
           }
         : {})}
     >
+      {own?.css ? <style>{own.css}</style> : null}
       {body}
       <div role='status' style={HIDDEN}>
         {news}

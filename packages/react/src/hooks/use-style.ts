@@ -226,12 +226,15 @@ function kindsOf(state: StoreState): string {
  * theme draws it, for a panel to show as a placeholder: a field is present
  * only when every element a change would reach has the same default (a
  * node's text is 15 and an edge's 12.5, so the two together have none).
- * A node's corner radius depends on its shape and is never here. `theme`
- * is the theme the canvas draws with; absent, the default one. Re-renders
+ * A node's corner radius depends on its shape and is never here. `given`
+ * is the theme the canvas draws with; absent, the `EditorRoot`'s, else the
+ * default one. Re-renders
  * only when the kinds of element selected change.
  */
-export function useStyleDefaults(theme: Theme = DEFAULT_THEME): StyleDefaults {
-  const { store } = useRootContext('useStyleDefaults');
+export function useStyleDefaults(given?: Theme): StyleDefaults {
+  const root = useRootContext('useStyleDefaults');
+  const { store } = root;
+  const theme = given ?? root.theme ?? DEFAULT_THEME;
   const kinds = useStoreSelector(store, kindsOf, []);
   return useMemo(() => {
     if (!kinds) return NO_DEFAULTS;

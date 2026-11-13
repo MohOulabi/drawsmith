@@ -6,6 +6,7 @@
  * module or where to load it from.
  */
 
+import { withFamiliesOf } from '../png/font-names';
 import {
   type PngImage,
   type PngOptions,
@@ -178,7 +179,13 @@ export async function renderPng(
     throw new Error(
       'renderPng: pass the font files as `fonts`; without them no text is drawn'
     );
-  const prepared = preparePng(svg, options);
+  const prepared = preparePng(
+    svg,
+    withFamiliesOf(
+      options,
+      options.fonts.filter(f => !isWoff(f) && !isWoff2(f))
+    )
+  );
   await initPng(options.wasm);
   return draw(await (started as Promise<ResvgWasm>), prepared, options.fonts);
 }

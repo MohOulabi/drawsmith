@@ -20,7 +20,7 @@
     "build": "bun run --filter './packages/*' build",
     "test": "bun run --filter './packages/*' test && bun run test:scripts",
     "test:scripts": "vitest run --dir scripts",
-    "type-check": "tsc --build && tsc -p scripts",
+    "type-check": "tsc --build && tsc -p scripts && bun run --cwd examples/react-vite type-check",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check:packages": "bun run --filter './packages/*' check:package",
@@ -28,6 +28,7 @@
     "check:licences": "bun scripts/check-licences.ts",
     "check:graph": "bun scripts/check-graph.ts",
     "check:build": "bun scripts/check-build.ts",
+    "check:consume": "bun scripts/check-consume.ts",
     "changeset": "changeset"
   },
   "devDependencies": {

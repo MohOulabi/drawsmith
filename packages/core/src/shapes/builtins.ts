@@ -1,4 +1,5 @@
 import type { BuiltinShape, DiagramNode } from '../model';
+import { DEFAULT_CORNERS as C, type ShapeCorners } from './corners';
 import { ellipsePath, num, poly, pt, rectPath } from './path';
 import type { ShapeBox, ShapeDefinition, ShapePart } from './types';
 
@@ -7,6 +8,13 @@ import type { ShapeBox, ShapeDefinition, ShapePart } from './types';
  * outline is a function of the box alone (and, for corner radii and the
  * fragment's tab side, of the node's style), in the node's own coordinates.
  * Shapes that differ by a parameter share one generator.
+ *
+ * Every rounded corner comes from the corner scale the registry passes (the
+ * theme's `node.radii`), never from a number of its own, and a node's
+ * `style.radius` wins wherever the shape has one corner radius. Corners a
+ * shape's geometry decides are not on the scale: a stadium's ends are half
+ * its height, a delay's and a display's are half circles, and the fragment
+ * tab's and the card's cut corners are bevels, not curves.
  */
 
 type Outline = ShapeDefinition['outline'];
@@ -59,6 +67,11 @@ function topCircle(w: number, r: number): string {
 
 function plainRect(w: number, h: number): string {
   return rectPath(0, 0, w, h);
+}
+
+/** A box rounded on the scale's step `k`, or by the node's own radius. */
+function rounded(k: keyof ShapeCorners): Outline {
+  return (w, h, n, c = C) => rectPath(0, 0, w, h, radius(n, c[k]));
 }
 
 function documentPath(x: number, y: number, w: number, h: number): string {
@@ -207,9 +220,9 @@ function star(w: number, h: number): string {
   return poly(...xy);
 }
 
-function callout(w: number, h: number): string {
+function callout(w: number, h: number, n: DiagramNode, c = C): string {
   const bh = h * 0.78;
-  const r = Math.min(12, bh * 0.28, w * 0.2);
+  const r = Math.min(radius(n, c.round), bh * 0.28, w * 0.2);
   return (
     `M${pt(r, 0)} L${pt(w - r, 0)} ${arc(r, r, 1, w, r)} ` +
     `L${pt(w, bh - r)} ${arc(r, r, 1, w - r, bh)} ` +
@@ -362,8 +375,10 @@ const LABELS: Partial<Record<BuiltinShape, Label>> = {
 /** The built-in definitions, in the order of BUILTIN_SHAPES. */
 export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   // basic
-  def('rect', 138, 56, (w, h, n) => rectPath(0, 0, w, h, radius(n, 6))),
-  def('round', 138, 56, (w, h, n) => rectPath(0, 0, w, h, radius(n, 12))),
+  def('rect', 138, 56, rounded('rect')),
+  def('round', 138, 56, rounded('round')),
+  // A pill by definition: its ends are half its height, whatever the scale
+  // or the node's radius says.
   def('stadium', 138, 56, (w, h) => rectPath(0, 0, w, h, h / 2)),
   def(
     'diamond',
@@ -415,7 +430,7 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   def('icon', 84, 92, plainRect, { outlinePaint: 'none', fitLabel: false }),
 
   // sequence, state and activity
-  def('lifeline', 132, 46, (w, h, n) => rectPath(0, 0, w, h, radius(n, 9)), {
+  def('lifeline', 132, 46, rounded('lifeline'), {
     minSize: { w: 54, h: 32 },
   }),
   def('fragment', 268, 168, plainRect, {
@@ -431,11 +446,14 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
       return [body(tab)];
     },
   }),
-  def('bar', 150, 12, (w, h) => rectPath(0, 0, w, h, Math.min(4, h / 2)), {
-    outlinePaint: 'ink',
-    fitLabel: false,
-    minSize: { w: 54, h: 4 },
-  }),
+  def(
+    'bar',
+    150,
+    12,
+    (w, h, n, c = C) =>
+      rectPath(0, 0, w, h, Math.min(radius(n, c.soft), h / 2)),
+    { outlinePaint: 'ink', fitLabel: false, minSize: { w: 54, h: 4 } }
+  ),
   def('final', 40, 40, circleOutline, {
     outlinePaint: 'line',
     fitLabel: false,
@@ -454,7 +472,7 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   def('hourglass', 88, 92, (w, h) => poly(0, 0, w, 0, 0, h, w, h)),
 
   // flowchart (ANSI and ISO 5807)
-  def('predefined', 138, 56, (w, h) => rectPath(0, 0, w, h, 4), {
+  def('predefined', 138, 56, rounded('soft'), {
     parts: (w, h) => {
       const b = Math.min(14, w * 0.12);
       return [rule(`M${num(b)},0 V${num(h)} M${num(w - b)},0 V${num(h)}`)];
@@ -480,7 +498,7 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
     // right end in by the same depth, so the outline stays inside the box.
     return `M${pt(c, 0)} L${pt(w, 0)} ${arc(c, h / 2, 0, w, h)} L${pt(c, h)} ${arc(c, h / 2, 1, c, 0)} Z`;
   }),
-  def('internalStorage', 138, 62, (w, h) => rectPath(0, 0, w, h, 4), {
+  def('internalStorage', 138, 62, rounded('soft'), {
     parts: (w, h) => {
       const b = Math.min(14, w * 0.14);
       const t = Math.min(12, h * 0.22);
@@ -552,16 +570,19 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
     'component',
     152,
     66,
-    (w, h) => {
+    (w, h, n, c = C) => {
       const tw = Math.min(w * 0.18, 18);
-      return rectPath(tw / 2, 0, w - tw / 2, h, 4);
+      return rectPath(tw / 2, 0, w - tw / 2, h, radius(n, c.soft));
     },
     {
-      parts: (w, h) => {
+      // The node's radius is the body's: the tabs are a few units tall,
+      // and a radius chosen for the body would turn them into pills, so
+      // they keep the scale's finest step.
+      parts: (w, h, _n, c = C) => {
         const tw = Math.min(w * 0.18, 18);
         const th = Math.min(h * 0.16, 11);
         return [0.24, 0.64].map(f =>
-          body(rectPath(0, h * f - th / 2, tw, th, 1.5))
+          body(rectPath(0, h * f - th / 2, tw, th, c.fine))
         );
       },
     }

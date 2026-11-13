@@ -20,11 +20,15 @@ export const ICON_RE: RegExp = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/;
  *  and mean the side. The length limit is `LIMITS.portNameLength`. */
 export const PORT_NAME_RE: RegExp = /^(?!auto$)[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 
-/** A host font family or family list (`"IBM Plex Sans", sans-serif`). Only the
- *  characters family names need: no `;`, braces, parentheses or backslashes,
- *  so the value cannot end a CSS declaration. Renderers still escape it. */
+/** A host font family or family list (`"IBM Plex Sans", sans-serif`), in
+ *  any script (`Noto Naskh Arabic`, `خط النسخ`, `源ノ角ゴシック`, `M+ 1p`).
+ *  Letters, marks and digits of any script, spaces, the quotes and commas a
+ *  list needs, and `. _ - & + # @`; nothing that could end a CSS
+ *  declaration or an SVG attribute's markup (no `;`, braces, parentheses,
+ *  so no `url(`, angle brackets, backslashes or control characters).
+ *  Renderers still escape it. */
 export const FONT_FAMILY_RE: RegExp =
-  /^[A-Za-z0-9"'][A-Za-z0-9 ,'"._-]{0,127}$/;
+  /^[\p{L}\p{N}"'][\p{L}\p{M}\p{N} ,'"._&+#@-]{0,127}$/u;
 
 /** A link: `http:`, `https:` or `mailto:` (lower case), or a reference with no
  *  scheme at all (`/docs`, `#top`, `?q=1`, `./a`, `page.html`). Any other

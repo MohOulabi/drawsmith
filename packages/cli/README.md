@@ -30,6 +30,7 @@ Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inp
 | `--title <text>` | The accessible name of each picture. Default: the kind of diagram. |
 | `--to <format>` | `svg` (the default) or `png`. See below. |
 | `--scale <number>` | For PNG: pixels per unit. Default: 1. |
+| `--font <file>` | For PNG: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option without `--to png` is a usage mistake (exit code 2). |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
 
 The four colour modes, by the names `renderDiagram`'s `colors` option uses:
@@ -49,7 +50,7 @@ A README that shows the right picture in each mode:
 
 Labels are measured with the bundled font, "Inter Arabic". An SVG shown as an image cannot load fonts, so it draws with Inter if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
-**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, which the command line does not take yet.
+**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--font` (Noto Sans CJK, for example).
 
 ### `drawsmith convert <files...> --to mermaid|json`
 

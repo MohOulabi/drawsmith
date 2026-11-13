@@ -36,6 +36,14 @@ import {
   resolvePadding,
 } from './fit';
 import {
+  type FontMeasurer,
+  firstFamily,
+  fontMeasurer,
+  isFontKey,
+} from './fonts';
+import type { MeasureNote } from './not-drawn';
+import { NOT_DRAWN, notDrawnNotes } from './not-drawn';
+import {
   clampText,
   fontFor,
   layoutText,
@@ -132,7 +140,22 @@ export interface Measured {
   nodes: NodeText[];
   edges: EdgeText[];
   groups: GroupText[];
+  /** One note for each font the document names that the measurer has no
+   *  face for, in the order first met, with the first element whose text
+   *  names it as `id`, and a sentence naming the font and the elements;
+   *  then one `not-drawn` note for each element that sets a field this
+   *  release reads but does not draw (see `NOT_DRAWN`). Layout's notes have
+   *  the same shape. */
+  notes: MeasureNote[];
+  /** True when every label was measured from a table, in the face it is
+   *  drawn in, with no character estimated: then the text fits its box
+   *  wherever it is drawn with the fonts the measurer was made from. */
+  deterministic: boolean;
 }
+
+/** A font that no face measured; see `fonts.ts` for how its text is
+ *  drawn. */
+type FontNote = Measured['notes'][number];
 
 /** What sizing reads besides the document. */
 export interface MeasureOptions {
@@ -177,7 +200,7 @@ const UNBOUNDED = 100_000;
 
 interface Ctx {
   shapes: ShapeRegistry;
-  measurer: TextMeasurer;
+  measurer: FontMeasurer;
   theme: Theme;
   icons: IconSet | undefined;
   blocks: Map<string, TextBlock>;
@@ -815,11 +838,12 @@ function measureEdge(ctx: Ctx, edge: DiagramEdge): EdgeText {
  * same leading runs of text again; a measurer gives the same width for the
  * same text and style, so remembering changes no result.
  */
-function remember(m: TextMeasurer): TextMeasurer {
+function remember(m: FontMeasurer): FontMeasurer {
   const widths = new Map<string, number>();
   return {
     id: m.id,
     deterministic: m.deterministic,
+    hasFamily: name => m.hasFamily(name),
     measure(text, style) {
       const key = `${style.size}|${style.weight ?? ''}|${style.italic ? 1 : 0}|${style.family ?? ''}|${text}`;
       let w = widths.get(key);
@@ -913,10 +937,11 @@ function measureGroup(
  * its top; for a collapsed group it holds the size of the whole box.
  */
 export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
+  const theme = options.theme ?? DEFAULT_THEME;
   const ctx: Ctx = {
     shapes: options.shapes,
-    measurer: remember(options.measurer),
-    theme: options.theme ?? DEFAULT_THEME,
+    measurer: remember(fontMeasurer(options.measurer, theme)),
+    theme,
     icons: options.icons,
     blocks: new Map(),
   };
@@ -978,10 +1003,83 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
     }
     if (any) edgeLabels.push(sizes);
   }
+  const report = fontReport(ctx.measurer, nodes, groups, edges);
+  report.notes.push(...notDrawnNotes(doc, NOT_DRAWN));
   return {
     sizes: { nodes: nodeSizes, groupTitles, edgeLabels },
     nodes,
     edges,
     groups,
+    ...report,
   };
+}
+
+/** Every block of text an element draws, with the element's id. */
+function* blocksOf(
+  nodes: readonly NodeText[],
+  groups: readonly GroupText[],
+  edges: readonly EdgeText[]
+): Generator<[Id, TextBlock]> {
+  for (const n of nodes) {
+    if (n.stereotype) yield [n.id, n.stereotype];
+    yield [n.id, n.label];
+    for (const c of n.compartments ?? [])
+      for (const row of c.rows) for (const cell of row) yield [n.id, cell];
+    if (n.guard) yield [n.id, n.guard];
+    for (const b of n.branches ?? []) yield [n.id, b];
+  }
+  for (const g of groups) if (g.title) yield [g.id, g.title];
+  for (const e of edges)
+    for (const b of [e.label, e.fromLabel, e.toLabel]) if (b) yield [e.id, b];
+}
+
+/** How many ids a note names before it counts the rest. */
+const NAMED_IDS = 3;
+
+function idList(ids: readonly Id[]): string {
+  const shown = ids.slice(0, NAMED_IDS).join(', ');
+  const more = ids.length - NAMED_IDS;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** The notes for fonts no face measured, and whether every label was
+ *  measured from a table in the face it is drawn in. */
+function fontReport(
+  measurer: FontMeasurer,
+  nodes: readonly NodeText[],
+  groups: readonly GroupText[],
+  edges: readonly EdgeText[]
+): Pick<Measured, 'notes' | 'deterministic'> {
+  const missing = new Map<string, { key: boolean; ids: Id[] }>();
+  let deterministic = measurer.deterministic;
+  for (const [id, block] of blocksOf(nodes, groups, edges)) {
+    const font = block.font;
+    if (font.unmeasured && font.family !== undefined) {
+      const key = isFontKey(font.family);
+      const name = key ? font.family : firstFamily(font.family);
+      let seen = missing.get(name);
+      if (!seen) {
+        seen = { key, ids: [] };
+        missing.set(name, seen);
+      }
+      if (seen.ids[seen.ids.length - 1] !== id) seen.ids.push(id);
+      // drawn first where the reader has it, in a face nothing measured
+      if (!key) deterministic = false;
+    }
+    if (
+      deterministic &&
+      measurer.covers?.(block.lines.join(' '), textStyle(font)) === false
+    )
+      deterministic = false;
+  }
+  const notes: FontNote[] = [];
+  for (const [name, { key, ids }] of missing)
+    notes.push({
+      code: 'font-not-measured',
+      message: key
+        ? `No face was given to measure the ${name} font (${idList(ids)}), so its text is drawn in the default font, as it was measured.`
+        : `No face was given to measure "${name}" (${idList(ids)}), so its text was measured with the default font: it is drawn in "${name}" where the reader has that font, and may not fit its box there, and in the default font where not.`,
+      ...(ids[0] !== undefined ? { id: ids[0] } : {}),
+    });
+  return { notes, deterministic };
 }

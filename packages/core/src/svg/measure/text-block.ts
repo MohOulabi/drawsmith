@@ -12,6 +12,10 @@ export interface TextFont {
   /** A font key or a host family name; absent for the default `sans`. */
   family?: FontName;
   italic?: boolean;
+  /** Set when the measurer has no face for `family`: the text was measured
+   *  with the default face, and is drawn so that a reader without the
+   *  family sees that face (see `fonts.ts`). */
+  unmeasured?: true;
 }
 
 /**
@@ -82,6 +86,10 @@ export function layoutText(
 ): TextBlock {
   const style = textStyle(font);
   const { lines, widths } = wrap(text, Math.max(1, maxWidth), style, measurer);
+  const drawn =
+    style.family !== undefined && measurer.hasFamily?.(style.family) === false
+      ? { ...font, unmeasured: true as const }
+      : font;
   const lh = roundPx(font.size * lineHeight);
   const m = measurer.metrics(style);
   return {
@@ -89,7 +97,7 @@ export function layoutText(
     widths,
     w: widths.reduce((a, b) => Math.max(a, b), 0),
     h: roundPx(lh * lines.length),
-    font,
+    font: drawn,
     lineHeight: lh,
     baseline: roundPx((lh - (m.ascent + m.descent)) / 2 + m.ascent),
     rtl: isRtl(text),

@@ -30,12 +30,13 @@ export interface ImportDocValue {
 /** Adding a document beside the diagram, or replacing the diagram with
  *  it, measured with the shapes and words of the `EditorRoot`. */
 export function useImportDoc(): ImportDocValue {
-  const { store, shapes, labels } = useRootContext('useImportDoc');
+  const { store, shapes, labels, theme } = useRootContext('useImportDoc');
   const editor = useEditorSession();
   return useMemo(() => {
     const registry = editor?.shapes ?? shapes;
     const context: InsertContext = {
       ...(registry ? { shapes: registry } : {}),
+      ...(theme ? { theme } : {}),
       labels: () => labels,
       ...(editor ? { visibleRect: () => editor.viewport.visibleRect() } : {}),
     };
@@ -46,5 +47,5 @@ export function useImportDoc(): ImportDocValue {
         ),
       replace: doc => replaceDoc(store, doc, context),
     };
-  }, [store, shapes, labels, editor]);
+  }, [store, shapes, labels, theme, editor]);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INTER_ARABIC_400 } from './faces/400';
+import { INTER_ARABIC_400_ITALIC } from './faces/400-italic';
 import { DEFAULT_FACES } from './faces/default';
 import { decodeTable, JT_DUAL, JT_RIGHT, LAM, LIGATURE_BASE } from './format';
 import { createTableMeasurer } from './measure';
@@ -174,6 +175,50 @@ describe('faces, weights and rounding', () => {
     expect(m.measure(s, { size: 11, italic: true, weight: 700 })).toBe(italic);
     expect(m.measure(s, { size: 11, family: 'Nope' })).toBe(
       m.measure(s, { size: 11 })
+    );
+  });
+
+  it('says which families it has a face for', () => {
+    expect(m.hasFamily?.('Inter Arabic')).toBe(true);
+    expect(m.hasFamily?.('inter arabic')).toBe(true);
+    expect(m.hasFamily?.('Courier New')).toBe(false);
+    expect(m.hasFamily?.('mono')).toBe(false);
+    expect(m.covers?.('Label', { size: 14, family: 'Inter Arabic' })).toBe(
+      true
+    );
+    // measured with the default face, so the width is an estimate
+    expect(m.covers?.('Label', { size: 14, family: 'Courier New' })).toBe(
+      false
+    );
+  });
+
+  it('measures a second family with its own face, by weight and italic', () => {
+    // The bundled italic's widths under a family name of their own stand in
+    // for a second font: they differ from the upright's on Latin text.
+    const slanted: FaceData = {
+      ...INTER_ARABIC_400_ITALIC,
+      family: 'Slanted Face',
+      italic: false,
+    };
+    const two = createTableMeasurer([...DEFAULT_FACES, slanted]);
+    const s = 'Payment service';
+    const own = two.measure(s, { size: 15, family: 'Slanted Face' });
+    expect(own).toBe(m.measure(s, { size: 15, italic: true }));
+    expect(own).not.toBe(m.measure(s, { size: 15 }));
+    expect(two.hasFamily?.('Slanted Face')).toBe(true);
+    // its only face serves every weight and style asked of it
+    expect(
+      two.measure(s, {
+        size: 15,
+        family: 'slanted face',
+        weight: 700,
+        italic: true,
+      })
+    ).toBe(own);
+    // the default family keeps its own faces
+    expect(two.measure(s, { size: 15 })).toBe(m.measure(s, { size: 15 }));
+    expect(two.measure(s, { size: 15, weight: 700 })).toBe(
+      m.measure(s, { size: 15, weight: 700 })
     );
   });
 

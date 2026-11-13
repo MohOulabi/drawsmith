@@ -1,5 +1,6 @@
 export { BUILTIN_DEFINITIONS } from './builtins';
 export { isClosedPath, portNameProblem } from './check';
+export { DEFAULT_CORNERS, type ShapeCorners } from './corners';
 export {
   nodeAnchors,
   type PortAnchor,
@@ -24,3 +25,4 @@ export type {
   ShapePort,
   ShapeSize,
 } from './types';
+export { withCorners } from './with-corners';

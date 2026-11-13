@@ -80,6 +80,30 @@ export function themeCss(theme: Theme): string {
 }
 
 /**
+ * A theme's variables for the elements `scope` selects (a selector such as
+ * `[data-drawsmith-theme="x"]`), so a page can show diagrams in several
+ * themes at once. Light is set on the scope itself; dark when the scope or
+ * an ancestor has the `dark` class or `data-theme="dark"`, as `theme.css`
+ * reads them; light again when the scope itself says so. Each rule outranks
+ * the one of `theme.css` on the same element, whatever the order of the two
+ * stylesheets. An ancestor saying light inside one saying dark is read as
+ * dark.
+ */
+export function scopedThemeCss(theme: Theme, scope: string): string {
+  const mode = (m: ColorMode): [string, string][] => [
+    ...themeVariables(theme, m),
+    ...editorVariables(theme, m),
+  ];
+  const dark = ':is(.dark,[data-theme="dark"])';
+  return (
+    block(scope, [...fontVariables(theme), ...mode('light')]) +
+    block(`${dark} ${scope}`, mode('dark')) +
+    block(`${scope}:is(.light,[data-theme="light"])`, mode('light')) +
+    block(`${scope}${dark}`, mode('dark'))
+  );
+}
+
+/**
  * Which colours a diagram is drawn in: `light` or `dark`; `system`, which
  * follows the reader's system setting (`prefers-color-scheme`); or `page`,
  * which takes them from the page, through `@drawsmith/core/theme.css` or

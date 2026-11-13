@@ -8,6 +8,8 @@ export type {
   ContentUnder,
   HostContent,
   RenderEdgeLabel,
+  RenderEndLabel,
+  RenderFrameTitle,
   RenderNode,
 } from './content';
 export { CULL_ABOVE } from './cull';

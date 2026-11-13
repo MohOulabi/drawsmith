@@ -1,4 +1,5 @@
 import type { FontKey, FontWeight, PaletteKey } from '../model/types';
+import { DEFAULT_CORNERS, type ShapeCorners } from '../shapes/corners';
 import { alphaOf, contrast, mixOklab, over } from './color';
 
 /**
@@ -73,6 +74,15 @@ export interface NodeTheme extends TextRole {
    *  note is stretched over the lifelines it covers, so it wraps wider than
    *  an ordinary label. */
   maxNoteWidth: number;
+  /** The corner scale the built-in shapes draw from (see `ShapeCorners`),
+   *  for a node whose style names no radius. It reaches layout, routing
+   *  and hit testing as well as the drawing through the registry
+   *  `withCorners(shapes, theme.node.radii)` gives, which every renderer
+   *  here hands to each step. */
+  radii: ShapeCorners;
+  /** Size of the text a shape draws as one of its parts, where the shape
+   *  gives none. */
+  shapeTextSize: number;
 }
 
 /** Edges, their labels and arrowheads. */
@@ -107,6 +117,10 @@ export interface FrameTheme extends TextRole {
   titleInset: number;
   /** The colour of a group that names none. */
   color: PaletteKey;
+  /** Room either side of a title on its backing. */
+  titlePad: number;
+  /** How far the second card behind a collapsed group stands out. */
+  stackOffset: number;
 }
 
 /** Class and entity boxes. */
@@ -120,6 +134,8 @@ export interface CompartmentTheme {
   maxRowWidth: number;
   /** Gap between the columns of a tabulated compartment. */
   columnGap: number;
+  /** Weight of a key column (`PK`, `FK`). */
+  keyWeight: FontWeight;
 }
 
 /** The parts of sequence diagrams that are not nodes or edges. */
@@ -141,11 +157,24 @@ export interface SequenceTheme {
   /** Height of the person mark drawn for an actor, and the gap under it. */
   actorHeight: number;
   actorGap: number;
+  /** Line thickness of the person mark. */
+  actorStrokeWidth: number;
+  /** Dash pattern of the rule between a fragment's sections. */
+  sectionDash: string;
+  /** Room either side of a guard or section label on its backing, and the
+   *  backing's corner radius. */
+  labelPad: number;
+  labelRadius: number;
+  /** Corner radius of an activation bar whose style names none. */
+  barRadius: number;
 }
 
 /** Everything sizing and drawing need. */
 export interface Theme {
-  /** CSS font stacks for the font keys (`--drawsmith-font`, `--drawsmith-font-<key>`). */
+  /** CSS font stacks for the font keys (`--drawsmith-font`, `--drawsmith-font-<key>`).
+   *  Text in `serif`, `mono` or `rounded` is measured with a face for the
+   *  first family its stack names and drawn with the stack; when the
+   *  measurer has no such face it is measured and drawn in `sans`. */
   fonts: Record<FontKey, string>;
   node: NodeTheme;
   edge: EdgeTheme;
@@ -190,6 +219,8 @@ export const DEFAULT_THEME: Theme = {
     maxGlyphLabelWidth: 150,
     besideGap: 6,
     maxNoteWidth: 360,
+    radii: DEFAULT_CORNERS,
+    shapeTextSize: 12,
   },
   edge: {
     fontSize: 12.5,
@@ -214,6 +245,8 @@ export const DEFAULT_THEME: Theme = {
     dash: '7 6',
     titleInset: 12,
     color: 'slate',
+    titlePad: 3,
+    stackOffset: 5,
   },
   sequence: {
     tab: { fontSize: 13, fontWeight: 600, lineHeight: 1.3 },
@@ -226,6 +259,11 @@ export const DEFAULT_THEME: Theme = {
     destroySize: 8,
     actorHeight: 30,
     actorGap: 4,
+    actorStrokeWidth: 1.6,
+    sectionDash: '6 4',
+    labelPad: 3,
+    labelRadius: 3,
+    barRadius: 2,
   },
   compartment: {
     title: { fontSize: 14, fontWeight: 700, lineHeight: 1.3 },
@@ -234,6 +272,7 @@ export const DEFAULT_THEME: Theme = {
     padY: 6,
     maxRowWidth: 320,
     columnGap: 14,
+    keyWeight: 600,
   },
   tint: { soft: 0.2, faint: 0.07 },
   canvasPadding: 24,
