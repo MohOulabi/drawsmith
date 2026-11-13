@@ -1,22 +1,16 @@
 /* EditorRoot: the store every editing hook below it reads. It draws nothing. */
 
-import {
-  coerceDoc,
-  type DiagramDoc,
-  type ShapeRegistry,
-} from '@drawsmith/core';
+import { coerceDoc, type DiagramDoc, shapeRegistry } from '@drawsmith/core';
 import {
   type ChangeEvent,
-  type CommandRegistry,
+  commandRegistry,
   createDiagramStore,
   type DiagramStore,
-  defaultCommandRegistry,
   type IdFactory,
   type OpsEvent,
   type SelectionEvent,
 } from '@drawsmith/core/edit';
-import type { FontSet } from '@drawsmith/core/font-set';
-import type { SceneTransform, Theme } from '@drawsmith/core/svg';
+import { createMarks, isMarkStore, type MarkStore } from '@drawsmith/react';
 import {
   type ReactNode,
   useEffect,
@@ -36,6 +30,7 @@ import {
   type Platform,
 } from '../editor/keys';
 import { type LabelsInput, mergeLabels } from '../editor/labels';
+import type { ConnectionRule, EditorParts } from '../editor/session';
 import {
   type IconLibrary,
   type KeymapValue,
@@ -45,8 +40,19 @@ import {
 } from '../hooks/context';
 import { createEditorSlot } from '../hooks/editor-slot';
 
-/** Props of `EditorRoot`. */
-export interface EditorRootProps {
+/**
+ * Props of `EditorRoot`: the parts every editing consumer takes (see
+ * `EditorParts`), which the canvases inside draw and edit with unless
+ * they are given their own, and the store's. `shapes` is also what
+ * `useShapes` offers, `theme` what `useStyleDefaults` and exports read,
+ * `fontSet` what `useFontFamilies` lists, `commands` what `useCommand`
+ * finds by name after the built-ins, and `marks` the root's marks, which
+ * `useMarks` changes without rendering anything but the marked elements.
+ * Another list of shapes or layouts, other icons, rules or commands, or
+ * another theme, font set or scene transform reach each canvas's session
+ * in place, keeping the selection, the history and the view.
+ */
+export interface EditorRootProps extends EditorParts {
   children?: ReactNode;
   /**
    * The document, held by the host: the editor shows it, and every change
@@ -75,10 +81,6 @@ export interface EditorRootProps {
   onOps?: (event: OpsEvent) => void;
   /** Called whenever the selection or the entered group changes. */
   onSelectionChange?: (event: SelectionEvent) => void;
-  /** The commands `useCommand` and `useCommands` find by name. Absent:
-   *  the default registry, the built-ins and whatever the host registered
-   *  there. */
-  commands?: CommandRegistry;
   /** The icon sets `useIcons` offers. */
   iconLibraries?: readonly IconLibrary[];
   /** Most undo steps kept. Absent: 100. Read once. */
@@ -100,28 +102,10 @@ export interface EditorRootProps {
   /** What the editor says, in the host's words: any part of the
    *  dictionary, the rest in English. Pass a stable value. */
   labels?: LabelsInput;
-  /** The shapes the canvases inside draw with and `useShapes` offers.
-   *  Absent: the default registry, with whatever the host registered
-   *  there. */
-  shapes?: ShapeRegistry;
-  /** The theme the canvases inside measure and draw with, and the theme
-   *  `useStyleDefaults` and exports read. Its sizes, weights and paddings
-   *  decide where things go. `EditorRoot` draws nothing, so its colours
-   *  reach the page through each `Canvas` (or the kit's `Editor`), scoped
-   *  to it. Another theme draws each canvas's document again in it,
-   *  keeping the selection, the history and the view. Absent: the default
-   *  theme. */
-  theme?: Theme;
-  /** The host's own drawing, applied to every scene the canvases inside
-   *  build, and so to the kit's SVG and PNG exports: see `SceneTransform`
-   *  in `@drawsmith/core/svg`. Keep the same function between renders. */
-  transformScene?: SceneTransform;
-  /** The host's own fonts (`createFontSet` in `@drawsmith/core/font-set`),
-   *  which the canvases inside measure and draw with, the kit's exports
-   *  draw with, and `useFontFamilies` lists. Another set draws each
-   *  canvas's document again, as another theme does. The page needs the
-   *  set's `@font-face` rules (`fontFaceCss`). */
-  fontSet?: FontSet;
+  /** Which connections the canvases inside may make; see
+   *  `ConnectionRule`. A new function each render is fine: the one given
+   *  last is asked. */
+  connectionRule?: ConnectionRule;
 }
 
 const NO_ICONS: readonly IconLibrary[] = [];
@@ -160,6 +144,38 @@ export function keymapFor(
   return { keys: { bindings, platform, keymap: handler }, shortcut };
 }
 
+/** Every part an editing consumer takes, as the root was given them:
+ *  a key missing here fails to compile. Marks are the root's own. */
+const PART_KEYS = Object.keys({
+  theme: true,
+  fontSet: true,
+  icons: true,
+  shapes: true,
+  layouts: true,
+  transformScene: true,
+  nodeSize: true,
+  stackLeaves: true,
+  rules: true,
+  commands: true,
+  extensions: true,
+} satisfies Record<Exclude<keyof EditorParts, 'marks'>, true>) as Exclude<
+  keyof EditorParts,
+  'marks'
+>[];
+
+/** The parts the root was given, as one object that stays the same until
+ *  one of them changes. */
+function useEditorParts(props: EditorRootProps): EditorParts {
+  const kept = useRef<EditorParts>({});
+  const before = kept.current;
+  if (PART_KEYS.some(k => props[k] !== before[k])) {
+    const out: Record<string, unknown> = {};
+    for (const k of PART_KEYS) if (props[k] !== undefined) out[k] = props[k];
+    kept.current = out as EditorParts;
+  }
+  return kept.current;
+}
+
 /** True when two JSON values are equal. Elements a change did not touch
  *  are usually the same objects on both sides, so most of the walk is
  *  identity checks. */
@@ -189,18 +205,25 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * until it is mounted.
  */
 export function EditorRoot(props: EditorRootProps): ReactNode {
-  const {
-    doc,
-    store: given,
-    commands,
-    iconLibraries,
-    bindings,
-    shapes,
-    theme,
-    transformScene,
-    fontSet,
-  } = props;
+  const { doc, store: given, iconLibraries, bindings } = props;
+  const { theme, transformScene, fontSet } = props;
+  const parts = useEditorParts(props);
   const [editors] = useState(createEditorSlot);
+  const [ownMarks] = useState(() => createMarks());
+  const givenMarks = props.marks;
+  const marks: MarkStore =
+    givenMarks && isMarkStore(givenMarks) ? givenMarks : ownMarks;
+  useLayoutEffect(() => {
+    if (givenMarks && !isMarkStore(givenMarks)) ownMarks.set(givenMarks);
+  }, [ownMarks, givenMarks]);
+  // One function for the rule's presence, asking the latest one given.
+  const ruleNow = useRef(props.connectionRule);
+  ruleNow.current = props.connectionRule;
+  const ruled = props.connectionRule !== undefined;
+  const connectionRule = useMemo<ConnectionRule | undefined>(
+    () => (ruled ? q => ruleNow.current?.(q) ?? true : undefined),
+    [ruled]
+  );
   const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
   const own = useRef<DiagramStore | null>(null);
   // The `doc` the store last took, so the same prop is not compared again.
@@ -264,27 +287,31 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   const value = useMemo<RootContextValue>(
     () => ({
       store,
-      commands: commands ?? defaultCommandRegistry,
+      commands: commandRegistry(parts.commands),
       icons: iconLibraries ?? NO_ICONS,
       ...keys,
       editors,
       labels,
-      shapes,
+      parts,
+      shapes: parts.shapes ? shapeRegistry(parts.shapes) : undefined,
       theme,
       transformScene,
       fontSet,
+      connectionRule,
+      marks,
     }),
     [
       store,
-      commands,
       iconLibraries,
       keys,
       editors,
       labels,
-      shapes,
+      parts,
       theme,
       transformScene,
       fontSet,
+      connectionRule,
+      marks,
     ]
   );
   return (

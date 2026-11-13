@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '../model/types';
-import { createShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { samples } from '../svg/test-docs';
 import { drawDoc } from '../svg/test-setup';
 import { DEFAULT_THEME } from '../theme/theme';
@@ -8,7 +8,7 @@ import type { BoxIndex } from './box-index';
 import { createDiagramIndex, INDEX_THEME } from './diagram-index';
 import type { Geometry } from './types';
 
-const SHAPES = createShapeRegistry();
+const SHAPES = shapeRegistry();
 
 /*
  * A hand-placed diagram: a diamond and a rectangle joined by an orthogonal

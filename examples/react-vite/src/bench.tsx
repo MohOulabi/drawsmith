@@ -150,7 +150,7 @@ async function chain(doc: unknown): Promise<{
     import('../../../packages/react/src/diagram/input-key'),
   ]);
   const measurer = text.createTableMeasurer(faces.DEFAULT_FACES);
-  const shapes = core.defaultShapeRegistry;
+  const shapes = core.shapeRegistry();
   const raw = JSON.stringify(doc);
   let t = performance.now();
   const coerced = core.coerceDoc(JSON.parse(raw)).doc as DiagramDoc;

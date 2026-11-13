@@ -13,11 +13,11 @@ Each part is an entry of its own, so an app bundles only what it imports:
 
 | Entry | What it holds |
 | --- | --- |
-| `@drawsmith/core` | The document types, `coerceDoc` (any JSON repaired into a valid document), the shape registry, `describeDoc` and the text measurer interface with `wrap` |
-| `@drawsmith/core/edit` | Everything that changes a document: ops, the commands, the store with its history |
+| `@drawsmith/core` | The document types, `coerceDoc` (any JSON repaired into a valid document), the shapes (`shapeRegistry` turns a list of your own into what the drawing steps look shapes up in), the types of your own layouts and rules with `runRules`, `describeDoc` and the text measurer interface with `wrap` |
+| `@drawsmith/core/edit` | Everything that changes a document: ops, the commands, the store with its history, and `EditingOptions`, the options every editor takes |
 | `@drawsmith/core/validate` | `validateDoc`, strict validation against schema v1; `@drawsmith/core/schema.json` and `ops.schema.json` are its JSON Schemas |
 | `@drawsmith/core/text` | Deterministic text measurement over metric tables; each face is `@drawsmith/core/text/faces/*` (see [src/text/README.md](src/text/README.md)) |
-| `@drawsmith/core/svg` | `measure`, `buildScene` and `renderSvg`: a document to sizes, to a scene of plain records, to an SVG string; and the theme |
+| `@drawsmith/core/svg` | `measure`, `buildScene` and `renderSvg`: a document to sizes, to a scene of plain records, to an SVG string; the theme; and `DrawingOptions`, the options everything that draws takes |
 | `@drawsmith/core/svg/selection` | `selectionScene`, the scene of part of a diagram |
 | `@drawsmith/core/layout` | `layoutDoc`: ELK, loaded on demand and run in the worker `@drawsmith/core/layout/elk-worker`, or the sequence, radial and keeper layouts, loaded on demand |
 | `@drawsmith/core/routing` | `routeDoc`, the orthogonal edge router over boxes already placed; `@drawsmith/core/routing/edit` keeps one router for an editing session |

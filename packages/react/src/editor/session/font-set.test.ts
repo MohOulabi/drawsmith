@@ -16,7 +16,7 @@ describe('a font set in the editor', () => {
   it(
     'gives the viewer’s node sizes and warnings',
     async () => {
-      const fontSet = fustatSet({ mono: 'Fustat' });
+      const fontSet = fustatSet({ mono: 'Fustat Variable' });
       const viewer = await drawDiagram(
         { doc: FUSTAT_DOC },
         { worker: false, fontSet }
@@ -34,7 +34,9 @@ describe('a font set in the editor', () => {
       );
       expect(faceNotes(editor.getWarnings())).toEqual(['f', 'b']);
       expect(editor.fontSet).toBe(fontSet);
-      expect(editor.theme?.fonts.mono.startsWith("'Fustat', ")).toBe(true);
+      expect(editor.theme?.fonts.mono.startsWith("'Fustat Variable', ")).toBe(
+        true
+      );
       editor.destroy();
     },
     BUILD

@@ -21,7 +21,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultShapeRegistry, type Point } from '@drawsmith/core';
+import { type Point, shapeRegistry } from '@drawsmith/core';
 import { DEFAULT_LABELS } from '@drawsmith/react/edit';
 import { DEFAULT_UI_LABELS } from '@drawsmith/react/ui';
 import {
@@ -81,7 +81,7 @@ function englishWords(): string[] {
     if (k === 'shape') continue;
     take(v, [[{ nodes: 1, edges: 0, groups: 0 }], ['x']]);
   }
-  for (const name of defaultShapeRegistry.names())
+  for (const name of shapeRegistry().names())
     out.add(DEFAULT_LABELS.shape(name));
   // Numbers alone are not English.
   return [...out].filter(w => /[A-Za-z]{2}/.test(w));
@@ -1058,7 +1058,7 @@ try {
     check(
       'the text size field shows the theme’s default while unset',
       await until(
-        `${sizeField}?.value === '' && ${sizeField}?.placeholder === '15'`
+        `${sizeField}?.value === '' && ${sizeField}?.placeholder === '14.5'`
       ),
       await evaluate<string>(`String(${sizeField}?.placeholder)`)
     );
@@ -1657,7 +1657,7 @@ try {
     const js = (v: unknown) => JSON.stringify(v);
     const svgSel = '.drawsmith-ui-editor-stage svg.drawsmith-diagram';
     /** Room the format leaves round a selection, in diagram units. */
-    const MARGIN = 24;
+    const MARGIN = 20;
     /* The canvas and an image drawn into a canvas set glyph edges with a
        slightly different contrast, so text drawn light on dark looks a
        shade heavier in the PNG. What is held: on average the drawn

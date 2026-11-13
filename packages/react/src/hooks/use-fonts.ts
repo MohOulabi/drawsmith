@@ -20,13 +20,13 @@ export interface FontFamilyOption {
 }
 
 /** The bundled family's faces, as `@drawsmith/core/fonts.css` declares
- *  them. */
+ *  them. It has no italic face: a browser slants the upright, which keeps
+ *  its widths. */
 const BUNDLED_FACES: FontFamilyOption['faces'] = [
   { weight: 400, italic: false },
   { weight: 500, italic: false },
   { weight: 600, italic: false },
   { weight: 700, italic: false },
-  { weight: 400, italic: true },
 ];
 
 /**
@@ -43,7 +43,7 @@ export function useFontFamilies(): FontFamilyOption[] {
       (Object.keys(keys) as FontKey[]).filter(k => keys[k] === family);
     return [
       {
-        family: 'Inter Arabic',
+        family: 'Fustat',
         value: 'sans',
         faces: BUNDLED_FACES,
         keys: keys.sans ? [] : ['sans'],

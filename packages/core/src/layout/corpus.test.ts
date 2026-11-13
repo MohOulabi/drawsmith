@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { layoutOf } from '../model/layout-of';
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { isSequence } from './graph';
 import { layoutDoc } from './layout-doc';
 import { sequenceProblems } from './sequence/test-checks';
@@ -64,7 +64,7 @@ describe('the corpus', () => {
       const out = await layoutDoc(doc, sizes);
       if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
       expect(
-        geometryProblems(doc, out.geometry, defaultShapeRegistry, sizes)
+        geometryProblems(doc, out.geometry, shapeRegistry(), sizes)
       ).toEqual([]);
       expect(out.notes.map(n => n.code)).toEqual(NOTED[_] ?? []);
     },
@@ -81,9 +81,9 @@ describe('the corpus', () => {
       if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
       // An org chart that is a forest is drawn as a tree by default.
       expect(out.method).toBe(layoutOf(d) === 'tree' ? 'tree' : 'layered');
-      expect(
-        geometryProblems(d, out.geometry, defaultShapeRegistry, sizes)
-      ).toEqual([]);
+      expect(geometryProblems(d, out.geometry, shapeRegistry(), sizes)).toEqual(
+        []
+      );
     }
   );
 

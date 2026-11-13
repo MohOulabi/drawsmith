@@ -1,11 +1,11 @@
-// Accuracy against what Chrome draws, with the merged fonts loaded and
+// Accuracy against what Chrome draws, with the default faces loaded and
 // 'calt' and 'liga' off (as the renderer emits), and the line breaks that
 // differ from breaks made with Chrome's own SVG widths.
 //
 //   bun scripts/text/accuracy.ts
 //
 // 1. Widths: every distinct corpus line, at 11, 12.5, 13, 14 and 15 px, in
-//    all five faces: table width against SVG getComputedTextLength, as max,
+//    every default face, upright and slanted: table width against SVG getComputedTextLength, as max,
 //    p99 and mean error for Latin, Arabic and mixed lines (covered text).
 // 2. Wraps: the text spike's comparison (sizes 12.5, 14, 15; weights 500,
 //    600; widths 48 to 280): the same greedy wrapper once with table widths
@@ -22,9 +22,9 @@
 // script skips and says so.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findChrome, openChrome } from './lib/chrome.ts';
-import { FACE_FILES, FONTS_DIR } from './lib/fonts.ts';
-import { createShaper, loadHbFont, scriptRuns } from './lib/hb.ts';
+import { findChrome, openChrome, STACK } from './lib/chrome.ts';
+import { DEFAULT_FACE_FILES, defaultFaceFonts } from './lib/fonts.ts';
+import { createStackMeasurer } from './lib/hb.ts';
 import { loadLabels } from './lib/labels.ts';
 
 const fmt = (r?: number[]) =>
@@ -56,18 +56,14 @@ const code = (await built.outputs[0]?.text()) ?? '';
 
 // HarfBuzz, unrounded, for explaining decisions
 const hbFonts = new Map(
-  FACE_FILES.map(([file, weight, italic]) => {
-    const f = loadHbFont(join(FONTS_DIR, file));
-    return [`${weight}/${italic}`, { f, shaper: createShaper(f) }] as const;
-  })
+  DEFAULT_FACE_FILES.map(
+    f => [f.weight, createStackMeasurer(defaultFaceFonts(f))] as const
+  )
 );
 function hbPx(text: string, size: number, weight: number): number {
-  const h = hbFonts.get(`${weight}/false`);
+  const h = hbFonts.get(weight);
   if (!h) throw new Error(`no face ${weight}`);
-  let units = 0;
-  for (const run of scriptRuns(text))
-    units += h.shaper.units(run.cps, run.script);
-  return (units * size) / h.f.upem;
+  return h(text, size);
 }
 
 interface Decision {
@@ -100,7 +96,7 @@ try {
       svg.setAttribute('height', '100');
       document.body.appendChild(svg);
       const css = (size: number, weight: number, italic: boolean) =>
-        `font-family:'Inter Arabic';font-size:${size}px;font-weight:${weight};` +
+        `font-family:${args.stack};font-size:${size}px;font-weight:${weight};` +
         `font-style:${italic ? 'italic' : 'normal'};white-space:pre;` +
         `font-feature-settings:'calt' 0,'liga' 0;`;
 
@@ -194,7 +190,11 @@ try {
     labels,
     {
       sizes: SIZES,
-      styles: FACE_FILES.map(([, w, i]): [number, boolean] => [w, i]),
+      styles: DEFAULT_FACE_FILES.flatMap((f): [number, boolean][] => [
+        [f.weight, false],
+        [f.weight, true],
+      ]),
+      stack: STACK,
       wrapSizes: WRAP_SIZES,
       wrapWeights: WRAP_WEIGHTS,
       maxWidths: MAX_WIDTHS,

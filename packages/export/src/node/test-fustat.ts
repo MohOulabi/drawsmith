@@ -1,7 +1,9 @@
-// Fustat for the tests and the scripts, never part of an entry: faces
-// built from `@fontsource-variable/fustat` (dev only) with the table
-// builder, and static instances of each weight, which resvg needs to draw
-// a weight other than the variable font's default.
+// Fustat as a host's own font, for the tests and the scripts, never part
+// of an entry: faces built from `@fontsource-variable/fustat` (dev only)
+// with the table builder, and static instances of each weight, which resvg
+// needs to draw a weight other than the variable font's default. Fustat is
+// also the bundled family, whose name a font set may not take, so these
+// faces and files carry the package's own name, Fustat Variable.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { brotliDecompressSync } from 'node:zlib';
@@ -12,8 +14,10 @@ import {
   type HarfBuzz,
   type HbSubsetExports,
   instanceFont,
+  sfntTables,
   stackFaces,
   toSfnt,
+  writeSfnt,
 } from '@drawsmith/core/text/build';
 import * as hb from 'harfbuzzjs';
 
@@ -21,6 +25,55 @@ const resolve = createRequire(import.meta.url).resolve;
 const harfbuzz = hb as unknown as HarfBuzz;
 const brotli = (d: Uint8Array): Uint8Array =>
   new Uint8Array(brotliDecompressSync(d));
+
+/** The family the faces and files are named. */
+export const FUSTAT_FAMILY = 'Fustat Variable';
+
+/** A font with its family named `family` in a `name` table of its own
+ *  (family, style, full and PostScript names, typographic family), so a
+ *  renderer registers it under that name. */
+export function renamed(sfnt: Uint8Array, family: string): Uint8Array {
+  const records: [number, string][] = [
+    [1, family],
+    [2, 'Regular'],
+    [4, family],
+    [6, family.replace(/\s+/g, '')],
+    [16, family],
+  ];
+  const strings = records.map(([, text]) => {
+    const bytes = new Uint8Array(text.length * 2);
+    for (let i = 0; i < text.length; i++) {
+      bytes[2 * i] = text.charCodeAt(i) >> 8;
+      bytes[2 * i + 1] = text.charCodeAt(i) & 0xff;
+    }
+    return bytes;
+  });
+  const head = 6 + 12 * records.length;
+  const table = new Uint8Array(strings.reduce((n, b) => n + b.length, head));
+  const v = new DataView(table.buffer);
+  v.setUint16(2, records.length);
+  v.setUint16(4, head);
+  let at = 0;
+  records.forEach(([id], i) => {
+    const r = 6 + 12 * i;
+    v.setUint16(r, 3); // Windows
+    v.setUint16(r + 2, 1); // Unicode BMP
+    v.setUint16(r + 4, 0x409); // English
+    v.setUint16(r + 6, id);
+    v.setUint16(r + 8, (strings[i] as Uint8Array).length);
+    v.setUint16(r + 10, at);
+    table.set(strings[i] as Uint8Array, head + at);
+    at += (strings[i] as Uint8Array).length;
+  });
+  const tables = [...sfntTables(sfnt)].map(([tag, data]) => ({
+    tag,
+    data: tag === 'name' ? table : data.slice(),
+  }));
+  return writeSfnt(
+    new DataView(sfnt.buffer, sfnt.byteOffset).getUint32(0),
+    tables
+  );
+}
 
 /** Fustat's script subsets in the order a face reads them, with the
  *  `unicode-range` the package's stylesheet gives each. */
@@ -71,9 +124,12 @@ export async function fustatInstance(
     );
     subsetter = made.instance.exports as HbSubsetExports;
   }
-  return instanceFont(subsetter, toSfnt(fustatFile(subset).bytes, { brotli }), {
-    wght: weight,
-  });
+  return renamed(
+    instanceFont(subsetter, toSfnt(fustatFile(subset).bytes, { brotli }), {
+      wght: weight,
+    }),
+    FUSTAT_FAMILY
+  );
 }
 
 /** The Fustat face at a weight, Latin then Arabic. */
@@ -84,6 +140,7 @@ export function fustatFace(weight: number): FaceData {
         buildFace(fustatFile(s.name).bytes, {
           harfbuzz,
           brotli,
+          family: FUSTAT_FAMILY,
           weight,
           unicodeRange: s.range,
         }).face

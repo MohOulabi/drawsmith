@@ -1,0 +1,134 @@
+# Lineweight
+
+Lineweight is Drawsmith's design system, kept as a [shadcn](https://ui.shadcn.com) registry: the tokens, the primitives (buttons, menus, dialogs, fields), the icons, and the complete diagram editor built from them. It is never published as a package. A host copies what it wants into its own project and owns that code from then on, as with any shadcn component.
+
+`examples/lineweight` shows every part in every state (`bun run --cwd examples/lineweight dev`, port 3144), with the editor on its own page (`/editor.html`), and `examples/workflow` is a small product built on the editor.
+
+## Adding a part to a host
+
+The registry is described by `registry.json`. `bun run --cwd registry build:registry` writes one JSON file per item to `registry/dist/r` with the shadcn command line. Serve that folder wherever the host's team keeps it, then, in the host's project (one set up for shadcn with Tailwind 4):
+
+```sh
+npx shadcn@latest add https://<where-it-is-served>/r/lineweight.json     # the tokens, first
+npx shadcn@latest add https://<where-it-is-served>/r/whole-editor.json   # the complete editor
+```
+
+An item brings the items it needs (`registryDependencies`) and names the packages it imports (`dependencies`), so adding `whole-editor` brings every part of the editor, the primitives they are drawn with, and `@drawsmith/core` and `@drawsmith/react`. The host's page imports the engine's `theme.css` and `fonts.css` as any Drawsmith page does.
+
+## The parts
+
+| Item | What it is |
+| --- | --- |
+| `lineweight` | The tokens (`--lw-*`) for the light theme Galley and the dark theme Lampblack, wired into Tailwind, into the variables shadcn's components read, and into the engine's `--drawsmith-*` colours. |
+| `utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
+| `icons` | The icon set, one module per icon. |
+| `alert`, `breadcrumb`, `button`, `collapsible`, `command`, `context-menu`, `dialog`, `direction`, `dropdown-menu`, `input`, `kbd`, `label`, `menu-styles`, `popover`, `portal-container`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `table`, `tabs`, `toggle-group`, `toggle`, `toolbar`, `tooltip` | The primitives, started from shadcn's own and redrawn. |
+| `swatch-picker` | The pigment swatches, as a radio group. |
+| `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
+| `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, and the arrange calls. |
+| `editor-toolbar` | `EditorToolbar`, the document bar. |
+| `tool-rail` | `ToolRail`, `RailItem`: the tools and the shape palette. |
+| `zoom-control` | `ZoomControl`. |
+| `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
+| `command-palette` | `CommandPalette`. |
+| `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`. |
+| `element-list` | `ElementList`, every element as a tree. |
+| `history-list` | `HistoryList`, every step by name. |
+| `minimap` | `Minimap`. |
+| `export-dialog`, `import-dialog` | `ExportDialog`, `ImportDialog`. |
+| `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
+| `whole-editor` | `Editor`: the shell with every part in place. |
+
+## Restyling a part without copying it again
+
+A host that has copied a part can change anything in it. One that only wants to restyle or extend a part can do it from outside:
+
+- Every exported component takes `className`, merged after its own classes with `cn`, so a host's class wins.
+- Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
+- Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
+- Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
+
+### Slots and states
+
+The parts as the complete editor draws them. Slots marked as the primitive's are set by the primitive the part is drawn with; their states marked (Radix) or (cmdk) are set by that library. `scripts/registry-slots.test.ts` and the editor page's check (`bun run --cwd examples/lineweight check`, the block "every documented slot and state") fail when a part loses a slot or a state listed here.
+
+| Part | `data-slot` | States | Says which |
+| --- | --- | --- | --- |
+| `EditorShell` | `editor` | | `dir`, `data-theme` |
+| `EditorShell` | `editor-frame` | `data-narrow` | |
+| `EditorShell` | `editor-region` | `data-state=open\|closed` (lists, panels), `data-over` | `data-editor-region`: `toolbar`, `rail`, `lists`, `canvas`, `panels` |
+| `EditorShell` | `editor-corner` | | `data-corner`: `zoom`, `minimap` |
+| `EditorShell` | `editor-text-view` | | |
+| `EditorShell` | `editor-portal` | | |
+| `BarButton` (every button in the bars, the rail and the zoom control), `RailItem` | `bar-button` | `data-state=on\|off` (a tool or toggle), `data-state=open\|closed` (a column's toggle, or a button that opens a popover or menu: Radix), `data-disabled`, `data-armed` (a shape in the rail) | `data-action`, `data-command`, `data-tool`, `data-shape`, `data-toggle` |
+| `EditorToolbar` | `document-bar` | | |
+| `EditorToolbar` | `document-file` | | |
+| `EditorToolbar` | `document-name` | | |
+| `EditorToolbar` | `document-state` | | |
+| `EditorToolbar` | `document-group` | | `data-group`: `history`, `arrange` |
+| `EditorToolbar` | `document-action` | | |
+| `ToolRail` | `tool-rail` | | |
+| `ToolRail` | `tool-rail-shapes` | | |
+| `ToolRail` | `tool-rail-end` | | |
+| `ToolRail`, More shapes | `shape-search` | | |
+| `ToolRail`, More shapes | `shape-list` | | |
+| `ToolRail`, More shapes | `shape-group` | | `data-group` |
+| `ToolRail`, More shapes | `shape-option` | `data-active`, `data-armed` | `data-shape` |
+| `ToolRail`, More shapes | `shape-empty` | | |
+| `ShapePreview` | `shape-preview` | | |
+| `HeadGlyph` (the arrowheads in the inspector) | `head-glyph` | | |
+| `ZoomControl` | `zoom-control` | | |
+| `ZoomControl` | `zoom-readout` | `data-state=open\|closed` (Radix) | |
+| `EditorContextMenu` (the primitive's) | `context-menu-content` | `data-state=open` (Radix) | `data-subject`: `canvas`, `edge`, `many` |
+| `EditorContextMenu` (the primitive's) | `context-menu-item` | `data-disabled` (Radix), `data-highlighted` (Radix) | `data-action`, `data-command` |
+| `EditorContextMenu` (the primitive's) | `context-menu-sub-trigger` | `data-state=open\|closed` (Radix) | `data-action` |
+| `EditorContextMenu` (the primitive's) | `context-menu-radio-item` | `data-state=checked\|unchecked` (Radix) | `data-pigment` |
+| `CommandPalette` (the primitive's) | `command` | | |
+| `CommandPalette` (the primitive's) | `command-input` | | |
+| `CommandPalette` (the primitive's) | `command-group` | | |
+| `CommandPalette` (the primitive's) | `command-item` | `data-selected=true\|false` (cmdk), `data-disabled=true\|false` (cmdk) | `data-id` |
+| `CommandPalette` (the primitive's) | `command-empty` | | |
+| `Inspector` | `inspector` | `data-empty`, `data-multiple` | |
+| `Inspector` | `inspector-heading` | | |
+| `Inspector` | `inspector-title` | | |
+| `Inspector` | `inspector-section` | | `data-section` |
+| `Inspector`, `TextField`, `NumberField`, `ChoiceField` | `inspector-field` | `data-mixed`, `data-refused` (text it will not set) | `data-field` |
+| `FieldProblem` | `field-problem` | | |
+| `Inspector` | `shape-picker` | | |
+| `Inspector` | `pigment-name` | | |
+| `SwatchPicker` | `swatch-picker` | | |
+| `SwatchPicker` | `swatch` | `data-state=checked\|unchecked` (Radix) | `data-pigment` |
+| `ElementList` | `element-list` | | |
+| `ElementList` | `element-count` | | |
+| `ElementList` | `element-tree` | | |
+| `ElementList` | `element-row` | `data-state=open\|closed` (a frame or group), `data-selected`, `data-active`, `data-hidden`, `data-locked`, `data-renaming` | `data-id`, `data-kind` |
+| `ElementList` | `element-disclosure` | | |
+| `ElementList` | `element-picture` | | |
+| `ElementList` | `element-name` | | |
+| `ElementList` | `element-toggle` | `data-state=on\|off` | `data-toggle`: `hidden`, `locked` |
+| `ElementList` | `rename` | | |
+| `ElementList` | `drop-line` | | |
+| `ElementList` | `element-empty` | | |
+| `HistoryList` | `history-list` | | |
+| `HistoryList` | `history-rows` | | |
+| `HistoryList` | `history-row` | `data-current`, `data-undone`, `data-active` | `data-history`, `data-step` |
+| `HistoryList` | `history-title` | | |
+| `HistoryList` | `history-note` | | |
+| `HistoryList` | `history-dropped` | | |
+| `Minimap` | `minimap` | `data-state=open\|closed` | |
+| `Minimap` | `minimap-view` | | |
+| `Minimap` | `minimap-frame` | | |
+| `Minimap` | `minimap-toggle` | | `data-action`: `show-minimap`, `hide-minimap` |
+| `ExportDialog`, `ImportDialog`, `CommandPalette` (the primitive's) | `dialog-content` | `data-state=open` (Radix) | `data-dialog`: `export`, `import` |
+| `ExportDialog` | `export-body` | `data-busy` | |
+| `ExportDialog` | `export-format` | | |
+| `ExportDialog` | `export-scope` | | |
+| `ExportDialog` | `export-name` | | |
+| `ExportDialog` | `export-text` | | |
+| `ExportDialog` | `export-warnings` | | |
+| `ImportDialog` | `import-drop` | `data-dragging` | |
+| `ImportDialog` | `import-text` | | |
+| `ImportDialog` | `import-file` | | |
+| `ImportDialog` | `import-said` | `data-refused` | |
+| `ImportDialog` | `import-summary` | | |
+| `ImportDialog` | `import-warnings` | | |

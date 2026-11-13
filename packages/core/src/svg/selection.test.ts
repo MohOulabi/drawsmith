@@ -3,7 +3,7 @@ import type { Geometry } from '../geometry/types';
 import { layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
 import type { DiagramDoc } from '../model/types';
-import { defaultShapeRegistry } from '../shapes';
+import { shapeRegistry } from '../shapes';
 import { createTableMeasurer } from '../text';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { measure } from './measure/measure';
@@ -20,7 +20,7 @@ async function drawn(
   const read = fromMermaid(text);
   if (read.status !== 'ok') throw new Error('not a diagram');
   const doc = read.doc;
-  const shapes = defaultShapeRegistry;
+  const shapes = shapeRegistry();
   const measured = measure(doc, { shapes, measurer });
   const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
   if (!out.ok) throw new Error('no layout');

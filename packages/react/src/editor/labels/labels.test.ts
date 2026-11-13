@@ -5,6 +5,7 @@ import {
   type ElementCounts,
   type Labels,
   mergeLabels,
+  stepTitle,
 } from './labels';
 
 const none: ElementCounts = { nodes: 0, edges: 0, groups: 0 };
@@ -37,6 +38,49 @@ describe('labels', () => {
   it('names every built-in command', () => {
     expect(Object.keys(DEFAULT_LABELS.commands).sort()).toEqual(
       Object.keys(BUILTIN_COMMANDS).sort()
+    );
+  });
+
+  it('titles the step of every built-in command', () => {
+    expect(Object.keys(DEFAULT_LABELS.steps).sort()).toEqual(
+      Object.keys(BUILTIN_COMMANDS).sort()
+    );
+  });
+
+  it('turns a step’s name into words', () => {
+    const t = (s: Parameters<typeof stepTitle>[0]) => stepTitle(s);
+    expect(t({ command: 'moveBy', ids: ['a', 'b', 'c'] })).toBe(
+      'Moved 3 elements'
+    );
+    expect(t({ command: 'moveBy', ids: ['a'], names: ['Cart'] })).toBe(
+      'Moved Cart'
+    );
+    expect(
+      t({ command: 'relabel', ids: ['a'], names: ['Paid?'], value: 'Paid?' })
+    ).toBe('Renamed Paid?');
+    expect(
+      t({ command: 'connect', ids: ['a', 'b'], names: ['Cart', 'Checkout'] })
+    ).toBe('Connected Cart to Checkout');
+    expect(t({ command: 'setDirection', ids: [], value: 'LR' })).toBe(
+      'Set the direction to left to right'
+    );
+    expect(
+      t({ command: 'setHidden', ids: ['a'], names: [''], value: true })
+    ).toBe('Hid 1 element');
+    expect(t({ command: 'addNode', ids: ['a'], names: ['Two\nlines'] })).toBe(
+      'Added Two lines'
+    );
+    expect(t({})).toBe('Edited');
+    expect(t({ label: 'Imported a sketch' })).toBe('Imported a sketch');
+    expect(t({ command: 'custom:load-balance', ids: [] })).toBe('Load balance');
+    const own = mergeLabels({
+      steps: { 'custom:load-balance': w => `Balanced ${w.count}` },
+    });
+    expect(stepTitle({ command: 'custom:load-balance', ids: ['a'] }, own)).toBe(
+      'Balanced 1'
+    );
+    expect(stepTitle({ command: 'moveBy', ids: ['a', 'b'] }, own)).toBe(
+      'Moved 2 elements'
     );
   });
 

@@ -1,5 +1,7 @@
 // The font files this package ships in dist/fonts for the PNG entries: the
-// five Inter Arabic faces copied from @drawsmith/core's fonts folder, and
+// four Fustat faces and the four Inter Arabic faces behind them (cut to
+// the Greek, Cyrillic and symbols Fustat lacks) copied from
+// @drawsmith/core's fonts folder, and
 // Noto Emoji, the monochrome emoji face, unpacked from the WOFF files of
 // @fontsource/noto-emoji into TrueType, which resvg reads. Fontsource
 // splits the face into subsets by character range, and each subset is
@@ -27,16 +29,16 @@ export const FONTS_OUT: string = join(PACKAGE_DIR, 'dist', 'fonts');
 
 const CORE_FONTS = join(PACKAGE_DIR, '..', 'core', 'fonts');
 
-/** The Inter Arabic faces, as core names them. */
-export const INTER_FILES: readonly string[] = [
-  'InterArabic-Regular.ttf',
-  'InterArabic-Medium.ttf',
-  'InterArabic-SemiBold.ttf',
-  'InterArabic-Bold.ttf',
-  'InterArabic-Italic.ttf',
+const FACES = ['Regular', 'Medium', 'SemiBold', 'Bold'];
+
+/** The default family's files, as core names them: Fustat's faces, then
+ *  Inter Arabic's. */
+export const CORE_FILES: readonly string[] = [
+  ...FACES.map(face => `Fustat-${face}.ttf`),
+  ...FACES.map(face => `InterArabicFallback-${face}.ttf`),
 ];
 
-const LICENSES = ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'];
+const LICENSES = ['Fustat-OFL.txt', 'Inter-OFL.txt', 'NotoSansArabic-OFL.txt'];
 const EMOJI_WOFF = /^noto-emoji-(\w+)-400-normal\.woff$/;
 
 /** The folder of @fontsource/noto-emoji, as installed. */
@@ -62,14 +64,14 @@ function emojiName(woff: string): string {
 export function writeFonts(out: string = FONTS_OUT, force = false): string {
   const emoji = emojiWoffFiles();
   const wanted = [
-    ...INTER_FILES,
+    ...CORE_FILES,
     ...LICENSES,
     ...emoji.map(emojiName),
     'NotoEmoji-OFL.txt',
   ];
   if (!force && wanted.every(f => existsSync(join(out, f)))) return out;
   mkdirSync(out, { recursive: true });
-  for (const f of [...INTER_FILES, ...LICENSES])
+  for (const f of [...CORE_FILES, ...LICENSES])
     copyFileSync(join(CORE_FONTS, f), join(out, f));
   const from = emojiPackage();
   for (const f of emoji)

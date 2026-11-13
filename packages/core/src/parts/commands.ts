@@ -1,0 +1,184 @@
+/* Named commands: the built-ins and a host's own. Editing code: this file
+   is reached only through `@drawsmith/core/edit`. */
+
+import {
+  addNode,
+  addRow,
+  addWaypoint,
+  align,
+  autoLayout,
+  autoLayoutSelection,
+  bringForward,
+  bringToFront,
+  clearWaypoints,
+  connect,
+  connectSelected,
+  deleteElements,
+  distribute,
+  duplicate,
+  frameSelection,
+  group,
+  insertTemplate,
+  moveBy,
+  moveGroup,
+  moveLayer,
+  moveWaypoint,
+  paste,
+  patch,
+  reconnect,
+  relabel,
+  removeRow,
+  removeWaypoint,
+  renameGroup,
+  reorderLayer,
+  resize,
+  sendBackward,
+  sendToBack,
+  setBackground,
+  setCollapsed,
+  setDirection,
+  setGrid,
+  setGridSize,
+  setGroup,
+  setHidden,
+  setLayout,
+  setLocked,
+  setMessageY,
+  setRow,
+  setWaypoints,
+  styleSelection,
+  tidy,
+  tidySelection,
+  toggleGrid,
+  ungroup,
+} from '../commands';
+import type { Command } from '../commands/types';
+import type { ApplyResult, DiagramStore, RunOptions } from '../store/store';
+import {
+  functionsProblem,
+  listProblems,
+  type Registry,
+  registryFor,
+} from './registry';
+
+/** A command under a name, so a command palette or a keyboard map can list
+ *  it and run it by name. */
+export interface CommandEntry {
+  /** A built-in command's name (`addNode`), or `custom:<name>`. */
+  readonly name: string;
+  /** Takes any arguments: `runCommand` passes them through unchecked, so a
+   *  host command should read them defensively. */
+  readonly run: Command<never>;
+  /** What a palette shows. Absent: the palette makes one from the name. */
+  readonly title?: string;
+  /** Whether it needs arguments to do anything (true) or acts on the
+   *  selection with none (false), so a palette knows whether to list it.
+   *  Absent: not said. */
+  readonly takesArgs?: boolean;
+}
+
+/** The built-in commands, by their stable names: the names they are
+ *  exported under. */
+export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
+  addNode,
+  addRow,
+  addWaypoint,
+  align,
+  autoLayout,
+  autoLayoutSelection,
+  bringForward,
+  bringToFront,
+  clearWaypoints,
+  connect,
+  connectSelected,
+  deleteElements,
+  distribute,
+  duplicate,
+  frameSelection,
+  group,
+  insertTemplate,
+  moveBy,
+  moveGroup,
+  moveLayer,
+  moveWaypoint,
+  paste,
+  patch,
+  reconnect,
+  relabel,
+  removeRow,
+  removeWaypoint,
+  renameGroup,
+  reorderLayer,
+  resize,
+  sendBackward,
+  sendToBack,
+  setBackground,
+  setCollapsed,
+  setDirection,
+  setGrid,
+  setGridSize,
+  setGroup,
+  setHidden,
+  setLayout,
+  setLocked,
+  setMessageY,
+  setRow,
+  setWaypoints,
+  styleSelection,
+  tidy,
+  tidySelection,
+  toggleGrid,
+  ungroup,
+};
+
+/** The built-in commands and those a host gave, by name. */
+export type CommandRegistry = Registry<CommandEntry>;
+
+/** Why a host's command cannot be used, or undefined when it can. */
+export function commandProblem(entry: CommandEntry): string | undefined {
+  const name = (entry as { name?: unknown } | undefined)?.name;
+  if (typeof name === 'string' && Object.hasOwn(BUILTIN_COMMANDS, name))
+    return `${name} is a built-in command; host commands are named custom:<name>`;
+  return (
+    functionsProblem(entry, ['run']) ??
+    (entry.title !== undefined && typeof entry.title !== 'string'
+      ? 'title must be a string'
+      : entry.takesArgs !== undefined && typeof entry.takesArgs !== 'boolean'
+        ? 'takesArgs must be true or false'
+        : undefined)
+  );
+}
+
+/** Every problem that keeps a list of commands from being used.
+ *  @internal */
+export function commandListProblems(list: unknown): string[] {
+  return listProblems('commands', list, commandProblem);
+}
+
+/** The registry for a host's list of commands: the built-ins, then the
+ *  list; see `registryFor`. @internal */
+export const commandRegistry: (
+  list?: readonly CommandEntry[]
+) => CommandRegistry = /* @__PURE__ */ registryFor(
+  'commands',
+  commandProblem,
+  Object.entries(BUILTIN_COMMANDS).map(([name, run]) => ({ name, run }))
+);
+
+/** Runs the command named `name`, a built-in or one of `commands`, on
+ *  `store`. Throws when no command has that name, or when the list cannot
+ *  be used. */
+export function runCommand(
+  store: DiagramStore,
+  commands: readonly CommandEntry[] | undefined,
+  name: string,
+  args?: unknown,
+  options?: RunOptions
+): ApplyResult {
+  const entry = commandRegistry(commands).get(name);
+  if (!entry) throw new Error(`runCommand: no command is named ${name}`);
+  return store.run(entry.run as Command<unknown>, args, {
+    command: name,
+    ...options,
+  });
+}

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE_KEYS } from '../model/constants';
 import { contrast, isHexColor, luminance, mixOklab } from './color';
 import { embeddedCss, scopedThemeCss, themeCss, themeVariables } from './css';
-import { createTheme, DEFAULT_THEME, inkOnFill, softTint } from './theme';
+import {
+  createTheme,
+  DEFAULT_THEME,
+  faintTint,
+  hexInkShare,
+  inkOnFill,
+  inkTint,
+  onTint,
+  softTint,
+  TEXT_CONTRAST,
+} from './theme';
 
 describe('mixOklab', () => {
   it('gives the base at 0 and the colour at 1', () => {
@@ -44,7 +54,7 @@ describe('the theme', () => {
     expect(t.node.padding).toBe(DEFAULT_THEME.node.padding);
     expect(t.light.palette.teal).toBe('#0f766e');
     expect(t.light.palette.rose).toBe(DEFAULT_THEME.light.palette.rose);
-    expect(DEFAULT_THEME.light.palette.teal).toBe('#0d9488');
+    expect(DEFAULT_THEME.light.palette.teal).toBe('#387e7e');
     const vars = new Map(themeVariables(t, 'light'));
     expect(vars.get('--drawsmith-teal-soft')).toBe(
       softTint(t, 'light', 'teal')
@@ -158,16 +168,76 @@ describe('ink on an author fill', () => {
     expect(inkOnFill(DEFAULT_THEME, '#000')?.ink).toBe(light);
   });
 
-  it('keeps muted text readable and apart from the ink', () => {
-    for (const fill of ['#fee2e2', '#1e293b', '#0f766e']) {
+  it('keeps muted text readable, and apart from the ink where there is room', () => {
+    for (const fill of ['#fee2e2', '#1e293b', '#0f766e', '#7f7f7f']) {
       const ink = inkOnFill(DEFAULT_THEME, fill);
-      expect(ink?.muted).not.toBe(ink?.ink);
-      expect(contrast(ink?.muted ?? '', fill)).toBeGreaterThan(3);
+      const room = contrast(ink?.ink ?? '', fill) > TEXT_CONTRAST + 0.5;
+      expect(ink?.muted !== ink?.ink).toBe(room);
+      expect(contrast(ink?.muted ?? '', fill)).toBeGreaterThanOrEqual(
+        Math.min(TEXT_CONTRAST, contrast(ink?.ink ?? '', fill))
+      );
     }
   });
 
   it('leaves a mostly transparent fill to the theme', () => {
     expect(inkOnFill(DEFAULT_THEME, '#1e293b33')).toBeUndefined();
-    expect(inkOnFill(DEFAULT_THEME, '#1e293b99')?.ink).toBe(light);
+    // Over the light ground this navy shows grey, which the theme's own
+    // ink (dark there, light in dark mode) reads on better than either
+    // fixed ink.
+    expect(inkOnFill(DEFAULT_THEME, '#1e293b99')).toBeUndefined();
+    expect(inkOnFill(DEFAULT_THEME, '#1e293bdd')?.ink).toBe(light);
+  });
+});
+
+describe('text in a colour', () => {
+  it('gives every palette colour a text form that reads on its tints and the ground', () => {
+    for (const mode of ['light', 'dark'] as const)
+      for (const key of PALETTE_KEYS) {
+        const c = DEFAULT_THEME[mode];
+        const text = inkTint(DEFAULT_THEME, mode, key);
+        for (const ground of [
+          c.background,
+          softTint(DEFAULT_THEME, mode, key),
+          faintTint(DEFAULT_THEME, mode, key),
+        ])
+          expect(contrast(text, ground)).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      }
+  });
+
+  it('leaves a colour that already reads as it is', () => {
+    expect(inkTint(DEFAULT_THEME, 'light', 'indigo')).toBe(
+      DEFAULT_THEME.light.palette.indigo
+    );
+    expect(inkTint(DEFAULT_THEME, 'dark', 'amber')).toBe(
+      DEFAULT_THEME.dark.palette.amber
+    );
+  });
+
+  it('darkens a light colour towards the ink, no further than it must', () => {
+    const graphite = inkTint(DEFAULT_THEME, 'light', 'slate');
+    expect(graphite).not.toBe(DEFAULT_THEME.light.palette.slate);
+    const ground = softTint(DEFAULT_THEME, 'light', 'slate');
+    expect(contrast(graphite, ground)).toBeLessThan(TEXT_CONTRAST + 0.3);
+  });
+
+  it('falls back to muted ink where the colour would be mostly ink', () => {
+    const pale = createTheme({ light: { palette: { amber: '#fff8e0' } } });
+    expect(inkTint(pale, 'light', 'amber')).toBe(pale.light.muted);
+  });
+
+  it('finds one share of ink for a hex colour that serves both modes', () => {
+    const share = hexInkShare(DEFAULT_THEME, '#7f7f7f');
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThanOrEqual(0.5);
+    expect(hexInkShare(DEFAULT_THEME, '#fffbe6')).toBeUndefined();
+  });
+
+  it('puts on a palette fill the ink that reads better on it', () => {
+    expect(onTint(DEFAULT_THEME, 'light', 'indigo')).toBe(
+      DEFAULT_THEME.dark.ink
+    );
+    expect(onTint(DEFAULT_THEME, 'dark', 'indigo')).toBe(
+      DEFAULT_THEME.light.ink
+    );
   });
 });

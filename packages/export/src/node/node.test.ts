@@ -8,7 +8,7 @@ import type {
   SceneTransform,
 } from '@drawsmith/core/svg';
 import { createTableMeasurer, type FaceData } from '@drawsmith/core/text';
-import { INTER_ARABIC_400_ITALIC } from '@drawsmith/core/text/faces/400-italic';
+import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
 import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
@@ -55,7 +55,7 @@ function ink(
 
 function textSvg(
   text: string,
-  family = "'Inter Arabic', 'Noto Emoji'"
+  family = "Fustat, 'Inter Arabic', 'Noto Emoji'"
 ): string {
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">' +
@@ -63,6 +63,14 @@ function textSvg(
     `<text x="10" y="44" font-size="36" font-family="${family}" fill="#000000">${text}</text></svg>`
   );
 }
+
+/** Inter Arabic's whole bold file from core: a font with Latin letters
+ *  that are not the bundled family's (the PNG entries ship Inter Arabic
+ *  cut to what Fustat lacks). */
+const INTER_BOLD = new URL(
+  '../../../core/fonts/InterArabic-Bold.ttf',
+  import.meta.url
+).pathname;
 
 describe('renderPng on a server', () => {
   it('draws an SVG from renderDiagram at the scale asked', async () => {
@@ -140,12 +148,12 @@ describe('renderPng on a server', () => {
     if (!scene) throw new Error('corpus diagram missing');
     const svg = svgOf(scene);
     const withEmoji = decodePng((await renderPng(svg)).png);
-    const inter = bundledFontFiles().filter(f => f.includes('InterArabic'));
+    const text = bundledFontFiles().filter(f => !f.includes('NotoEmoji'));
     const without = new Resvg(flattenSvg(svg), {
       font: {
-        fontFiles: inter,
+        fontFiles: text,
         loadSystemFonts: false,
-        defaultFontFamily: 'Inter Arabic',
+        defaultFontFamily: 'Fustat',
       },
       logLevel: 'off',
     }).render().pixels;
@@ -156,29 +164,27 @@ describe('renderPng on a server', () => {
   });
 
   it('uses a font a host registers, under a family of its own', async () => {
-    const bold = readFileSync(join(bundledFontDir(), 'InterArabic-Bold.ttf'));
+    const bold = readFileSync(INTER_BOLD);
     const brand = renameFont(new Uint8Array(bold), 'Test Brand');
     const svg = textSvg('Hello', "'Test Brand'");
     const plain = decodePng((await renderPng(svg)).png);
     const own = decodePng((await renderPng(svg, { fonts: [brand] })).png);
-    /* Without it the text falls back to Inter Arabic Regular; with it the
-       bold outlines are drawn. */
+    /* Without it the text falls back to the bundled Fustat Regular; with it
+       Inter's bold outlines are drawn. */
     expect(ink(own)).toBeGreaterThan(ink(plain) * 1.15);
   });
 
   it('draws a block set in a second family in that family', async () => {
-    // The bundled italic under a family name of its own stands in for a
-    // second font: its tables measure the block, its file draws it.
-    const italic = readFileSync(
-      join(bundledFontDir(), 'InterArabic-Italic.ttf')
-    );
-    const slanted = renameFont(new Uint8Array(italic), 'Slanted Face');
+    // The bundled bold under a family name and weight of its own stands
+    // in for a second font: its tables measure the block, its file draws
+    // it.
+    const bold = readFileSync(join(bundledFontDir(), 'Fustat-Bold.ttf'));
+    const slanted = renameFont(new Uint8Array(bold), 'Slanted Face');
     expect(fontFamilies(slanted)).toEqual(['Slanted Face']);
     const face: FaceData = {
-      ...INTER_ARABIC_400_ITALIC,
+      ...FUSTAT_700,
       family: 'Slanted Face',
       weight: 500,
-      italic: false,
     };
     const drawn = await renderDiagram(
       {
@@ -198,21 +204,23 @@ describe('renderPng on a server', () => {
     const svg = drawn.svg;
     expect(svg).toContain('font-family="Slanted Face"');
     const own = await renderPng(svg, { fonts: [slanted], scale: 2 });
-    // the same text in the bundled upright face, and in the bundled italic
+    // the same text in the bundled medium face, and in the bundled bold
     const bundled = await renderPng(svg, { scale: 2 });
-    const asItalic = await renderPng(
-      svg.replace('font-family="Slanted Face"', 'font-style="italic"'),
+    const asBold = await renderPng(
+      svg
+        .replace('font-family="Slanted Face" ', '')
+        .replace('font-weight="500"', 'font-weight="700"'),
       { scale: 2 }
     );
     const pixels = (png: Uint8Array) => decodePng(png).data;
     expect(Buffer.compare(pixels(own.png), pixels(bundled.png))).not.toBe(0);
     // glyphs, not boxes: the very outlines of the face it was given
-    expect(Buffer.compare(pixels(own.png), pixels(asItalic.png))).toBe(0);
+    expect(Buffer.compare(pixels(own.png), pixels(asBold.png))).toBe(0);
     expect(ink(decodePng(own.png))).toBeGreaterThan(0);
   });
 
   it('reads extra fonts as files and as WOFF', async () => {
-    const path = join(bundledFontDir(), 'InterArabic-Bold.ttf');
+    const path = INTER_BOLD;
     const svg = textSvg('Hi');
     const a = await renderPng(svg, { fonts: [path] });
     expect(a.width).toBe(120);

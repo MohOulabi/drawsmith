@@ -153,7 +153,7 @@ async function measuredLines(source: string): Promise<Measures> {
   const read = fromMermaid(source);
   if (read.status !== 'ok') return {};
   const m = measure(read.doc, {
-    shapes: shapes.defaultShapeRegistry,
+    shapes: shapes.shapeRegistry(),
     measurer: createTableMeasurer(faces.DEFAULT_FACES),
   }) as import('../../../packages/core/src/svg/index.ts').Measured;
   type Block = { lines: string[]; widths: number[] } | undefined;
@@ -371,7 +371,7 @@ try {
     { weight: string; loaded: boolean }[]
   >(`(() => {
     const used = new Set([...document.querySelectorAll('${PLAY} text')].map(t => getComputedStyle(t).fontWeight));
-    return [...used].map(w => ({ weight: w, loaded: document.fonts.check(w + ' 15px "Inter Arabic"') && [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Inter Arabic' && f.weight === w && f.status === 'loaded') }));
+    return [...used].map(w => ({ weight: w, loaded: document.fonts.check(w + ' 15px Fustat') && [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Fustat' && f.weight === w && f.status === 'loaded') }));
   })()`);
   check(
     'the diagram fonts are loaded',
@@ -382,8 +382,8 @@ try {
     `getComputedStyle(document.querySelector('${PLAY} text')).fontFamily`
   );
   check(
-    'labels are drawn in Inter Arabic',
-    familyUsed.startsWith('"Inter Arabic"'),
+    'labels are drawn in Fustat',
+    /^"?Fustat"?,/.test(familyUsed),
     familyUsed
   );
   const over = await overflowing(PLAY);
@@ -462,7 +462,7 @@ try {
     );
     await settle();
     const early = await evaluate<{ picture: string; loaded: boolean }>(
-      `({ picture: ${pictureOf(PLAY)}, loaded: [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Inter Arabic' && f.status === 'loaded') })`
+      `({ picture: ${pictureOf(PLAY)}, loaded: [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Fustat' && f.status === 'loaded') })`
     );
     await evaluate('document.fonts.ready.then(() => true)');
     await settle();
@@ -1371,14 +1371,140 @@ try {
       { timing: true }
     );
     await shot('13-large-at-100');
+
+    // Marks: a hundred of the nodes in view marked, changed ten times a
+    // second from outside React. No element is added or removed, only the
+    // mark is written on the items whose mark changed, every frame stays
+    // under the bar, and from far away a marked node is drawn alone over
+    // the merged drawing.
+    console.log('\nmarks');
+    type MarkRun = {
+      busy: number[];
+      writes: number;
+      changes: number;
+      childList: number;
+      other: number;
+      marked: number;
+      drawn: number;
+    };
+    let markRun: MarkRun | null = null;
+    const markFrames = await holdFrames(pace, async () => {
+      markRun = await evaluate<MarkRun>(`new Promise(done => {
+        const svg = document.querySelector('${PLAY} svg');
+        // The nodes drawn now, then others of the diagram, a hundred in all:
+        // those culled out of the page are marked too, and draw nothing.
+        const drawn = [...new Set(Array.from(svg.querySelectorAll('[data-drawsmith-kind="node"]'), g => g.dataset.drawsmithId))];
+        const ids = [...new Set([...drawn, ...window.viewPage.doc.nodes.map(n => n.id)])].slice(0, 100);
+        const marks = window.viewPage.marks;
+        const words = ['waiting', 'running', 'done', 'failed'];
+        const out = { busy: [], writes: 0, changes: 0, childList: 0, other: 0, marked: 0, drawn: 0 };
+        out.drawn = drawn.length;
+        const watch = new MutationObserver(records => {
+          for (const m of records)
+            if (m.type === 'childList') out.childList++;
+            else if (m.attributeName === 'data-drawsmith-mark') out.writes++;
+            else out.other++;
+        });
+        watch.observe(svg, { subtree: true, childList: true, attributes: true });
+        let frame = 0;
+        const tick = () => {
+          frame++;
+          if (frame % 6 === 0) {
+            const start = window.__frameStart || performance.now();
+            const next = {};
+            ids.forEach((id, i) => { next[id] = words[(i + out.changes) % words.length]; });
+            marks.set(next);
+            out.changes++;
+            const ch = new MessageChannel();
+            ch.port1.onmessage = () => out.busy.push(performance.now() - start);
+            ch.port2.postMessage(0);
+          }
+          if (out.changes < 20) requestAnimationFrame(tick);
+          else {
+            watch.takeRecords();
+            watch.disconnect();
+            out.marked = svg.querySelectorAll('[data-drawsmith-mark]').length;
+            marks.set({});
+            done(out);
+          }
+        };
+        requestAnimationFrame(tick);
+      })`);
+      return { busy: (markRun as MarkRun).busy, ok: true };
+    });
+    const mr = markRun as MarkRun | null;
+    console.log(
+      `     ${mr?.changes} changes of 100 marks: ${mr?.writes} attribute writes, ${mr?.childList} elements added or removed, ${mr?.other} other attributes`
+    );
+    check(
+      'changing a hundred marks ten times a second writes only the marks that changed',
+      mr !== null &&
+        mr.drawn > 0 &&
+        mr.marked === Math.min(mr.drawn, 100) &&
+        mr.childList === 0 &&
+        mr.other === 0 &&
+        mr.writes > 0 &&
+        mr.writes <= mr.changes * Math.min(mr.drawn, 100),
+      JSON.stringify({ ...mr, busy: undefined })
+    );
+    check(
+      'and holds 60 frames a second at 2,000 nodes',
+      markFrames.ok,
+      markFrames.detail,
+      { timing: markFrames.rest }
+    );
+    // From far away: zoom out with the wheel until the nodes are merged.
+    const lone = await evaluate<string>(
+      `document.querySelector('${PLAY} svg [data-drawsmith-kind="node"]:not([tabindex="0"])').dataset.drawsmithId`
+    );
+    await evaluate(`window.viewPage.marks.set({ '${lone}': 'running' })`);
+    await evaluate(`new Promise(done => {
+      const svg = document.querySelector('${PLAY} svg');
+      const r = svg.getBoundingClientRect();
+      let i = 0;
+      const step = () => {
+        if (svg.getAttribute('data-far') === '2' || i++ > 200) return done();
+        svg.dispatchEvent(new WheelEvent('wheel', {
+          deltaY: 20, ctrlKey: true,
+          clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+          bubbles: true, cancelable: true,
+        }));
+        requestAnimationFrame(step);
+      };
+      step();
+    })`);
+    await settle();
+    const far = await evaluate<{
+      level: string;
+      marked: string;
+      plain: string;
+    }>(`(() => {
+      const svg = document.querySelector('${PLAY} svg');
+      const shown = g => g ? getComputedStyle(g).display : 'absent';
+      return {
+        level: svg.getAttribute('data-far') ?? '0',
+        marked: shown(svg.querySelector('[data-drawsmith-id="${lone}"][data-drawsmith-kind="node"]')),
+        plain: shown(svg.querySelector('[data-drawsmith-kind="node"]:not([data-drawsmith-mark]):not([tabindex="0"])')),
+      };
+    })()`);
+    check(
+      'merged from far away, a marked node is still drawn alone with its mark',
+      far.level === '2' &&
+        far.marked !== 'none' &&
+        far.marked !== 'absent' &&
+        far.plain === 'none',
+      JSON.stringify(far)
+    );
+    await shot('13b-marked-far');
+    await evaluate('window.viewPage.marks.set({})');
     // Seen from far away the diagram draws less (see far.ts in the React
     // package): labels go below 2.5 px on screen, and below 5 px nodes are
     // merged with the edge lines into a few paths, only the node in the
-    // tab order kept as an element. The services' labels are 15 units and
-    // their nodes 56 tall, so labels go at a zoom of 1/6 and nodes merge at
-    // about 0.09, each with 8% of slack either way.
+    // tab order kept as an element. The services' labels are 14.5 units
+    // and their nodes 56 tall, so labels go at a zoom of about 0.17 and
+    // nodes merge at about 0.09, each with 8% of slack either way.
     console.log('\nlarge diagram from far away');
-    const TEXT_AT = FAR_TEXT_PX / 15;
+    const TEXT_AT = FAR_TEXT_PX / 14.5;
     const BLOCK_AT = FAR_BLOCK_PX / 56;
     const level = () =>
       evaluate<string>(

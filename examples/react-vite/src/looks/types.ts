@@ -24,8 +24,9 @@
 // What a look may not change, so nobody spends time on it:
 //
 // - The diagram's typeface. The engine measures every label from the font
-//   tables of the bundled family, Inter Arabic, and only that family has
-//   tables, so `theme.fonts` must keep it first and a stylesheet must not
+//   tables of the bundled family, Fustat (with Inter Arabic behind it for
+//   Greek, Cyrillic and some symbols), and only that family has tables, so
+//   `theme.fonts` must keep it first and a stylesheet must not
 //   set `font-family` on anything inside `.drawsmith-diagram`. The chrome
 //   around the diagram (the kit's panels, the page in the third view) may
 //   use any font the machine already has, or a CSS stack; no font file is
@@ -97,8 +98,8 @@ export interface Look {
    *   figure's size.
    * - `canvasPadding`: room round the drawing.
    * - `fonts`: the CSS stacks for `sans` (labels), `serif`, `mono` and
-   *   `rounded`. Keep `'Inter Arabic'` first in each one a diagram's
-   *   labels use; see the rules above.
+   *   `rounded`. Keep `Fustat` first in each one a diagram's labels use;
+   *   see the rules above.
    *
    * Every size is in canvas units (one unit is one CSS pixel at 100%).
    * The colours reach the page as `--drawsmith-*` custom properties

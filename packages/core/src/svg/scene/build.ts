@@ -250,32 +250,48 @@ function behind(ctx: Ctx, p: Point): string {
   return best?.fill ?? ctx.background;
 }
 
-/** Fixed text colours when `fill` is an author's hex colour and no text
- *  colour is given; otherwise none, and the theme's colours apply. */
+/** Text colours for a fill the document names, when no text colour is
+ *  given: on an author's hex fill, the fixed inks that read on it, because
+ *  the fill does not follow the theme; on a palette colour, the theme's ink
+ *  for that colour as a fill (`--drawsmith-<key>-on`), for labels and
+ *  secondary text alike. Otherwise none, and the theme's colours apply. */
 function fixedInk(
-  ctx: Ctx,
+  resolver: ColorResolver,
+  theme: Theme,
   textColor: Color | undefined,
   fill: Color | undefined
 ): FixedInk | undefined {
-  if (textColor !== undefined || fill === undefined || !isHexColor(fill))
-    return undefined;
-  return inkOnFill(ctx.theme, fill);
+  if (textColor !== undefined || fill === undefined) return undefined;
+  if (isHexColor(fill)) return inkOnFill(theme, fill);
+  const on = resolver.on(fill);
+  return on === undefined ? undefined : { ink: on, muted: on };
 }
 
-/** The colour for text drawn on a backing: when what is behind it is an
- *  author's hex fill (a highlighted band, a frame), the fixed ink that reads
- *  on that fill, because neither follows the theme; otherwise `fallback`. */
+/** A palette colour's variable as the scene writes it, to read the key
+ *  back from a backing. */
+const PALETTE_VAR = /^var\(--drawsmith-([a-z]+)\)$/;
+
+/** The colour for text drawn on a backing: when what is behind it is a
+ *  fill the document named (an author's hex fill, or a palette colour used
+ *  as a solid fill, on a highlighted band or a frame), the ink that reads
+ *  on that fill; otherwise `fallback`. */
 function inkBehind(ctx: Ctx, backing: string, fallback: string): string {
-  return isHexColor(backing)
-    ? (inkOnFill(ctx.theme, backing)?.ink ?? fallback)
+  if (isHexColor(backing))
+    return inkOnFill(ctx.theme, backing)?.ink ?? fallback;
+  const key = PALETTE_VAR.exec(backing)?.[1];
+  return key !== undefined && key in ctx.theme.light.palette
+    ? (ctx.node.on(key as Color) ?? fallback)
     : fallback;
 }
 
-/** A group title's colour: the author's, else a fixed ink on a hex fill,
- *  else the frame's own colour. */
-function titleColor(ctx: Ctx, style: GroupStyle, stroke: string): string {
+/** A group title's colour: the author's, else the ink for a fill the
+ *  author named, else the text form of the frame's own colour. */
+function titleColor(ctx: Ctx, style: GroupStyle, color: Color): string {
   if (style.textColor) return ctx.frame.solid(style.textColor);
-  return fixedInk(ctx, undefined, style.fill)?.ink ?? stroke;
+  return (
+    fixedInk(ctx.frame, ctx.theme, undefined, style.fill)?.ink ??
+    ctx.frame.text(color)
+  );
 }
 
 function frameItem(
@@ -353,7 +369,7 @@ function frameItem(
           x,
           top,
           anchorFor(title.rtl ? 'right' : 'left', title.rtl),
-          titleColor(ctx, style, stroke)
+          titleColor(ctx, style, color)
         ),
       ],
     };
@@ -397,7 +413,7 @@ function collapsedItem(
         box.x + box.w / 2,
         box.y + (box.h - title.h) / 2,
         'middle',
-        titleColor(ctx, style, stroke)
+        titleColor(ctx, style, color)
       )
     );
   return { kind: 'group', id: group.id, part: 'collapsed', elements };
@@ -640,7 +656,7 @@ function nodeItem(
   else if (actor) elements.push(...actorMark(ctx, box, stroke, color));
   /* Text on an author's hex fill cannot follow the theme, because the fill
      does not: it takes whichever fixed ink reads better on that fill. */
-  const fixed = fixedInk(ctx, style.textColor, style.fill);
+  const fixed = fixedInk(ctx.node, ctx.theme, style.textColor, style.fill);
   const ink = style.textColor
     ? ctx.node.solid(style.textColor)
     : (fixed?.ink ?? INK);
@@ -1009,7 +1025,7 @@ function fragmentDrawing(
     `L${fmtPoint(px(tw), box.y + th - cut)} L${fmtPoint(px(tw - cut), box.y + th)} ` +
     `L${fmtPoint(px(0), box.y + th)} Z`;
   const fill = style.fill ? ctx.node.solid(style.fill) : ctx.node.soft(color);
-  const fixed = fixedInk(ctx, style.textColor, style.fill);
+  const fixed = fixedInk(ctx.node, ctx.theme, style.textColor, style.fill);
   const ink = style.textColor
     ? ctx.node.solid(style.textColor)
     : (fixed?.ink ?? INK);

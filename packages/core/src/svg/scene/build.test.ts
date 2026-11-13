@@ -89,8 +89,8 @@ describe('the scene', () => {
 
   it('names theme colours as variables, never as resolved values', () => {
     const json = JSON.stringify(scene);
-    expect(json).toContain('var(--drawsmith-teal)');
-    expect(json).toContain('var(--drawsmith-teal-soft)');
+    expect(json).toContain('var(--drawsmith-slate)');
+    expect(json).toContain('var(--drawsmith-slate-soft)');
     expect(json).not.toMatch(/#[0-9a-f]{6}/i);
   });
 
@@ -150,7 +150,7 @@ describe('edge lines', () => {
 
   it('rounds the corners of orthogonal edges', () => {
     expect(edgeScene('orthogonal', elbow)).toBe(
-      'M69,56 L69,120 Q69,128 77,128 L361,128 Q369,128 369,136 L369,200'
+      'M69,56 L69,118 Q69,128 79,128 L359,128 Q369,128 369,138 L369,200'
     );
   });
 
@@ -201,7 +201,7 @@ describe('mind map branches', () => {
   it('colours each branch as one, nodes and the lines into them', () => {
     const ids = ['root', 'a', 'a1', 'b', 'b1', 'c', 'ra', 'aa', 'bb', 'rc'];
     expect(ids.map(id => strokeOf(map, id))).toEqual([
-      'var(--drawsmith-teal)',
+      'var(--drawsmith-slate)',
       'var(--drawsmith-indigo)',
       'var(--drawsmith-indigo)',
       'var(--drawsmith-emerald)',
@@ -216,7 +216,7 @@ describe('mind map branches', () => {
 
   it('leaves documents that are not radial in the theme colours', () => {
     const flow = { ...map, kind: 'flowchart' as const };
-    expect(strokeOf(flow, 'a1')).toBe('var(--drawsmith-teal)');
+    expect(strokeOf(flow, 'a1')).toBe('var(--drawsmith-slate)');
     expect(strokeOf(flow, 'aa')).toBe('var(--drawsmith-edge)');
     const asked = { ...flow, layout: 'radial' as const };
     expect(strokeOf(asked, 'a1')).toBe('var(--drawsmith-indigo)');
@@ -275,23 +275,25 @@ describe('text on author fills', () => {
 
   it('draws text on a dark hex fill in the light ink, whatever the mode', () => {
     expect(fillsOf('navy')).toEqual([light]);
-    expect(fillsOf('half')).toEqual([light]);
     expect(fillsOf('deep', 'frame-title')).toEqual([light]);
     const table = fillsOf('table');
     expect(table[1]).toBe(light);
     expect(table).toContain(inkOnFill(DEFAULT_THEME, '#0f766e')?.muted);
   });
 
-  it('keeps the theme ink on palette fills, tints and faint fills', () => {
-    expect(fillsOf('key')).toEqual(['var(--drawsmith-ink)']);
-    expect(fillsOf('tint')).toEqual([
-      'var(--drawsmith-ink)',
-      'var(--drawsmith-ink)',
-    ]);
-    expect(fillsOf('faint')).toEqual([
-      'var(--drawsmith-ink)',
-      'var(--drawsmith-ink)',
-    ]);
+  it('keeps the theme ink on a half-transparent fill it reads better on', () => {
+    // Over the light ground the navy shows grey, which the dark ink reads
+    // on better than the light one; over the dark ground, the light ink.
+    expect(fillsOf('half')).toEqual(['var(--drawsmith-ink)']);
+  });
+
+  it('draws text on a palette fill in the ink that reads on that colour', () => {
+    expect(fillsOf('key')).toEqual(['var(--drawsmith-amber-on)']);
+  });
+
+  it('keeps the theme ink on tints and faint fills', () => {
+    expect(fillsOf('tint')).toEqual(['var(--drawsmith-ink)']);
+    expect(fillsOf('faint')).toEqual(['var(--drawsmith-ink)']);
     expect(fillsOf('inpale')).toEqual(['var(--drawsmith-ink)']);
   });
 

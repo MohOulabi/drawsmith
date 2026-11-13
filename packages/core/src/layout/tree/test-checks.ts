@@ -5,7 +5,7 @@
 import type { EdgePath, Geometry, Rect, Sizes } from '../../geometry/types';
 import type { DiagramDoc, Direction, Id, Point } from '../../model/types';
 import { routingOf } from '../../routing/routing-of';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { prepare } from '../graph';
 import { curvePoints } from '../radial/test-checks';
 import { readTree } from './forest';
@@ -134,7 +134,7 @@ export function treeProblems(
 ): string[] {
   const out: string[] = [];
   const dir: Direction = doc.direction ?? 'TB';
-  const p = prepare(doc, sizes, defaultShapeRegistry, []);
+  const p = prepare(doc, sizes, shapeRegistry(), []);
   const forest = readTree(p);
   const box = new Map<Id, Rect>(g.nodes.map(n => [n.id, n]));
   const fl = new Map<Id, Flat>(g.nodes.map(n => [n.id, flat(n, dir)]));

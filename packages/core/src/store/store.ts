@@ -16,6 +16,7 @@ import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { CreatedId, OpIssue } from '../ops/result';
 import type { Op } from '../ops/types';
+import { BUILTIN_COMMANDS } from '../parts/commands';
 import type { Open, Packed } from './history';
 import { absorb, pack, unpack } from './history';
 
@@ -44,6 +45,59 @@ export interface StoreState {
   readonly canRedo: boolean;
   /** True while a gesture is open. */
   readonly gesture: boolean;
+  /** The steps that can be undone and redone, by name. The same object
+   *  until one of its lists changes, and each step the same object for its
+   *  whole life, so a view selecting it re-renders only when it changes. */
+  readonly history: HistoryList;
+}
+
+/**
+ * The name of an undo step, as data that a dictionary turns into words.
+ * A step a command made has the command's name and what it acted on; a
+ * caller may give its own name instead; a step made by ops with no name is
+ * `{}`, unnamed. Plain JSON.
+ */
+export interface StepName {
+  /** The command that made it: a built-in command's name (`moveBy`), or
+   *  the name a host command was run under. */
+  readonly command?: string;
+  /** Words the caller gave for the step, to be shown as they are. */
+  readonly label?: string;
+  /** What it acted on, as the command was given it: its `ids`, its `id`,
+   *  the `from` and `to` of a new edge, the nodes and groups it created,
+   *  else the selection it ran on. Read only. */
+  readonly ids?: readonly Id[];
+  /** What each of `ids` was called when the step was made (its name, else
+   *  its label, else empty), when there are one or two of them. */
+  readonly names?: readonly string[];
+  /** The one plain argument that says what was set: the first given of
+   *  `label`, `text`, `direction`, `layout`, `grid`, `size`, `color`,
+   *  `edge` (an alignment), `axis`, `dir`, `hidden`, `locked` and
+   *  `collapsed`. For `setHidden`, `setLocked` and `setCollapsed` called
+   *  without their flag, what the first element was left with. */
+  readonly value?: string | number | boolean | null;
+}
+
+/** One step in a store's history. */
+export interface HistoryStep {
+  /** Unique within the store, and the same while the step lives, through
+   *  undo and redo; `goTo` takes it. */
+  readonly id: number;
+  /** What made it. */
+  readonly name: StepName;
+  /** When it was made, by the store's `clock`; absent without one. */
+  readonly at?: number;
+}
+
+/** The steps in a store's history, both ways from the document now. */
+export interface HistoryList {
+  /** Steps that can be undone, newest first. */
+  readonly undo: readonly HistoryStep[];
+  /** Steps that can be redone, the next one first. */
+  readonly redo: readonly HistoryStep[];
+  /** Older steps forgotten under the history limit since the last load,
+   *  so a list can say that it does not reach the start. */
+  readonly dropped: number;
 }
 
 /** One applied batch. Applying every event's `ops` in order to a copy of
@@ -107,6 +161,11 @@ export interface ApplyOptions {
    * can only join the action it was computed for.
    */
   merge?: boolean;
+  /** The name the undo step gets, in place of the one the store would give
+   *  it: a command's, or none for ops. Inside an open gesture or
+   *  transaction it names the whole step when nothing has named it yet. A
+   *  batch that joins a step with `merge` keeps that step's name. */
+  step?: StepName;
 }
 
 /** How a command is run. */
@@ -114,6 +173,17 @@ export interface RunOptions extends ApplyOptions {
   /** Let commands that stand for direct manipulation change locked
    *  elements too. */
   ignoreLocked?: boolean;
+  /** The name the command was run under, for its step's name. Absent: its
+   *  built-in name, when it is a built-in command. */
+  command?: string;
+}
+
+/** How a gesture or a transaction is opened. */
+export interface StepOptions {
+  /** The name of the step it makes. Absent: the name of the first command
+   *  run in it, with the arguments of the last run of that command, so a
+   *  drag reads as its move and typing as the text it ends with. */
+  step?: StepName;
 }
 
 /** What applying a batch did. */
@@ -183,6 +253,10 @@ export interface StoreOptions {
   /** Where commands get ids for new elements. Absent: `n1`, `e1`, `g1` and
    *  on, the first free. */
   idFactory?: IdFactory;
+  /** Gives the time each undo step is made, as `HistoryStep.at` (any
+   *  number the host can read back, such as `Date.now`). Absent: steps
+   *  carry no time, and the store never reads a clock. */
+  clock?: () => number;
 }
 
 /** The store. See `createDiagramStore`. */
@@ -213,13 +287,22 @@ export interface DiagramStore {
   /** Redoes the last undone step and restores the selection after it. */
   redo(): boolean;
   /**
+   * Undoes or redoes as many steps as it takes to stand just after the
+   * step `id` (in `history.undo` or `history.redo`), or, given null, before
+   * every step kept. The document changes once: listeners hear one batch,
+   * from `undo` or `redo`, whose ops are every step's in order, and the
+   * selection is the one the last step left. False, changing nothing, when
+   * no step has that id; true when it is the step now.
+   */
+  goTo(id: number | null): boolean;
+  /**
    * Runs `fn` so that every batch it applies is one undo step, and its
    * events are delivered when it returns. Transactions nest. If `fn`
    * throws, everything it applied is taken back and the error goes on.
    */
-  transact<T>(fn: () => T): T;
+  transact<T>(fn: () => T, options?: StepOptions): T;
   /** Opens a gesture. One that is still open is committed first. */
-  gesture(): Gesture;
+  gesture(options?: StepOptions): Gesture;
   /** Selects exactly `ids` (unknown ids are left out) and leaves any
    *  entered group, unless `entered` says which group is entered. */
   select(ids: readonly Id[], options?: { entered?: Id | null }): void;
@@ -245,6 +328,98 @@ interface Step {
   after: readonly Id[];
   /** The version the step's action left the document at. */
   version: number;
+  /** What the history list shows of it. */
+  entry: HistoryStep;
+}
+
+/** What names the step an action is making. */
+interface Naming {
+  /** A name given outright. */
+  step?: StepName | undefined;
+  /** The first command run, with its last run's arguments, the selection
+   *  it ran on and what it created. */
+  command?: string | undefined;
+  args?: unknown;
+  sel: readonly Id[];
+  created: readonly CreatedId[];
+  /** The document before the action, for the names of what it removed. */
+  before: DiagramDoc;
+}
+
+type Rec = Record<string, unknown>;
+
+/** Arguments that can say what a step set, in order of preference. */
+const VALUE_KEYS: readonly string[] =
+  'label text direction layout grid size color edge axis dir hidden locked collapsed'.split(
+    ' '
+  );
+
+/** Commands that turn a flag over when not told which way. */
+const TOGGLED: Readonly<Record<string, string>> = {
+  setHidden: 'hidden',
+  setLocked: 'locked',
+  setCollapsed: 'collapsed',
+};
+
+let builtinNames: Map<unknown, string> | undefined;
+
+/** The built-in name of `command`, if it is one. */
+function builtinName(command: unknown): string | undefined {
+  builtinNames ??= new Map(
+    Object.entries(BUILTIN_COMMANDS).map(([name, run]) => [run, name])
+  );
+  return builtinNames.get(command);
+}
+
+/** A step's name, from what named it; `doc` is the document after it. */
+function describe(n: Naming, doc: DiagramDoc): StepName {
+  if (n.step) return n.step;
+  const command = n.command;
+  if (!command) return {};
+  const a = (n.args && typeof n.args === 'object' ? n.args : {}) as Rec;
+  const str = (v: unknown): v is string => typeof v === 'string';
+  const el = (id: Id | undefined) =>
+    (id === undefined
+      ? undefined
+      : (lookup(doc, id) ?? lookup(n.before, id))?.el) as Rec | undefined;
+  const ids = (
+    Array.isArray(a.ids)
+      ? a.ids
+      : str(a.id)
+        ? [a.id]
+        : str(a.from) && str(a.to)
+          ? [a.from, a.to]
+          : n.created.some(c => lookup(doc, c.id)?.kind !== 'edge')
+            ? n.created.map(c => c.id)
+            : n.sel
+  ) as readonly Id[];
+  const out: {
+    command: string;
+    ids: readonly Id[];
+    names?: string[];
+    value?: StepName['value'];
+  } = { command, ids };
+  if (ids.length > 0 && ids.length <= 2)
+    out.names = ids.map(id => {
+      const e = el(id);
+      return String(e?.name ?? e?.label ?? '');
+    });
+  for (const k of VALUE_KEYS) {
+    let v = a[k];
+    if (v === undefined && TOGGLED[command] === k) v = el(ids[0])?.[k] ?? false;
+    if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) {
+      out.value = v as StepName['value'];
+      break;
+    }
+  }
+  return out;
+}
+
+function sameSteps(
+  a: readonly HistoryStep[],
+  b: readonly HistoryStep[]
+): boolean {
+  return a.length === b.length && a.every((s, i) => s === b[i]);
 }
 
 const HISTORIES = new WeakMap<DiagramStore, () => readonly unknown[]>();
@@ -301,8 +476,12 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     canUndo: false,
     canRedo: false,
     gesture: false,
+    history: { undo: [], redo: [], dropped: 0 },
   };
   let undoStack: Step[] = [];
+  let dropped = 0;
+  let stepIds = 0;
+  let naming: Naming | null = null;
   let redoStack: Step[] = [];
   let loadVersion = 0;
   let open: Open | null = null;
@@ -379,6 +558,15 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         entered = null;
     }
     if (same(selection, prev.selection)) selection = prev.selection;
+    const was = prev.history;
+    const undo = undoStack.map(s => s.entry).reverse();
+    const redo = redoStack.map(s => s.entry).reverse();
+    const history =
+      sameSteps(undo, was.undo) &&
+      sameSteps(redo, was.redo) &&
+      dropped === was.dropped
+        ? was
+        : { undo, redo, dropped };
     state = {
       doc,
       version: next.version ?? prev.version,
@@ -387,6 +575,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       canUndo: undoStack.length > 0,
       canRedo: redoStack.length > 0,
       gesture: gesture !== null,
+      history,
     };
     if (doc !== prev.doc && source)
       notice.change = {
@@ -404,33 +593,56 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       state.version === prev.version &&
       state.canUndo === prev.canUndo &&
       state.canRedo === prev.canRedo &&
-      state.gesture === prev.gesture;
+      state.gesture === prev.gesture &&
+      history === was;
     if (quiet) state = prev;
     else queue.push(notice);
   }
 
   function push(stack: Step[], step: Step): void {
     stack.push(step);
-    if (stack.length > limit) stack.splice(0, stack.length - limit);
+    const over = stack.length - limit;
+    if (over > 0) {
+      stack.splice(0, over);
+      if (stack === undoStack) dropped += over;
+    }
+  }
+
+  /** The history entry of a new step. */
+  function entry(name: StepName): HistoryStep {
+    const at = options.clock?.();
+    return at === undefined
+      ? { id: ++stepIds, name }
+      : { id: ++stepIds, name, at };
+  }
+
+  /** Starts naming an action. */
+  function startNaming(step?: StepName): void {
+    naming = { step, sel: state.selection, created: [], before: state.doc };
   }
 
   /** Closes the open action into one undo step. */
   function close(): void {
     const o = open;
+    const n = naming;
     open = null;
+    naming = null;
     if (o && o.ops.length > 0)
       push(undoStack, {
         ops: pack(o.ops, state.doc, undoStack.at(-1)?.ops),
         before: openBefore,
         after: state.selection,
         version: state.version,
+        entry: entry(n ? describe(n, state.doc) : {}),
       });
   }
 
   function apply(
     ops: readonly Op[],
     source: OpSource,
-    opts: ApplyOptions
+    opts: ApplyOptions,
+    command?: string,
+    args?: unknown
   ): ApplyResult {
     if (opts.ifVersion !== undefined && opts.ifVersion !== state.version)
       return { ok: false, reason: 'stale', version: state.version };
@@ -448,8 +660,21 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       return { ok: false, reason: 'refused', issue: r.issue, notes: r.notes };
     const version = ++counter;
     const selection = opts.select ? unique(opts.select, r.doc) : undefined;
-    if (open) absorb(open, r.inverse, r.doc);
-    else {
+    if (open) {
+      absorb(open, r.inverse, r.doc);
+      const n = naming;
+      if (n && !n.step) {
+        if (!n.command) {
+          if (opts.step) n.step = opts.step;
+          else if (command) n.sel = state.selection;
+          n.command = command;
+        }
+        if (command && command === n.command) {
+          n.args = args;
+          n.created = r.created;
+        }
+      }
+    } else {
       const top = undoStack[undoStack.length - 1];
       if (opts.merge && top && top.version === state.version) {
         const joined = r.inverse.concat(unpack(top.ops, before));
@@ -458,6 +683,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           before: top.before,
           after: selection ?? state.selection,
           version,
+          entry: top.entry,
         };
       } else if (opts.merge && loadVersion === state.version)
         loadVersion = version;
@@ -467,6 +693,19 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           before: state.selection,
           after: selection ?? state.selection,
           version,
+          entry: entry(
+            describe(
+              {
+                step: opts.step,
+                command,
+                args,
+                sel: state.selection,
+                created: r.created,
+                before,
+              },
+              r.doc
+            )
+          ),
         });
     }
     if (source !== 'cancel') redoStack = [];
@@ -504,41 +743,69 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     });
     const result = command(ctx, args);
     const select = opts.select ?? result.select;
-    return apply(result.ops, source, select ? { ...opts, select } : opts);
+    return apply(
+      result.ops,
+      source,
+      select ? { ...opts, select } : opts,
+      opts.command ?? builtinName(command),
+      args
+    );
   }
 
-  /** Applies a stored step and moves it to the other stack. */
-  function travel(from: Step[], to: Step[], source: 'undo' | 'redo'): boolean {
+  /** Applies `count` stored steps, moving each to the other stack, as one
+   *  change. */
+  function travel(
+    from: Step[],
+    to: Step[],
+    source: 'undo' | 'redo',
+    count = 1
+  ): boolean {
     if (depth > 0) throw new Error(`Cannot ${source} inside a transaction.`);
     endGesture();
-    const step = from.pop();
-    if (!step) return false;
-    const ops = unpack(step.ops, state.doc);
-    const r = applyOps(state.doc, ops);
-    if (!r.ok) {
-      // Only possible if the document was changed outside the store's ops.
-      undoStack = [];
-      redoStack = [];
+    const version = counter + 1;
+    let doc = state.doc;
+    let ops: Op[] = [];
+    let inverse: Op[] = [];
+    let last: Step | undefined;
+    let ok = true;
+    for (let i = 0; i < count; i++) {
+      const step = from.pop();
+      if (!step) break;
+      const forward = unpack(step.ops, doc);
+      const r = applyOps(doc, forward);
+      if (!r.ok) {
+        // Only possible if the document was changed outside the store's ops.
+        undoStack = [];
+        redoStack = [];
+        ok = false;
+        break;
+      }
+      push(to, {
+        ...step,
+        ops: pack(r.inverse, r.doc, to.at(-1)?.ops),
+        version,
+      });
+      ops = ops.concat(forward);
+      inverse = r.inverse.concat(inverse);
+      doc = r.doc;
+      last = step;
+    }
+    if (!last) {
       commit({});
       return false;
     }
-    const version = ++counter;
-    push(to, {
-      ...step,
-      ops: pack(r.inverse, r.doc, to.at(-1)?.ops),
-      version,
-    });
+    counter = version;
     const event: OpsEvent = {
       ops,
-      inverse: r.inverse,
+      inverse,
       source,
       version,
-      doc: r.doc,
+      doc,
       transient: false,
     };
-    const selection = source === 'undo' ? step.before : step.after;
-    commit({ doc: r.doc, version, selection }, { ops: event }, source);
-    return true;
+    const selection = source === 'undo' ? last.before : last.after;
+    commit({ doc, version, selection }, { ops: event }, source);
+    return ok;
   }
 
   /** Commits an open gesture; the next action has begun. */
@@ -581,8 +848,10 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           return false;
         gesture = null;
         open = null;
+        naming = null;
         undoStack = [];
         redoStack = [];
+        dropped = 0;
         loadVersion = ++counter;
         commit(
           { doc, version: loadVersion, selection: [], entered: null },
@@ -595,20 +864,37 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     undo: () => act(() => travel(undoStack, redoStack, 'undo')),
     redo: () => act(() => travel(redoStack, undoStack, 'redo')),
 
-    transact: fn =>
+    goTo: id =>
+      act(() => {
+        // Inside a transaction, travel refuses.
+        if (depth === 0) endGesture();
+        const at = (stack: Step[]) => stack.findIndex(s => s.entry.id === id);
+        const u = id === null ? -1 : at(undoStack);
+        const r = u < 0 && id !== null ? at(redoStack) : -1;
+        if (u < 0 && r < 0 && id !== null) return false;
+        if (r >= 0)
+          return travel(redoStack, undoStack, 'redo', redoStack.length - r);
+        const count = undoStack.length - 1 - u;
+        return count === 0 || travel(undoStack, redoStack, 'undo', count);
+      }),
+
+    transact: (fn, topts = {}) =>
       act(() => {
         const saved = {
           state,
           undo: undoStack.slice(),
           redo: redoStack,
           open: open && { ...open, ids: new Set(open.ids) },
+          naming: naming && { ...naming },
           queued: queue.length,
           loadVersion,
+          dropped,
         };
         const owns = open === null;
         if (owns) {
           open = { ops: [], plain: true, ids: new Set() };
           openBefore = state.selection;
+          startNaming(topts.step);
         }
         depth++;
         try {
@@ -625,14 +911,16 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           undoStack = saved.undo;
           redoStack = saved.redo;
           open = saved.open;
+          naming = saved.naming;
           loadVersion = saved.loadVersion;
+          dropped = saved.dropped;
           state = saved.state;
           commit({ version: ++counter });
           throw error;
         }
       }),
 
-    gesture: () =>
+    gesture: (gopts = {}) =>
       act(() => {
         if (depth > 0)
           throw new Error('Cannot open a gesture inside a transaction.');
@@ -642,6 +930,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         gestureRedo = redoStack;
         open = { ops: [], plain: true, ids: new Set() };
         openBefore = state.selection;
+        startNaming(gopts.step);
         commit({});
         const live = () => gesture === token;
         const handle: Gesture = {
@@ -668,6 +957,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
               const o = open as Open;
               gesture = null;
               open = null;
+              naming = null;
               if (o.ops.length === 0) {
                 commit({});
                 return true;

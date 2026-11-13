@@ -50,6 +50,16 @@ export {
 export { FarItems, type FarWant, useFarDrawing } from './far-layer';
 export { keyedTheme, themeScope, viewerThemeKey } from './input-key';
 export {
+  createMarks,
+  isMark,
+  isMarkStore,
+  type MarkOptions,
+  type MarkStore,
+  type Marks,
+} from './marks';
+export { MarkContext, MarkedGroup, useMarkOf } from './marks-view';
+export {
+  type ItemGroup,
   SCENE_STYLE,
   type SceneFocus,
   SceneItems,

@@ -27,11 +27,12 @@ describe('sequence diagrams and mind maps arriving', () => {
     expect(mindmap?.swaps).toEqual([]);
     // A lifeline moves only when a message beside it needs more room than
     // the gaps after it can give, and a fragment is drawn once its first
-    // message comes: today 8 moves over 64 nodes, none of a node twice,
-    // the longest 24.
-    expect(sequence?.moves).toBeLessThanOrEqual(8);
+    // message comes: today 7 moves over 64 nodes, none of a node twice,
+    // the longest 38 with labels set in Fustat (24 when they were set in
+    // Inter Arabic).
+    expect(sequence?.moves).toBeLessThanOrEqual(7);
     expect(sequence?.twice).toEqual([]);
-    expect(sequence?.farthest).toBeLessThanOrEqual(24);
+    expect(sequence?.farthest).toBeLessThanOrEqual(38);
     // A mind map read in order grows below its last node: one node moves,
     // once, by 15, clearing a taller first child.
     expect(mindmap?.moves).toBeLessThanOrEqual(1);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Rect } from '../geometry/types';
 import type { DiagramDoc, Direction, Id } from '../model/types';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { freshFrames } from './fresh-frames';
 import { frameMinWidth, prepare } from './graph';
 import { layoutDoc } from './layout-doc';
@@ -91,7 +91,7 @@ describe('a frame fitted over what it does not hold', () => {
 
   function laid(at: Record<Id, [number, number]>) {
     const notes: LayoutNote[] = [];
-    const p = prepare(doc, sizes, defaultShapeRegistry, notes);
+    const p = prepare(doc, sizes, shapeRegistry(), notes);
     const nodes = new Map<Id, Rect>();
     for (const n of sizes.nodes) {
       const [x, y] = at[n.id] as [number, number];

@@ -10,7 +10,7 @@ import type { IconProps } from '@/components/icons/icon';
 
 /** The interface's words that are plain strings, by key. */
 export type WordKey = {
-  [K in keyof EditorLabels]: EditorLabels[K] extends string ? K : never;
+  [K in keyof EditorLabels]-?: EditorLabels[K] extends string ? K : never;
 }[keyof EditorLabels];
 
 /** A built-in command run with arguments, named in the interface's words

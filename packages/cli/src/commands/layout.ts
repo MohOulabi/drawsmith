@@ -106,7 +106,7 @@ export async function layout(
 ): Promise<FileReport[]> {
   const plan = new OutputPlan(ctx.inputs);
   const base = commonFolder(ctx.inputs);
-  const tools = await loadTools();
+  const tools = await loadTools(ctx.options);
   const reports: FileReport[] = [];
   for (const input of ctx.inputs) {
     const report = await layoutOne(input, options, ctx, plan, base, tools);
@@ -118,8 +118,9 @@ export async function layout(
 
 type Tools = Awaited<ReturnType<typeof loadTools>>;
 
-/** The layout and measuring code, loaded only for this command. */
-async function loadTools() {
+/** The layout and measuring code, loaded only for this command, with the
+ *  host's parts and theme as `renderDiagram` would draw with them. */
+async function loadTools(given: Context['options']) {
   const [core, svg, text, faces, layoutEntry, validate, mermaid] =
     await Promise.all([
       import('@drawsmith/core'),
@@ -130,10 +131,32 @@ async function loadTools() {
       import('@drawsmith/core/validate'),
       import('@drawsmith/core/mermaid'),
     ]);
+  const base = text.createTableMeasurer(faces.DEFAULT_FACES);
+  const fontSet = given.fontSet;
+  const sets = fontSet ? await import('@drawsmith/core/font-set') : undefined;
+  const theme =
+    fontSet && sets && Object.keys(fontSet.keys).length
+      ? sets.fontSetTheme(fontSet, given.theme ?? svg.DEFAULT_THEME)
+      : given.theme;
   return {
-    shapes: core.defaultShapeRegistry,
+    // Layout routes to the outlines the scene draws: on the theme's corners.
+    shapes: core.withCorners(
+      core.shapeRegistry(given.shapes),
+      theme?.node.radii
+    ),
     measure: svg.measure,
-    measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
+    measurer: fontSet && sets ? sets.fontSetMeasurer(fontSet, base) : base,
+    measureWith: {
+      ...(theme ? { theme } : {}),
+      ...(given.icons ? { icons: given.icons } : {}),
+      ...(given.nodeSize ? { nodeSize: given.nodeSize } : {}),
+    },
+    layoutWith: {
+      ...(given.layouts ? { layouts: given.layouts } : {}),
+      ...(given.stackLeaves !== undefined
+        ? { stackLeaves: given.stackLeaves }
+        : {}),
+    },
     layoutDoc: layoutEntry.layoutDoc,
     validateDoc: validate.validateDoc,
     fromMermaid: mermaid.fromMermaid,
@@ -199,10 +222,12 @@ async function layoutOne(
   const measured = tools.measure(doc, {
     shapes: tools.shapes,
     measurer: tools.measurer,
+    ...tools.measureWith,
   });
   const laid = await tools.layoutDoc(doc, measured.sizes, {
     shapes: tools.shapes,
     worker: false,
+    ...tools.layoutWith,
     ...(options.fresh ? { positions: 'fresh' as const } : {}),
   });
   for (const n of [...measured.notes, ...laid.notes])
@@ -229,7 +254,13 @@ async function layoutOne(
       ...(laid.arranged?.moved ?? []),
     ]);
   else ids = new Set();
-  if (
+  if (laid.method.startsWith('custom:'))
+    problems.push({
+      severity: 'info',
+      code: 'not-positioned',
+      message: `A diagram laid out by the host's own layout (${laid.method}) is laid out by it every time, so no positions are written.`,
+    });
+  else if (
     laid.method === 'sequence' ||
     laid.method === 'radial' ||
     laid.method === 'tree'

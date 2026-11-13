@@ -168,6 +168,7 @@ export function EditorToolbar({
   const words = useEditorLabels();
   return (
     <Toolbar
+      data-slot='document-bar'
       aria-label={words.documentBar}
       className={cn('h-[46px] shrink-0 gap-1 overflow-hidden', className)}
       {...props}
@@ -179,13 +180,24 @@ export function EditorToolbar({
         {mark !== undefined ||
         fileName !== undefined ||
         fileState !== undefined ? (
-          <div className='me-1 flex h-7 min-w-0 shrink items-center gap-2 border-e border-rule pe-3'>
+          <div
+            data-slot='document-file'
+            className='me-1 flex h-7 min-w-0 shrink items-center gap-2 border-e border-rule pe-3'
+          >
             {mark}
             {fileName !== undefined ? (
-              <span className='truncate font-semibold'>{fileName}</span>
+              <span
+                data-slot='document-name'
+                className='truncate font-semibold'
+              >
+                {fileName}
+              </span>
             ) : null}
             {fileState !== undefined ? (
-              <span className='truncate text-meta text-ink-soft @max-[720px]/editor:hidden'>
+              <span
+                data-slot='document-state'
+                className='truncate text-meta text-ink-soft @max-[720px]/editor:hidden'
+              >
                 {fileState}
               </span>
             ) : null}
@@ -194,6 +206,8 @@ export function EditorToolbar({
         {/* biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields; these are buttons in a toolbar */}
         <div
           role='group'
+          data-slot='document-group'
+          data-group='history'
           aria-label={words.groupHistory}
           className='flex gap-1'
         >
@@ -203,6 +217,8 @@ export function EditorToolbar({
         {/* biome-ignore lint/a11y/useSemanticElements: as above */}
         <div
           role='group'
+          data-slot='document-group'
+          data-group='arrange'
           aria-label={words.groupArrange}
           className='flex gap-1'
         >
@@ -275,7 +291,9 @@ export function EditorToolbar({
           ) : null)}
       </div>
       {primaryAction ? (
-        <div className='ms-1 flex shrink-0'>{primaryAction}</div>
+        <div data-slot='document-action' className='ms-1 flex shrink-0'>
+          {primaryAction}
+        </div>
       ) : null}
       {end}
     </Toolbar>

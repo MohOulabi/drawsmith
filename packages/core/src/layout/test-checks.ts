@@ -5,7 +5,7 @@
 import type { Geometry, Rect, Sizes } from '../geometry/types';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import { distanceToOutline, flattenPath } from '../shapes/outline';
-import { defaultShapeRegistry, type ShapeRegistry } from '../shapes/registry';
+import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { FRAME_PADDING, frameInsets } from './graph';
 
 /** Rounding to 0.01 can move a point by up to half of that. */
@@ -48,7 +48,7 @@ function bad(v: number): boolean {
 export function geometryProblems(
   doc: DiagramDoc,
   g: Geometry,
-  shapes: ShapeRegistry = defaultShapeRegistry,
+  shapes: ShapeRegistry = shapeRegistry(),
   sizes?: Sizes
 ): string[] {
   const out: string[] = [];

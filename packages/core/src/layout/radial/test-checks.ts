@@ -4,7 +4,7 @@
 
 import type { Geometry, Rect, Sizes } from '../../geometry/types';
 import type { DiagramDoc, Id, Point } from '../../model/types';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { prepare } from '../graph';
 import { BRANCH_GAP } from './metrics';
 import { readForest } from './tree';
@@ -95,7 +95,7 @@ export function radialProblems(
   sizes: Sizes
 ): string[] {
   const out: string[] = [];
-  const p = prepare(doc, sizes, defaultShapeRegistry, []);
+  const p = prepare(doc, sizes, shapeRegistry(), []);
   const forest = readForest(p);
   const box = new Map<Id, Rect>(g.nodes.map(n => [n.id, n]));
   const paths = new Map(g.edges.map(e => [e.id, e]));

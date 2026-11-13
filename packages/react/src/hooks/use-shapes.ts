@@ -4,12 +4,12 @@
 
 import {
   type DiagramNode,
-  defaultShapeRegistry,
   type ShapeDefinition,
   type ShapeName,
   type ShapePreview,
   type ShapeSize,
   shapePreview,
+  shapeRegistry,
   withCorners,
 } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
@@ -36,6 +36,13 @@ export interface ShapeOption {
    *  `vector-effect: non-scaling-stroke`, so that width holds at any size)
    *  and filled with `--drawsmith-surface`. */
   readonly preview: ShapePreview;
+  /** The group a palette lists it in: a built-in's `basic`, `flowchart`,
+   *  `state`, `uml` or `general`, the group a host shape names, else
+   *  `custom` for a host's own. */
+  readonly group: string;
+  /** Whether a corner radius changes how it is drawn, so a corner field
+   *  means something for it. */
+  readonly hasRadius: boolean;
   /** The whole definition, for a host that draws more of it. */
   readonly definition: ShapeDefinition;
 }
@@ -45,12 +52,12 @@ export interface ShapeOption {
 const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon'];
 
 /**
- * The shapes a palette can offer, built-ins first and then those the host
- * registered, from the registry the canvas draws with (the `EditorRoot`'s
- * `shapes`, else the default registry). `names` chooses and orders them;
- * absent, every shape but those that need a particular diagram (a
- * lifeline, a fragment, an icon). Read when the component renders:
- * shapes registered later appear on its next render.
+ * The shapes a palette can offer, built-ins first and then the host's
+ * own, from the shapes the canvas draws with (the `EditorRoot`'s
+ * `shapes`, else the built-ins). `names` chooses and orders them; absent,
+ * every shape but those that need a particular diagram (a lifeline, a
+ * fragment, an icon). Read when the component renders: another list
+ * appears on its next render.
  */
 export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
   const root = useRootContext('useShapes');
@@ -58,7 +65,7 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
   const labels = useLabels();
   const theme = editor?.theme ?? root.theme ?? DEFAULT_THEME;
   const registry = withCorners(
-    editor?.shapes ?? root.shapes ?? defaultShapeRegistry,
+    editor?.shapes ?? root.shapes ?? shapeRegistry(),
     theme.node.radii
   );
   const all = registry.names();
@@ -82,6 +89,8 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
               strokeWidth: theme.node.strokeWidth,
               textSize: theme.node.shapeTextSize,
             }),
+            group: definition.group ?? 'custom',
+            hasRadius: definition.radius === true,
             definition,
           };
         }),

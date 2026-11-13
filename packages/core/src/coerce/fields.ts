@@ -31,11 +31,11 @@ import {
   FONT_FAMILY_RE,
   HEX_COLOR_RE,
   ICON_RE,
-  LINK_RE,
   PORT_NAME_RE,
 } from '../schema/patterns';
 import type { JsonCopy } from './json';
 import { toJson } from './json';
+import { isUsableLink } from './link';
 import type { CoerceCode } from './notes';
 import { describe, note } from './notes';
 
@@ -562,7 +562,10 @@ export const NODE: Spec = {
   compartments,
   stereotype: text,
   name: text,
-  link: pattern(LINK_RE, LIMITS.linkLength),
+  link: (value: unknown, f: Field): unknown =>
+    typeof value === 'string' && isUsableLink(value)
+      ? value
+      : drop(f, `${describe(value)} is not in the allowed form.`),
   hidden: bool,
   locked: bool,
   stem: size,

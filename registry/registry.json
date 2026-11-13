@@ -83,6 +83,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/branch.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/bring-front.tsx",
           "type": "registry:component"
         },
@@ -264,6 +268,10 @@
         },
         {
           "path": "src/components/icons/send-back.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/stop.tsx",
           "type": "registry:component"
         },
         {
@@ -721,6 +729,20 @@
       "registryDependencies": []
     },
     {
+      "name": "editor-engine-labels-ar",
+      "type": "registry:component",
+      "title": "Engine words in Arabic",
+      "description": "The engine's own dictionary in Arabic, every key written, with Arabic's six plural forms: the canvas's name and announcements and the names of commands, tools and shapes, for the editor's labels.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/engine-labels-ar.ts",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": []
+    },
+    {
       "name": "editor-parts",
       "type": "registry:component",
       "title": "Editor parts",
@@ -737,6 +759,10 @@
       "files": [
         {
           "path": "src/components/editor/arrange.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/focus-back.ts",
           "type": "registry:component"
         },
         {
@@ -907,8 +933,8 @@
       "name": "history-list",
       "type": "registry:component",
       "title": "History list",
-      "description": "Where the diagram is in its history, newest first, with undo and redo; a host's own steps when it keeps them.",
-      "dependencies": ["@drawsmith/react"],
+      "description": "Every step the editor can undo and redo, by name, newest first, with the place now marked; a press or Enter on a row goes to it in one change, only the rows in view are drawn, and dropped older steps are said; a host's own steps when it keeps them.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
           "path": "src/components/editor/history-list.tsx",
@@ -916,9 +942,8 @@
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
         "@lineweight/editor-labels",
-        "@lineweight/icons",
+        "@lineweight/editor-parts",
         "@lineweight/utils"
       ]
     },

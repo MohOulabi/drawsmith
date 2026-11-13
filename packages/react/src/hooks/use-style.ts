@@ -49,6 +49,10 @@ export interface StyleValue {
   /** The theme's palette keys, which follow the theme (`var(--drawsmith-<key>)`).
    *  A hex colour is accepted too, but does not re-theme. */
   readonly palette: readonly PaletteKey[];
+  /** A name a person reads for each palette key: the theme's
+   *  `paletteNames` (the `EditorRoot`'s theme, else the default one), else
+   *  the key itself, so a colour picker can say "Madder" for `rose`. */
+  readonly paletteNames: Readonly<Record<PaletteKey, string>>;
   /** Styles the selection as one undo step; `null` clears a field.
    *  `options` are the store's run options: `{ merge: true, ifVersion }`
    *  folds a change into the step before it, as a run of arrow-key steps
@@ -127,6 +131,9 @@ export function styleOf(doc: DiagramDoc, ids: readonly Id[]): StyleValues {
       // A lifeline keeps its shape, so it does not show one to change.
       if (el.shape !== 'lifeline') take('shape', el.shape);
       take('icon', el.icon);
+      take('align', style.align);
+      take('valign', style.valign);
+      take('link', el.link);
     } else if (found.kind === 'edge') {
       const message = el.variant === 'message';
       if (!message) take('routing', el.routing);
@@ -158,16 +165,26 @@ function sameSlice(a: StyleSlice, b: StyleSlice): boolean {
  *  picker and style panel are built on. Re-renders only when the style it
  *  reports changes. */
 export function useStyle(): StyleValue {
-  const { store } = useRootContext('useStyle');
+  const { store, theme } = useRootContext('useStyle');
   const slice = useStoreSelector(store, selectStyle, [], sameSlice);
+  const given = (theme ?? DEFAULT_THEME).paletteNames;
+  const paletteNames = useMemo(
+    () =>
+      Object.fromEntries(PALETTE_KEYS.map(k => [k, given?.[k] ?? k])) as Record<
+        PaletteKey,
+        string
+      >,
+    [given]
+  );
   return useMemo(
     () => ({
       ...slice,
       palette: PALETTE_KEYS,
+      paletteNames,
       setStyle: (patch: StylePatch, options?: RunOptions) =>
         store.run(styleSelection, { style: patch }, options),
     }),
-    [slice, store]
+    [slice, store, paletteNames]
   );
 }
 

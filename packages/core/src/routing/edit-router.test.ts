@@ -5,7 +5,7 @@ import { layoutDoc } from '../layout/layout-doc';
 import { geometryProblems } from '../layout/test-checks';
 import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc, Point } from '../model/types';
-import { createShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import type { ShapeDefinition } from '../shapes/types';
 import { createEditRouter } from './edit-router';
 import { routeDoc } from './route-doc';
@@ -46,8 +46,7 @@ const DOC: DiagramDoc = {
 };
 
 function setup() {
-  const shapes = createShapeRegistry();
-  shapes.register(GATE);
+  const shapes = shapeRegistry([GATE]);
   const sizes = testSizes(DOC, shapes);
   return { shapes, sizes };
 }
@@ -218,7 +217,7 @@ describe('a collapsed frame', () => {
       edges: [{ id: 'am', from: 'a', to: 'm' }],
       groups: [{ id: 'f', label: 'Folded', collapsed: true }],
     };
-    const shapes = createShapeRegistry();
+    const shapes = shapeRegistry();
     const sizes = testSizes(doc, shapes);
     const out = await layoutDoc(doc, sizes, { shapes });
     if (!out.ok) throw new Error('not laid out');

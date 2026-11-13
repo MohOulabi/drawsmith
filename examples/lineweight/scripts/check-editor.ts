@@ -14,6 +14,7 @@
 //
 //   bun scripts/check-editor.ts                      (from examples/lineweight)
 //   bun scripts/check-editor.ts --pictures /some/folder
+//   bun scripts/check-editor.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,6 +24,7 @@ import {
   CTRL,
   type Driver,
   ENGINE_NAME,
+  engineArgument,
   type Key,
   META,
   missing,
@@ -45,8 +47,10 @@ import {
   focus as focusIn,
   js,
   KEYS,
+  KNOWN_IN_WEBKIT,
   press as pressIn,
   ringOfFocused,
+  TAB_WALK,
 } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -59,7 +63,8 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const absent = await missing('chrome');
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
 if (absent) {
   console.log(`${absent}: editor check SKIPPED`);
   process.exit(0);
@@ -71,7 +76,7 @@ mkdirSync(pictures, { recursive: true });
 
 const DIST = buildExample(HERE);
 const server = serveFolder(DIST);
-const browser: Driver = await openBrowser('chrome', {
+const browser: Driver = await openBrowser(ENGINE, {
   width: WIDTH,
   height: HEIGHT,
 });
@@ -79,10 +84,10 @@ const stopWatchdog = startWatchdog('lineweight editor check', async () => {
   await browser.close();
   server.stop();
 });
-const checks = createChecks('chrome');
+const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
-console.log(`${ENGINE_NAME.chrome}: ${browser.version}`);
+console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
 const AXE = await Bun.file(
   createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
@@ -325,7 +330,7 @@ try {
     const seen = new Set<string>();
     let stops = 0;
     for (let i = 0; i < 60; i++) {
-      await press(KEYS.Tab);
+      await press(KEYS.Tab, TAB_WALK[ENGINE]);
       const at = await evaluate<string>(
         "(() => { const e = document.activeElement; if (!e || e === document.body) return ''; const r = e.getBoundingClientRect(); return e.tagName + (e.id || '') + ':' + Math.round(r.left) + ',' + Math.round(r.top); })()"
       );
@@ -385,6 +390,51 @@ try {
       barePalette,
       errors: browser.errors.slice(0, 2),
     })
+  );
+
+  // Safari does not focus a button on a click. Made so here in both
+  // engines, by keeping every press from focusing a button: a dialog or
+  // menu opened by a press, and closed by a press or by Escape, still
+  // leaves focus where keys reach the editor, never on the page itself.
+  console.log('\n-- buttons that take no focus on a press');
+  await load('');
+  await evaluate(
+    "document.addEventListener('mousedown', e => { if (e.target.closest('button, [role=radio], [role=menuitem], [role=option]')) e.preventDefault(); }, true)"
+  );
+  const lost: string[] = [];
+  for (const [name, opener, closer] of [
+    ['export', '[data-action=export]', `${DIALOG} [data-slot=dialog-close]`],
+    ['import', '[data-action=import]', `${DIALOG} [data-slot=dialog-close]`],
+    ['the command palette', '[data-action=commands]', ''],
+    ['more shapes', '[data-action=more-shapes]', ''],
+    ['the zoom menu', '[data-slot=zoom-readout]', ''],
+  ] as const) {
+    for (const how of ['press', 'Escape'] as const) {
+      await evaluate('document.activeElement?.blur()');
+      await click(await centreOf(opener));
+      const opened = await until(
+        "!!document.querySelector('[data-slot=dialog-content], [data-slot=popover-content], [data-slot=dropdown-menu-content]')",
+        3000
+      );
+      if (how === 'Escape' || !closer) await press(KEYS.Escape);
+      else await click(await centreOf(closer));
+      await until(
+        "!document.querySelector('[data-slot=dialog-content], [data-slot=popover-content], [data-slot=dropdown-menu-content]')",
+        3000
+      );
+      await Bun.sleep(300);
+      const at = await evaluate<string>(
+        "(() => { const e = document.activeElement; return !e || e === document.body ? 'nowhere' : e.closest('[data-slot=editor]') ? 'editor' : 'elsewhere'; })()"
+      );
+      if (!opened || at !== 'editor')
+        lost.push(`${name} by ${how}: opened ${opened}, focus ${at}`);
+      if (!closer) break;
+    }
+  }
+  check(
+    'with buttons that take no focus on a press, every dialog, popover and menu closed by a press or Escape leaves focus in the editor',
+    lost.length === 0,
+    lost.join('; ')
   );
 
   for (const state of [STATES[0], STATES[3]] as const) {

@@ -374,6 +374,39 @@ describe('routes kept while editing', () => {
     expect(now(store, editor).geometry.edges.map(drawn)).toEqual(
       (pics[1] as Pic).geometry.edges.map(drawn)
     );
+
+    // A jump of many steps either way is one picture, and it is the one
+    // stepping gave, route for route.
+    const pictures = () => {
+      const seen = new Set<Geometry | null>();
+      const off = editor.subscribe(() => seen.add(editor.getGeometry()));
+      return { seen, off };
+    };
+    const { redo } = store.getState().history;
+    let watch = pictures();
+    g = editor.getGeometry();
+    expect(store.goTo(redo.at(-1)?.id ?? -1)).toBe(true);
+    await redrawn(editor, g);
+    await new Promise(r => setTimeout(r, 300));
+    runFrames();
+    watch.off();
+    watch.seen.delete(g);
+    expect(watch.seen.size).toBe(1);
+    expect(now(store, editor).geometry.edges.map(drawn)).toEqual(
+      last().geometry.edges.map(drawn)
+    );
+    watch = pictures();
+    g = editor.getGeometry();
+    expect(store.goTo(null)).toBe(true);
+    await redrawn(editor, g);
+    await new Promise(r => setTimeout(r, 300));
+    runFrames();
+    watch.off();
+    watch.seen.delete(g);
+    expect(watch.seen.size).toBe(1);
+    expect(now(store, editor).geometry.edges.map(drawn)).toEqual(
+      (pics[0] as Pic).geometry.edges.map(drawn)
+    );
   }, 30_000);
 
   it('routes a document that is loaded afresh', async () => {

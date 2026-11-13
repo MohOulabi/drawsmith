@@ -55,7 +55,7 @@ const DOC = (font?: string) => ({
   ],
 });
 
-const all = await fustatSet('all', { sans: 'Fustat' });
+const all = await fustatSet('all', { sans: 'Fustat Variable' });
 const one = await fustatSet('all');
 // the page loads the package's variable files, by script
 const urls = (set: typeof all) => ({
@@ -73,7 +73,7 @@ const urls = (set: typeof all) => ({
 
 const cases = [
   { name: 'default', doc: DOC(), fontSet: undefined },
-  { name: 'one-block-fustat', doc: DOC('Fustat'), fontSet: one },
+  { name: 'one-block-fustat', doc: DOC('Fustat Variable'), fontSet: one },
   { name: 'all-fustat', doc: DOC(), fontSet: all },
 ];
 

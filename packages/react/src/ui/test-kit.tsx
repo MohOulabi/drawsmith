@@ -3,7 +3,7 @@
 
 import type { DiagramDoc } from '@drawsmith/core';
 import {
-  type CommandRegistry,
+  type CommandEntry,
   createDiagramStore,
   type DiagramStore,
 } from '@drawsmith/core/edit';
@@ -51,7 +51,7 @@ export function Kit(props: {
   ui?: UiLabelsInput;
   canvas?: boolean;
   bindings?: (defaults: readonly KeyBinding[]) => readonly KeyBinding[];
-  commands?: CommandRegistry;
+  commands?: readonly CommandEntry[];
 }): ReactNode {
   return (
     <EditorRoot

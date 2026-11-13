@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Geometry, NodeBox } from '../../geometry/types';
 import type { DiagramDoc, Id } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { geometryProblems, overlaps } from '../test-checks';
 import { laidOut, swapped } from '../test-growing';
 import { treeProblems } from './test-checks';
@@ -88,12 +88,7 @@ describe('a tree grown from the drawing on screen', () => {
           const out = await laidOut(now, was);
           const g = out.geometry;
           const at = `after ${now.nodes[k - 1]?.id} (${direction})`;
-          for (const p of geometryProblems(
-            now,
-            g,
-            defaultShapeRegistry,
-            out.sizes
-          ))
+          for (const p of geometryProblems(now, g, shapeRegistry(), out.sizes))
             problems.push(`${at}: ${p}`);
           for (const p of treeProblems(now, g, out.sizes, undefined, true))
             if (!p.includes('cuts the frame') && !p.includes('frame of'))

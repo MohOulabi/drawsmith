@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { INTER_ARABIC_400_ITALIC } from '@drawsmith/core/text/faces/400-italic';
+import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
 import { describe, expect, it, vi } from 'vitest';
 import { drawDiagram } from './diagram/draw';
 import { createEditor } from './editor/session/session';
@@ -35,11 +35,7 @@ describe('a page with no font set', () => {
     // and loads it once one is given
     const { createFontSet } = await import('@drawsmith/core/font-set');
     const fontSet = createFontSet({
-      faces: [
-        {
-          face: { ...INTER_ARABIC_400_ITALIC, family: 'Second', italic: false },
-        },
-      ],
+      faces: [{ face: { ...FUSTAT_700, family: 'Second', weight: 400 } }],
     });
     const withSet = await drawDiagram({ doc: DOC }, { worker: false, fontSet });
     expect(withSet?.status).toBe('ok');

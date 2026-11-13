@@ -122,15 +122,15 @@ describe('node sizes', () => {
   });
 
   it('wraps in a fixed diamond to fit its outline before it cuts', () => {
-    // One line would need 110 of the 102 the outline leaves at the padding;
+    // One line would need 107 of the 100 the outline leaves at the padding;
     // two lines fit, so nothing is cut.
     const { text } = one({
-      label: 'Check passed?',
+      label: 'Checks passed?',
       shape: 'diamond',
       w: 150,
       h: 92,
     });
-    expect(text?.label.lines).toEqual(['Check', 'passed?']);
+    expect(text?.label.lines).toEqual(['Checks', 'passed?']);
   });
 
   it('cuts a label no wrap fits, without breaking a word', () => {

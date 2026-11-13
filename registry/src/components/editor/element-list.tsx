@@ -80,10 +80,29 @@ function flatten(
   return { rows, parents, total };
 }
 
+/** How a row stands, for `renderRow`. Each that holds is also on the row
+ *  as a `data-*` attribute. */
+export interface ElementRowState {
+  /** Selected on the canvas. */
+  readonly selected: boolean;
+  /** The row the list's keys are on. */
+  readonly active: boolean;
+  /** For a frame or group: whether its members are shown under it. */
+  readonly open: boolean;
+  readonly hidden: boolean;
+  readonly locked: boolean;
+  /** How far it is set in: 0 for an element at the top of the diagram. */
+  readonly depth: number;
+}
+
 /** What every row is given besides its element: one object for the
  *  list's life, so rows draw again only when what they show changes. */
 interface RowControls {
   words: EditorLabels;
+  rowClassName: string | undefined;
+  renderRow:
+    | ((item: LayerItem, state: ElementRowState) => React.ReactNode)
+    | undefined;
   shapes: ReadonlyMap<string, ShapeOption>;
   layers(): LayersValue;
   select(id: Id, extend: boolean): void;
@@ -137,7 +156,24 @@ function Picture({
     const shape = shapes.get(item.shape ?? 'rect');
     if (shape) return <ShapePreview shape={shape} size={16} />;
   }
-  if (item.kind === 'group') return <FrameIcon size={16} />;
+  if (item.kind === 'group' && item.frame) return <FrameIcon size={16} />;
+  // A group that is not drawn: a dashed outline round nothing.
+  if (item.kind === 'group')
+    return (
+      <svg
+        viewBox='0 0 16 16'
+        width={16}
+        height={16}
+        aria-hidden='true'
+        data-mark='group'
+        fill='none'
+        stroke='currentColor'
+        strokeWidth={1.4}
+        strokeDasharray='2.2 1.8'
+      >
+        <rect x='2.5' y='3' width='11' height='10' />
+      </svg>
+    );
   return (
     <svg
       viewBox='0 0 16 16'
@@ -162,6 +198,14 @@ const ElementRow = React.memo(function ElementRow(
   const { item, controls: c } = props;
   const { words } = c;
   const group = item.children.length > 0;
+  const state: ElementRowState = {
+    selected: item.selected,
+    active: props.active,
+    open: group && props.open,
+    hidden: item.hidden,
+    locked: item.locked,
+    depth: props.depth,
+  };
   const toggle = (
     name: 'hidden' | 'locked',
     pressed: boolean,
@@ -171,7 +215,9 @@ const ElementRow = React.memo(function ElementRow(
     <button
       type='button'
       tabIndex={-1}
+      data-slot='element-toggle'
       data-toggle={name}
+      data-state={pressed ? 'on' : 'off'}
       aria-label={words[name]}
       aria-pressed={pressed}
       className={cn(
@@ -205,16 +251,22 @@ const ElementRow = React.memo(function ElementRow(
       aria-posinset={props.pos}
       aria-selected={item.selected}
       aria-expanded={group ? props.open : undefined}
+      data-slot='element-row'
       data-id={item.id}
       data-kind={item.kind}
-      data-active={props.active || undefined}
-      data-hidden={item.hidden || undefined}
+      data-state={group ? (props.open ? 'open' : 'closed') : undefined}
+      data-selected={item.selected ? '' : undefined}
+      data-active={props.active ? '' : undefined}
+      data-hidden={item.hidden ? '' : undefined}
+      data-locked={item.locked ? '' : undefined}
+      data-renaming={props.renaming ? '' : undefined}
       className={cn(
         'group/row absolute inset-x-1.5 flex cursor-default items-center gap-1.5 rounded-soft pe-1 select-none',
         'hover:bg-ground-sunk',
         'aria-selected:bg-hand-wash aria-selected:shadow-[inset_0_0_0_1px_var(--lw-hand)] aria-selected:hover:bg-hand-wash',
         // The row the keys are on, while the list has focus.
-        'group-focus-visible/tree:data-[active]:outline-(length:--lw-stroke-hand) group-focus-visible/tree:data-[active]:outline-hand group-focus-visible/tree:data-[active]:outline-solid group-focus-visible/tree:data-[active]:-outline-offset-2'
+        'group-focus-visible/tree:data-[active]:outline-(length:--lw-stroke-hand) group-focus-visible/tree:data-[active]:outline-hand group-focus-visible/tree:data-[active]:outline-solid group-focus-visible/tree:data-[active]:-outline-offset-2',
+        c.rowClassName
       )}
       style={{
         top: props.index * props.height,
@@ -227,6 +279,7 @@ const ElementRow = React.memo(function ElementRow(
     >
       <span
         aria-hidden='true'
+        data-slot='element-disclosure'
         className='grid w-3.5 shrink-0 place-items-center text-ink-soft'
         onPointerDown={e => e.stopPropagation()}
         onClick={e => {
@@ -246,6 +299,7 @@ const ElementRow = React.memo(function ElementRow(
       </span>
       <span
         aria-hidden='true'
+        data-slot='element-picture'
         className='grid w-[18px] shrink-0 place-items-center text-ink-soft group-aria-selected/row:text-hand-ink'
       >
         <Picture item={item} shapes={c.shapes} />
@@ -254,13 +308,14 @@ const ElementRow = React.memo(function ElementRow(
         <RenameField item={item} controls={c} />
       ) : (
         <span
+          data-slot='element-name'
           className={cn(
             'min-w-0 flex-1 truncate',
             group && 'font-semibold',
             item.hidden && 'text-ink-soft line-through decoration-rule-strong'
           )}
         >
-          {item.name}
+          {c.renderRow?.(item, state) ?? item.name}
         </span>
       )}
       {toggle(
@@ -328,6 +383,14 @@ export interface ElementListProps
   /** Every row's height in pixels; every row is this tall. Default 30, or
    *  44 on a touch screen. */
   rowHeight?: number;
+  /** Classes for every row, after its own: read its state from its
+   *  `data-*` attributes (`data-[selected]:`, `data-[state=open]:`). */
+  rowClassName?: string;
+  /** What a row shows as its name, in place of the element's name; the
+   *  picture, the disclosure and the hide and lock buttons stay. Called
+   *  only when the row or its state changes; a new function draws every
+   *  row again, so keep it stable. */
+  renderRow?: (item: LayerItem, state: ElementRowState) => React.ReactNode;
 }
 
 function defaultRowHeight(): number {
@@ -353,6 +416,8 @@ function defaultRowHeight(): number {
  */
 export function ElementList({
   rowHeight: given,
+  rowClassName,
+  renderRow,
   className,
   ...props
 }: ElementListProps): React.JSX.Element {
@@ -497,6 +562,8 @@ export function ElementList({
     };
     return {
       words,
+      rowClassName,
+      renderRow,
       shapes,
       layers: () => now.current.layers,
       select(key, extend) {
@@ -535,7 +602,7 @@ export function ElementList({
         if (e.button === 0) drag(e, at);
       },
     };
-  }, [words, shapes, store]);
+  }, [words, shapes, store, rowClassName, renderRow]);
 
   const at = active === null ? -1 : (index.get(active) ?? -1);
   const go = (i: number) => {
@@ -636,10 +703,16 @@ export function ElementList({
         </span>
       </h2>
       {rows.length === 0 ? (
-        <p className='px-3.5 pb-3 text-meta text-ink-soft'>{words.noLayers}</p>
+        <p
+          data-slot='element-empty'
+          className='px-3.5 pb-3 text-meta text-ink-soft'
+        >
+          {words.noLayers}
+        </p>
       ) : null}
       <div
         ref={tree}
+        data-slot='element-tree'
         role='tree'
         aria-labelledby={headingId}
         aria-multiselectable='true'

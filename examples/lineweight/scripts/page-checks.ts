@@ -2,8 +2,16 @@
 // the page has them, WCAG contrast over the ground actually behind an
 // element, and the focus ring of what has focus.
 
-import type { Driver, Key } from '../../react-vite/scripts/browser.ts';
-import { CTRL } from '../../react-vite/scripts/browser.ts';
+import type { Driver, Engine, Key } from '../../react-vite/scripts/browser.ts';
+import { ALT, CTRL } from '../../react-vite/scripts/browser.ts';
+
+/**
+ * Checks of the registry's pages (the gallery, its editor, the workflow
+ * example) that fail in WebKit for a reason found and stated, by name. A
+ * check listed here that passes in WebKit prints a note, so the list stays
+ * true.
+ */
+export const KNOWN_IN_WEBKIT: Record<string, string> = {};
 
 export const KEYS = {
   Enter: { key: 'Enter', code: 'Enter', keyCode: 13 },
@@ -17,6 +25,12 @@ export const KEYS = {
   F10: { key: 'F10', code: 'F10', keyCode: 121 },
   K: { key: 'k', code: 'KeyK', keyCode: 75 },
 } satisfies Record<string, Key>;
+
+/** What is held with Tab to walk every control. Safari's Tab reaches only
+ *  fields and controls that keep a tab stop of their own (radios, tabs,
+ *  sliders) unless the reader turns on "Press Tab to highlight each item";
+ *  Option with Tab reaches buttons and links too, as Chrome's Tab does. */
+export const TAB_WALK: Record<Engine, number> = { chrome: 0, webkit: ALT };
 
 /** A key pressed and let go. Enter and Space type their character, so a
  *  plain button is activated as it is by a person. */

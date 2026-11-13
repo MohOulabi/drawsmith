@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_SHAPES } from '../../model/constants';
 import type { DiagramDoc } from '../../model/types';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { withCorners } from '../../shapes/with-corners';
 import { createTheme, DEFAULT_THEME, type Theme } from '../../theme/theme';
 import type { SceneElement } from '../scene/types';
@@ -46,7 +46,7 @@ describe.each([
     createTheme({ node: { radii: { rect: 2, round: 10, lifeline: 2 } } }),
   ],
 ] as [string, Theme][])('a preview under %s', (_what, theme) => {
-  const shapes = withCorners(defaultShapeRegistry, theme.node.radii);
+  const shapes = withCorners(shapeRegistry(), theme.node.radii);
   const names = BUILTIN_SHAPES.filter(n => !DRAWN_APART.includes(n));
   const doc: DiagramDoc = {
     version: 1,

@@ -1,10 +1,5 @@
 // @vitest-environment happy-dom
-import {
-  type Command,
-  createCommandRegistry,
-  type DiagramStore,
-  registerCommand,
-} from '@drawsmith/core/edit';
+import type { Command, CommandEntry, DiagramStore } from '@drawsmith/core/edit';
 import {
   act,
   cleanup,
@@ -242,22 +237,18 @@ describe('CommandPalette', () => {
     expect(document.activeElement).toBe(svg);
   });
 
-  it('lists a host’s command by whether it was registered as needing arguments', async () => {
-    const commands = createCommandRegistry();
+  it('lists a host’s command by whether it was given as needing arguments', async () => {
     const nothing: Command<unknown> = () => ({ ops: [] });
-    registerCommand('custom:tidy', nothing, { title: 'Tidy' }, commands);
-    registerCommand(
-      'custom:shift',
-      nothing,
-      { title: 'Shift by', takesArgs: true },
-      commands
-    );
-    registerCommand(
-      'custom:fold',
-      nothing,
-      { title: 'Fold', takesArgs: false },
-      commands
-    );
+    const commands: CommandEntry[] = [
+      { name: 'custom:tidy', run: nothing, title: 'Tidy' },
+      {
+        name: 'custom:shift',
+        run: nothing,
+        title: 'Shift by',
+        takesArgs: true,
+      },
+      { name: 'custom:fold', run: nothing, title: 'Fold', takesArgs: false },
+    ];
     const s = store();
     const { container } = render(
       <Kit store={s} commands={commands}>

@@ -1,10 +1,10 @@
 import {
   type DiagramDoc,
-  defaultShapeRegistry,
   type Geometry,
   type Id,
   type Rect,
   type Sizes,
+  shapeRegistry,
 } from '@drawsmith/core';
 import {
   applyOps,
@@ -43,7 +43,7 @@ const CASES = Number(ENV?.AUTO_LAYOUT_CASES ?? 12);
 const TIMEOUT = 120_000 + CASES * 2_000;
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
-const shapes = defaultShapeRegistry;
+const shapes = shapeRegistry();
 
 function random(seed: number): () => number {
   let s = (seed % 2147483646) + 1;

@@ -1,5 +1,5 @@
 import type { DiagramDoc, Geometry } from '@drawsmith/core';
-import { defaultShapeRegistry as shapes } from '@drawsmith/core';
+import { shapeRegistry } from '@drawsmith/core';
 import { layoutDoc } from '@drawsmith/core/layout';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { buildScene, measure } from '@drawsmith/core/svg';
@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { corpusFiles } from '../../diagram/test-files';
 import { carryPath, straightPath } from './carry';
 import { itemShift, Picture } from './picture';
+
+const shapes = shapeRegistry();
 
 /* Moving a node in a picture must give the frames layout gives the moved
    document, and the scene a full build gives the moved geometry: the

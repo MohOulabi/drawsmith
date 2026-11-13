@@ -1,6 +1,7 @@
 /* What every command is handed. */
 
-import type { SceneTransform } from '@drawsmith/core/svg';
+import type { Rule } from '@drawsmith/core';
+import type { DrawingOptions } from '@drawsmith/core/svg';
 import type { CliIo, Input } from '../files';
 import type { Printer } from '../printer';
 
@@ -13,9 +14,15 @@ export interface Context {
   options: RunOptions;
 }
 
-/** What a host calling `run` from code may give beyond the command line. */
-export interface RunOptions {
-  /** The host's own drawing, applied to every scene `render` draws: see
-   *  `SceneTransform` in `@drawsmith/core/svg`. */
-  transformScene?: SceneTransform;
+/**
+ * What a host calling `run` from code may give beyond the command line:
+ * the drawing's options (see `DrawingOptions`), which `render` and
+ * `layout` draw and lay out with (a `--theme` file wins over `theme`), and
+ * the host's own rules, which `check` runs over every input it reads,
+ * reporting what they find as errors among its other problems. Lists that
+ * cannot be used are a usage mistake (exit 2), named problem by problem.
+ */
+export interface RunOptions extends DrawingOptions {
+  /** The host's own checks on a document; see `Rule`. */
+  rules?: readonly Rule[] | undefined;
 }

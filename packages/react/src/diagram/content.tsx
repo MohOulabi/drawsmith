@@ -25,9 +25,13 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
+  useSyncExternalStore,
 } from 'react';
+import type { MarkStore } from './marks';
 
 /** What is drawn under a host's content: `shape` (the default), the
  *  element's own shape without its label (for an edge label, its backing
@@ -59,6 +63,10 @@ export interface ContentState {
    *  page's, which its CSS knows. The `--drawsmith-*` variables reach the content
    *  either way. */
   colorMode: 'light' | 'dark' | undefined;
+  /** The element's mark (see `Marks`), when the view was given one for
+   *  it: a status chip can follow it with no listener of its own. When
+   *  only the mark changes, only this element's content is drawn again. */
+  mark: string | undefined;
 }
 
 /**
@@ -121,6 +129,10 @@ export interface PlacedContent {
   h: number;
   content: ReactNode;
   under: ContentUnder;
+  /** The mark the content was drawn with. */
+  mark?: string | undefined;
+  /** The content drawn again for another mark. */
+  redraw?: (mark: string | undefined) => ReactNode;
 }
 
 /** What `resolveContent` reads. */
@@ -140,6 +152,8 @@ export interface ContentInput {
   selection?: readonly Id[];
   hover?: Id | null;
   colorMode?: 'light' | 'dark' | undefined;
+  /** The view's marks, told to each renderer as `state.mark`. */
+  marks?: MarkStore | null | undefined;
 }
 
 /** What `resolveContent` gives. */
@@ -162,7 +176,9 @@ interface Kept {
   selected: boolean;
   hovered: boolean;
   colorMode: string | undefined;
+  mark: string | undefined;
   out: { content: ReactNode; under: ContentUnder } | null;
+  redraw: (mark: string | undefined) => ReactNode;
 }
 
 interface Memory {
@@ -333,6 +349,7 @@ export function resolveContent(
             selected: false,
             hovered: false,
             colorMode: m.input.colorMode,
+            mark: m.input.marks?.get(id),
           };
           const out = normal(
             node
@@ -391,6 +408,7 @@ export function resolveContent(
       selected: selected.has(id),
       hovered: input.hover === id,
       colorMode: input.colorMode,
+      mark: input.marks?.get(id),
     };
     let k = m.kept.get(key);
     if (
@@ -400,7 +418,8 @@ export function resolveContent(
       k.h !== box.h ||
       k.selected !== state.selected ||
       k.hovered !== state.hovered ||
-      k.colorMode !== state.colorMode
+      k.colorMode !== state.colorMode ||
+      k.mark !== state.mark
     )
       k = {
         data,
@@ -409,7 +428,10 @@ export function resolveContent(
         selected: state.selected,
         hovered: state.hovered,
         colorMode: state.colorMode,
+        mark: state.mark,
         out: normal(draw(data as never, state)),
+        redraw: mark =>
+          normal(draw(data as never, { ...state, mark }))?.content,
       };
     kept.set(key, k);
     if (!k.out) return;
@@ -424,7 +446,18 @@ export function resolveContent(
       p.content !== k.out.content ||
       p.under !== k.out.under
     )
-      p = { key, id, part, x: box.x, y: box.y, w: box.w, h: box.h, ...k.out };
+      p = {
+        key,
+        id,
+        part,
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: box.h,
+        ...k.out,
+        mark: k.mark,
+        redraw: k.redraw,
+      };
     placed.push(p);
   };
   const boxes = boxesOf(geometry);
@@ -590,9 +623,26 @@ const RULES =
 
 /** One piece of content on its box. Drawn again when it moves, but the
  *  content is the same element, so the host's components are not. */
-const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
-  const { p } = props;
+const Slot = memo(function Slot(props: {
+  p: PlacedContent;
+  marks: MarkStore | null | undefined;
+}): ReactElement {
+  const { p, marks } = props;
   const ref = useRef<HTMLDivElement>(null);
+  // A mark that changed since the view drew the piece draws this piece
+  // again, and nothing else.
+  const mark = useSyncExternalStore(
+    useCallback(
+      (l: () => void) => marks?.subscribe(p.id, l) ?? (() => {}),
+      [marks, p.id]
+    ),
+    () => marks?.get(p.id),
+    () => p.mark
+  );
+  const content = useMemo(
+    () => (mark === p.mark || !p.redraw ? p.content : p.redraw(mark)),
+    [p, mark]
+  );
   // Content with nothing to press or type into says nothing of its own:
   // the node's name and the diagram's description already say it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again only when the content changes
@@ -602,10 +652,11 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
     if (el.querySelector('[data-drawsmith-interactive]'))
       el.removeAttribute('aria-hidden');
     else el.setAttribute('aria-hidden', 'true');
-  }, [p.content]);
+  }, [content]);
   return (
     <div
       ref={ref}
+      data-drawsmith-mark={mark}
       data-drawsmith-part={p.part}
       data-drawsmith-kind={
         p.part === 'node' ? 'node' : p.part === 'frame-title' ? 'group' : 'edge'
@@ -631,7 +682,7 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
             }),
       }}
     >
-      {p.content}
+      {content}
     </div>
   );
 });
@@ -644,6 +695,8 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
 export function ContentLayer(props: {
   placed: readonly PlacedContent[];
   ref?: Ref<HTMLDivElement>;
+  /** The view's marks, which each piece follows on its own. */
+  marks?: MarkStore | null | undefined;
 }): ReactElement {
   return (
     <div
@@ -661,7 +714,7 @@ export function ContentLayer(props: {
     >
       <style>{RULES}</style>
       {props.placed.map(p => (
-        <Slot key={p.key} p={p} />
+        <Slot key={p.key} p={p} marks={props.marks} />
       ))}
     </div>
   );

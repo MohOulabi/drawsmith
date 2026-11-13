@@ -5,7 +5,7 @@ import { layoutDoc } from '../layout/layout-doc';
 import { geometryProblems } from '../layout/test-checks';
 import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc, Point } from '../model/types';
-import { createShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import type { ShapeDefinition } from '../shapes/types';
 import { headRun } from './ends';
 import { DocRouting } from './input';
@@ -16,7 +16,7 @@ function doc(d: Omit<DiagramDoc, 'version'>): DiagramDoc {
   return { version: 1, ...d };
 }
 
-async function drawn(d: DiagramDoc, shapes = createShapeRegistry()) {
+async function drawn(d: DiagramDoc, shapes = shapeRegistry()) {
   const sizes = testSizes(d, shapes);
   const out = await layoutDoc(d, sizes, { shapes });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
@@ -110,8 +110,7 @@ describe('routing a document over its positions', () => {
   });
 
   it('ends at a named port of the shape, leaving the way it faces', async () => {
-    const shapes = createShapeRegistry();
-    shapes.register(GATE);
+    const shapes = shapeRegistry([GATE]);
     const g = await drawn(
       doc({
         nodes: [
@@ -239,8 +238,8 @@ describe('routing a document over its positions', () => {
         { id: 'inner', group: 'f' },
       ],
     });
-    const sizes = testSizes(d, createShapeRegistry());
-    const out = await layoutDoc(d, sizes, { shapes: createShapeRegistry() });
+    const sizes = testSizes(d, shapeRegistry());
+    const out = await layoutDoc(d, sizes, { shapes: shapeRegistry() });
     if (!out.ok) throw new Error(out.reason);
     const box = out.geometry.groups.find(f => f.id === 'f');
     if (!box) throw new Error('no box for the collapsed frame');
@@ -340,8 +339,7 @@ describe('routing a document over its positions', () => {
   });
 
   it('turns ports, runs, waypoints and loop sides into the router input', () => {
-    const shapes = createShapeRegistry();
-    shapes.register(GATE);
+    const shapes = shapeRegistry([GATE]);
     const d = doc({
       nodes: [
         { id: 'g', shape: 'custom:gate', x: 0, y: 0 },

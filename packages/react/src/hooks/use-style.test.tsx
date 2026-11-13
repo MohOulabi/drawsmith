@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PALETTE_KEYS } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { createTheme, DEFAULT_THEME } from '@drawsmith/core/svg';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
@@ -118,6 +118,75 @@ describe('useStyle', () => {
       store.undo();
     });
     expect(result.current.values.fontSize).toBeNull();
+  });
+});
+
+describe('useStyle on where a label sits and on a link', () => {
+  it('reads alignment as style, mixed where nodes differ, and sets it as one step', () => {
+    const { store, wrapper } = withStore(
+      doc({
+        nodes: [
+          { id: 'a', style: { align: 'left' }, link: 'https://example.com' },
+          { id: 'b' },
+        ],
+        edges: [{ id: 'e', from: 'a', to: 'b' }],
+      })
+    );
+    store.select(['a', 'b', 'e']);
+    const { result } = renderHook(() => useStyle(), { wrapper });
+    expect(result.current.values.align).toBe(MIXED);
+    expect(result.current.values.valign).toBeNull();
+    expect(result.current.values.link).toBe(MIXED);
+    act(() => {
+      result.current.setStyle({ align: 'right', valign: 'bottom' });
+    });
+    expect(result.current.values.align).toBe('right');
+    expect(result.current.values.valign).toBe('bottom');
+    expect(store.getState().doc.edges[0]).toEqual({
+      id: 'e',
+      from: 'a',
+      to: 'b',
+    });
+    act(() => {
+      result.current.setStyle({ link: '/docs' });
+    });
+    expect(result.current.values.link).toBe('/docs');
+    const version = store.getState().version;
+    act(() => {
+      result.current.setStyle(
+        { link: null },
+        { merge: true, ifVersion: version }
+      );
+    });
+    act(() => {
+      store.undo();
+    });
+    expect(result.current.values.link).toBe(MIXED);
+    expect(result.current.values.align).toBe('right');
+    act(() => {
+      store.undo();
+    });
+    expect(result.current.values.align).toBe(MIXED);
+  });
+});
+
+describe('useStyle palette names', () => {
+  it('names each palette key by the theme, else by the key', () => {
+    const plain = renderHook(() => useStyle(), {
+      wrapper: withStore(D).wrapper,
+    });
+    expect(plain.result.current.paletteNames.rose).toBe('rose');
+    const theme = createTheme({ paletteNames: { rose: 'Madder' } });
+    const named = renderHook(() => useStyle(), {
+      wrapper: withStore(D, { theme }).wrapper,
+    });
+    expect(named.result.current.paletteNames).toMatchObject({
+      rose: 'Madder',
+      teal: 'teal',
+    });
+    expect(Object.keys(named.result.current.paletteNames)).toEqual([
+      ...PALETTE_KEYS,
+    ]);
   });
 });
 

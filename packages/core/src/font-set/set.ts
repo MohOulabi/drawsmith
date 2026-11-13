@@ -66,6 +66,10 @@ export interface FontSet {
 
 const FONT_KEY_NAMES: readonly FontKey[] = ['sans', 'serif', 'mono', 'rounded'];
 
+/** The families `@drawsmith/core/fonts.css` declares, lower case: a set's
+ *  faces under either name would join the bundled faces on a page. */
+const BUNDLED_FAMILIES: readonly string[] = ['fustat', 'inter arabic'];
+
 /** FNV-1a over UTF-16 code units, as 8 hex digits. */
 function fnv(s: string, seed = 0x811c9dc5): string {
   let h = seed >>> 0;
@@ -85,7 +89,8 @@ function list<T>(value: T | readonly T[] | undefined): T[] | undefined {
  * each family's faces, and checks what can be checked. Throws, saying why,
  * for a face with no table, two faces of one family with the same weight
  * and style, a URL or file list that does not match the tables, a key that
- * names no family of the set, or the bundled family's name.
+ * names no family of the set, or a bundled family's name (Fustat or Inter
+ * Arabic).
  *
  *   const fonts = createFontSet({
  *     faces: [
@@ -100,9 +105,9 @@ export function createFontSet(input: FontSetInput): FontSet {
   for (const { face, url, file } of input.faces) {
     const name = face.family.trim();
     if (!name) throw new Error('a face names no family');
-    if (name.toLowerCase() === 'inter arabic')
+    if (BUNDLED_FAMILIES.includes(name.toLowerCase()))
       throw new Error(
-        'Inter Arabic is the bundled family; give a font of your own another name'
+        `${name} is a bundled family; give a font of your own another name`
       );
     if (!face.tables.length)
       throw new Error(`the ${name} ${face.weight} face has no table`);

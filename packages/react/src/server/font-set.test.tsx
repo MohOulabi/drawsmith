@@ -13,7 +13,7 @@ describe('a font set on a server', () => {
   it(
     'draws as the viewer does, says what the viewer says, and sends its keys',
     async () => {
-      const fontSet = fustatSet({ mono: 'Fustat' });
+      const fontSet = fustatSet({ mono: 'Fustat Variable' });
       const viewer = await drawDiagram(
         { doc: FUSTAT_DOC },
         { worker: false, fontSet }
@@ -36,7 +36,9 @@ describe('a font set on a server', () => {
       expect(faceNotes(viewer.warnings)).toEqual(['f', 'b']);
       expect(faceNotes(server.warnings)).toEqual(['f', 'b']);
       // the page gets the key's family in its scoped stack
-      expect(server.themeCss?.css).toContain("--drawsmith-font-mono:'Fustat',");
+      expect(server.themeCss?.css).toContain(
+        "--drawsmith-font-mono:'Fustat Variable',"
+      );
       // and hydrates only with the same set
       expect(server.key).toBe(
         inputFingerprint(undefined, FUSTAT_DOC, undefined, undefined, fontSet)

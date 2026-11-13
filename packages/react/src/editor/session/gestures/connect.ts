@@ -19,6 +19,12 @@
 // What is recorded: a press or a drop on a connection point records its
 // side or port (`fromPort`, `toPort`); a press or a drop on a node's body
 // records none, so routing chooses.
+//
+// With a host's connection rule (see `connection-rule.ts`), each target in
+// reach is asked about at most once a frame: only the points it allows are
+// shown and snapped to; a body it refuses takes the nearest point on it the
+// rule allows, or else is shown as refused (`ConnectMarks.refused`), and a
+// drop there changes nothing and says the host's reason.
 
 import {
   type DiagramDoc,
@@ -32,7 +38,8 @@ import {
 } from '@drawsmith/core';
 import { connect, lookup, reconnect } from '@drawsmith/core/edit';
 import { type SnapPort, snapPort } from '../../../snap';
-import type { ConnectMarks, EndMark, PortMark } from '../overlay';
+import { askRule, type ConnectionEnd } from '../connection-rule';
+import type { ConnectMarks, EndMark, PortMark, RefusedMark } from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
 import type { GestureFactory, Target } from './types';
@@ -288,6 +295,10 @@ interface Run {
   drop: Drop | null;
   /** Nodes whose points are shown. */
   shown: Id[];
+  /** With a rule: the points of those nodes it allows. */
+  allowed?: PortPlace[] | undefined;
+  /** With a rule: the node under the pointer it refuses, and why. */
+  refused: RefusedMark | null;
   pending: boolean;
 }
 
@@ -349,12 +360,50 @@ export const createConnect: GestureFactory = ctx => {
     );
   }
 
-  /** Where a drag would end with the pointer at `at`, and the nodes whose
-   *  points to show. */
-  function dropAt(r: Run, at: Point): { drop: Drop | null; shown: Id[] } {
+  /** The host's answer for the moving end of `r` at `end`: true, or the
+   *  reason it refused (possibly empty). Asked once per target per frame:
+   *  `answers` is emptied as each frame starts. */
+  const answers = new Map<string, true | string>();
+  function answer(r: Run, end: ConnectionEnd): true | string {
+    const rule = ctx.rule();
+    if (!rule) return true;
+    const key = `${end.id}\n${end.port ?? ''}`;
+    let a = answers.get(key);
+    if (a === undefined) {
+      const moving = r.kind === 'move' ? (r.end as 'from' | 'to') : 'to';
+      const fixed: ConnectionEnd = {
+        id: r.fixed,
+        port:
+          r.kind === 'new'
+            ? r.fixedPort
+            : moving === 'to'
+              ? r.edge?.fromPort
+              : r.edge?.toPort,
+      };
+      a = askRule(rule, {
+        from: moving === 'to' ? fixed : end,
+        to: moving === 'to' ? end : fixed,
+        dragging: moving,
+        edge: r.edge,
+        doc: doc(),
+      });
+      answers.set(key, a);
+    }
+    return a;
+  }
+
+  /** Where a drag would end with the pointer at `at`, the nodes whose
+   *  points to show, and with a rule the points it allows and the node it
+   *  refuses. */
+  function dropAt(
+    r: Run,
+    at: Point
+  ): Pick<Run, 'drop' | 'shown' | 'allowed' | 'refused'> {
     const picture = ctx.picture();
     const index = ctx.index();
-    if (!picture || !index) return { drop: null, shown: [] };
+    if (!picture || !index)
+      return { drop: null, shown: [], allowed: undefined, refused: null };
+    const ruled = ctx.rule() !== undefined;
     const d = doc();
     const zoom = ctx.zoom();
     const ok = (id: Id): boolean =>
@@ -369,7 +418,10 @@ export const createConnect: GestureFactory = ctx => {
       h: 2 * reach,
     }))
       if (el.kind === 'node' && ok(el.id) && near(el.id, at)) shown.push(el.id);
-    const ports: SnapPort[] = placesOf(shown).map(p => ({
+    const allows = (p: PortPlace): boolean =>
+      answer(r, { id: p.id, port: p.port }) === true;
+    const allowed = ruled ? placesOf(shown).filter(allows) : undefined;
+    const ports: SnapPort[] = (allowed ?? placesOf(shown)).map(p => ({
       id: `${p.id}\n${p.port}`,
       x: p.x,
       y: p.y,
@@ -380,14 +432,55 @@ export const createConnect: GestureFactory = ctx => {
       return {
         drop: { id: snap.port.slice(0, cut), port: snap.port.slice(cut + 1) },
         shown,
+        allowed,
+        refused: null,
       };
     }
     const body = index
       .hitTestAll(at, { zoom, tolerance: 0 })
       .find(h => h.kind === 'node' && h.part === 'node' && ok(h.id));
-    if (!body) return { drop: null, shown };
+    if (!body) return { drop: null, shown, allowed, refused: null };
     if (!shown.includes(body.id)) shown.push(body.id);
-    return { drop: { id: body.id }, shown };
+    const said = answer(r, { id: body.id });
+    if (said === true)
+      return { drop: { id: body.id }, shown, allowed, refused: null };
+    // The body is refused: the nearest point on the node the rule allows,
+    // else the node is shown as refused, with the first reason given.
+    const own = placesOf([body.id]);
+    const open = own.filter(allows);
+    let best: PortPlace | undefined;
+    for (const p of open)
+      if (
+        !best ||
+        Math.hypot(p.x - at.x, p.y - at.y) <
+          Math.hypot(best.x - at.x, best.y - at.y)
+      )
+        best = p;
+    if (best)
+      return {
+        drop: { id: body.id, port: best.port },
+        shown,
+        allowed: [...(allowed ?? []).filter(p => p.id !== body.id), ...open],
+        refused: null,
+      };
+    const box = picture.node(body.id);
+    let reason = said;
+    for (const p of own) {
+      const a = answer(r, { id: p.id, port: p.port });
+      if (a !== true) reason ||= a;
+    }
+    return {
+      drop: null,
+      shown,
+      allowed,
+      refused: box
+        ? {
+            id: body.id,
+            box: { x: box.x, y: box.y, w: box.w, h: box.h },
+            reason: reason || undefined,
+          }
+        : null,
+    };
   }
 
   /** The preview line for a run, from the edge's `from` end to its `to`
@@ -464,13 +557,14 @@ export const createConnect: GestureFactory = ctx => {
           preview: settling.preview,
           target: null,
           head: settling.head,
+          refused: null,
         };
       settling = null;
     }
     if (!picture?.editable) return null;
     if (run?.started) {
       const r = run;
-      const ports: PortMark[] = placesOf(r.shown).map(p => ({
+      const ports: PortMark[] = (r.allowed ?? placesOf(r.shown)).map(p => ({
         id: p.id,
         port: p.port,
         x: p.x,
@@ -485,6 +579,7 @@ export const createConnect: GestureFactory = ctx => {
         preview: previewOf(r),
         target: box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null,
         head: headOf(r),
+        refused: r.refused,
       };
     }
     const ports: PortMark[] = placesOf(shownNodes()).map(p => ({
@@ -506,7 +601,14 @@ export const createConnect: GestureFactory = ctx => {
           ]
         : [];
     if (ports.length === 0 && ends.length === 0) return null;
-    return { ports, ends, preview: null, target: null, head: false };
+    return {
+      ports,
+      ends,
+      preview: null,
+      target: null,
+      head: false,
+      refused: null,
+    };
   }
 
   function portHit(at: Point, ids: readonly Id[]): Target | null {
@@ -527,7 +629,7 @@ export const createConnect: GestureFactory = ctx => {
   }
 
   function startRun(
-    r: Omit<Run, 'started' | 'left' | 'drop' | 'shown' | 'pending'>
+    r: Omit<Run, 'started' | 'left' | 'drop' | 'shown' | 'refused' | 'pending'>
   ): void {
     run = {
       ...r,
@@ -535,6 +637,7 @@ export const createConnect: GestureFactory = ctx => {
       left: false,
       drop: null,
       shown: [],
+      refused: null,
       pending: false,
     };
     settling = null;
@@ -543,9 +646,8 @@ export const createConnect: GestureFactory = ctx => {
   function update(r: Run): void {
     r.pending = false;
     if (r.kind === 'new' && !r.left && !near(r.fixed, r.at)) r.left = true;
-    const next = dropAt(r, r.at);
-    r.drop = next.drop;
-    r.shown = next.shown;
+    answers.clear();
+    Object.assign(r, dropAt(r, r.at));
     ctx.changed();
   }
 
@@ -558,6 +660,24 @@ export const createConnect: GestureFactory = ctx => {
     const preview = action.type === 'none' ? null : previewOf(r);
     const head = headOf(r);
     run = null;
+    if (r.refused) {
+      const moving = r.kind === 'move' ? r.end : 'to';
+      const there = { id: r.refused.id };
+      const fixed = {
+        id: r.fixed,
+        port:
+          r.kind === 'new'
+            ? r.fixedPort
+            : moving === 'to'
+              ? r.edge?.fromPort
+              : r.edge?.toPort,
+      };
+      ctx.refuse({
+        from: moving === 'to' ? fixed : there,
+        to: moving === 'to' ? there : fixed,
+        reason: r.refused.reason,
+      });
+    }
     let changed = false;
     if (action.type === 'connect') {
       const edge = {

@@ -26,10 +26,8 @@ function valueForm(prop: string, v: string): string {
   if (v.startsWith('var(--drawsmith-font')) return v.replace(/,.*$/, ',…)');
   if (v.startsWith('color-mix('))
     return 'color-mix(in oklab, <hex> <n>%, var(--drawsmith-*))';
-  if (/^var\(--drawsmith-[a-z]+-soft\)$/.test(v))
-    return 'var(--drawsmith-<key>-soft)';
-  if (/^var\(--drawsmith-[a-z]+-faint\)$/.test(v))
-    return 'var(--drawsmith-<key>-faint)';
+  const tint = /^var\(--drawsmith-[a-z]+-(soft|faint|ink|on)\)$/.exec(v);
+  if (tint) return `var(--drawsmith-<key>-${tint[1]})`;
   if (v.startsWith('var(')) return v;
   if (/^#[0-9a-f]{6}$/i.test(v)) return '#rrggbb';
   if (/^#[0-9a-f]{8}$/i.test(v)) return '#rrggbbaa';

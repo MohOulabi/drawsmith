@@ -286,6 +286,10 @@
   ],
   "published": [
     {
+      "folder": "examples/workflow/src",
+      "reason": "the workflow example is read to learn how a host builds on Drawsmith, so it reaches the engine only by the published entries and the registry's files, as a host does"
+    },
+    {
       "folder": "registry/src",
       "reason": "the registry's components are copied into a host's project, where only the published entries exist, so they reach the engine as a host does"
     }

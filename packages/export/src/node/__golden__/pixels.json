@@ -1,8 +1,8 @@
 {
   "darwin-arm64": {
-    "flowchart, light, 1x": "654x132 e9ae89dcd0f7cf8f",
-    "flowchart, dark, 2x, transparent": "1308x264 9cd84b693513df59",
-    "sequence with Arabic, light, 2x": "704x396 08aaa88b0357a473",
-    "emoji labels, light, 1x": "380x104 6ac247e80c3ec81a"
+    "flowchart, light, 1x": "644x124 50fb05b73d0225e0",
+    "flowchart, dark, 2x, transparent": "1288x248 b90795d68b4d41d7",
+    "sequence with Arabic, light, 2x": "688x380 cc37f7ad62b2b06b",
+    "emoji labels, light, 1x": "372x96 960e3c90a20f1d83"
   }
 }

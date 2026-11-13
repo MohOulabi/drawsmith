@@ -6,7 +6,7 @@ import { type LayoutDocResult, layoutDoc } from '../layout/layout-doc';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc } from '../model/types';
 import { here, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -32,7 +32,7 @@ async function laid(
   routes: 'auto' | 'elk' | 'router'
 ): Promise<LayoutDocResult> {
   const { sizes } = measure(doc, {
-    shapes: defaultShapeRegistry,
+    shapes: shapeRegistry(),
     measurer: MEASURER,
   });
   return layoutDoc(doc, sizes, { routes });
@@ -258,7 +258,7 @@ describe('choosing between ELK and router routes', { timeout: 60_000 }, () => {
   it('stops between ELK and the router when aborted', async () => {
     const doc = mermaid('er/saas-billing.mmd');
     const { sizes } = measure(doc, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer: MEASURER,
     });
     /* The call is cancelled once ELK has answered and layout has taken

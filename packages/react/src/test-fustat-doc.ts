@@ -1,7 +1,8 @@
 import type { DiagramDoc } from '@drawsmith/core';
 
-/** A diagram with blocks in Fustat (Latin, Arabic, a weight it has no
- *  face for, the `mono` key) beside one in the default font. */
+/** A diagram with blocks in Fustat Variable, a host's own font (Latin,
+ *  Arabic, a weight it has no face for, the `mono` key) beside one in the
+ *  default font. */
 export const FUSTAT_DOC: DiagramDoc = {
   version: 1,
   direction: 'LR',
@@ -9,10 +10,14 @@ export const FUSTAT_DOC: DiagramDoc = {
     {
       id: 'f',
       label: 'Payment service and its ledger of record',
-      style: { font: 'Fustat' },
+      style: { font: 'Fustat Variable' },
     },
-    { id: 'a', label: 'خدمة الدفع', style: { font: 'Fustat' } },
-    { id: 'b', label: 'Ledger', style: { font: 'Fustat', fontWeight: 600 } },
+    { id: 'a', label: 'خدمة الدفع', style: { font: 'Fustat Variable' } },
+    {
+      id: 'b',
+      label: 'Ledger',
+      style: { font: 'Fustat Variable', fontWeight: 600 },
+    },
     {
       id: 'm',
       label: 'Payment service and its ledger of record',

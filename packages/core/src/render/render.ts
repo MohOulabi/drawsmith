@@ -5,26 +5,20 @@
 
 import { coerceDoc } from '../coerce';
 import { type DiagramDescription, describeDoc } from '../describe';
-import { type FontSet, fontSetMeasurer, fontSetTheme } from '../font-set';
+import { fontSetMeasurer, fontSetTheme } from '../font-set';
 import type { Geometry } from '../geometry';
 import { type EdgeRoutes, layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
 import type { DiagramDoc, Direction } from '../model';
-import {
-  defaultShapeRegistry,
-  type ShapeRegistry,
-  withCorners,
-} from '../shapes';
+import { partsOf } from '../parts';
+import { withCorners } from '../shapes';
 import {
   buildScene,
-  type Colors,
   DEFAULT_THEME,
-  type IconSet,
-  type MeasureOptions,
   measure,
   renderSvg,
   type Scene,
-  type SceneTransform,
+  type ShowingOptions,
   type Theme,
 } from '../svg';
 import { createTableMeasurer } from '../text';
@@ -34,47 +28,23 @@ import type { TextMeasurer } from '../text/interface';
 /** What `renderDiagram` draws. */
 export type RenderInput = string | DiagramDoc | Record<string, unknown>;
 
-/** Options for `renderDiagram`. */
-export interface RenderDiagramOptions {
+/**
+ * Options for `renderDiagram` and `prepareRender`: the drawing's (see
+ * `ShowingOptions`), with `colors` `system` when absent, and how to read
+ * and write this input.
+ */
+export interface RenderDiagramOptions extends ShowingOptions {
   /**
    * How a string is read. `auto` (the default) reads text whose first
    * character is `{` as a document in JSON and anything else as Mermaid.
    * An object is always a document.
    */
   format?: 'auto' | 'mermaid' | 'json';
-  /**
-   * Which colours the SVG carries, as `renderSvg` takes them: `system` (the
-   * default; light, and dark when the reader's system prefers it), `light`,
-   * `dark`, or `page`, which embeds no colours and leaves every
-   * `var(--drawsmith-*)` to the page (`@drawsmith/core/theme.css`, which follows a
-   * `.dark` class or `data-theme` on any ancestor).
-   */
-  colors?: Colors;
-  /** The theme to measure, draw and embed colours with. Absent: the
-   *  default theme. With `colors: 'page'` the page's variables still decide
-   *  the colours; sizes and weights come from this theme. */
-  theme?: Theme;
-  /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
-   *  Absent: none. */
-  icons?: IconSet;
-  /** The shapes nodes are drawn with. Absent: `defaultShapeRegistry`. */
-  shapes?: ShapeRegistry;
-  /** Measures text. Absent: the tables of the bundled "Inter Arabic", the
-   *  font `@drawsmith/core/fonts.css` declares, so sizes are the same on
-   *  every engine. With `fontSet`, measures what the set does not. */
+  /** Measures text. Absent: the tables of the bundled Fustat (with Inter
+   *  Arabic for Greek, Cyrillic and the symbols Fustat lacks), the fonts
+   *  `@drawsmith/core/fonts.css` declares, so sizes are the same on every
+   *  engine. With `fontSet`, measures what the set does not. */
   measurer?: TextMeasurer;
-  /** The host's own fonts (`createFontSet` in `@drawsmith/core/fonts`):
-   *  text in their families, or in a theme key the set gives, is measured
-   *  from the set's tables, laid over `measurer` (or the bundled faces),
-   *  and the theme's stacks for the set's keys name its families first. */
-  fontSet?: FontSet;
-  /** The size of nodes the document gives none, in place of the size of
-   *  their text; see `MeasureOptions.nodeSize`. */
-  nodeSize?: MeasureOptions['nodeSize'];
-  /** Tree layouts only: a parent with more leaf children than this sets
-   *  them in a column under it; see `LayoutDocOptions.stackLeaves`.
-   *  Absent: leaves stay in their row. */
-  stackLeaves?: number;
   /** The flow direction, in place of the document's own. Absent: the
    *  document's (Mermaid's header for Mermaid). */
   direction?: Direction;
@@ -96,10 +66,6 @@ export interface RenderDiagramOptions {
   idPrefix?: string;
   /** Whether to paint the background. Absent: true. */
   background?: boolean;
-  /** The host's own drawing, applied to the scene once it is built: see
-   *  `SceneTransform`. `prepareRender` applies it, so the scene it gives
-   *  and every SVG written from it are drawn with it. */
-  transformScene?: SceneTransform;
 }
 
 /** Something said about the input on its way to a picture. */
@@ -325,11 +291,14 @@ async function prepare(
     return { status: 'empty', reason: 'empty', warnings };
 
   const theme = themeOf(options);
+  let parts: ReturnType<typeof partsOf>;
+  try {
+    parts = partsOf(options);
+  } catch (error) {
+    return { status: 'error', message: messageOf(error), warnings };
+  }
   // Layout routes to the outlines the scene draws: on the theme's corners.
-  const shapes = withCorners(
-    options.shapes ?? defaultShapeRegistry,
-    theme?.node.radii
-  );
+  const shapes = withCorners(parts.shapes, theme?.node.radii);
   const base = options.measurer ?? defaultMeasurer();
   const measured = measure(doc, {
     shapes,
@@ -341,6 +310,7 @@ async function prepare(
   const laid = await layoutDoc(doc, measured.sizes, {
     shapes,
     worker: false,
+    ...(options.layouts ? { layouts: options.layouts } : {}),
     ...(options.routes ? { routes: options.routes } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }

@@ -8,13 +8,12 @@ import {
   shapeSvg,
 } from '../svg/shapes';
 import {
-  createShapeRegistry,
-  defaultShapeRegistry,
   nodeAnchors,
-  registerShape,
   resolvePort,
   type ShapeDefinition,
   shapeBox,
+  shapeListProblems,
+  shapeRegistry,
 } from './index';
 
 const STYLE: ShapeStyle = {
@@ -79,8 +78,7 @@ function toElement(el: SvgElement): Element {
 
 describe('host shapes', () => {
   it('draw through both outputs from one definition', () => {
-    const registry = createShapeRegistry();
-    registry.register(GATE);
+    const registry = shapeRegistry([GATE]);
     const node: DiagramNode = {
       id: 'g',
       shape: 'custom:acme/gate',
@@ -118,8 +116,7 @@ describe('host shapes', () => {
   });
 
   it('resolve named ports, sides and nothing', () => {
-    const registry = createShapeRegistry();
-    registerShape(GATE, registry);
+    const registry = shapeRegistry([GATE]);
     const node: DiagramNode = {
       id: 'g',
       shape: 'custom:acme/gate',
@@ -154,8 +151,7 @@ describe('host shapes', () => {
   });
 
   it('can compute ports from the node', () => {
-    const registry = createShapeRegistry();
-    registry.register(SWITCH);
+    const registry = shapeRegistry([SWITCH]);
     const node: DiagramNode = {
       id: 's',
       shape: 'custom:switch',
@@ -192,8 +188,8 @@ describe('host shapes', () => {
     );
   });
 
-  it('fall back to rect where they are not registered', () => {
-    const registry = createShapeRegistry();
+  it('fall back to rect where they are not given', () => {
+    const registry = shapeRegistry();
     const node: DiagramNode = { id: 'x', shape: 'custom:acme/gate' };
     expect(registry.get(node.shape).name).toBe('rect');
     expect(registry.get(undefined).name).toBe('rect');
@@ -202,14 +198,24 @@ describe('host shapes', () => {
     expect(shapeBox(registry, node)).toEqual({ x: 0, y: 0, w: 138, h: 56 });
   });
 
-  it('stay in the registry they were registered in', () => {
-    const a = createShapeRegistry();
-    const b = createShapeRegistry();
-    a.register(GATE);
+  it('stay in the registry of the list they were given in', () => {
+    const a = shapeRegistry([GATE]);
+    const b = shapeRegistry([SWITCH]);
     expect(a.has('custom:acme/gate')).toBe(true);
     expect(b.has('custom:acme/gate')).toBe(false);
-    expect(defaultShapeRegistry.has('custom:acme/gate')).toBe(false);
+    expect(shapeRegistry().has('custom:acme/gate')).toBe(false);
     expect(a.names().at(-1)).toBe('custom:acme/gate');
+  });
+
+  it('make one registry per list, and the built-ins for none', () => {
+    const list = [GATE, SWITCH];
+    expect(shapeRegistry(list)).toBe(shapeRegistry(list));
+    expect(shapeRegistry([GATE])).not.toBe(shapeRegistry([GATE]));
+    expect(shapeRegistry([])).toBe(shapeRegistry());
+    expect(shapeRegistry(list).names().slice(-2)).toEqual([
+      'custom:acme/gate',
+      'custom:switch',
+    ]);
   });
 
   it('are drawn as rect, never thrown, when their functions fail', () => {
@@ -222,17 +228,16 @@ describe('host shapes', () => {
         return [];
       },
     };
-    const registry = createShapeRegistry();
-    registry.register(broken);
+    const registry = shapeRegistry([broken]);
     const node: DiagramNode = { id: 'b', shape: 'custom:broken', meta: {} };
     const g = shapeElements(broken, node, { x: 0, y: 0, w: 600, h: 60 }, STYLE);
     expect(g.children[0]).toMatchObject({ type: 'path' });
-    expect((g.children[0] as { d: string }).d).toMatch(/^M6,0 L594,0 A6,6/);
+    expect((g.children[0] as { d: string }).d).toMatch(/^M2,0 L598,0 A2,2/);
     expect(nodeAnchors(registry, node)).toHaveLength(4);
   });
 });
 
-describe('registration', () => {
+describe('a list that cannot be used', () => {
   const ok = GATE;
   const cases: [string, unknown, string][] = [
     ['a built-in name', { ...ok, name: 'rect' }, 'rect is a built-in shape'],
@@ -319,19 +324,40 @@ describe('registration', () => {
   ];
 
   it.each(cases)('refuses %s', (_, definition, message) => {
-    const registry = createShapeRegistry();
-    expect(() => registry.register(definition as ShapeDefinition)).toThrow(
-      message
+    expect(() => shapeRegistry([GATE, definition as ShapeDefinition])).toThrow(
+      `shapes[1]: `
     );
-    expect(registry.names()).toEqual(createShapeRegistry().names());
+    expect(shapeListProblems([GATE, definition])).toEqual([
+      expect.stringContaining(message),
+    ]);
   });
 
-  it('refuses a second definition under a taken name, but not the same one', () => {
-    const registry = createShapeRegistry();
-    registry.register(GATE);
-    expect(() => registry.register(GATE)).not.toThrow();
-    expect(() => registry.register({ ...GATE })).toThrow(
-      'custom:acme/gate is already registered'
-    );
+  it('refuses a name given twice, even for the same definition', () => {
+    expect(shapeListProblems([GATE, GATE])).toEqual([
+      'shapes[1]: custom:acme/gate appears twice',
+    ]);
+    expect(shapeListProblems([GATE, { ...GATE }])).toEqual([
+      'shapes[1]: custom:acme/gate appears twice',
+    ]);
+  });
+
+  it('names every problem at once, and makes nothing', () => {
+    let error: unknown;
+    try {
+      shapeRegistry([
+        { ...GATE, name: 'rect' },
+        GATE,
+        { ...GATE, size: 0 as never },
+      ]);
+    } catch (e) {
+      error = e;
+    }
+    expect((error as { problems: string[] }).problems).toEqual([
+      'shapes[0]: rect is a built-in shape; host shapes are named custom:<name>',
+      expect.stringMatching(/^shapes\[2\]: size/),
+    ]);
+    expect(shapeListProblems('not a list')).toEqual([
+      'shapes must be an array',
+    ]);
   });
 });

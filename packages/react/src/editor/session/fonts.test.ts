@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { type DiagramDoc, defaultShapeRegistry } from '@drawsmith/core';
+import { type DiagramDoc, shapeRegistry } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
 import { measure } from '@drawsmith/core/svg';
 import { createTableMeasurer, type FaceData } from '@drawsmith/core/text';
-import { INTER_ARABIC_400_ITALIC } from '@drawsmith/core/text/faces/400-italic';
+import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
 import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { describe, expect, it, vi } from 'vitest';
 import { createEditor } from './session';
@@ -11,13 +11,12 @@ import { setUpSessions } from './test-session';
 
 const sessions = setUpSessions();
 
-/** The bundled italic's tables under a family name of their own, standing
- *  in for a host's second font. */
+/** The bundled bold's tables under a family name and weight of their own,
+ *  standing in for a host's second font. */
 const SLANTED: FaceData = {
-  ...INTER_ARABIC_400_ITALIC,
+  ...FUSTAT_700,
   family: 'Slanted Face',
   weight: 500,
-  italic: false,
 };
 
 const LABEL = 'Payment service, wide labels and many more words';
@@ -44,11 +43,11 @@ describe('a measurer given to the editor', () => {
     sessions.runFrames();
     const widths = (editor.getGeometry()?.nodes ?? []).map(n => n.w);
     const expected = measure(DOC, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer,
     }).sizes.nodes.map(n => n.w);
     const upright = measure(DOC, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer: createTableMeasurer(DEFAULT_FACES),
     }).sizes.nodes.map(n => n.w);
     expect(widths).toEqual(expected);

@@ -189,30 +189,44 @@ export interface Theme {
   canvasPadding: number;
   light: ThemeColors;
   dark: ThemeColors;
+  /** A name a person reads for each palette key, for an editor's colour
+   *  picker, such as a design system's pigment names (`rose: 'Madder'`).
+   *  Nothing drawn reads it. Absent, or for a key it leaves out: the key
+   *  itself. */
+  paletteNames?: Partial<Record<PaletteKey, string>>;
 }
 
 /** The colour mode a theme is drawn in. */
 export type ColorMode = 'light' | 'dark';
 
+/** The bundled faces: Fustat, then Inter Arabic for Greek, Cyrillic and
+ *  the symbols Fustat lacks (see `fonts.css`). */
 const STACK =
-  "'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  "Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-/** The default theme. */
+/**
+ * The default theme: Lineweight's, the design system of the interface
+ * round the diagram. Ink on a near-white ground (Galley) or a near-black
+ * one (Lampblack), hairline frames, one line weight for what is drawn,
+ * nearly square corners, quiet pigments and no second accent; the editor's
+ * selection is the hand colour, the one colour kept for what a person
+ * does.
+ */
 export const DEFAULT_THEME: Theme = {
   fonts: {
     sans: STACK,
-    serif: "Georgia, 'Times New Roman', serif",
-    mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-    rounded: `ui-rounded, ${STACK}`,
+    serif: STACK,
+    mono: "'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    rounded: STACK,
   },
   node: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: 500,
     lineHeight: 1.3,
-    padding: 8,
+    padding: 9,
     maxLabelWidth: 200,
-    strokeWidth: 1.6,
-    color: 'teal',
+    strokeWidth: 1.4,
+    color: 'slate',
     iconSize: 28,
     iconGap: 9,
     glyphSize: 40,
@@ -226,43 +240,43 @@ export const DEFAULT_THEME: Theme = {
     fontSize: 12.5,
     fontWeight: 500,
     lineHeight: 1.3,
-    strokeWidth: 1.6,
-    cornerRadius: 8,
-    dash: '6 5',
+    strokeWidth: 1.4,
+    cornerRadius: 10,
+    dash: '4 4',
     labelPadX: 6,
     labelPadY: 3,
-    labelRadius: 5,
+    labelRadius: 2,
     maxLabelWidth: 160,
     maxMessageWidth: 260,
-    arrowScale: 1,
+    arrowScale: 0.9,
   },
   frame: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: 600,
     lineHeight: 1.3,
-    strokeWidth: 1.6,
-    radius: 12,
-    dash: '7 6',
-    titleInset: 12,
+    strokeWidth: 1,
+    radius: 0,
+    dash: '',
+    titleInset: 10,
     color: 'slate',
     titlePad: 3,
     stackOffset: 5,
   },
   sequence: {
-    tab: { fontSize: 13, fontWeight: 600, lineHeight: 1.3 },
+    tab: { fontSize: 12.5, fontWeight: 600, lineHeight: 1.3 },
     tabHeight: 22,
     tabPadX: 9,
     tabCut: 7,
     guard: { fontSize: 12.5, fontWeight: 400, lineHeight: 1.3 },
-    stemWidth: 1.4,
-    stemDash: '4 5',
+    stemWidth: 1,
+    stemDash: '2 4',
     destroySize: 8,
     actorHeight: 30,
     actorGap: 4,
-    actorStrokeWidth: 1.6,
-    sectionDash: '6 4',
+    actorStrokeWidth: 1.4,
+    sectionDash: '4 4',
     labelPad: 3,
-    labelRadius: 3,
+    labelRadius: 2,
     barRadius: 2,
   },
   compartment: {
@@ -274,44 +288,48 @@ export const DEFAULT_THEME: Theme = {
     columnGap: 14,
     keyWeight: 600,
   },
-  tint: { soft: 0.2, faint: 0.07 },
-  canvasPadding: 24,
+  tint: { soft: 0.1, faint: 0.035 },
+  canvasPadding: 20,
   light: {
-    background: '#f4f6f6',
-    surface: '#ffffff',
-    ink: '#14201f',
-    muted: '#5c6b6a',
-    edge: '#5d6c6a',
-    selection: '#2563eb',
-    guide: '#d6336c',
+    background: '#fffefe',
+    surface: '#fffefe',
+    ink: '#191514',
+    muted: '#575150',
+    edge: '#847f7e',
+    selection: '#c8361b',
+    guide: '#c8361b',
     palette: {
-      teal: '#0d9488',
-      indigo: '#4f5bd5',
-      amber: '#bd7710',
-      rose: '#c2456a',
-      emerald: '#2f9e63',
-      slate: '#556170',
-      violet: '#7c53c9',
-      sky: '#2b7fb8',
+      slate: '#847f7e',
+      rose: '#a03e46',
+      amber: '#a37734',
+      emerald: '#4c7f5e',
+      teal: '#387e7e',
+      sky: '#3f6e94',
+      indigo: '#3a4763',
+      violet: '#7a5283',
     },
   },
+  /* Lampblack lifts every pigment to read on its dark ground. Graphite is
+     lifted with them, to the lightness of the quietest (madder), as in
+     Galley it is level with the quietest there (ochre): left as it was in
+     Galley, the lines drawn in it read faint on the dark ground. */
   dark: {
-    background: '#0e1514',
-    surface: '#16201f',
-    ink: '#e7edec',
-    muted: '#93a1a0',
-    edge: '#8f9e9c',
-    selection: '#7aa7ff',
-    guide: '#f472a6',
+    background: '#1d1817',
+    surface: '#1d1817',
+    ink: '#ece8e8',
+    muted: '#b5b0af',
+    edge: '#a29d9c',
+    selection: '#ff6a4d',
+    guide: '#ff6a4d',
     palette: {
-      teal: '#2dd4bf',
-      indigo: '#8b93f0',
-      amber: '#e0a94a',
-      rose: '#e07394',
-      emerald: '#5bc98a',
-      slate: '#93a1b0',
-      violet: '#b79cf0',
-      sky: '#6cb6e0',
+      slate: '#a29d9c',
+      rose: '#da8184',
+      amber: '#d6ac72',
+      emerald: '#88b898',
+      teal: '#79b8b7',
+      sky: '#86b0d5',
+      indigo: '#95a5c5',
+      violet: '#bb95c4',
     },
   },
 };
@@ -377,6 +395,105 @@ export function faintTint(
   return mixOklab(c.palette[key], c.background, theme.tint.faint);
 }
 
+/** The contrast ratio text is held to against what is behind it (WCAG 2,
+ *  text under 18.66 px bold or 24 px). */
+export const TEXT_CONTRAST = 4.5;
+
+/** The most ink a text form may hold before it no longer reads as its
+ *  pigment; past it, the text is muted ink instead. */
+const MOST_INK = 0.5;
+
+/** The lowest contrast of `color` against any of `grounds`. */
+function worstContrast(color: string, grounds: readonly string[]): number {
+  return Math.min(...grounds.map(g => contrast(color, g)));
+}
+
+/**
+ * The least share of `ink` (in hundredths, from 0 to 1) that, mixed into
+ * `color` in Oklab, reads at `TEXT_CONTRAST` against every ground the text
+ * may sit on, one list per colour mode with that mode's ink; undefined when
+ * not even the ink itself does. This is how a pigment gets its text form:
+ * the pigment, darkened (or lightened, in a dark mode) towards the ink just
+ * as far as it must.
+ */
+export function inkShare(
+  color: string,
+  modes: readonly { ink: string; grounds: readonly string[] }[]
+): number | undefined {
+  for (let n = 0; n <= 100; n++)
+    if (
+      modes.every(
+        m =>
+          worstContrast(mixOklab(m.ink, color, n / 100), m.grounds) >=
+          TEXT_CONTRAST
+      )
+    )
+      return n / 100;
+  return undefined;
+}
+
+/**
+ * The text form of a palette colour in one mode (`--drawsmith-<key>-ink`):
+ * what text that names a coloured thing (a frame's title) is drawn in, so
+ * it stays tied to its colour and still reads. It is the colour mixed
+ * towards the mode's ink by the least share that reaches `TEXT_CONTRAST`
+ * on the background and on the colour's own soft and faint tints; when
+ * that would take more than half ink, it is the muted ink, or the ink
+ * where even muted text would not read.
+ */
+export function inkTint(
+  theme: Theme,
+  mode: ColorMode,
+  key: PaletteKey
+): string {
+  const c = theme[mode];
+  const grounds = [
+    c.background,
+    softTint(theme, mode, key),
+    faintTint(theme, mode, key),
+  ];
+  const share = inkShare(c.palette[key], [{ ink: c.ink, grounds }]);
+  if (share !== undefined && share <= MOST_INK)
+    return mixOklab(c.ink, c.palette[key], share);
+  return worstContrast(c.muted, grounds) >= TEXT_CONTRAST ? c.muted : c.ink;
+}
+
+/**
+ * The share of ink in the text form of an author's hex colour, which has no
+ * variable: the colour is written as `color-mix(in oklab, <hex> <100 -
+ * share>%, var(--drawsmith-ink))`, which follows the mode through the ink,
+ * so one share must serve both modes, against the background and the
+ * colour's soft and faint tints in each. Undefined when no share up to
+ * half ink does: the text is then the muted ink.
+ */
+export function hexInkShare(theme: Theme, hex: string): number | undefined {
+  const modes = (['light', 'dark'] as const).map(mode => {
+    const c = theme[mode];
+    return {
+      ink: c.ink,
+      grounds: [
+        c.background,
+        mixOklab(hex, c.surface, theme.tint.soft),
+        mixOklab(hex, c.background, theme.tint.faint),
+      ],
+    };
+  });
+  const share = inkShare(hex, modes);
+  return share !== undefined && share <= MOST_INK ? share : undefined;
+}
+
+/**
+ * The ink on a palette colour used as a solid fill, in one mode
+ * (`--drawsmith-<key>-on`): of the theme's two inks, the one that reads
+ * better on the colour, as `inkOnFill` chooses for an author's hex fill.
+ */
+export function onTint(theme: Theme, mode: ColorMode, key: PaletteKey): string {
+  const fill = theme[mode].palette[key];
+  const dark = theme.light.ink;
+  const light = theme.dark.ink;
+  return contrast(light, fill) > contrast(dark, fill) ? light : dark;
+}
+
 /** Text colours for a fill that does not follow the theme. */
 export interface FixedInk {
   /** Labels and titles. */
@@ -390,13 +507,17 @@ export interface FixedInk {
  * theme, so its text must not either: of the theme's two inks (the light
  * mode's dark one and the dark mode's light one, as plain values), the one
  * with the higher WCAG contrast ratio against the fill. Muted text is that
- * ink mixed a quarter of the way into the fill.
+ * ink mixed towards the fill, a quarter of the way at most and only as far
+ * as it still reads at `TEXT_CONTRAST`; on a fill that leaves no room it is
+ * the ink itself.
  *
  * A fill that is mostly transparent (alpha under one half) lets the canvas
  * show through, and the canvas follows the theme, so it gives `undefined`:
  * keep the theme's ink. Otherwise the fill is laid over both modes'
  * backgrounds and the ink whose worse contrast of the two is higher wins,
- * so a half-transparent fill reads in either mode.
+ * so a half-transparent fill reads in either mode; when the theme's own
+ * ink, which changes with the mode, reads better than either, it gives
+ * `undefined` too.
  */
 export function inkOnFill(theme: Theme, fill: string): FixedInk | undefined {
   if (alphaOf(fill) < 0.5) return undefined;
@@ -404,10 +525,26 @@ export function inkOnFill(theme: Theme, fill: string): FixedInk | undefined {
     over(fill, theme.light.background),
     over(fill, theme.dark.background),
   ];
-  const worst = (ink: string): number =>
-    Math.min(...grounds.map(g => contrast(ink, g)));
   const dark = theme.light.ink;
   const light = theme.dark.ink;
-  const ink = worst(light) > worst(dark) ? light : dark;
-  return { ink, muted: mixOklab(ink, grounds[0] as string, 0.75) };
+  const ink =
+    worstContrast(light, grounds) > worstContrast(dark, grounds) ? light : dark;
+  if (alphaOf(fill) < 1) {
+    const following = Math.min(
+      contrast(dark, grounds[0] as string),
+      contrast(light, grounds[1] as string)
+    );
+    if (following > worstContrast(ink, grounds)) return undefined;
+  }
+  let share = 0.25;
+  while (
+    share > 0 &&
+    worstContrast(mixOklab(ink, grounds[0] as string, 1 - share), grounds) <
+      TEXT_CONTRAST
+  )
+    share = Math.round((share - 0.01) * 100) / 100;
+  return {
+    ink,
+    muted: share > 0 ? mixOklab(ink, grounds[0] as string, 1 - share) : ink,
+  };
 }

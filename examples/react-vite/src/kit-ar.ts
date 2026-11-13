@@ -3,7 +3,7 @@
 // is translated. Counts follow Arabic's six plural forms, which
 // Intl.PluralRules('ar') tells apart.
 
-import type { ElementCounts, Labels } from '@drawsmith/react/edit';
+import type { ElementCounts, Labels, StepWords } from '@drawsmith/react/edit';
 import type { UiLabels } from '@drawsmith/react/ui';
 
 const PLURAL = new Intl.PluralRules('ar');
@@ -88,6 +88,29 @@ function counted(c: ElementCounts): string {
   const last = parts.pop() ?? '';
   return parts.length ? `${parts.join('، ')} و${last}` : last;
 }
+
+/** Elements counted after a verbal noun, in the genitive. */
+const ELEMENTS_AFTER: Forms = {
+  zero: 'لا عناصر',
+  one: 'عنصر واحد',
+  two: 'عنصرين',
+  few: '# عناصر',
+  many: '# عنصرًا',
+  other: '# عنصر',
+};
+
+/** One element by its name, else a count of them, as it reads after a
+ *  verbal noun ("نقل ٣ عناصر"). */
+function els(w: StepWords): string {
+  return w.count === 1 && w.name ? w.name : count(w.count, ELEMENTS_AFTER);
+}
+
+const DIRECTIONS_AR: Readonly<Record<string, string>> = {
+  TB: 'من الأعلى إلى الأسفل',
+  BT: 'من الأسفل إلى الأعلى',
+  LR: 'من اليسار إلى اليمين',
+  RL: 'من اليمين إلى اليسار',
+};
 
 const SHAPE_NAMES: Readonly<Record<string, string>> = {
   rect: 'مستطيل',
@@ -264,6 +287,65 @@ export const EDITOR_AR: Labels = {
     'لا توجد مساحة لتخطيط المحدد في مكانه دون تغطية مجموعات أخرى.',
   autoLayoutLocked:
     'لا توجد مساحة لتخطيط المخطط حول العقد المقفلة دون أن تغطي إحدى المجموعات غيرها.',
+  steps: {
+    addNode: w => `إضافة ${w.name || 'عقدة'}`,
+    addRow: w => `إضافة صف إلى ${w.name || 'صندوق'}`,
+    addWaypoint: () => 'إضافة انحناءة',
+    align: w => `محاذاة ${els(w)}`,
+    autoLayout: () => 'تخطيط المخطط تلقائيًا',
+    autoLayoutSelection: w => `تخطيط ${els(w)} تلقائيًا`,
+    bringForward: w => `تقديم ${els(w)} خطوة`,
+    bringToFront: w => `إحضار ${els(w)} إلى المقدمة`,
+    clearWaypoints: w => `إعادة تعيين مسار ${els(w)}`,
+    connect: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
+    connectSelected: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
+    deleteElements: w => `حذف ${els(w)}`,
+    distribute: w => `توزيع ${els(w)} بالتساوي`,
+    duplicate: w => `تكرار ${els(w)}`,
+    frameSelection: w => (w.count > 1 ? `إحاطة ${els(w)} بإطار` : 'إضافة إطار'),
+    group: w => (w.count > 1 ? `تجميع ${els(w)}` : 'إنشاء مجموعة'),
+    insertTemplate: () => 'إدراج قالب',
+    moveBy: w => `نقل ${els(w)}`,
+    moveGroup: w => `نقل ${els(w)} في القائمة`,
+    moveLayer: w =>
+      `نقل ${els(w)} ${w.value === 'up' ? 'إلى الأمام' : 'إلى الخلف'}`,
+    moveWaypoint: () => 'نقل انحناءة',
+    paste: w => `لصق ${els(w)}`,
+    patch: w => `تغيير ${els(w)}`,
+    reconnect: w => `إعادة توصيل ${w.name || 'وصلة'}`,
+    relabel: w =>
+      w.value ? `إعادة التسمية إلى ${w.value}` : `مسح نص ${els(w)}`,
+    removeRow: w => `حذف صف من ${w.name || 'صندوق'}`,
+    removeWaypoint: () => 'حذف انحناءة',
+    renameGroup: w =>
+      w.value ? `إعادة التسمية إلى ${w.value}` : `مسح عنوان ${els(w)}`,
+    reorderLayer: w => `إعادة ترتيب ${els(w)}`,
+    resize: w => `تغيير حجم ${els(w)}`,
+    sendBackward: w => `إرجاع ${els(w)} خطوة`,
+    sendToBack: w => `إرسال ${els(w)} إلى الخلف`,
+    setBackground: () => 'تغيير الخلفية',
+    setCollapsed: w => `${w.value ? 'طي' : 'توسيع'} ${els(w)}`,
+    setDirection: w =>
+      `تعيين الاتجاه ${DIRECTIONS_AR[String(w.value)] ?? w.value}`,
+    setGrid: w => (w.value === 'none' ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
+    setGridSize: w =>
+      `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? NUMBER.format(w.value) : w.value}`,
+    setGroup: w => `تغيير إطار ${els(w)}`,
+    setHidden: w => `${w.value ? 'إخفاء' : 'إظهار'} ${els(w)}`,
+    setLayout: () => 'تغيير التخطيط',
+    setLocked: w => `${w.value ? 'قفل' : 'إلغاء قفل'} ${els(w)}`,
+    setMessageY: () => 'نقل رسالة',
+    setRow: w => `تعديل صف في ${w.name || 'صندوق'}`,
+    setWaypoints: w => `تعديل مسار ${w.name || 'وصلة'}`,
+    styleSelection: w => `تنسيق ${els(w)}`,
+    tidy: () => 'ترتيب المخطط',
+    tidySelection: w => `ترتيب ${els(w)}`,
+    toggleGrid: () => 'تبديل الشبكة',
+    ungroup: w => `فك تجميع ${els(w)}`,
+  },
+  stepUnnamed: 'تعديل',
+  connectionRefused: reason =>
+    reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
 };
 
 /** Types of diagram, by the importer's names. */

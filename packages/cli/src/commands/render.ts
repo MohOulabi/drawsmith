@@ -36,7 +36,8 @@ export async function render(
 ): Promise<FileReport[]> {
   const encode = await loadEncoder(options.format);
   const fonts = await readFonts(options.fonts, ctx.io.cwd);
-  const theme = await readTheme(options.theme, ctx.io.cwd);
+  const theme =
+    (await readTheme(options.theme, ctx.io.cwd)) ?? ctx.options.theme;
   // Loaded here, not at the top, so commands that draw nothing start fast.
   const { prepareRender, writePrepared } = await import(
     '@drawsmith/core/render'
@@ -57,6 +58,15 @@ export async function render(
     reports.push(report);
   }
   return reports;
+}
+
+/** The drawing options a host gave `run`, but the theme, which the
+ *  writing takes, and the rules, which only `check` runs. */
+function drawingOf(
+  options: Context['options']
+): Omit<Context['options'], 'theme' | 'rules'> {
+  const { theme: _theme, rules: _rules, ...drawing } = options;
+  return drawing;
 }
 
 interface Tools {
@@ -113,6 +123,7 @@ async function renderOne(
       background: options.background,
       ...(options.title !== undefined ? { title: options.title } : {}),
       ...(theme ? { theme } : {}),
+      ...(ctx.options.fontSet ? { fontSet: ctx.options.fontSet } : {}),
     };
     let result: RenderResult;
     if (prepared) {
@@ -123,9 +134,7 @@ async function renderOne(
         format: source.kind,
         ...write,
         ...(options.direction ? { direction: options.direction } : {}),
-        ...(ctx.options.transformScene
-          ? { transformScene: ctx.options.transformScene }
-          : {}),
+        ...drawingOf(ctx.options),
       });
       if (first.status === 'ok') {
         prepared = first;

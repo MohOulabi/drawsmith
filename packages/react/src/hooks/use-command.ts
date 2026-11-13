@@ -1,4 +1,4 @@
-/* Commands by name, from the registry `EditorRoot` was given: what a toolbar
+/* Commands by name, the built-ins and those `EditorRoot` was given: what a toolbar
    button, a menu item or a command palette is built on. With a canvas
    under the `EditorRoot`, a command runs through its session, as a key bound to
    it would: the session gives it the boxes it draws, and lays the diagram
@@ -36,9 +36,9 @@ import { useEditorSession, useEditorValue } from './use-editor';
 
 /** A command as a menu lists it. */
 export interface CommandInfo {
-  /** Its registered name, such as `group` or `custom:align-to-grid`. */
+  /** Its name, such as `group` or `custom:align-to-grid`. */
   readonly name: string;
-  /** What a button or menu shows: the title it was registered with, else
+  /** What a button or menu shows: the title it was given with, else
    *  one made from its name (`deleteElements` reads `Delete elements`). */
   readonly label: string;
   /** Its keyboard shortcut: the keys as bound (`Mod+G`), as a person reads
@@ -46,7 +46,7 @@ export interface CommandInfo {
    *  control's `aria-keyshortcuts` (`Meta+G` or `Control+G`). Undefined
    *  when no key runs it (with these arguments, for `useCommand`). */
   readonly shortcut: Shortcut | undefined;
-  /** Whether it needs arguments, as it was registered; undefined when it
+  /** Whether it needs arguments, as it was given; undefined when it
    *  did not say. */
   readonly takesArgs: boolean | undefined;
 }
@@ -207,7 +207,10 @@ function runVia(
   options: RunOptions | undefined
 ): ApplyResult {
   if (!editor || options !== undefined)
-    return store.run(entry.run as Command<unknown>, args, options);
+    return store.run(entry.run as Command<unknown>, args, {
+      command: entry.name,
+      ...options,
+    });
   const before = store.getState().version;
   editor.perform({ type: 'command', name: entry.name, args });
   const version = store.getState().version;
@@ -271,17 +274,15 @@ export function useCommand(name: string, args?: unknown): CommandValue {
   );
 }
 
-/** Every registered command, built-ins first, as a menu or a command
- *  palette lists them. Read when the component renders: commands
- *  registered later appear on its next render. */
+/** Every command, built-ins first and then the `EditorRoot`'s own
+ *  `commands`, as a menu or a command palette lists them. Read when the
+ *  component renders: another list appears on its next render. */
 export function useCommands(): readonly CommandInfo[] {
   const { commands, shortcut, labels } = useRootContext('useCommands');
-  const list = commands.list();
-  const key = list.length;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the registry only grows, so its length says when the list changed.
+  // A registry never changes: another list of commands is another one.
   return useMemo(
-    () => list.map(entry => infoOf(entry, shortcut, labels)),
-    [commands, shortcut, labels, key]
+    () => commands.list().map(entry => infoOf(entry, shortcut, labels)),
+    [commands, shortcut, labels]
   );
 }
 
@@ -299,7 +300,7 @@ function sameFlags(a: readonly boolean[], b: readonly boolean[]): boolean {
 
 /**
  * What `useCommand` gives, for many commands at once, as a command palette
- * lists them: one value for each request whose command is registered, in
+ * lists them: one value for each request whose command exists, in
  * order (the others are left out). Re-renders only when one of them
  * becomes enabled or disabled. Pass a stable list.
  */

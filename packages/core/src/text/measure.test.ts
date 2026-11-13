@@ -1,26 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { INTER_ARABIC_400 } from './faces/400';
-import { INTER_ARABIC_400_ITALIC } from './faces/400-italic';
+import { FUSTAT_400 } from './faces/400';
+import { FUSTAT_700 } from './faces/700';
 import { DEFAULT_FACES } from './faces/default';
 import { decodeTable, JT_DUAL, JT_RIGHT, LAM, LIGATURE_BASE } from './format';
 import { createTableMeasurer } from './measure';
 import { roundPx, snapWeight } from './rules';
 import type { FaceData } from './types';
 
-// Expected widths come from HarfBuzz shaping the merged font file with 'calt'
-// and 'liga' off (scripts/text/self-check.ts). At size 2048 one font unit is
-// one px, so these are exact font units of InterArabic-Regular.
+// Expected widths come from HarfBuzz shaping the font files with 'calt' and
+// 'liga' off (scripts/text/self-check.ts). At size 1000 one font unit is one
+// px, so these are exact font units of Fustat-Regular; what Fustat lacks is
+// measured from Inter Arabic, at 2048 units per em.
 const m = createTableMeasurer(DEFAULT_FACES);
 const units = (text: string, weight = 400, italic = false) =>
-  m.measure(text, { size: 2048, weight, italic });
+  m.measure(text, { size: 1000, weight, italic });
 const px14 = (text: string) => m.measure(text, { size: 14 });
 
 describe('decoding', () => {
-  const t = decodeTable(INTER_ARABIC_400.tables[0] ?? '');
+  const t = decodeTable(FUSTAT_400.tables[0] ?? '');
 
   it('reads the header and the code points', () => {
-    expect(t.upem).toBe(2048);
-    expect([t.ascender, t.descender, t.lineGap]).toEqual([2814, -1511, 0]);
+    expect(t.upem).toBe(1000);
+    expect([t.ascender, t.descender, t.lineGap]).toEqual([1000, -420, 0]);
     expect(t.cps.length).toBe(t.adv.length);
     expect(
       [...t.cps].every((cp, i) => i === 0 || cp > (t.cps[i - 1] ?? 0))
@@ -31,7 +32,7 @@ describe('decoding', () => {
   });
 
   it('reads advances and Arabic joining types', () => {
-    expect(t.adv[t.cps.indexOf(0x41)]).toBe(1413);
+    expect(t.adv[t.cps.indexOf(0x41)]).toBe(617);
     const a = t.arabic;
     expect(a).toBeDefined();
     expect(a?.joining[t.cps.indexOf(0x628)]).toBe(JT_DUAL); // beh
@@ -46,10 +47,10 @@ describe('decoding', () => {
   it('decodes a face only when a style asks for it', () => {
     let reads = 0;
     const counted: FaceData = {
-      ...INTER_ARABIC_400,
+      ...FUSTAT_400,
       get tables() {
         reads++;
-        return INTER_ARABIC_400.tables;
+        return FUSTAT_400.tables;
       },
     };
     const lazy = createTableMeasurer([counted]);
@@ -62,53 +63,63 @@ describe('decoding', () => {
 
 describe('Latin', () => {
   it('sums advances and applies pair kerning', () => {
-    expect(units('A')).toBe(1413);
-    expect(units('V')).toBe(1413);
-    expect(units('AV')).toBe(2686);
-    expect(units('To')).toBe(2390);
-    expect(units('Typography, AV')).toBe(15352);
+    expect(units('A')).toBe(617);
+    expect(units('V')).toBe(667);
+    expect(units('AV')).toBe(1214);
+    expect(units('To')).toBe(1041);
+    expect(units('Typography, AV')).toBe(6848);
   });
 
   it('kerns per weight', () => {
-    expect(units('AV', 600)).toBe(2826);
+    expect(units('AV', 600)).toBe(1243);
   });
 
   it('measures arrows without contextual alternates', () => {
-    expect(units('x -> y')).toBe(5718);
+    expect(units('x -> y')).toBe(2354);
   });
 
   it('composes a base and its mark as HarfBuzz does (NFC)', () => {
     expect(units('é')).toBe(units('é'));
-    expect(units('é')).toBe(1194);
+    expect(units('é')).toBe(556);
   });
 });
 
 describe('Arabic', () => {
   it('picks joining forms', () => {
-    expect(units('ب')).toBe(2034);
-    expect(units('بب')).toBe(2789);
-    expect(units('بيت')).toBe(3553);
-    expect(units('سلام')).toBe(3824);
+    expect(units('ب')).toBe(916);
+    expect(units('بب')).toBe(1163);
+    expect(units('بيت')).toBe(1410);
+    expect(units('سلام')).toBe(1964);
     expect(units('بب')).toBeLessThan(2 * units('ب'));
   });
 
   it('treats lam-alef as one unit, with marks between', () => {
-    expect(units('لا')).toBe(1192);
+    expect(units('لا')).toBe(589);
     expect(units('لا')).toBeLessThan(units('ل') + units('ا'));
-    expect(units('لَا')).toBe(1192);
+    expect(units('لَا')).toBe(589);
   });
 
   it('stops joining at ZWNJ but keeps the pair context', () => {
-    expect(units('ه')).toBe(1376);
-    expect(units('و‌ه')).toBe(1744);
-    expect(units('ب‌ه')).toBe(2863);
+    expect(units('ه')).toBe(608);
+    expect(units('و‌ه')).toBe(1091);
+    expect(units('ب‌ه')).toBe(1524);
   });
 
   it('measures mixed-direction labels by script run', () => {
-    expect(units('API v2 بوابة')).toBe(10374);
-    // weak characters inside an Arabic run use the merged font's Arabic
-    // glyphs for them (its locl), not Inter's
-    expect(units('تحويل 2,500 ريال')).toBe(14610);
+    expect(units('API v2 بوابة')).toBe(4620);
+    // weak characters inside an Arabic run are shaped with the Arabic script
+    expect(units('تحويل 2,500 ريال')).toBe(6542);
+  });
+});
+
+describe('Greek, Cyrillic and symbols', () => {
+  it('measures what Fustat lacks from the table behind it', () => {
+    // Inter Arabic's 2048 units per em, at 1000 px
+    expect(units('Αλφα')).toBe(2716.31);
+    expect(units('Привет')).toBe(3560.55);
+    // the space is Fustat's, the superscript and the infinity Inter's
+    expect(units('x² ∞')).toBe(2043.93);
+    expect(m.covers?.('Αλφα Привет x² ∞', { size: 14 })).toBe(true);
   });
 });
 
@@ -132,7 +143,7 @@ describe('text outside the tables', () => {
     expect(m.covers?.('Hello, مرحبا', { size: 14 })).toBe(true);
     expect(m.covers?.('Hello 😀', { size: 14 })).toBe(false);
     expect(m.covers?.('用户', { size: 14 })).toBe(false);
-    expect(m.covers?.('⚠', { size: 14 })).toBe(true); // Inter has U+26A0
+    expect(m.covers?.('⚠', { size: 14 })).toBe(true); // Inter has U+26A0, Fustat not
     expect(m.covers?.('⚠️', { size: 14 })).toBe(false); // emoji presentation
   });
 
@@ -168,24 +179,28 @@ describe('faces, weights and rounding', () => {
     );
   });
 
-  it('chooses italic before weight, and an unknown family as the default', () => {
+  it('measures italic with the upright faces, and an unknown family as the default', () => {
+    // the bundled family has no italic: a browser slants the upright face,
+    // which keeps its advances
     const s = 'Stereotype';
     const italic = m.measure(s, { size: 11, italic: true });
-    expect(italic).not.toBe(m.measure(s, { size: 11 }));
-    expect(m.measure(s, { size: 11, italic: true, weight: 700 })).toBe(italic);
+    expect(italic).toBe(m.measure(s, { size: 11 }));
+    expect(m.measure(s, { size: 11, italic: true, weight: 700 })).toBe(
+      m.measure(s, { size: 11, weight: 700 })
+    );
     expect(m.measure(s, { size: 11, family: 'Nope' })).toBe(
       m.measure(s, { size: 11 })
     );
   });
 
   it('says which families it has a face for', () => {
-    expect(m.hasFamily?.('Inter Arabic')).toBe(true);
-    expect(m.hasFamily?.('inter arabic')).toBe(true);
+    expect(m.hasFamily?.('Fustat')).toBe(true);
+    expect(m.hasFamily?.('fustat')).toBe(true);
+    // the family behind it is part of Fustat's faces, not one of its own
+    expect(m.hasFamily?.('Inter Arabic')).toBe(false);
     expect(m.hasFamily?.('Courier New')).toBe(false);
     expect(m.hasFamily?.('mono')).toBe(false);
-    expect(m.covers?.('Label', { size: 14, family: 'Inter Arabic' })).toBe(
-      true
-    );
+    expect(m.covers?.('Label', { size: 14, family: 'Fustat' })).toBe(true);
     // measured with the default face, so the width is an estimate
     expect(m.covers?.('Label', { size: 14, family: 'Courier New' })).toBe(
       false
@@ -193,17 +208,17 @@ describe('faces, weights and rounding', () => {
   });
 
   it('measures a second family with its own face, by weight and italic', () => {
-    // The bundled italic's widths under a family name of their own stand in
-    // for a second font: they differ from the upright's on Latin text.
+    // The bundled bold's widths under a family name and weight of their own
+    // stand in for a second font: they differ from the regular's.
     const slanted: FaceData = {
-      ...INTER_ARABIC_400_ITALIC,
+      ...FUSTAT_700,
       family: 'Slanted Face',
-      italic: false,
+      weight: 400,
     };
     const two = createTableMeasurer([...DEFAULT_FACES, slanted]);
     const s = 'Payment service';
     const own = two.measure(s, { size: 15, family: 'Slanted Face' });
-    expect(own).toBe(m.measure(s, { size: 15, italic: true }));
+    expect(own).toBe(m.measure(s, { size: 15, weight: 700 }));
     expect(own).not.toBe(m.measure(s, { size: 15 }));
     expect(two.hasFamily?.('Slanted Face')).toBe(true);
     // its only face serves every weight and style asked of it
@@ -223,7 +238,7 @@ describe('faces, weights and rounding', () => {
   });
 
   it('uses only the faces it was given', () => {
-    const one = createTableMeasurer([INTER_ARABIC_400]);
+    const one = createTableMeasurer([FUSTAT_400]);
     expect(one.measure('Label', { size: 14, weight: 700 })).toBe(
       m.measure('Label', { size: 14, weight: 400 })
     );
@@ -237,7 +252,7 @@ describe('faces, weights and rounding', () => {
     expect(roundPx(1.234)).toBe(1.23);
     expect(roundPx(1.235)).toBe(1.24);
     expect(roundPx(-0.004)).toBe(-0);
-    expect(px14('Typography, AV')).toBe(roundPx((15352 * 14) / 2048));
+    expect(px14('Typography, AV')).toBe(roundPx((6848 * 14) / 1000));
     for (const text of ['Label', 'مرحبا', 'API v2 بوابة'])
       for (const size of [11, 12.5, 13, 14, 15]) {
         const w = m.measure(text, { size });
@@ -246,14 +261,14 @@ describe('faces, weights and rounding', () => {
   });
 
   it('returns vertical metrics in px', () => {
-    expect(m.metrics({ size: 2048 })).toEqual({
-      ascent: 2814,
-      descent: 1511,
+    expect(m.metrics({ size: 1000 })).toEqual({
+      ascent: 1000,
+      descent: 420,
       lineGap: 0,
     });
     expect(m.metrics({ size: 14 })).toEqual({
-      ascent: roundPx((2814 * 14) / 2048),
-      descent: roundPx((1511 * 14) / 2048),
+      ascent: 14,
+      descent: roundPx((420 * 14) / 1000),
       lineGap: 0,
     });
     expect(m.deterministic).toBe(true);

@@ -1,0 +1,65 @@
+@import 'tailwindcss';
+@import '../../../registry/src/styles/lineweight.css';
+
+/* The registry's source lives outside this app. */
+@source '../../../registry/src';
+
+@layer base {
+  body {
+    margin: 0;
+  }
+}
+
+/*
+ * Live state, from the marks a run sets (see Marks in @drawsmith/react).
+ * The engine's theme styles no mark: these rules are the page's own. A
+ * step's outline says its state at the hand's weight, running in the hand
+ * colour and every other state in ink; the card's chip says it again in
+ * an icon and a word.
+ */
+.drawsmith-node[data-drawsmith-mark~='running'] path:first-of-type {
+  stroke: var(--lw-hand);
+  stroke-width: 2.5;
+}
+.drawsmith-node[data-drawsmith-mark~='done'] path:first-of-type {
+  stroke: var(--lw-ink);
+  stroke-width: 2;
+}
+.drawsmith-node[data-drawsmith-mark~='failed'] path:first-of-type {
+  stroke: var(--lw-ink);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+.drawsmith-node[data-drawsmith-mark~='skipped'] path:first-of-type {
+  stroke-dasharray: 2 3;
+}
+
+/* Data passing along a line: a dash that moves slowly and evenly, with no
+   bounce. Under reduced motion it holds still, drawn heavier. */
+.drawsmith-edge[data-drawsmith-mark~='flowing'] path:first-of-type {
+  stroke: var(--lw-hand);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  animation: workflow-flowing 1.6s linear infinite;
+}
+.drawsmith-edge[data-drawsmith-mark~='flowing'] path:nth-of-type(2) {
+  fill: var(--lw-hand);
+}
+.drawsmith-edge[data-drawsmith-mark~='passed'] path:first-of-type {
+  stroke: var(--lw-ink);
+}
+.drawsmith-edge[data-drawsmith-mark~='passed'] path:nth-of-type(2) {
+  fill: var(--lw-ink);
+}
+@keyframes workflow-flowing {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawsmith-edge[data-drawsmith-mark~='flowing'] path:first-of-type {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-width: 3;
+  }
+}

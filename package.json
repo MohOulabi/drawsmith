@@ -21,7 +21,7 @@
     "build": "bun run --filter './packages/*' build",
     "test": "bun run --filter './packages/*' test && bun run test:scripts",
     "test:scripts": "vitest run --dir scripts",
-    "type-check": "tsc --build && tsc -p scripts && bun run --cwd examples/react-vite type-check && bun run --cwd registry type-check && bun run --cwd examples/lineweight type-check",
+    "type-check": "tsc --build && tsc -p scripts && bun run --cwd examples/react-vite type-check && bun run --cwd registry type-check && bun run --cwd examples/lineweight type-check && bun run --cwd examples/workflow type-check",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check:packages": "bun run --filter './packages/*' check:package",

@@ -5,7 +5,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
-import { FACE_FILES, FAMILY, FONTS_DIR } from './fonts.ts';
+import {
+  DEFAULT_FACE_FILES,
+  FALLBACK_FAMILY,
+  FAMILY,
+  FONTS_DIR,
+  fallbackCodePoints,
+  rangesOf,
+} from './fonts.ts';
+
+/** The font-family value labels are drawn with: Fustat, then the family
+ *  behind it. */
+export const STACK = `'${FAMILY}', '${FALLBACK_FAMILY}'`;
 
 const CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -27,7 +38,8 @@ export interface ChromeSession {
   version: string;
 }
 
-/** Opens a blank page with the merged fonts loaded through FontFace. */
+/** Opens a blank page with the default faces loaded through FontFace:
+ *  Fustat, and Inter Arabic limited to what its tables measure. */
 export async function openChrome(path: string): Promise<ChromeSession> {
   const browser = await puppeteer.launch({
     executablePath: path,
@@ -38,32 +50,40 @@ export async function openChrome(path: string): Promise<ChromeSession> {
   await page.setContent(
     '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'
   );
-  const fonts = FACE_FILES.map(([file, weight, italic]) => ({
-    weight,
-    italic,
-    b64: readFileSync(join(FONTS_DIR, file)).toString('base64'),
-  }));
-  await page.evaluate(
-    async (fonts, family) => {
-      for (const f of fonts) {
-        const bin = Uint8Array.from(atob(f.b64), c => c.charCodeAt(0));
-        const face = new FontFace(family, bin, {
-          weight: String(f.weight),
-          style: f.italic ? 'italic' : 'normal',
-        });
-        await face.load();
-        document.fonts.add(face);
-      }
-      await document.fonts.ready;
+  const hex = (n: number) => n.toString(16).toUpperCase();
+  const fonts = DEFAULT_FACE_FILES.flatMap(f => [
+    {
+      family: FAMILY,
+      weight: f.weight,
+      range: 'U+0-10FFFF',
+      b64: readFileSync(join(FONTS_DIR, f.file)).toString('base64'),
     },
-    fonts,
-    FAMILY
-  );
+    {
+      family: FALLBACK_FAMILY,
+      weight: f.weight,
+      range: rangesOf(fallbackCodePoints(f))
+        .map(([a, b]) => `U+${hex(a)}-${hex(b)}`)
+        .join(','),
+      b64: readFileSync(join(FONTS_DIR, f.fallback)).toString('base64'),
+    },
+  ]);
+  await page.evaluate(async fonts => {
+    for (const f of fonts) {
+      const bin = Uint8Array.from(atob(f.b64), c => c.charCodeAt(0));
+      const face = new FontFace(f.family, bin, {
+        weight: String(f.weight),
+        unicodeRange: f.range,
+      });
+      await face.load();
+      document.fonts.add(face);
+    }
+    await document.fonts.ready;
+  }, fonts);
   return { browser, page, version: await browser.version() };
 }
 
 /** SVG getComputedTextLength of each line, styled as the renderer will:
- *  the merged family, 'calt' and 'liga' off, white space kept. */
+ *  the default stack, 'calt' and 'liga' off, white space kept. */
 export async function svgWidths(
   page: Page,
   lines: string[],
@@ -79,7 +99,7 @@ export async function svgWidths(
       svg.setAttribute('height', '100');
       document.body.appendChild(svg);
       const style =
-        `font-family:'${family}';font-size:${size}px;font-weight:${weight};` +
+        `font-family:${family};font-size:${size}px;font-weight:${weight};` +
         `font-style:${italic ? 'italic' : 'normal'};white-space:pre;` +
         `font-feature-settings:'calt' 0,'liga' 0;`;
       const els = lines.map(t => {
@@ -99,6 +119,6 @@ export async function svgWidths(
     size,
     weight,
     italic,
-    FAMILY
+    STACK
   );
 }

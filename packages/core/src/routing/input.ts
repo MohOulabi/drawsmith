@@ -45,7 +45,7 @@ import type {
   RouterOptions,
 } from '../router';
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
-import { defaultShapeRegistry, type ShapeRegistry } from '../shapes/registry';
+import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
 import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
@@ -80,7 +80,7 @@ export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'>;
 
 /** Options for routing a document. All optional. */
 export interface RoutingOptions {
-  /** Where node shapes are looked up. Absent: `defaultShapeRegistry`. */
+  /** Where node shapes are looked up. Absent: the built-ins. */
   shapes?: ShapeRegistry;
   /** Tuning passed to the router. Absent: its defaults, with the corner
    *  radius the scene draws. */
@@ -203,7 +203,7 @@ export class DocRouting {
   ) {
     this.doc = doc;
     this.clearFrames = options.clearFrames === true;
-    this.shapes = options.shapes ?? defaultShapeRegistry;
+    this.shapes = options.shapes ?? shapeRegistry();
     this.options = { cornerRadius: CORNER_RADIUS, ...options.router };
     this.nodeById = new Map(
       doc.nodes.filter(n => !n.hidden).map(n => [n.id, n])
@@ -490,7 +490,7 @@ export function keepOffFrames(
     edges: EdgePath[];
   },
   groups: readonly GroupBox[],
-  shapes: ShapeRegistry = defaultShapeRegistry
+  shapes: ShapeRegistry = shapeRegistry()
 ): void {
   const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
   const outlineOf = outlinesFor(nodeById, shapes);

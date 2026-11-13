@@ -46,6 +46,6 @@ export interface CommandResult {
  * A command: the current state and some arguments in, a batch of ops and
  * the selection that follows out. It reads nothing else and changes
  * nothing, so it can be tested without a store, run by a host or an agent,
- * and registered by a plugin.
+ * and given by a host as one of its own `commands`.
  */
 export type Command<A> = (ctx: CommandContext, args: A) => CommandResult;

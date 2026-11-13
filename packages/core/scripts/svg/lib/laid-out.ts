@@ -3,12 +3,14 @@
 import { layoutDoc } from '../../../src/layout/index.ts';
 import { fromMermaid } from '../../../src/mermaid/index.ts';
 import type { DiagramDoc } from '../../../src/model/types.ts';
-import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../../src/shapes/registry.ts';
+import { withCorners } from '../../../src/shapes/with-corners.ts';
 import { measure } from '../../../src/svg/measure/measure.ts';
 import { buildScene } from '../../../src/svg/scene/build.ts';
 import type { Scene } from '../../../src/svg/scene/types.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../../src/text/measure.ts';
+import type { Theme } from '../../../src/theme/theme.ts';
 import { iconSetNamed } from './icon-sets.ts';
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
@@ -22,22 +24,30 @@ export interface LaidOut {
 }
 
 /** Lays out and builds the scene of a document, drawing icons with the
- *  set named `icons` (see `icon-sets.ts`). */
+ *  set named `icons` (see `icon-sets.ts`), in `theme` (absent: the
+ *  default). */
 export async function sceneOf(
   doc: DiagramDoc,
-  icons?: string
+  icons?: string,
+  theme?: Theme
 ): Promise<LaidOut> {
-  const shapes = defaultShapeRegistry;
+  const shapes = theme
+    ? withCorners(shapeRegistry(), theme.node.radii)
+    : shapeRegistry();
   const measured = measure(doc, {
     shapes,
     measurer,
     icons: iconSetNamed(icons),
+    ...(theme && { theme }),
   });
   const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
   const notes = out.notes.map(n => `${n.code}: ${n.message}`);
   if (!out.ok) return { doc, notes };
   return {
-    scene: buildScene(doc, measured, out.geometry, { shapes }),
+    scene: buildScene(doc, measured, out.geometry, {
+      shapes,
+      ...(theme && { theme }),
+    }),
     doc,
     notes,
   };

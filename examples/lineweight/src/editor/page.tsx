@@ -8,15 +8,23 @@ import {
   useHistory,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
+import { EditorContextMenu } from '@/components/editor/context-menu';
 import { Editor } from '@/components/editor/editor';
 import { EditorShell } from '@/components/editor/editor-shell';
+import {
+  ElementList,
+  type ElementRowState,
+} from '@/components/editor/element-list';
+import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import type { ExportFormat } from '@/components/editor/export-dialog';
+import { HistoryList } from '@/components/editor/history-list';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { type ShapeItemState, ToolRail } from '@/components/editor/tool-rail';
 import { CheckIcon } from '@/components/icons/check';
 import { Button } from '@/components/ui/button';
+import { ContextMenuItem } from '@/components/ui/context-menu';
 import type { Lang } from '../copy';
 import { Mark } from '../mark';
-import { EDITOR_AR } from './engine-ar';
 import { largeDoc, sampleDoc } from './sample';
 
 /** The page's own words, which the editor does not say. */
@@ -173,9 +181,68 @@ function useSample(lang: Lang): DiagramDoc | null {
   return doc;
 }
 
+/* With `?hooks`, the parts a host restyles and extends without copying
+   them: its own rows in the element and history lists, its own drawing of
+   the shapes, and a row of its own in the context menu. */
+
+function ownElementRow(
+  item: { name: string },
+  state: ElementRowState
+): React.ReactNode {
+  return (
+    <span data-host='element-row'>
+      {state.selected ? '● ' : ''}
+      {item.name}
+    </span>
+  );
+}
+
+function ownHistoryRow(row: { title: string }): React.ReactNode {
+  return <span data-host='history-row'>{row.title}</span>;
+}
+
+function ownShape(
+  shape: { name: string; label: string },
+  state: ShapeItemState
+): React.ReactNode {
+  return (
+    <span data-host='shape' data-armed={state.armed ? '' : undefined}>
+      {state.place === 'rail' ? shape.name.slice(0, 2) : shape.label}
+    </span>
+  );
+}
+
+const HOOKS = {
+  elementList: (
+    <ElementList
+      className='min-h-[120px] flex-[3_1_0]'
+      rowClassName='host-row'
+      renderRow={ownElementRow}
+    />
+  ),
+  historyList: (
+    <HistoryList
+      className='min-h-[96px] flex-[2_1_0] border-t border-rule'
+      rowClassName='host-step'
+      renderRow={ownHistoryRow}
+    />
+  ),
+  toolRail: <ToolRail renderShape={ownShape} />,
+  contextMenu: (
+    <EditorContextMenu
+      extraRows={request => (
+        <ContextMenuItem data-host='menu-row'>
+          {request.selection.length}
+        </ContextMenuItem>
+      )}
+    />
+  ),
+};
+
 /** The editor page: the whole editor round the sample, in the theme and
  *  language the address asks for, with the host's PNG format beside the
- *  editor's own; `?bare` is the shell with no slot filled. */
+ *  editor's own; `?bare` is the shell with no slot filled, and `?hooks`
+ *  the editor with the host's own rows and shapes. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -191,6 +258,10 @@ export function EditorPage(): React.JSX.Element {
   // `?bare` shows the shell with no slot filled, as a host gets it first.
   const bare = React.useMemo(
     () => new URLSearchParams(location.search).has('bare'),
+    []
+  );
+  const hooks = React.useMemo(
+    () => new URLSearchParams(location.search).has('hooks'),
     []
   );
   const words = rtl
@@ -219,6 +290,7 @@ export function EditorPage(): React.JSX.Element {
         defaultDoc={doc}
         dir={rtl ? 'rtl' : 'ltr'}
         {...words}
+        {...(hooks ? HOOKS : {})}
         header={<HostHeader w={w} />}
         mark={<Mark size={20} />}
         fileName='checkout-flow.mmd'

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { renderDiagram } from '../render';
-import { defaultShapeRegistry } from '../shapes';
+import { shapeRegistry } from '../shapes';
 import { measure } from '../svg';
 import { createTableMeasurer } from '../text';
-import { INTER_ARABIC_400_ITALIC } from '../text/faces/400-italic';
+import { FUSTAT_700 } from '../text/faces/700';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { DEFAULT_THEME } from '../theme/theme';
 import {
@@ -32,9 +32,15 @@ const LATIN = [
 ];
 const ARABIC = ['مرحبا بالعالم', 'خدمة الدفع', 'لا إله، لأن', 'طلب ١٢٣ جديد'];
 
-/** The bundled italic, under another name: a second family to measure
- *  where its widths need not be real. */
-const SECOND = { ...INTER_ARABIC_400_ITALIC, family: 'Second', italic: false };
+/** The bundled bold, under another name and weight: a second family to
+ *  measure where its widths need not be real. */
+const SECOND = {
+  ...FUSTAT_700,
+  family: 'Second',
+  weight: 400,
+  tables: FUSTAT_700.tables.slice(0, 1),
+  unicodeRange: FUSTAT_700.unicodeRange?.slice(0, 1) ?? [],
+};
 
 describe('a font set', () => {
   it('groups faces into families and sorts them', () => {
@@ -78,11 +84,10 @@ describe('a font set', () => {
     expect(() =>
       createFontSet({ faces: [{ face: SECOND, url: ['a', 'b'] }] })
     ).toThrow(/1 tables and 2 URLs/);
-    expect(() =>
-      createFontSet({
-        faces: [{ face: { ...SECOND, family: 'Inter Arabic' } }],
-      })
-    ).toThrow(/bundled/);
+    for (const family of ['Fustat', 'inter arabic'])
+      expect(() =>
+        createFontSet({ faces: [{ face: { ...SECOND, family } }] })
+      ).toThrow(/bundled/);
   });
 
   it('gives the page its @font-face rules, the last file first', () => {
@@ -139,7 +144,7 @@ describe('a font set with Fustat', () => {
       const m = fontSetMeasurer(set(), BASE);
       for (const weight of [400, 700])
         for (const line of [...LATIN, ...ARABIC]) {
-          const style = { family: 'Fustat', size: 1000, weight };
+          const style = { family: 'Fustat Variable', size: 1000, weight };
           expect(m.covers?.(line, style), line).toBe(true);
           const diff = m.measure(line, style) - fustatUnits(line, weight);
           expect(
@@ -157,28 +162,40 @@ describe('a font set with Fustat', () => {
       const doc = {
         version: 1 as const,
         nodes: [
-          { id: 'f', label: 'Payment service', style: { font: 'Fustat' } },
-          { id: 'a', label: 'خدمة الدفع', style: { font: 'Fustat' } },
+          {
+            id: 'f',
+            label: 'Payment service',
+            style: { font: 'Fustat Variable' },
+          },
+          { id: 'a', label: 'خدمة الدفع', style: { font: 'Fustat Variable' } },
           { id: 'd', label: 'Payment service' },
         ],
         edges: [],
       };
       const measurer = fontSetMeasurer(set(), BASE);
-      const withSet = measure(doc, { shapes: defaultShapeRegistry, measurer });
+      const withSet = measure(doc, { shapes: shapeRegistry(), measurer });
       const without = measure(
         { ...doc, nodes: [doc.nodes[2] as (typeof doc.nodes)[number]] },
-        { shapes: defaultShapeRegistry, measurer: BASE }
+        { shapes: shapeRegistry(), measurer: BASE }
       );
       const width = (id: string) =>
         withSet.nodes.find(n => n.id === id)?.label.widths[0];
       const size = DEFAULT_THEME.node.fontSize;
       const weight = DEFAULT_THEME.node.fontWeight;
       expect(width('f')).toBe(
-        measurer.measure('Payment service', { family: 'Fustat', size, weight })
+        measurer.measure('Payment service', {
+          family: 'Fustat Variable',
+          size,
+          weight,
+        })
       );
       expect(width('f')).not.toBe(width('d'));
       expect(width('a')).toBe(
-        measurer.measure('خدمة الدفع', { family: 'Fustat', size, weight })
+        measurer.measure('خدمة الدفع', {
+          family: 'Fustat Variable',
+          size,
+          weight,
+        })
       );
       expect(withSet.sizes.nodes[2]).toEqual(without.sizes.nodes[0]);
       expect(withSet.deterministic).toBe(true);
@@ -197,16 +214,16 @@ describe('a font set with Fustat', () => {
         {
           version: 1,
           nodes: [
-            { id: 'a', label: 'Fustat', style: { font: 'Fustat' } },
+            { id: 'a', label: 'Fustat', style: { font: 'Fustat Variable' } },
             {
               id: 'b',
               label: 'Bold',
-              style: { font: 'Fustat', fontWeight: 600 },
+              style: { font: 'Fustat Variable', fontWeight: 600 },
             },
             {
               id: 'c',
               label: 'Bold too',
-              style: { font: 'Fustat', fontWeight: 600 },
+              style: { font: 'Fustat Variable', fontWeight: 600 },
             },
             { id: 'd', label: 'Default' },
           ],
@@ -221,12 +238,12 @@ describe('a font set with Fustat', () => {
       );
       expect(result.status).toBe('ok');
       if (result.status !== 'ok') return;
-      expect(result.svg).toContain('font-family="Fustat"');
+      expect(result.svg).toContain('font-family="Fustat Variable"');
       expect(result.deterministic).toBe(true);
       const notes = result.warnings.filter(w => w.code === 'font-face-missing');
       expect(notes.map(n => n.id)).toEqual(['a', 'b']);
       expect(notes[1]?.message).toBe(
-        '"Fustat" 600 has no face, so its 700 face draws it, as it was measured (b, c).'
+        '"Fustat Variable" 600 has no face, so its 700 face draws it, as it was measured (b, c).'
       );
     },
     BUILD
@@ -240,10 +257,15 @@ describe('a font set with Fustat', () => {
         BASE
       );
       const at = (weight: number, italic = false) =>
-        m.missingFace?.({ family: 'Fustat', size: 15, weight, italic });
+        m.missingFace?.({
+          family: 'Fustat Variable',
+          size: 15,
+          weight,
+          italic,
+        });
       expect(at(400)).toBeUndefined();
       expect(at(700)).toBe(
-        '"Fustat" 700 has no face, so a browser thickens its 400 face, which may draw wider than it was measured'
+        '"Fustat Variable" 700 has no face, so a browser thickens its 400 face, which may draw wider than it was measured'
       );
       expect(at(400, true)).toMatch(/slants its 400 face/);
       expect(at(700, true)).toMatch(/thickens and slants/);
@@ -271,13 +293,13 @@ describe('a font set with Fustat', () => {
       };
       const fontSet = createFontSet({
         faces: [{ face: fustatFace(400) }, { face: fustatFace(700) }],
-        keys: { mono: 'Fustat' },
+        keys: { mono: 'Fustat Variable' },
       });
       const result = await renderDiagram(doc, { fontSet, colors: 'light' });
       if (result.status !== 'ok') throw new Error(result.status);
       expect(result.svg).toContain('font-family="var(--drawsmith-font-mono)"');
       expect(result.svg).toContain(
-        `--drawsmith-font-mono:'Fustat', ${DEFAULT_THEME.fonts.mono}`
+        `--drawsmith-font-mono:'Fustat Variable', ${DEFAULT_THEME.fonts.mono}`
       );
       expect(result.warnings.map(w => w.code)).toEqual(['font-face-missing']);
       const plain = await renderDiagram(doc, { colors: 'light' });

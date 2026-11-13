@@ -3,6 +3,7 @@
    host control is built from; and snapping. A page that imports only
    @drawsmith/react ships none of it. */
 export * from './canvas';
+export type { MarkStore, Marks } from './diagram/marks';
 export * from './editor/clipboard';
 export * from './editor/keys';
 export * from './editor/labels';

@@ -1,5 +1,12 @@
 import { FONT_KEYS, PALETTE_KEYS } from '../model/constants';
-import { type ColorMode, faintTint, softTint, type Theme } from './theme';
+import {
+  type ColorMode,
+  faintTint,
+  inkTint,
+  onTint,
+  softTint,
+  type Theme,
+} from './theme';
 
 /**
  * The CSS variables of a theme, and the stylesheet built from them. The
@@ -24,6 +31,8 @@ export function themeVariables(
     out.push([`--drawsmith-${key}`, c.palette[key]]);
     out.push([`--drawsmith-${key}-soft`, softTint(theme, mode, key)]);
     out.push([`--drawsmith-${key}-faint`, faintTint(theme, mode, key)]);
+    out.push([`--drawsmith-${key}-ink`, inkTint(theme, mode, key)]);
+    out.push([`--drawsmith-${key}-on`, onTint(theme, mode, key)]);
   }
   return out;
 }

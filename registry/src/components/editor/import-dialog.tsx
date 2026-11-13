@@ -8,6 +8,7 @@ import {
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
+import { useFocusBack } from '@/components/editor/focus-back';
 import { useEditorLabels } from '@/components/editor/labels';
 import { ImportIcon } from '@/components/icons/import';
 import { Button } from '@/components/ui/button';
@@ -179,6 +180,8 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
             file button are the controls. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
         <div
+          data-slot='import-drop'
+          data-dragging={over ? '' : undefined}
           className='relative'
           onDragOver={e => {
             if (!e.dataTransfer.types.includes('Files')) return;
@@ -243,7 +246,13 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
           />
         </label>
       </div>
-      <div id={`${id}-said`} role='status' className='grid gap-1.5'>
+      <div
+        id={`${id}-said`}
+        role='status'
+        data-slot='import-said'
+        data-refused={problem ? '' : undefined}
+        className='grid gap-1.5'
+      >
         {summary ? (
           <p data-slot='import-summary' className='text-ui text-ink'>
             {summary}
@@ -298,6 +307,8 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
 export interface ImportDialogProps {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Classes for the dialog, after its own. */
+  className?: string;
 }
 
 /**
@@ -310,14 +321,17 @@ export interface ImportDialogProps {
 export function ImportDialog({
   open,
   onOpenChange,
+  className,
 }: ImportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
+  const focusBack = useFocusBack();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-dialog='import'
         closeLabel={words.close}
-        className='max-w-lg'
+        onCloseAutoFocus={focusBack}
+        className={cn('max-w-lg', className)}
       >
         <DialogHeader>
           <DialogTitle>{words.importTitle}</DialogTitle>

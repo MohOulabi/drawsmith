@@ -406,16 +406,19 @@ const HEAD_HALF = 6;
 /** What connecting draws: the line of the edge being drawn with its
  *  arrowhead, an outline round the node it would end at, the connection
  *  points shown (filled where the end snapped), and the handles at the
- *  ends of the selected edge. Points and handles are the same size on
- *  screen at every zoom; nothing fades. */
+ *  ends of the selected edge. Over a node the host's rule refuses, the
+ *  line is dashed with no head, the node has a dashed outline, and the
+ *  reason is written under it, in the same colours. Points and handles are
+ *  the same size on screen at every zoom; nothing fades. */
 function ConnectLayer(props: {
   marks: ConnectMarks;
   zoom: number;
 }): ReactElement {
   const { marks, zoom } = props;
   const line = marks.preview;
+  const no = marks.refused;
   let head = '';
-  if (line && marks.head && line.length >= 2) {
+  if (line && marks.head && !no && line.length >= 2) {
     const tip = line[line.length - 1] as { x: number; y: number };
     const from = line[line.length - 2] as { x: number; y: number };
     const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
@@ -435,6 +438,38 @@ function ConnectLayer(props: {
           hover={false}
         />
       ) : null}
+      {no ? (
+        <g className='drawsmith-refused' data-refused={no.id}>
+          <rect
+            x={no.box.x - GAP / zoom}
+            y={no.box.y - GAP / zoom}
+            width={no.box.w + (2 * GAP) / zoom}
+            height={no.box.h + (2 * GAP) / zoom}
+            rx={RADIUS / zoom}
+            fill='none'
+            stroke='var(--drawsmith-selection)'
+            strokeWidth={STROKE}
+            strokeDasharray='4 3'
+            vectorEffect='non-scaling-stroke'
+          />
+          {no.reason ? (
+            <text
+              x={no.box.x + no.box.w / 2}
+              y={no.box.y + no.box.h + (GAP + 16) / zoom}
+              textAnchor='middle'
+              fontSize={12 / zoom}
+              fill='var(--drawsmith-selection)'
+              stroke='var(--drawsmith-surface)'
+              strokeWidth={4 / zoom}
+              paintOrder='stroke'
+              direction='ltr'
+              unicodeBidi='plaintext'
+            >
+              {no.reason}
+            </text>
+          ) : null}
+        </g>
+      ) : null}
       {line ? (
         <g className='drawsmith-connect-preview'>
           <path
@@ -445,6 +480,7 @@ function ConnectLayer(props: {
             stroke='var(--drawsmith-selection)'
             strokeWidth={STROKE}
             strokeLinejoin='round'
+            strokeDasharray={no ? '4 3' : undefined}
             vectorEffect='non-scaling-stroke'
           />
           {head ? <path d={head} fill='var(--drawsmith-selection)' /> : null}

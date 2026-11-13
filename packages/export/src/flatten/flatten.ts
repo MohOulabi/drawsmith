@@ -7,11 +7,16 @@ import {
   resolveVars,
   writeDeclarations,
 } from './css';
+import { splitFallback } from './fallback';
 import {
+  DEFAULT_FALLBACK_FAMILY,
+  DEFAULT_FONT_FAMILY,
   DEFAULT_ITALIC_WEIGHTS,
   DEFAULT_WEIGHTS,
   type FlattenFonts,
+  familyFor,
   familyOf,
+  quoteFamily,
   snapWeight,
   weightNumber,
 } from './fonts';
@@ -53,7 +58,7 @@ export interface FlattenSvgOptions {
    */
   background?: boolean | string;
   /** The font families and faces to write. Absent: the bundled family,
-   *  `Inter Arabic`, with `Noto Emoji` after it, for all text; a family
+   *  `Fustat`, with `Inter Arabic` and `Noto Emoji` after it, for all text; a family
    *  listed in `available` is kept where the SVG names it first. */
   families?: FlattenFonts;
 }
@@ -107,6 +112,8 @@ interface Ctx {
   anchor: string;
   /** The weight asked for, before snapping to a face. */
   weight: number;
+  /** The `font-family` value written for the text here. */
+  family: string;
 }
 
 interface Settings {
@@ -221,6 +228,11 @@ function fixValue(
 
 const FLIP: Record<string, string> = { start: 'end', end: 'start' };
 
+/** How text in the bundled family starts its `font-family`, and what the
+ *  characters Fustat lacks are given instead (see `fallback.ts`). */
+const BUNDLED_STACK = `${DEFAULT_FONT_FAMILY}, ${quoteFamily(DEFAULT_FALLBACK_FAMILY)}`;
+const FALLBACK_STACK = familyFor('sans', { sans: DEFAULT_FALLBACK_FAMILY });
+
 /** Rewrites one element and its children in place. */
 function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
   const styleDecls = parseDeclarations(attr(el, 'style') ?? '');
@@ -266,7 +278,9 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
     }
     if (a.name === 'style' || a.name === 'text-anchor') continue;
     if (!READ_PROPS.has(a.name) && !a.value.includes('var(')) continue;
-    setAttr(el, a.name, fixValue(a.name, a.value, ctx, settings));
+    const fixed = fixValue(a.name, a.value, ctx, settings);
+    if (a.name === 'font-family' && fixed !== undefined) ctx.family = fixed;
+    setAttr(el, a.name, fixed);
   }
   if (styleDecls.length > 0) {
     const kept: Declaration[] = [];
@@ -283,6 +297,7 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
           ? fixValue(p, v, ctx, settings)
           : v;
       if (fixed !== undefined) kept.push([p, fixed]);
+      if (p === 'font-family' && fixed !== undefined) ctx.family = fixed;
     }
     setAttr(el, 'style', kept.length > 0 ? writeDeclarations(kept) : undefined);
   }
@@ -302,6 +317,31 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
   );
   for (const c of el.children)
     if (c.kind === 'element') visit(c, ctx, settings);
+  // after the children, so the tspans made here keep the family given
+  if (el.name === 'text' && ctx.family.startsWith(BUNDLED_STACK)) {
+    el.children = el.children.flatMap(c =>
+      c.kind === 'text' ? splitFallback(c.text, FALLBACK_STACK) : [c]
+    );
+    if (ctx.italic && attr(el, 'transform') === undefined) slant(el);
+  }
+}
+
+/** How far a browser leans the upright face it draws for an italic it has
+ *  no face of: a quarter of the height above the baseline (Chrome's
+ *  synthetic oblique; WebKit's 14 degrees is within a hundredth of it). */
+const SLANT = 0.25;
+
+/** Leans an italic line of the bundled family, which has no italic face,
+ *  as a browser does: resvg would draw it upright. Skewing the line about
+ *  its baseline leans every glyph about its own, and keeps the advances
+ *  the upright tables measured. The style is set upright, so a renderer
+ *  that slants by itself does not lean it twice. */
+function slant(el: XmlElement): void {
+  const y = Number(attr(el, 'y') ?? 0);
+  if (!Number.isFinite(y)) return;
+  const shift = Math.round(SLANT * y * 100) / 100;
+  setAttr(el, 'transform', `matrix(1 0 ${-SLANT} 1 ${shift} 0)`);
+  setAttr(el, 'font-style', 'normal');
 }
 
 function isBackground(n: XmlNode): n is XmlElement {
@@ -379,7 +419,14 @@ export function flattenSvg(
 
   visit(
     root,
-    { scope, italic: false, rtl: false, anchor: 'start', weight: 400 },
+    {
+      scope,
+      italic: false,
+      rtl: false,
+      anchor: 'start',
+      weight: 400,
+      family: familyFor('sans', fonts),
+    },
     settings
   );
   return writeXml(nodes);

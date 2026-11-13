@@ -3,10 +3,9 @@ import type { DiagramDoc } from '@drawsmith/core';
 import {
   type ApplyResult,
   type Command,
-  createCommandRegistry,
+  type CommandEntry,
   createDiagramStore,
   type DiagramStore,
-  registerCommand,
 } from '@drawsmith/core/edit';
 import {
   act,
@@ -99,8 +98,7 @@ describe('useCommand', () => {
     expect(result.current.enabled).toBe(false);
   });
 
-  it('finds host commands, with their titles, in the registry given', () => {
-    const commands = createCommandRegistry();
+  it('finds host commands, with their titles, in the list given', () => {
     const tidy: Command<unknown> = ctx => ({
       ops: ctx.selection.length
         ? [
@@ -112,7 +110,9 @@ describe('useCommand', () => {
           ]
         : [],
     });
-    registerCommand('custom:tidy', tidy, { title: 'Tidy up' }, commands);
+    const commands: CommandEntry[] = [
+      { name: 'custom:tidy', run: tidy, title: 'Tidy up' },
+    ];
     const { store, wrapper } = withStore(row(1), { commands });
     const { result } = renderHook(() => useCommand('custom:tidy'), {
       wrapper,
@@ -139,8 +139,9 @@ describe('useCommand', () => {
 
 describe('useCommands', () => {
   it('lists every command, built-ins first', () => {
-    const commands = createCommandRegistry();
-    registerCommand('custom:tidy', () => ({ ops: [] }), {}, commands);
+    const commands: CommandEntry[] = [
+      { name: 'custom:tidy', run: () => ({ ops: [] }) },
+    ];
     const { wrapper } = withStore(row(1), { commands, platform: 'apple' });
     const { result } = renderHook(() => useCommands(), { wrapper });
     const names = result.current.map(c => c.name);
@@ -198,20 +199,28 @@ describe('useCommandValues', () => {
 });
 
 describe('a command that says whether it needs arguments', () => {
-  it('carries what it was registered with to useCommands', () => {
-    const commands = createCommandRegistry();
+  it('carries what it was given with to useCommands', () => {
     const none: Command<unknown> = () => ({ ops: [] });
-    registerCommand('custom:tidy', none, { takesArgs: false }, commands);
-    registerCommand('custom:move', none, { takesArgs: true }, commands);
-    registerCommand('custom:quiet', none, {}, commands);
+    const commands: CommandEntry[] = [
+      { name: 'custom:tidy', run: none, takesArgs: false },
+      { name: 'custom:move', run: none, takesArgs: true },
+      { name: 'custom:quiet', run: none },
+    ];
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() =>
-      registerCommand(
-        'custom:odd',
-        none,
-        { takesArgs: 'maybe' as unknown as boolean },
-        commands
-      )
-    ).toThrow(/takesArgs/);
+      renderHook(() => useCommands(), {
+        wrapper: withStore(row(1), {
+          commands: [
+            {
+              name: 'custom:odd',
+              run: none,
+              takesArgs: 'maybe' as unknown as boolean,
+            },
+          ],
+        }).wrapper,
+      })
+    ).toThrow('commands[0]: takesArgs must be true or false');
+    quiet.mockRestore();
     const { wrapper } = withStore(row(1), { commands });
     const { result } = renderHook(() => useCommands(), { wrapper });
     const takesArgs = (name: string) =>

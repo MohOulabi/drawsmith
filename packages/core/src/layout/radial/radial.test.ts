@@ -5,7 +5,7 @@ import { fromMermaid } from '../../mermaid/from-mermaid';
 import type { DiagramDoc, Id } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
 import { fastestAsync } from '../../schema/test-timing';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { measure } from '../../svg/measure/measure';
 import { DEFAULT_FACES } from '../../text/faces/default';
 import { createTableMeasurer } from '../../text/measure';
@@ -44,9 +44,7 @@ async function checked(
   const out = await layoutDoc(d, sizes, { elk: NO_ELK });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   expect(out.method).toBe('radial');
-  expect(
-    geometryProblems(d, out.geometry, defaultShapeRegistry, sizes)
-  ).toEqual([]);
+  expect(geometryProblems(d, out.geometry, shapeRegistry(), sizes)).toEqual([]);
   expect(radialProblems(d, out.geometry, sizes)).toEqual([]);
   return out;
 }
@@ -61,7 +59,7 @@ const cx = (r: Rect) => r.x + r.w / 2;
 const cy = (r: Rect) => r.y + r.h / 2;
 
 function measured(d: DiagramDoc): Sizes {
-  return measure(d, { shapes: defaultShapeRegistry, measurer: MEASURER }).sizes;
+  return measure(d, { shapes: shapeRegistry(), measurer: MEASURER }).sizes;
 }
 
 const JSON_MAPS = listFiles(`${CORPUS}/json/mindmap`, '.json').map(

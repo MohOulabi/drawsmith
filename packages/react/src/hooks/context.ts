@@ -17,8 +17,11 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
+import type { MarkStore } from '../diagram/marks';
 import type { KeyBinding, Keymap, Platform } from '../editor/keys';
 import type { Labels } from '../editor/labels';
+import type { ConnectionRule } from '../editor/session/connection-rule';
+import type { EditorParts } from '../editor/session/parts';
 import type { EditorSlot } from './editor-slot';
 
 /** An icon set a picker can offer, as passed to `EditorRoot`. */
@@ -74,7 +77,11 @@ export interface RootContextValue {
   readonly editors: EditorSlot;
   /** What the editor says. */
   readonly labels: Labels;
-  /** The shapes the canvases draw with, when the host gave some. */
+  /** The parts the root was given, which the canvases inside draw and
+   *  edit with unless given their own. */
+  readonly parts: EditorParts;
+  /** The registry of the shapes the canvases draw with, when the host
+   *  gave some. */
   readonly shapes: ShapeRegistry | undefined;
   /** The theme the canvases measure and draw with, when the host gave
    *  one. */
@@ -84,6 +91,10 @@ export interface RootContextValue {
   /** The font set the canvases measure and draw with, when the host gave
    *  one. */
   readonly fontSet: FontSet | undefined;
+  /** The connection rule the canvases ask, when the host gave one. */
+  readonly connectionRule: ConnectionRule | undefined;
+  /** The marks the canvases draw. */
+  readonly marks: MarkStore;
 }
 
 /** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through

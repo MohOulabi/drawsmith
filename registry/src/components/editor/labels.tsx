@@ -132,8 +132,10 @@ export interface EditorLabels {
   readonly cut: string;
   readonly copy: string;
   readonly colour: string;
-  /** The eight pigments, by the engine's palette key. */
-  readonly pigments: Readonly<Record<PaletteKey, string>>;
+  /** The eight pigments, by the engine's palette key, for a language
+   *  the theme's names are not in. Absent: the theme's `paletteNames`
+   *  (`useStyle().paletteNames`), which name them in English. */
+  readonly pigments?: Readonly<Record<PaletteKey, string>>;
   /** The command palette. */
   readonly palette: string;
   readonly paletteHint: string;
@@ -206,6 +208,8 @@ export interface EditorLabels {
   readonly fontWeights: Readonly<Record<WeightName, string>>;
   readonly textAlign: string;
   readonly textAligns: Readonly<Record<'left' | 'center' | 'right', string>>;
+  /** Where a label sits up and down, for the buttons that set it. */
+  readonly textVAligns: Readonly<Record<'top' | 'middle' | 'bottom', string>>;
   readonly line: string;
   readonly lineWeight: string;
   readonly routing: string;
@@ -253,6 +257,17 @@ export interface EditorLabels {
   readonly historyUndoableNote: string;
   readonly historyStart: string;
   readonly historyStartNote: string;
+  /** The row before every step kept, when older steps were dropped. */
+  readonly historyEarliest: string;
+  /** The tag on the row the diagram stands at. */
+  readonly historyHere: string;
+  /** The tag on a step that was undone and can be redone. */
+  readonly historyUndone: string;
+  /** Said at the end of the list when the history limit dropped older
+   *  steps, given how many. */
+  historyDropped(count: number): string;
+  /** Said after going to a step, given its title. */
+  historyWent(title: string): string;
 
   /** The minimap. */
   readonly minimap: string;
@@ -361,16 +376,6 @@ export const EDITOR_LABELS: EditorLabels = {
   cut: 'Cut',
   copy: 'Copy',
   colour: 'Colour',
-  pigments: {
-    slate: 'Graphite',
-    rose: 'Madder',
-    amber: 'Ochre',
-    emerald: 'Terre verte',
-    teal: 'Verdigris',
-    sky: 'Woad',
-    indigo: 'Iron gall',
-    violet: 'Folium',
-  },
   palette: 'Command palette',
   paletteHint: 'Search for a command to run.',
   searchCommands: 'Search commands',
@@ -439,6 +444,11 @@ export const EDITOR_LABELS: EditorLabels = {
     center: 'Centre text',
     right: 'Align text right',
   },
+  textVAligns: {
+    top: 'Text at the top',
+    middle: 'Text in the middle',
+    bottom: 'Text at the bottom',
+  },
   line: 'Line',
   lineWeight: 'Weight',
   routing: 'Routing',
@@ -496,6 +506,12 @@ export const EDITOR_LABELS: EditorLabels = {
   historyUndoableNote: 'Undo steps back one change at a time',
   historyStart: 'As it was opened',
   historyStartNote: 'Nothing to undo yet',
+  historyEarliest: 'Before the oldest step kept',
+  historyHere: 'now',
+  historyUndone: 'undone',
+  historyDropped: n =>
+    `${n} older ${n === 1 ? 'step was' : 'steps were'} dropped to keep the history short`,
+  historyWent: title => `Now at: ${title}`,
   minimap: 'Minimap',
   minimapRole: 'minimap',
   minimapHint:
@@ -743,6 +759,11 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     center: 'توسيط النص',
     right: 'محاذاة النص لليمين',
   },
+  textVAligns: {
+    top: 'النص في الأعلى',
+    middle: 'النص في الوسط',
+    bottom: 'النص في الأسفل',
+  },
   line: 'الخط',
   lineWeight: 'السماكة',
   routing: 'المسار',
@@ -805,6 +826,12 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   historyUndoableNote: 'التراجع يعود خطوة بعد خطوة',
   historyStart: 'كما فُتح',
   historyStartNote: 'لا شيء للتراجع عنه بعد',
+  historyEarliest: 'قبل أقدم خطوة محفوظة',
+  historyHere: 'الآن',
+  historyUndone: 'متراجَع عنها',
+  historyDropped: n =>
+    `حُذف من السجل ${arabic(n, { one: 'خطوة قديمة واحدة', two: 'خطوتان قديمتان', few: 'خطوات قديمة', many: 'خطوة قديمة', other: 'خطوة قديمة' })} لإبقائه قصيرًا`,
+  historyWent: title => `الآن عند: ${title}`,
   minimap: 'الخريطة المصغّرة',
   minimapRole: 'خريطة مصغّرة',
   minimapHint:

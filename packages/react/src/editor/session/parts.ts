@@ -1,0 +1,25 @@
+/* What every editing consumer takes besides its own settings: the
+   drawing's options and the editing ones (`EditingOptions` in
+   `@drawsmith/core/edit`), the host's marks, and code to attach.
+   `createEditor`, `Canvas`, `EditorRoot` and the editors built on them
+   extend it, so a consumer that lacks one fails to compile. */
+
+import type { EditingOptions } from '@drawsmith/core/edit';
+import type { MarkOptions } from '../../diagram/marks';
+import type { EditorExtension } from './extension';
+
+/** The options every editing consumer takes. */
+export interface EditorParts extends EditingOptions, MarkOptions {
+  /** Code to attach to the session, such as a clipboard of the host's own:
+   *  each is given the element, the store and a small context, and returns
+   *  what undoes it. Read when the session starts. */
+  extensions?: readonly EditorExtension[] | undefined;
+}
+
+/** What a running session takes again in place (`setParts`): the host's
+ *  parts. Each key given replaces what the session had, `undefined`
+ *  included; a key left out keeps it. */
+export type SessionParts = Pick<
+  EditingOptions,
+  'shapes' | 'layouts' | 'icons' | 'rules' | 'commands'
+>;

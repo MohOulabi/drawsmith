@@ -20,6 +20,22 @@ import type { ShapeBox, ShapeDefinition, ShapePart } from './types';
 type Outline = ShapeDefinition['outline'];
 type Extra = Omit<ShapeDefinition, 'name' | 'size' | 'outline'>;
 
+/** The built-ins a node's radius rounds; a test holds this to what the
+ *  outlines and parts draw. */
+const RADIUS =
+  'rect round lifeline bar predefined internalStorage component callout';
+
+/** Where each run of built-ins in one palette group starts: the catalogue
+ *  lists them in runs, `basic` first. */
+const RUNS: Readonly<Record<string, string>> = {
+  lifeline: 'uml',
+  bar: 'state',
+  predefined: 'flowchart',
+  package: 'uml',
+  triangle: 'general',
+};
+let run = 'basic';
+
 function def(
   name: BuiltinShape,
   w: number,
@@ -28,7 +44,16 @@ function def(
   extra?: Extra
 ): ShapeDefinition {
   const label = LABELS[name];
-  return { name, size: { w, h }, outline, ...(label && { label }), ...extra };
+  run = RUNS[name] ?? run;
+  return {
+    name,
+    size: { w, h },
+    outline,
+    ...(label && { label }),
+    ...(RADIUS.split(' ').includes(name) && { radius: true }),
+    group: run,
+    ...extra,
+  };
 }
 
 function radius(node: DiagramNode, fallback: number): number {

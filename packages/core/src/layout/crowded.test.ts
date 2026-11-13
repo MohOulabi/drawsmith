@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DiagramDoc } from '../model/types';
 import { here, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { CROWDED_GRAPH_EDGES, rootOptions } from './elk-options';
 import { layoutDoc } from './layout-doc';
 import { geometryProblems } from './test-checks';
@@ -29,9 +29,9 @@ describe('crowded graphs', () => {
     const sizes = testSizes(doc);
     const out = await layoutDoc(doc, sizes, { worker: false });
     if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
-    expect(
-      geometryProblems(doc, out.geometry, defaultShapeRegistry, sizes)
-    ).toEqual([]);
+    expect(geometryProblems(doc, out.geometry, shapeRegistry(), sizes)).toEqual(
+      []
+    );
     const { w, h } = out.geometry.bounds;
     expect(Math.min(1_200 / w, 800 / h)).toBeGreaterThan(0.0082);
     expect(w * h).toBeLessThan(9e9);

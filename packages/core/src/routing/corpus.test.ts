@@ -8,7 +8,7 @@ import { testSizes } from '../layout/test-sizes';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -82,7 +82,7 @@ function asPlaced(doc: DiagramDoc, g: Geometry): DiagramDoc {
 
 function sizesOf(doc: DiagramDoc, real: boolean) {
   return real
-    ? measure(doc, { shapes: defaultShapeRegistry, measurer: MEASURER }).sizes
+    ? measure(doc, { shapes: shapeRegistry(), measurer: MEASURER }).sizes
     : testSizes(doc);
 }
 
@@ -91,9 +91,9 @@ async function check(doc: DiagramDoc, real: boolean): Promise<void> {
   const out = await layoutDoc(doc, sizes);
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   expect(out.method).toBe('positions');
-  expect(
-    geometryProblems(doc, out.geometry, defaultShapeRegistry, sizes)
-  ).toEqual([]);
+  expect(geometryProblems(doc, out.geometry, shapeRegistry(), sizes)).toEqual(
+    []
+  );
   expect(routingProblems(doc, out.geometry)).toEqual([]);
 }
 

@@ -12,12 +12,13 @@ import {
 } from '../svg/shapes';
 import {
   BUILTIN_DEFINITIONS,
-  createShapeRegistry,
   isClosedPath,
   minSizeOf,
   nodeAnchors,
   type ShapeDefinition,
+  shapeRegistry,
 } from './index';
+import { withCorners } from './with-corners';
 
 /*
  * The guard for the shape catalogue. Every built-in name has exactly one
@@ -78,8 +79,37 @@ describe('the built-in catalogue', () => {
     expect(DEFS.size).toBe(BUILTIN_SHAPES.length);
   });
 
+  it('says which shapes a radius rounds, as they draw it', () => {
+    for (const d of BUILTIN_DEFINITIONS) {
+      const { w, h } = d.size;
+      const drawn = (radius: number) => {
+        const n = { id: 'p', shape: d.name, style: { radius } } as DiagramNode;
+        return d.outline(w, h, n) + JSON.stringify(d.parts?.(w, h, n) ?? []);
+      };
+      expect(d.radius === true, d.name).toBe(
+        drawn(0) !== drawn(Math.min(w, h) / 4)
+      );
+    }
+  });
+
+  it('puts every built-in in one of the five palette groups', () => {
+    const groups = new Set(BUILTIN_DEFINITIONS.map(d => d.group));
+    expect([...groups].sort()).toEqual([
+      'basic',
+      'flowchart',
+      'general',
+      'state',
+      'uml',
+    ]);
+    expect(builtin('rect').group).toBe('basic');
+    expect(builtin('delay').group).toBe('flowchart');
+    expect(builtin('final').group).toBe('state');
+    expect(builtin('package').group).toBe('uml');
+    expect(builtin('cloud').group).toBe('general');
+  });
+
   it('is what a new registry holds', () => {
-    const registry = createShapeRegistry();
+    const registry = shapeRegistry();
     expect(registry.names()).toEqual([...BUILTIN_SHAPES]);
     for (const name of BUILTIN_SHAPES)
       expect(registry.get(name)).toBe(builtin(name));
@@ -125,7 +155,7 @@ describe.each(BUILTIN_SHAPES)('%s', name => {
     expect(svg).not.toMatch(/NaN|Infinity|undefined/);
 
     const box = { ...node, x: 10, y: 20, w: sw, h: sh };
-    for (const a of nodeAnchors(createShapeRegistry(), box)) {
+    for (const a of nodeAnchors(shapeRegistry(), box)) {
       expect(a.x).toBeGreaterThanOrEqual(10);
       expect(a.x).toBeLessThanOrEqual(10 + sw);
       expect(a.y).toBeGreaterThanOrEqual(20);
@@ -171,6 +201,16 @@ const TOLERANCE = 0.01 + 1e-9;
  *  radius. */
 const SHAPE_TOLERANCE: Record<string, number> = { summing: 0.03 };
 
+/** The registry on the corner scale the earlier renderer drew with, which
+ *  the recorded outlines hold. */
+const EARLIER = withCorners(shapeRegistry(), {
+  rect: 6,
+  round: 12,
+  lifeline: 9,
+  soft: 4,
+  fine: 1.5,
+});
+
 describe('the golden comparison', () => {
   it('covers every built-in shape', () => {
     expect(Object.keys(GOLDEN).sort()).toEqual([...BUILTIN_SHAPES].sort());
@@ -179,7 +219,7 @@ describe('the golden comparison', () => {
   it.each(BUILTIN_SHAPES)('%s matches the earlier renderer', name => {
     const g = GOLDEN[name];
     if (!g) throw new Error(`no golden for ${name}`);
-    const def = builtin(name);
+    const def = EARLIER.get(name);
     expect(def.size).toEqual(g.size);
     const tol = SHAPE_TOLERANCE[name] ?? TOLERANCE;
     for (const c of g.cases) {

@@ -43,58 +43,15 @@ export const RAIL_SHAPES: readonly (readonly [string, number])[] = [
   ['note', 22],
 ];
 
-/** The group each built-in shape is listed under; a host's own shapes,
- *  and any built-in not named here, are listed under `own`. */
-const GROUP_OF: Readonly<Record<string, ShapeGroupName>> = {
-  rect: 'basic',
-  round: 'basic',
-  stadium: 'basic',
-  diamond: 'basic',
-  ellipse: 'basic',
-  circle: 'basic',
-  hexagon: 'basic',
-  parallelogram: 'basic',
-  cylinder: 'basic',
-  document: 'basic',
-  note: 'basic',
-  predefined: 'flowchart',
-  manualInput: 'flowchart',
-  manualOp: 'flowchart',
-  delay: 'flowchart',
-  display: 'flowchart',
-  storedData: 'flowchart',
-  internalStorage: 'flowchart',
-  offPage: 'flowchart',
-  merge: 'flowchart',
-  or: 'flowchart',
-  summing: 'flowchart',
-  card: 'flowchart',
-  tape: 'flowchart',
-  multiDoc: 'flowchart',
-  bar: 'states',
-  final: 'states',
-  sendSignal: 'states',
-  receiveSignal: 'states',
-  hourglass: 'states',
-  package: 'uml',
-  component: 'uml',
-  lollipop: 'uml',
-  socket: 'uml',
-  boundary: 'uml',
-  control: 'uml',
-  entityCircle: 'uml',
-  triangle: 'general',
-  trapezoid: 'general',
-  cross: 'general',
-  star: 'general',
-  cloud: 'general',
-  callout: 'general',
-  step: 'general',
-  cube: 'general',
-  queue: 'general',
-  arrowRight: 'general',
-  arrowLeft: 'general',
-  arrowBi: 'general',
+/** The palette groups the engine names, by the names of this
+ *  interface's dictionary; a host's own shapes (`custom`) are `own`. */
+const GROUP_NAMES: Readonly<Record<string, ShapeGroupName>> = {
+  basic: 'basic',
+  flowchart: 'flowchart',
+  state: 'states',
+  uml: 'uml',
+  general: 'general',
+  custom: 'own',
 };
 
 const GROUP_ORDER: readonly ShapeGroupName[] = [
@@ -119,49 +76,115 @@ function fold(text: string): string {
   return text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 }
 
-/** The pointer and key handling every shape control shares: a press
- *  starts a drag in, a click arms the shape (or lets go of it when it was
- *  armed), and a click from the keyboard adds one in the middle of the
+/** The pointer and key handling every control that adds a node shares: a
+ *  press starts a drag in, a click arms the node (or lets go of it when it
+ *  was armed), and a click from the keyboard adds one in the middle of the
  *  view. */
-function useShapeHandlers(shape: ShapeOption, armed: boolean) {
+export function usePlaceHandlers(
+  spec: NodeSpec,
+  armed: boolean
+): {
+  onPointerDown(event: React.PointerEvent<HTMLElement>): void;
+  onClick(event: React.MouseEvent<HTMLElement>): void;
+} {
   const { begin, arm, add, cancel } = usePlace();
   const armedAtPress = React.useRef(false);
   return {
     onPointerDown(event: React.PointerEvent<HTMLElement>) {
       if (event.button !== 0) return;
       armedAtPress.current = armed;
-      begin(specOf(shape), event);
+      begin(spec, event);
     },
     onClick(event: React.MouseEvent<HTMLElement>) {
       // A click with no pointer behind it is Enter or Space.
-      if (event.detail === 0) add(specOf(shape));
+      if (event.detail === 0) add(spec);
       else if (armedAtPress.current) cancel();
-      else arm(specOf(shape));
+      else arm(spec);
       armedAtPress.current = false;
     },
   };
+}
+
+/** What `RailItem` takes. */
+export interface RailItemProps {
+  /** The node it adds. */
+  spec: NodeSpec;
+  /** Its name, read out and shown in the tooltip. */
+  label: string;
+  icon: React.ReactNode;
+  className?: string;
+  [data: `data-${string}`]: string | undefined;
+}
+
+/** Where a shape is offered and how it stands, for `renderShape`. */
+export interface ShapeItemState {
+  /** In the rail itself, or in the list under "More shapes". */
+  readonly place: 'rail' | 'more';
+  /** Whether the next press on the canvas places it. */
+  readonly armed: boolean;
+  /** Whether the list's keys are on it (always false in the rail). */
+  readonly active: boolean;
+}
+
+/** Draws a shape's item: in the rail its picture, in the list under "More
+ *  shapes" the whole row inside the option. */
+export type RenderShape = (
+  shape: ShapeOption,
+  state: ShapeItemState
+) => React.ReactNode;
+
+/**
+ * One thing to add in the rail, pressed while it is armed: a press arms it
+ * for the next press on the canvas, a drag brings it in, and Enter or
+ * Space adds one in the middle of the view. The rail's shapes are these;
+ * a host passes its own as the rail's `items`.
+ */
+export function RailItem({
+  spec,
+  label,
+  icon,
+  className,
+  ...data
+}: RailItemProps): React.JSX.Element {
+  const { placing } = usePlace();
+  const armed = placing?.shape === spec.shape;
+  const handlers = usePlaceHandlers(spec, armed);
+  return (
+    <BarButton
+      label={label}
+      tooltip='beside'
+      pressed={armed}
+      data-armed={armed ? '' : undefined}
+      className={cn('h-9 w-[38px] touch-none', className)}
+      icon={icon}
+      {...data}
+      {...handlers}
+    />
+  );
 }
 
 /** One shape in the rail: its preview, pressed while it is armed. */
 function RailShape({
   shape,
   size,
+  render,
 }: {
   shape: ShapeOption;
   size: number;
+  render: RenderShape | undefined;
 }): React.JSX.Element {
   const { placing } = usePlace();
   const armed = placing?.shape === shape.name;
-  const handlers = useShapeHandlers(shape, armed);
   return (
-    <BarButton
+    <RailItem
+      spec={specOf(shape)}
       label={shape.label}
-      tooltip='beside'
       data-shape={shape.name}
-      pressed={armed}
-      className='h-9 w-[38px] touch-none'
-      icon={<ShapePreview shape={shape} size={size} />}
-      {...handlers}
+      icon={
+        render?.(shape, { place: 'rail', armed, active: false }) ?? (
+          <ShapePreview shape={shape} size={size} />
+        )
+      }
     />
   );
 }
@@ -196,7 +219,11 @@ function RailTool({
  *  the arrow keys move through the shapes it leaves (the combobox
  *  pattern); Enter adds the shape in the middle of the view, a click arms
  *  it, a drag brings it in. */
-function MoreShapes(): React.JSX.Element {
+function MoreShapes({
+  render,
+}: {
+  render: RenderShape | undefined;
+}): React.JSX.Element {
   const words = useEditorLabels();
   const all = useShapes();
   const { placing } = usePlace();
@@ -214,12 +241,20 @@ function MoreShapes(): React.JSX.Element {
     );
   }, [all, query]);
   const groups = React.useMemo(() => {
-    const by = new Map<ShapeGroupName, ShapeOption[]>();
+    // The engine's groups in this order, then groups a host named for
+    // its own shapes, as they come, then the host's shapes with none.
+    const by = new Map<string, ShapeOption[]>();
     for (const shape of shown) {
-      const group = GROUP_OF[shape.name] ?? 'own';
+      const group = GROUP_NAMES[shape.group] ?? shape.group;
       by.set(group, [...(by.get(group) ?? []), shape]);
     }
-    return GROUP_ORDER.flatMap(g => {
+    const named = (GROUP_ORDER as readonly string[]).filter(g => g !== 'own');
+    const order = [
+      ...named,
+      ...[...by.keys()].filter(g => g !== 'own' && !named.includes(g)),
+      'own',
+    ];
+    return order.flatMap(g => {
       const shapes = by.get(g);
       return shapes ? [[g, shapes] as const] : [];
     });
@@ -310,6 +345,7 @@ function MoreShapes(): React.JSX.Element {
         <div
           ref={list}
           id={`${id}-list`}
+          data-slot='shape-list'
           role='listbox'
           aria-label={words.moreShapes}
           className='max-h-[min(420px,60vh)] overflow-y-auto px-1 pb-1.5'
@@ -319,14 +355,16 @@ function MoreShapes(): React.JSX.Element {
             <div
               key={group}
               role='group'
-              aria-labelledby={`${id}-g-${group}`}
+              data-slot='shape-group'
+              data-group={group}
+              aria-labelledby={`${id}-g-${encodeURIComponent(group)}`}
               className='not-first:border-t not-first:border-rule'
             >
               <div
-                id={`${id}-g-${group}`}
+                id={`${id}-g-${encodeURIComponent(group)}`}
                 className='px-2.5 pt-2 pb-1 text-meta text-ink-soft'
               >
-                {words.shapeGroups[group]}
+                {words.shapeGroups[group as ShapeGroupName] ?? group}
               </div>
               <div className='grid grid-cols-2 gap-px'>
                 {shapes.map(shape => (
@@ -336,6 +374,7 @@ function MoreShapes(): React.JSX.Element {
                     shape={shape}
                     active={order[at]?.name === shape.name}
                     armed={placing?.shape === shape.name}
+                    render={render}
                     onHover={() => setActive(order.indexOf(shape))}
                     onDone={() => setOpen(false)}
                   />
@@ -344,7 +383,10 @@ function MoreShapes(): React.JSX.Element {
             </div>
           ))}
           {order.length === 0 ? (
-            <p className='px-2.5 py-5 text-ui text-ink-soft'>
+            <p
+              data-slot='shape-empty'
+              className='px-2.5 py-5 text-ui text-ink-soft'
+            >
               {words.noShapes}
             </p>
           ) : null}
@@ -364,6 +406,7 @@ function ShapeOptionRow({
   shape,
   active,
   armed,
+  render,
   onHover,
   onDone,
 }: {
@@ -371,10 +414,11 @@ function ShapeOptionRow({
   shape: ShapeOption;
   active: boolean;
   armed: boolean;
+  render: RenderShape | undefined;
   onHover(): void;
   onDone(): void;
 }): React.JSX.Element {
-  const handlers = useShapeHandlers(shape, armed);
+  const handlers = usePlaceHandlers(specOf(shape), armed);
   const from = React.useRef<{ x: number; y: number } | null>(null);
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: the search field keeps focus and names this option with aria-activedescendant
@@ -383,8 +427,10 @@ function ShapeOptionRow({
       id={id}
       role='option'
       aria-selected={active}
+      data-slot='shape-option'
       data-shape={shape.name}
-      data-armed={armed || undefined}
+      data-active={active ? '' : undefined}
+      data-armed={armed ? '' : undefined}
       className={cn(
         'flex h-10 cursor-default touch-none items-center gap-2.5 rounded-soft px-2.5 text-ui text-ink select-none',
         'aria-selected:bg-hand-wash data-[armed]:text-hand-ink'
@@ -414,10 +460,14 @@ function ShapeOptionRow({
         onDone();
       }}
     >
-      <span className='grid w-7 shrink-0 place-items-center'>
-        <ShapePreview shape={shape} size={26} />
-      </span>
-      <span className='truncate'>{shape.label}</span>
+      {render?.(shape, { place: 'more', armed, active }) ?? (
+        <>
+          <span className='grid w-7 shrink-0 place-items-center'>
+            <ShapePreview shape={shape} size={26} />
+          </span>
+          <span className='truncate'>{shape.label}</span>
+        </>
+      )}
     </div>
   );
 }
@@ -432,6 +482,12 @@ export interface ToolRailProps
   more?: boolean;
   /** Drawn at the rail's foot: a toggle of the lists column. */
   end?: React.ReactNode;
+  /** What the rail offers to add, in place of the shapes: `RailItem`s of
+   *  the host's own. */
+  items?: React.ReactNode;
+  /** Draws each shape's item in place of its preview (and, in the list
+   *  under "More shapes", its name), with whether it is armed. */
+  renderShape?: RenderShape;
 }
 
 /**
@@ -448,6 +504,8 @@ export function ToolRail({
   shapes = RAIL_SHAPES,
   more = true,
   end,
+  items,
+  renderShape,
   className,
   onKeyDown,
   ...props
@@ -461,6 +519,7 @@ export function ToolRail({
   return (
     <Toolbar
       orientation='vertical'
+      data-slot='tool-rail'
       aria-label={words.toolRail}
       className={cn('h-full w-[52px] shrink-0 gap-0.5', className)}
       onKeyDown={event => {
@@ -477,17 +536,23 @@ export function ToolRail({
       {/* biome-ignore lint/a11y/useSemanticElements: buttons grouped in a toolbar */}
       <div
         role='group'
+        data-slot='tool-rail-shapes'
         aria-label={words.groupShapes}
         className='flex flex-col items-center gap-0.5'
       >
-        {options.map(shape => (
-          <RailShape
-            key={shape.name}
-            shape={shape}
-            size={sizes.get(shape.name) ?? 24}
-          />
-        ))}
-        {more ? <MoreShapes /> : null}
+        {items ?? (
+          <>
+            {options.map(shape => (
+              <RailShape
+                key={shape.name}
+                shape={shape}
+                size={sizes.get(shape.name) ?? 24}
+                render={renderShape}
+              />
+            ))}
+            {more ? <MoreShapes render={renderShape} /> : null}
+          </>
+        )}
       </div>
       <ToolbarSeparator />
       <RailTool name='connect' icon={<ConnectorIcon />} />
@@ -502,7 +567,11 @@ export function ToolRail({
         enabled={frame.enabled}
         onClick={() => frame.run()}
       />
-      {end ? <div className='mt-auto flex flex-col'>{end}</div> : null}
+      {end ? (
+        <div data-slot='tool-rail-end' className='mt-auto flex flex-col'>
+          {end}
+        </div>
+      ) : null}
     </Toolbar>
   );
 }

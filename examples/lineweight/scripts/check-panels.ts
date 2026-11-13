@@ -9,7 +9,10 @@
 // never written back, an unusable link said to be so, and an input
 // method's Enter not committing; the element list selecting both ways,
 // several at once, renaming, hiding and locking, reordering by key and by
-// drag, and opening and closing a frame; the history list; the minimap
+// drag, and opening and closing a frame; the history list by name in
+// both languages, going to a step in one change, redo rows, a new edit
+// dropping them, arrow-key runs as one row, its keys and the dropped
+// steps' note; the minimap
 // showing the diagram in the theme's colours, moving the view by press and
 // by key, its outline following a pan with no React render, and hiding;
 // export of each format with the bytes checked (JSON reads back to the
@@ -17,11 +20,13 @@
 // selection too; import of Mermaid and JSON pasted and dropped, each one
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
-// scrolling, a selection's cost, and the minimap's redraw and panning.
+// scrolling, a selection's cost, going to a step over many moves, and the
+// minimap's redraw and panning.
 // Pictures of the four states go to the folder given with --pictures.
 //
 //   bun scripts/check-panels.ts                      (from examples/lineweight)
 //   bun scripts/check-panels.ts --pictures /some/folder
+//   bun scripts/check-panels.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,6 +37,7 @@ import {
   CTRL,
   type Driver,
   ENGINE_NAME,
+  engineArgument,
   type Key,
   META,
   missing,
@@ -55,8 +61,10 @@ import {
   focus as focusIn,
   js,
   KEYS,
+  KNOWN_IN_WEBKIT,
   press as pressIn,
   ringOfFocused,
+  TAB_WALK,
 } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -66,6 +74,7 @@ const MORE_KEYS = {
   F2: { key: 'F2', code: 'F2', keyCode: 113 },
   F6: { key: 'F6', code: 'F6', keyCode: 117 },
   Home: { key: 'Home', code: 'Home', keyCode: 36 },
+  End: { key: 'End', code: 'End', keyCode: 35 },
 } satisfies Record<string, Key>;
 
 function argument(name: string): string | undefined {
@@ -73,7 +82,8 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const absent = await missing('chrome');
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
 if (absent) {
   console.log(`${absent}: panels check SKIPPED`);
   process.exit(0);
@@ -85,7 +95,7 @@ mkdirSync(pictures, { recursive: true });
 
 const DIST = buildExample(HERE);
 const server = serveFolder(DIST);
-const browser: Driver = await openBrowser('chrome', {
+const browser: Driver = await openBrowser(ENGINE, {
   width: WIDTH,
   height: HEIGHT,
 });
@@ -93,10 +103,10 @@ const stopWatchdog = startWatchdog('lineweight panels check', async () => {
   await browser.close();
   server.stop();
 });
-const checks = createChecks('chrome');
+const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
-console.log(`${ENGINE_NAME.chrome}: ${browser.version}`);
+console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
 const AXE = await Bun.file(
   createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
@@ -311,7 +321,7 @@ try {
     const regions = new Set<string>();
     let stops = 0;
     for (let i = 0; i < 160; i++) {
-      await press(KEYS.Tab);
+      await press(KEYS.Tab, TAB_WALK[ENGINE]);
       const at = await evaluate<string>(
         "(() => { const e = document.activeElement; if (!e || e === document.body) return ''; const r = e.getBoundingClientRect(); return e.tagName + (e.id || '') + (e.dataset.field || '') + ':' + Math.round(r.left) + ',' + Math.round(r.top); })()"
       );
@@ -482,7 +492,7 @@ try {
     })`);
     const version = await evaluate<number>(`${STORE}.getState().version`);
     await focus(field('fontSize'));
-    for (let i = 0; i < 6; i++) await press(KEYS.Tab);
+    for (let i = 0; i < 6; i++) await press(KEYS.Tab, TAB_WALK[ENGINE]);
     await focus(field('strokeWidth'));
     await press(KEYS.Escape);
     await evaluate('document.activeElement.blur()');
@@ -534,6 +544,28 @@ try {
       JSON.stringify({ ...bad, badLink, goodLink })
     );
     await evaluate(`${STORE}.undo()`);
+
+    // Where labels sit, across and down, set like any style field: each
+    // press one undo step, and two nodes that differ read as neither.
+    await select('cart');
+    await click(await centreOf(`${field('align')} [data-value=right]`));
+    await click(await centreOf(`${field('valign')} [data-value=bottom]`));
+    const placed = await nodeOf('cart', 'style');
+    await select('cart', 'ship');
+    const across = await evaluate<string>(
+      `[...document.querySelectorAll(${js(`${field('align')} [data-state=on]`)})].map(b => b.dataset.value).join()`
+    );
+    check(
+      `${tag}: label alignment across and down is set as style, one undo step each, and reads as neither across two nodes that differ`,
+      JSON.stringify(placed) !== undefined &&
+        (placed as { align?: string })?.align === 'right' &&
+        (placed as { valign?: string })?.valign === 'bottom' &&
+        across === '' &&
+        (await undoSteps(
+          "doc.nodes.find(n => n.id === 'cart').style?.align === undefined && doc.nodes.find(n => n.id === 'cart').style?.valign === undefined"
+        )) === 2,
+      `${JSON.stringify(placed)} / ${across}`
+    );
 
     // With nothing selected: the diagram's direction, one undo step.
     await settle();
@@ -676,37 +708,191 @@ try {
       JSON.stringify({ closed, opened })
     );
 
-    // The history list says where the diagram is, with undo and redo.
+    // The history list: each step by name in the editor's words, newest
+    // first, a press on a row going there in one change, redoable rows
+    // above the place now, a new edit dropping them, a run of arrow keys
+    // one row, the keys, and the note when the limit drops older steps.
     await settle();
-    await evaluate(`while (${STORE}.getState().canUndo) ${STORE}.undo()`);
-    await Bun.sleep(100);
-    const start = await evaluate<string>(
-      "[...document.querySelectorAll('[data-slot=history-list] [data-history]')].map(r => r.dataset.history).join()"
-    );
-    await select('cart');
-    await click(
-      await centreOf(`${INSPECTOR} [data-section=colour] [data-pigment=teal]`)
-    );
-    const afterEdit = await evaluate<string>(
-      "[...document.querySelectorAll('[data-slot=history-list] [data-history]')].map(r => r.dataset.history).join()"
-    );
-    await click(await centreOf('[data-action=history-undo]'));
-    const afterUndo = await evaluate<string>(
-      "[...document.querySelectorAll('[data-slot=history-list] [data-history]')].map(r => r.dataset.history).join()"
-    );
-    const undone = await nodeOf('cart', 'style?.color');
-    await click(await centreOf('[data-action=history-redo]'));
-    const redone = await nodeOf('cart', 'style?.color');
+    await evaluate(`${STORE}.load(${STORE}.getState().doc)`);
+    await Bun.sleep(150);
+    const historyRows = (): Promise<{ place: string; title: string }[]> =>
+      evaluate(
+        "[...document.querySelectorAll('[data-slot=history-list] [role=option]')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)).map(r => ({ place: r.dataset.history, title: r.querySelector('[data-slot=history-title]').textContent }))"
+      );
+    const run = (name: string, args: unknown): Promise<unknown> =>
+      evaluate(
+        `${SESSION}.perform({ type: 'command', name: ${js(name)}, args: ${JSON.stringify(args)} })`
+      );
+    const docBytes = (): Promise<string> =>
+      evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`);
+    const cartLabel = String(await nodeOf('cart', 'label'));
+    const shipLabel = String(await nodeOf('ship', 'label'));
+    const basket = state.rtl ? 'سلة التسوق' : 'Basket';
+    const states = [await docBytes()];
+    await run('moveBy', { ids: ['cart'], by: { x: 20, y: 0 } });
+    states.push(await docBytes());
+    await run('relabel', { id: 'cart', label: basket });
+    states.push(await docBytes());
+    await run('connect', { from: 'ship', to: 'cart' });
+    states.push(await docBytes());
+    await run('styleSelection', { ids: ['cart'], style: { fill: 'sky' } });
+    states.push(await docBytes());
+    await Bun.sleep(150);
+    const titles = state.rtl
+      ? [
+          `تنسيق ${basket}`,
+          `توصيل ${shipLabel} بـ${basket}`,
+          `إعادة التسمية إلى ${basket}`,
+          `نقل ${cartLabel}`,
+          'كما فُتح',
+        ]
+      : [
+          `Restyled ${basket}`,
+          `Connected ${shipLabel} to ${basket}`,
+          `Renamed ${basket}`,
+          `Moved ${cartLabel}`,
+          'As it was opened',
+        ];
+    const listed = await historyRows();
     check(
-      `${tag}: the history list shows where the diagram is, newest first, and undoes and redoes`,
-      start.endsWith('now,start') &&
-        afterEdit === 'now,undoable' &&
-        afterUndo === 'redoable,now,start' &&
-        undone === undefined &&
-        redone === 'teal',
-      `${start} / ${afterEdit} / ${afterUndo}, ${undone} > ${redone}`
+      `${tag}: the history list names each step in ${state.rtl ? 'Arabic' : 'English'}, newest first`,
+      JSON.stringify(listed.map(r => r.title)) === JSON.stringify(titles) &&
+        listed.map(r => r.place).join() ===
+          'now,undoable,undoable,undoable,start',
+      JSON.stringify(listed)
     );
-    await evaluate(`${STORE}.undo()`);
+
+    // A press on an earlier row: one change, the document repeated undo
+    // gives.
+    await evaluate(
+      `window.__told = 0; window.__offTold = ${STORE}.subscribe(() => window.__told++)`
+    );
+    await click(
+      await centreOf('[data-slot=history-list] [role=option]:nth-child(3)')
+    );
+    const told = await evaluate<number>('window.__told');
+    await evaluate('window.__offTold()');
+    const jumped = await docBytes();
+    const backRows = await historyRows();
+    const quiet = await evaluate<{ redo: string; now: string }>(`(() => {
+      const c = s => getComputedStyle(document.querySelector('[data-slot=history-list] [data-history=' + s + ']')).color;
+      return { redo: c('redoable'), now: c('undoable') };
+    })()`);
+    check(
+      `${tag}: a press on an earlier row takes the diagram there in one change, the steps after it above in a quieter tone`,
+      told === 1 &&
+        jumped === states[2] &&
+        backRows.map(r => r.place).join() ===
+          'redoable,redoable,now,undoable,start' &&
+        backRows[2]?.title === titles[2] &&
+        quiet.redo !== quiet.now,
+      `${told} notices, ${jumped === states[2]}, ${backRows.map(r => r.place).join()}, ${JSON.stringify(quiet)}`
+    );
+
+    // Forward to the newest row; then back by undo, which lands where the
+    // jump did, byte for byte.
+    await click(
+      await centreOf('[data-slot=history-list] [data-history=redoable]')
+    );
+    const forward = await docBytes();
+    await evaluate(`${STORE}.undo(); ${STORE}.undo()`);
+    const undone = await docBytes();
+    check(
+      `${tag}: a press on a redoable row goes forward, and repeated undo gives what the jump gave`,
+      forward === states[4] && undone === jumped,
+      `${forward === states[4]} / ${undone === jumped}`
+    );
+
+    // A new edit after going back drops the rows ahead.
+    await run('relabel', { id: 'ship', label: `${shipLabel}!` });
+    await Bun.sleep(120);
+    const fresh = await historyRows();
+    check(
+      `${tag}: a new edit after going back drops the redoable rows`,
+      !fresh.some(r => r.place === 'redoable') &&
+        fresh.length === 4 &&
+        fresh[0]?.place === 'now',
+      fresh.map(r => `${r.place}:${r.title}`).join(' | ')
+    );
+
+    // A run of arrow keys on the canvas is one row.
+    await select('cart');
+    await evaluate(`${SESSION}.focus()`);
+    for (let i = 0; i < 3; i++) await press(KEYS.ArrowRight);
+    await Bun.sleep(1_200);
+    const nudged = await historyRows();
+    const cartNow = String(await nodeOf('cart', 'label'));
+    check(
+      `${tag}: a run of arrow keys is one row`,
+      nudged.length === fresh.length + 1 &&
+        nudged[0]?.title ===
+          (state.rtl ? `نقل ${cartNow}` : `Moved ${cartNow}`),
+      nudged.map(r => r.title).join(' | ')
+    );
+
+    // By keys: Down moves the row reached, which the list names; Enter
+    // goes to it and says so; End reaches the start.
+    await settle();
+    await focus('[data-slot=history-list] [role=listbox]');
+    await press(KEYS.ArrowDown);
+    const reached = await evaluate<{ active: string; title: string }>(`(() => {
+      const l = document.querySelector('[data-slot=history-list] [role=listbox]');
+      const r = document.getElementById(l.getAttribute('aria-activedescendant'));
+      return { active: r?.dataset.history ?? '', title: r?.querySelector('[data-slot=history-title]').textContent ?? '' };
+    })()`);
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    const spoken = await evaluate<string>(
+      "document.querySelector('[data-slot=history-list] [role=status]').textContent"
+    );
+    const stood = await historyRows();
+    await press(MORE_KEYS.Home);
+    await press(MORE_KEYS.End);
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    const atStart = await evaluate<boolean>(`!${STORE}.getState().canUndo`);
+    check(
+      `${tag}: Down reaches a row and names it, Enter goes there and says so, End and Enter go to the start`,
+      reached.active === 'undoable' &&
+        spoken.includes(reached.title) &&
+        stood[1]?.place === 'now' &&
+        stood[1]?.title === reached.title &&
+        atStart,
+      `${JSON.stringify(reached)} / ${spoken} / ${atStart}`
+    );
+
+    // Past the limit, older steps are dropped and the list says so; only
+    // the rows in view are in the page.
+    for (let i = 0; i < 105; i++)
+      await evaluate(
+        `${SESSION}.perform({ type: 'command', name: 'relabel', args: { id: 'pick', label: 'p' + ${i} } })`
+      );
+    await Bun.sleep(200);
+    const limit = await evaluate<{
+      note: string;
+      rows: number;
+      count: number;
+    }>(`({
+      note: document.querySelector('[data-slot=history-dropped]')?.textContent ?? '',
+      rows: document.querySelectorAll('[data-slot=history-list] [role=option]').length,
+      count: ${STORE}.getState().history.undo.length,
+    })`);
+    const dropped = await evaluate<number>(
+      `${STORE}.getState().history.dropped`
+    );
+    check(
+      `${tag}: past the limit the list says older steps were dropped, and draws only the rows in view`,
+      dropped > 0 &&
+        limit.count === 100 &&
+        limit.note.length > 0 &&
+        (state.rtl
+          ? limit.note.includes(dropped.toLocaleString('ar'))
+          : limit.note.startsWith(`${dropped} older steps were dropped`)) &&
+        limit.rows < 60,
+      JSON.stringify({ ...limit, dropped })
+    );
+    await evaluate(`${STORE}.load(JSON.parse(${js(states[0] as string)}))`);
+    await Bun.sleep(300);
 
     // The minimap: the diagram drawn, in the theme's colours.
     await settle();
@@ -1167,6 +1353,71 @@ try {
     'a selection at 2,000 elements is shown in the list and the inspector within 100 ms',
     selectMedian < 100,
     `median ${selectMedian.toFixed(1)} ms`,
+    { timing: true }
+  );
+
+  // Going to a step at 2,000 nodes: twenty moves of one node each and one
+  // of two hundred, then the history list's jump back to the start and
+  // forward to the newest, each one change drawn as one picture without
+  // laying the diagram out again.
+  const jumps = await evaluate<
+    {
+      store: number;
+      picture: number;
+      pictures: number;
+      later: number;
+      same: boolean;
+    }[]
+  >(`(async () => {
+    const store = ${STORE};
+    const session = ${SESSION};
+    const ids = store.getState().doc.nodes.map(n => n.id);
+    const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    store.load(store.getState().doc);
+    await frame();
+    const start = JSON.stringify(store.getState().doc);
+    for (let i = 0; i < 20; i++) {
+      session.perform({ type: 'command', name: 'moveBy', args: { ids: [ids[i * 97]], by: { x: 30, y: 10 } } });
+      await frame();
+    }
+    session.perform({ type: 'command', name: 'moveBy', args: { ids: ids.slice(0, 200), by: { x: -40, y: 0 } } });
+    await frame();
+    await new Promise(r => setTimeout(r, 600));
+    const end = JSON.stringify(store.getState().doc);
+    const out = [];
+    for (const to of ['start', 'end']) {
+      // The session draws a change of moves alone at once, from the
+      // store's own notice: one scene then, whatever the number of steps.
+      // Items it carried by a transform are built again after, a frame's
+      // worth at a time, which may hand out the same picture again.
+      const pictures = new Set();
+      const before = session.getScene();
+      const off = session.subscribe(() => pictures.add(session.getScene()));
+      const t0 = performance.now();
+      const h = store.getState().history;
+      store.goTo(to === 'start' ? null : h.redo[h.redo.length - 1].id);
+      const t1 = performance.now();
+      const sync = pictures.size;
+      await frame();
+      const t2 = performance.now();
+      await new Promise(r => setTimeout(r, 400));
+      off();
+      pictures.delete(before);
+      const doc = store.getState().doc;
+      const drawn = session.getGeometry().nodes.find(b => b.id === ids[0]);
+      const node = doc.nodes.find(n => n.id === ids[0]);
+      out.push({ store: t1 - t0, picture: t2 - t0, pictures: sync, later: pictures.size - sync, same: JSON.stringify(doc) === (to === 'start' ? start : end) && drawn.x === node.x && drawn.y === node.y });
+    }
+    return out;
+  })()`);
+  console.log(
+    `     going to a step at 2,000 nodes over 21 moves: back ${jumps[0]?.store.toFixed(1)} ms in the store, ${jumps[0]?.picture.toFixed(1)} ms to the picture; forward ${jumps[1]?.store.toFixed(1)} ms, ${jumps[1]?.picture.toFixed(1)} ms`
+  );
+  check(
+    'going back and forward over 21 steps at 2,000 nodes is one change drawn as one picture each way, under 250 ms to the picture',
+    jumps.length === 2 &&
+      jumps.every(j => j.same && j.pictures === 1 && j.picture < 250),
+    JSON.stringify(jumps),
     { timing: true }
   );
 

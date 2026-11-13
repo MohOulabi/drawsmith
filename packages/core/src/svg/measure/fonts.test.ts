@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../../model/types';
 import { renderDiagram } from '../../render/render';
-import { defaultShapeRegistry } from '../../shapes/registry';
-import { INTER_ARABIC_400_ITALIC } from '../../text/faces/400-italic';
+import { shapeRegistry } from '../../shapes/registry';
+import { FUSTAT_700 } from '../../text/faces/700';
 import { DEFAULT_FACES } from '../../text/faces/default';
 import { createTableMeasurer } from '../../text/measure';
 import type { FaceData } from '../../text/types';
@@ -12,14 +12,13 @@ import { measure } from './measure';
 
 const tables = createTableMeasurer(DEFAULT_FACES);
 
-/** A second family: the bundled italic's tables under a name of their own.
- *  Its widths differ from the upright's on Latin text, so a block measured
+/** A second family: the bundled bold's tables under a name and weight of
+ *  their own. Its widths differ from the medium's, so a block measured
  *  with it can be told from one measured with the default. */
 const SLANTED: FaceData = {
-  ...INTER_ARABIC_400_ITALIC,
+  ...FUSTAT_700,
   family: 'Slanted Face',
   weight: 500,
-  italic: false,
 };
 const withSlanted = createTableMeasurer([...DEFAULT_FACES, SLANTED]);
 
@@ -38,7 +37,7 @@ function doc(fonts: (string | undefined)[]): DiagramDoc {
 }
 
 function labelWidths(d: DiagramDoc, measurer = tables): number[] {
-  return measure(d, { shapes: defaultShapeRegistry, measurer }).nodes.map(
+  return measure(d, { shapes: shapeRegistry(), measurer }).nodes.map(
     n => n.label.w
   );
 }
@@ -109,11 +108,8 @@ describe('text in a font with no face', () => {
     const r = await renderDiagram(doc(['mono', 'rounded', 'serif', 'sans']));
     if (r.status !== 'ok') throw new Error(r.status);
     expect(r.deterministic).toBe(true);
-    expect(r.warnings.map(w => w.code)).toEqual([
-      'font-not-measured',
-      'font-not-measured',
-      'font-not-measured',
-    ]);
+    // serif and rounded name the bundled family first; mono names none
+    expect(r.warnings.map(w => w.code)).toEqual(['font-not-measured']);
   });
 });
 
@@ -140,12 +136,9 @@ describe('a face given for another family', () => {
       doc([undefined, 'Slanted Face', 'slanted face', 'Courier New']),
       withSlanted
     );
-    const upright = tables.measure(LABEL, { size: 15, weight: 500 });
-    const italic = tables.measure(LABEL, {
-      size: 15,
-      weight: 400,
-      italic: true,
-    });
+    const size = DEFAULT_THEME.node.fontSize;
+    const upright = tables.measure(LABEL, { size, weight: 500 });
+    const italic = tables.measure(LABEL, { size, weight: 700 });
     expect(italic).not.toBe(upright);
     expect(plain).toBe(upright);
     expect(slanted).toBe(italic);
@@ -194,7 +187,7 @@ describe('a face given for another family', () => {
     // the default theme's mono stack names no family that has a face
     expect(drawnFamilies(plain?.svg ?? '')).toEqual([undefined, undefined]);
     const widths = measure(d, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer: withSlanted,
       theme,
     }).nodes.map(n => n.label.w);
@@ -213,7 +206,7 @@ describe('a face given for another family', () => {
       metrics: () => ({ ascent: 12, descent: 4, lineGap: 0 }),
     };
     const m = measure(doc(['mono', 'Courier New']), {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer: canvasLike,
     });
     expect(new Set(asked)).toEqual(new Set(['mono', 'Courier New']));

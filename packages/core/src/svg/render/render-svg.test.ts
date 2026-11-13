@@ -46,6 +46,7 @@ describe('the SVG string', () => {
   it('never writes -0, an exponent, a marker or a foreignObject', () => {
     const numbers = svg
       .replace(/<style>.*<\/style>/, '')
+      .replace(/drawsmith-[0-9a-f]{8}\b/g, '')
       .replace(/#[0-9a-f]{3,8}/gi, '');
     expect(numbers).not.toMatch(/[^0-9.]-0[^.0-9]/);
     expect(numbers).not.toMatch(/\d[eE][+-]?\d/);
@@ -60,7 +61,7 @@ describe('the SVG string', () => {
     expect(light).not.toContain('@media');
     const page = renderSvg(scene, { colors: 'page' });
     expect(page).not.toContain('<style>');
-    expect(page).toContain('var(--drawsmith-teal)');
+    expect(page).toContain('var(--drawsmith-slate)');
   });
 
   it('can leave the background out', () => {
@@ -99,7 +100,7 @@ describe('the SVG string', () => {
     const item = scene.items.find(i => i.part === 'node') as SceneItem;
     const text = item.elements.find(e => e.type === 'text');
     expect(text && elementToSvg(text)).toMatch(
-      /^<text x="[\d.]+" y="[\d.]+" fill="var\(--drawsmith-ink\)" font-size="15" font-weight="500" text-anchor="middle">/
+      /^<text x="[\d.]+" y="[\d.]+" fill="var\(--drawsmith-ink\)" font-size="14.5" font-weight="500" text-anchor="middle">/
     );
   });
 });

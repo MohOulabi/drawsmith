@@ -5,10 +5,15 @@
  * weight with no face of its own (550) at 400.
  */
 
-/** The family of the fonts Drawsmith measures labels with: Inter merged
- *  with Noto Sans Arabic, so a label mixing Latin and Arabic is set from
- *  one font file. */
-export const DEFAULT_FONT_FAMILY = 'Inter Arabic';
+/** The family Drawsmith measures labels with: Fustat, which has Latin and
+ *  Arabic in one file, so a label mixing the two is set from one font. */
+export const DEFAULT_FONT_FAMILY = 'Fustat';
+
+/** The family listed after the default one, for the characters Fustat
+ *  has no glyph for (Greek, Cyrillic, some symbols), which its tables
+ *  measure from Inter merged with Noto Sans Arabic. A strict renderer
+ *  falls back to it glyph by glyph, as a browser does. */
+export const DEFAULT_FALLBACK_FAMILY = 'Inter Arabic';
 
 /** The family a monochrome emoji font is registered under, listed after
  *  the main family so emoji fall back to it. */
@@ -17,14 +22,16 @@ export const DEFAULT_EMOJI_FAMILY = 'Noto Emoji';
 /** The weights the bundled upright faces ship. */
 export const DEFAULT_WEIGHTS: readonly number[] = [400, 500, 600, 700];
 
-/** The weights the bundled italic faces ship. */
-export const DEFAULT_ITALIC_WEIGHTS: readonly number[] = [400];
+/** The weights an italic is drawn at. The bundled family has no italic
+ *  face: italic text is the upright face, slanted by a browser, so it has
+ *  every upright weight. */
+export const DEFAULT_ITALIC_WEIGHTS: readonly number[] = DEFAULT_WEIGHTS;
 
 /** The family names a flat SVG is written with, one per font key of the
  *  theme. Absent keys use `sans`. */
 export interface FlattenFonts {
   /** The diagram's own text, and any family the input names that is not a
-   *  theme key. Absent: `Inter Arabic`. */
+   *  theme key. Absent: `Fustat`, with `Inter Arabic` after it. */
   sans?: string;
   /** Text set in the theme's serif stack. Absent: `sans`. */
   serif?: string;
@@ -38,7 +45,8 @@ export interface FlattenFonts {
   /** The weights an upright face exists for. Absent: 400, 500, 600 and
    *  700. */
   weights?: readonly number[];
-  /** The weights an italic face exists for. Absent: 400. */
+  /** The weights an italic face exists for. Absent: those of the upright
+   *  faces. */
   italicWeights?: readonly number[];
   /**
    * Families a face is given for besides the bundled ones, such as a
@@ -103,11 +111,14 @@ export function familyOf(
 
 /** The `font-family` value written for a theme font key. */
 export function familyFor(key: FontKey, fonts: FlattenFonts): string {
-  const main = fonts[key] ?? fonts.sans ?? DEFAULT_FONT_FAMILY;
+  const main = fonts[key] ?? fonts.sans;
+  const names =
+    main === undefined
+      ? [DEFAULT_FONT_FAMILY, DEFAULT_FALLBACK_FAMILY]
+      : [main];
   const emoji = fonts.emoji === undefined ? DEFAULT_EMOJI_FAMILY : fonts.emoji;
-  return emoji
-    ? `${quoteFamily(main)}, ${quoteFamily(emoji)}`
-    : quoteFamily(main);
+  if (emoji) names.push(emoji);
+  return names.map(quoteFamily).join(', ');
 }
 
 /** A CSS `font-weight` as a number; keywords other than `normal` and

@@ -27,6 +27,7 @@ import {
   contextFor,
 } from '@drawsmith/core/edit';
 import {
+  type LayoutDocOptions,
   type LayoutSignal,
   type LayoutWorkerFactory,
   layoutDoc,
@@ -67,6 +68,9 @@ export interface AutoLayoutOptions {
   noRoom?: string;
   /** Tree layouts only: see `LayoutDocOptions.stackLeaves`. */
   stackLeaves?: number;
+  /** The host's own layouts, for a document that asks for one; see
+   *  `LayoutDocOptions.layouts`. */
+  layouts?: LayoutDocOptions['layouts'];
 }
 
 function shifted(g: Geometry, dx: number, dy: number): Geometry {
@@ -135,6 +139,7 @@ export async function layOutAgain(
     signal: o.signal,
     ...(o.worker !== undefined ? { worker: o.worker } : {}),
     ...(o.stackLeaves !== undefined ? { stackLeaves: o.stackLeaves } : {}),
+    ...(o.layouts ? { layouts: o.layouts } : {}),
   };
   const fresh = await layoutDoc(req.doc, sizes, {
     ...options,

@@ -34,14 +34,14 @@ export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
 export type Direction = (typeof DIRECTIONS)[number];
 /** A built-in layout algorithm. */
 export type BuiltinLayout = (typeof LAYOUTS)[number];
-/** A layout algorithm: built-in, or `custom:<name>` for one a host registered
- *  with `registerLayout`. */
+/** A layout algorithm: built-in, or `custom:<name>` for one of the host's
+ *  own, given as `layouts`. */
 export type LayoutName = BuiltinLayout | `custom:${string}`;
 /** A shape from the built-in catalogue. */
 export type BuiltinShape = (typeof BUILTIN_SHAPES)[number];
-/** A node shape: built-in, or `custom:<name>` for one a host registered with
- *  `registerShape`. A custom shape that is not registered where the document
- *  is drawn falls back to `rect`. */
+/** A node shape: built-in, or `custom:<name>` for one of the host's own,
+ *  given as `shapes`. A custom shape not given where the document is drawn
+ *  falls back to `rect`. */
 export type ShapeName = BuiltinShape | `custom:${string}`;
 /** A theme palette key. */
 export type PaletteKey = (typeof PALETTE_KEYS)[number];

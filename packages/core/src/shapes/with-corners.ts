@@ -20,7 +20,6 @@ const VIEWS = /* @__PURE__ */ new WeakMap<
 function view(registry: ShapeRegistry, corners: ShapeCorners): ShapeRegistry {
   const bound = new Map<ShapeDefinition, ShapeDefinition>();
   const out: ShapeRegistry = {
-    register: d => registry.register(d),
     get(name) {
       const def = registry.get(name);
       let b = bound.get(def);
@@ -48,8 +47,7 @@ function view(registry: ShapeRegistry, corners: ShapeCorners): ShapeRegistry {
  * scene and previews) has those corners, so a renderer that hands the
  * result to each step draws, routes and hits the same outline; the
  * renderers here (`buildScene`, `renderDiagram`, the viewer and the
- * editing session) do. Registering on the result registers on `registry`.
- * Undefined corners, or the default scale, give `registry` itself, and the
+ * editing session) do. Undefined corners, or the default scale, give `registry` itself, and the
  * same corners give the same object each time, so it is safe to call while
  * rendering.
  */

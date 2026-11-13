@@ -10,6 +10,8 @@
 //
 //   bun run check                      (from examples/lineweight)
 //   bun run check --pictures /some/folder
+//   bun scripts/check.ts --engine webkit   (Playwright's WebKit build; see
+//                                          react-vite/scripts/browser.ts)
 //
 // It reaches the browser through the Vite example's driver, so both
 // examples drive Chrome the same way.
@@ -22,6 +24,7 @@ import {
   CTRL,
   type Driver,
   ENGINE_NAME,
+  engineArgument,
   type Key,
   missing,
   openBrowser,
@@ -44,8 +47,10 @@ import {
   focus as focusIn,
   js,
   KEYS,
+  KNOWN_IN_WEBKIT,
   press as pressIn,
   ringOfFocused as ringIn,
+  TAB_WALK,
 } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -57,7 +62,8 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const absent = await missing('chrome');
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
 if (absent) {
   console.log(`${absent}: gallery check SKIPPED`);
   process.exit(0);
@@ -69,7 +75,7 @@ mkdirSync(pictures, { recursive: true });
 
 const DIST = buildExample(HERE);
 const server = serveFolder(DIST);
-const browser: Driver = await openBrowser('chrome', {
+const browser: Driver = await openBrowser(ENGINE, {
   width: WIDTH,
   height: HEIGHT,
 });
@@ -77,10 +83,10 @@ const stopWatchdog = startWatchdog('lineweight check', async () => {
   await browser.close();
   server.stop();
 });
-const checks = createChecks('chrome');
+const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
-console.log(`${ENGINE_NAME.chrome}: ${browser.version}`);
+console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
 const AXE = await Bun.file(
   createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
@@ -178,14 +184,20 @@ try {
       const drawn = getComputedStyle(svg);
       const out = [];
       const pairs = { slate: 'graphite', rose: 'madder', amber: 'ochre', emerald: 'terre-verte', teal: 'verdigris', sky: 'woad', indigo: 'iron-gall', violet: 'folium' };
+      // Each pigment is the stylesheet's, except the dark theme's graphite,
+      // which the drawing lifts so its lines read on the dark ground.
+      const dark = document.documentElement.dataset.theme === 'dark';
       for (const [key, pigment] of Object.entries(pairs)) {
-        for (const tint of ['', '-soft', '-faint']) {
+        for (const tint of ['', '-soft', '-faint', '-ink', '-on']) {
           const a = rgba(drawn.getPropertyValue('--drawsmith-' + key + tint));
-          const b = rgba(tint ? page.getPropertyValue('--drawsmith-' + key + tint) : page.getPropertyValue('--lw-pigment-' + pigment));
+          const b = rgba(tint || (dark && key === 'slate') ? page.getPropertyValue('--drawsmith-' + key + tint) : page.getPropertyValue('--lw-pigment-' + pigment));
           if (a.some((v, i) => Math.abs(v - b[i]) > 1)) out.push(key + tint + ' ' + a + ' / ' + b);
         }
       }
-      for (const [name, token] of [['bg', 'ground-raised'], ['ink', 'ink'], ['muted', 'ink-soft'], ['edge', 'generated'], ['selection', 'hand']]) {
+      const edge = rgba(drawn.getPropertyValue('--drawsmith-edge'));
+      const slate = rgba(drawn.getPropertyValue('--drawsmith-slate'));
+      if (edge.some((v, i) => Math.abs(v - slate[i]) > 1)) out.push('edge ' + edge + ' is not graphite ' + slate);
+      for (const [name, token] of [['bg', 'ground-raised'], ['ink', 'ink'], ['muted', 'ink-soft'], ['selection', 'hand']]) {
         const a = rgba(drawn.getPropertyValue('--drawsmith-' + name));
         const b = rgba(page.getPropertyValue('--lw-' + token));
         if (a.some((v, i) => Math.abs(v - b[i]) > 1)) out.push(name + ' ' + a + ' / ' + b);
@@ -233,7 +245,7 @@ try {
     let stops = 0;
     const seen = new Set<string>();
     for (let i = 0; i < 400; i++) {
-      await press(KEYS.Tab);
+      await press(KEYS.Tab, TAB_WALK[ENGINE]);
       const at = await browser.evaluate<string>(
         "(() => { const e = document.activeElement; if (!e || e === document.body) return ''; if (e.hasAttribute('data-radix-focus-guard')) return 'guard'; const r = e.getBoundingClientRect(); return e.tagName + (e.id || '') + ':' + Math.round(r.left + scrollX) + ',' + Math.round(r.top + scrollY); })()"
       );
@@ -448,9 +460,17 @@ try {
     for (const [name, selector] of roving) {
       await focus(selector);
       const from = await focused();
+      // A radio group checks what an arrow key reaches, so the control
+      // started from is marked and reached again by its mark.
+      await browser.evaluate(
+        "document.activeElement.setAttribute('data-walk-from', '')"
+      );
       await press(back);
       const afterBack = await focused();
-      await focus(selector);
+      await focus('[data-walk-from]');
+      await browser.evaluate(
+        "document.activeElement.removeAttribute('data-walk-from')"
+      );
       await press(next);
       const afterNext = await focused();
       // The order the controls are read in, which in an Arabic page runs

@@ -4,6 +4,7 @@
    `EditorRoot`, the one that last had focus is the one these see. */
 
 import type { Id } from '@drawsmith/core';
+import { type MarkStore, useMarkOf } from '@drawsmith/react';
 import {
   useCallback,
   useContext,
@@ -15,6 +16,7 @@ import { DEFAULT_LABELS, type Labels, type ToolName } from '../editor/labels';
 import {
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
+  type ConnectionRefusal,
   type ContextMenuRequest,
   type EditorSession,
   type NodeSpec,
@@ -173,4 +175,24 @@ export function usePointerType(): PointerKind {
  */
 export function useBusy(): boolean {
   return useEditorValue(useEditorSession(), e => e.isBusy(), false);
+}
+
+/** The last connection the host's rule refused at a drop or for
+ *  `connectSelected`, with its reason, until the next press; null when
+ *  there is none. */
+export function useConnectionRefusal(): ConnectionRefusal | null {
+  return useEditorValue(useEditorSession(), e => e.getRefusal(), null);
+}
+
+/** The marks the canvases under this `EditorRoot` draw (see `Marks`): its
+ *  `set` and `update` change them without rendering anything but the
+ *  elements whose mark changed. Reading them here does not subscribe;
+ *  `useMark` does, for one element. */
+export function useMarks(): MarkStore {
+  return useRootContext('useMarks').marks;
+}
+
+/** The mark of element `id`, re-rendering only when it changes. */
+export function useMark(id: Id): string | undefined {
+  return useMarkOf(useMarks(), id);
 }

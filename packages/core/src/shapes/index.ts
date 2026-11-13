@@ -9,13 +9,14 @@ export {
   shapePorts,
 } from './ports';
 export {
-  createShapeRegistry,
   DEFAULT_MIN_SIZE,
-  defaultShapeRegistry,
   minSizeOf,
-  registerShape,
+  type PartsError,
+  partsError,
   type ShapeRegistry,
   shapeDefinitionProblem,
+  shapeListProblems,
+  shapeRegistry,
 } from './registry';
 export type {
   ShapeBox,

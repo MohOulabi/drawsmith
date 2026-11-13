@@ -68,9 +68,10 @@ bun install
 bun run build
 bun run --cwd examples/react-vite dev   # http://localhost:3142
 bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the server
+bun run --cwd examples/workflow dev     # http://localhost:3145, a small workflow builder
 ```
 
-The Vite example has four pages: the viewer (`/`), the editor with the kit (`/kit.html`), an editor whose controls are built from the hooks (`/edit.html`), and nodes drawn with the page's own components (`/custom.html`).
+The Vite example has four pages: the viewer (`/`), the editor with the kit (`/kit.html`), an editor whose controls are built from the hooks (`/edit.html`), and nodes drawn with the page's own components (`/custom.html`). The workflow example builds a small workflow tool on the Lineweight editor: steps as the host's own shapes and cards, which connections are allowed, and a simulated run shown live with marks; `bun run --cwd examples/workflow check` drives it in headless Chrome.
 
 ## Outside the browser
 
@@ -128,4 +129,4 @@ The examples have browser checks of their own, run by hand: `bun run --cwd examp
 
 ## Licence
 
-MIT. The bundled font, Inter Arabic (Inter 4.1 merged with Noto Sans Arabic 2.013), is under the SIL Open Font License 1.1; both licence texts are in `packages/core/fonts/`.
+MIT. The bundled fonts, Fustat 1.010 and, for the Greek, Cyrillic and symbols Fustat lacks, Inter Arabic (Inter 4.1 merged with Noto Sans Arabic 2.013), are under the SIL Open Font License 1.1; their licence texts are in `packages/core/fonts/`.

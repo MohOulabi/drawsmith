@@ -45,13 +45,18 @@ export {
 } from '../png/prepare';
 
 /** The font files this package ships, in the order they are registered:
- *  the five Inter Arabic faces, then the subsets of Noto Emoji. */
+ *  the four Fustat faces, the four Inter Arabic faces behind them (cut to
+ *  the Greek, Cyrillic and symbols Fustat lacks), then the subsets of Noto
+ *  Emoji. */
 export const BUNDLED_FONT_FILES: readonly string[] = [
-  'InterArabic-Regular.ttf',
-  'InterArabic-Medium.ttf',
-  'InterArabic-SemiBold.ttf',
-  'InterArabic-Bold.ttf',
-  'InterArabic-Italic.ttf',
+  'Fustat-Regular.ttf',
+  'Fustat-Medium.ttf',
+  'Fustat-SemiBold.ttf',
+  'Fustat-Bold.ttf',
+  'InterArabicFallback-Regular.ttf',
+  'InterArabicFallback-Medium.ttf',
+  'InterArabicFallback-SemiBold.ttf',
+  'InterArabicFallback-Bold.ttf',
   ...['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'emoji'].map(
     part => `NotoEmoji-${part}.ttf`
   ),

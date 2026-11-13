@@ -1,6 +1,9 @@
 /* `drawsmith check`: documents validated strictly with validateDoc, Mermaid
-   read with fromMermaid. Nothing is drawn and nothing is written. */
+   read with fromMermaid, and every document read run through the host's
+   own rules when `run` was given some. Nothing is drawn and nothing is
+   written. */
 
+import type { DiagramDoc } from '@drawsmith/core';
 import type { CheckOptions } from '../args';
 import type { Input } from '../files';
 import type { FileReport, Problem } from '../report';
@@ -57,7 +60,11 @@ async function checkOne(
       );
       return failed(input, problems);
     }
-    return { file: input.shown, status: 'ok', outputs: [], problems };
+    const found = await ruleProblems(imported.doc, ctx, undefined);
+    problems.push(...found);
+    return found.length
+      ? failed(input, problems)
+      : { file: input.shown, status: 'ok', outputs: [], problems };
   }
 
   const json = readJson(source.text);
@@ -68,7 +75,11 @@ async function checkOne(
     // Valid, but render would have nothing to draw: said here too, so a
     // file that passes check also renders.
     if (isEmptyDoc(result.doc)) return failed(input, [emptyProblem('empty')]);
-    return { file: input.shown, status: 'ok', outputs: [], problems };
+    const found = await ruleProblems(result.doc, ctx, json.locate);
+    problems.push(...found);
+    return found.length
+      ? failed(input, problems)
+      : { file: input.shown, status: 'ok', outputs: [], problems };
   }
   for (const issue of result.issues)
     problems.push(
@@ -79,4 +90,28 @@ async function checkOne(
       )
     );
   return failed(input, problems);
+}
+
+/** What the host's rules find in a document, as errors placed where each
+ *  finding's path is, the rule named after the message. None without
+ *  rules, and the engine's rules code is loaded only with some. */
+async function ruleProblems(
+  doc: DiagramDoc,
+  ctx: Context,
+  locate: Parameters<typeof atPath>[2]
+): Promise<Problem[]> {
+  const rules = ctx.options.rules;
+  if (!rules?.length) return [];
+  const { runRules } = await import('@drawsmith/core');
+  return runRules(doc, rules).map(f =>
+    atPath(
+      {
+        severity: 'error',
+        code: f.code,
+        message: `${f.message} (${f.rule})`,
+      },
+      f.path,
+      locate
+    )
+  );
 }

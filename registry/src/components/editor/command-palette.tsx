@@ -20,6 +20,7 @@ import {
   LINE_CALLS,
   type NamedCall,
 } from '@/components/editor/arrange';
+import { useFocusBack } from '@/components/editor/focus-back';
 import {
   type CommandGroupName,
   useEditorLabels,
@@ -273,7 +274,8 @@ function PaletteBody({
         onValueChange={setQuery}
         end={<Kbd>{words.escapeKey}</Kbd>}
       />
-      <CommandList>
+      {/* The list is named in the editor's words, not the library's. */}
+      <CommandList label={words.palette}>
         <CommandEmpty>{words.noCommands}</CommandEmpty>
         {groups.map(([group, list]) => (
           <CommandGroup key={group} heading={words.commandGroups[group]}>
@@ -314,6 +316,8 @@ export interface CommandPaletteProps {
   entries?:
     | readonly PaletteEntry[]
     | ((defaults: readonly PaletteEntry[]) => readonly PaletteEntry[]);
+  /** Classes for the dialog, after its own. */
+  className?: string;
 }
 
 /** The entries, read only while the palette is open. */
@@ -347,9 +351,11 @@ export function CommandPalette({
   open,
   onOpenChange,
   entries,
+  className,
 }: CommandPaletteProps): React.JSX.Element {
   const words = useEditorLabels();
   const editor = useEditorSession();
+  const focusBack = useFocusBack();
   const [own, setOwn] = React.useState(false);
   const shown = open ?? own;
   const change = (next: boolean) => {
@@ -373,6 +379,8 @@ export function CommandPalette({
       title={words.palette}
       description={words.paletteHint}
       commandProps={{ shouldFilter: false, loop: true }}
+      onCloseAutoFocus={focusBack}
+      {...(className ? { className } : {})}
     >
       {shown ? (
         <OpenPalette

@@ -41,7 +41,7 @@ Options:
 | `background` | `true` as the diagram paints it, `false` for a PNG with an alpha channel, or any CSS colour. | `true` |
 | `maxPixels` | The most pixels the PNG may have. A larger picture is refused before anything is drawn. No side may pass 16,384 pixels, whatever this says. | 40 million (about 6,300 by 6,300) |
 | `fonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. | none |
-| `families` | The family names written into the SVG, as `flattenSvg` takes them, for a font of your own. | `Inter Arabic`, then `Noto Emoji` |
+| `families` | The family names written into the SVG, as `flattenSvg` takes them, for a font of your own. | `Fustat`, then `Inter Arabic` and `Noto Emoji` |
 | `systemFonts` | Also register the fonts installed on the machine, after all the others. Off by default, because the PNG then depends on what the machine has installed. | `false` |
 
 The bundled fonts are files in the package's `dist/fonts`. `bundledFontDir()` and `bundledFontFiles()` give their paths, and they are exported as `@drawsmith/export/fonts/<file>`.
@@ -59,7 +59,7 @@ const fonts = await Promise.all(
 const { png } = await renderPng(svg, { scale: 2, fonts, wasm });
 ```
 
-It draws exactly as the server entry does (the tests hold the two to the same pixels) but reads no files. Give it the font files as bytes, the bundled ones first (the `InterArabic-*.ttf` and `NotoEmoji-*.ttf` files of `@drawsmith/export/fonts/`) and your own after them. Give it resvg's wasm module, its bytes or its URL as `wasm`, or once with `initPng(wasm)`. In Node, Bun and Deno it finds the module of the installed `@resvg/resvg-wasm` by itself; elsewhere, and from CommonJS, it must be given. Install `@resvg/resvg-wasm` yourself: it is an optional peer dependency, so only those who use this entry get it.
+It draws exactly as the server entry does (the tests hold the two to the same pixels) but reads no files. Give it the font files as bytes, the bundled ones first (the `Fustat-*.ttf`, `InterArabicFallback-*.ttf` and `NotoEmoji-*.ttf` files of `@drawsmith/export/fonts/`) and your own after them. Give it resvg's wasm module, its bytes or its URL as `wasm`, or once with `initPng(wasm)`. In Node, Bun and Deno it finds the module of the installed `@resvg/resvg-wasm` by itself; elsewhere, and from CommonJS, it must be given. Install `@resvg/resvg-wasm` yourself: it is an optional peer dependency, so only those who use this entry get it.
 
 ## PNG in a page
 
@@ -96,11 +96,11 @@ It draws the canvas's scene in the colours the canvas draws with, unless `colorM
 
 - **Emoji** on a server and in a worker are drawn as black outlines from the bundled Noto Emoji face. resvg cannot draw colour emoji in any font format. In a page they come from the reader's system, in colour.
 - **Chinese, Japanese and Korean** text has no glyphs in the bundled family, so on a server and in a worker it draws as empty boxes unless you give a font for it. Such a font is too large to bundle. Pass one in `fonts` (Noto Sans CJK, for example) and any character the bundled fonts lack is drawn from it. In a page the reader's system draws it.
-- **Your own font** needs its file passed in `fonts` (or embedded in a page) and its family name written into the SVG with `families: { sans: 'Your Family' }`. Labels are sized with Inter Arabic's measurements, so text in a font much wider or narrower than Inter overflows its box or leaves room in it.
+- **Your own font** needs its file passed in `fonts` (or embedded in a page) and its family name written into the SVG with `families: { sans: 'Your Family' }`. Labels are sized with Fustat's measurements, so text in a font much wider or narrower than Fustat overflows its box or leaves room in it.
 
 ## Licences
 
-The bundled fonts are under the SIL Open Font License 1.1, and their texts ship beside them in `dist/fonts`. Inter Arabic is Inter merged with Noto Sans Arabic (`Inter-OFL.txt`, `NotoSansArabic-OFL.txt`). Noto Emoji is Google's monochrome emoji face, taken from `@fontsource/noto-emoji` (`NotoEmoji-OFL.txt`). resvg's bindings are under the Mozilla Public License 2.0 and are used unmodified.
+The bundled fonts are under the SIL Open Font License 1.1, and their texts ship beside them in `dist/fonts`. Fustat is the default family (`Fustat-OFL.txt`); Inter Arabic, Inter merged with Noto Sans Arabic, draws the Greek, Cyrillic and symbols Fustat lacks (`Inter-OFL.txt`, `NotoSansArabic-OFL.txt`). Noto Emoji is Google's monochrome emoji face, taken from `@fontsource/noto-emoji` (`NotoEmoji-OFL.txt`). resvg's bindings are under the Mozilla Public License 2.0 and are used unmodified.
 
 ## The flattener
 
@@ -110,7 +110,7 @@ The SVG that `renderSvg` from `@drawsmith/core/svg` writes is made for web pages
 
 - theme variables (`var(--drawsmith-...)`, with fallbacks and chains) and `color-mix()` are worked out to plain colours, for light or dark;
 - the embedded `<style>` and every `class` are left out;
-- every text is set in the bundled family, `Inter Arabic`, with `Noto Emoji` listed after it, and every weight is one a face exists for (550 becomes 600, as CSS font matching picks);
+- every text is set in the bundled family, `Fustat`, with `Inter Arabic` and `Noto Emoji` listed after it, and every weight is one a face exists for (550 becomes 600, as CSS font matching picks); in the bundled family, each run of characters Fustat lacks (Greek, Cyrillic, some symbols) is put in a `tspan` naming `Inter Arabic`, because resvg would otherwise draw them from the first Inter face it has, whatever the weight;
 - right-to-left lines get the anchor and the direction a browser gives them;
 - the background is kept, left out or painted a colour of your choice.
 
@@ -132,9 +132,9 @@ Options, all optional:
 | `theme` | The theme you gave `renderSvg`, for an SVG that carries no colours of its own (`colors: 'page'`). | the default theme |
 | `variables` | Your page's own CSS variables, such as `{ '--drawsmith-ink': '#222' }`. They may use `var()` and `color-mix()`. The SVG's own colours win over them, as in a page. | none |
 | `background` | `true` keeps the SVG's background, `false` leaves it out so an image keeps its alpha, and a string is a colour to paint instead (it may name a theme variable, such as `'var(--drawsmith-surface)'`). | `true` |
-| `families` | The family names to write: `sans`, `serif`, `mono` and `rounded` (each defaults to `sans`, which defaults to `Inter Arabic`), `emoji` (`Noto Emoji`, or `false` for none), and the `weights` and `italicWeights` your faces ship (400 to 700, and 400 italic). | the bundled family |
+| `families` | The family names to write: `sans`, `serif`, `mono` and `rounded` (each defaults to `sans`, which defaults to `Fustat` with `Inter Arabic` after it), `emoji` (`Noto Emoji`, or `false` for none), and the `weights` and `italicWeights` your faces ship (400 to 700 for both: the bundled family has no italic face, and its italic is the upright slanted). | the bundled family |
 
-A renderer of your own that draws the flat SVG must have the fonts registered under the names written: the five `Inter Arabic` faces and the `Noto Emoji` files in this package's `dist/fonts`. Turn system fonts off, so nothing else is picked up. The PNG entries do all of this for you.
+A renderer of your own that draws the flat SVG must have the fonts registered under the names written: the four `Fustat` and four `Inter Arabic` faces and the `Noto Emoji` files in this package's `dist/fonts`. Turn system fonts off, so nothing else is picked up. The PNG entries do all of this for you.
 
 `flattenSvg` throws when the input is not well-formed XML with an `<svg>` root, or names a colour it cannot work out (such as `color-mix(in lab, ...)`).
 

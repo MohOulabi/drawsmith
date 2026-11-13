@@ -1,5 +1,5 @@
 import type { DiagramEdge, DiagramNode, Id } from '@drawsmith/core';
-import type { Colors } from '@drawsmith/core/svg';
+import type { ShowingOptions } from '@drawsmith/core/svg';
 import {
   type CSSProperties,
   type FocusEvent,
@@ -33,6 +33,13 @@ import { CULL_ABOVE, useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { FAR_STYLE, type FarLevel, farLevel, farNear, farSizes } from './far';
 import { FarItems, type FarWant, useFarDrawing } from './far-layer';
+import {
+  createMarks,
+  isMarkStore,
+  type MarkOptions,
+  type MarkStore,
+} from './marks';
+import { MarkContext, MarkedGroup } from './marks-view';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { useSlow } from './slow';
 import { HIDDEN, progressWords, StateView } from './states';
@@ -83,8 +90,15 @@ let contentKit: typeof import('@drawsmith/react/internal/content') | null =
 /** The event that activated a node: a click, or Enter or Space on it. */
 export type ActivateEvent = MouseEvent | KeyboardEvent;
 
-/** Props of `Diagram`. */
-export interface DiagramProps extends DiagramSceneOptions {
+/** Props of `Diagram`: what it draws and how (see `DiagramSceneOptions`),
+ *  its colours, `page` when absent (see `ShowingOptions`; with `theme`,
+ *  the colours are that theme's, in the mode this says, or for `page` in
+ *  the mode the page sets with a `dark` class or `data-theme` on an
+ *  ancestor), and the host's marks (see `MarkOptions`). */
+export interface DiagramProps
+  extends DiagramSceneOptions,
+    ShowingOptions,
+    MarkOptions {
   /** `embedded` (default): the page keeps scrolling over a diagram that has
    *  nowhere to move. `full-page`: the diagram takes every wheel gesture,
    *  for a canvas that fills the window. */
@@ -92,12 +106,6 @@ export interface DiagramProps extends DiagramSceneOptions {
   /** False for a still picture: no pan, no zoom, no keyboard. Default
    *  true. */
   interactive?: boolean;
-  /** The diagram's colours: `light`, `dark`, `system` (the reader's
-   *  system setting) or `page` (the page's, from `theme.css`). Absent:
-   *  `page`. With `theme`, the colours are that theme's, in the mode this
-   *  says, or for `page` in the mode the page sets with a `dark` class or
-   *  `data-theme` on an ancestor. */
-  colors?: Colors;
   /** Classes for the root element. A height given here (or in `style`)
    *  makes the diagram fill that box; without one it takes its own height
    *  at the width it has, never drawn larger than its natural size. */
@@ -257,6 +265,19 @@ export function Diagram(props: DiagramProps): ReactElement {
   const callbacks = useRef(props);
   callbacks.current = props;
 
+  // Plain marks are kept in a store of the view's own, so the items listen
+  // the same way whichever the host gives.
+  const givenMarks = props.marks;
+  const [ownMarks] = useState<MarkStore>(() => createMarks());
+  const marks = givenMarks
+    ? isMarkStore(givenMarks)
+      ? givenMarks
+      : ownMarks
+    : null;
+  useLayoutEffect(() => {
+    if (givenMarks && !isMarkStore(givenMarks)) ownMarks.set(givenMarks);
+  }, [givenMarks, ownMarks]);
+
   const ready = state.status === 'ok' ? state : null;
   const live = ready !== null && interactive && mounted;
 
@@ -327,6 +348,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     wantIndex: onNodeClick !== undefined || onEdgeClick !== undefined,
     pinned: [active, current],
     corners: props.theme?.node.radii,
+    shapes: props.shapes,
   });
 
   // How much is drawn for the zoom (see far.ts): read from the view every
@@ -413,6 +435,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     scene,
     only: sight,
     colorMode,
+    marks,
   });
 
   /** The level for a zoom, set on the svg at once and told to React when
@@ -816,6 +839,7 @@ export function Diagram(props: DiagramProps): ReactElement {
           {...(farVisible ? { visible: farVisible } : {})}
           {...(cull.cut ? { cut: cull.cut } : {})}
           swap={swap}
+          group={MarkedGroup}
         />
       ) : null,
     [
@@ -940,7 +964,7 @@ export function Diagram(props: DiagramProps): ReactElement {
                 />
               </g>
             ) : null}
-            {items}
+            <MarkContext.Provider value={marks}>{items}</MarkContext.Provider>
             {ring ? (
               <rect
                 className='drawsmith-focus-ring'
@@ -959,7 +983,11 @@ export function Diagram(props: DiagramProps): ReactElement {
           </g>
         </svg>
         {kit && content && custom && mounted ? (
-          <kit.ContentLayer ref={contentRef} placed={content.placed} />
+          <kit.ContentLayer
+            ref={contentRef}
+            placed={content.placed}
+            marks={marks}
+          />
         ) : null}
       </>
     );

@@ -139,16 +139,11 @@ describe('remarkDrawsmith', () => {
 
   it('measures and draws with a font set, and keys the drawing by it', async () => {
     const { createFontSet } = await import('@drawsmith/core/font-set');
-    const { INTER_ARABIC_400_ITALIC } = await import(
-      '@drawsmith/core/text/faces/400-italic'
-    );
-    // the bundled italic under another name stands in for a host's font
+    const { FUSTAT_700 } = await import('@drawsmith/core/text/faces/700');
+    // the bundled bold under another name and weight stands in for a
+    // host's font
     const fontSet = createFontSet({
-      faces: [
-        {
-          face: { ...INTER_ARABIC_400_ITALIC, family: 'Second', italic: false },
-        },
-      ],
+      faces: [{ face: { ...FUSTAT_700, family: 'Second', weight: 400 } }],
     });
     const doc = JSON.stringify({
       version: 1,

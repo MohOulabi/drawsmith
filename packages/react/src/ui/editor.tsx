@@ -226,25 +226,37 @@ function regionsOf(root: HTMLElement): HTMLElement[] {
   );
 }
 
-/** What `Editor` passes on to `EditorRoot`, besides the bindings. */
-const ROOT_PROPS = [
-  'doc',
-  'defaultDoc',
-  'store',
-  'onChange',
-  'onOps',
-  'onSelectionChange',
-  'commands',
-  'iconLibraries',
-  'historyLimit',
-  'idFactory',
-  'platform',
-  'labels',
-  'shapes',
-  'theme',
-  'transformScene',
-  'fontSet',
-] as const;
+/** What `Editor` passes on to `EditorRoot`, besides the bindings: a prop
+ *  `EditorRoot` takes that is missing here fails to compile. */
+const ROOT_PROPS = Object.keys({
+  doc: true,
+  defaultDoc: true,
+  store: true,
+  onChange: true,
+  onOps: true,
+  onSelectionChange: true,
+  iconLibraries: true,
+  historyLimit: true,
+  idFactory: true,
+  platform: true,
+  labels: true,
+  connectionRule: true,
+  marks: true,
+  theme: true,
+  fontSet: true,
+  icons: true,
+  shapes: true,
+  layouts: true,
+  transformScene: true,
+  nodeSize: true,
+  stackLeaves: true,
+  rules: true,
+  commands: true,
+  extensions: true,
+} satisfies Record<
+  Exclude<keyof EditorRootProps, 'children' | 'bindings'>,
+  true
+>) as (keyof EditorProps)[];
 
 function rootPropsOf(props: EditorProps): EditorRootProps {
   const out: Record<string, unknown> = {};

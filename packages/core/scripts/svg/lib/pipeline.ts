@@ -8,13 +8,14 @@ import { prepare } from '../../../src/layout/graph.ts';
 import { layoutRadial } from '../../../src/layout/radial/layout-radial.ts';
 import { placeTree } from '../../../src/layout/tree/layout-tree.ts';
 import type { DiagramDoc } from '../../../src/model/types.ts';
-import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../../src/shapes/registry.ts';
 import { measure } from '../../../src/svg/measure/measure.ts';
 import {
   type RenderSvgOptions,
   renderSvg,
 } from '../../../src/svg/render/render-svg.ts';
 import { buildScene } from '../../../src/svg/scene/build.ts';
+import type { Scene } from '../../../src/svg/scene/types.ts';
 import { gridLayout } from '../../../src/svg/test-grid.ts';
 import { sequenceGeometry } from '../../../src/svg/test-sequence.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
@@ -42,7 +43,12 @@ const measurer = createTableMeasurer(DEFAULT_FACES);
 
 /** One document drawn as an SVG string. */
 export function draw(input: Input, options: RenderSvgOptions = {}): string {
-  const shapes = defaultShapeRegistry;
+  return renderSvg(sceneFor(input), options);
+}
+
+/** The scene of one document, placed as `draw` places it. */
+export function sceneFor(input: Input): Scene {
+  const shapes = shapeRegistry();
   const measured = measure(input.doc, {
     shapes,
     measurer,
@@ -69,8 +75,7 @@ export function draw(input: Input, options: RenderSvgOptions = {}): string {
             )
           )
         : gridLayout(input.doc, measured.sizes, { columns: input.columns });
-  const scene = buildScene(input.doc, measured, geometry, { shapes });
-  return renderSvg(scene, options);
+  return buildScene(input.doc, measured, geometry, { shapes });
 }
 
 /** FNV-1a over UTF-16 code units. */

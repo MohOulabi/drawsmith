@@ -5,24 +5,20 @@ import { isClosedPath, portProblem } from './check';
 import type { ShapeDefinition, ShapeSize } from './types';
 
 /**
- * A set of shape definitions: the built-ins plus whatever a host registered.
- *
- * Renderers, layout and the router are given a registry rather than reading a
- * global one, so two editors on a page, a server rendering for two tenants,
- * or two copies of the package in one bundle each keep their own custom
- * shapes. `defaultShapeRegistry` exists for apps that need only one.
+ * The shapes the engine's steps look nodes up in: the built-ins and the
+ * host's own. It is made whole from the list a host gives (`shapes` on
+ * `renderDiagram`, the viewer, the editor and the rest) and never changes,
+ * so two editors on a page, a server rendering for two tenants, or two
+ * copies of the package in one bundle each draw with their own shapes and
+ * nothing can change them for everyone at once.
  */
 export interface ShapeRegistry {
-  /** Adds a host shape. Throws with a message naming the problem when the
-   *  name or the definition is not valid, or the name is taken. Registering
-   *  the same definition object again does nothing. */
-  register(definition: ShapeDefinition): void;
   /** The definition for a shape name. Never throws: an absent name, or a
-   *  name nobody registered, gives `rect`. */
+   *  name not in the list, gives `rect`. */
   get(name: string | undefined): ShapeDefinition;
-  /** Whether the name is a built-in or registered here. */
+  /** Whether the name is a built-in or one of the host's shapes. */
   has(name: string): boolean;
-  /** Every name, built-ins first, then registered ones in order. */
+  /** Every name, built-ins first, then the host's in the order given. */
   names(): string[];
 }
 
@@ -54,7 +50,7 @@ function sizeProblem(size: unknown, what: string): string | undefined {
 }
 
 /**
- * Why a definition cannot be registered, or undefined when it can. It calls
+ * Why a definition cannot be one of a host's shapes, or undefined when it can. It calls
  * the definition's functions once at its default size, with a node that has
  * only an id and the shape, to catch outlines that are not closed and ports
  * that break the naming rules.
@@ -81,6 +77,10 @@ export function shapeDefinitionProblem(
   for (const k of ['parts', 'label'] as const)
     if (d[k] !== undefined && typeof d[k] !== 'function')
       return `${k} must be a function`;
+  if (d.radius !== undefined && typeof d.radius !== 'boolean')
+    return 'radius must be true or false';
+  if (d.group !== undefined && typeof d.group !== 'string')
+    return 'group must be a string';
   const { w, h } = d.size as ShapeSize;
   const node: DiagramNode = {
     id: 'probe',
@@ -114,27 +114,32 @@ export function shapeDefinitionProblem(
   return undefined;
 }
 
-/** A new registry holding the built-in shapes and no others. */
-export function createShapeRegistry(): ShapeRegistry {
-  const custom = new Map<string, ShapeDefinition>();
+/** Every problem that keeps `list` from being a host's shapes, each
+ *  naming its place in the list: a list that is not an array, a definition
+ *  that is not valid, a built-in name, or a name used twice. Empty when the
+ *  list can be used. @internal */
+export function shapeListProblems(list: unknown): string[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) return ['shapes must be an array'];
+  const out: string[] = [];
+  const seen = new Set<unknown>();
+  list.forEach((definition: ShapeDefinition, i) => {
+    const name = (definition as { name?: unknown } | undefined)?.name;
+    const problem =
+      typeof name === 'string' && BUILTINS.has(name)
+        ? `${name} is a built-in shape; host shapes are named custom:<name>`
+        : (shapeDefinitionProblem(definition) ??
+          (seen.has(name) ? `${String(name)} appears twice` : undefined));
+    if (problem) out.push(`shapes[${i}]: ${problem}`);
+    seen.add(name);
+  });
+  return out;
+}
+
+/** A registry of the built-ins and `list`, which has no problems. */
+function makeShapeRegistry(list: readonly ShapeDefinition[]): ShapeRegistry {
+  const custom = new Map<string, ShapeDefinition>(list.map(d => [d.name, d]));
   return {
-    register(definition) {
-      const name = (definition as { name?: unknown } | undefined)?.name;
-      if (typeof name === 'string' && BUILTINS.has(name))
-        throw new Error(
-          `registerShape: ${name} is a built-in shape; host shapes are named custom:<name>`
-        );
-      const problem = shapeDefinitionProblem(definition);
-      if (problem)
-        throw new Error(`registerShape(${JSON.stringify(name)}): ${problem}`);
-      const existing = custom.get(definition.name);
-      if (existing === definition) return;
-      if (existing)
-        throw new Error(
-          `registerShape: ${definition.name} is already registered with another definition`
-        );
-      custom.set(definition.name, definition);
-    },
     get(name) {
       if (name === undefined) return RECT;
       return BUILTINS.get(name) ?? custom.get(name) ?? RECT;
@@ -148,16 +153,48 @@ export function createShapeRegistry(): ShapeRegistry {
   };
 }
 
-/** A registry for apps that need only one. Anything that draws or routes
- *  takes a registry, so passing this one is a choice, never a hidden
- *  default deep inside. */
-export const defaultShapeRegistry: ShapeRegistry =
-  /* @__PURE__ */ createShapeRegistry();
+const BUILT_IN_ONLY: ShapeRegistry = /* @__PURE__ */ makeShapeRegistry([]);
+const MADE = /* @__PURE__ */ new WeakMap<object, ShapeRegistry>();
 
-/** Registers a host shape, in `registry` or the default one. */
-export function registerShape(
-  definition: ShapeDefinition,
-  registry: ShapeRegistry = defaultShapeRegistry
-): void {
-  registry.register(definition);
+/**
+ * The shapes for a host's list: the built-ins, then `list`, as the
+ * drawing steps (`measure`, `buildScene`, `layoutDoc`, `routeDoc`,
+ * `createDiagramIndex`) look them up. Every consumer that draws makes it
+ * from its `shapes` option; a host calling the steps itself makes it here.
+ * The same list gives the same registry, so passing the same array on
+ * every render costs nothing; no list, or an empty one, gives the
+ * built-ins' own. Throws an error naming every problem when the list
+ * cannot be used (see `shapeListProblems`), and makes nothing.
+ */
+export function shapeRegistry(
+  list?: readonly ShapeDefinition[]
+): ShapeRegistry {
+  if (list === undefined || (Array.isArray(list) && list.length === 0))
+    return BUILT_IN_ONLY;
+  let made = MADE.get(list);
+  if (!made) {
+    const problems = shapeListProblems(list);
+    if (problems.length) throw partsError(problems);
+    made = makeShapeRegistry(list);
+    MADE.set(list, made);
+  }
+  return made;
+}
+
+/** The error a host sees for parts that cannot be used. */
+export interface PartsError extends Error {
+  /** Every problem, each naming the list and the place in it, as
+   *  `shapes[1]: outline must be a function`. */
+  readonly problems: readonly string[];
+}
+
+/** The error for parts that cannot be used, naming every problem.
+ *  @internal */
+export function partsError(problems: readonly string[]): PartsError {
+  return Object.assign(
+    new Error(
+      `These parts cannot be used, so none were: ${problems.join('; ')}.`
+    ),
+    { problems }
+  );
 }

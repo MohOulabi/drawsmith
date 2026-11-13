@@ -33,6 +33,7 @@ const shared = {
 const VIEWER_BY_NAME: Record<string, string> = {
   '../viewport': '/editor/session/session.ts',
   '../../diagram/input-key': '/editor/session/session.ts',
+  '../../diagram/marks': '/editor/session/session.ts',
 };
 const viewerByName: BunPlugin = {
   name: 'viewer-by-name',

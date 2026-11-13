@@ -4,7 +4,7 @@ import type { Geometry, NodeBox, Rect } from '../../geometry/types';
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
 import { fastestAsync } from '../../schema/test-timing';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import type { ElkInstance } from '../elk-types';
 import { FRAME_PADDING, prepare } from '../graph';
 import { type LayoutDocResult, layoutDoc } from '../layout-doc';
@@ -396,10 +396,7 @@ describe('notes', () => {
   );
 
   it('covers the lifelines of the messages it spans', () => {
-    const m = readSequence(
-      d,
-      prepare(d, testSizes(d), defaultShapeRegistry, [])
-    );
+    const m = readSequence(d, prepare(d, testSizes(d), shapeRegistry(), []));
     expect(noteCover(m, m.notes[0] as Note)).toEqual({
       first: 'b',
       last: 'c',
@@ -668,10 +665,7 @@ describe('notes that name their lifelines', () => {
         messageRange: { from: 0, to: 0 },
       },
     ]);
-    const m = readSequence(
-      d,
-      prepare(d, testSizes(d), defaultShapeRegistry, [])
-    );
+    const m = readSequence(d, prepare(d, testSizes(d), shapeRegistry(), []));
     const cover = (i: number) => noteCover(m, m.notes[i] as Note);
     expect(cover(0)).toEqual({ first: 'b', last: 'b', side: 'over' });
     expect(cover(1)).toEqual({ first: 'a', last: 'c', side: 'over' });

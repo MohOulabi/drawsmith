@@ -5,9 +5,9 @@
 
 import {
   type DiagramDoc,
-  defaultShapeRegistry,
   type Rect,
   type ShapeRegistry,
+  shapeRegistry,
   type TextMeasurer,
 } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
@@ -81,7 +81,7 @@ export async function layOut(
     import('@drawsmith/core/layout'),
     context.measurer ?? defaultMeasurer(),
   ]);
-  const options = { shapes: defaultShapeRegistry, ...context, measurer };
+  const options = { shapes: shapeRegistry(), ...context, measurer };
   const laid = await layoutDoc(doc, measure(doc, options).sizes, options);
   if (!laid.ok)
     return (

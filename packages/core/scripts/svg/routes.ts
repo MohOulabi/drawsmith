@@ -25,7 +25,7 @@ import {
   edgesThroughNodes,
   labelsOnOtherLines,
 } from '../../src/routing/test-checks.ts';
-import { defaultShapeRegistry } from '../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../src/shapes/registry.ts';
 import { measure } from '../../src/svg/measure/measure.ts';
 import { renderSvg } from '../../src/svg/render/render-svg.ts';
 import { buildScene } from '../../src/svg/scene/build.ts';
@@ -51,7 +51,7 @@ if (!out) {
   process.exit(1);
 }
 
-const shapes = defaultShapeRegistry;
+const shapes = shapeRegistry();
 const measurer = createTableMeasurer(DEFAULT_FACES);
 
 /** Every diagram ELK lays out: the Mermaid graph types, and the JSON

@@ -1,13 +1,14 @@
 'use client';
 
-import type {
-  ArrowHead,
-  Color,
-  DiagramNode,
-  FontWeight,
-  Id,
-  PaletteKey,
-  Routing,
+import {
+  type ArrowHead,
+  type Color,
+  type DiagramNode,
+  type FontWeight,
+  type Id,
+  isUsableLink,
+  type PaletteKey,
+  type Routing,
 } from '@drawsmith/core';
 import {
   type Box,
@@ -18,7 +19,6 @@ import {
   type GridStyle,
   lookup,
   moveBy,
-  patch,
   relabel,
   renameGroup,
   resize,
@@ -33,7 +33,6 @@ import {
 import {
   MIXED,
   type Mixed,
-  type ShapeOption,
   useBox,
   useCommand,
   useCommandValues,
@@ -129,16 +128,10 @@ export const PICKER_SHAPES: readonly (readonly [string, number])[] = [
   ['diamond', 22],
 ];
 
-/** A link a document can hold: `http:`, `https:` or `mailto:`, or a
- *  reference with no scheme at all, with no spaces or control characters.
- *  The same rule the document's own reader keeps, so a link the field
- *  accepts is one the document keeps. */
-const LINK =
-  /^(?:(?:https?|mailto):|(?![A-Za-z][A-Za-z0-9+.-]*:))[^\p{Cc}\p{Z}]+$/u;
-
-/** Whether `text` is a link a document can hold. */
+/** Whether `text`, trimmed, is a link a document keeps: the rule the
+ *  document's own reader applies. */
 export function usableLink(text: string): boolean {
-  return LINK.test(text.trim());
+  return isUsableLink(text.trim());
 }
 
 /** Runs a command as one undo step, or with `continued` as part of the
@@ -208,7 +201,10 @@ function Heading({ ids }: { ids: readonly Id[] }): React.JSX.Element {
     title = words.selectedCount(ids.length);
   }
   return (
-    <header className='border-b border-rule px-3.5 pt-3.5 pb-2.5'>
+    <header
+      data-slot='inspector-heading'
+      className='border-b border-rule px-3.5 pt-3.5 pb-2.5'
+    >
       <p className='text-meta text-ink-soft'>{line}</p>
       <h2
         data-slot='inspector-title'
@@ -240,25 +236,6 @@ function LabelField({ id }: { id: Id }): React.JSX.Element | null {
       }
     />
   );
-}
-
-/** Whether a shape draws a corner radius of its own: its outline changes
- *  when the radius does. */
-function hasRadius(shape: ShapeOption): boolean {
-  const { w, h } = shape.size;
-  const node = (radius: number): DiagramNode => ({
-    id: 'probe',
-    shape: shape.name,
-    style: { radius },
-  });
-  try {
-    return (
-      shape.definition.outline(w, h, node(0)) !==
-      shape.definition.outline(w, h, node(Math.min(w, h) / 4))
-    );
-  } catch {
-    return false;
-  }
 }
 
 /** The shape of the selected nodes: the common ones as segments drawn
@@ -398,7 +375,7 @@ function RadiusField(): React.JSX.Element | null {
     return shapes.split('\n').every(name => {
       if (name === '') return true;
       const shape = byName.get(name);
-      return shape ? hasRadius(shape) : false;
+      return shape?.hasRadius === true;
     });
   }, [all, shapes]);
   if (!('radius' in values) || !rounded) return null;
@@ -514,6 +491,8 @@ function ColourField({
 }): React.JSX.Element {
   const words = useEditorLabels();
   const id = React.useId();
+  const { paletteNames } = useStyle();
+  const pigments = words.pigments ?? paletteNames;
   const pigment =
     typeof value === 'string' && (PIGMENTS as readonly string[]).includes(value)
       ? (value as PaletteKey)
@@ -524,7 +503,7 @@ function ColourField({
       : value === null
         ? words.byDefault
         : pigment
-          ? words.pigments[pigment]
+          ? pigments[pigment]
           : words.ownColour;
   const name = (
     <span className='flex items-center gap-2'>
@@ -551,7 +530,12 @@ function ColourField({
     </span>
   );
   return (
-    <div className='grid gap-1.5' data-field={field}>
+    <div
+      data-slot='inspector-field'
+      data-field={field}
+      data-mixed={value === MIXED ? '' : undefined}
+      className='grid gap-1.5'
+    >
       {heading ? null : (
         <div className='flex items-center justify-between gap-2'>
           <span id={id} className='text-meta leading-snug text-ink-soft'>
@@ -564,7 +548,7 @@ function ColourField({
         <SwatchPicker
           {...(heading ? { 'aria-label': label } : { 'aria-labelledby': id })}
           value={pigment}
-          names={words.pigments}
+          names={pigments}
           onValueChange={onChange}
         />
         {Picker ? (
@@ -584,7 +568,7 @@ function ColourSection({
   colorPicker: React.ComponentType<ColorPickerProps> | undefined;
 }): React.JSX.Element | null {
   const words = useEditorLabels();
-  const { values } = useStyle();
+  const { values, paletteNames } = useStyle();
   const set = useSetStyle();
   if (!('color' in values) && !('fill' in values)) return null;
   const value = (key: 'color' | 'fill' | 'textColor') =>
@@ -596,7 +580,7 @@ function ColourSection({
       : pigment === null
         ? words.byDefault
         : (PIGMENTS as readonly string[]).includes(pigment)
-          ? words.pigments[pigment as PaletteKey]
+          ? (words.pigments ?? paletteNames)[pigment as PaletteKey]
           : words.ownColour;
   return (
     <InspectorSection
@@ -690,13 +674,14 @@ const DEFAULT = 'default';
 
 /** A choice from a list, as the inspector draws it: its name above, the
  *  list below; the theme's default first when `byDefault` is given. */
-function ChoiceField<T extends string | number>({
+export function ChoiceField<T extends string | number>({
   label,
   field,
   value,
   options,
   onChange,
   byDefault,
+  className,
 }: {
   label: string;
   field: string;
@@ -704,6 +689,7 @@ function ChoiceField<T extends string | number>({
   options: readonly { value: T; label: string; picture?: React.ReactNode }[];
   onChange(value: T | null): void;
   byDefault?: string;
+  className?: string;
 }): React.JSX.Element {
   const words = useEditorLabels();
   const id = React.useId();
@@ -716,7 +702,12 @@ function ChoiceField<T extends string | number>({
           : DEFAULT
         : String(value);
   return (
-    <div className='grid min-w-0 gap-1' data-field={field}>
+    <div
+      data-slot='inspector-field'
+      data-field={field}
+      data-mixed={value === MIXED ? '' : undefined}
+      className={cn('grid min-w-0 gap-1', className)}
+    >
       <span id={id} className='text-meta leading-snug text-ink-soft'>
         {label}
       </span>
@@ -759,68 +750,94 @@ const ALIGN_ICONS = {
   right: TextRightIcon,
 } as const;
 
-/** The horizontal alignment of the selected nodes' labels, which the
- *  style command does not reach: written into each node's style, all in
- *  one undo step. */
+const VALIGN_ICONS = {
+  top: AlignTopIcon,
+  middle: AlignMiddleIcon,
+  bottom: AlignBottomIcon,
+} as const;
+
+/** Where the selected nodes' labels sit, across and up and down: style
+ *  fields like the rest, each change one undo step. A field left to the
+ *  default reads as the default (centred, in the middle). */
 function TextAlign(): React.JSX.Element | null {
   const words = useEditorLabels();
-  const store = useDiagramStore();
-  const align = useRead(s => {
-    let out: string | null | undefined;
-    let nodes = 0;
-    for (const id of s.selection) {
-      const found = lookup(s.doc, id);
-      if (found?.kind !== 'node' || found.el.locked) continue;
-      nodes++;
-      const a = (found.el as DiagramNode).style?.align ?? 'center';
-      if (out === undefined) out = a;
-      else if (out !== a) out = null;
-    }
-    return nodes === 0 ? undefined : out === null ? 'mixed' : out;
-  });
+  const { values } = useStyle();
+  const set = useSetStyle();
   const id = `align-${React.useId()}`;
-  if (align === undefined) return null;
+  if (!('align' in values)) return null;
+  const across = values.align === MIXED ? '' : (values.align ?? 'center');
+  const down = values.valign === MIXED ? '' : (values.valign ?? 'middle');
   return (
-    <div className='grid gap-1' data-field='align'>
+    <div
+      data-slot='inspector-field'
+      data-field='align'
+      data-mixed={
+        values.align === MIXED || values.valign === MIXED ? '' : undefined
+      }
+      className='grid gap-1'
+    >
       <span id={id} className='text-meta leading-snug text-ink-soft'>
         {words.textAlign}
       </span>
-      <ToggleGroup
-        type='single'
-        aria-labelledby={id}
-        value={align === 'mixed' ? '' : align}
-        onValueChange={next => {
-          if (!next) return;
-          const { doc, selection } = store.getState();
-          store.transact(() => {
-            for (const sel of selection) {
-              const found = lookup(doc, sel);
-              if (found?.kind !== 'node' || found.el.locked) continue;
-              store.run(patch, {
-                id: sel,
-                set: { style: { align: next === 'center' ? null : next } },
+      <div className='grid grid-cols-2 gap-1.5'>
+        <ToggleGroup
+          type='single'
+          aria-labelledby={id}
+          value={across}
+          onValueChange={next => {
+            if (next)
+              set({
+                align: next === 'center' ? null : (next as 'left' | 'right'),
               });
-            }
-          });
-        }}
-        className='w-full'
-      >
-        {(['left', 'center', 'right'] as const).map(a => {
-          const Icon = ALIGN_ICONS[a];
-          return (
-            <ToggleGroupItem
-              key={a}
-              value={a}
-              data-value={a}
-              aria-label={words.textAligns[a]}
-              title={words.textAligns[a]}
-              className='h-[30px] px-0'
-            >
-              <Icon size={18} />
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
+          }}
+          className='w-full'
+        >
+          {(['left', 'center', 'right'] as const).map(a => {
+            const Icon = ALIGN_ICONS[a];
+            return (
+              <ToggleGroupItem
+                key={a}
+                value={a}
+                data-value={a}
+                aria-label={words.textAligns[a]}
+                title={words.textAligns[a]}
+                className='h-[30px] px-0'
+              >
+                <Icon size={18} />
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+        <ToggleGroup
+          type='single'
+          aria-labelledby={id}
+          data-field='valign'
+          value={down}
+          onValueChange={next => {
+            if (next)
+              set({
+                valign: next === 'middle' ? null : (next as 'top' | 'bottom'),
+              });
+          }}
+          className='w-full'
+        >
+          {(['top', 'middle', 'bottom'] as const).map(a => {
+            const Icon = VALIGN_ICONS[a];
+            return (
+              <ToggleGroupItem
+                key={a}
+                value={a}
+                data-value={a}
+                aria-label={words.textVAligns[a]}
+                title={words.textVAligns[a]}
+                className='h-[30px] px-0'
+              >
+                <Icon size={18} />
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+      </div>
     </div>
   );
 }
@@ -1026,16 +1043,14 @@ function FrameSection({ id }: { id: Id }): React.JSX.Element | null {
   );
 }
 
-/** A node's link, said to be unusable in words when it cannot be one. */
-function LinkSection({ id }: { id: Id }): React.JSX.Element | null {
+/** A node's link, read and set as a style field of the one node
+ *  selected, and said to be unusable in words when it cannot be one. */
+function LinkSection(): React.JSX.Element | null {
   const words = useEditorLabels();
-  const run = useRun();
-  const kind = useRead(s => lookup(s.doc, id)?.kind);
-  const link = useRead(s => {
-    const found = lookup(s.doc, id);
-    return found?.kind === 'node' ? ((found.el as DiagramNode).link ?? '') : '';
-  });
-  if (kind !== 'node') return null;
+  const { values } = useStyle();
+  const set = useSetStyle();
+  if (!('link' in values)) return null;
+  const link = values.link === MIXED ? '' : (values.link ?? '');
   return (
     <InspectorSection data-section='link'>
       <TextField
@@ -1048,9 +1063,7 @@ function LinkSection({ id }: { id: Id }): React.JSX.Element | null {
             ? undefined
             : words.linkUnusable
         }
-        onCommit={text =>
-          run(patch, { id, set: { link: text.trim() || null } })
-        }
+        onCommit={text => set({ link: text.trim() || null })}
       />
     </InspectorSection>
   );
@@ -1281,7 +1294,6 @@ export function Inspector({
   ...props
 }: InspectorProps): React.JSX.Element {
   const { ids } = useSelection();
-  const one = ids.length === 1 ? (ids[0] as Id) : null;
   return (
     <div
       data-slot='inspector'
@@ -1295,31 +1307,42 @@ export function Inspector({
       {...props}
     >
       <Heading ids={ids} />
-      {children ??
-        (ids.length === 0 ? (
-          <DiagramSections colorPicker={colorPicker} />
-        ) : (
-          <>
-            {one ? (
-              <InspectorSection data-section='label'>
-                <LabelField key={one} id={one} />
-                <ShapePicker />
-                <RadiusField />
-                <IconField />
-              </InspectorSection>
-            ) : (
-              <SharedShape />
-            )}
-            {one ? <PlaceSection key={`place:${one}`} id={one} /> : null}
-            <ColourSection colorPicker={colorPicker} />
-            {one ? <LinkSection key={`link:${one}`} id={one} /> : null}
-            <TextSection />
-            <LineSection />
-            {one ? <FrameSection id={one} /> : null}
-            <ArrangeSection count={ids.length} />
-          </>
-        ))}
+      {children ?? <InspectorSections colorPicker={colorPicker} />}
     </div>
+  );
+}
+
+/**
+ * The inspector's own sections for what is selected, or for the diagram
+ * when nothing is, without its heading: what a host that gives the
+ * inspector sections of its own can still offer, under a disclosure say.
+ */
+export function InspectorSections({
+  colorPicker,
+}: Pick<InspectorProps, 'colorPicker'>): React.JSX.Element {
+  const { ids } = useSelection();
+  const one = ids.length === 1 ? (ids[0] as Id) : null;
+  if (ids.length === 0) return <DiagramSections colorPicker={colorPicker} />;
+  return (
+    <>
+      {one ? (
+        <InspectorSection data-section='label'>
+          <LabelField key={one} id={one} />
+          <ShapePicker />
+          <RadiusField />
+          <IconField />
+        </InspectorSection>
+      ) : (
+        <SharedShape />
+      )}
+      {one ? <PlaceSection key={`place:${one}`} id={one} /> : null}
+      <ColourSection colorPicker={colorPicker} />
+      {one ? <LinkSection key={`link:${one}`} /> : null}
+      <TextSection />
+      <LineSection />
+      {one ? <FrameSection id={one} /> : null}
+      <ArrangeSection count={ids.length} />
+    </>
   );
 }
 

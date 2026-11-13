@@ -3,11 +3,9 @@ import type { DiagramDoc, Point } from '@drawsmith/core';
 import {
   align,
   type CommandContext,
-  createCommandRegistry,
   createDiagramStore,
   type DiagramStore,
   moveBy,
-  registerCommand,
 } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -711,19 +709,18 @@ describe('extension points', () => {
     );
   });
 
-  it('takes command actions from the keymap and its own registry', async () => {
+  it('takes command actions from the keymap and its own commands', async () => {
     const store = createDiagramStore({ doc: DOC });
-    const registry = createCommandRegistry();
-    registerCommand(
-      'custom:right',
-      ((ctx: CommandContext) => moveBy(ctx, { by: { x: 7, y: 0 } })) as never,
-      {},
-      registry
-    );
     const editor = createEditor(svg, {
       store,
       worker: false,
-      commands: registry,
+      commands: [
+        {
+          name: 'custom:right',
+          run: ((ctx: CommandContext) =>
+            moveBy(ctx, { by: { x: 7, y: 0 } })) as never,
+        },
+      ],
       keymap: e =>
         e.key === 'r' ? { type: 'command', name: 'custom:right' } : null,
     });

@@ -290,14 +290,14 @@ describe('Inspector', () => {
       name: 'Text size',
     }) as HTMLInputElement;
     expect(size.value).toBe('');
-    expect(size.placeholder).toBe('15');
+    expect(size.placeholder).toBe('14.5');
     expect(
       (
         screen.getByRole('spinbutton', {
           name: 'Line width',
         }) as HTMLInputElement
       ).placeholder
-    ).toBe('1.6');
+    ).toBe('1.4');
     // A node's corners are its shape's, so no number is shown for them.
     expect(
       (
@@ -309,7 +309,7 @@ describe('Inspector', () => {
     fireEvent.focus(size);
     fireEvent.keyDown(size, { key: 'ArrowUp' });
     fireEvent.keyDown(size, { key: 'ArrowUp' });
-    expect(s.getState().doc.nodes[0]?.style?.fontSize).toBe(17);
+    expect(s.getState().doc.nodes[0]?.style?.fontSize).toBe(16.5);
     act(() => {
       s.undo();
     });

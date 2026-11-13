@@ -118,4 +118,13 @@ export interface ShapeDefinition {
   /** Named ports, or a function that computes them from the node (a switch
    *  with one output per case). Absent: none; the four sides always exist. */
   ports?: readonly ShapePort[] | ((node: DiagramNode) => readonly ShapePort[]);
+  /** True when the node's `style.radius` changes how it is drawn: it has
+   *  a corner a radius rounds, so a corner field means something. Absent:
+   *  false. */
+  radius?: boolean;
+  /** The group a palette lists it in. The built-ins are in `basic`,
+   *  `flowchart`, `state`, `uml` or `general`; a host shape may name one of
+   *  those or a group of its own. Absent: a host's own shapes, listed
+   *  apart. */
+  group?: string;
 }

@@ -6,7 +6,7 @@ import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
 import { here, listFiles, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -193,7 +193,7 @@ interface Drawn {
 async function draw(doc: DiagramDoc, sizes?: Sizes): Promise<Drawn> {
   const s =
     sizes ??
-    measure(doc, { shapes: defaultShapeRegistry, measurer: MEASURER }).sizes;
+    measure(doc, { shapes: shapeRegistry(), measurer: MEASURER }).sizes;
   const out = await layoutDoc(doc, s, { routes: 'router' });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   return { doc, sizes: s, geometry: out.geometry };

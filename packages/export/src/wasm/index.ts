@@ -40,8 +40,9 @@ export interface WasmPngOptions extends PngOptions {
   /**
    * The font files, as bytes of TrueType or OpenType files, in the order
    * they are registered: the bundled ones first (`@drawsmith/export`'s
-   * `dist/fonts`, the five `InterArabic-*.ttf` and the `NotoEmoji-*.ttf`),
-   * then any of the host's own. Text is drawn only with these.
+   * `dist/fonts`: the four `Fustat-*.ttf`, the four `InterArabicFallback-*.ttf`
+   * and the `NotoEmoji-*.ttf`), then any of the host's own. Text is drawn
+   * only with these.
    */
   fonts: readonly Uint8Array[];
   /** resvg's wasm module, for the first drawing only (later ones reuse

@@ -22,7 +22,7 @@ describe('checkFlatSvg', () => {
         '<path d="M0,0" fill="oklch(0.5 0.1 200)"/>' +
         '<foreignObject width="1" height="1"/>' +
         '<text font-family="system-ui" font-weight="550">a</text>' +
-        '<text font-style="italic" font-weight="700">b</text>' +
+        '<text font-style="italic" font-weight="800">b</text>' +
         '</svg>'
     );
     expect(problems).toEqual([
@@ -38,7 +38,7 @@ describe('checkFlatSvg', () => {
       '<foreignObject>: element left in',
       '<text>: font family system-ui has no face',
       '<text>: font weight 550 has no face',
-      '<text>: font weight 700 italic has no face',
+      '<text>: font weight 800 italic has no face',
     ]);
   });
 

@@ -110,6 +110,21 @@ export async function run(
   }
 }
 
+/** Refuses lists of the host's parts that cannot be used, before any
+ *  input is read, naming each problem. The engine is loaded only when a
+ *  list is given. */
+async function checkParts(options: RunOptions): Promise<void> {
+  if (!options.shapes && !options.layouts && !options.rules) return;
+  const { partsOf } = await import('@drawsmith/core');
+  try {
+    partsOf(options);
+  } catch (error) {
+    throw new UsageError(
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+}
+
 async function runParsed(
   parsed: Parsed,
   io: CliIo,
@@ -123,6 +138,7 @@ async function runParsed(
     io.stdout(`${version()}\n`);
     return 0;
   }
+  await checkParts(options);
 
   const { inputs, unmatched } = await collectInputs(parsed.files, io);
   const stdin = inputs.some(i => i.shown === '-');

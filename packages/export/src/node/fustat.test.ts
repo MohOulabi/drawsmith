@@ -1,8 +1,14 @@
+import { createFontSet } from '@drawsmith/core/font-set';
 import { prepareRender } from '@drawsmith/core/render';
 import { describe, expect, it } from 'vitest';
 import { flattenSvg } from '../flatten/flatten';
 import { renderDiagramPng } from '.';
-import { fustatSet } from './test-fustat';
+import {
+  FUSTAT_FAMILY,
+  fustatFace,
+  fustatInstance,
+  fustatSet,
+} from './test-fustat';
 import { decodePng, type Image } from './test-png';
 
 // Building Fustat's tables and instances, then drawing twice.
@@ -12,7 +18,7 @@ const DOC = {
   version: 1 as const,
   direction: 'LR' as const,
   nodes: [
-    { id: 'f', label: 'Payment service', style: { font: 'Fustat' } },
+    { id: 'f', label: 'Payment service', style: { font: FUSTAT_FAMILY } },
     { id: 'd', label: 'Payment service' },
   ],
   edges: [],
@@ -40,7 +46,24 @@ describe('a font set in a PNG from the server', () => {
   it(
     "draws a block in the set's family from its file, and the rest as before",
     async () => {
-      const withFiles = await fustatSet('latin');
+      // Fustat is the bundled family too, so a file of its own regular
+      // would draw the very pixels the bundled face draws. The set's
+      // regular is given its bold instance as its file instead, which only
+      // that file can draw: the layout, measured from the tables, is the
+      // same either way.
+      const regular = fustatFace(400);
+      const withFiles = createFontSet({
+        faces: [
+          {
+            face: {
+              ...regular,
+              tables: regular.tables.slice(0, 1),
+              unicodeRange: regular.unicodeRange?.slice(0, 1) ?? [],
+            },
+            file: [await fustatInstance('latin', 700)],
+          },
+        ],
+      });
       const without = await fustatSet('none');
       const drawn = await renderDiagramPng(DOC, { fontSet: withFiles });
       const bare = await renderDiagramPng(DOC, { fontSet: without });
@@ -58,7 +81,7 @@ describe('a font set in a PNG from the server', () => {
       };
       const a = decodePng(drawn.png);
       const b = decodePng(bare.png);
-      // Fustat's outlines where its file is given, the bundled face where not
+      // the set's file where its family is named, the bundled face where not
       expect(crop(a, box('f'))).not.toBe(crop(b, box('f')));
       expect(crop(a, box('d'))).toBe(crop(b, box('d')));
       const svg = await import('@drawsmith/core/render').then(r =>
@@ -66,8 +89,10 @@ describe('a font set in a PNG from the server', () => {
       );
       if (svg.status !== 'ok') throw new Error(svg.status);
       expect(
-        flattenSvg(svg.svg, { families: { available: ['Fustat'] } })
-      ).toContain("font-family=\"Fustat, 'Inter Arabic', 'Noto Emoji'\"");
+        flattenSvg(svg.svg, { families: { available: [FUSTAT_FAMILY] } })
+      ).toContain(
+        `font-family="'${FUSTAT_FAMILY}', Fustat, 'Inter Arabic', 'Noto Emoji'"`
+      );
     },
     SLOW
   );

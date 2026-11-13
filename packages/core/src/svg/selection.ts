@@ -11,7 +11,7 @@ import type { Scene, SceneElement, SceneItem, ScenePath } from './scene/types';
 
 /** Options for `selectionScene`. */
 export interface SelectionSceneOptions {
-  /** Room round what is drawn, in diagram units. Absent: 24, the default
+  /** Room round what is drawn, in diagram units. Absent: 20, the default
    *  theme's canvas padding, so a selection of everything is framed as
    *  the whole diagram is. */
   margin?: number;
@@ -426,7 +426,7 @@ export function selectionScene(
       }
   }
   if (!(e.x0 <= e.x1 && e.y0 <= e.y1)) return null;
-  const margin = Math.max(0, options.margin ?? 24);
+  const margin = Math.max(0, options.margin ?? 20);
   const x = Math.floor(e.x0 - margin);
   const y = Math.floor(e.y0 - margin);
   const viewBox: Rect = {

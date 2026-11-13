@@ -19,6 +19,7 @@ import { roundPx } from '../../text/rules';
 import type { TextMeasurer } from '../../text/types';
 import { breakUnits } from '../../text/wrap';
 import { DEFAULT_THEME, type Theme } from '../../theme/theme';
+import type { NodeSizer } from '../drawing-options';
 import {
   drawsActorMark,
   glyphFor,
@@ -171,12 +172,9 @@ export interface MeasureOptions {
   /** The icons that will be drawn. Absent: none, so every node is sized
    *  and drawn as if it had no icon. */
   icons?: IconSet;
-  /** The size of a node whose drawing is the host's own (custom content in
-   *  a React view), for nodes the document gives no `w` or `h`: layout
-   *  then makes room for that size instead of fitting the label. The
-   *  document's own `w` and `h` win. Undefined leaves the node to its
-   *  label. */
-  nodeSize?: (node: DiagramNode) => Size | undefined;
+  /** The size of nodes whose drawing is the host's own; see
+   *  `NodeSizer`. */
+  nodeSize?: NodeSizer | undefined;
 }
 
 /**

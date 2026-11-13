@@ -32,6 +32,11 @@ export {
   themeCss,
   themeVariables,
 } from '../theme';
+export type {
+  DrawingOptions,
+  NodeSizer,
+  ShowingOptions,
+} from './drawing-options';
 export { fmt, round2 } from './format';
 export {
   drawsIcon,

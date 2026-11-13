@@ -5,7 +5,7 @@ import { bundledFontDir } from './index';
 import { renameFont } from './test-fonts';
 
 const regular = new Uint8Array(
-  readFileSync(`${bundledFontDir()}/InterArabic-Regular.ttf`)
+  readFileSync(`${bundledFontDir()}/InterArabicFallback-Regular.ttf`)
 );
 
 describe('font family names', () => {

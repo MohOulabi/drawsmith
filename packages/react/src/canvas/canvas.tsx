@@ -3,18 +3,11 @@
 // component only hosts its element, draws the scene and the overlay it
 // hands out, and applies the view as a transform without rendering.
 
-import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import type { FontSet } from '@drawsmith/core/font-set';
-import type {
-  Colors,
-  IconSet,
-  Scene,
-  SceneTransform,
-  Theme,
-} from '@drawsmith/core/svg';
+import type { Scene, ShowingOptions } from '@drawsmith/core/svg';
 import {
   CULL_ABOVE,
+  createMarks,
   FAR_STYLE,
   FarItems,
   type FarLevel,
@@ -23,6 +16,10 @@ import {
   farLevel,
   farNear,
   farSizes,
+  isMarkStore,
+  MarkContext,
+  MarkedGroup,
+  type MarkStore,
   type RenderEdgeLabel,
   type RenderEndLabel,
   type RenderFrameTitle,
@@ -59,9 +56,11 @@ import {
   mergeLabels,
 } from '../editor/labels';
 import {
+  type ConnectionRule,
   type ContextMenuRequest,
   createEditor,
   type EditorAction,
+  type EditorParts,
   type EditorSession,
   type KeyInput,
 } from '../editor/session';
@@ -90,17 +89,23 @@ export interface CanvasHandle {
   focus(): void;
 }
 
-/** Props of `Canvas`. */
-export interface CanvasProps {
+/**
+ * Props of `Canvas`: the parts every editing consumer takes (see
+ * `EditorParts`; absent, each is the `EditorRoot`'s), its colours (see
+ * `ShowingOptions`; absent, `page`), and its own. A changed theme, font
+ * set, scene transform, list of shapes, layouts, rules or commands, or
+ * other icons reaches the session in hand (`setTheme`, `setFontSet`,
+ * `setSceneTransform`, `setParts`), keeping the selection, the history
+ * and the view; it never starts a new one. `nodeSize` is read whenever a
+ * node is measured and `stackLeaves` at each layout. `extensions` are
+ * read when the session starts. A theme's colours are given to the
+ * canvas, scoped to it, in the mode `colors` says (or for `page`, the
+ * mode the page sets on an ancestor).
+ */
+export interface CanvasProps extends EditorParts, ShowingOptions {
   /** The document to edit, with its selection and history. Absent: the
    *  store of the `EditorRoot` the canvas is inside. */
   store?: DiagramStore;
-  /** The canvas's colours: `light`, `dark`, `system` (the reader's system
-   *  setting) or `page` (the page's, from `theme.css`). Absent: `page`. */
-  colors?: Colors;
-  /** The icons nodes are drawn with, such as a set from
-   *  `@drawsmith/icons`. */
-  icons?: IconSet;
   /** Classes for the root element, which fills the box the host gives it. */
   className?: string;
   style?: CSSProperties;
@@ -121,26 +126,6 @@ export interface CanvasProps {
   /** What the editor says, over the `EditorRoot`'s labels (or the English
    *  defaults outside an `EditorRoot`): any part of the dictionary. */
   labels?: LabelsInput;
-  /** The shapes nodes are drawn with. Absent: the `EditorRoot`'s, else the
-   *  default registry. */
-  shapes?: ShapeRegistry;
-  /** The theme the document is measured and drawn with: its sizes,
-   *  weights and paddings decide where things go, and its colours are
-   *  given to the canvas, scoped to it, in the mode `colors` says (or for
-   *  `page`, the mode the page sets on an ancestor). Another theme draws
-   *  the document again in it, keeping the selection, the history and the
-   *  view (`EditorSession.setTheme`). Absent: the `EditorRoot`'s, else the
-   *  default theme, with the colours left to the page. */
-  theme?: Theme;
-  /** The host's own drawing, applied to every scene the session builds:
-   *  see `SceneTransform` in `@drawsmith/core/svg`. Another function draws
-   *  the scene again; keep the same one between renders. Absent: the
-   *  `EditorRoot`'s. */
-  transformScene?: SceneTransform;
-  /** The host's own fonts; see `EditorOptions.fontSet`. Another set
-   *  draws the document again (`EditorSession.setFontSet`). Absent: the
-   *  `EditorRoot`'s. */
-  fontSet?: FontSet;
   /** Draws nodes with the host's own React content, as `Diagram` does,
    *  told whether each is selected or hovered. A press on content selects
    *  and drags its node; elements marked `data-drawsmith-interactive` take their
@@ -159,14 +144,9 @@ export interface CanvasProps {
    *  `renderNode` draws nodes. A title the content replaces has no text
    *  field, as a node's label has none. */
   renderFrameTitle?: RenderFrameTitle;
-  /** The size of nodes the host draws itself, for those the document
-   *  gives none; see `MeasureOptions.nodeSize`. Read whenever a node is
-   *  measured. */
-  nodeSize?: (node: DiagramNode) => { w: number; h: number } | undefined;
-  /** Tree layouts only: a parent with more leaf children than this sets
-   *  them in a column under it when the document is laid out; see
-   *  `EditorOptions.stackLeaves`. Read at each layout. */
-  stackLeaves?: number | undefined;
+  /** Which connections the interface may make; see `ConnectionRule`.
+   *  Absent: the `EditorRoot`'s, else every one. */
+  connectionRule?: ConnectionRule | undefined;
 }
 
 const ZOOM_STEP = 1.25;
@@ -230,11 +210,21 @@ const NONE: ReadonlySet<string> = new Set();
  * The selection is announced in a polite status region.
  */
 export function Canvas(props: CanvasProps): ReactElement {
-  const { colors, icons, className, style, label: title, ref } = props;
+  const { colors, className, style, label: title, ref } = props;
   const store = useCanvasStore(props);
   const root = useContext(RootContext);
   const inRoot = root !== null;
-  const commands = root?.commands;
+  // The host's parts: the canvas's own, else the root's.
+  const own = root?.parts;
+  const icons = props.icons ?? own?.icons;
+  const shapes = props.shapes ?? own?.shapes;
+  const layouts = props.layouts ?? own?.layouts;
+  const rules = props.rules ?? own?.rules;
+  const commands = props.commands ?? own?.commands;
+  const partsNow = useRef({ icons, shapes, layouts, rules, commands });
+  partsNow.current = { icons, shapes, layouts, rules, commands };
+  const extensions = useRef(props.extensions ?? own?.extensions);
+  extensions.current = props.extensions ?? own?.extensions;
   const keys = useRef(root?.keys.keymap);
   keys.current = root?.keys.keymap;
   const onClipboard = useRef(props.onClipboard);
@@ -244,7 +234,6 @@ export function Canvas(props: CanvasProps): ReactElement {
   const onMenu = useRef(props.onContextMenu);
   onMenu.current = props.onContextMenu;
   const listensForMenu = props.onContextMenu !== undefined;
-  const shapes = props.shapes ?? root?.shapes;
   const theme = props.theme ?? root?.theme;
   const themeNow = useRef(theme);
   themeNow.current = theme;
@@ -255,6 +244,15 @@ export function Canvas(props: CanvasProps): ReactElement {
   const fontSetNow = useRef(fontSet);
   fontSetNow.current = fontSet;
   const scope = useThemeScope(theme, fontSet);
+  const rule = props.connectionRule ?? root?.connectionRule;
+  const ruleNow = useRef(rule);
+  ruleNow.current = rule;
+  const [ownMarks] = useState<MarkStore>(() => createMarks());
+  const givenMarks = props.marks;
+  const marks: MarkStore =
+    givenMarks && isMarkStore(givenMarks)
+      ? givenMarks
+      : (root?.marks ?? ownMarks);
   const editors = root?.editors;
   const labels = useMemo(
     () => mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
@@ -275,10 +273,10 @@ export function Canvas(props: CanvasProps): ReactElement {
   const glided = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const overRef = useRef<SVGGElement>(null);
-  const nodeSize = useRef(props.nodeSize);
-  nodeSize.current = props.nodeSize;
-  const stackLeaves = useRef(props.stackLeaves);
-  stackLeaves.current = props.stackLeaves;
+  const nodeSize = useRef(props.nodeSize ?? own?.nodeSize);
+  nodeSize.current = props.nodeSize ?? own?.nodeSize;
+  const stackLeaves = useRef(props.stackLeaves ?? own?.stackLeaves);
+  stackLeaves.current = props.stackLeaves ?? own?.stackLeaves;
   const contentMemory = useRef<unknown>(null);
   const content = useRef<ContentOutput | null>(null);
   const [editor, setEditor] = useState<EditorSession | null>(null);
@@ -312,16 +310,19 @@ export function Canvas(props: CanvasProps): ReactElement {
     const startTheme = themeNow.current;
     const startTransform = transformNow.current;
     const startFontSet = fontSetNow.current;
+    const startParts = partsNow.current;
+    const startExtensions = extensions.current;
     const ed = createEditor(svg, {
       store,
       labels: labelsNow.current,
-      ...(shapes ? { shapes } : {}),
-      ...(icons ? { icons } : {}),
+      ...startParts,
+      ...(startExtensions ? { extensions: startExtensions } : {}),
       ...(startTheme ? { theme: startTheme } : {}),
       ...(startTransform ? { transformScene: startTransform } : {}),
       ...(startFontSet ? { fontSet: startFontSet } : {}),
+      connectionRule: ruleNow.current,
+      marks,
       ...(keymap ? { keymap } : {}),
-      ...(commands ? { commands } : {}),
       onClipboard: result => onClipboard.current?.(result),
       nodeSize: node => nodeSize.current?.(node),
       get stackLeaves() {
@@ -408,7 +409,20 @@ export function Canvas(props: CanvasProps): ReactElement {
       setArea(null);
       setEditor(null);
     };
-  }, [store, icons, commands, inRoot, shapes, editors]);
+  }, [store, inRoot, editors, marks]);
+
+  // The host's parts in force reach the session in hand, never a new one.
+  useLayoutEffect(() => {
+    editor?.setParts({ icons, shapes, layouts, rules, commands });
+  }, [editor, icons, shapes, layouts, rules, commands]);
+
+  useLayoutEffect(() => {
+    editor?.setConnectionRule(rule);
+  }, [editor, rule]);
+
+  useLayoutEffect(() => {
+    if (givenMarks && !isMarkStore(givenMarks)) marks.set(givenMarks);
+  }, [marks, givenMarks]);
 
   useLayoutEffect(() => {
     editor?.setLabels(labels);
@@ -527,6 +541,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     selection: store.getState().selection,
     hover: overlay?.hover?.id ?? null,
     colorMode,
+    marks,
   });
   content.current = custom ? shown : null;
   const swap = farOut ? undefined : shown.swap;
@@ -537,7 +552,7 @@ export function Canvas(props: CanvasProps): ReactElement {
         big ? (
           <CanvasItems scene={scene} only={only} swap={swap} />
         ) : (
-          <SceneItems scene={scene} swap={swap} />
+          <SceneItems scene={scene} swap={swap} group={MarkedGroup} />
         )
       ) : null,
     [scene, big, only, swap]
@@ -618,14 +633,14 @@ export function Canvas(props: CanvasProps): ReactElement {
           <g ref={itemsRef} aria-hidden='true'>
             {/* Inside the hidden layer: rules, not words. */}
             <style>{FAR_STYLE}</style>
-            {items}
+            <MarkContext.Provider value={marks}>{items}</MarkContext.Provider>
           </g>
           {custom ? null : over}
         </g>
       </svg>
       {custom ? (
         <>
-          <ContentLayer ref={contentRef} placed={shown.placed} />
+          <ContentLayer ref={contentRef} placed={shown.placed} marks={marks} />
           {/* Selection, handles and guides go over the content. */}
           <svg
             aria-hidden='true'

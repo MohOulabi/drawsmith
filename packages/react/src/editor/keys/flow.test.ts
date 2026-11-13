@@ -1,7 +1,5 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import {
-  type CommandRegistry,
-  createCommandRegistry,
   createDiagramStore,
   type DiagramStore,
   runCommand,
@@ -15,14 +13,10 @@ import {
 } from '.';
 
 /** What the session does with a key's result, cut down to the store. */
-function perform(
-  store: DiagramStore,
-  registry: CommandRegistry,
-  result: KeyResult
-): void {
+function perform(store: DiagramStore, result: KeyResult): void {
   switch (result.type) {
     case 'command':
-      runCommand(store, registry, result.name, result.args ?? {});
+      runCommand(store, [], result.name, result.args ?? {});
       return;
     case 'undo':
       store.undo();
@@ -37,10 +31,10 @@ function perform(
       store.clearSelection();
       return;
     case 'delete':
-      runCommand(store, registry, 'deleteElements', {});
+      runCommand(store, [], 'deleteElements', {});
       return;
     case 'nudge':
-      runCommand(store, registry, 'moveBy', {
+      runCommand(store, [], 'moveBy', {
         by: { x: result.dx, y: result.dy },
       });
       return;
@@ -70,12 +64,11 @@ const START = {
 describe('the keyboard alone', () => {
   it('selects, duplicates, nudges, groups, undoes, redoes and deletes', () => {
     const store = createDiagramStore({ doc: START });
-    const registry = createCommandRegistry();
     const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
     const type = (e: KeyEventFields) => {
       const result = keymap(e);
       expect(result, e.key).not.toBeNull();
-      perform(store, registry, result as KeyResult);
+      perform(store, result as KeyResult);
       return store.getState();
     };
 

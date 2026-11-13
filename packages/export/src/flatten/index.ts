@@ -7,6 +7,7 @@ export { checkFlatSvg, type FlatCheckOptions } from './check';
 export { type FlattenSvgOptions, flattenSvg } from './flatten';
 export {
   DEFAULT_EMOJI_FAMILY,
+  DEFAULT_FALLBACK_FAMILY,
   DEFAULT_FONT_FAMILY,
   DEFAULT_ITALIC_WEIGHTS,
   DEFAULT_WEIGHTS,

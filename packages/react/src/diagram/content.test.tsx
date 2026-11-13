@@ -2,9 +2,9 @@
 import {
   type DiagramDoc,
   type DiagramNode,
-  defaultShapeRegistry,
   describeDoc,
   type Geometry,
+  shapeRegistry,
 } from '@drawsmith/core';
 import { buildScene, measure, type SceneItem } from '@drawsmith/core/svg';
 import { createTableMeasurer } from '@drawsmith/core/text';
@@ -28,7 +28,7 @@ import type { PreparedDiagram } from './use-diagram-scene';
 afterEach(cleanup);
 
 const MEASURER = createTableMeasurer(DEFAULT_FACES);
-const SHAPES = defaultShapeRegistry;
+const SHAPES = shapeRegistry();
 
 /** A row of `count` nodes, each joined to the next by an edge with a
  *  label, placed by hand and drawn without a layout engine. */

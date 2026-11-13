@@ -19,13 +19,14 @@ import {
   treeFixtures,
 } from '../../src/layout/tree/test-trees.ts';
 import type { DiagramDoc } from '../../src/model/types.ts';
-import { defaultShapeRegistry } from '../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../src/shapes/registry.ts';
 import { measure } from '../../src/svg/measure/measure.ts';
 import { renderSvg } from '../../src/svg/render/render-svg.ts';
 import { buildScene } from '../../src/svg/scene/build.ts';
 import { DEFAULT_FACES } from '../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../src/text/measure.ts';
 import { findChrome, openChrome } from '../text/lib/chrome.ts';
+import { fontFaceRules } from './lib/font-faces.ts';
 import { iconSetNamed } from './lib/icon-sets.ts';
 
 const args = process.argv.slice(2);
@@ -114,7 +115,7 @@ const sections: string[] = [];
 const started = performance.now();
 let index = 0;
 for (const c of cases) {
-  const shapes = defaultShapeRegistry;
+  const shapes = shapeRegistry();
   const measured = measure(c.doc, {
     shapes,
     measurer,
@@ -142,26 +143,23 @@ for (const c of cases) {
 }
 const ms = Math.round(performance.now() - started);
 
-const fonts = resolve(import.meta.dir, '..', '..', 'fonts');
-const face = (file: string, weight: number) =>
-  `@font-face{font-family:'Inter Arabic';font-weight:${weight};` +
-  `src:url('data:font/ttf;base64,${readFileSync(resolve(fonts, file)).toString('base64')}') format('truetype')}`;
+const faces = fontFaceRules(
+  path => `data:font/ttf;base64,${readFileSync(path).toString('base64')}`
+);
 
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tree layouts</title>
 <style>
-${face('InterArabic-Regular.ttf', 400)}
-${face('InterArabic-Medium.ttf', 500)}
-${face('InterArabic-SemiBold.ttf', 600)}
+${faces}
 body{margin:0;padding:24px;font:14px system-ui,sans-serif;background:#d9dede;color:#14201f}
 section{margin:0 0 36px}
 h2{font-size:13px;font-weight:600;margin:0 0 8px;color:#334}
 small{font-weight:400;color:#667}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .cell{overflow:auto;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
-.cell.light{background:#f4f6f6}.cell.dark{background:#0e1514}
+.cell.light{background:#fffefe}.cell.dark{background:#1d1817}
 .cell svg{display:block}
 </style></head><body>
 <h1>Tree layouts</h1>

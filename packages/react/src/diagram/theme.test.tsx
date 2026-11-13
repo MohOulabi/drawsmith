@@ -65,7 +65,7 @@ describe('a host theme in the viewer', () => {
       root
         .querySelector('[data-drawsmith-kind="node"] text')
         ?.getAttribute('font-size');
-    expect(fontSize()).toBe('15');
+    expect(fontSize()).toBe('14.5');
 
     view.rerender(<Diagram source={FLOW} worker={false} theme={LARGE} />);
     expect(root.getAttribute('data-drawsmith-theme')).toBe(themeKey(LARGE));

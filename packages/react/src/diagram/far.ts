@@ -27,7 +27,7 @@ import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
 export type FarLevel = 0 | 1 | 2;
 
 /** Labels are hidden below this size on screen, in CSS pixels: the
- *  diagram's usual label font (15 units) at a zoom of about 0.17. Text this
+ *  diagram's usual label font (14.5 units) at a zoom of about 0.17. Text this
  *  small is a grey smudge no one reads, and the smudge is faint enough that
  *  its going is hard to see. */
 export const FAR_TEXT_PX = 2.5;
@@ -126,14 +126,16 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 /**
  * The stylesheet a live view carries for the levels, keyed on `data-far` on
  * its `<svg>`. Level 1 hides the text and icons of every item; level 2
- * hides every item but the one in the tab order and the one with focus
- * (which stay real, focusable elements over the merged drawing), and shows
+ * hides every item but the one in the tab order, the one with focus
+ * (which stay real, focusable elements over the merged drawing) and those
+ * a host has marked (see `Marks`), which are drawn alone over it with
+ * their mark, as long as culling drew them when the level was taken; it shows
  * the merged drawing, which is hidden at every other level.
  * @internal
  */
 export const FAR_STYLE: string = [
   '.drawsmith-diagram[data-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
-  '.drawsmith-diagram[data-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
+  '.drawsmith-diagram[data-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not([data-drawsmith-mark]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
   '.drawsmith-diagram:not([data-far="2"]) .drawsmith-far{display:none}',
 ].join('');
 

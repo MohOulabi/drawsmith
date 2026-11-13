@@ -91,6 +91,9 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   toolbar?: ShellPart;
   /** The tool rail and shapes, on the inline-start side. */
   toolRail?: ShellPart;
+  /** What the shell's tool rail offers to add, in place of the shapes:
+   *  `RailItem`s of the host's own. */
+  railItems?: React.ReactNode;
   /** The column beside the rail, for lists (elements, history). Empty, it
    *  is not drawn. */
   lists?: React.ReactNode;
@@ -383,6 +386,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       label={side === 'lists' ? words.showLists : words.showPanels}
       tooltip={place}
       data-toggle={side}
+      data-state={
+        (side === 'lists' ? listsShown : panelsShown) ? 'open' : 'closed'
+      }
       aria-expanded={side === 'lists' ? listsShown : panelsShown}
       aria-controls={side === 'lists' ? listsId : panelsId}
       className={place === 'beside' ? 'h-9 w-[38px]' : undefined}
@@ -400,7 +406,10 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   );
 
   const rail = partOf(props.toolRail, () => (
-    <ToolRail end={hasLists ? sideToggle('lists', 'beside') : undefined} />
+    <ToolRail
+      end={hasLists ? sideToggle('lists', 'beside') : undefined}
+      items={props.railItems}
+    />
   ));
   const palette = partOf(props.commandPalette, () => (
     <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
@@ -449,7 +458,11 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     >
       {props.header}
       {toolbar !== null ? (
-        <div data-editor-region='toolbar' className='shrink-0'>
+        <div
+          data-slot='editor-region'
+          data-editor-region='toolbar'
+          className='shrink-0'
+        >
           {toolbar}
         </div>
       ) : null}
@@ -461,6 +474,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       >
         {rail !== null ? (
           <div
+            data-slot='editor-region'
             data-editor-region='rail'
             className='flex min-h-0 [grid-area:rail]'
           >
@@ -470,7 +484,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         {hasLists ? (
           <section
             id={listsId}
+            data-slot='editor-region'
             data-editor-region='lists'
+            data-state={listsShown ? 'open' : 'closed'}
             aria-label={words.lists}
             tabIndex={-1}
             hidden={!listsShown}
@@ -485,6 +501,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           </section>
         ) : null}
         <div
+          data-slot='editor-region'
           data-editor-region='canvas'
           className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
           onPointerDown={() => {
@@ -514,13 +531,26 @@ function Frame(props: EditorShellProps): React.JSX.Element {
             {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
           />
           {zoom !== null ? (
-            <div className='absolute start-4 bottom-4 z-10'>{zoom}</div>
+            <div
+              data-slot='editor-corner'
+              data-corner='zoom'
+              className='absolute start-4 bottom-4 z-10'
+            >
+              {zoom}
+            </div>
           ) : null}
           {props.minimap ? (
-            <div className='absolute end-4 bottom-4 z-10'>{props.minimap}</div>
+            <div
+              data-slot='editor-corner'
+              data-corner='minimap'
+              className='absolute end-4 bottom-4 z-10'
+            >
+              {props.minimap}
+            </div>
           ) : null}
           {textShown ? (
             <section
+              data-slot='editor-text-view'
               aria-label={labels.canvas}
               className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
             >
@@ -531,7 +561,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         {hasPanels ? (
           <section
             id={panelsId}
+            data-slot='editor-region'
             data-editor-region='panels'
+            data-state={panelsShown ? 'open' : 'closed'}
             aria-label={words.panels}
             tabIndex={-1}
             hidden={!panelsShown}
@@ -565,23 +597,37 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   );
 }
 
-/** What the shell passes on to `EditorRoot`, besides the bindings. */
-const ROOT_PROPS = [
-  'doc',
-  'defaultDoc',
-  'store',
-  'onChange',
-  'onOps',
-  'onSelectionChange',
-  'commands',
-  'iconLibraries',
-  'historyLimit',
-  'idFactory',
-  'platform',
-  'labels',
-  'shapes',
-  'transformScene',
-] as const;
+/** What the shell passes on to `EditorRoot`, besides the theme and the
+ *  bindings: a prop `EditorRoot` takes that is missing here fails to
+ *  compile. */
+const ROOT_PROPS = Object.keys({
+  doc: true,
+  defaultDoc: true,
+  store: true,
+  onChange: true,
+  onOps: true,
+  onSelectionChange: true,
+  iconLibraries: true,
+  historyLimit: true,
+  idFactory: true,
+  platform: true,
+  labels: true,
+  connectionRule: true,
+  marks: true,
+  fontSet: true,
+  icons: true,
+  shapes: true,
+  layouts: true,
+  transformScene: true,
+  nodeSize: true,
+  stackLeaves: true,
+  rules: true,
+  commands: true,
+  extensions: true,
+} satisfies Record<
+  Exclude<keyof EditorRootProps, 'children' | 'bindings' | 'theme'>,
+  true
+>) as (keyof EditorShellProps)[];
 
 function rootPropsOf(props: EditorShellProps): EditorRootProps {
   const out: Record<string, unknown> = {};

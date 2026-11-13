@@ -4,7 +4,7 @@
  */
 import type { Geometry } from '../geometry/types';
 import type { DiagramDoc } from '../model/types';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
 import type { Theme } from '../theme/theme';
@@ -18,7 +18,7 @@ import { sequenceGeometry } from './test-sequence';
 
 export const MEASURER: ReturnType<typeof createTableMeasurer> =
   createTableMeasurer(DEFAULT_FACES);
-export const SHAPES: typeof defaultShapeRegistry = defaultShapeRegistry;
+export const SHAPES: ReturnType<typeof shapeRegistry> = shapeRegistry();
 
 export interface Drawn {
   measured: Measured;

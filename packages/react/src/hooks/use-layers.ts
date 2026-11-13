@@ -41,6 +41,9 @@ export interface LayerItem {
   /** For a node, its shape (`rect` when it names none); undefined for
    *  edges and groups. */
   readonly shape: string | undefined;
+  /** For a group, whether it is drawn as a frame (`frame` not false), so
+   *  a panel marks only those as frames; false for nodes and edges. */
+  readonly frame: boolean;
   readonly hidden: boolean;
   readonly locked: boolean;
   /** True when the element itself is in the selection. */
@@ -142,6 +145,7 @@ export function layerTree(
       label: el.label,
       shape:
         kind === 'node' ? ((el as DiagramNode).shape ?? 'rect') : undefined,
+      frame: kind === 'group' && (el as DiagramGroup).frame !== false,
       hidden: el.hidden === true,
       locked: el.locked === true,
       selected: selected.has(el.id),
@@ -155,6 +159,7 @@ export function layerTree(
       was.ownName === next.ownName &&
       was.label === next.label &&
       was.shape === next.shape &&
+      was.frame === next.frame &&
       was.hidden === next.hidden &&
       was.locked === next.locked &&
       was.selected === next.selected &&

@@ -51,6 +51,10 @@ function sideOf(place: TooltipPlace, dir: 'ltr' | 'rtl') {
  * name and keys in a tooltip. A tool or toggle that is on is framed in ink
  * at the line weight, so it reads by its frame and never by a colour at
  * rest; a button that would do nothing is drawn faint and does nothing.
+ * It is `data-slot="bar-button"`; a tool or toggle has `data-state` `on`
+ * or `off`, a button that opens a popover or menu has the `open` or
+ * `closed` its trigger gives it, and one that would do nothing has
+ * `data-disabled`.
  */
 export function BarButton({
   label,
@@ -88,6 +92,11 @@ export function BarButton({
             if (enabled) onClick?.(event);
           }}
           {...props}
+          data-slot='bar-button'
+          {...(pressed === undefined
+            ? {}
+            : { 'data-state': pressed ? 'on' : 'off' })}
+          data-disabled={enabled ? undefined : ''}
         >
           {icon}
           {children}

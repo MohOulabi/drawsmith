@@ -29,9 +29,9 @@ export interface ShapeCorners {
 
 /** The scale the default theme uses. */
 export const DEFAULT_CORNERS: ShapeCorners = {
-  rect: 6,
-  round: 12,
-  lifeline: 9,
-  soft: 4,
-  fine: 1.5,
+  rect: 2,
+  round: 10,
+  lifeline: 2,
+  soft: 1.5,
+  fine: 0.75,
 };

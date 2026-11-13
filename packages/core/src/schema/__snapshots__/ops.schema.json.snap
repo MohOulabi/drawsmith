@@ -1477,7 +1477,7 @@
       "additionalProperties": false
     },
     "ShapeName": {
-      "description": "A node shape: built-in, or `custom:<name>` for one a host registered with `registerShape`. A custom shape that is not registered where the document is drawn falls back to `rect`.",
+      "description": "A node shape: built-in, or `custom:<name>` for one of the host's own, given as `shapes`. A custom shape not given where the document is drawn falls back to `rect`.",
       "anyOf": [
         {
           "type": "string",

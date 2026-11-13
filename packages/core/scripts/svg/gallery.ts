@@ -11,7 +11,7 @@
 // corpus documents that use icons, drawn with the built-in icon set. The page
 // loads the bundled fonts from packages/core/fonts by file URL, so open it
 // from this machine, or pass --embed-fonts to put them in the page (about
-// 4 MB) so it works served from anywhere.
+// 6 MB) so it works served from anywhere.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +19,7 @@ import { renderSvg } from '../../src/svg/render/render-svg.ts';
 import { samples } from '../../src/svg/test-docs.ts';
 import { findChrome, openChrome } from '../text/lib/chrome.ts';
 import { corpusInputs, mermaidSources } from './lib/corpus.ts';
+import { fontFaceRules } from './lib/font-faces.ts';
 import { type LaidOut, sceneOf, sceneOfMermaid } from './lib/laid-out.ts';
 import { draw, type Input } from './lib/pipeline.ts';
 
@@ -34,13 +35,7 @@ if (!out) {
   process.exit(1);
 }
 
-const fonts = resolve(import.meta.dir, '..', '..', 'fonts');
-const face = (file: string, weight: number, style = 'normal'): string =>
-  `@font-face{font-family:'Inter Arabic';font-weight:${weight};font-style:${style};` +
-  `src:url('${fontUrl(file)}') format('truetype')}`;
-
-function fontUrl(file: string): string {
-  const path = resolve(fonts, file);
+function fontUrl(path: string): string {
   return embed
     ? `data:font/ttf;base64,${readFileSync(path).toString('base64')}`
     : pathToFileURL(path).href;
@@ -119,11 +114,7 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drawsmith gallery</title>
 <style>
-${face('InterArabic-Regular.ttf', 400)}
-${face('InterArabic-Medium.ttf', 500)}
-${face('InterArabic-SemiBold.ttf', 600)}
-${face('InterArabic-Bold.ttf', 700)}
-${face('InterArabic-Italic.ttf', 400, 'italic')}
+${fontFaceRules(fontUrl)}
 body{margin:0;padding:24px;font:14px system-ui,sans-serif;background:#d9dede;color:#14201f}
 h1{font-size:18px;margin:0 0 4px}
 p{margin:0 0 20px;color:#475553}
@@ -133,7 +124,7 @@ h1.part{font-size:16px;margin:40px 0 16px;border-top:1px solid #aab;padding-top:
 h2{font-size:13px;font-weight:600;margin:0 0 8px;text-transform:none;color:#334}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .cell{overflow:auto;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
-.cell.light{background:#f4f6f6}.cell.dark{background:#0e1514}
+.cell.light{background:#fffefe}.cell.dark{background:#1d1817}
 .cell svg{display:block}
 body.fit .cell svg{max-width:100%;height:auto}
 label{display:inline-flex;gap:6px;margin:0 0 20px}

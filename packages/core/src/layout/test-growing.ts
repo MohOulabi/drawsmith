@@ -5,7 +5,7 @@
 import type { Geometry, NodeBox, Sizes } from '../geometry/types';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc } from '../model/types';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -27,7 +27,7 @@ export async function laidOut(
   doc: DiagramDoc,
   previous?: Geometry
 ): Promise<{ sizes: Sizes; geometry: Geometry; method: string }> {
-  const shapes = defaultShapeRegistry;
+  const shapes = shapeRegistry();
   const { sizes } = measure(doc, { shapes, measurer: MEASURER });
   const out = await layoutDoc(doc, sizes, {
     shapes,

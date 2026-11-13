@@ -5,18 +5,21 @@
 //
 // --clean drops strings with a combining mark after anything but a letter
 // (a mark on punctuation, a digit or a space), which real labels do not have.
-import { join } from 'node:path';
 import { DEFAULT_FACES } from '../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../src/text/index.ts';
-import { FONTS_DIR } from './lib/fonts.ts';
-import { createHbMeasurer, loadHbFont } from './lib/hb.ts';
+import { DEFAULT_FACE_FILES, defaultFaceFonts } from './lib/fonts.ts';
+import { createStackMeasurer } from './lib/hb.ts';
 
 const count = Number(process.argv.find(a => /^\d+$/.test(a)) ?? 200000);
 const clean = process.argv.includes('--clean');
-const font = loadHbFont(join(FONTS_DIR, 'InterArabic-Medium.ttf'));
-const hb = createHbMeasurer(font);
+// the Medium face, compared at 1000 px, Fustat's units per em, so a unit
+// of difference is a unit of Fustat's
+const medium = DEFAULT_FACE_FILES.find(f => f.weight === 500);
+if (!medium) throw new Error('no Medium face');
+const hb = createStackMeasurer(defaultFaceFonts(medium));
 const m = createTableMeasurer(DEFAULT_FACES);
-const style = { size: font.upem, weight: 500 };
+const SIZE = 1000;
+const style = { size: SIZE, weight: 500 };
 
 let x = 1;
 const rnd = (n: number) => {
@@ -48,7 +51,7 @@ for (let k = 0; k < count; k++) {
   )
     continue;
   checked++;
-  const d = m.measure(s, style) - hb(s, font.upem);
+  const d = Math.round((m.measure(s, style) - hb(s, SIZE)) * 100) / 100;
   if (d) bad.push([s, d]);
 }
 bad.sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]));

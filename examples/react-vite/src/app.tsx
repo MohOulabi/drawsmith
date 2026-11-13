@@ -1,5 +1,6 @@
 import { builtinIconSet } from '@drawsmith/icons/all';
 import {
+  createMarks,
   Diagram,
   type DiagramHandle,
   type DiagramSceneState,
@@ -9,6 +10,10 @@ import { Article } from './article';
 import { SAMPLES } from './samples';
 
 type PageTheme = 'light' | 'dark' | 'auto';
+
+/** Marks on the diagram's elements, which the page's check changes from
+ *  outside React (see `Marks`). */
+const MARKS = createMarks();
 
 /** Puts the page's theme on <html>, where theme.css looks for it. */
 function usePageTheme(theme: PageTheme): void {
@@ -166,6 +171,9 @@ export function App({
 
   const onStateChange = (next: DiagramSceneState) => {
     setState(next);
+    // The check marks the diagram's own nodes, drawn or not.
+    if (next.status === 'ok')
+      Object.assign(window, { viewPage: { marks: MARKS, doc: next.doc } });
     if (!next.pending && next.status === 'ok') {
       setTiming({
         ms: Math.round(performance.now() - started.current),
@@ -297,6 +305,7 @@ export function App({
               mode='full-page'
               onStateChange={onStateChange}
               onViewportChange={v => setZoom(v.zoom)}
+              marks={MARKS}
             />
             <div
               className='zoom'

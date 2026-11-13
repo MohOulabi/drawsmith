@@ -2,14 +2,12 @@
 // gets: the figure, or the note that goes above the code that stays.
 // Shared by the remark and rehype plugins.
 
-import type { ShapeRegistry } from '@drawsmith/core';
-import type { FontSet } from '@drawsmith/core/font-set';
 import {
   type RenderDiagramOptions,
   type RenderResult,
   renderDiagram,
 } from '@drawsmith/core/render';
-import type { Colors, IconSet, Theme } from '@drawsmith/core/svg';
+import type { Colors, ShowingOptions } from '@drawsmith/core/svg';
 import type { Element, ElementContent, Properties } from 'hast';
 import { fromFolder, fromMemory, sha256, toFolder, toMemory } from './cache';
 import type { FenceOptions } from './meta';
@@ -37,30 +35,20 @@ export interface DiagramEvent {
   path?: string;
 }
 
-/** Options of `remarkDrawsmith` and `rehypeDrawsmith`. */
-export interface DrawsmithMarkdownOptions {
-  /**
-   * How colours are written. `page` (the default): as CSS variables the
-   * page sets with `@drawsmith/core/theme.css`, so one SVG follows the
-   * site's `.dark` class or `data-theme`. `light` and `dark`: fixed
-   * colours in the SVG. `system`: both sets in the SVG, chosen by the
-   * reader's system setting, for a page without the stylesheet.
-   */
-  colors?: Colors;
-  /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`. */
-  icons?: IconSet;
-  /** The theme to measure and draw with, from `createTheme` in
-   *  `@drawsmith/core/svg`: its sizes and weights, and its colours unless
-   *  `colors` is `page`, where the page's stylesheet decides them. Part of
-   *  the cache key by its content. Absent: the default theme. */
-  theme?: Theme;
-  /** The host's own fonts, from `createFontSet` in
-   *  `@drawsmith/core/font-set`, as `renderDiagram` takes them. Part of the
-   *  cache key by its `id`. The page needs the set's `@font-face` rules
-   *  (`fontFaceCss`). Absent: none. */
-  fontSet?: FontSet;
-  /** The shapes nodes are drawn with. Absent: the built-in catalogue. */
-  shapes?: ShapeRegistry;
+/**
+ * Options of `remarkDrawsmith` and `rehypeDrawsmith`: the drawing's (see
+ * `ShowingOptions`), as `renderDiagram` takes them, and the plugins' own.
+ * `colors` is `page` when absent: colours are written as CSS variables
+ * the page sets with `@drawsmith/core/theme.css`, so one SVG follows the
+ * site's `.dark` class or `data-theme`; `system` writes both sets in the
+ * SVG, for a page without the stylesheet. A theme joins the cache key by
+ * its content and a font set by its `id`; the host's own parts and
+ * functions (`shapes`, `layouts`, `icons`, `nodeSize`, `transformScene`)
+ * are told apart in memory by identity, and in `cacheDir` not at all: a
+ * site that gives any of them and keeps drawings in a folder sets
+ * `cacheKey`.
+ */
+export interface DrawsmithMarkdownOptions extends ShowingOptions {
   /** The fence languages to draw. Absent: both, `mermaid` and `drawsmith`. */
   languages?: readonly DiagramLanguage[];
   /** The class of each `<figure>`; the note above a block that was not
@@ -87,10 +75,39 @@ export interface DrawsmithMarkdownOptions {
    */
   cacheDir?: string;
   /**
-   * Added to every cache key: change it when something the key cannot see
-   * changes, such as the contents of `icons` or `shapes`.
+   * Added to every cache key, in memory and in `cacheDir`, and to the ids
+   * of the drawings: the key cannot see inside the host's functions, so
+   * change it whenever what `shapes`, `layouts`, `icons`, `nodeSize` or
+   * `transformScene` draw changes, such as with a new version of the
+   * package they come from. A site that gives any of them with a
+   * `cacheDir` must set it, or a folder kept from a build before the
+   * change keeps the old drawings.
    */
   cacheKey?: string;
+}
+
+/** Every drawing option `renderDiagram` takes from the plugins' options:
+ *  a key missing here fails to compile. */
+const DRAWING_KEYS = Object.keys({
+  theme: true,
+  fontSet: true,
+  icons: true,
+  shapes: true,
+  layouts: true,
+  transformScene: true,
+  nodeSize: true,
+  stackLeaves: true,
+} satisfies Record<Exclude<keyof ShowingOptions, 'colors'>, true>) as Exclude<
+  keyof ShowingOptions,
+  'colors'
+>[];
+
+/** The drawing options given, and no others. */
+function drawingOf(options: DrawsmithMarkdownOptions): RenderDiagramOptions {
+  const out: Record<string, unknown> = {};
+  for (const key of DRAWING_KEYS)
+    if (options[key] !== undefined) out[key] = options[key];
+  return out as RenderDiagramOptions;
 }
 
 /** The settings every block of a pipeline shares. */
@@ -123,8 +140,8 @@ export function languageOf(
     : undefined;
 }
 
-/* Objects the key cannot read (an icon set, a shape registry) are told
-   apart within a process by identity. */
+/* Objects the key cannot read (an icon set, a list of shapes, a function)
+   are told apart within a process by identity. */
 const identities = new WeakMap<object, number>();
 let nextIdentity = 0;
 
@@ -187,11 +204,8 @@ export async function drawBlock(
   const { options } = settings;
   const render: RenderDiagramOptions = {
     format: block.language === 'drawsmith' ? 'json' : 'mermaid',
+    ...drawingOf(options),
     colors: settings.colors,
-    ...(options.icons ? { icons: options.icons } : {}),
-    ...(options.shapes ? { shapes: options.shapes } : {}),
-    ...(options.theme ? { theme: options.theme } : {}),
-    ...(options.fontSet ? { fontSet: options.fontSet } : {}),
     ...(options.background === false ? { background: false } : {}),
     ...(block.fence.title ? { title: block.fence.title } : {}),
     ...(block.fence.direction ? { direction: block.fence.direction } : {}),
@@ -209,13 +223,23 @@ export async function drawBlock(
     ...(options.theme ? [options.theme] : []),
     // Only with a font set, for the same reason, and by its print.
     ...(options.fontSet ? [`font-set:${options.fontSet.id}`] : []),
+    ...(options.stackLeaves !== undefined
+      ? [`stack-leaves:${options.stackLeaves}`]
+      : []),
   ]);
   // The id prefix is part of the drawing, so it comes from the key's text
   // without the identities, which differ from process to process.
   const idPrefix = `drawsmith-${(await sha256(described)).slice(0, 12)}`;
   render.idPrefix = idPrefix;
   const key = await sha256(
-    `${described}\u0000${identity(options.icons)}\u0000${identity(options.shapes)}`
+    [
+      described,
+      identity(options.icons),
+      identity(options.shapes),
+      identity(options.layouts),
+      identity(options.nodeSize),
+      identity(options.transformScene),
+    ].join('\u0000')
   );
   const useMemory = options.cache !== false;
   const kept = useMemory ? fromMemory(key) : undefined;

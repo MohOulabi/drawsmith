@@ -7,9 +7,9 @@ import type {
 } from '../geometry/types';
 import { layoutOf } from '../model/layout-of';
 import type { DiagramDoc, Id } from '../model/types';
-import type { LayoutRegistry } from '../plugins/layouts';
+import { type LayoutEngine, layoutRegistry } from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import type { Arranged } from './arranged';
 import type { LayoutSignal, LayoutWorkerFactory } from './elk-runner';
 import type { ElkInstance } from './elk-types';
@@ -20,11 +20,14 @@ import { allPlaced, placeAsGiven } from './positioned';
 
 /** Options for `layoutDoc`. All optional. */
 export interface LayoutDocOptions {
-  /** Where node shapes are looked up. Absent: `defaultShapeRegistry`. */
+  /** Where node shapes are looked up. Absent: the built-ins. */
   shapes?: ShapeRegistry;
-  /** Where `custom:<name>` layouts are looked up. Absent: none, so a
-   *  document asking for one is laid out layered, with a note. */
-  layouts?: LayoutRegistry;
+  /** The host's own layouts, which a document asks for with
+   *  `layout: 'custom:<name>'`; see `DrawingOptions.layouts`. Absent:
+   *  none, so a document asking for one is laid out layered, with a note.
+   *  A list that cannot be used fails the layout with a note naming each
+   *  problem. */
+  layouts?: readonly LayoutEngine[] | undefined;
   /** Cancels the call. A newer layout of the same diagram passes a fresh
    *  signal and aborts the older one's. */
   signal?: LayoutSignal;
@@ -143,7 +146,7 @@ function notLoaded(name: string, error: unknown): string {
  * - Otherwise everything is laid out with ELK's layered layout, behind a
  *   cycle-breaking pass of our own. Edges take ELK's routes, or the edge
  *   router's over ELK's boxes with `routes: 'router'`.
- * - `custom:<name>` layouts run the engine registered under that name in
+ * - `custom:<name>` layouts run the host's layout of that name from
  *   `options.layouts`, if there is one.
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
  *   are laid out as a grid of lifelines and message rows, with no engine;
@@ -186,7 +189,7 @@ async function run(
   o: LayoutDocOptions,
   notes: LayoutNote[]
 ): Promise<LayoutDocResult> {
-  const shapes = o.shapes ?? defaultShapeRegistry;
+  const shapes = o.shapes ?? shapeRegistry();
   if (o.signal?.aborted) return aborted(notes);
   if (isSequence(doc)) {
     // The sequence layout is its own entry
@@ -291,12 +294,12 @@ async function runCustom(
   name: string,
   notes: LayoutNote[]
 ): Promise<LayoutDocResult | undefined> {
-  const engine = o.layouts?.get(name);
+  const engine = layoutRegistry(o.layouts).get(name);
   if (!engine) {
     notes.push(
       layoutNote(
         'custom-layout-missing',
-        `No layout named ${JSON.stringify(name)} is registered here; the diagram was laid out layered.`
+        `No layout named ${JSON.stringify(name)} was given here; the diagram was laid out layered.`
       )
     );
     return undefined;

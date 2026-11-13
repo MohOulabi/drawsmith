@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { FACE_FILES, FONTS_DIR } from './lib/fonts.ts';
+import { DEFAULT_FACE_FILES, FONTS_DIR } from './lib/fonts.ts';
 
 const BUDGET = 3072;
 const SRC = join(import.meta.dir, '..', '..', 'src', 'text');
@@ -32,16 +32,17 @@ const row = (name: string, raw: number, zipped: number) =>
 
 const runtime = await bundle('index.ts');
 row('runtime (@drawsmith/core/text)', runtime.length, gz(runtime));
-for (const face of ['400', '500', '600', '700', '400-italic']) {
+for (const face of ['400', '500', '600', '700']) {
   const code = await bundle(`faces/${face}.ts`);
   row(`face ${face}`, code.length, gz(code));
 }
 const all = await bundle('faces/default.ts');
-row('default set (five faces)', all.length, gz(all));
-for (const [file] of FACE_FILES) {
-  const b = readFileSync(join(FONTS_DIR, file));
-  row(`font ${file}`, b.length, gz(b));
-}
+row('default set (four faces)', all.length, gz(all));
+for (const f of DEFAULT_FACE_FILES)
+  for (const file of [f.file, f.fallback]) {
+    const b = readFileSync(join(FONTS_DIR, file));
+    row(`font ${file}`, b.length, gz(b));
+  }
 const over = gz(runtime) > BUDGET;
 console.log(
   `runtime ${gz(runtime)} B gzip, budget ${BUDGET} B: ${over ? 'OVER' : 'within'}`

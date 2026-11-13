@@ -9,17 +9,15 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFontInfo } from '@drawsmith/core/text/build';
-import { INTER_ARABIC_700 } from '@drawsmith/core/text/faces/700';
+import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CliIo } from './files';
 import { buildFontModule } from './font';
 import { run } from './index';
 
 const resolve = createRequire(import.meta.url).resolve;
-const INTER_BOLD = new URL(
-  '../../core/fonts/InterArabic-Bold.ttf',
-  import.meta.url
-).pathname;
+const BOLD = new URL('../../core/fonts/Fustat-Bold.ttf', import.meta.url)
+  .pathname;
 const FUSTAT = resolve(
   '@fontsource-variable/fustat/files/fustat-latin-wght-normal.woff2'
 );
@@ -51,7 +49,7 @@ describe('drawsmith font add', () => {
   let dir: string;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'drawsmith-font-'));
-    copyFileSync(INTER_BOLD, join(dir, 'Brand.ttf'));
+    copyFileSync(BOLD, join(dir, 'Brand.ttf'));
     copyFileSync(FUSTAT, join(dir, 'fustat.woff2'));
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -64,18 +62,17 @@ describe('drawsmith font add', () => {
         await run(['font', 'add', 'Brand.ttf', '--format', 'json'], io)
       ).toBe(0);
       const face = JSON.parse(
-        readFileSync(join(dir, 'inter-arabic-700.json'), 'utf8')
+        readFileSync(join(dir, 'fustat-700.json'), 'utf8')
       );
-      expect(face.tables).toEqual(INTER_ARABIC_700.tables);
+      // the bundled face's first table is Fustat's own
+      expect(face.tables).toEqual(FUSTAT_700.tables.slice(0, 1));
       expect([face.family, face.weight, face.italic]).toEqual([
-        'Inter Arabic',
+        'Fustat',
         700,
         false,
       ]);
-      expect(io.out()).toContain('Inter Arabic 700: inter-arabic-700.json');
-      expect(io.out()).toMatch(
-        /measured: Latin \d+, Greek \d+, Cyrillic \d+, Arabic \d+/
-      );
+      expect(io.out()).toContain('Fustat 700: fustat-700.json');
+      expect(io.out()).toMatch(/measured: Latin \d+, Arabic \d+ characters/);
       expect(io.out()).toMatch(/table: [\d,]+ characters, [\d.]+ kB gzipped/);
     },
     BUILD
@@ -120,7 +117,7 @@ describe('drawsmith font add', () => {
   it(
     'refuses a font that forbids embedding, saying what it says',
     async () => {
-      const bytes = new Uint8Array(readFileSync(INTER_BOLD));
+      const bytes = new Uint8Array(readFileSync(BOLD));
       // OS/2.fsType of the bold face: 2, restricted licence embedding
       const { sfntTables } = await import('@drawsmith/core/text/build');
       const os2 = sfntTables(bytes).get('OS/2') as Uint8Array;
@@ -188,14 +185,14 @@ describe('drawsmith font add', () => {
       const built = await buildFontModule(
         [
           {
-            bytes: new Uint8Array(readFileSync(INTER_BOLD)),
+            bytes: new Uint8Array(readFileSync(BOLD)),
             name: 'Brand.ttf',
           },
         ],
         { family: 'Brand Sans', format: 'js' }
       );
       expect(built.fileName).toBe('brand-sans-700.js');
-      expect(built.face.tables).toEqual(INTER_ARABIC_700.tables);
+      expect(built.face.tables).toEqual(FUSTAT_700.tables.slice(0, 1));
       expect(built.module).toContain('export const BRAND_SANS_700 = {');
     },
     BUILD
@@ -211,7 +208,7 @@ describe('drawsmith font add without harfbuzzjs', () => {
     const { run: fresh } = await import('./index');
     const dir = mkdtempSync(join(tmpdir(), 'drawsmith-font-'));
     try {
-      copyFileSync(INTER_BOLD, join(dir, 'Brand.ttf'));
+      copyFileSync(BOLD, join(dir, 'Brand.ttf'));
       const io = world(dir);
       expect(await fresh(['font', 'add', 'Brand.ttf'], io)).toBe(2);
       expect(io.err()).toBe(

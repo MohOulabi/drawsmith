@@ -11,13 +11,23 @@ import type {
   SceneKind,
 } from '@drawsmith/core/svg';
 import {
+  type ComponentType,
   type CSSProperties,
   memo,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type SVGProps,
 } from 'react';
 import { clipEdgeElements } from './clip-line';
+
+/** What draws an item's group in place of a plain `<g>`, given the group's
+ *  props and the item's id: how a live view adds a host's marks without
+ *  the server's markup ever holding a hook.
+ *  @internal */
+export type ItemGroup = ComponentType<
+  SVGProps<SVGGElement> & { itemId: Id | undefined }
+>;
 
 /** The font settings every drawing uses: the theme's font, with the
  *  ligatures and contextual forms the text tables do not measure turned
@@ -26,7 +36,7 @@ import { clipEdgeElements } from './clip-line';
  *  @internal */
 export const SCENE_STYLE: CSSProperties = {
   fontFamily:
-    "var(--drawsmith-font, 'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif)",
+    "var(--drawsmith-font, Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif)",
   fontFeatureSettings: "'calt' 0, 'liga' 0",
   direction: 'ltr',
 };
@@ -97,6 +107,8 @@ export interface SceneItemsProps {
    *  label a host's content replaces. It must give the same object for the
    *  same item, or every item is drawn again. */
   swap?: ((item: SceneItem) => SceneItem) | undefined;
+  /** Draws each item's group in place of a plain `<g>`. */
+  group?: ItemGroup | undefined;
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -127,13 +139,14 @@ interface ItemProps {
   reach: SceneFocus | undefined;
   /** Hidden from assistive technology. */
   hidden: boolean;
+  group: ItemGroup | undefined;
 }
 
 /** One item. Memoised, so a view that draws again when the set of items in
  *  sight changes only creates the items that came into it. */
 const Item = memo(
   function Item(props: ItemProps): ReactElement {
-    const { item, href, pointer, reach, hidden } = props;
+    const { item, href, pointer, reach, hidden, group: Group } = props;
     const children: ReactNode = item.elements.map((el, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
       <SceneNode key={i} el={el} />
@@ -148,30 +161,33 @@ const Item = memo(
       'data-focus': item.id,
       style: { outline: 'none' },
     };
-    return (
-      <g
-        className={`drawsmith-${item.part}`}
-        data-drawsmith-kind={item.kind}
-        data-drawsmith-id={item.id}
-        aria-hidden={hidden || undefined}
-        {...(target && !safe ? { ...target, role: reach.role } : {})}
-        style={
-          pointer || (target && !safe)
-            ? {
-                ...(pointer ? { cursor: 'pointer' } : {}),
-                ...(target && !safe ? target.style : {}),
-              }
-            : undefined
-        }
-      >
-        {safe ? (
-          <a href={href} {...(target ?? {})}>
-            {children}
-          </a>
-        ) : (
-          children
-        )}
-      </g>
+    const groupProps = {
+      className: `drawsmith-${item.part}`,
+      'data-drawsmith-kind': item.kind,
+      'data-drawsmith-id': item.id,
+      'aria-hidden': hidden || undefined,
+      ...(target && !safe ? { ...target, role: reach.role } : {}),
+      style:
+        pointer || (target && !safe)
+          ? {
+              ...(pointer ? { cursor: 'pointer' } : {}),
+              ...(target && !safe ? target.style : {}),
+            }
+          : undefined,
+    };
+    const inner = safe ? (
+      <a href={href} {...(target ?? {})}>
+        {children}
+      </a>
+    ) : (
+      children
+    );
+    return Group ? (
+      <Group itemId={item.id} {...groupProps}>
+        {inner}
+      </Group>
+    ) : (
+      <g {...groupProps}>{inner}</g>
     );
   },
   (a, b) =>
@@ -179,6 +195,7 @@ const Item = memo(
     a.href === b.href &&
     a.pointer === b.pointer &&
     a.hidden === b.hidden &&
+    a.group === b.group &&
     a.reach?.label === b.reach?.label &&
     a.reach?.tabIndex === b.reach?.tabIndex &&
     a.reach?.role === b.reach?.role
@@ -220,6 +237,7 @@ export function SceneItems(props: SceneItemsProps): ReactElement {
         pointer={pointer}
         reach={reach}
         hidden={focus !== undefined && reach === undefined}
+        group={props.group}
       />
     );
   });

@@ -7,11 +7,7 @@
  * without Node's types, so files are read through a dynamic import typed
  * with just the calls made.
  */
-import {
-  coerceDoc,
-  type DiagramDoc,
-  defaultShapeRegistry,
-} from '@drawsmith/core';
+import { coerceDoc, type DiagramDoc, shapeRegistry } from '@drawsmith/core';
 import { layoutDoc } from '@drawsmith/core/layout';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
@@ -53,18 +49,6 @@ const HERE = path.dirname(
 /** The repository's corpus folder. */
 export const CORPUS_DIR: string = path.resolve(HERE, '../../../../corpus');
 
-/** The bundled font files, by face. */
-export const FONTS_DIR: string = path.resolve(HERE, '../../../core/fonts');
-
-/** The five bundled faces: file, weight, italic. */
-export const FONT_FILES: readonly [string, number, boolean][] = [
-  ['InterArabic-Regular.ttf', 400, false],
-  ['InterArabic-Medium.ttf', 500, false],
-  ['InterArabic-SemiBold.ttf', 600, false],
-  ['InterArabic-Bold.ttf', 700, false],
-  ['InterArabic-Italic.ttf', 400, true],
-];
-
 interface ManifestEntry {
   id: string;
   path: string;
@@ -87,7 +71,7 @@ export async function sceneOf(
   doc: DiagramDoc,
   icons?: IconSet
 ): Promise<Scene | undefined> {
-  const shapes = defaultShapeRegistry;
+  const shapes = shapeRegistry();
   const measured = measure(doc, { shapes, measurer, icons });
   const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
   if (!out.ok) return undefined;

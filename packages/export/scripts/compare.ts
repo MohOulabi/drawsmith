@@ -16,7 +16,8 @@
 // allowance (LIMIT and ALLOW below). Without Chrome it says so and exits cleanly.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { FONT_FILES, FONTS_DIR, svgOf } from '../src/flatten/test-corpus.ts';
+import { DEFAULT_WEIGHTS } from '../src/flatten/fonts.ts';
+import { svgOf } from '../src/flatten/test-corpus.ts';
 import { bundledFontFiles, renderPng } from '../src/node/index.ts';
 import { renderPng as renderWasm } from '../src/wasm/index.ts';
 import { findChrome, openChrome } from './lib/chrome.ts';
@@ -67,19 +68,18 @@ if (!chromePath) {
 
 writeFonts();
 const wasmFonts = bundledFontFiles().map(f => new Uint8Array(readFileSync(f)));
-const faces = FONT_FILES.map(
-  ([file, weight, italic]) =>
-    `@font-face{font-family:'Inter Arabic';src:url(/fonts/${file}) format('truetype');font-weight:${weight};font-style:${italic ? 'italic' : 'normal'}}`
-).join('');
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>${faces}html,body{margin:0;background:#ffffff}svg{display:block}</style></head><body></body></html>`;
+/* The page loads the fonts as a host's page does, from core's built
+   fonts.css: Fustat, and Inter Arabic for what Fustat lacks. */
+const CORE_DIST = join(import.meta.dir, '..', '..', 'core', 'dist');
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts.css"><style>html,body{margin:0;background:#ffffff}svg{display:block}</style></head><body></body></html>`;
 
 const server = Bun.serve({
   port: 0,
   hostname: '127.0.0.1',
   fetch(req) {
     const path = new URL(req.url).pathname;
-    if (path.startsWith('/fonts/'))
-      return new Response(Bun.file(join(FONTS_DIR, path.slice(7))));
+    if (path === '/fonts.css' || path.startsWith('/fonts/'))
+      return new Response(Bun.file(join(CORE_DIST, path.slice(1))));
     return new Response(PAGE, { headers: { 'content-type': 'text/html' } });
   },
 });
@@ -132,7 +132,7 @@ try {
   });
   await Bun.sleep(300);
   await cdp.evaluate(
-    `Promise.all(${JSON.stringify(FONT_FILES.map(([, w, i]) => `${i ? 'italic ' : ''}${w} 16px 'Inter Arabic'`))}.map(f => document.fonts.load(f, 'aب')))`
+    `Promise.all(${JSON.stringify(DEFAULT_WEIGHTS.map(w => `${w} 16px Fustat, 'Inter Arabic'`))}.map(f => document.fonts.load(f, 'aبαж∞')))`
   );
 
   for (const { name, scene } of await allScenes()) {

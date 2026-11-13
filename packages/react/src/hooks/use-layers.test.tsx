@@ -71,6 +71,30 @@ describe('useLayers', () => {
     expect(f).toMatchObject({ name: 'f', label: undefined });
   });
 
+  it('says which groups are drawn as frames', () => {
+    const { store, wrapper } = withStore(
+      doc({
+        nodes: [
+          { id: 'a', group: 'drawn' },
+          { id: 'b', group: 'plain' },
+        ],
+        groups: [{ id: 'drawn' }, { id: 'plain', frame: false }],
+      })
+    );
+    const { result } = renderHook(() => useLayers(), { wrapper });
+    const [drawn, plain, a] = result.current.items;
+    expect(drawn).toMatchObject({ id: 'drawn', frame: true });
+    expect(plain).toMatchObject({ id: 'plain', frame: false });
+    expect(drawn?.children[0]).toMatchObject({ id: 'a', frame: false });
+    const before = result.current.items[0];
+    act(() => {
+      store.apply([{ op: 'update', id: 'drawn', set: { frame: false } }]);
+    });
+    expect(result.current.items[0]).not.toBe(before);
+    expect(result.current.items[0]?.frame).toBe(false);
+    expect(a).toBeUndefined();
+  });
+
   it('reorders and moves rows', () => {
     const { result, store } = setup();
     act(() => {

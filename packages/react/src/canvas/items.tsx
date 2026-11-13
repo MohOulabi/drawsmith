@@ -14,8 +14,8 @@ import {
   type SceneElement,
   type SceneItem,
 } from '@drawsmith/core/svg';
-import { SceneNode } from '@drawsmith/react';
-import { memo, type ReactElement } from 'react';
+import { MarkContext, SceneNode, useMarkOf } from '@drawsmith/react';
+import { memo, type ReactElement, useContext } from 'react';
 import { itemShift } from '../editor/session/picture';
 
 /** The part of the canvas drawn, in canvas units; null for everything. */
@@ -120,11 +120,13 @@ interface ItemProps {
 /** One item, as the viewer draws it, with an optional move. */
 const Item = memo(function Item(props: ItemProps): ReactElement {
   const { part, kind, id, elements, x, y } = props;
+  const mark = useMarkOf(useContext(MarkContext), id);
   return (
     <g
       className={`drawsmith-${part}`}
       data-drawsmith-kind={kind}
       data-drawsmith-id={id}
+      data-drawsmith-mark={mark}
       transform={
         x !== 0 || y !== 0 ? `translate(${fmt(x)} ${fmt(y)})` : undefined
       }

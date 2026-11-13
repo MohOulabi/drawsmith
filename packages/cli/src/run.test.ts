@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type DiagramDoc, defaultShapeRegistry } from '@drawsmith/core';
+import { type DiagramDoc, shapeRegistry } from '@drawsmith/core';
 import { layoutDoc } from '@drawsmith/core/layout';
 import { measure } from '@drawsmith/core/svg';
 import { createTableMeasurer } from '@drawsmith/core/text';
@@ -212,7 +212,7 @@ describe('run', () => {
   });
 
   it('draws a PNG with a font given, and stops at one it cannot use', async () => {
-    const font = join(bundledFontDir(), 'InterArabic-Bold.ttf');
+    const font = join(bundledFontDir(), 'InterArabicFallback-Bold.ttf');
     const io = world(dir);
     expect(
       await run(['render', 'flow.mmd', '--to', 'png', '--font', font], io)
@@ -358,7 +358,7 @@ describe('run', () => {
     // to within the rounding of whole-unit places.
     const frames = async (d: DiagramDoc) => {
       const { sizes } = measure(d, {
-        shapes: defaultShapeRegistry,
+        shapes: shapeRegistry(),
         measurer: createTableMeasurer(DEFAULT_FACES),
       });
       const out = await layoutDoc(d, sizes, { worker: false });

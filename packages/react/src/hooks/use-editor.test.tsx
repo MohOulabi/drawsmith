@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import {
   type DiagramDoc,
-  defaultShapeRegistry,
+  type ShapeDefinition,
+  shapeListProblems,
+  shapeRegistry,
   withCorners,
 } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
@@ -192,8 +194,53 @@ describe('useShapes', () => {
     expect(diamond?.outline(20, 10)).toMatch(/^M/);
   });
 
+  it('gives each its palette group and whether a radius rounds it', () => {
+    const box = (w: number, h: number) => `M0 0H${w}V${h}H0Z`;
+    const shapes: ShapeDefinition[] = [
+      { name: 'custom:plain', size: { w: 80, h: 40 }, outline: box },
+      {
+        name: 'custom:soft',
+        size: { w: 80, h: 40 },
+        outline: box,
+        radius: true,
+        group: 'flowchart',
+      },
+    ];
+    const store = createDiagramStore({ doc: DOC });
+    render(
+      <EditorRoot store={store} shapes={shapes}>
+        <Shapes />
+      </EditorRoot>
+    );
+    const by = new Map(seen.shapes?.map(s => [s.name as string, s]));
+    expect(by.get('rect')).toMatchObject({ group: 'basic', hasRadius: true });
+    expect(by.get('diamond')).toMatchObject({
+      group: 'basic',
+      hasRadius: false,
+    });
+    expect(by.get('delay')?.group).toBe('flowchart');
+    expect(by.get('custom:plain')).toMatchObject({
+      group: 'custom',
+      hasRadius: false,
+    });
+    expect(by.get('custom:soft')).toMatchObject({
+      group: 'flowchart',
+      hasRadius: true,
+    });
+    expect(
+      shapeListProblems([
+        {
+          name: 'custom:bad',
+          size: { w: 80, h: 40 },
+          outline: box,
+          group: 3 as unknown as string,
+        },
+      ])
+    ).toEqual(['shapes[0]: group must be a string']);
+  });
+
   it('gives each a preview drawn as the node it adds, in the theme', async () => {
-    const theme = createTheme({ node: { radii: { rect: 2, round: 10 } } });
+    const theme = createTheme({ node: { radii: { rect: 6, round: 12 } } });
     const store = createDiagramStore({ doc: DOC });
     const { container } = render(
       <EditorRoot store={store} theme={theme}>
@@ -204,13 +251,13 @@ describe('useShapes', () => {
     );
     await ready(container);
     const rect = seen.shapes?.find(s => s.name === 'rect');
-    const outline = withCorners(defaultShapeRegistry, theme.node.radii)
+    const outline = withCorners(shapeRegistry(), theme.node.radii)
       .get('rect')
       .outline(138, 56, { id: '', shape: 'rect' });
     expect(rect?.preview.viewBox).toBe('0 0 138 56');
     expect(rect?.preview.outline).toBe(outline);
     expect(rect?.preview.outline).not.toBe(
-      defaultShapeRegistry.get('rect').outline(138, 56, { id: '' })
+      shapeRegistry().get('rect').outline(138, 56, { id: '' })
     );
     // The session routes and hits on the outline the preview shows.
     expect(

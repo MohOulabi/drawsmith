@@ -3,7 +3,7 @@ import type { Rect } from '../geometry/types';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc, Point } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -51,7 +51,7 @@ describe('the Mermaid flowcharts, measured', () => {
     const doc = imported(text);
     if (!doc) throw new Error('not imported');
     const { sizes } = measure(doc, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
       measurer: MEASURER,
     });
     for (const direction of [
@@ -61,9 +61,9 @@ describe('the Mermaid flowcharts, measured', () => {
       const d = direction === doc.direction ? doc : { ...doc, direction };
       const out = await layoutDoc(d, sizes);
       if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
-      expect(
-        geometryProblems(d, out.geometry, defaultShapeRegistry, sizes)
-      ).toEqual([]);
+      expect(geometryProblems(d, out.geometry, shapeRegistry(), sizes)).toEqual(
+        []
+      );
       expect(out.notes).toEqual([]);
       // Each middle label is on its line or just beside it.
       const far = out.geometry.edges

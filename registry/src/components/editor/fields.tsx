@@ -155,7 +155,12 @@ export function TextField({
     ...data,
   };
   return (
-    <div className={cn('grid gap-1', className)}>
+    <div
+      data-slot='inspector-field'
+      data-mixed={mixed ? '' : undefined}
+      data-refused={wrong !== undefined ? '' : undefined}
+      className={cn('grid gap-1', className)}
+    >
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
@@ -183,15 +188,20 @@ export function TextField({
 export function FieldProblem({
   id,
   text,
+  className,
 }: {
   id: string;
   text: string;
+  className?: string;
 }): React.JSX.Element {
   return (
     <p
       id={id}
       data-slot='field-problem'
-      className='grid grid-cols-[16px_minmax(0,1fr)] gap-1.5 text-meta leading-[1.4] text-ink'
+      className={cn(
+        'grid grid-cols-[16px_minmax(0,1fr)] gap-1.5 text-meta leading-[1.4] text-ink',
+        className
+      )}
     >
       <svg
         viewBox='0 0 20 20'
@@ -350,7 +360,11 @@ export function NumberField({
     return (
       // The letter is the field's label, drawn inside it; its full name is
       // read out with it.
-      <div className={cn('relative', className)}>
+      <div
+        data-slot='inspector-field'
+        data-mixed={mixed ? '' : undefined}
+        className={cn('relative', className)}
+      >
         <label
           htmlFor={id}
           className='pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-meta text-ink-soft'
@@ -362,7 +376,11 @@ export function NumberField({
       </div>
     );
   return (
-    <div className={cn('grid gap-1', className)}>
+    <div
+      data-slot='inspector-field'
+      data-mixed={mixed ? '' : undefined}
+      className={cn('grid gap-1', className)}
+    >
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
@@ -390,6 +408,7 @@ export function InspectorSection({
   const id = React.useId();
   return (
     <section
+      data-slot='inspector-section'
       aria-labelledby={title ? id : undefined}
       className={cn(
         'grid gap-2.5 border-b border-rule px-3.5 pt-2.5 pb-3.5',

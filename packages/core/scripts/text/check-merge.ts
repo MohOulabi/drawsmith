@@ -23,7 +23,7 @@
 //   bun scripts/text/check-merge.ts       (needs fonts/.cache/src, scripts/text/fetch-fonts.sh)
 import { join } from 'node:path';
 import { LAM, LAM_ALEF } from '../../src/text/format.ts';
-import { FACE_FILES, FONTS_DIR } from './lib/fonts.ts';
+import { DEFAULT_FACE_FILES, FONTS_DIR } from './lib/fonts.ts';
 import {
   createHbMeasurer,
   createShaper,
@@ -46,7 +46,6 @@ const ORIGINALS: Record<string, [string, string]> = {
     'NotoSansArabic-SemiBold.ttf',
   ],
   'InterArabic-Bold.ttf': ['Inter-Bold.ttf', 'NotoSansArabic-Bold.ttf'],
-  'InterArabic-Italic.ttf': ['Inter-Italic.ttf', 'NotoSansArabic-Regular.ttf'],
 };
 const LGC: [number, number][] = [
   [0x20, 0x7e],
@@ -86,7 +85,7 @@ function stackMeasurer(fonts: HbFont[]) {
 }
 
 let glyphProblems = 0;
-for (const [file] of FACE_FILES) {
+for (const { fallback: file } of DEFAULT_FACE_FILES) {
   const [interFile, notoFile] = ORIGINALS[file] ?? ['', ''];
   const merged = loadHbFont(join(FONTS_DIR, file));
   const inter = loadHbFont(join(SRC, interFile));

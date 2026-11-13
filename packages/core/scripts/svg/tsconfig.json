@@ -14,6 +14,7 @@
     ".",
     "../text/lib/chrome.ts",
     "../text/lib/fonts.ts",
+    "../text/lib/hb.ts",
     "../../src"
   ],
   /* The scripts draw with the built-in icons of @drawsmith/icons. */

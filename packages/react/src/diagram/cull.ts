@@ -6,7 +6,13 @@
 // created. Edges that reach far out of what is drawn are cut to it (see
 // clip-line.ts).
 
-import type { DiagramDoc, Geometry, Id, ShapeCorners } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  Geometry,
+  Id,
+  ShapeCorners,
+  ShapeDefinition,
+} from '@drawsmith/core';
 import type { DiagramIndex } from '@drawsmith/core/diagram-index';
 import type { Scene } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -139,6 +145,9 @@ export interface CullingOptions {
   /** The corner scale the scene was drawn on, so nodes are hit by the
    *  outline drawn. Absent: the default theme's. */
   corners?: ShapeCorners | undefined;
+  /** The host's own shapes the scene was drawn with, which the index
+   *  hits by their outlines. */
+  shapes?: readonly ShapeDefinition[] | undefined;
   /** Nodes always drawn, wherever the view is: the one in the tab order
    *  and the one with focus, so the keyboard can always reach them. */
   pinned: readonly (Id | null | undefined)[];
@@ -169,7 +178,8 @@ export interface Culling {
  * again every few hundred pixels and the edges never show a gap.
  */
 export function useCulling(options: CullingOptions): Culling {
-  const { scene, doc, geometry, live, wantIndex, pinned, corners } = options;
+  const { scene, doc, geometry, live, wantIndex, pinned, corners, shapes } =
+    options;
   const big = scene !== null && scene.items.length > CULL_ABOVE;
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
@@ -187,7 +197,7 @@ export function useCulling(options: CullingOptions): Culling {
       .then(([core, g]) => {
         if (!alive) return;
         const index = g.createDiagramIndex(doc, geometry, {
-          shapes: core.withCorners(core.defaultShapeRegistry, corners),
+          shapes: core.withCorners(core.shapeRegistry(shapes), corners),
         });
         setPrepared(prepare(scene, index));
       })
@@ -197,7 +207,7 @@ export function useCulling(options: CullingOptions): Culling {
     return () => {
       alive = false;
     };
-  }, [live, scene, doc, geometry, big, wantIndex, corners]);
+  }, [live, scene, doc, geometry, big, wantIndex, corners, shapes]);
 
   // A new scene is drawn whole until its own view says otherwise.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new scene only

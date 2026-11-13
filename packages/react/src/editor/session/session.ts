@@ -18,13 +18,16 @@
 import {
   type DiagramDoc,
   type DiagramEdge,
-  defaultShapeRegistry,
   type EdgePath,
   type Geometry,
   type Id,
   type NodeBox,
+  type PartsError,
   type Point,
+  partsError,
+  partsOf,
   type Rect,
+  type Rule,
   type ShapeRegistry,
   type TextMeasurer,
   withCorners,
@@ -40,10 +43,11 @@ import {
   autoLayoutSelection,
   type Command,
   type CommandRegistry,
+  commandRegistry,
   connectedSelection,
+  connectSelected,
   contextFor,
   type DiagramStore,
-  defaultCommandRegistry,
   deleteElements,
   editorGrid,
   elementStyle,
@@ -71,7 +75,6 @@ import {
 import {
   type BuildSceneOptions,
   DEFAULT_THEME,
-  type IconSet,
   type Measured,
   type MeasureOptions,
   measure,
@@ -81,6 +84,12 @@ import {
   visibility,
 } from '@drawsmith/core/svg';
 import { keyedTheme } from '../../diagram/input-key';
+import {
+  createMarks,
+  isMarkStore,
+  type MarkStore,
+  type Marks,
+} from '../../diagram/marks';
 import { attachClipboard, type ClipboardResult } from '../clipboard';
 import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
 import { isEditableTarget } from '../keys/chord';
@@ -93,7 +102,12 @@ import {
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
 import { carryPath, labeled, straightPath, throughPath } from './carry';
-import type { EditorExtension, ExtensionContext } from './extension';
+import {
+  askRule,
+  type ConnectionRefusal,
+  type ConnectionRule,
+} from './connection-rule';
+import type { ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
   GESTURES,
@@ -116,6 +130,7 @@ import {
   overlayOf,
   sameOverlay,
 } from './overlay';
+import type { EditorParts, SessionParts } from './parts';
 import { boundsOf, type MeasureNode, Picture } from './picture';
 import { createRouteMemory } from './routes';
 import {
@@ -134,31 +149,16 @@ import {
 } from './touch';
 import { boxesOf, type WalkMove, walkSelection } from './walk';
 
-/** Options of `createEditor`. */
-export interface EditorOptions {
+/** Options of `createEditor`: the parts every editing consumer takes
+ *  (see `EditorParts`; `theme`, `fontSet`, `transformScene` and the parts
+ *  in `SessionParts` can be changed later, in place), and the session's
+ *  own. */
+export interface EditorOptions extends EditorParts {
   /** The document and its history. */
   store: DiagramStore;
-  /** The shapes nodes are drawn with. Absent: the built-in ones. */
-  shapes?: ShapeRegistry;
   /** Measures label text. Absent: the default font tables, loaded on
    *  first use. With `fontSet`, measures what the set does not. */
   measurer?: TextMeasurer;
-  /** The host's own fonts, from `createFontSet` in
-   *  `@drawsmith/core/font-set` (loaded only when a set is given): text in
-   *  their families, or in a theme key the set gives, is measured from the
-   *  set's tables everywhere the session measures (the text field and
-   *  pasted Mermaid included), and the theme's stacks for its keys name its
-   *  families first. */
-  fontSet?: FontSet;
-  /** The icons nodes are drawn with. Absent: none. */
-  icons?: IconSet;
-  /** The theme the document is measured and drawn with: its sizes and
-   *  weights decide where things go. Absent: the default one. */
-  theme?: Theme;
-  /** The host's own drawing, applied to every scene the session builds,
-   *  the items built again while something is dragged included: see
-   *  `SceneTransform` in `@drawsmith/core/svg`. */
-  transformScene?: SceneTransform;
   /** Which key does what. Absent: the default bindings for this platform
    *  (`DEFAULT_BINDINGS`). */
   keymap?: SessionKeymap;
@@ -167,12 +167,6 @@ export interface EditorOptions {
   clipboard?: boolean;
   /** Told what each copy, cut and paste did, to say so to the user. */
   onClipboard?: (result: ClipboardResult) => void;
-  /** Where a `command` action finds its command by name. Absent: core's
-   *  `defaultCommandRegistry`. */
-  commands?: CommandRegistry;
-  /** Code to attach to the session, such as a clipboard; each is undone
-   *  when the session is destroyed. */
-  extensions?: readonly EditorExtension[];
   /** Where layout runs; see `layoutDoc`. Absent: a worker in a page. */
   worker?: LayoutWorkerFactory | false;
   /** Milliseconds of each frame the router may take while things are
@@ -185,18 +179,15 @@ export interface EditorOptions {
   routeLimit?: number;
   /** What the editor says. Absent: the English defaults. */
   labels?: Labels;
-  /** The size of nodes the host draws itself, for those whose document
-   *  gives none; see `MeasureOptions.nodeSize`. */
-  nodeSize?: MeasureOptions['nodeSize'];
-  /** Tree layouts only: a parent with more leaf children than this sets
-   *  them in a column under it, when the document is laid out on load and
-   *  by Auto layout; see `LayoutDocOptions.stackLeaves`. Read at each
-   *  layout. Absent: leaves stay in their row. */
-  stackLeaves?: number;
   /** Whether the text of an element may be edited where it is drawn. False
    *  for an element whose label the host's own content replaces: there is
    *  no drawn label to put a field over. Absent: every element's may. */
   textEditable?: (id: Id) => boolean;
+  /** Which connections the interface may make: asked while an edge is
+   *  dragged, on its drop, when an end is moved and by `connectSelected`;
+   *  see `ConnectionRule`. Ops the host applies itself are not asked
+   *  about. Absent: every connection, at no cost. */
+  connectionRule?: ConnectionRule | undefined;
 }
 
 /** A request for a context menu, for a host to draw one. */
@@ -327,6 +318,26 @@ export interface EditorSession {
   /** True once `copyStyle` has kept a style, which `pasteStyle` can
    *  give the selection. */
   hasCopiedStyle(): boolean;
+  /** Gives the session another connection rule (undefined: none). */
+  setConnectionRule(rule: ConnectionRule | undefined): void;
+  /** The last connection the rule refused at a drop or for
+   *  `connectSelected`, until the next press or connection; listeners are
+   *  told when it changes. */
+  getRefusal(): ConnectionRefusal | null;
+  /** The host's marks on drawn elements, which the canvas draws as
+   *  `data-drawsmith-mark` without building the scene again. */
+  readonly marks: MarkStore;
+  /** Replaces every mark; see `MarkStore.set`. */
+  setMarks(marks: Marks): void;
+  /** The host's own rules, as given; see `EditingOptions.rules`. */
+  readonly rules: readonly Rule[];
+  /** Takes the host's parts again, in place: another list of shapes or
+   *  layouts, or other icons, measures and lays the document out again
+   *  as `setTheme` does, keeping the selection, the history and the view;
+   *  other rules or commands change nothing drawn. The same values change
+   *  nothing. Every list is checked first: one that cannot be used throws
+   *  an error naming each problem, and nothing changes. */
+  setParts(parts: SessionParts): void;
 }
 
 /** Room round the diagram when it is fitted, in pixels. */
@@ -364,6 +375,35 @@ const WALKS: Record<string, [WalkMove, boolean]> = {
 const REVEAL_MARGIN = 48;
 const DEFAULT_ROUTE_BUDGET = 6;
 const DEFAULT_ROUTE_LIMIT = 300;
+/** The registries for a host's parts, every list checked first: one that
+ *  cannot be used throws an error naming each problem in every list. */
+function usableParts(parts: SessionParts): {
+  shapes: ShapeRegistry;
+  commands: CommandRegistry;
+} {
+  const problems: string[] = [];
+  const take = <R>(make: () => R): R | undefined => {
+    try {
+      return make();
+    } catch (error) {
+      problems.push(...((error as Partial<PartsError>).problems ?? []));
+      return undefined;
+    }
+  };
+  const read = take(() => partsOf(parts));
+  const commands = take(() => commandRegistry(parts.commands));
+  if (!read || !commands) throw partsError(problems);
+  return { shapes: read.shapes, commands };
+}
+
+/** Whether a picture laid out this way can be edited, its places written
+ *  into the document: a host's own layout's can. */
+function editableMethod(method: string): boolean {
+  return EDITABLE_METHODS.includes(method) || method.startsWith('custom:');
+}
+
+const NO_RULES: readonly Rule[] = [];
+
 const EDITABLE_METHODS: readonly string[] = [
   'layered',
   'arranged',
@@ -555,11 +595,19 @@ export function createEditor(
   options: EditorOptions
 ): EditorSession {
   const { store } = options;
-  const givenShapes = options.shapes ?? defaultShapeRegistry;
+  /** The host's parts in hand: each list as given, and the registries
+   *  made from them, all checked before anything starts. */
+  let given: SessionParts = {
+    shapes: options.shapes,
+    layouts: options.layouts,
+    icons: options.icons,
+    rules: options.rules,
+    commands: options.commands,
+  };
+  let { shapes: givenShapes, commands } = usableParts(given);
   const keymap: SessionKeymap =
     options.keymap ??
     createKeymap(DEFAULT_BINDINGS, { platform: detectPlatform() });
-  const commands = options.commands ?? defaultCommandRegistry;
   const budget = options.routeBudget ?? DEFAULT_ROUTE_BUDGET;
   const limit = options.routeLimit ?? DEFAULT_ROUTE_LIMIT;
   /** The theme the host gave, and the font set. */
@@ -572,6 +620,12 @@ export function createEditor(
       ? keyedTheme(givenTheme ?? DEFAULT_THEME, fontSet)
       : givenTheme;
   let theme = themeOf();
+  let rule = options.connectionRule;
+  let refusal: ConnectionRefusal | null = null;
+  const givenMarks = options.marks;
+  const marks =
+    givenMarks && isMarkStore(givenMarks) ? givenMarks : createMarks();
+  if (givenMarks && !isMarkStore(givenMarks)) marks.set(givenMarks);
   /** The measurer of the font set in hand, made once per set and base. */
   let setMeasured: {
     set: FontSet;
@@ -844,7 +898,16 @@ export function createEditor(
       takePaths(paths);
       flush();
     },
+    rule: () => rule,
+    refuse,
   };
+
+  /** Keeps a refused connection for the host and says why. */
+  function refuse(r: ConnectionRefusal): void {
+    refusal = r;
+    announcement = labels.connectionRefused(r.reason);
+    notify();
+  }
   const gestures: SessionGesture[] = GESTURES.map(make => make(context));
   const placing = gestures.find(isPlace)?.controls as PlaceControls;
   placed = () => placing.get();
@@ -949,6 +1012,7 @@ export function createEditor(
       };
     const laid = await layoutDoc(doc, measured.sizes, {
       shapes,
+      ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(options.stackLeaves !== undefined
         ? { stackLeaves: options.stackLeaves }
         : {}),
@@ -960,7 +1024,7 @@ export function createEditor(
       if (laid.reason === 'aborted') return null;
       return laid.notes[0]?.message ?? labels.layoutFailed;
     }
-    const editable = EDITABLE_METHODS.includes(laid.method);
+    const editable = editableMethod(laid.method);
     const positions: Op[] = [];
     if (editable) {
       const byId = new Map(doc.nodes.map(n => [n.id, n]));
@@ -987,7 +1051,7 @@ export function createEditor(
     return {
       shapes,
       measurer: m,
-      ...(options.icons ? { icons: options.icons } : {}),
+      ...(given.icons ? { icons: given.icons } : {}),
       ...(theme ? { theme } : {}),
       nodeSize: options.nodeSize,
     };
@@ -1669,6 +1733,10 @@ export function createEditor(
       refreshOverlay();
       notify();
     }
+    if (refusal) {
+      refusal = null;
+      notify();
+    }
     if (kind === 'touch' && touchDown(e)) return;
     if (press || !picture) return;
     if (menu) closeMenu();
@@ -2186,7 +2254,33 @@ export function createEditor(
           );
         if (entry.run === tidy || entry.run === tidySelection)
           return runTidy(entry.run as Command<TidyArgs>, args);
-        const out = store.run(entry.run as Command<unknown>, args);
+        // Connecting two selected nodes asks the host's rule first, with
+        // the ports the command would record.
+        const [from, to] = st.selection;
+        if (
+          entry.run === connectSelected &&
+          rule &&
+          from &&
+          to &&
+          st.selection.length === 2 &&
+          lookup(st.doc, from)?.kind === 'node' &&
+          lookup(st.doc, to)?.kind === 'node'
+        ) {
+          const e = (args as { edge?: { fromPort?: string; toPort?: string } })
+            .edge;
+          const q = {
+            from: { id: from, port: e?.fromPort },
+            to: { id: to, port: e?.toPort },
+          };
+          const said = askRule(rule, { ...q, dragging: 'to', doc: st.doc });
+          if (said !== true) {
+            refuse({ ...q, reason: said || undefined });
+            return false;
+          }
+        }
+        const out = store.run(entry.run as Command<unknown>, args, {
+          command: action.name,
+        });
         return out.ok && out.changed;
       }
       case 'host': {
@@ -2382,6 +2476,7 @@ export function createEditor(
           ...(options.stackLeaves !== undefined
             ? { stackLeaves: options.stackLeaves }
             : {}),
+          ...(given.layouts ? { layouts: given.layouts } : {}),
         }
       );
       if (abort.signal.aborted || destroyed) return;
@@ -2476,8 +2571,11 @@ export function createEditor(
         get measurer() {
           return fontSet ? (measurer ?? undefined) : options.measurer;
         },
-        ...(options.icons ? { icons: options.icons } : {}),
-        // Read at each paste, so a theme set later measures what is pasted.
+        // Read at each paste, so icons and a theme given later measure
+        // what is pasted.
+        get icons() {
+          return given.icons;
+        },
         get theme() {
           return theme;
         },
@@ -2592,6 +2690,27 @@ export function createEditor(
       givenTheme = next;
       retheme();
     },
+    get rules() {
+      return given.rules ?? NO_RULES;
+    },
+    setParts(next) {
+      if (destroyed) return;
+      const merged: SessionParts = { ...given, ...next };
+      const usable = usableParts(merged);
+      const redraw =
+        merged.shapes !== given.shapes ||
+        merged.layouts !== given.layouts ||
+        merged.icons !== given.icons;
+      const changed =
+        redraw ||
+        merged.rules !== given.rules ||
+        merged.commands !== given.commands;
+      given = merged;
+      givenShapes = usable.shapes;
+      commands = usable.commands;
+      if (redraw) retheme();
+      else if (changed) notify();
+    },
     setSceneTransform(next) {
       if (destroyed || next === sceneOptions.transformScene) return;
       if (next) sceneOptions.transformScene = next;
@@ -2645,5 +2764,11 @@ export function createEditor(
     isBusy: () => autoAbort !== null,
     getGlide: () => glide,
     hasCopiedStyle: () => copiedStyle !== null,
+    setConnectionRule(next) {
+      rule = next;
+    },
+    getRefusal: () => refusal,
+    marks,
+    setMarks: next => marks.set(next),
   };
 }

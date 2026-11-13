@@ -4,7 +4,7 @@ import type { Geometry, Rect, Sizes } from '../../geometry/types';
 import type { DiagramDoc, Id } from '../../model/types';
 import { here, listFiles, readText } from '../../schema/test-files';
 import { fastestOf } from '../../schema/test-timing';
-import { defaultShapeRegistry } from '../../shapes/registry';
+import { shapeRegistry } from '../../shapes/registry';
 import { measure } from '../../svg/measure/measure';
 import { DEFAULT_FACES } from '../../text/faces/default';
 import { createTableMeasurer } from '../../text/measure';
@@ -29,7 +29,7 @@ const MEASURER = createTableMeasurer(DEFAULT_FACES);
 const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 
 function measured(d: DiagramDoc): Sizes {
-  return measure(d, { shapes: defaultShapeRegistry, measurer: MEASURER }).sizes;
+  return measure(d, { shapes: shapeRegistry(), measurer: MEASURER }).sizes;
 }
 
 /** Lays `d` out and runs every check on it. */
@@ -44,9 +44,7 @@ async function checked(
   });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   expect(out.method).toBe('tree');
-  expect(
-    geometryProblems(d, out.geometry, defaultShapeRegistry, sizes)
-  ).toEqual([]);
+  expect(geometryProblems(d, out.geometry, shapeRegistry(), sizes)).toEqual([]);
   expect(treeProblems(d, out.geometry, sizes, stackLeaves)).toEqual([]);
   return out;
 }
@@ -258,7 +256,7 @@ describe('tree layout', () => {
   it('hits only the edge of a child on its drop, and the top one on the shared trunk', async () => {
     const d = makeTree({ n: 4, star: true });
     const g = (await checked(d)).geometry;
-    const index = createDiagramIndex(d, g, { shapes: defaultShapeRegistry });
+    const index = createDiagramIndex(d, g, { shapes: shapeRegistry() });
     const path = (id: string) =>
       g.edges.find(e => e.id === id)?.points as { x: number; y: number }[];
     // Halfway down the drop to the first child: only its edge is there.
@@ -326,9 +324,9 @@ describe('tree layout time', () => {
     const run = (n: number, window?: number) => {
       const d = makeTree({ n, mixed: true, seed: 5, window });
       const sizes = testSizes(d);
-      const p = prepare(d, sizes, defaultShapeRegistry, []);
+      const p = prepare(d, sizes, shapeRegistry(), []);
       return () => {
-        void layoutTree(d, p, sizes, defaultShapeRegistry, []);
+        void layoutTree(d, p, sizes, shapeRegistry(), []);
       };
     };
     // Random trees, deep and narrow ones, and long chains.

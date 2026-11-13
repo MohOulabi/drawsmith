@@ -16,7 +16,7 @@ import { layoutDoc } from '../../src/layout/index.ts';
 import type { LayoutDocOptions } from '../../src/layout/layout-doc.ts';
 import { fromMermaid } from '../../src/mermaid/index.ts';
 import type { DiagramDoc, DiagramNode } from '../../src/model/types.ts';
-import { defaultShapeRegistry } from '../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../src/shapes/registry.ts';
 import { measure } from '../../src/svg/measure/measure.ts';
 import { DEFAULT_FACES } from '../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../src/text/measure.ts';
@@ -32,7 +32,7 @@ const FIXTURES = join(
   '__fixtures__'
 );
 const measurer = createTableMeasurer(DEFAULT_FACES);
-const shapes = defaultShapeRegistry;
+const shapes = shapeRegistry();
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {

@@ -1,14 +1,18 @@
-import { createTheme, type Theme } from '@drawsmith/core/svg';
+import { createTheme, DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
 
 /*
- * Lineweight's theme for the engine: the sizes, line weights and corners a
- * diagram is laid out and drawn with, and the Galley and Lampblack colours
- * it is scoped with. Pass it to `<Diagram theme={LINEWEIGHT_THEME}>` (or to
- * `Canvas`, `EditorRoot` or `renderDiagram`).
+ * Lineweight's theme for the engine. The engine's default theme is
+ * Lineweight's own (its sizes, line weights, corners and the Galley and
+ * Lampblack colours), so this holds only what a Lineweight page does
+ * differently: it loads Fustat from `@fontsource-variable/fustat`, as
+ * "Fustat Variable", and Cascadia Mono for code. Pass it to
+ * `<Diagram theme={LINEWEIGHT_THEME}>` (or to `Canvas`, `EditorRoot` or
+ * `renderDiagram`).
  *
- * The colours repeat the values of `lineweight.css`, because the engine mixes
- * its tints from plain hex values and a page reads CSS variables; the
- * gallery's check reads both in the page and holds them equal.
+ * Labels are measured with the bundled Fustat tables, which the variable
+ * file draws at the same widths; what Fustat lacks falls back to the
+ * bundled stack after it. The colours are the default theme's, and the
+ * gallery's check holds them equal to `lineweight.css`.
  */
 
 /** The line-weight series: a line's weight says what it is. */
@@ -18,83 +22,21 @@ export const STROKE = { hair: 1, line: 1.4, hand: 2 } as const;
  *  height of what it rounds, so it has no fixed value here. */
 export const RADIUS = { none: 0, soft: 2, round: 10 } as const;
 
-const TEXT = "'Fustat Variable', 'Fustat', system-ui, sans-serif";
+const TEXT = `'Fustat Variable', ${DEFAULT_THEME.fonts.sans}`;
 const CODE = "'Cascadia Mono', ui-monospace, monospace";
 
 /** Lineweight as a `Theme` for every Drawsmith entry that takes one. */
 export const LINEWEIGHT_THEME: Theme = createTheme({
   fonts: { sans: TEXT, serif: TEXT, rounded: TEXT, mono: CODE },
-  node: {
-    fontSize: 14.5,
-    fontWeight: 500,
-    strokeWidth: STROKE.line,
-    padding: 9,
-    color: 'slate',
-    radii: { rect: RADIUS.soft, round: RADIUS.round, lifeline: RADIUS.soft },
-  },
-  edge: {
-    fontSize: 12.5,
-    fontWeight: 500,
-    strokeWidth: STROKE.line,
-    cornerRadius: RADIUS.round,
-    labelRadius: RADIUS.soft,
-    dash: '4 4',
-    arrowScale: 0.9,
-  },
-  frame: {
-    fontSize: 12.5,
-    fontWeight: 600,
-    strokeWidth: STROKE.hair,
-    radius: RADIUS.none,
-    dash: '',
-    titleInset: 10,
-    color: 'slate',
-  },
-  sequence: {
-    stemWidth: STROKE.hair,
-    stemDash: '2 4',
-    actorStrokeWidth: STROKE.line,
-    labelRadius: RADIUS.soft,
-    barRadius: RADIUS.soft,
-  },
-  tint: { soft: 0.1, faint: 0.035 },
-  canvasPadding: 20,
-  light: {
-    background: '#fffefe',
-    surface: '#fffefe',
-    ink: '#191514',
-    muted: '#575150',
-    edge: '#847f7e',
-    selection: '#c8361b',
-    guide: '#c8361b',
-    palette: {
-      slate: '#847f7e',
-      rose: '#a03e46',
-      amber: '#a37734',
-      emerald: '#4c7f5e',
-      teal: '#387e7e',
-      sky: '#3f6e94',
-      indigo: '#3a4763',
-      violet: '#7a5283',
-    },
-  },
-  dark: {
-    background: '#1d1817',
-    surface: '#1d1817',
-    ink: '#ece8e8',
-    muted: '#b5b0af',
-    edge: '#847f7e',
-    selection: '#ff6a4d',
-    guide: '#ff6a4d',
-    palette: {
-      slate: '#847f7e',
-      rose: '#da8184',
-      amber: '#d6ac72',
-      emerald: '#88b898',
-      teal: '#79b8b7',
-      sky: '#86b0d5',
-      indigo: '#95a5c5',
-      violet: '#bb95c4',
-    },
+  // The pigments' names, which an editor's colour picker says.
+  paletteNames: {
+    slate: 'Graphite',
+    rose: 'Madder',
+    amber: 'Ochre',
+    emerald: 'Terre verte',
+    teal: 'Verdigris',
+    sky: 'Woad',
+    indigo: 'Iron gall',
+    violet: 'Folium',
   },
 });

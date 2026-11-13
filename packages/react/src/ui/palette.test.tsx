@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { defaultShapeRegistry } from '@drawsmith/core';
+import { shapeRegistry } from '@drawsmith/core';
 import {
   act,
   cleanup,
@@ -39,7 +39,7 @@ describe('Palette', () => {
       '0 0 138 56'
     );
     expect(rect.querySelector('path')?.getAttribute('d')).toBe(
-      defaultShapeRegistry.get('rect').outline(138, 56, { id: '' })
+      shapeRegistry().get('rect').outline(138, 56, { id: '' })
     );
     // A cylinder brings the rim drawn over its body.
     const cylinder = screen.getByRole('option', { name: 'Cylinder' });

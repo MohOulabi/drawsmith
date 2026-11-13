@@ -1,4 +1,4 @@
-import { createCommandRegistry } from '@drawsmith/core/edit';
+import { commandRegistry } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
 import {
   type EditorAction,
@@ -279,7 +279,7 @@ describe('command registry', () => {
     const bound = new Set(
       DEFAULT_BINDINGS.flatMap(b => ('command' in b ? [b.command] : []))
     );
-    const registry = createCommandRegistry();
+    const registry = commandRegistry();
     for (const { name } of registry.list())
       expect(
         bound.has(name) || name in NOT_BOUND,

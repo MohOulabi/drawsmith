@@ -11,6 +11,7 @@ import {
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
+import { useFocusBack } from '@/components/editor/focus-back';
 import { type EditorLabels, useEditorLabels } from '@/components/editor/labels';
 import { CopyIcon } from '@/components/icons/copy';
 import { ExportIcon } from '@/components/icons/export';
@@ -291,8 +292,13 @@ function ExportBody({
 
   const file = `${safeName(name)}.${format?.extension ?? 'txt'}`;
   return (
-    <div ref={box} className='grid min-w-0 gap-4'>
-      <fieldset className='grid gap-2'>
+    <div
+      ref={box}
+      data-slot='export-body'
+      data-busy={made.status === 'busy' ? '' : undefined}
+      className='grid min-w-0 gap-4'
+    >
+      <fieldset data-slot='export-format' className='grid gap-2'>
         <legend className='mb-2 text-meta font-[650] text-ink'>
           {words.exportFormat}
         </legend>
@@ -319,7 +325,7 @@ function ExportBody({
         </RadioGroup>
       </fieldset>
       {opened.ids.length > 0 ? (
-        <fieldset className='grid gap-2'>
+        <fieldset data-slot='export-scope' className='grid gap-2'>
           <legend className='mb-2 text-meta font-[650] text-ink'>
             {words.exportScope}
           </legend>
@@ -441,6 +447,8 @@ export interface ExportDialogProps {
     | ((defaults: readonly ExportFormat[]) => readonly ExportFormat[]);
   /** The file name without its extension. Default `diagram`. */
   fileName?: string;
+  /** Classes for the dialog, after its own. */
+  className?: string;
 }
 
 /**
@@ -455,6 +463,7 @@ export function ExportDialog({
   onOpenChange,
   formats: given,
   fileName = 'diagram',
+  className,
 }: ExportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
   const formats = React.useMemo(() => {
@@ -462,12 +471,14 @@ export function ExportDialog({
     if (given === undefined) return defaults;
     return typeof given === 'function' ? given(defaults) : given;
   }, [words, given]);
+  const focusBack = useFocusBack();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-dialog='export'
         closeLabel={words.close}
-        className='max-w-lg'
+        onCloseAutoFocus={focusBack}
+        className={cn('max-w-lg', className)}
       >
         <DialogHeader>
           <DialogTitle>{words.exportTitle}</DialogTitle>

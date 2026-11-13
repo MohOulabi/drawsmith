@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDiagramIndex } from '../geometry/diagram-index';
 import type { DiagramDoc } from '../model/types';
 import { distanceToOutline, flattenPath } from '../shapes/outline';
-import { createShapeRegistry, defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { withCorners } from '../shapes/with-corners';
 import type { SceneElement, SceneItem } from '../svg/scene/types';
 import { createTheme } from '../theme/theme';
@@ -60,7 +60,7 @@ describe('the corner scale reaches every outline', () => {
   it('moves edge ends, hits and the drawing together', async () => {
     const plain = await drawn();
     const round = await drawn(ROUND);
-    const shapes = withCorners(defaultShapeRegistry, ROUND.node.radii);
+    const shapes = withCorners(shapeRegistry(), ROUND.node.radii);
     const outline = shapes
       .get('round')
       .outline(138, 56, { id: 'a', shape: 'round' });
@@ -88,7 +88,7 @@ describe('the corner scale reaches every outline', () => {
     const corner = { x: 283, y: 3 };
     const tight = { tolerance: 0 };
     const hitPlain = createDiagramIndex(DOC, plain.geometry, {
-      shapes: defaultShapeRegistry,
+      shapes: shapeRegistry(),
     });
     const hitRound = createDiagramIndex(DOC, round.geometry, { shapes });
     expect(hitPlain.hitTest(corner, tight)?.id).toBe('a');
@@ -97,31 +97,32 @@ describe('the corner scale reaches every outline', () => {
   });
 
   it('leaves the default theme as it was', () => {
-    expect(withCorners(defaultShapeRegistry, createTheme().node.radii)).toBe(
-      defaultShapeRegistry
+    expect(withCorners(shapeRegistry(), createTheme().node.radii)).toBe(
+      shapeRegistry()
     );
   });
 
   it('gives the same registry for the same corners', () => {
-    const a = withCorners(defaultShapeRegistry, { ...ROUND.node.radii });
+    const a = withCorners(shapeRegistry(), { ...ROUND.node.radii });
     const b = withCorners(a, { ...ROUND.node.radii });
     expect(b).toBe(a);
     expect(withCorners(a, createTheme().node.radii)).not.toBe(a);
   });
 
   it('hands the scale to a host shape and keeps its node radius first', () => {
-    const base = createShapeRegistry();
-    const shapes = withCorners(base, ROUND.node.radii);
     const seen: unknown[] = [];
-    shapes.register({
-      name: 'custom:corners-probe',
-      size: { w: 40, h: 20 },
-      outline: (w, h, _n, c) => {
-        seen.push(c?.round);
-        return `M0 0 H${w} V${h} H0 Z`;
+    const base = shapeRegistry([
+      {
+        name: 'custom:corners-probe',
+        size: { w: 40, h: 20 },
+        outline: (w, h, _n, c) => {
+          seen.push(c?.round);
+          return `M0 0 H${w} V${h} H0 Z`;
+        },
       },
-    });
-    expect(base.has('custom:corners-probe')).toBe(true);
+    ]);
+    const shapes = withCorners(base, ROUND.node.radii);
+    expect(shapes.has('custom:corners-probe')).toBe(true);
     shapes
       .get('custom:corners-probe')
       .outline(40, 20, { id: 'n', shape: 'custom:corners-probe' });
@@ -130,7 +131,7 @@ describe('the corner scale reaches every outline', () => {
       .get('round')
       .outline(138, 56, { id: 'n', shape: 'round', style: { radius: 3 } });
     expect(own).toBe(
-      defaultShapeRegistry
+      shapeRegistry()
         .get('rect')
         .outline(138, 56, { id: 'n', style: { radius: 3 } })
     );

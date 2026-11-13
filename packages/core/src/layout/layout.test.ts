@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc } from '../model/types';
-import { registerLayout } from '../plugins/layouts';
-import { createRegistries } from '../plugins/plugin';
+import type { LayoutEngine } from '../parts/layouts';
 import type { ElkGraph, ElkInstance } from './elk-types';
 import { FRAME_PADDING, FRAME_TITLE_GAP } from './graph';
 import { type LayoutDocResult, layoutDoc } from './layout-doc';
@@ -359,11 +358,10 @@ describe('what layered layout does not draw', () => {
 describe('custom layouts', () => {
   const custom = doc({ ...CHAIN, layout: 'custom:acme/row' });
 
-  it('runs the engine registered under the name', async () => {
-    const r = createRegistries();
-    registerLayout(
-      'custom:acme/row',
-      async (d, o) => {
+  it('runs the host layout of that name', async () => {
+    const row: LayoutEngine = {
+      name: 'custom:acme/row',
+      run: async (d, o) => {
         expect(o.sizes.nodes).toHaveLength(3);
         d.nodes.forEach((n, i) => {
           n.x = i * 200;
@@ -371,10 +369,9 @@ describe('custom layouts', () => {
         });
         return { doc: d };
       },
-      r.layouts
-    );
+    };
     const out = await layoutDoc(custom, testSizes(custom), {
-      layouts: r.layouts,
+      layouts: [row],
     });
     expect(out.ok && out.method).toBe('custom:acme/row');
     expect(out.ok && out.geometry.nodes.map(n => n.x)).toEqual([0, 200, 400]);
@@ -382,15 +379,15 @@ describe('custom layouts', () => {
   });
 
   it('falls back to layered when the engine is missing, fails or leaves nodes out', async () => {
-    const r = createRegistries();
-    registerLayout(
-      'custom:acme/broken',
-      async () => {
-        throw new Error('boom');
+    const layouts: LayoutEngine[] = [
+      {
+        name: 'custom:acme/broken',
+        run: async () => {
+          throw new Error('boom');
+        },
       },
-      r.layouts
-    );
-    registerLayout('custom:acme/lazy', async d => ({ doc: d }), r.layouts);
+      { name: 'custom:acme/lazy', run: async d => ({ doc: d }) },
+    ];
     const cases: [string, string][] = [
       ['custom:acme/none', 'custom-layout-missing'],
       ['custom:acme/broken', 'custom-layout-failed'],
@@ -398,10 +395,26 @@ describe('custom layouts', () => {
     ];
     for (const [name, code] of cases) {
       const d = doc({ ...CHAIN, layout: name as DiagramDoc['layout'] });
-      const out = await layoutDoc(d, testSizes(d), { layouts: r.layouts });
+      const out = await layoutDoc(d, testSizes(d), { layouts });
       expect(out.ok && out.method).toBe('layered');
       expect(out.notes.map(n => n.code)).toEqual([code]);
     }
+  });
+
+  it('fails, naming each problem, with a list it cannot use', async () => {
+    const run: LayoutEngine['run'] = async d => ({ doc: d });
+    const out = await layoutDoc(custom, testSizes(custom), {
+      layouts: [
+        { name: 'layered', run },
+        { name: 'custom:acme/row', run },
+        { name: 'custom:acme/row', run },
+      ],
+    });
+    expect(out.ok).toBe(false);
+    expect(out.notes[0]?.message).toContain('layouts[0]: the name "layered"');
+    expect(out.notes[0]?.message).toContain(
+      'layouts[2]: custom:acme/row appears twice'
+    );
   });
 });
 

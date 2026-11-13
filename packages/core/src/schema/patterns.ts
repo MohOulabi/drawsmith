@@ -8,7 +8,7 @@
 export const HEX_COLOR_RE: RegExp =
   /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
-/** `custom:<name>` for a host-registered shape or layout. */
+/** `custom:<name>` for a shape or layout of the host's own. */
 export const CUSTOM_NAME_RE: RegExp =
   /^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/;
 

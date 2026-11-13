@@ -282,10 +282,12 @@
     "fonts:fetch": "sh scripts/text/fetch-fonts.sh",
     "fonts:merge": ".venv/bin/python -I scripts/text/merge-fonts.py",
     "fonts:check": "bun scripts/text/check-merge.ts",
+    "fonts:build": "bun scripts/text/build-fonts.ts",
     "tables": "bun scripts/text/build-tables.ts",
     "check:self": "bun scripts/text/self-check.ts",
     "check:determinism": "bun scripts/text/determinism.ts",
     "check:svg-determinism": "bun scripts/svg/determinism.ts",
+    "check:contrast": "bun scripts/svg/contrast.ts",
     "check:accuracy": "bun scripts/text/accuracy.ts",
     "check:text-size": "bun scripts/text/size.ts"
   },

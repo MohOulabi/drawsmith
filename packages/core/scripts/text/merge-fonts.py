@@ -6,8 +6,9 @@ spikes/export/REPORT.md). The metric tables are built from these same files.
 
 Noto Sans Arabic (1000 units per em) is rescaled to Inter's 2048, then merged
 after Inter, so Inter keeps every code point both fonts have (space, digits,
-Latin punctuation). Noto Sans Arabic has no italic: the italic face takes the
-upright Regular Arabic, as a browser would with font-synthesis off.
+Latin punctuation). These files are no longer the default face: they stand
+behind Fustat for Greek, Cyrillic and the symbols Fustat lacks (see
+scripts/text/build-fonts.ts), and exports draw those from them.
 
 Needs Python 3 and fontTools 4.60.1, pinned:
 
@@ -43,7 +44,6 @@ FACES = [
     ("Medium", "Medium", "Medium"),
     ("SemiBold", "SemiBold", "SemiBold"),
     ("Bold", "Bold", "Bold"),
-    ("Italic", "Italic", "Regular"),
 ]
 
 for face, inter_face, arabic_face in FACES:

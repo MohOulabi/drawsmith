@@ -53,7 +53,7 @@ rehypePlugins: [[rehypeDrawsmith, { colors: 'page' }]];
 With `colors: 'page'`, the default, the SVG holds no colours of its own: every fill and stroke is a CSS variable (`var(--drawsmith-ink)`, `var(--drawsmith-bg)`, …). One SVG then serves light and dark, and switches with the rest of the page. For that, the page must load:
 
 1. **`@drawsmith/core/theme.css`**, which defines the variables: light on `:root`, `.light` and `[data-theme="light"]`, dark on `.dark` and `[data-theme="dark"]`, on any ancestor of the diagram. A site that marks dark mode with a `dark` class or a `data-theme` attribute needs nothing more. Without this stylesheet the variables are undefined and the diagrams draw black.
-2. **`@drawsmith/core/fonts.css`**, which declares the bundled font, "Inter Arabic" (Inter with Noto Sans Arabic, SIL Open Font License), from WOFF2 files beside it. Labels were measured with this font's metrics when the page was built, so this is the font that fits the boxes. Without the stylesheet, the SVG asks for `'Inter Arabic', Inter, system-ui, …` in that order: a site that already loads Inter gets nearly the same widths; any other font may make labels a little wider or narrower than their boxes. Setting `--drawsmith-font` to the site's own font changes the font drawn but not the font measured, with the same effect.
+2. **`@drawsmith/core/fonts.css`**, which declares the bundled font, Fustat, and Inter Arabic (Inter with Noto Sans Arabic) for the Greek, Cyrillic and symbols Fustat lacks, each limited by `unicode-range` (SIL Open Font License), from WOFF2 files beside it. Labels were measured with these fonts' metrics when the page was built, so they are the fonts that fit the boxes. Without the stylesheet, the SVG asks for `Fustat, 'Inter Arabic', system-ui, …` in that order: a site that already loads Fustat gets the same widths; any other font may make labels a little wider or narrower than their boxes. Setting `--drawsmith-font` to the site's own font changes the font drawn but not the font measured, with the same effect.
 
 ```css
 @import '@drawsmith/core/theme.css';
@@ -86,8 +86,14 @@ Words the plugin does not know are left alone for other plugins.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `colors` | `'page'` | `'page'`: colours as CSS variables from the page's `theme.css`. `'light'`, `'dark'`: fixed colours in each SVG. `'system'`: both sets in each SVG, chosen by the reader's system setting, for a page without the stylesheet. |
+| `theme` | the default | A theme from `createTheme`; it joins the cache key by its content. |
+| `fontSet` | none | Your own fonts, from `createFontSet`; it joins the cache key by its `id`. |
 | `icons` | none | An icon set, such as one from `@drawsmith/icons`. |
-| `shapes` | built-in | A shape registry with shapes of your own. |
+| `shapes` | built-in only | A list of your own shapes, `custom:<name>`, added to the built-in ones. |
+| `layouts` | none | A list of your own layouts, `custom:<name>`, which a document asks for as its `layout`. |
+| `nodeSize` | none | The size of nodes a document gives none, in place of the size of their text. |
+| `stackLeaves` | none | Tree layouts: a parent with more leaf children than this stacks them in a column. |
+| `transformScene` | none | Your own drawing, applied to each scene once it is built. |
 | `languages` | `['mermaid', 'drawsmith']` | The fence languages to draw. `drawsmith` blocks hold a Drawsmith document as JSON. |
 | `className` | `'drawsmith'` | The class of each figure. The note above a block that was not drawn gets this class with `-note` after it. |
 | `background` | `true` | Whether each diagram paints its own background. |
@@ -95,7 +101,9 @@ Words the plugin does not know are left alone for other plugins.
 | `onDiagram` | none | Called for every block, in page order, with its status, language, source, title, the whole result (SVG, document, warnings) and whether it came from the cache. |
 | `cache` | `true` | Keep drawings in memory for the life of the process, keyed by a hash of the source and options. |
 | `cacheDir` | none | A folder to keep drawings in across builds, one JSON file each. Delete it to start afresh. |
-| `cacheKey` | none | Added to every cache key: change it when something the key cannot see changes, such as the contents of `icons` or `shapes`. |
+| `cacheKey` | none | Added to every cache key and to the drawings' ids. |
+
+The cache key reads the source, the fence options and the plugin's options, but it cannot see inside your own code: `shapes`, `layouts`, `icons`, `nodeSize` and `transformScene` are told apart in memory by identity, and in `cacheDir` not at all. If you give any of them together with `cacheDir`, set `cacheKey`, and change it whenever what they draw changes (a new version of the package they come from is enough), or a folder kept from an earlier build goes on serving the old drawings.
 
 `clearDrawsmithCache()` empties the memory cache.
 

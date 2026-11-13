@@ -1,6 +1,8 @@
-// Fustat for the tests only, never part of an entry: faces built from
-// `@fontsource-variable/fustat` (dev only) with the table builder, as
-// `drawsmith font add` builds them.
+// Fustat as a host's own font, for the tests only, never part of an entry:
+// faces built from `@fontsource-variable/fustat` (dev only) with the table
+// builder, as `drawsmith font add` builds them. Fustat is also the bundled
+// family, whose name a font set may not take, so these faces carry the
+// package's own name, Fustat Variable.
 import { createFontSet, type FontSet } from '@drawsmith/core/font-set';
 import type { FaceData } from '@drawsmith/core/text';
 import {
@@ -37,6 +39,9 @@ const SUBSETS: readonly [string, string][] = [
   ],
 ];
 
+/** The family the faces are named. */
+export const FUSTAT_FAMILY = 'Fustat Variable';
+
 /** The Fustat face at a weight, Latin then Arabic. */
 export function fustatFace(weight: number): FaceData {
   return stackFaces(
@@ -53,6 +58,7 @@ export function fustatFace(weight: number): FaceData {
           {
             harfbuzz: hb as unknown as HarfBuzz,
             brotli: d => new Uint8Array(brotliDecompressSync(d)),
+            family: FUSTAT_FAMILY,
             weight,
             unicodeRange: range,
           }

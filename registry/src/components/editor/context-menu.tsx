@@ -157,7 +157,7 @@ function ColourRows(): React.JSX.Element | null {
                 className='size-3.5 shrink-0 rounded-soft border border-rule'
                 style={{ background: `var(--drawsmith-${key})` }}
               />
-              {words.pigments[key]}
+              {(words.pigments ?? style.paletteNames)[key]}
             </ContextMenuRadioItem>
           ))}
         </ContextMenuRadioGroup>
@@ -266,6 +266,10 @@ export interface EditorContextMenuProps {
   /** The rows, as a function of the request: absent, the rows for what
    *  was asked about. */
   children?: (request: ContextMenuRequest) => React.ReactNode;
+  /** Rows of the host's own after the menu's rows, as a function of the
+   *  request: the registry's `ContextMenuItem`s, say. What is asked about
+   *  is the menu's `data-subject` (`canvas`, `edge` or `many`). */
+  extraRows?: (request: ContextMenuRequest) => React.ReactNode;
   className?: string;
 }
 
@@ -280,6 +284,7 @@ export interface EditorContextMenuProps {
  */
 export function EditorContextMenu({
   children,
+  extraRows,
   className,
 }: EditorContextMenuProps): React.JSX.Element | null {
   const { request, close } = useContextMenu();
@@ -311,7 +316,28 @@ export function EditorContextMenu({
     );
   }, [request, rtl]);
 
+  // A menu asked for by a long press opens while the finger is down. When
+  // it lifts, the browser follows the touch with mouse events at the same
+  // point, and their press would take focus from the menu to the canvas
+  // under it: that press is kept from moving focus while the menu is open,
+  // until the click that ends the touch.
+  React.useEffect(() => {
+    if (request?.input !== 'touch') return;
+    const keep = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest('.drawsmith-diagram'))
+        e.preventDefault();
+    };
+    const done = () => {
+      window.removeEventListener('mousedown', keep, true);
+      window.removeEventListener('click', done, true);
+    };
+    window.addEventListener('mousedown', keep, true);
+    window.addEventListener('click', done, true);
+    return done;
+  }, [request]);
+
   if (!request) return null;
+  const extra = extraRows?.(request);
   return (
     <ContextMenu
       key={count.current}
@@ -345,6 +371,13 @@ export function EditorContextMenu({
         }}
       >
         {children ? children(request) : <Rows request={request} />}
+        {extra ? (
+          // A host's own rows, set off from the menu's by a rule.
+          <>
+            <ContextMenuSeparator />
+            {extra}
+          </>
+        ) : null}
       </ContextMenuContent>
     </ContextMenu>
   );

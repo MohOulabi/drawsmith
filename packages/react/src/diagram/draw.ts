@@ -17,13 +17,7 @@ import type {
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid/load';
-import type {
-  IconSet,
-  MeasureOptions,
-  Scene,
-  SceneTransform,
-  Theme,
-} from '@drawsmith/core/svg';
+import type { DrawingOptions, Scene, Theme } from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
@@ -34,41 +28,16 @@ export interface DiagramInput {
   doc?: unknown;
 }
 
-/** Options for `drawDiagram`. */
-export interface DrawDiagramOptions {
+/** Options for `drawDiagram`: the drawing's (see `DrawingOptions`), and
+ *  how this drawing runs. */
+export interface DrawDiagramOptions extends DrawingOptions {
   /** Cancels the drawing. A cancelled call resolves to `null`. */
   signal?: AbortSignal;
   /** Where layout runs: a factory for a worker running
    *  `@drawsmith/core/layout/elk-worker`, or `false` for the calling thread.
-   *  Absent: a worker in a browser page, the calling thread elsewhere. */
+   *  Absent: a worker in a browser page, the calling thread elsewhere. A
+   *  host's own layout runs in the calling thread. */
   worker?: LayoutWorkerFactory | false;
-  /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
-   *  Absent: none, and nodes are drawn as if they had no icon. */
-  icons?: IconSet;
-  /** The size of nodes the host draws itself, for those whose document
-   *  gives none; see `MeasureOptions.nodeSize`. Required for custom node
-   *  content (`renderNode`) on nodes without `w` and `h`, since their
-   *  label says nothing of the content's size. */
-  nodeSize?: MeasureOptions['nodeSize'];
-  /** Tree layouts only: a parent with more leaf children than this sets
-   *  them in a column under it, joined to a trunk, which keeps wide org
-   *  charts narrow; see `LayoutDocOptions.stackLeaves`. Absent: leaves
-   *  stay in their row. */
-  stackLeaves?: number;
-  /** The theme to measure and draw with: its sizes, weights and paddings
-   *  decide the layout, so a diagram drawn in one theme and shown in
-   *  another would not fit its labels. Absent: the default theme. */
-  theme?: Theme;
-  /** The host's own fonts, from `createFontSet` in
-   *  `@drawsmith/core/font-set`: text in their families, or in a theme key
-   *  the set gives, is measured from the set's tables (the bundled faces
-   *  measure the rest), and the theme's stacks for its keys name its
-   *  families first. That entry is loaded only when a set is given. The
-   *  page needs the set's `@font-face` rules (`fontFaceCss`). */
-  fontSet?: FontSet;
-  /** The host's own drawing, applied to the scene once it is built: see
-   *  `SceneTransform` in `@drawsmith/core/svg`. */
-  transformScene?: SceneTransform;
   /** The text is the start of a longer text still arriving, such as a
    *  model's reply being streamed: an unfinished last line is held back, so
    *  nothing half-written is drawn, and ids keep their meaning as text is
@@ -179,7 +148,7 @@ export type DiagramResult =
 interface Engine {
   coerceDoc: typeof import('@drawsmith/core').coerceDoc;
   describeDoc: typeof import('@drawsmith/core').describeDoc;
-  shapes: typeof import('@drawsmith/core').defaultShapeRegistry;
+  partsOf: typeof import('@drawsmith/core').partsOf;
   withCorners: typeof import('@drawsmith/core').withCorners;
   measure: typeof import('@drawsmith/core/svg').measure;
   buildScene: typeof import('@drawsmith/core/svg').buildScene;
@@ -201,7 +170,7 @@ function loadEngine(): Promise<Engine> {
     ]).then(([core, svg, layout, text, faces]) => ({
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
-      shapes: core.defaultShapeRegistry,
+      partsOf: core.partsOf,
       withCorners: core.withCorners,
       measure: svg.measure,
       buildScene: svg.buildScene,
@@ -442,8 +411,18 @@ async function draw(
     options.fontSet
   );
   if (signal?.aborted) return null;
+  let parts: ReturnType<Engine['partsOf']>;
+  try {
+    parts = e.partsOf(options);
+  } catch (error) {
+    return {
+      status: 'error',
+      message: messageOf(error),
+      ...report({ warnings, notes }),
+    };
+  }
   // Layout routes to the outlines the scene draws: on the theme's corners.
-  const shapes = e.withCorners(e.shapes, theme?.node.radii);
+  const shapes = e.withCorners(parts.shapes, theme?.node.radii);
   const measured = e.measure(doc, {
     shapes,
     measurer,
@@ -458,6 +437,7 @@ async function draw(
   onProgress?.({ step: 'laying-out', ...counts });
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes,
+    ...(options.layouts ? { layouts: options.layouts } : {}),
     ...(previous ? { previous } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }

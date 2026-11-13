@@ -9,6 +9,7 @@ import {
   serializeJsonSchema,
 } from './src/schema/json-schema.build';
 import { buildOpsJsonSchema } from './src/schema/ops-json-schema.build';
+import { DEFAULT_FACES } from './src/text/faces/default';
 import { themeCss } from './src/theme/css';
 import { DEFAULT_THEME } from './src/theme/theme';
 
@@ -43,45 +44,63 @@ function writeThemeCss(): void {
   );
 }
 
-/* The faces the text tables were built from, as the page must draw them:
-   file name, CSS weight, CSS style. */
-const FONT_FACES: [string, number, 'normal' | 'italic'][] = [
-  ['InterArabic-Regular', 400, 'normal'],
-  ['InterArabic-Medium', 500, 'normal'],
-  ['InterArabic-SemiBold', 600, 'normal'],
-  ['InterArabic-Bold', 700, 'normal'],
-  ['InterArabic-Italic', 400, 'italic'],
-];
+/* The default faces' files by weight. Each face is Fustat, with Inter
+   Arabic behind it for Greek, Cyrillic and the symbols Fustat lacks. */
+const FACE_FILES: Record<number, string> = {
+  400: 'Regular',
+  500: 'Medium',
+  600: 'SemiBold',
+  700: 'Bold',
+};
 
-/* Publishes the merged fonts as dist/fonts/*.woff2 with their licences, and
-   dist/fonts.css (the `./fonts.css` export) declaring them as "Inter Arabic",
-   the family the text tables measure. Labels are sized from those tables, so
-   a page drawing with another font gets labels that do not fit their boxes.
-   `swap` draws the fallback at once and the real face when it arrives, so a
-   diagram is never invisible while its fonts load. The WOFF2 files are made
-   from the TTFs by scripts/text/compress-fonts.py. */
+/* Publishes the default family's files as dist/fonts/*.woff2 with their
+   licences, and dist/fonts.css (the `./fonts.css` export) declaring them
+   as the text tables measure them: "Fustat" for every code point its
+   table measures, and "Inter Arabic", the family after it in the theme's
+   stack, for the code points its table measures (Greek, Cyrillic and some
+   symbols), each file with the `unicode-range` of its table, so a page
+   draws each character in the face it was measured in and loads the
+   second file only when a label needs it. Labels are sized from those
+   tables, so a page drawing with another font gets labels that do not fit
+   their boxes. Fustat has no italic: a browser slants the upright face,
+   which keeps its advances. `swap` draws the fallback at once and the real
+   face when it arrives, so a diagram is never invisible while its fonts
+   load. The files are made by scripts/text/build-fonts.ts. */
 function writeFonts(): void {
   const from = join(import.meta.dir, 'fonts');
   const to = join(import.meta.dir, 'dist/fonts');
   mkdirSync(to, { recursive: true });
-  for (const [file] of FONT_FACES)
-    copyFileSync(join(from, `${file}.woff2`), join(to, `${file}.woff2`));
-  for (const license of ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'])
+  const rules: string[] = [];
+  for (const face of DEFAULT_FACES) {
+    const name = FACE_FILES[face.weight];
+    const ranges = face.unicodeRange ?? [];
+    const files = [`Fustat-${name}.woff2`, `InterArabicFallback-${name}.woff2`];
+    const families = ['Fustat', 'Inter Arabic'];
+    files.forEach((file, i) => {
+      copyFileSync(join(from, file), join(to, file));
+      rules.push(
+        '@font-face {\n' +
+          `  font-family: '${families[i]}';\n` +
+          `  src: url('./fonts/${file}') format('woff2');\n` +
+          `  font-weight: ${face.weight};\n` +
+          '  font-style: normal;\n' +
+          '  font-display: swap;\n' +
+          `  unicode-range: ${(ranges[i] ?? '').replace(/,/g, ', ')};\n` +
+          '}\n'
+      );
+    });
+  }
+  for (const license of [
+    'Fustat-OFL.txt',
+    'Inter-OFL.txt',
+    'NotoSansArabic-OFL.txt',
+  ])
     copyFileSync(join(from, license), join(to, license));
-  const rules = FONT_FACES.map(
-    ([file, weight, style]) =>
-      '@font-face {\n' +
-      "  font-family: 'Inter Arabic';\n" +
-      `  src: url('./fonts/${file}.woff2') format('woff2');\n` +
-      `  font-weight: ${weight};\n` +
-      `  font-style: ${style};\n` +
-      '  font-display: swap;\n' +
-      '}\n'
-  );
   writeFileSync(
     join(import.meta.dir, 'dist/fonts.css'),
-    '/* Drawsmith fonts: Inter 4.1 merged with Noto Sans Arabic 2.013, the\n' +
-      '   faces Drawsmith measures labels with. SIL Open Font License 1.1, see\n' +
+    '/* Drawsmith fonts: Fustat 1.010, and Inter 4.1 merged with Noto Sans\n' +
+      '   Arabic 2.013 for what Fustat lacks, the faces Drawsmith measures\n' +
+      '   labels with. SIL Open Font License 1.1, see fonts/Fustat-OFL.txt,\n' +
       '   fonts/Inter-OFL.txt and fonts/NotoSansArabic-OFL.txt. Generated; do\n' +
       '   not edit by hand. */\n' +
       rules.join('')
@@ -198,6 +217,7 @@ const RENDER_IMPORTS: Record<string, string> = {
   '../coerce': '@drawsmith/core',
   '../describe': '@drawsmith/core',
   '../font-set': '@drawsmith/core/font-set',
+  '../parts': '@drawsmith/core',
   '../shapes': '@drawsmith/core',
   '../layout': '@drawsmith/core/layout',
   '../mermaid': '@drawsmith/core/mermaid',
@@ -285,7 +305,6 @@ export default defineConfig([
       'src/text/faces/500.ts',
       'src/text/faces/600.ts',
       'src/text/faces/700.ts',
-      'src/text/faces/400-italic.ts',
       'src/text/faces/default.ts',
     ],
     /* Without `sourceBase` the layout of dist/ follows the entries' common

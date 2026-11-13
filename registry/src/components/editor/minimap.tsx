@@ -284,12 +284,14 @@ export function Minimap({
     return (
       <div
         data-slot='minimap'
+        data-state='closed'
         data-open='false'
         className={className}
         {...props}
       >
         <button
           type='button'
+          data-slot='minimap-toggle'
           data-action='show-minimap'
           aria-label={words.showMinimap}
           title={words.showMinimap}
@@ -305,6 +307,7 @@ export function Minimap({
   return (
     <div
       data-slot='minimap'
+      data-state='open'
       data-open='true'
       className={cn(
         'relative overflow-hidden rounded-soft border border-rule-strong bg-ground-raised',
@@ -359,6 +362,7 @@ export function Minimap({
       </span>
       <button
         type='button'
+        data-slot='minimap-toggle'
         data-action='hide-minimap'
         aria-label={words.hideMinimap}
         title={words.hideMinimap}

@@ -10,13 +10,13 @@ const SVG =
 describe('the faces an SVG drawn as an image needs', () => {
   it('reads the families, weights and styles a flat SVG draws in', () => {
     const used = usedFaces(flattenSvg(SVG));
-    expect([...used.families].sort()).toEqual(['Inter Arabic', 'Noto Emoji']);
-    expect([...used.faces].sort()).toEqual([
-      '400',
-      '400 italic',
-      '600',
-      '600 italic',
+    expect([...used.families].sort()).toEqual([
+      'Fustat',
+      'Inter Arabic',
+      'Noto Emoji',
     ]);
+    // the bundled family's italic is its upright, leaned
+    expect([...used.faces].sort()).toEqual(['400', '600']);
   });
 
   it('reads them from style attributes too', () => {

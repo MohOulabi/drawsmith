@@ -259,6 +259,17 @@ export interface ConnectMarks {
   target: Rect | null;
   /** The preview has an arrowhead at its last point. */
   head: boolean;
+  /** The node under the pointer that the host's connection rule refuses,
+   *  if any: a drop there changes nothing. */
+  refused: RefusedMark | null;
+}
+
+/** A node a connection may not be made to, with the host's reason. */
+export interface RefusedMark {
+  id: Id;
+  /** Its box, in canvas units. */
+  box: Rect;
+  reason: string | undefined;
 }
 
 /** A handle on the one selected edge: at a bend, or a smaller one at the

@@ -151,7 +151,7 @@ describe('sequence diagrams', () => {
       ) as ScenePath[];
     const line = (id: string): ScenePath =>
       items(id).find(i => i.part === 'edge')?.elements[0] as ScenePath;
-    expect(heads('m0').map(h => h.fill)).toEqual(['var(--drawsmith-teal)']);
+    expect(heads('m0').map(h => h.fill)).toEqual(['var(--drawsmith-slate)']);
     expect(heads('m1')[0]?.fill).toBe('none');
     expect(line('m3').strokeDasharray).toBeDefined();
     expect(heads('m4')[0]?.d.match(/M/g)).toHaveLength(1);

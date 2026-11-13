@@ -1,20 +1,28 @@
 import type { Geometry } from '@drawsmith/core';
-import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
+import type { DrawingOptions } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiagramInput,
   type DiagramProgress,
   type DiagramReport,
   type DiagramResult,
-  type DrawDiagramOptions,
   drawDiagram,
 } from './draw';
 import { inputFingerprint, inputKey, themeKey } from './input-key';
 
-/** Options for `useDiagramScene`: what to draw, and how. */
-export interface DiagramSceneOptions {
+/**
+ * Options for `useDiagramScene`: what to draw, and how (see
+ * `DrawingOptions`). Another icon set, list of shapes or layouts, scene
+ * transform, number for `stackLeaves`, theme with other content or font
+ * set (by its `id`) draws the input again, so keep the same objects
+ * between renders (defined outside the component, or memoised); `nodeSize`
+ * is read when an input is drawn, so changing it alone draws nothing
+ * again. A `prepared` drawing is shown as it was made, since functions
+ * and a host's parts cannot be sent from a server: give `prepareDiagram`
+ * the same ones.
+ */
+export interface DiagramSceneOptions extends DrawingOptions {
   /** Mermaid text, bare or inside a chat reply. Takes precedence over
    *  `doc`. */
   source?: string;
@@ -45,32 +53,6 @@ export interface DiagramSceneOptions {
   /** Where layout runs; see `DrawDiagramOptions.worker`. Read when an input is
    *  drawn, so changing it alone draws nothing again. */
   worker?: LayoutWorkerFactory | false;
-  /** The icons nodes are drawn with; see `DrawDiagramOptions.icons`. Another set
-   *  draws the input again; keep the same set object between renders. */
-  icons?: IconSet;
-  /** The size of nodes the host draws itself; see `DrawDiagramOptions.nodeSize`.
-   *  Read when an input is drawn, so changing it alone draws nothing
-   *  again. */
-  nodeSize?: DrawDiagramOptions['nodeSize'];
-  /** Tree layouts only: stack the leaves of a parent with more than this
-   *  many; see `DrawDiagramOptions.stackLeaves`. Another number draws the
-   *  input again. */
-  stackLeaves?: number;
-  /** The theme to measure and draw with; see `DrawDiagramOptions.theme`.
-   *  A theme with other content draws the input again. `Diagram` also
-   *  gives its root the theme's colours, scoped to it, so a page can show
-   *  diagrams in several themes. */
-  theme?: Theme;
-  /** The host's own fonts; see `DrawDiagramOptions.fontSet`. Another set
-   *  (by its `id`) draws the input again. */
-  fontSet?: FontSet;
-  /** The host's own drawing, applied to every scene drawn: see
-   *  `SceneTransform` in `@drawsmith/core/svg`. Another function draws the
-   *  input again; keep the same function between renders (defined outside
-   *  the component, or memoised). A `prepared` drawing is shown as it was
-   *  made, since a function cannot be sent from a server; give
-   *  `prepareDiagram` the same one. */
-  transformScene?: SceneTransform;
   /** A drawing made ahead of time, on a server, by `prepareDiagram` from
    *  `@drawsmith/react/server`. When it was made from this same input it is
    *  shown at once, with no drawing and no loading state, so a page
@@ -155,8 +137,8 @@ function nextFrame(fn: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** A number for each icon set and each scene transform seen, so a new
- *  one makes a new key. */
+/** A number for each icon set, list of parts and scene transform seen,
+ *  so a new one makes a new key. */
 const SEEN = new WeakMap<object, number>();
 let seenCount = 0;
 
@@ -177,12 +159,8 @@ interface Job {
   key: string;
   input: DiagramInput;
   worker: LayoutWorkerFactory | false | undefined;
-  icons: IconSet | undefined;
-  nodeSize: DrawDiagramOptions['nodeSize'];
-  stackLeaves: number | undefined;
-  theme: Theme | undefined;
-  fontSet: FontSet | undefined;
-  transformScene: SceneTransform | undefined;
+  /** What it is drawn with. */
+  drawing: DrawingOptions;
   /** The text is still arriving: hold back its last line, grow from the
    *  drawing on screen, and start at most once a frame. */
   arriving: boolean;
@@ -216,22 +194,40 @@ interface Arrival {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** The drawing options a hook was given, and no others. */
+function drawingOf(o: DiagramSceneOptions): DrawingOptions {
+  const out: DrawingOptions = {};
+  for (const key of DRAWING_KEYS) if (o[key] !== undefined) set(out, key, o);
+  return out;
+}
+
+function set<K extends keyof DrawingOptions>(
+  out: DrawingOptions,
+  key: K,
+  from: DrawingOptions
+): void {
+  out[key] = from[key];
+}
+
+/** Every drawing option, so none is left behind on its way to
+ *  `drawDiagram`: a key missing here fails to compile. */
+const DRAWING_KEYS = Object.keys({
+  theme: true,
+  fontSet: true,
+  icons: true,
+  shapes: true,
+  layouts: true,
+  transformScene: true,
+  nodeSize: true,
+  stackLeaves: true,
+} satisfies Record<keyof DrawingOptions, true>) as (keyof DrawingOptions)[];
+
 function jobOf(
   baseKey: string,
   options: DiagramSceneOptions,
   arriving: boolean
 ): Job {
-  const {
-    source,
-    doc,
-    worker,
-    icons,
-    nodeSize,
-    stackLeaves,
-    theme,
-    fontSet,
-    transformScene,
-  } = options;
+  const { source, doc, worker } = options;
   const isSource = typeof source === 'string';
   // A document is always worth keeping in place when it is mostly the
   // same; text only while it arrives, or when the host keeps what grew.
@@ -241,12 +237,7 @@ function jobOf(
     key: `${mode}${baseKey}`,
     input: isSource ? { source } : { doc },
     worker,
-    icons,
-    nodeSize,
-    stackLeaves,
-    theme,
-    fontSet,
-    transformScene,
+    drawing: drawingOf(options),
     arriving: arriving && isSource,
     keep,
   };
@@ -277,18 +268,39 @@ function jobOf(
 export function useDiagramScene(
   options: DiagramSceneOptions
 ): DiagramSceneState {
-  const { source, doc, icons, theme, fontSet, transformScene, stackLeaves } =
-    options;
+  const {
+    source,
+    doc,
+    icons,
+    shapes,
+    layouts,
+    theme,
+    fontSet,
+    transformScene,
+    stackLeaves,
+  } = options;
   const fontSetId = fontSet?.id;
   const baseKey = useMemo(
     () =>
       objectKey('i', icons) +
+      objectKey('p', shapes) +
+      objectKey('l', layouts) +
       objectKey('x', transformScene) +
       (theme ? `t${themeKey(theme)}:` : '') +
       (stackLeaves !== undefined ? `s${stackLeaves}:` : '') +
       (fontSetId ? `f${fontSetId}:` : '') +
       inputKey(source, doc),
-    [source, doc, icons, theme, fontSetId, transformScene, stackLeaves]
+    [
+      source,
+      doc,
+      icons,
+      shapes,
+      layouts,
+      theme,
+      fontSetId,
+      transformScene,
+      stackLeaves,
+    ]
   );
   // A prepared drawing of this very input is the first state, here and on
   // the server alike, so hydration finds nothing to change.
@@ -367,14 +379,7 @@ export function useDiagramScene(
     drawDiagram(job.input, {
       signal: alive.signal,
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
-      ...(job.icons ? { icons: job.icons } : {}),
-      ...(job.nodeSize ? { nodeSize: job.nodeSize } : {}),
-      ...(job.stackLeaves !== undefined
-        ? { stackLeaves: job.stackLeaves }
-        : {}),
-      ...(job.theme ? { theme: job.theme } : {}),
-      ...(job.fontSet ? { fontSet: job.fontSet } : {}),
-      ...(job.transformScene ? { transformScene: job.transformScene } : {}),
+      ...job.drawing,
       ...(job.arriving ? { streaming: true } : {}),
       ...(previous ? { previous } : {}),
       ...(onProgress ? { onProgress } : {}),

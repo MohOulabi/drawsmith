@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "bun scripts/check.ts && bun scripts/check-editor.ts && bun scripts/check-panels.ts"
+    "check": "bun scripts/check.ts && bun scripts/check-editor.ts && bun scripts/check-panels.ts && bun scripts/check-slots.ts && bun scripts/check-export.ts && bun scripts/check-input.ts",
+    "check:webkit": "bun scripts/check.ts --engine webkit && bun scripts/check-editor.ts --engine webkit && bun scripts/check-panels.ts --engine webkit && bun scripts/check-slots.ts --engine webkit && bun scripts/check-export.ts --engine webkit && bun scripts/check-input.ts --engine webkit"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",

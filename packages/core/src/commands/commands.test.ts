@@ -14,6 +14,7 @@ import {
   distribute,
   duplicate,
   editorGrid,
+  elementStyle,
   GRID_SIZE,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,
@@ -328,6 +329,28 @@ describe('styleSelection', () => {
       routing: 'curved',
     });
     undoable(FLOW, styleSelection, { style: { fontSize: 18 } }, ['a', 'bc']);
+  });
+
+  it('sets where node labels sit and a node’s link, and clears them', () => {
+    const r = pure(
+      FLOW,
+      styleSelection,
+      { style: { align: 'left', valign: 'top', link: 'https://example.com' } },
+      { selection: ['a', 'ab'] }
+    );
+    expect(node(r.doc, 'a')).toMatchObject({
+      style: { align: 'left', valign: 'top' },
+      link: 'https://example.com',
+    });
+    expect(edge(r.doc, 'ab')).toEqual(edge(FLOW, 'ab'));
+    expect(elementStyle(r.doc, 'a')).not.toHaveProperty('align');
+    expect(elementStyle(r.doc, 'a')).not.toHaveProperty('link');
+    const back = pure(r.doc, styleSelection, {
+      ids: ['a'],
+      style: { align: null, valign: null, link: null },
+    });
+    expect(node(back.doc, 'a')).toEqual(node(FLOW, 'a'));
+    undoable(FLOW, styleSelection, { style: { align: 'right' } }, ['a']);
   });
 
   it('clears with null, never writing a default', () => {

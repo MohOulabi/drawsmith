@@ -12,7 +12,7 @@ import type { Geometry, Rect, Sizes } from '../geometry/types';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc, Direction, Id } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
-import { defaultShapeRegistry } from '../shapes/registry';
+import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
@@ -173,8 +173,7 @@ const MEASURER = createTableMeasurer(DEFAULT_FACES);
 
 /** Sizes measured with the default text tables, as a page measures. */
 export function measuredSizes(doc: DiagramDoc): Sizes {
-  return measure(doc, { shapes: defaultShapeRegistry, measurer: MEASURER })
-    .sizes;
+  return measure(doc, { shapes: shapeRegistry(), measurer: MEASURER }).sizes;
 }
 
 /** Every corpus document that is not a sequence diagram, JSON and Mermaid,

@@ -9,5 +9,11 @@
     "isolatedDeclarations": false,
     "rootDir": "../.."
   },
-  "include": [".", "../text/lib/chrome.ts", "../text/lib/fonts.ts", "../../src"]
+  "include": [
+    ".",
+    "../text/lib/chrome.ts",
+    "../text/lib/fonts.ts",
+    "../text/lib/hb.ts",
+    "../../src"
+  ]
 }

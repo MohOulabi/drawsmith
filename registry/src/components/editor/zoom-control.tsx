@@ -100,6 +100,7 @@ export function ZoomControl({
       {...props}
     >
       <BarButton
+        data-action='zoom-out'
         label={words.zoomOut}
         tooltip='above'
         className='h-7 w-[34px]'
@@ -109,6 +110,7 @@ export function ZoomControl({
       />
       <ZoomReadout />
       <BarButton
+        data-action='zoom-in'
         label={words.zoomIn}
         tooltip='above'
         className='h-7 w-[34px]'
@@ -117,6 +119,7 @@ export function ZoomControl({
         onClick={() => view.zoomIn()}
       />
       <BarButton
+        data-action='fit'
         label={words.fit}
         tooltip='above'
         className='h-7 w-[34px]'

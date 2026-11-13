@@ -4,6 +4,8 @@
 // whose plurals have more forms than English writes each one: Arabic has
 // six, which `Intl.PluralRules('ar')` tells apart.
 
+import type { StepName } from '@drawsmith/core/edit';
+
 /** How many of each kind of element, for strings that count them. */
 export interface ElementCounts {
   readonly nodes: number;
@@ -70,6 +72,24 @@ export type BuiltinCommandName =
   | 'tidySelection'
   | 'toggleGrid'
   | 'ungroup';
+
+/** What the title of an undo step is made from, as `stepTitle` reads it
+ *  from the step's name. */
+export interface StepWords {
+  /** How many elements the step acted on (0 for the diagram itself). */
+  readonly count: number;
+  /** What the first of them was called, on one line; empty when it had no
+   *  name or label, or when there were more than two. */
+  readonly name: string;
+  /** What the second was called: for a new line, the end it goes to. */
+  readonly other: string;
+  /** The one plain argument the step recorded: a new label, a direction,
+   *  whether something was hidden or locked. */
+  readonly value: string | number | boolean | null | undefined;
+}
+
+/** The title of a step, from what it recorded. */
+export type StepTitle = (step: StepWords) => string;
 
 /** The session's own actions a control can offer: what Undo, Redo,
  *  Delete, Select all and Escape do. */
@@ -170,15 +190,30 @@ export interface Labels {
    *  nodes without a group covering what it does not hold, so nothing
    *  changed. */
   readonly autoLayoutLocked: string;
+  /** The title of the undo step each built-in command makes, which a
+   *  history list shows. The gestures make the steps of the commands they
+   *  run: a drag `moveBy`, a resize `resize`, typing `relabel`, a bend
+   *  `setWaypoints`, a placed node `addNode`, a drawn line `connect` or
+   *  `reconnect`, a run of arrow keys one `moveBy`. A host command's step
+   *  is titled by an entry under its own name when the host gives one,
+   *  else by the words of its name. */
+  readonly steps: Readonly<Record<BuiltinCommandName, StepTitle>>;
+  /** The title of a step nothing named, such as plain ops a host applied. */
+  readonly stepUnnamed: string;
+  /** Said when a connection is dropped where the host's connection rule
+   *  refuses it, with the host's reason when it gave one. */
+  connectionRefused(reason: string | undefined): string;
 }
 
 /** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
 export type LabelsInput = Partial<
-  Omit<Labels, 'tools' | 'commands' | 'actions'>
+  Omit<Labels, 'tools' | 'commands' | 'actions' | 'steps'>
 > & {
   readonly tools?: Partial<Labels['tools']>;
   readonly commands?: Partial<Labels['commands']>;
   readonly actions?: Partial<Labels['actions']>;
+  /** Step titles by command name: built-in ones, and a host's own. */
+  readonly steps?: Readonly<Record<string, StepTitle>>;
 };
 
 function many(n: number, one: string, more: string): string {
@@ -207,6 +242,25 @@ export function wordsOf(name: string): string {
     .toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** One element by its name, else a count of them. */
+function els(w: StepWords): string {
+  return w.count === 1 && w.name
+    ? w.name
+    : many(w.count, 'element', 'elements');
+}
+
+/** A name, else words for a thing of that kind. */
+function or(name: string, fallback: string): string {
+  return name || fallback;
+}
+
+const DIRECTIONS: Readonly<Record<string, string>> = {
+  TB: 'top to bottom',
+  BT: 'bottom to top',
+  LR: 'left to right',
+  RL: 'right to left',
+};
 
 const SHAPE_NAMES: Readonly<Record<string, string>> = {
   rect: 'Rectangle',
@@ -331,7 +385,89 @@ export const DEFAULT_LABELS: Labels = {
   autoLayoutNoRoom: 'No room to lay the selection out here.',
   autoLayoutLocked:
     'No room to lay the diagram out round its locked nodes without one group covering another.',
+  steps: {
+    addNode: w => `Added ${or(w.name, 'a node')}`,
+    addRow: w => `Added a row to ${or(w.name, 'a box')}`,
+    addWaypoint: () => 'Added a bend',
+    align: w => `Aligned ${els(w)}`,
+    autoLayout: () => 'Laid out the diagram',
+    autoLayoutSelection: w => `Laid out ${els(w)}`,
+    bringForward: w => `Brought ${els(w)} forward`,
+    bringToFront: w => `Brought ${els(w)} to the front`,
+    clearWaypoints: w => `Reset the route of ${els(w)}`,
+    connect: w =>
+      `Connected ${or(w.name, 'a node')} to ${or(w.other, 'a node')}`,
+    connectSelected: w =>
+      `Connected ${or(w.name, 'a node')} to ${or(w.other, 'a node')}`,
+    deleteElements: w => `Deleted ${els(w)}`,
+    distribute: w => `Spaced ${els(w)} evenly`,
+    duplicate: w => `Duplicated ${els(w)}`,
+    frameSelection: w => (w.count > 1 ? `Framed ${els(w)}` : 'Added a frame'),
+    group: w => (w.count > 1 ? `Grouped ${els(w)}` : 'Made a group'),
+    insertTemplate: () => 'Inserted a template',
+    moveBy: w => `Moved ${els(w)}`,
+    moveGroup: w => `Moved ${els(w)} in the list`,
+    moveLayer: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
+    moveWaypoint: () => 'Moved a bend',
+    paste: w => `Pasted ${els(w)}`,
+    patch: w => `Changed ${els(w)}`,
+    reconnect: w => `Reconnected ${or(w.name, 'a line')}`,
+    relabel: w => (w.value ? `Renamed ${w.value}` : `Cleared ${els(w)}`),
+    removeRow: w => `Removed a row from ${or(w.name, 'a box')}`,
+    removeWaypoint: () => 'Removed a bend',
+    renameGroup: w =>
+      w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
+    reorderLayer: w => `Reordered ${els(w)}`,
+    resize: w => `Resized ${els(w)}`,
+    sendBackward: w => `Sent ${els(w)} backward`,
+    sendToBack: w => `Sent ${els(w)} to the back`,
+    setBackground: () => 'Changed the background',
+    setCollapsed: w => `${w.value ? 'Collapsed' : 'Expanded'} ${els(w)}`,
+    setDirection: w =>
+      `Set the direction to ${DIRECTIONS[String(w.value)] ?? w.value}`,
+    setGrid: w => (w.value === 'none' ? 'Hid the grid' : 'Showed the grid'),
+    setGridSize: w => `Set the grid to ${w.value}`,
+    setGroup: w => `Changed the frame of ${els(w)}`,
+    setHidden: w => `${w.value ? 'Hid' : 'Showed'} ${els(w)}`,
+    setLayout: () => 'Changed the layout',
+    setLocked: w => `${w.value ? 'Locked' : 'Unlocked'} ${els(w)}`,
+    setMessageY: () => 'Moved a message',
+    setRow: w => `Edited a row of ${or(w.name, 'a box')}`,
+    setWaypoints: w => `Bent ${or(w.name, 'a line')}`,
+    styleSelection: w => `Restyled ${els(w)}`,
+    tidy: () => 'Tidied up the diagram',
+    tidySelection: w => `Tidied up ${els(w)}`,
+    toggleGrid: () => 'Turned the grid on or off',
+    ungroup: w => `Ungrouped ${els(w)}`,
+  },
+  stepUnnamed: 'Edited',
+  connectionRefused: reason =>
+    reason ? `Not connected: ${reason}` : 'Not connected.',
 };
+
+/**
+ * The title a person reads for an undo step: the words the caller gave
+ * it, else the dictionary's title for its command, else the words of the
+ * command's name, else `stepUnnamed`.
+ */
+export function stepTitle(
+  step: StepName,
+  labels: Labels = DEFAULT_LABELS
+): string {
+  if (step.label) return step.label;
+  const command = step.command;
+  if (!command) return labels.stepUnnamed;
+  const title = (labels.steps as Readonly<Record<string, StepTitle>>)[command];
+  if (!title) return wordsOf(command);
+  const names = step.names ?? [];
+  const line = (n: string | undefined) => (n ?? '').replace(/\s+/g, ' ').trim();
+  return title({
+    count: step.ids?.length ?? 0,
+    name: line(names[0]),
+    other: line(names[1]),
+    value: step.value,
+  });
+}
 
 /** A part of a dictionary over another, the defaults unless given. */
 export function mergeLabels(
@@ -345,6 +481,7 @@ export function mergeLabels(
     tools: { ...base.tools, ...input.tools },
     commands: { ...base.commands, ...input.commands },
     actions: { ...base.actions, ...input.actions },
+    steps: { ...base.steps, ...input.steps },
   } as Labels;
 }
 

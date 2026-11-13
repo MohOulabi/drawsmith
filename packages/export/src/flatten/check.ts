@@ -2,6 +2,7 @@ import { needsMixing } from './color';
 import { parseDeclarations, splitTop } from './css';
 import {
   DEFAULT_EMOJI_FAMILY,
+  DEFAULT_FALLBACK_FAMILY,
   DEFAULT_FONT_FAMILY,
   DEFAULT_ITALIC_WEIGHTS,
   DEFAULT_WEIGHTS,
@@ -11,12 +12,13 @@ import { attr, parseXml, type XmlElement } from './xml';
 
 /** What `checkFlatSvg` holds a flat SVG to. */
 export interface FlatCheckOptions {
-  /** The font families that exist as faces. Absent: `Inter Arabic` and
-   *  `Noto Emoji`. */
+  /** The font families that exist as faces. Absent: `Fustat`, `Inter
+   *  Arabic` and `Noto Emoji`. */
   families?: readonly string[];
   /** The weights an upright face exists for. Absent: 400 to 700. */
   weights?: readonly number[];
-  /** The weights an italic face exists for. Absent: 400. */
+  /** The weights an italic face exists for. Absent: those of the upright
+   *  faces. */
   italicWeights?: readonly number[];
 }
 
@@ -44,7 +46,11 @@ export function checkFlatSvg(
   options: FlatCheckOptions = {}
 ): string[] {
   const families = new Set(
-    options.families ?? [DEFAULT_FONT_FAMILY, DEFAULT_EMOJI_FAMILY]
+    options.families ?? [
+      DEFAULT_FONT_FAMILY,
+      DEFAULT_FALLBACK_FAMILY,
+      DEFAULT_EMOJI_FAMILY,
+    ]
   );
   const weights = options.weights ?? DEFAULT_WEIGHTS;
   const italicWeights = options.italicWeights ?? DEFAULT_ITALIC_WEIGHTS;

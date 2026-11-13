@@ -1,8 +1,10 @@
 /**
- * Fustat for tests only (nothing in an entry imports this): an open-licence
- * design with Latin and Arabic in one family, from the dev dependency
- * `@fontsource-variable/fustat`, which ships it as variable WOFF 2.0 files
- * split by script with a `unicode-range` each. Faces are built here with
+ * Fustat as a host's own font, for tests only (nothing in an entry imports
+ * this): an open-licence design with Latin and Arabic in one family, from
+ * the dev dependency `@fontsource-variable/fustat`, which ships it as
+ * variable WOFF 2.0 files split by script with a `unicode-range` each. It
+ * is also the bundled family, whose name a font set may not take, so these
+ * faces carry the package's own name, Fustat Variable. Faces are built here with
  * the table builder, as `drawsmith font add` builds them, and HarfBuzz
  * measures the same files for comparison, splitting text by file as a page
  * does by `unicode-range`. Node is reached through dynamic imports, since
@@ -47,6 +49,9 @@ export const harfbuzz: HarfBuzz = (await import(HB)) as unknown as HarfBuzz;
 const resolve = nodeModule.createRequire(
   (import.meta as unknown as { url: string }).url
 ).resolve;
+
+/** The family the faces are named. */
+export const FUSTAT_FAMILY = 'Fustat Variable';
 
 /** The script subsets, in the order the measurer reads them, with the
  *  `unicode-range` the package's own stylesheet gives each. */
@@ -94,6 +99,7 @@ export function fustatFace(weight: number): FaceData {
           buildFace(fustatFile(s.name), {
             harfbuzz,
             brotli,
+            family: FUSTAT_FAMILY,
             weight,
             unicodeRange: s.range,
           }).face

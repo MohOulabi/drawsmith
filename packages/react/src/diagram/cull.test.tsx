@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import {
   type DiagramDoc,
-  defaultShapeRegistry,
   describeDoc,
   type Geometry,
+  shapeRegistry,
 } from '@drawsmith/core';
 import { createDiagramIndex } from '@drawsmith/core/diagram-index';
 import { buildScene, measure } from '@drawsmith/core/svg';
@@ -44,7 +44,7 @@ function sized(width: number | undefined, height = 0): void {
 }
 
 const MEASURER = createTableMeasurer(DEFAULT_FACES);
-const SHAPES = defaultShapeRegistry;
+const SHAPES = shapeRegistry();
 
 /** A grid of `count` nodes, `columns` wide, each joined to the next one in
  *  its row, drawn without a layout engine. */

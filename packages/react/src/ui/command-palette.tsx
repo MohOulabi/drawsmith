@@ -91,8 +91,8 @@ export interface CommandPaletteProps {
 }
 
 /** The built-in commands a person runs on the selection with no other
- *  arguments. A command registered with `args` is listed when it needs
- *  none, and one registered without saying is taken to need none. Delete
+ *  arguments. A host's command is listed when its `takesArgs` is false,
+ *  and one that does not say is taken to need none. Delete
  *  is the session's own action, so its command is left out. */
 const ARGUMENT_FREE: readonly string[] = [
   'duplicate',

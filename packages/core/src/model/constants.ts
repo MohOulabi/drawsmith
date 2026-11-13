@@ -36,8 +36,7 @@ export const LAYOUTS = ['layered', 'radial', 'tree'] as const;
 /**
  * The built-in shape catalogue: today's 53 shapes less `frame` (a frame is a
  * group in v1, not a node), each pure geometry derived from the node's box.
- * Hosts register more with `registerShape` and reference them as
- * `custom:<name>`. Outlines, default sizes and ports live in the shape
+ * Hosts give more as `shapes` and reference them as `custom:<name>`. Outlines, default sizes and ports live in the shape
  * registry, not here.
  */
 export const BUILTIN_SHAPES = [

@@ -139,8 +139,24 @@ describe('fonts', () => {
     );
     expect(out).toContain('font-weight="600">a<');
     expect(out).toContain('font-weight="700">b<');
-    expect(out).toContain('font-weight="400" font-style="italic">c<');
-    expect(out).toContain('font-style="italic" font-weight="400">d<');
+    // the bundled family has no italic: the upright is leaned about the
+    // baseline, as a browser leans it, and set upright for the renderer
+    expect(out).toContain(
+      'font-weight="600" font-style="normal" transform="matrix(1 0 -0.25 1 0 0)">c<'
+    );
+    expect(out).toContain(
+      '<g font-weight="700"><text x="0" y="0" font-style="normal" transform="matrix(1 0 -0.25 1 0 0)">d<'
+    );
+    expect(
+      flattenSvg(svg('<text x="4" y="30" font-style="italic">e</text>'))
+    ).toContain('transform="matrix(1 0 -0.25 1 7.5 0)">e<');
+    // a family of the host's is left as it is
+    expect(
+      flattenSvg(
+        svg('<text y="30" font-family="Brand" font-style="italic">f</text>'),
+        { families: { available: ['Brand'] } }
+      )
+    ).toContain('font-style="italic">f<');
     expect(checkFlatSvg(out)).toEqual([]);
   });
 
@@ -153,12 +169,16 @@ describe('fonts', () => {
       ),
       { families: { mono: 'Inter Arabic Mono' } }
     );
-    expect(out).toContain(`style="font-family:'Inter Arabic', 'Noto Emoji'"`);
+    expect(out).toContain(
+      `style="font-family:Fustat, 'Inter Arabic', 'Noto Emoji'"`
+    );
     expect(out).toContain(`font-family="'Inter Arabic Mono', 'Noto Emoji'">a<`);
-    expect(out).toContain(`font-family="'Inter Arabic', 'Noto Emoji'">b<`);
+    expect(out).toContain(
+      `font-family="Fustat, 'Inter Arabic', 'Noto Emoji'">b<`
+    );
     expect(
       checkFlatSvg(out, {
-        families: ['Inter Arabic', 'Inter Arabic Mono', 'Noto Emoji'],
+        families: ['Fustat', 'Inter Arabic', 'Inter Arabic Mono', 'Noto Emoji'],
       })
     ).toEqual([]);
     expect(checkFlatSvg(out)).toEqual([
@@ -176,14 +196,13 @@ describe('fonts', () => {
     const out = flattenSvg(svg(body), {
       families: { available: ['Slanted Face', 'خط النسخ'] },
     });
-    const kept = `'Slanted Face', 'Inter Arabic', 'Noto Emoji'`;
+    const bundled = `Fustat, 'Inter Arabic', 'Noto Emoji'`;
+    const kept = `'Slanted Face', ${bundled}`;
     expect(out).toContain(`font-family="${kept}">a<`);
     expect(out).toContain(`font-family="${kept}">b<`);
-    expect(out).toContain(
-      `font-family="'خط النسخ', 'Inter Arabic', 'Noto Emoji'">c<`
-    );
-    expect(out).toContain(`font-family="'Inter Arabic', 'Noto Emoji'">d<`);
-    expect(out).toContain(`font-family="'Inter Arabic', 'Noto Emoji'">e<`);
+    expect(out).toContain(`font-family="'خط النسخ', ${bundled}">c<`);
+    expect(out).toContain(`font-family="${bundled}">d<`);
+    expect(out).toContain(`font-family="${bundled}">e<`);
     // with no face for it, a family is drawn in the bundled one, as before
     expect(flattenSvg(svg(body))).not.toContain('Slanted');
     // the check names a family that has no face
@@ -194,7 +213,13 @@ describe('fonts', () => {
     ]);
     expect(
       checkFlatSvg(out, {
-        families: ['Inter Arabic', 'Noto Emoji', 'Slanted Face', 'خط النسخ'],
+        families: [
+          'Fustat',
+          'Inter Arabic',
+          'Noto Emoji',
+          'Slanted Face',
+          'خط النسخ',
+        ],
       })
     ).toEqual([]);
   });
@@ -205,18 +230,18 @@ describe('fonts', () => {
     const style = `#d{--drawsmith-font-mono:'Slanted Face', monospace}`;
     const available = { available: ['Slanted Face'] };
     expect(flattenSvg(svg(body, '', style), { families: available })).toContain(
-      `font-family="'Slanted Face', 'Inter Arabic', 'Noto Emoji'">a<`
+      `font-family="'Slanted Face', Fustat, 'Inter Arabic', 'Noto Emoji'">a<`
     );
     // the theme's own stack names a system font, which no face is given for
     expect(flattenSvg(svg(body), { families: available })).toContain(
-      `font-family="'Inter Arabic', 'Noto Emoji'">a<`
+      `font-family="Fustat, 'Inter Arabic', 'Noto Emoji'">a<`
     );
     const theme = {
       ...DEFAULT_THEME,
       fonts: { ...DEFAULT_THEME.fonts, mono: 'Slanted Face, monospace' },
     };
     expect(flattenSvg(svg(body), { theme, families: available })).toContain(
-      `font-family="'Slanted Face', 'Inter Arabic', 'Noto Emoji'">a<`
+      `font-family="'Slanted Face', Fustat, 'Inter Arabic', 'Noto Emoji'">a<`
     );
     // a family set for the key wins
     expect(

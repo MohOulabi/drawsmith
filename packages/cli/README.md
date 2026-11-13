@@ -48,7 +48,7 @@ A README that shows the right picture in each mode:
 </picture>
 ```
 
-Labels are measured with the bundled font, "Inter Arabic". An SVG shown as an image cannot load fonts, so it draws with Inter if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
+Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, Cyrillic and the symbols Fustat lacks). An SVG shown as an image cannot load fonts, so it draws with Fustat if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
 **PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--font` (Noto Sans CJK, for example).
 
@@ -202,3 +202,11 @@ jobs:
 ## From code
 
 `run(argv, io)` runs a command line and gives its exit code, without exiting; `io` stands in for the working folder, the streams and the environment. To draw one diagram in code, use `renderDiagram` from `@drawsmith/core/render`, which this command draws with.
+
+`run(argv, io, options)` takes what a command line cannot: the drawing options `renderDiagram` takes (your own `shapes` and `layouts`, `icons`, `nodeSize`, `stackLeaves`, `transformScene`, a `theme` or a `fontSet`), which `render` draws with and `layout` lays out with (a `--theme` file wins over `theme`), and your own `rules`, which `check` runs over every file it reads. A rule's findings are errors among the file's problems, at the place its path names, with the rule's name after the message:
+
+```
+services.json:5:5: error: nodes[0]: api has no owner. (custom:owner) [no-owner]
+```
+
+A list that cannot be used is a usage mistake (exit 2), with each problem named. A document laid out by a layout of your own is laid out by it every time, so `layout` writes no places for it.

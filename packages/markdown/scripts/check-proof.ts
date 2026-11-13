@@ -149,7 +149,7 @@ try {
   check(
     'labels are set in the bundled font',
     await evaluate<boolean>(
-      `document.fonts.check('500 15px "Inter Arabic"') && [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Inter Arabic' && f.status === 'loaded')`
+      `document.fonts.check('500 15px Fustat') && [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Fustat' && f.status === 'loaded')`
     )
   );
   check(

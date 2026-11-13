@@ -2,6 +2,7 @@
    selected element where its fields make sense. */
 
 import type {
+  Align,
   ArrowHead,
   Color,
   DiagramDoc,
@@ -12,6 +13,7 @@ import type {
   Padding,
   Routing,
   ShapeName,
+  VAlign,
 } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
@@ -57,6 +59,15 @@ export interface StylePatch {
    *  clears the message's own `toHead` and `dash` unless this patch sets
    *  them. */
   messageType?: MessageType | null;
+  /** Horizontal alignment of node labels. */
+  align?: Align | null;
+  /** Vertical alignment of node labels. */
+  valign?: VAlign | null;
+  /** A node's link (`DiagramNode.link`). It is not part of a look, so
+   *  `elementStyle` leaves it out, as it leaves out alignment. A link the
+   *  document would not keep (see `isUsableLink`) is refused with the
+   *  rest of the batch. */
+  link?: string | null;
 }
 
 /** Arguments of `styleSelection`. */
@@ -78,6 +89,10 @@ const STYLE_KEYS = {
   group: [...SHARED, 'fill', 'radius'],
   edge: SHARED,
 } as const;
+
+/** Where a node's label sits: set by `styleSelection`, not part of the
+ *  look `elementStyle` copies. */
+const PLACE = ['align', 'valign'];
 
 type Fields = Record<string, unknown>;
 
@@ -127,7 +142,8 @@ export const styleSelection: Command<StyleArgs> = (ctx, args) => {
       } else set[key] = value;
     };
     const styleSet: Fields = {};
-    for (const key of STYLE_KEYS[found.kind])
+    const keys: readonly string[] = STYLE_KEYS[found.kind];
+    for (const key of found.kind === 'node' ? [...keys, ...PLACE] : keys)
       if (s[key] !== undefined && s[key] !== style[key]) {
         if (s[key] !== null) styleSet[key] = s[key];
         else if (style[key] !== undefined) unset.push(`style.${key}`);
@@ -145,6 +161,7 @@ export const styleSelection: Command<StyleArgs> = (ctx, args) => {
         if (el.h !== undefined) unset.push('h');
       }
       change('icon', s.icon, el.icon);
+      change('link', s.link, el.link);
     } else if (found.kind === 'edge') {
       const message = el.variant === 'message';
       if (!message) change('routing', s.routing, el.routing);

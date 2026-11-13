@@ -79,37 +79,37 @@ export interface RectOptions {
 /** The sizes and stroke widths the scene draws with, where an index needs
  *  them. Defaults are the default theme's. */
 export interface IndexTheme {
-  /** An edge's stroke width. Default 1.6. */
+  /** An edge's stroke width. Default 1.4. */
   edgeStrokeWidth: number;
-  /** How far round an orthogonal edge's corners are. Default 8. */
+  /** How far round an orthogonal edge's corners are. Default 10. */
   edgeCornerRadius: number;
-  /** A node's stroke width. Default 1.6. */
+  /** A node's stroke width. Default 1.4. */
   nodeStrokeWidth: number;
-  /** A frame's stroke width. Default 1.6. */
+  /** A frame's stroke width. Default 1. */
   frameStrokeWidth: number;
-  /** A frame's corner radius. Default 12. */
+  /** A frame's corner radius. Default 0. */
   frameRadius: number;
-  /** A frame title's inset from the frame's corner. Default 12. */
+  /** A frame title's inset from the frame's corner. Default 10. */
   frameTitleInset: number;
-  /** A lifeline stem's width. Default 1.4. */
+  /** A lifeline stem's width. Default 1. */
   stemWidth: number;
   /** Half the size of the cross ending a destroyed lifeline. Default 8. */
   destroySize: number;
-  /** How large arrowheads are drawn. Default 1. */
+  /** How large arrowheads are drawn. Default 0.9. */
   arrowScale: number;
 }
 
 /** Defaults that match the default theme (checked by a test). */
 export const INDEX_THEME: IndexTheme = {
-  edgeStrokeWidth: 1.6,
-  edgeCornerRadius: 8,
-  nodeStrokeWidth: 1.6,
-  frameStrokeWidth: 1.6,
-  frameRadius: 12,
-  frameTitleInset: 12,
-  stemWidth: 1.4,
+  edgeStrokeWidth: 1.4,
+  edgeCornerRadius: 10,
+  nodeStrokeWidth: 1.4,
+  frameStrokeWidth: 1,
+  frameRadius: 0,
+  frameTitleInset: 10,
+  stemWidth: 1,
   destroySize: 8,
-  arrowScale: 1,
+  arrowScale: 0.9,
 };
 
 /** Options for `createDiagramIndex`. */

@@ -18,6 +18,7 @@ import type { Command, DiagramStore } from '@drawsmith/core/edit';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
 import type { Labels } from '../../labels';
+import type { ConnectionRefusal, ConnectionRule } from '../connection-rule';
 import type { FieldEvent, FieldReply } from '../field';
 import type { OverlayParts } from '../overlay';
 import type { MeasureNode, Picture } from '../picture';
@@ -136,6 +137,11 @@ export interface GestureContext {
    *  picture is drawn again; cancelling the live edit puts back the old
    *  ones. */
   drawPaths(paths: readonly EdgePath[]): void;
+  /** The host's connection rule, if it gave one. */
+  rule(): ConnectionRule | undefined;
+  /** Says that a connection was refused at a drop: the session keeps it
+   *  for the host and says the reason in its announcement. */
+  refuse(refusal: ConnectionRefusal): void;
 }
 
 /**

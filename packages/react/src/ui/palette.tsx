@@ -73,6 +73,11 @@ export function ShapePicture(props: ShapePictureProps): ReactElement {
   const box = props.size ?? 28;
   const { w, h, viewBox, elements } = props.shape.preview;
   const scale = Math.min(box / w, (box * 0.72) / h);
+  const markup = elements.map(el => svgElementToString(el)).join('');
+  // One object while the markup is the same: React sets innerHTML again
+  // for a new object, which would take away the outline a press landed on
+  // and with it the click that arms the shape.
+  const html = useMemo(() => ({ __html: markup }), [markup]);
   return (
     <svg
       className='drawsmith-ui-shape'
@@ -84,9 +89,7 @@ export function ShapePicture(props: ShapePictureProps): ReactElement {
       focusable='false'
       // The engine's own writer, which escapes any text a part draws.
       // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
-      dangerouslySetInnerHTML={{
-        __html: elements.map(el => svgElementToString(el)).join(''),
-      }}
+      dangerouslySetInnerHTML={html}
     />
   );
 }

@@ -5,7 +5,7 @@
 
 import type { Size, Sizes } from '../geometry/types';
 import type { DiagramDoc } from '../model/types';
-import { defaultShapeRegistry, type ShapeRegistry } from '../shapes/registry';
+import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 
 /** Average glyph width and line height of the estimate. */
 const CHAR_W = 7;
@@ -25,7 +25,7 @@ export function estimateText(text: string): Size {
 /** Sizes for every visible part of `doc`. */
 export function testSizes(
   doc: DiagramDoc,
-  shapes: ShapeRegistry = defaultShapeRegistry
+  shapes: ShapeRegistry = shapeRegistry()
 ): Sizes {
   return {
     nodes: doc.nodes

@@ -22,7 +22,7 @@ import { testSizes } from '../../src/layout/test-sizes.ts';
 import { fromMermaid } from '../../src/mermaid/index.ts';
 import type { DiagramDoc } from '../../src/model/types.ts';
 import { DocRouting } from '../../src/routing/input.ts';
-import { defaultShapeRegistry } from '../../src/shapes/registry.ts';
+import { shapeRegistry } from '../../src/shapes/registry.ts';
 import { measure } from '../../src/svg/measure/measure.ts';
 import { DEFAULT_FACES } from '../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../src/text/measure.ts';
@@ -30,7 +30,7 @@ import { createTableMeasurer } from '../../src/text/measure.ts';
 const ROOT = join(import.meta.dir, '..', '..', '..', '..');
 const OUT = join(import.meta.dir, '..', '..', 'src', 'router', '__fixtures__');
 const measurer = createTableMeasurer(DEFAULT_FACES);
-const shapes = defaultShapeRegistry;
+const shapes = shapeRegistry();
 
 interface Source {
   name: string;

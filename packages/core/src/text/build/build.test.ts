@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTER_ARABIC_400 } from '../faces/400';
+import { FUSTAT_400 } from '../faces/400';
 import {
   buildFace,
   createShaper,
@@ -46,6 +46,7 @@ const url = (import.meta as unknown as { url: string }).url;
 const read = (rel: string): Uint8Array =>
   new Uint8Array(fs.readFileSync(new URL(rel, url).pathname));
 const INTER = read('../../../fonts/InterArabic-Regular.ttf');
+const FUSTAT = read('../../../fonts/Fustat-Regular.ttf');
 const inflate = (d: Uint8Array) => new Uint8Array(zlib.inflateSync(d));
 const brotli = (d: Uint8Array) => new Uint8Array(zlib.brotliDecompressSync(d));
 
@@ -84,14 +85,23 @@ describe('the table builder', () => {
   it(
     'builds the bundled face as the repository built it',
     () => {
-      const built = buildFace(INTER, { harfbuzz });
-      expect(built.face.tables).toEqual(INTER_ARABIC_400.tables);
-      expect(built.face.family).toBe('Inter Arabic');
+      const built = buildFace(FUSTAT, { harfbuzz });
+      expect(built.face.family).toBe('Fustat');
       expect([built.face.weight, built.face.italic]).toEqual([400, false]);
       expect(built.report.format).toBe('truetype');
-      expect(built.report.scripts.latin).toBeGreaterThan(300);
-      expect(built.report.scripts.arabic).toBeGreaterThan(200);
+      expect(built.report.scripts.latin).toBeGreaterThan(150);
+      expect(built.report.scripts.arabic).toBeGreaterThan(150);
+      expect(built.report.scripts.greek).toBe(0);
       expect(built.report.instance).toEqual({});
+      // Inter Arabic behind it, for what Fustat lacks
+      const behind = buildFace(INTER, {
+        harfbuzz,
+        family: 'Fustat',
+        unicodeRange: FUSTAT_400.unicodeRange?.[1],
+      });
+      expect(behind.report.scripts.greek).toBeGreaterThan(50);
+      expect(behind.report.scripts.cyrillic).toBeGreaterThan(200);
+      expect(stackFaces([built.face, behind.face])).toEqual(FUSTAT_400);
     },
     BUILD
   );
@@ -159,7 +169,7 @@ describe('the table builder', () => {
   it(
     'refuses a font that forbids embedding unless told',
     () => {
-      const restricted = INTER.slice();
+      const restricted = FUSTAT.slice();
       const os2 = sfntTables(restricted).get('OS/2') as Uint8Array;
       os2[8] = 0;
       os2[9] = 2;
@@ -169,7 +179,7 @@ describe('the table builder', () => {
       );
       expect(
         buildFace(restricted, { harfbuzz, allowRestricted: true }).face.tables
-      ).toEqual(INTER_ARABIC_400.tables);
+      ).toEqual(FUSTAT_400.tables.slice(0, 1));
     },
     BUILD
   );
