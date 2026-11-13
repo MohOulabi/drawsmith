@@ -53,7 +53,7 @@ export function Example({ doc, save }) {
 - Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up that straightens what you arranged without reordering it, auto layout that starts again, a grid, copy, cut and paste (Mermaid text too), and undo for all of it.
 - Everything can be reached from the keyboard: Alt+. and Alt+, step through the elements, Alt with an arrow goes to the nearest one that way, Alt+Enter goes into a group and Alt+Shift+Enter out of it, Alt+E follows a line, and Tab leaves the canvas. The keys are a default you can rebind.
 - An edit changes only the lines it has to: every other edge keeps the route it had, and undo gives back the picture you had.
-- Everything the editor can do is a command or a hook. `Root` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
+- Everything the editor can do is a command or a hook. `EditorRoot` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
 - The kit in `@drawsmith/react/ui` is optional and built only from those hooks: `Editor`, or its toolbar, shape palette, inspector, layers panel, context menu, minimap, zoom controls, command palette, and import and export, each usable alone, restyled through CSS variables, or replaced.
 - Your own React components inside nodes and on edge labels, with `renderNode` and `renderEdgeLabel`.
 - Keys you can remap, every word translatable (the example runs in English and Arabic, mirrored), and editing by touch.
@@ -75,7 +75,7 @@ The Vite example has four pages: the viewer (`/`), the editor with the kit (`/ki
 ## Outside the browser
 
 ```sh
-drawsmith render "docs/**/*.mmd" --out docs/img --theme light,dark
+drawsmith render "docs/**/*.mmd" --out docs/img --colors light,dark
 drawsmith check "docs/**/*.drawsmith.json"
 ```
 
@@ -84,7 +84,7 @@ drawsmith check "docs/**/*.drawsmith.json"
 - `@drawsmith/export`: PNG without a browser on a server (through resvg), in a worker (its wasm build) and in a page (the canvas), at any scale, light or dark, with a transparent background if asked, for the whole diagram or the selection.
 - `renderDiagram` in `@drawsmith/core/render`: Mermaid text or a document to an SVG string in one call.
 
-Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply: `drawsmith render flow.mmd --format png --font NotoSansCJK.ttc` (`--font` is for PNG only, takes TrueType, OpenType or WOFF files, and can be given more than once). The command line's GitHub Actions workflow has not been run on GitHub yet.
+Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply: `drawsmith render flow.mmd --to png --font NotoSansCJK.ttc` (`--font` is for PNG only, takes TrueType, OpenType or WOFF files, and can be given more than once). The command line's GitHub Actions workflow has not been run on GitHub yet.
 
 ## Where it is going
 
@@ -99,7 +99,7 @@ Org charts and network diagrams. PDF export. An MCP server and AI kit so models 
 | `@drawsmith/export` | PNG from SVG, through resvg on servers and in workers and the canvas in browsers, and the flattener that makes an SVG any strict renderer can draw |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |
-| `@drawsmith/mcp` | An MCP server over stdio, plus an HTTP handler to mount in any app |
+| `@drawsmith/mcp` | Nothing yet: it is to hold an MCP server over stdio and an HTTP handler to mount in any app |
 | `@drawsmith/icons` | Lucide and Phosphor icons, Iconify sets and a loader for cloud icon sets |
 
 ## Working on it

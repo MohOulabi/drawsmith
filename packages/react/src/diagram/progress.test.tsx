@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DiagramProgress, DiagramResult, DrawOptions } from './draw';
+import type {
+  DiagramProgress,
+  DiagramResult,
+  DrawDiagramOptions,
+} from './draw';
 
 /* A first drawing that takes a while: the hook carries the step it is at,
    and the viewer says it in words after half a second, once, through its
@@ -9,7 +13,7 @@ import type { DiagramProgress, DiagramResult, DrawOptions } from './draw';
    the test lets it go. */
 
 interface Held {
-  options: DrawOptions;
+  options: DrawDiagramOptions;
   finish: (result: DiagramResult | null) => void;
 }
 
@@ -17,7 +21,7 @@ const held: Held[] = [];
 
 vi.mock('./draw', async original => ({
   ...(await original<typeof import('./draw')>()),
-  drawDiagram: (_: unknown, options: DrawOptions) =>
+  drawDiagram: (_: unknown, options: DrawDiagramOptions) =>
     new Promise<DiagramResult | null>(finish => {
       held.push({ options, finish });
     }),
@@ -38,8 +42,6 @@ function empty(): DiagramResult {
     status: 'empty',
     reason: 'empty',
     warnings: [],
-    notes: [],
-    layoutNotes: [],
   };
 }
 
@@ -106,11 +108,11 @@ describe('<Diagram> while a first drawing takes a while', () => {
     );
     await act(async () => held[0]?.options.onProgress?.(LAYING_OUT));
     await act(async () => vi.advanceTimersByTime(SAY_PROGRESS_AFTER - 10));
-    expect(container.querySelector('[data-ds-progress]')).toBeNull();
+    expect(container.querySelector('[data-drawsmith-progress]')).toBeNull();
     expect(container.textContent).not.toContain('Laying out');
 
     await act(async () => vi.advanceTimersByTime(20));
-    const shown = container.querySelector('[data-ds-progress]');
+    const shown = container.querySelector('[data-drawsmith-progress]');
     expect(shown?.textContent).toBe('Laying out 2,000 nodes…');
     expect(shown?.getAttribute('aria-hidden')).toBe('true');
     // Said once, in the diagram's own status region.
@@ -128,7 +130,7 @@ describe('<Diagram> while a first drawing takes a while', () => {
 
     // Once the wait is over, the words go.
     await act(async () => held[0]?.finish(empty()));
-    expect(container.querySelector('[data-ds-progress]')).toBeNull();
+    expect(container.querySelector('[data-drawsmith-progress]')).toBeNull();
     expect(own.textContent).toBe('');
     expect(status(container)).not.toContain('Laying out');
   });
@@ -149,7 +151,7 @@ describe('<Diagram> while a first drawing takes a while', () => {
       <Diagram source={'flowchart LR\n  a --> b'} streaming />
     );
     await act(async () => vi.advanceTimersByTime(SAY_PROGRESS_AFTER * 4));
-    expect(container.querySelector('[data-ds-progress]')).toBeNull();
+    expect(container.querySelector('[data-drawsmith-progress]')).toBeNull();
     expect(container.textContent).not.toMatch(/Reading|Laying out/);
   });
 

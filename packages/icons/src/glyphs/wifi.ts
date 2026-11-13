@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `wifi`: Lucide's `wifi`. */
 export const wifiIcon: BuiltinIcon = {
   name: 'wifi',
-  source: 'lucide',
+  library: 'lucide',
   original: 'wifi',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -190,32 +190,32 @@
     {
       "id": "vpc",
       "label": "VPC 10.0.0.0/16",
-      "parent": "aws"
+      "group": "aws"
     },
     {
       "id": "public",
       "label": "Public subnets",
-      "parent": "vpc"
+      "group": "vpc"
     },
     {
       "id": "eks",
       "label": "EKS cluster",
-      "parent": "vpc"
+      "group": "vpc"
     },
     {
       "id": "ns_shop",
       "label": "namespace: shop",
-      "parent": "eks"
+      "group": "eks"
     },
     {
       "id": "ns_obs",
       "label": "namespace: observability",
-      "parent": "eks"
+      "group": "eks"
     },
     {
       "id": "private",
       "label": "Private subnets",
-      "parent": "vpc"
+      "group": "vpc"
     }
   ]
 }

@@ -41,7 +41,7 @@ async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
 }
 
 /** The real world: this process's folder, streams and GITHUB_ACTIONS. */
-export function processIo(): CliIo {
+function processIo(): CliIo {
   return {
     cwd: process.cwd(),
     githubActions: (process.env.GITHUB_ACTIONS ?? '') !== '',
@@ -117,9 +117,9 @@ async function runParsed(parsed: Parsed, io: CliIo): Promise<number> {
   const fileCount = inputs.length;
   const toStdout = writesToStdout(parsed, stdin);
 
-  if (parsed.command === 'render' && stdin && parsed.themes.length > 1)
+  if (parsed.command === 'render' && stdin && parsed.colors.length > 1)
     throw new UsageError(
-      'Standard output holds one picture: give one theme with -, or write files.'
+      'Standard output holds one picture: give one colour mode with -, or write files.'
     );
   if (
     (parsed.command === 'convert' || parsed.command === 'layout') &&

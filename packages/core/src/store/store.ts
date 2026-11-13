@@ -26,7 +26,7 @@ export type OpSource = 'user' | 'host' | 'undo' | 'redo' | 'cancel';
 /** What the store holds. A new object whenever anything in it changes, so a
  *  view can compare by identity; elements no change touched stay the same
  *  objects from one document to the next. */
-export interface DiagramState {
+export interface StoreState {
   /** The document. Never changed in place. */
   readonly doc: DiagramDoc;
   /** Changes with every change to the document (each batch, undo, redo,
@@ -117,7 +117,7 @@ export interface RunOptions extends ApplyOptions {
 }
 
 /** What applying a batch did. */
-export type ApplyOutcome =
+export type ApplyResult =
   | {
       readonly ok: true;
       /** False when there was nothing to apply. */
@@ -162,9 +162,9 @@ export interface Gesture {
   /** True until the gesture is committed or cancelled. */
   readonly open: boolean;
   /** Applies one frame: ops against the current document. */
-  apply(ops: readonly Op[], options?: ApplyOptions): ApplyOutcome;
+  apply(ops: readonly Op[], options?: ApplyOptions): ApplyResult;
   /** Runs a command as one frame. */
-  run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyOutcome;
+  run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyResult;
   /** Ends the gesture as one undo step (none if it changed nothing).
    *  False when it had already ended. */
   commit(): boolean;
@@ -182,13 +182,13 @@ export interface StoreOptions {
   historyLimit?: number;
   /** Where commands get ids for new elements. Absent: `n1`, `e1`, `g1` and
    *  on, the first free. */
-  ids?: IdFactory;
+  idFactory?: IdFactory;
 }
 
 /** The store. See `createDiagramStore`. */
 export interface DiagramStore {
   /** The current state. */
-  getState(): DiagramState;
+  getState(): StoreState;
   /** Calls `listener` after every change, once per change. Returns a
    *  function that stops it. Fits `useSyncExternalStore`. */
   subscribe(listener: () => void): () => void;
@@ -201,9 +201,9 @@ export interface DiagramStore {
   onSelectionChange(listener: (event: SelectionEvent) => void): () => void;
   /** Applies ops as one batch, and one undo step. A refused batch changes
    *  nothing and says why. */
-  apply(ops: readonly Op[], options?: ApplyOptions): ApplyOutcome;
+  apply(ops: readonly Op[], options?: ApplyOptions): ApplyResult;
   /** Runs a command on the current state and applies its batch. */
-  run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyOutcome;
+  run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyResult;
   /** Replaces the document with a valid one. A history boundary: both
    *  stacks are emptied, the selection is cleared. False when `ifVersion`
    *  is given and stale. */
@@ -291,9 +291,9 @@ function unique(ids: readonly Id[], doc: DiagramDoc): Id[] {
  */
 export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
   const limit = Math.max(0, options.historyLimit ?? 100);
-  const ids = options.ids ?? SEQUENTIAL_IDS;
+  const ids = options.idFactory ?? SEQUENTIAL_IDS;
   let counter = 0;
-  let state: DiagramState = {
+  let state: StoreState = {
     doc: options.doc ?? EMPTY_DOC,
     version: 0,
     selection: [],
@@ -363,7 +363,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
 
   /** Sets the next state and queues its notice. */
   function commit(
-    next: Partial<DiagramState>,
+    next: Partial<StoreState>,
     notice: Notice = {},
     source?: OpSource | 'load'
   ): void {
@@ -431,7 +431,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     ops: readonly Op[],
     source: OpSource,
     opts: ApplyOptions
-  ): ApplyOutcome {
+  ): ApplyResult {
     if (opts.ifVersion !== undefined && opts.ifVersion !== state.version)
       return { ok: false, reason: 'stale', version: state.version };
     if (ops.length === 0)
@@ -493,7 +493,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     args: A,
     opts: RunOptions,
     source: OpSource
-  ): ApplyOutcome {
+  ): ApplyResult {
     if (opts.ifVersion !== undefined && opts.ifVersion !== state.version)
       return { ok: false, reason: 'stale', version: state.version };
     const ctx = contextFor(state.doc, {
@@ -744,7 +744,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         const { doc } = state;
         setSelection(
           [
-            ...(doc.groups ?? []).filter(g => g.parent === undefined),
+            ...(doc.groups ?? []).filter(g => g.group === undefined),
             ...doc.nodes.filter(n => n.group === undefined),
             ...doc.edges,
           ].map(el => el.id),

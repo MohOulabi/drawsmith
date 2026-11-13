@@ -124,7 +124,7 @@ try {
   }
 
   // The page under test, reached through what edit.tsx leaves on window.
-  const ED = (i = 0) => `window.editPage.canvases[${i}].getEditor()`;
+  const ED = (i = 0) => `window.editPage.canvases[${i}].getSession()`;
   const STORE = (i = 0) => `window.editPage.stores[${i}]`;
   const doc = (i = 0) =>
     evaluate<string>(`JSON.stringify(${STORE(i)}.getState().doc)`);
@@ -141,14 +141,14 @@ try {
     evaluate<Geometry>(`JSON.parse(JSON.stringify(${ED(i)}.getGeometry()))`);
   const ready = (i = 0) =>
     until(
-      `!!window.editPage?.canvases[${i}]?.getEditor() && ${ED(i)}.getStatus() === 'ready' && !!${ED(i)}.getGeometry()`
+      `!!window.editPage?.canvases[${i}]?.getSession() && ${ED(i)}.getStatus() === 'ok' && !!${ED(i)}.getGeometry()`
     );
   /** A canvas point on screen. */
   const toScreen = (p: Point, i = 0) =>
     evaluate<Point>(
       `(() => { const p = ${ED(i)}.viewport.toClient(${p.x}, ${p.y}); return { x: p.x, y: p.y }; })()`
     );
-  async function centreOf(id: string, i = 0): Promise<Point> {
+  async function centerOf(id: string, i = 0): Promise<Point> {
     const g = await geometry(i);
     const b = g.nodes.find(n => n.id === id);
     if (!b) throw new Error(`no node ${id}`);
@@ -346,7 +346,7 @@ try {
     label: string,
     id: string
   ): Promise<{ busy: number[]; intervals: number[]; snapped: number }> {
-    const c = await centreOf(id);
+    const c = await centerOf(id);
     await startTiming();
     await drag(c, c, 120, {
       path: t => ({
@@ -428,7 +428,7 @@ try {
       const near = (a, lo, hi) => a > lo - clear && a < hi + clear;
       for (let y = r.y + 40; y < r.y + r.height / 2; y += 7)
         for (let x = r.x + 40; x < r.x + r.width / 2; x += 7) {
-          const q = ed.viewport.toContent(x, y);
+          const q = ed.viewport.toCanvas(x, y);
           const box = g.nodes.some(n => near(q.x, n.x, n.x + n.w) && near(q.y, n.y, n.y + n.h));
           const frame = g.groups.some(f => near(q.x, f.x, f.x + f.w) && near(q.y, f.y, f.y + f.h) &&
             (Math.abs(q.x - f.x) < clear || Math.abs(q.x - f.x - f.w) < clear || Math.abs(q.y - f.y - f.h) < clear || q.y - f.y < 22 + clear));
@@ -477,21 +477,21 @@ try {
   // Every node of this sample sits in a subgraph, drawn as a frame: a
   // frame is a container, so a click on a node selects the node, and a
   // click on the frame's title selects the frame.
-  await click(await centreOf('W'));
+  await click(await centerOf('W'));
   const one = (await state()).selection;
   check(
     'a click on a node inside a frame selects the node',
     one.join() === 'W',
     JSON.stringify(one)
   );
-  await click(await centreOf('CDN'), SHIFT);
+  await click(await centerOf('CDN'), SHIFT);
   const two = (await state()).selection;
   check('Shift-click adds', two.join() === 'W,CDN', JSON.stringify(two));
   const readout = await evaluate<string>(
     "document.querySelector('.edit-selection').textContent"
   );
   const told = await evaluate<string>(
-    "document.querySelector('.ds-canvas [role=status]').textContent"
+    "document.querySelector('.drawsmith-canvas [role=status]').textContent"
   );
   check(
     'the readout and the status region say what is selected',
@@ -499,7 +499,7 @@ try {
     `${readout} / ${told}`
   );
   await shot('02-selection');
-  await click(await centreOf('CDN'), SHIFT);
+  await click(await centerOf('CDN'), SHIFT);
   check(
     'Shift-click on a selected element takes it out',
     (await state()).selection.join() === 'W'
@@ -513,7 +513,7 @@ try {
     titled.join() === 'Client',
     JSON.stringify(titled)
   );
-  await click(await centreOf('PAY'));
+  await click(await centerOf('PAY'));
   check(
     'a click on a node in another frame selects that node',
     (await state()).selection.join() === 'PAY'
@@ -536,7 +536,7 @@ try {
   await drag(m0, m1, 10, { hold: true });
   check(
     'the selection rectangle is drawn while the pointer moves',
-    await evaluate<boolean>("!!document.querySelector('.ds-marquee')")
+    await evaluate<boolean>("!!document.querySelector('.drawsmith-marquee')")
   );
   await shot('03-marquee');
   await mouse('mouseReleased', m1);
@@ -556,7 +556,7 @@ try {
   console.log('\ndragging');
   const before = await doc();
   const beforeGeometry = JSON.stringify(await geometry());
-  const from = await centreOf('ORD');
+  const from = await centerOf('ORD');
   // Down past the bottom of its group, into open canvas.
   const to = { x: from.x + 20, y: from.y + 290 };
   const mid: string[] = [];
@@ -665,7 +665,7 @@ try {
   const beforeEscape = await doc();
   await ready();
   const escapeGeometry = JSON.stringify(await geometry());
-  const pay = await centreOf('PAY');
+  const pay = await centerOf('PAY');
   await drag(pay, { x: pay.x + 90, y: pay.y - 60 }, 12, { hold: true });
   const moving = await doc();
   await key('Escape', 'Escape', 27);
@@ -696,7 +696,7 @@ try {
     const zoom = await evaluate<number>(`${ED()}.viewport.get().zoom`);
     // Three screen pixels short of lining up with its top.
     const dy = b.y - a.y + 3 / zoom;
-    const from = await centreOf('ORD');
+    const from = await centerOf('ORD');
     const to = { x: from.x + 24, y: from.y + dy * zoom };
     const beforeSnap = await doc();
     const yOf = async () =>
@@ -706,7 +706,7 @@ try {
     await settle();
     const snapped = await yOf();
     const guide = await evaluate<number>(
-      "document.querySelectorAll('.ds-guides path').length"
+      "document.querySelectorAll('.drawsmith-guides path').length"
     );
     // The line it snapped to: the top of that neighbour, or another line
     // even nearer.
@@ -735,7 +735,7 @@ try {
     await settle();
     const free = await yOf();
     const noGuide = await evaluate<number>(
-      "document.querySelectorAll('.ds-guides path').length"
+      "document.querySelectorAll('.drawsmith-guides path').length"
     );
     check(
       'with Alt held it does not snap, and no guide is drawn',
@@ -760,7 +760,7 @@ try {
       `${ED()}.getOverlay().handles.map(h => ({ handle: h.handle, x: h.x, y: h.y }))`
     );
     const drawn = await evaluate<number>(
-      "document.querySelectorAll('.ds-handles rect').length"
+      "document.querySelectorAll('.drawsmith-handles rect').length"
     );
     check(
       'a selected node shows eight handles',
@@ -908,7 +908,7 @@ try {
   check(
     'the 200-node sample is drawn',
     await until(
-      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 200`,
       60_000
     )
   );
@@ -957,7 +957,7 @@ try {
 
   await chooseSample('large');
   const largeReady = await until(
-    `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+    `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 2000`,
     120_000
   );
   check('the 2,000-node sample is drawn', largeReady);
@@ -1037,7 +1037,7 @@ try {
     await evaluate(`${STORE()}.clearSelection()`);
     await settle();
 
-    const middle = await centreOf(pick);
+    const middle = await centerOf(pick);
     await mouse('mouseMoved', middle);
     // Out and back by the same wheel steps, so a run that missed starts
     // again from the same view.
@@ -1081,12 +1081,12 @@ try {
       await settle();
       await evaluate(`${STORE()}.clearSelection()`);
       await settle();
-      const at = await centreOf(pick);
+      const at = await centerOf(pick);
       check(
         'nodes 3 px tall are drawn merged',
         (await farLevel()) === '2' &&
           (await evaluate<number>(
-            `document.querySelectorAll('.edit-canvas .ds-far path').length`
+            `document.querySelectorAll('.edit-canvas .drawsmith-far path').length`
           )) > 0
       );
       await click(at);
@@ -1114,7 +1114,7 @@ try {
       // A point near the node clear of everything by more than the
       // pointer's reach, which from this far covers a hundred units; the
       // rectangle runs from there past the node.
-      const mid = await centreOf(pick);
+      const mid = await centerOf(pick);
       const from = await evaluate<Point | null>(`(() => {
         const ed = ${ED()};
         const g = ed.getGeometry();
@@ -1124,7 +1124,7 @@ try {
           for (let k = 0; k < 16; k++) {
             const x = ${mid.x} - d * Math.cos((k * Math.PI) / 32);
             const y = ${mid.y} - d * Math.sin((k * Math.PI) / 32);
-            const q = ed.viewport.toContent(x, y);
+            const q = ed.viewport.toCanvas(x, y);
             const box = g.nodes.some(n => near(q.x, n.x, n.x + n.w) && near(q.y, n.y, n.y + n.h));
             const frame = g.groups.some(f => near(q.x, f.x, f.x + f.w) && near(q.y, f.y, f.y + f.h) &&
               (Math.abs(q.x - f.x) < m || Math.abs(q.x - f.x - f.w) < m || Math.abs(q.y - f.y - f.h) < m || q.y - f.y < 32 + m));
@@ -1147,8 +1147,8 @@ try {
           inside: string[];
         }>(`(() => {
           const ed = ${ED()};
-          const p = ed.viewport.toContent(${from.x}, ${from.y});
-          const q = ed.viewport.toContent(${to.x}, ${to.y});
+          const p = ed.viewport.toCanvas(${from.x}, ${from.y});
+          const q = ed.viewport.toCanvas(${to.x}, ${to.y});
           const a = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) };
           const b = { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) };
           const inside = ed.getGeometry().nodes
@@ -1173,7 +1173,7 @@ try {
       await settle();
       check('fitted, the diagram is drawn merged', (await farLevel()) === '2');
       const fitPan = await holdFrames(pace, async () => {
-        const mid = await centreOf(pick);
+        const mid = await centerOf(pick);
         await mouse('mouseMoved', mid);
         const busy = await timeWork(async () => {
           for (let i = 0; i < 120; i++) {
@@ -1330,11 +1330,11 @@ try {
     const third = others.at(-1)?.id ?? '';
 
     await click(EMPTY);
-    await mouse('mouseMoved', await centreOf(source));
+    await mouse('mouseMoved', await centerOf(source));
     await settle();
     const hovered = await marks();
     const drawnPoints = await evaluate<number>(
-      `document.querySelectorAll('.ds-connect circle[data-node="${source}"]').length`
+      `document.querySelectorAll('.drawsmith-connect circle[data-node="${source}"]').length`
     );
     check(
       'hovering a node shows its connection points',
@@ -1357,7 +1357,7 @@ try {
           p => p.id === target && p.port === to.side && p.active
         ) === true &&
         (await evaluate<number>(
-          "document.querySelectorAll('.ds-connect-preview path').length"
+          "document.querySelectorAll('.drawsmith-connect-preview path').length"
         )) === 2,
       JSON.stringify(mid?.ports.filter(p => p.active))
     );
@@ -1433,14 +1433,14 @@ try {
       (await doc()) === before && !(await state()).canUndo
     );
 
-    await mouse('mouseMoved', await centreOf(source));
+    await mouse('mouseMoved', await centerOf(source));
     await settle();
     await drag(from.at, EMPTY, 12);
     check(
       'a drop on empty canvas changes nothing',
       (await doc()) === before && !(await state()).canUndo
     );
-    await mouse('mouseMoved', await centreOf(source));
+    await mouse('mouseMoved', await centerOf(source));
     await settle();
     await drag(from.at, to.at, 12, { hold: true });
     await key('Escape', 'Escape', 27);
@@ -1468,7 +1468,7 @@ try {
       (await evaluate<string>(`${ED()}.getTool()`)) === 'connect' &&
         (await pressed()) === 'true'
     );
-    await drag(await centreOf(source), await centreOf(target), 16);
+    await drag(await centerOf(source), await centerOf(target), 16);
     const d2 = JSON.parse(await doc()) as DiagramDoc;
     const byTool = d2.edges.filter(e => !d0.edges.some(f => f.id === e.id));
     await settle();
@@ -1506,7 +1506,7 @@ try {
     await settle();
     const ends = (await marks())?.ends ?? [];
     const drawnEnds = await evaluate<number>(
-      "document.querySelectorAll('.ds-connect rect[data-end]').length"
+      "document.querySelectorAll('.drawsmith-connect rect[data-end]').length"
     );
     const path = (await geometry()).edges.find(p => p.id === moved.id);
     check(
@@ -1528,10 +1528,10 @@ try {
     );
     await evaluate(`${STORE()}.select([${JSON.stringify(moved.id)}])`);
     await settle();
-    await drag(endAt, await centreOf(third), 16, { hold: true });
+    await drag(endAt, await centerOf(third), 16, { hold: true });
     await settle();
     await shotBoth('19-reconnect-mid-drag');
-    await mouse('mouseReleased', await centreOf(third));
+    await mouse('mouseReleased', await centerOf(third));
     await settle();
     const d3 = JSON.parse(await doc()) as DiagramDoc;
     const re = d3.edges.find(e => e.id === moved.id);
@@ -1587,7 +1587,7 @@ try {
     // Frame times while drawing an edge at 200 nodes.
     await chooseSample('services-200');
     const ready200 = await until(
-      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 200`,
       60_000
     );
     check('the 200-node sample is drawn for connecting', ready200);
@@ -1600,7 +1600,7 @@ try {
         `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${pick.x + pick.w / 2}, y: r.height / 2 - ${pick.y + pick.h / 2}, zoom: 1 }); })()`
       );
       await settle();
-      await mouse('mouseMoved', await centreOf(pick.id));
+      await mouse('mouseMoved', await centerOf(pick.id));
       await settle();
       const start = await toScreen({
         x: pick.x + pick.w + PORT_OFFSET,
@@ -1608,7 +1608,7 @@ try {
       });
       // Escape lets the edge go, so a run that missed can be run again.
       const connect = await holdFrames(pace, async () => {
-        await mouse('mouseMoved', await centreOf(pick.id));
+        await mouse('mouseMoved', await centerOf(pick.id));
         await settle();
         await startTiming();
         await drag(start, start, 120, {
@@ -1640,11 +1640,11 @@ try {
       if (a200 && b200) {
         await evaluate(`${ED()}.setTool('connect')`);
         const before200 = JSON.parse(await doc()) as DiagramDoc;
-        await drag(await centreOf(a200.id), await centreOf(b200.id), 10, {
+        await drag(await centerOf(a200.id), await centerOf(b200.id), 10, {
           hold: true,
         });
         const t0 = Date.now();
-        await mouse('mouseReleased', await centreOf(b200.id));
+        await mouse('mouseReleased', await centerOf(b200.id));
         const after200 = JSON.parse(await doc()) as DiagramDoc;
         const e200 = after200.edges.find(
           e => !before200.edges.some(f => f.id === e.id)
@@ -1671,7 +1671,7 @@ try {
       '/Mac|iPhone|iPad/.test(navigator.platform)'
     );
     const MODKEY = apple ? 4 : CTRL;
-    const FIELD = "document.querySelector('.ds-text-field')";
+    const FIELD = "document.querySelector('.drawsmith-text-field')";
     const field = () =>
       evaluate<{
         value: string;
@@ -1743,7 +1743,8 @@ try {
       })()`);
     const off = (a: Point | null, b: Point | null) =>
       a && b ? Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) : Infinity;
-    const nodeText = (id: string) => `.ds-node[data-id="${id}"] text`;
+    const nodeText = (id: string) =>
+      `.drawsmith-node[data-drawsmith-id="${id}"] text`;
     const focusOn = async (id: string, zoom = 1) => {
       const g = await geometry();
       const b =
@@ -1759,7 +1760,7 @@ try {
     await focusOn('ORD');
     const original = await doc();
     const drawnBefore = await drawnStart(nodeText('ORD'));
-    await doubleClick(await centreOf('ORD'));
+    await doubleClick(await centerOf('ORD'));
     const opened = await field();
     check(
       'a double click on a node opens a field with its text selected',
@@ -1859,7 +1860,7 @@ try {
         `(() => { const r = document.querySelector('${nodeText('ORD')}').getBoundingClientRect(); return { x: Math.floor(r.left) - 6, y: Math.floor(r.top) - 6, width: Math.ceil(r.width) + 12, height: Math.ceil(r.height) + 12 }; })()`
       );
       const before = await browser.screenshot(clip, 1);
-      await doubleClick(await centreOf('ORD'));
+      await doubleClick(await centerOf('ORD'));
       await evaluate(
         `(() => { const f = ${FIELD}; window.__fieldLook = [f.style.outline, f.style.caretColor]; f.style.outline = 'none'; f.style.caretColor = 'transparent'; f.setSelectionRange(f.value.length, f.value.length); })()`
       );
@@ -1896,7 +1897,7 @@ try {
     {
       const d0 = JSON.parse(await doc()) as DiagramDoc;
       const box0 = (await geometry()).nodes.find(n => n.id === 'ORD');
-      await doubleClick(await centreOf('ORD'));
+      await doubleClick(await centerOf('ORD'));
       const words =
         'Orders service that also takes refunds, returns and partial shipments'.split(
           ' '
@@ -1926,7 +1927,7 @@ try {
       const box1 = g1.nodes.find(n => n.id === 'ORD');
       const spill = await evaluate<string[]>(`(() => {
         const out = [];
-        for (const g of document.querySelectorAll('.ds-node[data-id]')) {
+        for (const g of document.querySelectorAll('.drawsmith-node[data-drawsmith-id]')) {
           const shape = g.querySelector('path, rect, ellipse, polygon');
           const texts = g.querySelectorAll('text');
           if (!shape || !texts.length) continue;
@@ -1934,7 +1935,7 @@ try {
           for (const t of texts) {
             const r = t.getBoundingClientRect();
             if (r.left < s.left - 0.5 || r.right > s.right + 0.5 || r.top < s.top - 0.5 || r.bottom > s.bottom + 0.5)
-              out.push(g.dataset.id + ': ' + t.textContent);
+              out.push(g.dataset.drawsmithId + ': ' + t.textContent);
           }
         }
         return out;
@@ -1979,7 +1980,7 @@ try {
       const box0 = JSON.parse(g0).nodes.find(
         (n: { id: string }) => n.id === 'PAY'
       );
-      await doubleClick(await centreOf('PAY'));
+      await doubleClick(await centerOf('PAY'));
       // A real key with its text, so the field's own default adds the line.
       const shiftEnter = () => key('Enter', 'Enter', 13, SHIFT, { text: '\r' });
       await type('Payments');
@@ -2096,7 +2097,7 @@ try {
       if (!f) throw new Error('no Services frame');
       const before = await doc();
       const drawn = await drawnStart(
-        '.ds-frame-title[data-id="Services"] text'
+        '.drawsmith-frame-title[data-drawsmith-id="Services"] text'
       );
       await doubleClick(await toScreen({ x: f.x + 22, y: f.y + 14 }));
       const opened = await field();
@@ -2129,7 +2130,7 @@ try {
       await focusOn('W');
       const before = JSON.parse(await doc()) as DiagramDoc;
       const history = await state();
-      await doubleClick(await centreOf('W'));
+      await doubleClick(await centerOf('W'));
       await lineEnd();
       await key('ArrowLeft', 'ArrowLeft', 37);
       await key('ArrowLeft', 'ArrowLeft', 37);
@@ -2169,7 +2170,7 @@ try {
     // Arabic, in a node and in a frame title.
     {
       await focusOn('PAY');
-      await doubleClick(await centreOf('PAY'));
+      await doubleClick(await centerOf('PAY'));
       const arabic = 'خدمة الدفع';
       await type(arabic);
       const f = await field();
@@ -2214,7 +2215,7 @@ try {
     // An input method's confirming Enter is not a commit.
     if (browser.compose) {
       await focusOn('NOTIF');
-      await doubleClick(await centreOf('NOTIF'));
+      await doubleClick(await centerOf('NOTIF'));
       await browser.compose('つうち');
       // Chrome's order: the Enter's key down while composing, then the
       // text, then its key up.
@@ -2249,7 +2250,7 @@ try {
     // code 229 and isComposing false.
     {
       await focusOn('NOTIF');
-      await doubleClick(await centreOf('NOTIF'));
+      await doubleClick(await centerOf('NOTIF'));
       await evaluate(safariComposition('通知'));
       await settle();
       const composed = await field();
@@ -2268,7 +2269,7 @@ try {
       `${STORE()}.run((ctx) => ({ ops: [{ op: 'update', id: 'RD', set: { locked: true } }] }), {})`
     );
     await focusOn('RD');
-    await doubleClick(await centreOf('RD'));
+    await doubleClick(await centerOf('RD'));
     check('a double click on a locked node opens no field', !(await field()));
     await key('z', 'KeyZ', 90, MODKEY);
     await settle();
@@ -2304,7 +2305,7 @@ try {
     // axe, with the field open.
     {
       await focusOn('GW');
-      await doubleClick(await centreOf('GW'));
+      await doubleClick(await centerOf('GW'));
       const AXE_TEXT = readFileSync(
         createRequire(join(HERE, 'package.json')).resolve(
           'axe-core/axe.min.js'
@@ -2375,7 +2376,7 @@ try {
     const load = async (d: DiagramDoc) => {
       await evaluate(`${STORE()}.load(${JSON.stringify(d)})`);
       await until(
-        `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === ${d.nodes.length} && ${ED()}.getGeometry().nodes.every(n => n.id !== 'GW')`
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === ${d.nodes.length} && ${ED()}.getGeometry().nodes.every(n => n.id !== 'GW')`
       );
       await evaluate(`${ED()}.viewport.fit()`);
       await settle();
@@ -2386,7 +2387,7 @@ try {
         ?.group;
     const parentOf = async (id: string) =>
       (JSON.parse(await doc()) as DiagramDoc).groups?.find(g => g.id === id)
-        ?.parent;
+        ?.group;
     const frameBox = async (id: string) =>
       (await geometry()).groups.find(g => g.id === id);
     const nodeBox = async (id: string) =>
@@ -2395,7 +2396,7 @@ try {
       evaluate<string | null>(`${ED()}.getOverlay().drop?.id ?? null`);
     /** Waits until the picture is drawn again from the document. */
     const redrawn = (test: string) =>
-      until(`${ED()}.getStatus() === 'ready' && (${test})`);
+      until(`${ED()}.getStatus() === 'ok' && (${test})`);
 
     // A node from one frame dropped on another.
     const f2 = await frameBox('F2');
@@ -2405,7 +2406,7 @@ try {
     const intoF2 = await toScreen({ x: n3.x + n3.w + 40, y: n3.y + n3.h / 2 });
     const beforeMove = await doc();
     const beforeMoveGeometry = JSON.stringify(await geometry());
-    const n2From = await centreOf('n2');
+    const n2From = await centerOf('n2');
     await drag(n2From, intoF2, 16, { hold: true });
     const aimedWhileHeld = await dropId();
     await key('Escape', 'Escape', 27);
@@ -2429,7 +2430,7 @@ try {
     const f1Mid = await frameBox('F1');
     const n2Mid = await nodeBox('n2');
     const outlined = await evaluate<number>(
-      "document.querySelectorAll('.ds-overlay .ds-drop').length"
+      "document.querySelectorAll('.drawsmith-overlay .drawsmith-drop').length"
     );
     await shotBoth('15-drop-target');
     await mouse('mouseReleased', intoF2);
@@ -2477,7 +2478,7 @@ try {
     await Bun.sleep(100);
 
     // A small move inside a frame keeps the node there.
-    const n3c = await centreOf('n3');
+    const n3c = await centerOf('n3');
     await drag(n3c, { x: n3c.x + 12, y: n3c.y + 10 }, 6);
     check(
       'a small move inside its frame keeps the node in it',
@@ -2486,7 +2487,7 @@ try {
 
     // Out onto open canvas: no frame. Intake is left empty and stays.
     const f1Before = await frameBox('F1');
-    const n1c = await centreOf('n1');
+    const n1c = await centerOf('n1');
     const openSpot = await toScreen({ x: 1300, y: 200 });
     await drag(n1c, openSpot, 16);
     await redrawn(
@@ -2512,7 +2513,7 @@ try {
     );
 
     // With Cmd or Ctrl held, over a frame, membership stays.
-    const n4c = await centreOf('n4');
+    const n4c = await centerOf('n4');
     await drag(n4c, intoF2, 16, {
       modifiers: FMOD,
       hold: true,
@@ -2555,7 +2556,7 @@ try {
     const intoF4 = await toScreen({ x: f4.x + f4.w - 260, y: f4.y + 120 });
     await drag(titleNow, intoF4, 16);
     await redrawn(
-      `${STORE()}.getState().doc.groups.find(g => g.id === 'F1').parent === 'F4'`
+      `${STORE()}.getState().doc.groups.find(g => g.id === 'F1').group === 'F4'`
     );
     check(
       'a frame dropped into another nests in it',
@@ -2570,7 +2571,7 @@ try {
       n => n.id === 'n3'
     )?.locked;
     await evaluate(`${STORE()}.clearSelection()`);
-    const n3Locked = await centreOf('n3');
+    const n3Locked = await centerOf('n3');
     await click(n3Locked);
     const pickedLocked = (await state()).selection.join(',');
     const n3Before = await nodeBox('n3');
@@ -2614,16 +2615,16 @@ try {
     );
 
     // A dragged node is drawn above the node it passes over.
-    const n6 = await centreOf('n6');
-    const n4At = await centreOf('n4');
+    const n6 = await centerOf('n6');
+    const n4At = await centerOf('n4');
     const drawnOrder = () =>
       evaluate<string[]>(
-        "[...document.querySelectorAll('.edit-canvas [data-kind=node]')].map(e => e.getAttribute('data-id'))"
+        "[...document.querySelectorAll('.edit-canvas [data-drawsmith-kind=node]')].map(e => e.getAttribute('data-drawsmith-id'))"
       );
     await drag(n4At, n6, 12, { hold: true, modifiers: 1 });
     const midOrder = await drawnOrder();
     const onTop = await evaluate<string | null>(
-      `document.elementFromPoint(${n6.x}, ${n6.y})?.closest('[data-kind]')?.getAttribute('data-id') ?? null`
+      `document.elementFromPoint(${n6.x}, ${n6.y})?.closest('[data-drawsmith-kind]')?.getAttribute('data-drawsmith-id') ?? null`
     );
     await shotBoth('17-dragged-on-top');
     await key('Escape', 'Escape', 27);
@@ -2656,7 +2657,7 @@ try {
     await click(await toScreen({ x: f2Open.x + 14, y: f2Open.y + 10 }));
     await key('l', 'KeyL', 76, 1);
     await redrawn(
-      `!!document.querySelector('.edit-canvas .ds-collapsed[data-id=F2]')`
+      `!!document.querySelector('.edit-canvas .drawsmith-collapsed[data-drawsmith-id=F2]')`
     );
     const folded = await frameBox('F2');
     const foldedDoc = JSON.parse(await doc()) as DiagramDoc;
@@ -2675,7 +2676,7 @@ try {
       p.y <= folded.y + folded.h + 1;
     const e43 = attached[0]?.points.at(-1);
     const shownNodes = await evaluate<string[]>(
-      "[...document.querySelectorAll('.edit-canvas [data-kind=node]')].map(e => e.getAttribute('data-id'))"
+      "[...document.querySelectorAll('.edit-canvas [data-drawsmith-kind=node]')].map(e => e.getAttribute('data-drawsmith-id'))"
     );
     check(
       'a collapsed frame draws as one box with its edges attached',
@@ -2725,7 +2726,7 @@ try {
     for (const type of ['mousePressed', 'mouseReleased'] as const)
       await mouse(type, dbl, 0, false, { clickCount: 2 });
     await redrawn(
-      `${ED()}.getGeometry().nodes.length > 0 && !!document.querySelector('.edit-canvas [data-kind=node][data-id=n3]')`
+      `${ED()}.getGeometry().nodes.length > 0 && !!document.querySelector('.edit-canvas [data-drawsmith-kind=node][data-drawsmith-id=n3]')`
     );
     await Bun.sleep(100);
     const opened = await frameBox('F2');
@@ -2748,7 +2749,7 @@ try {
       edges: [],
     });
     const zs = await evaluate<number>(`${ED()}.viewport.get().zoom`);
-    const qFrom = await centreOf('q');
+    const qFrom = await centerOf('q');
     const qy = async (askTop: number) => {
       const to = { x: qFrom.x + 30, y: qFrom.y + (askTop - 200) * zs };
       await drag(qFrom, to, 8, { hold: true });
@@ -2781,7 +2782,7 @@ try {
       topToTop.y === 0 &&
         topToTop.lines.includes('start@0') &&
         middleToMiddle.y === -20 &&
-        middleToMiddle.lines.includes('centre@30'),
+        middleToMiddle.lines.includes('center@30'),
       `${JSON.stringify(topToTop)} ${JSON.stringify(middleToMiddle)}`
     );
   }
@@ -2814,7 +2815,7 @@ try {
       evaluate<DiagramDoc['nodes'][number] | undefined>(
         `${STORE()}.getState().doc.nodes.find(n => n.id === ${JSON.stringify(id)})`
       );
-    const centreOfSel = (selector: string) =>
+    const centerOfSel = (selector: string) =>
       evaluate<Point>(
         `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
       );
@@ -2853,7 +2854,7 @@ try {
     // The zoom buttons, outside the canvas.
     const z0 = await zoomNow();
     const r0 = await readout();
-    await click(await centreOfSel('button[aria-label="Zoom out"]'));
+    await click(await centerOfSel('button[aria-label="Zoom out"]'));
     await until(`${ED()}.viewport.get().zoom < ${z0 - 0.01}`, 3000);
     await settle();
     const z1 = await zoomNow();
@@ -2862,11 +2863,11 @@ try {
       z1 < z0 && (await readout()) === `${Math.round(z1 * 100)}%`,
       `${z0} (${r0}) -> ${z1} (${await readout()})`
     );
-    await click(await centreOfSel('button[aria-label="Zoom in"]'));
+    await click(await centerOfSel('button[aria-label="Zoom in"]'));
     await until(`${ED()}.viewport.get().zoom > ${z1 + 0.01}`, 3000);
     await settle();
     check('and zoom in zooms in', (await zoomNow()) > z1);
-    await click(await centreOfSel('button[aria-label="Zoom out"]'));
+    await click(await centerOfSel('button[aria-label="Zoom out"]'));
     await until(`${ED()}.viewport.get().zoom < ${z1 + 0.01}`, 3000);
     await settle();
 
@@ -2876,7 +2877,7 @@ try {
     const empty = { x: Math.round(emptyAt.x), y: Math.round(emptyAt.y) };
     const before1 = await ids();
     await click(
-      await centreOfSel('.edit-palette button[data-shape="diamond"]')
+      await centerOfSel('.edit-palette button[data-shape="diamond"]')
     );
     check(
       'a shape button arms the canvas',
@@ -2893,7 +2894,7 @@ try {
     await click(empty, ALT);
     const placed = await newNode(before1);
     const at = await evaluate<Point>(
-      `(() => { const p = ${ED()}.viewport.toContent(${empty.x}, ${empty.y}); return { x: p.x, y: p.y }; })()`
+      `(() => { const p = ${ED()}.viewport.toCanvas(${empty.x}, ${empty.y}); return { x: p.x, y: p.y }; })()`
     );
     check(
       'a click places the node centred under the pointer, selected, and the tool goes back',
@@ -2916,7 +2917,7 @@ try {
 
     // Dragging in from the palette.
     const before2 = await ids();
-    const from = await centreOfSel(
+    const from = await centerOfSel(
       '.edit-palette button[data-shape="ellipse"]'
     );
     await drag(from, empty, 12, { hold: true });
@@ -2939,7 +2940,7 @@ try {
 
     // Let go outside the canvas.
     const before3 = await ids();
-    const rectButton = await centreOfSel(
+    const rectButton = await centerOfSel(
       '.edit-palette button[data-shape="rect"]'
     );
     await drag(rectButton, empty, 8, { hold: true });
@@ -2974,7 +2975,7 @@ try {
     const inFrame = await toScreen({ x: 900, y: 450 });
     const before4 = await ids();
     await drag(
-      await centreOfSel('.edit-palette button[data-shape="cylinder"]'),
+      await centerOfSel('.edit-palette button[data-shape="cylinder"]'),
       inFrame,
       12,
       { hold: true }
@@ -2995,15 +2996,15 @@ try {
 
     // The context menu, by right click and by Shift+F10.
     await evaluate(`${STORE()}.clearSelection()`);
-    await rightClick(await centreOf('pa'));
+    await rightClick(await centerOf('pa'));
     const menu = await evaluate<{
-      source: string;
+      input: string;
       target: { kind: string; hit?: { id: string } };
       selection: string[];
     } | null>(`${ED()}.getContextMenu()`);
     check(
       'a right click on a node asks for a menu and selects the node',
-      menu?.source === 'pointer' &&
+      menu?.input === 'pointer' &&
         menu.target.hit?.id === 'pa' &&
         (await state()).selection.join() === 'pa' &&
         (await evaluate<boolean>("!!document.querySelector('.edit-menu')")),
@@ -3018,13 +3019,13 @@ try {
     await evaluate(`${STORE()}.select(['pb'])`);
     await evaluate("document.querySelector('.edit-canvas svg').focus()");
     await key('F10', 'F10', 121, SHIFT);
-    const keyed = await evaluate<{ source: string; at: Point } | null>(
+    const keyed = await evaluate<{ input: string; at: Point } | null>(
       `${ED()}.getContextMenu()`
     );
     const pb = (await geometry()).nodes.find(n => n.id === 'pb');
     check(
       'Shift+F10 asks for one at the selection',
-      keyed?.source === 'keyboard' &&
+      keyed?.input === 'keyboard' &&
         !!pb &&
         Math.abs(keyed.at.x - (pb.x + pb.w / 2)) < 0.5 &&
         Math.abs(keyed.at.y - (pb.y + pb.h / 2)) < 0.5,
@@ -3119,7 +3120,7 @@ try {
         JSON.stringify(marks)
       );
       const drawnHandles = await evaluate<{ bends: number; middles: number }>(
-        `({ bends: document.querySelectorAll('.ds-bends [data-bend=bend]').length, middles: document.querySelectorAll('.ds-bends [data-bend=middle]').length })`
+        `({ bends: document.querySelectorAll('.drawsmith-bends [data-bend=bend]').length, middles: document.querySelectorAll('.drawsmith-bends [data-bend=middle]').length })`
       );
       check(
         'the canvas draws them',
@@ -3233,7 +3234,7 @@ try {
     check(
       'the 200-node sample is drawn for bending',
       await until(
-        `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 200`,
         60_000
       )
     );
@@ -3307,7 +3308,7 @@ try {
   console.log('\nediting a large diagram');
   await chooseSample('large');
   const bigReady = await until(
-    `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+    `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 2000`,
     120_000
   );
   check('the 2,000-node sample is drawn again', bigReady);
@@ -3321,7 +3322,7 @@ try {
       );
     await settle();
     const kept = await evaluate<{ drawn: number; items: number }>(
-      `({ drawn: document.querySelectorAll('.edit-canvas svg [data-kind]').length, items: ${ED()}.getScene().items.length })`
+      `({ drawn: document.querySelectorAll('.edit-canvas svg [data-drawsmith-kind]').length, items: ${ED()}.getScene().items.length })`
     );
     check(
       'at 100% the canvas keeps only the items near the view in the page',
@@ -3377,7 +3378,7 @@ try {
         if (!best || through > best.through) best = { dx, dy, through };
       }
     if (one && best) {
-      const from = await centreOf(id);
+      const from = await centerOf(id);
       const to = { x: from.x + best.dx, y: from.y + best.dy };
       // Cmd or Ctrl held keeps the node in its frame, so the move is only a
       // move.
@@ -3506,7 +3507,7 @@ try {
     }
 
     // A tap selects.
-    await touchTap(await centreOf('ta'));
+    await touchTap(await centerOf('ta'));
     check(
       'a tap selects the node under the finger',
       (await state()).selection.join() === 'ta' &&
@@ -3516,7 +3517,7 @@ try {
 
     // One finger on a node drags it, and one undo puts it back.
     const ta0 = await nodeAt('ta');
-    const a = await centreOf('ta');
+    const a = await centerOf('ta');
     await touchDrag(a, { x: a.x + 40, y: a.y + 90 });
     const ta1 = await nodeAt('ta');
     check(
@@ -3547,7 +3548,9 @@ try {
         Math.abs(v1.y - v0.y + 50) <= 1 &&
         v1.zoom === v0.zoom &&
         (await state()).selection.length === 0 &&
-        (await evaluate<boolean>("!document.querySelector('.ds-marquee')")),
+        (await evaluate<boolean>(
+          "!document.querySelector('.drawsmith-marquee')"
+        )),
       JSON.stringify({ v0, v1 })
     );
     await rested('pan');
@@ -3555,7 +3558,7 @@ try {
     // Two fingers zoom about their middle.
     const mid = await toScreen({ x: 160, y: 120 });
     const under = await evaluate<Point>(
-      `(() => { const p = ${ED()}.viewport.toContent(${mid.x}, ${mid.y}); return { x: p.x, y: p.y }; })()`
+      `(() => { const p = ${ED()}.viewport.toCanvas(${mid.x}, ${mid.y}); return { x: p.x, y: p.y }; })()`
     );
     touchId += 2;
     await touch('touchStart', [
@@ -3588,25 +3591,25 @@ try {
     await settle();
 
     // A long press on a node asks for the menu, selecting the node.
-    const b = await centreOf('tb');
+    const b = await centerOf('tb');
     touchId += 2;
     await touch('touchStart', [b]);
     await Bun.sleep(700);
     const asked = await evaluate<{
-      source: string;
+      input: string;
       selection: string[];
     } | null>(
-      `(() => { const m = ${ED()}.getContextMenu(); return m && { source: m.source, selection: [...m.selection] }; })()`
+      `(() => { const m = ${ED()}.getContextMenu(); return m && { input: m.input, selection: [...m.selection] }; })()`
     );
     const marked = await evaluate<boolean>(
-      `${ED()}.getOverlay().hold !== null && !!document.querySelector('.ds-hold')`
+      `${ED()}.getOverlay().hold !== null && !!document.querySelector('.drawsmith-hold')`
     );
     await shot('42-touch-long-press');
     await touch('touchEnd', []);
     await settle();
     check(
       'a long press on a node asks for the menu as touch, with the node selected',
-      asked?.source === 'touch' &&
+      asked?.input === 'touch' &&
         asked.selection.join() === 'tb' &&
         (await state()).selection.join() === 'tb' &&
         marked,
@@ -3648,7 +3651,7 @@ try {
       await Bun.sleep(16);
     }
     const drawn = await evaluate<boolean>(
-      "!!document.querySelector('.ds-marquee')"
+      "!!document.querySelector('.drawsmith-marquee')"
     );
     await shot('44-touch-marquee');
     await touch('touchEnd', []);
@@ -3672,7 +3675,7 @@ try {
     const edges0 = (JSON.parse(await doc()) as DiagramDoc).edges.length;
     if (port) {
       const p = await toScreen(port);
-      await touchDrag({ x: p.x + 6, y: p.y - 6 }, await centreOf('td'), {
+      await touchDrag({ x: p.x + 6, y: p.y - 6 }, await centerOf('td'), {
         steps: 16,
       });
     }
@@ -3718,12 +3721,12 @@ try {
 
     // A double tap opens the text field.
     await evaluate(`${STORE()}.clearSelection()`);
-    const d = await centreOf('td');
+    const d = await centerOf('td');
     await touchTap(d);
     await Bun.sleep(60);
     await touchTap(d);
     const field = await until(
-      "document.activeElement?.classList.contains('ds-text-field') === true",
+      "document.activeElement?.classList.contains('drawsmith-text-field') === true",
       3000
     );
     await shot('47-touch-text');
@@ -3996,7 +3999,7 @@ try {
       return best;
     };
     const dragBy = async (id: string, dx: number, dy: number) => {
-      const from = await centreOf(id);
+      const from = await centerOf(id);
       const zoom = await evaluate<number>(`${ED()}.viewport.get().zoom`);
       return { from, to: { x: from.x + dx * zoom, y: from.y + dy * zoom } };
     };
@@ -4234,7 +4237,7 @@ try {
         while (ed.isBusy()) await new Promise(r => setTimeout(r, 5));
         const ms = performance.now() - t0;
         await new Promise(r => requestAnimationFrame(r));
-        const moving = [...document.querySelectorAll('${canvasSel} [data-kind]')]
+        const moving = [...document.querySelectorAll('${canvasSel} [data-drawsmith-kind]')]
           .filter(el => el.getAnimations().some(a => a.playState === 'running')).length;
         await new Promise(r => setTimeout(r, 450));
         run = false;
@@ -4251,7 +4254,7 @@ try {
     await settle();
 
     // Lock AUTH with its key, then pile two nodes onto others by hand.
-    await click(await centreOf('AUTH'));
+    await click(await centerOf('AUTH'));
     await key('L', 'KeyL', 76, MODT | SHIFT);
     const lockedNow = await evaluate<boolean>(
       `${STORE()}.getState().doc.nodes.find(n => n.id === 'AUTH').locked === true`
@@ -4262,8 +4265,8 @@ try {
       ['PAY', 'ORD'],
       ['NOTIF', 'Q'],
     ] as const) {
-      const a = await centreOf(from);
-      const b = await centreOf(onto);
+      const a = await centerOf(from);
+      const b = await centerOf(onto);
       await drag(a, { x: b.x + 12, y: b.y + 9 }, 12, { modifiers: ALT });
       await Bun.sleep(150);
     }
@@ -4365,7 +4368,7 @@ try {
 
     // Selecting what is connected.
     await evaluate(`${STORE()}.select(['GW'])`);
-    await perform({ type: 'select-connected' });
+    await perform({ type: 'selectConnected' });
     const one = await selection();
     check(
       'select connected adds the edges at the selection and their ends',
@@ -4373,7 +4376,7 @@ try {
         !one.includes('W'),
       one.join(' ')
     );
-    await perform({ type: 'select-reachable' });
+    await perform({ type: 'selectReachable' });
     const reach = await selection();
     const nodeCount = (JSON.parse(await doc()) as DiagramDoc).nodes.length;
     check(
@@ -4387,10 +4390,10 @@ try {
       `${STORE()}.apply([{ op: 'update', id: 'W', set: { style: { fill: 'rose', color: 'indigo', strokeWidth: 3 } } }])`
     );
     await Bun.sleep(300);
-    await click(await centreOf('W'));
+    await click(await centerOf('W'));
     await key('c', 'KeyC', 67, ALT | MODT);
-    await click(await centreOf('M'));
-    await click(await centreOf('CDN'), SHIFT);
+    await click(await centerOf('M'));
+    await click(await centerOf('CDN'), SHIFT);
     const styledBefore = await doc();
     await key('v', 'KeyV', 86, ALT | MODT);
     const styled = JSON.parse(await doc()) as DiagramDoc;
@@ -4444,7 +4447,7 @@ try {
     await perform({ type: 'command', name: 'toggleGrid' });
     await settle();
     const drawn = await evaluate<{ grid: string | null; pattern: number }>(
-      `(() => { const svg = document.querySelector('${canvasSel}'); return { grid: svg.getAttribute('data-grid'), pattern: svg.querySelectorAll('.ds-grid pattern').length }; })()`
+      `(() => { const svg = document.querySelector('${canvasSel}'); return { grid: svg.getAttribute('data-grid'), pattern: svg.querySelectorAll('.drawsmith-grid pattern').length }; })()`
     );
     check(
       'switching the grid on draws it behind the diagram',
@@ -4456,7 +4459,7 @@ try {
     );
     check(
       'and it is not part of the scene an export draws',
-      !exported.includes('pattern') && !exported.includes('ds-grid')
+      !exported.includes('pattern') && !exported.includes('drawsmith-grid')
     );
     await evaluate(`${ED()}.viewport.zoomTo(1)`);
     await settle();
@@ -4470,8 +4473,8 @@ try {
       const r = ed.viewport.visibleRect();
       const lines = (n, a) => a === 'x' ? [n.x, n.x + n.w / 2, n.x + n.w] : [n.y, n.y + n.h / 2, n.y + n.h];
       const near = (v, a) => g.nodes.some(n => n.id !== 'W' && lines(n, a).some(l => Math.abs(l - v) < 10));
-      for (let y = Math.ceil(r.y / 10) * 10 + 60; y < r.y + r.height - w.h - 60; y += 10)
-        for (let x = Math.ceil(r.x / 10) * 10 + 60; x < r.x + r.width - w.w - 60; x += 10) {
+      for (let y = Math.ceil(r.y / 10) * 10 + 60; y < r.y + r.h - w.h - 60; y += 10)
+        for (let x = Math.ceil(r.x / 10) * 10 + 60; x < r.x + r.w - w.w - 60; x += 10) {
           const clear = !g.nodes.some(n => n.id !== 'W' && x - 40 < n.x + n.w && n.x < x + w.w + 40 && y - 40 < n.y + n.h && n.y < y + w.h + 40)
             && !g.groups.some(f => x - 40 < f.x + f.w && f.x < x + w.w + 40 && y - 40 < f.y + f.h && f.y < y + w.h + 40);
           if (clear && !lines({ x, y, w: w.w, h: w.h }, 'x').some(v => near(v, 'x')) && !lines({ x, y, w: w.w, h: w.h }, 'y').some(v => near(v, 'y')))
@@ -4482,7 +4485,7 @@ try {
     check('a free spot in view to drop a node on', spot !== null);
     if (spot) {
       const w = boxOf(await geometry(), 'W') as Rect;
-      const from = await centreOf('W');
+      const from = await centerOf('W');
       const to = await toScreen({
         x: spot.x + 3 + w.w / 2,
         y: spot.y + 4 + w.h / 2,
@@ -4506,7 +4509,7 @@ try {
       await key('z', 'KeyZ', 90, MODT);
       await key('z', 'KeyZ', 90, MODT);
       await Bun.sleep(300);
-      const back = await centreOf('W');
+      const back = await centerOf('W');
       await drag(back, to, 12, { modifiers: ALT });
       await Bun.sleep(200);
       const free = boxOf(await geometry(), 'W') as Rect;
@@ -4527,7 +4530,7 @@ try {
     await evaluate(`${ED()}.viewport.zoomTo(0.25)`);
     await settle();
     const faded = await evaluate<string | null>(
-      `document.querySelector('${canvasSel} .ds-grid rect')?.getAttribute('opacity') ?? null`
+      `document.querySelector('${canvasSel} .drawsmith-grid rect')?.getAttribute('opacity') ?? null`
     );
     check(
       'the grid fades out when its cells get small on screen',
@@ -4539,7 +4542,7 @@ try {
     // nodes.
     await chooseSample('services-200');
     const ready200 = await until(
-      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 200`,
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 200`,
       60_000
     );
     check('the 200-node sample is drawn for the grid', ready200);
@@ -4585,7 +4588,7 @@ try {
     // the page drawing frames.
     await chooseSample('large');
     const ready2000 = await until(
-      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 2000`,
       120_000
     );
     check('the 2,000-node sample is drawn for auto layout', ready2000);
@@ -4623,7 +4626,7 @@ try {
     const all = (g: Geometry): Box[] => [...g.nodes, ...g.groups];
     const parentsOf = (d: DiagramDoc): Map<string, string | undefined> => {
       const up = new Map<string, string | undefined>();
-      for (const g of d.groups ?? []) up.set(g.id, g.parent);
+      for (const g of d.groups ?? []) up.set(g.id, g.group);
       for (const n of d.nodes) up.set(n.id, n.group);
       return up;
     };
@@ -4725,7 +4728,7 @@ try {
       if (sample !== 'architecture') {
         await chooseSample(sample);
         await until(
-          `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.some(n => n.id === '${dragged}')`
+          `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.some(n => n.id === '${dragged}')`
         );
       }
       await fit();
@@ -4738,7 +4741,7 @@ try {
       )?.group;
       const own = start.groups.find(f => f.id === group) as Rect;
       const target = { x: own.x + own.w / 2, y: own.y + own.h + 70 };
-      await drag(await centreOf(dragged), await toScreen(target), 14, {
+      await drag(await centerOf(dragged), await toScreen(target), 14, {
         modifiers: ALT_KEY,
       });
       const outDoc = JSON.parse(await doc()) as DiagramDoc;
@@ -4854,7 +4857,7 @@ try {
     ] as const) {
       await chooseSample(sample);
       const ok = await until(
-        `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === ${count}`,
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === ${count}`,
         120_000
       );
       if (!ok) continue;
@@ -5002,7 +5005,7 @@ try {
     for (const zoom of [0.5, 1, 2, 4]) {
       await viewOn('ORD', zoom);
       const r = await evaluate<{ n: number; w: number; h: number }>(
-        "(() => { const hs = [...document.querySelectorAll('.edit-canvas .ds-handles rect[data-handle]')]; const r = hs.map(h => h.getBoundingClientRect()); return { n: hs.length, w: Math.max(...r.map(b => b.width)), h: Math.max(...r.map(b => b.height)) }; })()"
+        "(() => { const hs = [...document.querySelectorAll('.edit-canvas .drawsmith-handles rect[data-handle]')]; const r = hs.map(h => h.getBoundingClientRect()); return { n: hs.length, w: Math.max(...r.map(b => b.width)), h: Math.max(...r.map(b => b.height)) }; })()"
       );
       sides.push(
         `${zoom * 100}%: ${r.n} of ${r.w.toFixed(2)} by ${r.h.toFixed(2)}`
@@ -5025,7 +5028,7 @@ try {
       `${ED()}.perform({ type: 'command', name: 'setGrid', args: { grid: 'lines' } }); ${ED()}.perform({ type: 'command', name: 'setGridSize', args: { size: ${SIZE} } })`
     );
     await until(
-      `document.querySelector('.edit-canvas svg')?.dataset.grid === 'lines' && document.querySelector('.edit-canvas .ds-grid pattern')?.getAttribute('width') === '${SIZE}'`
+      `document.querySelector('.edit-canvas svg')?.dataset.grid === 'lines' && document.querySelector('.edit-canvas .drawsmith-grid pattern')?.getAttribute('width') === '${SIZE}'`
     );
     await evaluate(`${STORE()}.clearSelection()`);
     const lines: string[] = [];
@@ -5041,7 +5044,7 @@ try {
       await Bun.sleep(50);
       const cell = SIZE * zoom;
       const row = await evaluate<{ x: number; y: number }>(
-        `(() => { const ed = ${ED()}; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); const c = ed.viewport.toContent(r.left + 20, r.top + 20); const y = Math.floor(c.y / ${SIZE}) * ${SIZE} + ${SIZE}; const p = ed.viewport.toClient(c.x, y); return { x: Math.ceil(r.left + 20), y: Math.round(p.y) }; })()`
+        `(() => { const ed = ${ED()}; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); const c = ed.viewport.toCanvas(r.left + 20, r.top + 20); const y = Math.floor(c.y / ${SIZE}) * ${SIZE} + ${SIZE}; const p = ed.viewport.toClient(c.x, y); return { x: Math.ceil(r.left + 20), y: Math.round(p.y) }; })()`
       );
       const width = Math.min(Math.floor(box.w) - 40, Math.round(cell * 6));
       const png = await browser.screenshot(
@@ -5113,7 +5116,7 @@ try {
       window.addEventListener('contextmenu', e => window.__menus.push(e.defaultPrevented));
     })()`);
     await evaluate(`${STORE()}.clearSelection()`);
-    const on = await centreOf('ORD');
+    const on = await centerOf('ORD');
     await mouse('mouseMoved', on);
     await mouse('mousePressed', on, 0, false, { button: 'right' });
     await mouse('mouseReleased', on, 0, false, { button: 'right' });
@@ -5151,16 +5154,16 @@ try {
       await settle();
       const r = await evaluate<{
         menu: boolean;
-        source: string;
+        input: string;
         selection: string;
         events: boolean[];
       }>(
-        `({ menu: !!${ED()}.getContextMenu(), source: ${ED()}.getContextMenu()?.source ?? '', selection: [...${STORE()}.getState().selection].join(), events: window.__menus.slice() })`
+        `({ menu: !!${ED()}.getContextMenu(), input: ${ED()}.getContextMenu()?.input ?? '', selection: [...${STORE()}.getState().selection].join(), events: window.__menus.slice() })`
       );
       byKeys.push(`${name}: ${JSON.stringify(r)}`);
       keysOk &&=
         r.menu &&
-        r.source === 'keyboard' &&
+        r.input === 'keyboard' &&
         r.events.every(Boolean) &&
         r.selection === 'ORD';
       await evaluate(`${ED()}.closeContextMenu()`);
@@ -5178,7 +5181,7 @@ try {
       await evaluate(`${STORE()}.clearSelection()`);
       await viewOn('ORD', 1);
       const box = await canvasBox();
-      const from = await centreOf('ORD');
+      const from = await centerOf('ORD');
       const before = (await geometry()).nodes.find(n => n.id === 'ORD');
       // Out over the page's bar above the canvas, and let go there.
       const out = { x: from.x + 60, y: box.y - 20 };
@@ -5199,7 +5202,7 @@ try {
       await settle();
 
       // Out of the window altogether, and let go there.
-      const from2 = await centreOf('ORD');
+      const from2 = await centerOf('ORD');
       const gone = { x: -40, y: from2.y - 30 };
       await drag(from2, gone, 12);
       await settle();
@@ -5317,9 +5320,9 @@ try {
         ];
         // Paste style does something only with a style copied from
         // another element.
-        if ('action' in b && b.action.type === 'paste-style')
+        if ('action' in b && b.action.type === 'pasteStyle')
           await evaluate(
-            `${STORE()}.apply([{ op: 'update', id: 'PAY', set: { style: { fill: 'violet' } } }]); ${STORE()}.select(['PAY']); ${ED()}.perform({ type: 'copy-style' })`
+            `${STORE()}.apply([{ op: 'update', id: 'PAY', set: { style: { fill: 'violet' } } }]); ${STORE()}.select(['PAY']); ${ED()}.perform({ type: 'copyStyle' })`
           );
         await evaluate(`${STORE()}.select(['ORD']); window.__keys = []`);
         await evaluate("document.querySelector('.edit-canvas svg').focus()");
@@ -5366,7 +5369,7 @@ try {
     const selected = async () => (await state()).selection;
     const said = () =>
       evaluate<string>(
-        "document.querySelector('.ds-canvas [role=status]').textContent"
+        "document.querySelector('.drawsmith-canvas [role=status]').textContent"
       );
     const walkKey = async (
       k: string,
@@ -5384,7 +5387,7 @@ try {
     /** The focus ring's box on screen, or null when none is drawn. */
     const ring = () =>
       evaluate<Rect | null>(
-        `(() => { const r = document.querySelector('${canvasSel} .ds-focus')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; })()`
+        `(() => { const r = document.querySelector('${canvasSel} .drawsmith-focus')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; })()`
       );
 
     await browser.goto(`${ORIGIN}/edit.html`);
@@ -5527,17 +5530,17 @@ try {
       const view = await evaluate<{
         x: number;
         y: number;
-        width: number;
-        height: number;
+        w: number;
+        h: number;
       }>(`${ED()}.viewport.visibleRect()`);
       if (
         box &&
-        box.w < view.width &&
-        box.h < view.height &&
+        box.w < view.w &&
+        box.h < view.h &&
         (box.x < view.x - 1 ||
           box.y < view.y - 1 ||
-          box.x + box.w > view.x + view.width + 1 ||
-          box.y + box.h > view.y + view.height + 1)
+          box.x + box.w > view.x + view.w + 1 ||
+          box.y + box.h > view.y + view.h + 1)
       )
         shown = false;
     }
@@ -5546,7 +5549,7 @@ try {
     // Far away, merged: the ring still shows where the selection is.
     await chooseSample('large');
     const big = await until(
-      `${ED()}.getStatus() === 'ready' && ${ED()}.getGeometry().nodes.length === 2000`,
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 2000`,
       120_000
     );
     if (big) {

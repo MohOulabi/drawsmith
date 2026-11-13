@@ -618,7 +618,7 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
           g.title.span
         );
     } else if (g.authored) group.label = g.id.slice(0, LIMITS.textLength);
-    if (g.parent !== undefined) group.parent = docId(g.parent, g.span);
+    if (g.parent !== undefined) group.group = docId(g.parent, g.span);
     const { style } = styleFor(g.id, 'group');
     if (Object.keys(style).length) group.style = style as GroupStyle;
     outGroups.push(group);

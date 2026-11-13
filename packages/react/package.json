@@ -63,7 +63,7 @@
         "default": "./dist/ui.cjs"
       }
     },
-    "./content": {
+    "./internal/content": {
       "import": {
         "types": "./dist/content.d.ts",
         "default": "./dist/content.js"

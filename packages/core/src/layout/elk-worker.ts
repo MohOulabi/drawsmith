@@ -12,13 +12,15 @@
 
 import ELK from 'elkjs/lib/elk.bundled.js';
 
-/** A request to the worker. */
+/** A request to the worker.
+ *  @internal */
 export interface ElkWorkerRequest {
   id: number;
   graph: unknown;
 }
 
-/** The worker's answer: the laid-out graph, or why there is none. */
+/** The worker's answer: the laid-out graph, or why there is none.
+ *  @internal */
 export type ElkWorkerReply =
   | { id: number; graph: unknown }
   | { id: number; error: string };

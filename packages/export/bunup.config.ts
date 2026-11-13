@@ -42,16 +42,11 @@ const server = {
 export default defineConfig([
   {
     name: 'pure',
-    /* The flattener is the main entry and an entry of its own. Workers and
-       edge runtimes (resvg's wasm build, an optional peer) and pages (the
-       browser's canvas) have an entry each, so a page that only flattens
-       never loads them, nor any font. */
-    entry: [
-      'src/index.ts',
-      'src/flatten/index.ts',
-      'src/wasm/index.ts',
-      'src/browser/index.ts',
-    ],
+    /* The flattener is the main entry. Workers and edge runtimes (resvg's
+       wasm build, an optional peer) and pages (the browser's canvas) have
+       an entry each, so a page that only flattens never loads them, nor any
+       font. */
+    entry: ['src/index.ts', 'src/wasm/index.ts', 'src/browser/index.ts'],
     sourceBase: './src',
     format: ['esm', 'cjs'],
     /* For browsers and workers as well as Node. */

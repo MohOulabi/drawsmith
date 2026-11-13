@@ -1,7 +1,7 @@
 /* Icon sets and the selected nodes' icon: what a host's own icon picker is
    built on. */
 
-import { type ApplyOutcome, styleSelection } from '@drawsmith/core/edit';
+import { type ApplyResult, styleSelection } from '@drawsmith/core/edit';
 import type { IconGlyph, IconSet } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { type IconLibrary, useRootContext, useStoreSelector } from './context';
@@ -9,7 +9,7 @@ import { type StyleField, selectStyle } from './use-style';
 
 /** An icon set as a picker lists it. */
 export interface IconChoices {
-  /** The set's key, as given to `Root`. */
+  /** The set's key, as given to `EditorRoot`. */
   readonly id: string;
   /** What the picker shows for the set. */
   readonly label: string;
@@ -21,7 +21,7 @@ export interface IconChoices {
 
 /** What `useIcons` returns. */
 export interface IconsValue {
-  /** The sets given to `Root`, in order. */
+  /** The sets given to `EditorRoot`, in order. */
   readonly sets: readonly IconChoices[];
   /** The selected nodes' icon: a name, `null` for none, `MIXED` when they
    *  differ; undefined when no node is selected (or every one is locked). */
@@ -34,7 +34,7 @@ export interface IconsValue {
   glyph(name: string): IconGlyph | undefined;
   /** Sets the selected nodes' icon, or clears it with `null`, as one undo
    *  step. */
-  setIcon(name: string | null): ApplyOutcome;
+  setIcon(name: string | null): ApplyResult;
 }
 
 function namesOf(library: IconLibrary): readonly string[] {
@@ -59,7 +59,7 @@ function combine(sets: readonly IconSet[]): IconSet {
   };
 }
 
-/** The icon sets `Root` was given and the selected nodes' icon. Re-renders
+/** The icon sets `EditorRoot` was given and the selected nodes' icon. Re-renders
  *  only when that icon changes. */
 export function useIcons(): IconsValue {
   const { store, icons } = useRootContext('useIcons');

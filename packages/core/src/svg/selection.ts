@@ -1,18 +1,16 @@
 /*
- * The picture of part of a diagram: the scene of the elements named, with a
- * view box round them and a margin, so `renderSvg` of it draws only them.
- * Works on core's public types alone.
+ * `@drawsmith/core/svg/selection`: the picture of part of a diagram, the
+ * scene of the elements named, with a view box round them and a margin, so
+ * `renderSvg` of it draws only them. Works on the scene's records alone,
+ * after the scene is built. An entry of its own, so a page that draws
+ * whole diagrams never loads it.
  */
-import type { DiagramDoc, Geometry, Id, Rect } from '@drawsmith/core';
-import type {
-  Scene,
-  SceneElement,
-  SceneItem,
-  ScenePath,
-} from '@drawsmith/core/svg';
+import type { Geometry, Rect } from '../geometry/types';
+import type { DiagramDoc, Id } from '../model/types';
+import type { Scene, SceneElement, SceneItem, ScenePath } from './scene/types';
 
 /** Options for `selectionScene`. */
-export interface SelectionOptions {
+export interface SelectionSceneOptions {
   /** Room round what is drawn, in diagram units. Absent: 24, the default
    *  theme's canvas padding, so a selection of everything is framed as
    *  the whole diagram is. */
@@ -376,7 +374,7 @@ function drawnIds(doc: DiagramDoc, ids: Iterable<Id>): Set<Id> {
   while (grew) {
     grew = false;
     for (const g of doc.groups ?? [])
-      if (!groups.has(g.id) && g.parent !== undefined && groups.has(g.parent)) {
+      if (!groups.has(g.id) && g.group !== undefined && groups.has(g.group)) {
         groups.add(g.id);
         grew = true;
       }
@@ -407,7 +405,7 @@ export function selectionScene(
   scene: Scene,
   doc: DiagramDoc,
   ids: Iterable<Id>,
-  options: SelectionOptions = {}
+  options: SelectionSceneOptions = {}
 ): Scene | null {
   const wanted = drawnIds(doc, ids);
   const items = scene.items.filter(i => i.id !== undefined && wanted.has(i.id));

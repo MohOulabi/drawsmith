@@ -15,7 +15,7 @@ const FLOW: DiagramDoc = doc({
     { id: 'd', label: 'D', x: 400, y: 100, group: 'outer' },
   ],
   edges: [{ id: 'ab', from: 'a', to: 'b' }],
-  groups: [{ id: 'outer' }, { id: 'inner', parent: 'outer' }],
+  groups: [{ id: 'outer' }, { id: 'inner', group: 'outer' }],
 });
 
 /** FLOW with groups that are not drawn: each selects as one unit. */
@@ -23,7 +23,7 @@ const UNDRAWN: DiagramDoc = doc({
   ...FLOW,
   groups: [
     { id: 'outer', frame: false },
-    { id: 'inner', parent: 'outer', frame: false },
+    { id: 'inner', group: 'outer', frame: false },
   ],
 });
 
@@ -276,8 +276,8 @@ describe('selection', () => {
       ],
       groups: [
         { id: 'top', frame: false },
-        { id: 'framed', parent: 'top' },
-        { id: 'loose', parent: 'framed', frame: false },
+        { id: 'framed', group: 'top' },
+        { id: 'loose', group: 'framed', frame: false },
       ],
     });
     const store = createDiagramStore({ doc: mixed });

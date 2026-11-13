@@ -6,7 +6,7 @@ export type { MermaidWriteWarning, WriteWarningCode } from './common';
 export { WRITE_WARNING_CODES } from './common';
 export type {
   MermaidWriteType,
-  MermaidWritten,
   ToMermaidOptions,
+  ToMermaidResult,
 } from './to-mermaid';
 export { MERMAID_WRITE_TYPES, toMermaid } from './to-mermaid';

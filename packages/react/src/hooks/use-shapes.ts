@@ -10,7 +10,7 @@ import {
 } from '@drawsmith/core';
 import { useMemo } from 'react';
 import { useRootContext } from './context';
-import { useEditor, useLabels } from './use-editor';
+import { useEditorSession, useLabels } from './use-editor';
 
 /** One shape as a palette shows it. */
 export interface ShapeOption {
@@ -33,7 +33,7 @@ const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon'];
 
 /**
  * The shapes a palette can offer, built-ins first and then those the host
- * registered, from the registry the canvas draws with (the `Root`'s
+ * registered, from the registry the canvas draws with (the `EditorRoot`'s
  * `shapes`, else the default registry). `names` chooses and orders them;
  * absent, every shape but those that need a particular diagram (a
  * lifeline, a fragment, an icon). Read when the component renders:
@@ -41,7 +41,7 @@ const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon'];
  */
 export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
   const root = useRootContext('useShapes');
-  const editor = useEditor();
+  const editor = useEditorSession();
   const labels = useLabels();
   const registry = editor?.shapes ?? root.shapes ?? defaultShapeRegistry;
   const all = registry.names();

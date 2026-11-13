@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunPlugin } from 'bun';
 import { defineConfig } from 'bunup';
-import { cleanDist } from '../../bunup.shared';
+import { cleanDist, stripInternal } from '../../bunup.shared';
 
 import {
   buildJsonSchema,
@@ -66,8 +66,8 @@ function writeFonts(): void {
   mkdirSync(to, { recursive: true });
   for (const [file] of FONT_FACES)
     copyFileSync(join(from, `${file}.woff2`), join(to, `${file}.woff2`));
-  for (const licence of ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'])
-    copyFileSync(join(from, licence), join(to, licence));
+  for (const license of ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'])
+    copyFileSync(join(from, license), join(to, license));
   const rules = FONT_FACES.map(
     ([file, weight, style]) =>
       '@font-face {\n' +
@@ -164,16 +164,17 @@ const partsOnDemand: BunPlugin = {
 /* Reading Mermaid one type at a time (`./mermaid/load`) loads the reader
    for a type, by a dynamic `import('./read/<type>')`, once a header names
    it. Built, that import names the published entry,
-   `@drawsmith/core/mermaid/read/<type>`, as routing's does, so each reader
-   stays a file of its own and a page that draws only flowcharts never
-   loads the others. */
+   `@drawsmith/core/internal/mermaid/read/<type>`, as routing's does, so
+   each reader stays a file of its own and a page that draws only
+   flowcharts never loads the others. The entries are under `internal`
+   because they exist only for that import and are not for hosts. */
 const mermaidReadersOnDemand: BunPlugin = {
   name: 'mermaid-readers-on-demand',
   setup(build) {
     build.onResolve({ filter: /^\.\/read\/[a-z]+$/ }, args =>
       args.importer.endsWith('/mermaid/load.ts')
         ? {
-            path: `@drawsmith/core/mermaid/${args.path.slice(2)}`,
+            path: `@drawsmith/core/internal/mermaid/${args.path.slice(2)}`,
             external: true,
           }
         : undefined
@@ -233,7 +234,7 @@ export default defineConfig([
      only some nodes have a place, is another entry layout loads on demand
      (`./layout/arranged`), and so are the sequence and radial layouts
      (`./layout/sequence`, `./layout/radial`). Hit testing and culling over a spatial index are
-     their own entry (`./geometry`), so a page that shows a small diagram
+     their own entry (`./diagram-index`), so a page that shows a small diagram
      loads them only when it needs them. Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
      together, for servers and build steps, so it is an entry of its own. */
@@ -253,6 +254,7 @@ export default defineConfig([
       'src/render/index.ts',
       'src/routing/edit.ts',
       'src/svg/index.ts',
+      'src/svg/selection.ts',
       'src/text/index.ts',
       'src/text/faces/400.ts',
       'src/text/faces/500.ts',
@@ -268,6 +270,7 @@ export default defineConfig([
     clean: false,
     plugins: [
       cleanDist,
+      stripInternal,
       noSourcePaths,
       routingOnDemand,
       arrangedOnDemand,
@@ -278,8 +281,8 @@ export default defineConfig([
   },
   {
     /* Reading Mermaid one type at a time: the front end (`./mermaid/load`)
-       and each type's reader (`./mermaid/read/*`), which it loads on
-       demand. A build of its own, so the readers share files only with
+       and each type's reader (`./internal/mermaid/read/*`), which it
+       loads on demand. A build of its own, so the readers share files only with
        each other: built beside `./mermaid`, the files `./mermaid` is made
        of would be cut along the readers' lines and its parsers and
        adapters interleaved, which gzips about 1 kB worse. A browser page
@@ -298,6 +301,6 @@ export default defineConfig([
     ...shared,
     // The core build has already written dist/.
     clean: false,
-    plugins: [mermaidReadersOnDemand],
+    plugins: [stripInternal, mermaidReadersOnDemand],
   },
 ]);

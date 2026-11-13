@@ -12,6 +12,6 @@ export { BUILTIN_ICONS } from './builtins';
 
 /** Every built-in icon by its name, and Mermaid's architecture names
  *  (`disk`, `internet`) as aliases. */
-export const builtinIcons: IconSet = createIconSet(BUILTIN_ICONS, {
+export const builtinIconSet: IconSet = createIconSet(BUILTIN_ICONS, {
   aliases: MERMAID_ICON_ALIASES,
 });

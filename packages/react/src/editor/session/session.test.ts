@@ -84,7 +84,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -156,7 +156,7 @@ function key(target: EventTarget, k: string, init: KeyboardEventInit = {}) {
   );
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -173,11 +173,11 @@ const EMPTY: Point = { x: 900, y: 500 };
 describe('selecting with the pointer', () => {
   it('selects what is on top, adds with Shift and clears on empty canvas', async () => {
     const { store, editor } = await open();
-    click(editor, centre(editor, 'a'));
+    click(editor, center(editor, 'a'));
     expect(store.getState().selection).toEqual(['a']);
-    click(editor, centre(editor, 'b'), true);
+    click(editor, center(editor, 'b'), true);
     expect(store.getState().selection).toEqual(['a', 'b']);
-    click(editor, centre(editor, 'a'), true);
+    click(editor, center(editor, 'a'), true);
     expect(store.getState().selection).toEqual(['b']);
     click(editor, EMPTY);
     expect(store.getState().selection).toEqual([]);
@@ -185,7 +185,7 @@ describe('selecting with the pointer', () => {
 
   it('selects a member of a frame as itself, and the frame by its title', async () => {
     const { store, editor } = await open();
-    click(editor, centre(editor, 'c'));
+    click(editor, center(editor, 'c'));
     expect(store.getState().selection).toEqual(['c']);
     const frame = editor.getGeometry()?.groups.find(g => g.id === 'g');
     if (!frame) throw new Error('no frame');
@@ -199,9 +199,9 @@ describe('selecting with the pointer', () => {
       ...DOC,
       groups: [{ id: 'g', frame: false }],
     });
-    click(editor, centre(editor, 'c'));
+    click(editor, center(editor, 'c'));
     expect(store.getState().selection).toEqual(['g']);
-    const at = screen(editor, centre(editor, 'c'));
+    const at = screen(editor, center(editor, 'c'));
     svg.dispatchEvent(
       new MouseEvent('dblclick', {
         bubbles: true,
@@ -219,7 +219,7 @@ describe('selecting with the pointer', () => {
   it('moves a frame and a member of it together once', async () => {
     const { store, editor } = await open();
     store.select(['g', 'c']);
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: c.x + 30, y: c.y + 10 });
     expect(nodeAt(store, 'c')).toEqual({ x: 30, y: 210 });
     expect(nodeAt(store, 'd')).toEqual({ x: 330, y: 210 });
@@ -239,7 +239,7 @@ describe('selecting with the pointer', () => {
   it('picks one element out of a selection with a plain click', async () => {
     const { store, editor } = await open();
     store.select(['a', 'b']);
-    click(editor, centre(editor, 'b'));
+    click(editor, center(editor, 'b'));
     expect(store.getState().selection).toEqual(['b']);
   });
 
@@ -277,7 +277,7 @@ describe('selecting with the pointer', () => {
 describe('dragging', () => {
   it('stays a click until the pointer has gone a few pixels', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     const zoom = editor.viewport.get().zoom;
     drag(editor, c, { x: c.x + 2 / zoom, y: c.y });
     expect(nodeAt(store, 'a')).toEqual({ x: 0, y: 0 });
@@ -292,7 +292,7 @@ describe('dragging', () => {
     // Inside the group, so the node moves on its own and the frame grows;
     // not so far that the node's centre leaves the frame.
     store.enter('c');
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     const pathBefore = editor.getGeometry()?.edges.find(e => e.id === 'ac');
     // Alt held, so nothing snaps.
     drag(editor, c, { x: c.x - 40, y: c.y + 30 }, { alt: true });
@@ -323,7 +323,7 @@ describe('dragging', () => {
   it('redraws only the items of what moved while dragging', async () => {
     const { editor } = await open();
     const start = editor.getScene();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     drag(editor, c, { x: c.x, y: c.y - 30 }, { release: false });
     const now = editor.getScene();
     if (!start || !now) throw new Error('no scene');
@@ -344,7 +344,7 @@ describe('dragging', () => {
     const before = JSON.stringify(store.getState().doc);
     const geometry = JSON.stringify(editor.getGeometry());
     const scene = editor.getScene();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     drag(editor, c, { x: c.x + 80, y: c.y + 80 }, { release: false });
     expect(nodeAt(store, 'a')).not.toEqual({ x: 0, y: 0 });
     key(window, 'Escape');
@@ -359,7 +359,7 @@ describe('dragging', () => {
 
   it('leaves locked elements where they are', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'lock');
+    const c = center(editor, 'lock');
     drag(editor, c, { x: c.x + 50, y: c.y + 50 });
     expect(store.getState().selection).toEqual(['lock']);
     expect(nodeAt(store, 'lock')).toEqual({ x: 600, y: 0 });
@@ -369,7 +369,7 @@ describe('dragging', () => {
   it('moves the whole selection when one selected element is dragged', async () => {
     const { store, editor } = await open();
     store.select(['a', 'b', 'lock']);
-    const c = centre(editor, 'b');
+    const c = center(editor, 'b');
     drag(editor, c, { x: c.x + 10, y: c.y + 20 }, { alt: true });
     expect(nodeAt(store, 'a')).toEqual({ x: 10, y: 20 });
     expect(nodeAt(store, 'b')).toEqual({ x: 310, y: 20 });
@@ -380,7 +380,7 @@ describe('dragging', () => {
 describe('snapping while moving', () => {
   it('lines a node up with a neighbour and draws the one guide that holds', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'b');
+    const c = center(editor, 'b');
     // Three units below the top of a: it snaps up to it.
     drag(editor, c, { x: c.x + 40, y: c.y + 3 }, { release: false });
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 0 });
@@ -394,7 +394,7 @@ describe('snapping while moving', () => {
 
   it('does not snap while Alt is held, and snaps again when it is let go', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'b');
+    const c = center(editor, 'b');
     drag(editor, c, { x: c.x + 40, y: c.y + 3 }, { release: false, alt: true });
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 3 });
     expect(editor.getOverlay().guides).toEqual([]);
@@ -414,7 +414,7 @@ describe('snapping while moving', () => {
 
   it('keeps whole-unit positions whole', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     drag(editor, c, { x: c.x + 296.6, y: c.y + 101.3 });
     const a = nodeAt(store, 'a');
     expect(Number.isInteger(a.x) && Number.isInteger(a.y)).toBe(true);
@@ -488,7 +488,7 @@ describe('resizing', () => {
     expect(editor.getOverlay().handles).toHaveLength(8);
     const before = sizeOf(store, 'a');
     // 20 by 10 pixels on screen.
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     drag(editor, c, { x: c.x + 400, y: c.y + 200 }, { alt: true });
     const after = sizeOf(store, 'a');
     expect(after.w).toBe(before.w);
@@ -728,7 +728,7 @@ describe('extension points', () => {
         e.key === 'r' ? { type: 'command', name: 'custom:right' } : null,
     });
     editors.push(editor);
-    await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+    await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
     store.select(['a']);
     key(svg, 'r');
     expect(nodeAt(store, 'a')).toEqual({ x: 7, y: 0 });
@@ -749,7 +749,7 @@ describe('extension points', () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+    await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
     const c = ctx as ExtensionContext | null;
     if (!c) throw new Error('not attached');
     expect(c.geometry()).toBe(editor.getGeometry());
@@ -812,7 +812,7 @@ describe('commands from keys on a Mermaid import', () => {
       editor.perform({
         type: 'command',
         name: 'align',
-        args: { edge: 'centerX' },
+        args: { edge: 'center' },
       })
     ).toBe(true);
     store.undo();
@@ -825,21 +825,21 @@ describe('selecting what is connected', () => {
   it('grows the selection a step at a time, or to everything connected', async () => {
     const { store, editor } = await open();
     store.select(['c']);
-    expect(editor.perform({ type: 'select-connected' })).toBe(true);
+    expect(editor.perform({ type: 'selectConnected' })).toBe(true);
     expect(store.getState().selection).toEqual(['c', 'a', 'd', 'ac', 'cd']);
     store.select(['ab']);
-    expect(editor.perform({ type: 'select-connected' })).toBe(true);
+    expect(editor.perform({ type: 'selectConnected' })).toBe(true);
     expect(store.getState().selection).toEqual(['ab', 'a', 'b']);
     store.select(['a']);
-    expect(editor.perform({ type: 'select-reachable' })).toBe(true);
+    expect(editor.perform({ type: 'selectReachable' })).toBe(true);
     expect(new Set(store.getState().selection)).toEqual(
       new Set(['a', 'b', 'c', 'd', 'ab', 'ac', 'bd', 'cd'])
     );
     // Nothing more to reach: nothing done, and the undo history is
     // untouched by any of it.
-    expect(editor.perform({ type: 'select-reachable' })).toBe(false);
+    expect(editor.perform({ type: 'selectReachable' })).toBe(false);
     store.select(['lock']);
-    expect(editor.perform({ type: 'select-connected' })).toBe(false);
+    expect(editor.perform({ type: 'selectConnected' })).toBe(false);
     expect(store.getState().canUndo).toBe(false);
   });
 });
@@ -859,11 +859,11 @@ describe('copying and pasting a style', () => {
     const { store, editor } = await open(styled);
     store.select(['a', 'b']);
     // Two selected: nothing to copy from, and it says so.
-    expect(editor.perform({ type: 'copy-style' })).toBe(false);
+    expect(editor.perform({ type: 'copyStyle' })).toBe(false);
     expect(editor.getAnnouncement()).toBe(
       'Select one element to copy its style.'
     );
-    expect(editor.perform({ type: 'paste-style' })).toBe(false);
+    expect(editor.perform({ type: 'pasteStyle' })).toBe(false);
     store.select(['a']);
     key(svg, 'c', { altKey: true, ctrlKey: true, code: 'KeyC' });
     expect(editor.getAnnouncement()).toBe('Style copied.');
@@ -894,7 +894,7 @@ describe('teardown', () => {
     first.destroy();
     first.destroy();
     const second = createEditor(svg, { store, worker: false });
-    await vi.waitFor(() => expect(second.getStatus()).toBe('ready'));
+    await vi.waitFor(() => expect(second.getStatus()).toBe('ok'));
     expect(first.getScene()).toBeNull();
     // A press adds window listeners only while it lasts.
     const before = added.mock.calls.length;
@@ -916,7 +916,7 @@ describe('teardown', () => {
   it('takes back a drag still going', async () => {
     const { store, editor } = await open();
     const before = JSON.stringify(store.getState().doc);
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     drag(editor, c, { x: c.x + 50, y: c.y }, { release: false });
     editor.destroy();
     expect(JSON.stringify(store.getState().doc)).toBe(before);

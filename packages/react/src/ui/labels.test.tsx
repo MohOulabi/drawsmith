@@ -59,7 +59,7 @@ describe('the kit’s words', () => {
         <ContextMenu />
       </Kit>
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     act(() => s.select(['e']));
     fireEvent.change(screen.getByRole('searchbox'), {
       target: { value: 'nothing at all' },
@@ -127,14 +127,14 @@ describe('the kit’s words', () => {
         <ImportDialog open onOpenChange={() => {}} />
       </Kit>
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     const fields = screen.getAllByRole('textbox');
     const paste = fields.find(f => !f.hasAttribute('readonly'));
     if (!paste) throw new Error('no field to paste into');
     fireEvent.change(paste, { target: { value: 'flowchart LR\n  a --> b' } });
     await waitFor(() =>
       expect(
-        container.querySelector('.ds-ui-dialog-summary')?.textContent
+        container.querySelector('.drawsmith-ui-dialog-summary')?.textContent
       ).toBe(MARK)
     );
     const found = words(container);

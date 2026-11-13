@@ -288,7 +288,7 @@ export interface DiagramNode {
    *  least the shape's default height. */
   h?: number;
   /** Id of the innermost group this node belongs to. A node is in at most one
-   *  group; nesting is expressed by the group's `parent`. Absent: in no
+   *  group; nesting is expressed by the group's own `group`. Absent: in no
    *  group. */
   group?: Id;
   /** How the node looks. Absent: the theme's default look. */
@@ -464,7 +464,8 @@ export interface DiagramEdge {
  * A group: nodes that belong together, with nesting. It is drawn as a frame (a
  * labelled region behind its members) unless `frame` is false. Mermaid
  * subgraphs, composite states, sequence `box` blocks and network zones are
- * groups. Members point to their innermost group with `group`.
+ * groups. Members, nodes and nested groups alike, point to their innermost
+ * group with `group`.
  */
 export interface DiagramGroup {
   /** Unique id across nodes, groups and edges. Required. Edges may end on a
@@ -472,9 +473,9 @@ export interface DiagramGroup {
   id: Id;
   /** The frame's title. Absent: no title. */
   label?: string;
-  /** Id of the group this one is nested in. The nesting must not form a
-   *  cycle. Absent: a top-level group. */
-  parent?: Id;
+  /** Id of the group this one is nested in, named as a node names its
+   *  group. The nesting must not form a cycle. Absent: a top-level group. */
+  group?: Id;
   /** Whether the group is drawn as a frame. A group that is not drawn still
    *  moves and selects as one unit and lays out as a cluster. Absent: true. */
   frame?: boolean;

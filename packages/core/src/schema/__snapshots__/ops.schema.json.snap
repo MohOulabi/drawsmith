@@ -9,7 +9,7 @@
   },
   "$defs": {
     "AddOp": {
-      "description": "Adds one node, group or edge. Give exactly one of `node`, `group` and `edge`. References in it (`group`, `parent`, `lifeline`, `lifelineTo`, `from`, `to`) must name elements that exist. Adding a message edge keeps every message index in the document pointing at the same messages (see `ReorderOp`).",
+      "description": "Adds one node, group or edge. Give exactly one of `node`, `group` and `edge`. References in it (`group`, `lifeline`, `lifelineTo`, `from`, `to`) must name elements that exist. Adding a message edge keeps every message index in the document pointing at the same messages (see `ReorderOp`).",
       "type": "object",
       "properties": {
         "op": {
@@ -359,7 +359,7 @@
       "additionalProperties": false
     },
     "DiagramGroup": {
-      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members point to their innermost group with `group`.",
+      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members, nodes and nested groups alike, point to their innermost group with `group`.",
       "type": "object",
       "properties": {
         "id": {
@@ -371,8 +371,8 @@
           "type": "string",
           "maxLength": 10000
         },
-        "parent": {
-          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+        "group": {
+          "description": "Id of the group this one is nested in, named as a node names its group. The nesting must not form a cycle. Absent: a top-level group.",
           "$ref": "#/$defs/Id"
         },
         "frame": {
@@ -476,7 +476,7 @@
           "maximum": 1000000
         },
         "group": {
-          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
           "$ref": "#/$defs/Id"
         },
         "style": {
@@ -843,8 +843,8 @@
           "type": "string",
           "maxLength": 10000
         },
-        "parent": {
-          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+        "group": {
+          "description": "Id of the group this one is nested in, named as a node names its group. The nesting must not form a cycle. Absent: a top-level group.",
           "$ref": "#/$defs/Id"
         },
         "frame": {
@@ -904,7 +904,7 @@
       "additionalProperties": false
     },
     "GroupOp": {
-      "description": "Puts nodes and groups into a new group. Each listed node's `group`, and each listed group's `parent`, becomes the new group. The new group nests where the content's `parent` says, or, without one, where the listed elements already were when they were all in the same place (so grouping inside a group stays inside it), or at the top level. To move elements into a group that exists, `update` their `group` or `parent`.",
+      "description": "Puts nodes and groups into a new group. Each listed node's or group's `group` becomes the new group. The new group nests where the content's `group` says, or, without one, where the listed elements already were when they were all in the same place (so grouping inside a group stays inside it), or at the top level. To move elements into a group that exists, `update` their `group`.",
       "type": "object",
       "properties": {
         "op": {
@@ -1095,7 +1095,7 @@
           "maximum": 1000000
         },
         "group": {
-          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
           "$ref": "#/$defs/Id"
         },
         "style": {
@@ -1543,7 +1543,7 @@
       ]
     },
     "UngroupOp": {
-      "description": "Dissolves a group: its member nodes and nested groups move one level up (to the group's own `parent`, or out of any group), the edges that end on the group itself are removed, and the group goes. The same as `remove` on a group.",
+      "description": "Dissolves a group: its member nodes and nested groups move one level up (to the group's own `group`, or out of any group), the edges that end on the group itself are removed, and the group goes. The same as `remove` on a group.",
       "type": "object",
       "properties": {
         "op": {

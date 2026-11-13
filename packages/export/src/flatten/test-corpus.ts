@@ -18,7 +18,7 @@ import {
   buildScene,
   type IconSet,
   measure,
-  type RenderOptions,
+  type RenderSvgOptions,
   renderSvg,
   type Scene,
 } from '@drawsmith/core/svg';
@@ -117,7 +117,7 @@ export async function corpusScenes(): Promise<CorpusScene[]> {
 }
 
 /** A scene as an SVG string. */
-export function svgOf(scene: Scene, options?: RenderOptions): string {
+export function svgOf(scene: Scene, options?: RenderSvgOptions): string {
   return renderSvg(scene, options);
 }
 

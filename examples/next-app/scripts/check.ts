@@ -310,8 +310,8 @@ try {
   const boxes = () =>
     evaluate<
       Box[]
-    >(`[...document.querySelectorAll('.ds-view, .ds-static')].flatMap(d => {
-      const n = d.querySelector('[data-kind="node"]');
+    >(`[...document.querySelectorAll('.drawsmith-view, .drawsmith-static')].flatMap(d => {
+      const n = d.querySelector('[data-drawsmith-kind="node"]');
       return [d, n].filter(Boolean).map(e => {
         const r = e.getBoundingClientRect();
         return { x: r.x, y: r.y + scrollY, w: r.width, h: r.height };
@@ -331,8 +331,8 @@ try {
       );
     });
 
-  const live = (sel = '.ds-view') =>
-    `[...document.querySelectorAll('${sel}')].every(d => d.dataset.status !== 'ready' || !!d.querySelector('svg > g')?.getAttribute('transform'))`;
+  const live = (sel = '.drawsmith-view') =>
+    `[...document.querySelectorAll('${sel}')].every(d => d.dataset.drawsmithStatus !== 'ok' || !!d.querySelector('svg > g')?.getAttribute('transform'))`;
 
   async function axe(label: string): Promise<void> {
     await evaluate(`window.axe ? 0 : (0, eval)(${JSON.stringify(AXE)})`);
@@ -360,10 +360,11 @@ try {
   // The server-drawn page.
   console.log('\n/ (drawn on the server)');
   const html = await (await fetch(`${ORIGIN}/`)).text();
-  const htmlNodes = (html.match(/data-kind="node"/g) ?? []).length;
+  const htmlNodes = (html.match(/data-drawsmith-kind="node"/g) ?? []).length;
   check(
     'the HTML has both diagrams, drawn',
-    htmlNodes >= 17 && (html.match(/data-status="ready"/g) ?? []).length === 2,
+    htmlNodes >= 17 &&
+      (html.match(/data-drawsmith-status="ok"/g) ?? []).length === 2,
     `${htmlNodes} nodes in the HTML`
   );
   check(
@@ -411,7 +412,7 @@ try {
   );
 
   // Pan and zoom after hydration.
-  const first = '.ds-view';
+  const first = '.drawsmith-view';
   const view = () =>
     evaluate<{ x: number; y: number; zoom: number }>(`(() => {
       const t = document.querySelector('${first} svg > g').getAttribute('transform');
@@ -500,7 +501,7 @@ try {
     walk.join(' ')
   );
   const ring = await evaluate<boolean>(
-    "!!document.querySelector('.ds-focus-ring')"
+    "!!document.querySelector('.drawsmith-focus-ring')"
   );
   check('the focused node has a visible ring', ring);
   await key('Home', 'Home', 36);
@@ -524,7 +525,7 @@ try {
   );
   await key('Tab', 'Tab', 9);
   const left = await evaluate<string>(
-    "document.activeElement?.closest('.ds-view') ? 'inside' : 'outside'"
+    "document.activeElement?.closest('.drawsmith-view') ? 'inside' : 'outside'"
   );
   check(
     'Tab leaves the diagram',
@@ -542,7 +543,7 @@ try {
   check(
     'the diagram is drawn',
     await until(
-      "document.querySelector('.ds-view')?.dataset.status === 'ready'"
+      "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'ok'"
     )
   );
   await until(live());
@@ -564,7 +565,7 @@ try {
   check(
     'typing redraws it',
     await until(
-      "[...document.querySelectorAll('.ds-view [data-kind=node]')].length === 2"
+      "[...document.querySelectorAll('.drawsmith-view [data-drawsmith-kind=node]')].length === 2"
     )
   );
   await cdp.send('Input.insertText', { text: '' });
@@ -575,7 +576,7 @@ try {
   check(
     'an unsupported type shows its state',
     await until(
-      "document.querySelector('.ds-view')?.dataset.status === 'unsupported'"
+      "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'unsupported'"
     )
   );
   check(
@@ -589,7 +590,9 @@ try {
   await cdp.send('Input.insertText', {
     text: 'flowchart LR\n  x[Typed] --> y[Here]',
   });
-  await until("document.querySelector('.ds-view')?.dataset.status === 'ready'");
+  await until(
+    "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'ok'"
+  );
   await shot('03-client');
   await axe('/client');
 
@@ -598,13 +601,13 @@ try {
   const staticHtml = await (await fetch(`${ORIGIN}/static`)).text();
   check(
     'the HTML has both diagrams as SVG',
-    (staticHtml.match(/class="ds-diagram"/g) ?? []).length === 2 &&
+    (staticHtml.match(/class="drawsmith-diagram"/g) ?? []).length === 2 &&
       !/data-focus/.test(staticHtml)
   );
   await open('/static', false);
   const fills = async () =>
     evaluate<string>(
-      "getComputedStyle(document.querySelector('.ds-static [data-kind=node] path')).fill"
+      "getComputedStyle(document.querySelector('.drawsmith-static [data-drawsmith-kind=node] path')).fill"
     );
   await evaluate("document.documentElement.classList.add('light')");
   const light = await fills();

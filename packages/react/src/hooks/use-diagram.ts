@@ -10,14 +10,14 @@ import type {
 import { type DiagramStore, lookup } from '@drawsmith/core/edit';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
-/** The store `Root` provides, for hosts that need all of it. Reading it
+/** The store `EditorRoot` provides, for hosts that need all of it. Reading it
  *  this way does not re-render on changes; subscribe, or use the hooks. */
 export function useDiagramStore(): DiagramStore {
   return useRootContext('useDiagramStore').store;
 }
 
-/** What `useDiagram` returns. */
-export interface DiagramValue {
+/** What `useDoc` returns. */
+export interface DocValue {
   /** The document. Never changed in place. */
   readonly doc: DiagramDoc;
   /** Changes with every change to the document and never repeats. */
@@ -26,8 +26,8 @@ export interface DiagramValue {
 
 /** The document and its version. Re-renders on every change to the
  *  document, and only then. */
-export function useDiagram(): DiagramValue {
-  const { store } = useRootContext('useDiagram');
+export function useDoc(): DocValue {
+  const { store } = useRootContext('useDoc');
   return useStoreSelector(
     store,
     s => ({ doc: s.doc, version: s.version }),

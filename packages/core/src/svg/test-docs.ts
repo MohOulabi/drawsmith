@@ -223,7 +223,7 @@ function groups(): Sample {
         {
           id: 'vpc',
           label: 'Private network',
-          parent: 'cloud',
+          group: 'cloud',
           style: { color: 'indigo' },
         },
         {

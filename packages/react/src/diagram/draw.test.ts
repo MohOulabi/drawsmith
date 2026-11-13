@@ -11,8 +11,8 @@ describe('drawDiagram', () => {
       { source: 'flowchart LR\n  a[Start] --> b{Ok?}\n  b -->|yes| c[Done]' },
       OPTIONS
     );
-    expect(result?.status).toBe('ready');
-    if (result?.status !== 'ready') return;
+    expect(result?.status).toBe('ok');
+    if (result?.status !== 'ok') return;
     const nodes = result.scene.items.filter(i => i.kind === 'node');
     expect(nodes.map(n => n.id)).toEqual(['a', 'b', 'c']);
     expect(result.doc.edges).toHaveLength(2);
@@ -33,8 +33,8 @@ describe('drawDiagram', () => {
     };
     const glyphs = async (options: object): Promise<number> => {
       const r = await drawDiagram({ doc }, { ...OPTIONS, ...options });
-      if (r?.status !== 'ready') throw new Error('not drawn');
-      return JSON.stringify(r.scene).split('ds-icon').length - 1;
+      if (r?.status !== 'ok') throw new Error('not drawn');
+      return JSON.stringify(r.scene).split('drawsmith-icon').length - 1;
     };
     expect(await glyphs({ icons })).toBe(1);
     expect(await glyphs({})).toBe(0);
@@ -86,15 +86,17 @@ describe('drawDiagram', () => {
   it('draws a document, and repairs one that needs it', async () => {
     const doc = JSON.parse(corpusFile('json/flowchart/architecture.json'));
     const result = await drawDiagram({ doc }, OPTIONS);
-    expect(result?.status).toBe('ready');
-    expect(result?.notes).toEqual([]);
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
 
     const sloppy = await drawDiagram(
       { doc: { nodes: [{ id: 'a', label: 'A' }, { label: 'B' }], edges: [] } },
       OPTIONS
     );
-    expect(sloppy?.status).toBe('ready');
-    expect(sloppy?.notes.map(n => n.code)).toContain('added-version');
+    expect(sloppy?.status).toBe('ok');
+    expect(
+      sloppy?.warnings.filter(w => w.from === 'document').map(w => w.code)
+    ).toContain('added-version');
   });
 
   it('reads a document given as JSON text', async () => {
@@ -102,7 +104,7 @@ describe('drawDiagram', () => {
       { doc: '{"version":1,"nodes":[{"id":"a","label":"A"}],"edges":[]}' },
       OPTIONS
     );
-    expect(result?.status).toBe('ready');
+    expect(result?.status).toBe('ok');
   });
 
   it('reports bad JSON and things that are not documents as errors', async () => {
@@ -134,7 +136,7 @@ describe('drawDiagram', () => {
       },
       OPTIONS
     );
-    expect(result?.status).toBe('ready');
+    expect(result?.status).toBe('ok');
   });
 
   it('resolves to null when cancelled', async () => {
@@ -155,7 +157,7 @@ describe('drawDiagram', () => {
       expect(result, name).not.toBeNull();
       expect(result?.status, name).not.toBe('error');
       if (name.includes('/flowchart/') || name.includes('/architecture/'))
-        expect(result?.status, name).toBe('ready');
+        expect(result?.status, name).toBe('ok');
     }
   }, 60_000);
 
@@ -173,7 +175,7 @@ describe('drawDiagram', () => {
       { source: 'flowchart LR\n  a --> b\n  b --> c' },
       { ...OPTIONS, onProgress: p => steps.push(p) }
     );
-    expect(result?.status).toBe('ready');
+    expect(result?.status).toBe('ok');
     expect(steps).toEqual([
       { step: 'reading' },
       { step: 'measuring', nodes: 3, edges: 2 },

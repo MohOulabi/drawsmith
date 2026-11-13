@@ -74,7 +74,7 @@ async function open() {
   const store = createDiagramStore({ doc: DOC });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -141,13 +141,13 @@ describe('the selection in words', () => {
 describe('the theme the canvas draws with', () => {
   it('is the nearest data-theme, else the page class, else light', async () => {
     const { editor } = await open();
-    expect(editor.getTheme()).toBe('light');
+    expect(editor.getColorMode()).toBe('light');
     document.documentElement.classList.add('dark');
-    expect(editor.getTheme()).toBe('dark');
+    expect(editor.getColorMode()).toBe('dark');
     host.setAttribute('data-theme', 'light');
-    expect(editor.getTheme()).toBe('light');
+    expect(editor.getColorMode()).toBe('light');
     host.setAttribute('data-theme', 'dark');
     document.documentElement.classList.replace('dark', 'light');
-    expect(editor.getTheme()).toBe('dark');
+    expect(editor.getColorMode()).toBe('dark');
   });
 });

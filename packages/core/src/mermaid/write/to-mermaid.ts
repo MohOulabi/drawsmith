@@ -34,7 +34,7 @@ export interface ToMermaidOptions {
 }
 
 /** What `toMermaid` returns. */
-export interface MermaidWritten {
+export interface ToMermaidResult {
   /** The type written. */
   type: MermaidWriteType;
   /** The Mermaid text, ending with a line break. */
@@ -105,7 +105,7 @@ function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
 export function toMermaid(
   doc: DiagramDoc,
   options: ToMermaidOptions = {}
-): MermaidWritten {
+): ToMermaidResult {
   const notes = new Notes();
   let type: MermaidWriteType = 'flowchart';
   try {

@@ -44,13 +44,13 @@ export interface TextField {
   italic: boolean;
   /** From one baseline to the next, in canvas units. */
   lineHeight: number;
-  /** The text colour, a CSS colour (usually a `var(--ds-*)`). */
+  /** The text colour, a CSS colour (usually a `var(--drawsmith-*)`). */
   color: string;
   /** What is drawn behind the text where the drawn text has a backing (an
    *  edge label, a frame title); null for none. */
   background: string | null;
   /** The width of the outline round the field, in canvas units, so that
-   *  it is one pixel on screen. Drawn in `--ds-selection`. */
+   *  it is one pixel on screen. Drawn in `--drawsmith-selection`. */
   outline: number;
 }
 

@@ -1,331 +1,336 @@
 /* @drawsmith/react/ui.css: a plain, neutral look for the kit's parts.
-   Every colour comes from the --ds-* tokens of @drawsmith/core/theme.css,
+   Every colour comes from the --drawsmith-* tokens of @drawsmith/core/theme.css,
    so light, dark and a host's own tokens apply as they are; the few
    tokens of its own below are sizes and timings. Only logical properties
    are used, so the parts mirror under dir="rtl" with no rules of their
    own. Load it after theme.css. */
 
 :root {
-  --ds-ui-radius: 8px;
-  --ds-ui-gap: 4px;
+  --drawsmith-ui-radius: 8px;
+  --drawsmith-ui-gap: 4px;
   /* The least size of anything that can be pressed. */
-  --ds-ui-target: 32px;
-  --ds-ui-font-size: 13px;
+  --drawsmith-ui-target: 32px;
+  --drawsmith-ui-font-size: 13px;
   /* Above the canvas and the page's own bars. */
-  --ds-ui-layer: 30;
-  --ds-ui-fade: 120ms;
+  --drawsmith-ui-layer: 30;
+  --drawsmith-ui-fade: 120ms;
 }
 
 @media (pointer: coarse) {
   :root {
-    --ds-ui-target: 44px;
+    --drawsmith-ui-target: 44px;
   }
 }
 
 /* Shared by every part. */
 
-.ds-ui-toolbar,
-.ds-ui-palette,
-.ds-ui-menu,
-.ds-ui-tooltip,
-.ds-ui-dialog,
-.ds-ui-command-palette,
-.ds-ui-minimap {
+.drawsmith-ui-toolbar,
+.drawsmith-ui-palette,
+.drawsmith-ui-menu,
+.drawsmith-ui-tooltip,
+.drawsmith-ui-dialog,
+.drawsmith-ui-command-palette,
+.drawsmith-ui-minimap {
   box-sizing: border-box;
-  font-family: var(--ds-font, system-ui, sans-serif);
-  font-size: var(--ds-ui-font-size);
+  font-family: var(--drawsmith-font, system-ui, sans-serif);
+  font-size: var(--drawsmith-ui-font-size);
   line-height: 1.3;
-  color: var(--ds-ink);
+  color: var(--drawsmith-ink);
 }
 
-.ds-ui-toolbar *,
-.ds-ui-palette *,
-.ds-ui-menu *,
-.ds-ui-dialog *,
-.ds-ui-command-palette *,
-.ds-ui-minimap * {
+.drawsmith-ui-toolbar *,
+.drawsmith-ui-palette *,
+.drawsmith-ui-menu *,
+.drawsmith-ui-dialog *,
+.drawsmith-ui-command-palette *,
+.drawsmith-ui-minimap * {
   box-sizing: border-box;
 }
 
-.ds-ui-icon {
+.drawsmith-ui-icon {
   display: block;
   flex: none;
 }
 
 /* Undo and redo point back and on along the line of reading. */
-.ds-ui-icon[data-flip]:dir(rtl) {
+.drawsmith-ui-icon[data-flip]:dir(rtl) {
   transform: scaleX(-1);
 }
 
 /* The toolbar, and the zoom controls, which are one. */
 
-.ds-ui-toolbar {
+.drawsmith-ui-toolbar {
   display: inline-flex;
   align-items: center;
-  gap: var(--ds-ui-gap);
-  padding: var(--ds-ui-gap);
-  background: var(--ds-surface);
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  gap: var(--drawsmith-ui-gap);
+  padding: var(--drawsmith-ui-gap);
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
 }
 
-.ds-ui-toolbar[data-orientation='vertical'] {
+.drawsmith-ui-toolbar[data-orientation='vertical'] {
   flex-direction: column;
 }
 
-.ds-ui-group {
+.drawsmith-ui-group {
   display: flex;
   align-items: center;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
 }
 
-.ds-ui-toolbar[data-orientation='vertical'] .ds-ui-group {
+.drawsmith-ui-toolbar[data-orientation='vertical'] .drawsmith-ui-group {
   flex-direction: column;
 }
 
-.ds-ui-separator {
+.drawsmith-ui-separator {
   align-self: stretch;
   inline-size: 1px;
   border: 0;
   margin-block: 0;
-  margin-inline: var(--ds-ui-gap);
-  background: color-mix(in oklab, var(--ds-ink) 14%, transparent);
+  margin-inline: var(--drawsmith-ui-gap);
+  background: color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
 }
 
-.ds-ui-toolbar[data-orientation='vertical'] .ds-ui-separator {
+.drawsmith-ui-toolbar[data-orientation='vertical'] .drawsmith-ui-separator {
   inline-size: auto;
   block-size: 1px;
   margin-inline: 0;
-  margin-block: var(--ds-ui-gap);
+  margin-block: var(--drawsmith-ui-gap);
 }
 
-.ds-ui-button {
+.drawsmith-ui-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-inline-size: var(--ds-ui-target);
-  min-block-size: var(--ds-ui-target);
+  min-inline-size: var(--drawsmith-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   padding-block: 0;
   padding-inline: 8px;
   margin: 0;
   border: 0;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
   background: transparent;
-  color: var(--ds-ink);
+  color: var(--drawsmith-ink);
   font: inherit;
   cursor: pointer;
-  transition: background-color var(--ds-ui-fade) ease-out;
+  transition: background-color var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-button:hover {
-  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+.drawsmith-ui-button:hover {
+  background: color-mix(in oklab, var(--drawsmith-ink) 7%, transparent);
 }
 
-.ds-ui-button[data-active] {
-  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
-  color: var(--ds-ink);
+.drawsmith-ui-button[data-active] {
+  background: color-mix(
+    in oklab,
+    var(--drawsmith-selection) 16%,
+    var(--drawsmith-surface)
+  );
+  color: var(--drawsmith-ink);
   box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+    color-mix(in oklab, var(--drawsmith-selection) 55%, transparent);
 }
 
-.ds-ui-button[data-disabled] {
-  color: var(--ds-muted);
+.drawsmith-ui-button[data-disabled] {
+  color: var(--drawsmith-muted);
   opacity: 0.55;
   cursor: default;
 }
 
-.ds-ui-button[data-disabled]:hover {
+.drawsmith-ui-button[data-disabled]:hover {
   background: transparent;
 }
 
-.ds-ui-button[data-busy] {
+.drawsmith-ui-button[data-busy] {
   cursor: progress;
 }
 
-.ds-ui-zoom-level {
+.drawsmith-ui-zoom-level {
   min-inline-size: 56px;
   font-variant-numeric: tabular-nums;
 }
 
 /* Focus rings: only for the keyboard, never clipped by a radius. */
 
-.ds-ui-button:focus-visible,
-.ds-ui-menuitem:focus-visible,
-.ds-ui-palette-list:focus-visible,
-.ds-ui-search-field:focus-visible,
-.ds-ui-command-field:focus-visible,
-.ds-ui-minimap-view:focus-visible,
-.ds-ui-dialog :is(button, textarea, input, select):focus-visible {
-  outline: 2px solid var(--ds-selection);
+.drawsmith-ui-button:focus-visible,
+.drawsmith-ui-menuitem:focus-visible,
+.drawsmith-ui-palette-list:focus-visible,
+.drawsmith-ui-search-field:focus-visible,
+.drawsmith-ui-command-field:focus-visible,
+.drawsmith-ui-minimap-view:focus-visible,
+.drawsmith-ui-dialog :is(button, textarea, input, select):focus-visible {
+  outline: 2px solid var(--drawsmith-selection);
   outline-offset: 2px;
 }
 
-.ds-ui-menu:focus-visible {
+.drawsmith-ui-menu:focus-visible {
   outline: none;
 }
 
 /* The tooltip. */
 
-.ds-ui-tooltip {
-  z-index: var(--ds-ui-layer);
+.drawsmith-ui-tooltip {
+  z-index: var(--drawsmith-ui-layer);
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding-block: 4px;
   padding-inline: 8px;
   border-radius: 6px;
-  background: var(--ds-ink);
-  color: var(--ds-surface);
+  background: var(--drawsmith-ink);
+  color: var(--drawsmith-surface);
   white-space: nowrap;
   pointer-events: none;
-  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+  animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-tooltip-keys {
+.drawsmith-ui-tooltip-keys {
   font: inherit;
   opacity: 0.8;
 }
 
 /* Menus. */
 
-.ds-ui-menu {
-  z-index: var(--ds-ui-layer);
+.drawsmith-ui-menu {
+  z-index: var(--drawsmith-ui-layer);
   display: flex;
   flex-direction: column;
   min-inline-size: 200px;
   max-block-size: calc(100vh - 16px);
   overflow-y: auto;
-  padding: var(--ds-ui-gap);
-  background: var(--ds-surface);
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
-  box-shadow: 0 6px 24px color-mix(in oklab, var(--ds-ink) 16%, transparent);
-  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+  padding: var(--drawsmith-ui-gap);
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
+  box-shadow: 0 6px 24px
+    color-mix(in oklab, var(--drawsmith-ink) 16%, transparent);
+  animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-menuitem {
+.drawsmith-ui-menuitem {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-block-size: var(--ds-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   padding-block: 0;
   padding-inline: 8px;
   margin: 0;
   border: 0;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
   background: transparent;
-  color: var(--ds-ink);
+  color: var(--drawsmith-ink);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
 
-.ds-ui-menuitem:hover,
-.ds-ui-menuitem:focus-visible {
-  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+.drawsmith-ui-menuitem:hover,
+.drawsmith-ui-menuitem:focus-visible {
+  background: color-mix(in oklab, var(--drawsmith-ink) 7%, transparent);
 }
 
-.ds-ui-menuitem[data-disabled] {
-  color: var(--ds-muted);
+.drawsmith-ui-menuitem[data-disabled] {
+  color: var(--drawsmith-muted);
   opacity: 0.55;
   cursor: default;
 }
 
-.ds-ui-menuitem[data-disabled]:hover {
+.drawsmith-ui-menuitem[data-disabled]:hover {
   background: transparent;
 }
 
-.ds-ui-menuitem-icon {
+.drawsmith-ui-menuitem-icon {
   display: inline-flex;
   inline-size: 16px;
   flex: none;
 }
 
-.ds-ui-menuitem-label {
+.drawsmith-ui-menuitem-label {
   flex: 1;
 }
 
-.ds-ui-menuitem[data-checked] .ds-ui-menuitem-label {
+.drawsmith-ui-menuitem[data-checked] .drawsmith-ui-menuitem-label {
   font-weight: 600;
 }
 
-.ds-ui-menuitem-keys {
+.drawsmith-ui-menuitem-keys {
   font: inherit;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   margin-inline-start: 16px;
 }
 
-.ds-ui-menu-separator {
+.drawsmith-ui-menu-separator {
   block-size: 1px;
   border: 0;
   margin-inline: 0;
-  margin-block: var(--ds-ui-gap);
-  background: color-mix(in oklab, var(--ds-ink) 12%, transparent);
+  margin-block: var(--drawsmith-ui-gap);
+  background: color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
 /* The palette. */
 
-.ds-ui-palette {
+.drawsmith-ui-palette {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  background: var(--ds-surface);
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
   min-block-size: 0;
 }
 
-.ds-ui-search {
+.drawsmith-ui-search {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.ds-ui-search-icon {
+.drawsmith-ui-search-icon {
   position: absolute;
   inset-inline-start: 8px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   pointer-events: none;
 }
 
-.ds-ui-search-field {
+.drawsmith-ui-search-field {
   inline-size: 100%;
-  min-block-size: var(--ds-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   padding-block: 0;
   padding-inline: 30px 8px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
-  border-radius: var(--ds-ui-radius);
-  background: var(--ds-bg);
-  color: var(--ds-ink);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
+  border-radius: var(--drawsmith-ui-radius);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
   font: inherit;
 }
 
-.ds-ui-search-field::placeholder {
-  color: var(--ds-muted);
+.drawsmith-ui-search-field::placeholder {
+  color: var(--drawsmith-muted);
   opacity: 1;
 }
 
-.ds-ui-palette-list {
+.drawsmith-ui-palette-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
   overflow-y: auto;
   min-block-size: 0;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
 }
 
-.ds-ui-palette-item {
+.drawsmith-ui-palette-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-block-size: max(var(--ds-ui-target), 64px);
+  min-block-size: max(var(--drawsmith-ui-target), 64px);
   padding: 6px 4px;
-  border-radius: var(--ds-ui-radius);
-  color: var(--ds-ink);
+  border-radius: var(--drawsmith-ui-radius);
+  color: var(--drawsmith-ink);
   text-align: center;
   cursor: grab;
   user-select: none;
@@ -333,169 +338,180 @@
   touch-action: none;
 }
 
-.ds-ui-palette-item:hover {
-  background: color-mix(in oklab, var(--ds-ink) 7%, transparent);
+.drawsmith-ui-palette-item:hover {
+  background: color-mix(in oklab, var(--drawsmith-ink) 7%, transparent);
 }
 
-.ds-ui-palette-list:focus-visible .ds-ui-palette-item[data-active] {
-  box-shadow: inset 0 0 0 2px var(--ds-selection);
+.drawsmith-ui-palette-list:focus-visible
+  .drawsmith-ui-palette-item[data-active] {
+  box-shadow: inset 0 0 0 2px var(--drawsmith-selection);
 }
 
-.ds-ui-palette-item[data-armed] {
-  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+.drawsmith-ui-palette-item[data-armed] {
+  background: color-mix(
+    in oklab,
+    var(--drawsmith-selection) 16%,
+    var(--drawsmith-surface)
+  );
   box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+    color-mix(in oklab, var(--drawsmith-selection) 55%, transparent);
 }
 
-.ds-ui-palette-label {
+.drawsmith-ui-palette-label {
   font-size: 12px;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
-.ds-ui-shape {
-  color: var(--ds-muted);
+.drawsmith-ui-shape {
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-palette-item[data-armed] .ds-ui-shape {
-  color: var(--ds-selection);
+.drawsmith-ui-palette-item[data-armed] .drawsmith-ui-shape {
+  color: var(--drawsmith-selection);
 }
 
-.ds-ui-palette-empty {
+.drawsmith-ui-palette-empty {
   margin: 0;
   padding-block: 8px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   text-align: center;
 }
 
 /* The command palette. */
 
-.ds-ui-command-palette {
+.drawsmith-ui-command-palette {
   inline-size: min(560px, calc(100vw - 32px));
   max-block-size: min(480px, calc(100vh - 64px));
   margin-block: 12vh auto;
   margin-inline: auto;
   padding: 8px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
-  background: var(--ds-surface);
-  box-shadow: 0 12px 40px color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
+  background: var(--drawsmith-surface);
+  box-shadow: 0 12px 40px
+    color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
 }
 
-.ds-ui-command-palette[open] {
+.drawsmith-ui-command-palette[open] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+  animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-command-palette::backdrop,
-.ds-ui-dialog::backdrop {
-  background: color-mix(in oklab, var(--ds-ink) 28%, transparent);
+.drawsmith-ui-command-palette::backdrop,
+.drawsmith-ui-dialog::backdrop {
+  background: color-mix(in oklab, var(--drawsmith-ink) 28%, transparent);
 }
 
-.ds-ui-command-field {
+.drawsmith-ui-command-field {
   inline-size: 100%;
-  min-block-size: max(var(--ds-ui-target), 40px);
+  min-block-size: max(var(--drawsmith-ui-target), 40px);
   padding-block: 0;
   padding-inline: 10px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
-  border-radius: var(--ds-ui-radius);
-  background: var(--ds-bg);
-  color: var(--ds-ink);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
+  border-radius: var(--drawsmith-ui-radius);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
   font: inherit;
   font-size: 14px;
 }
 
-.ds-ui-command-field::placeholder {
-  color: var(--ds-muted);
+.drawsmith-ui-command-field::placeholder {
+  color: var(--drawsmith-muted);
   opacity: 1;
 }
 
-.ds-ui-command-list {
+.drawsmith-ui-command-list {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
   overflow-y: auto;
 }
 
-.ds-ui-command-item {
+.drawsmith-ui-command-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-block-size: var(--ds-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   padding-inline: 10px;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
   cursor: pointer;
 }
 
-.ds-ui-command-item[data-active] {
-  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+.drawsmith-ui-command-item[data-active] {
+  background: color-mix(
+    in oklab,
+    var(--drawsmith-selection) 16%,
+    var(--drawsmith-surface)
+  );
   box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--ds-selection) 55%, transparent);
+    color-mix(in oklab, var(--drawsmith-selection) 55%, transparent);
 }
 
-.ds-ui-command-item[data-disabled] {
-  color: var(--ds-muted);
+.drawsmith-ui-command-item[data-disabled] {
+  color: var(--drawsmith-muted);
   cursor: default;
 }
 
-.ds-ui-command-label {
+.drawsmith-ui-command-label {
   flex: 1;
 }
 
-.ds-ui-command-keys {
-  color: var(--ds-muted);
+.drawsmith-ui-command-keys {
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-command-empty {
+.drawsmith-ui-command-empty {
   margin: 0;
   padding-block: 8px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   text-align: center;
 }
 
 /* Dialogs: export and import. */
 
-.ds-ui-dialog {
+.drawsmith-ui-dialog {
   inline-size: min(640px, calc(100vw - 32px));
   max-block-size: calc(100vh - 64px);
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
-  background: var(--ds-surface);
-  color: var(--ds-ink);
-  font-family: var(--ds-font, system-ui, sans-serif);
-  font-size: var(--ds-ui-font-size);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
+  font-family: var(--drawsmith-font, system-ui, sans-serif);
+  font-size: var(--drawsmith-ui-font-size);
   line-height: 1.4;
-  box-shadow: 0 12px 40px color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  box-shadow: 0 12px 40px
+    color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
 }
 
-.ds-ui-dialog[open] {
-  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+.drawsmith-ui-dialog[open] {
+  animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-dialog-head {
+.drawsmith-ui-dialog-head {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-block-end: 12px;
 }
 
-.ds-ui-dialog-title {
+.drawsmith-ui-dialog-title {
   flex: 1;
   margin: 0;
   font-size: 16px;
   font-weight: 600;
 }
 
-.ds-ui-dialog-body {
+.drawsmith-ui-dialog-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.ds-ui-choices {
+.drawsmith-ui-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
@@ -504,106 +520,110 @@
   border: 0;
 }
 
-.ds-ui-choices legend {
+.drawsmith-ui-choices legend {
   margin-block-end: 4px;
   padding: 0;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-choice {
+.drawsmith-ui-choice {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: var(--ds-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   cursor: pointer;
 }
 
-.ds-ui-choice input {
-  accent-color: var(--ds-selection);
+.drawsmith-ui-choice input {
+  accent-color: var(--drawsmith-selection);
   margin: 0;
 }
 
-.ds-ui-dialog-text {
+.drawsmith-ui-dialog-text {
   inline-size: 100%;
   min-block-size: 160px;
   padding: 8px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
-  border-radius: var(--ds-ui-radius);
-  background: var(--ds-bg);
-  color: var(--ds-ink);
-  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
+  border-radius: var(--drawsmith-ui-radius);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
+  font-family: var(--drawsmith-font-mono, ui-monospace, monospace);
   font-size: 12px;
   resize: vertical;
 }
 
-.ds-ui-dialog-notes h3 {
+.drawsmith-ui-dialog-notes h3 {
   margin-block: 0 4px;
-  font-size: var(--ds-ui-font-size);
+  font-size: var(--drawsmith-ui-font-size);
   font-weight: 600;
 }
 
-.ds-ui-dialog-notes ul {
+.drawsmith-ui-dialog-notes ul {
   margin: 0;
   padding-inline-start: 20px;
   max-block-size: 120px;
   overflow-y: auto;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-dialog-actions {
+.drawsmith-ui-dialog-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.ds-ui-dialog-actions .ds-ui-button,
-.ds-ui-dialog-close {
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+.drawsmith-ui-dialog-actions .drawsmith-ui-button,
+.drawsmith-ui-dialog-close {
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
 }
 
-.ds-ui-dialog-primary {
-  background: var(--ds-selection);
-  color: var(--ds-surface);
+.drawsmith-ui-dialog-primary {
+  background: var(--drawsmith-selection);
+  color: var(--drawsmith-surface);
 }
 
-.ds-ui-dialog-primary:hover {
-  background: color-mix(in oklab, var(--ds-selection) 85%, var(--ds-ink));
+.drawsmith-ui-dialog-primary:hover {
+  background: color-mix(
+    in oklab,
+    var(--drawsmith-selection) 85%,
+    var(--drawsmith-ink)
+  );
 }
 
-.ds-ui-button:disabled {
-  color: var(--ds-muted);
+.drawsmith-ui-button:disabled {
+  color: var(--drawsmith-muted);
   background: transparent;
   opacity: 0.55;
   cursor: default;
 }
 
-.ds-ui-dialog-error {
+.drawsmith-ui-dialog-error {
   margin: 0;
-  color: var(--ds-rose);
+  color: var(--drawsmith-rose);
 }
 
-.ds-ui-dialog-said,
-.ds-ui-dialog-summary {
+.drawsmith-ui-dialog-said,
+.drawsmith-ui-dialog-summary {
   margin: 0;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-dialog-label {
+.drawsmith-ui-dialog-label {
   font-weight: 600;
 }
 
-.ds-ui-file {
+.drawsmith-ui-file {
   position: relative;
   align-self: flex-start;
 }
 
-.ds-ui-file .ds-ui-button {
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+.drawsmith-ui-file .drawsmith-ui-button {
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
 }
 
 /* The file input stays focusable, under the button that shows. */
-.ds-ui-file-input {
+.drawsmith-ui-file-input {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -612,60 +632,60 @@
   cursor: pointer;
 }
 
-.ds-ui-file:focus-within .ds-ui-button {
-  outline: 2px solid var(--ds-selection);
+.drawsmith-ui-file:focus-within .drawsmith-ui-button {
+  outline: 2px solid var(--drawsmith-selection);
   outline-offset: 2px;
 }
 
 /* The minimap. */
 
-.ds-ui-minimap {
+.drawsmith-ui-minimap {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
 }
 
-.ds-ui-minimap-panel {
-  padding: var(--ds-ui-gap);
-  background: var(--ds-surface);
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
-  border-radius: calc(var(--ds-ui-radius) + var(--ds-ui-gap));
-  animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+.drawsmith-ui-minimap-panel {
+  padding: var(--drawsmith-ui-gap);
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: calc(var(--drawsmith-ui-radius) + var(--drawsmith-ui-gap));
+  animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-minimap-view {
-  border-radius: var(--ds-ui-radius);
-  background: var(--ds-bg);
+.drawsmith-ui-minimap-view {
+  border-radius: var(--drawsmith-ui-radius);
+  background: var(--drawsmith-bg);
   cursor: pointer;
 }
 
-.ds-ui-minimap-frame {
-  border-color: var(--ds-selection);
+.drawsmith-ui-minimap-frame {
+  border-color: var(--drawsmith-selection);
   border-radius: 2px;
-  background: color-mix(in oklab, var(--ds-selection) 10%, transparent);
+  background: color-mix(in oklab, var(--drawsmith-selection) 10%, transparent);
 }
 
-.ds-ui-minimap-toggle {
-  background: var(--ds-surface);
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 14%, transparent);
+.drawsmith-ui-minimap-toggle {
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
 }
 
 /* Motion: a short fade only, and none for a reader who asks for less. */
 
-@keyframes ds-ui-fade {
+@keyframes drawsmith-ui-fade {
   from {
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ds-ui-button,
-  .ds-ui-menu,
-  .ds-ui-tooltip,
-  .ds-ui-command-palette[open],
-  .ds-ui-dialog[open],
-  .ds-ui-minimap-panel {
+  .drawsmith-ui-button,
+  .drawsmith-ui-menu,
+  .drawsmith-ui-tooltip,
+  .drawsmith-ui-command-palette[open],
+  .drawsmith-ui-dialog[open],
+  .drawsmith-ui-minimap-panel {
     animation: none;
     transition: none;
   }
@@ -673,29 +693,29 @@
 
 /* The inspector. */
 
-.ds-ui-inspector,
-.ds-ui-layers {
+.drawsmith-ui-inspector,
+.drawsmith-ui-layers {
   box-sizing: border-box;
-  font-family: var(--ds-font, system-ui, sans-serif);
-  font-size: var(--ds-ui-font-size);
+  font-family: var(--drawsmith-font, system-ui, sans-serif);
+  font-size: var(--drawsmith-ui-font-size);
   line-height: 1.3;
-  color: var(--ds-ink);
-  background: var(--ds-surface);
+  color: var(--drawsmith-ink);
+  background: var(--drawsmith-surface);
 }
 
-.ds-ui-inspector *,
-.ds-ui-layers * {
+.drawsmith-ui-inspector *,
+.drawsmith-ui-layers * {
   box-sizing: border-box;
 }
 
-.ds-ui-inspector {
+.drawsmith-ui-inspector {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
 }
 
-.ds-ui-section {
+.drawsmith-ui-section {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -705,175 +725,179 @@
   padding-inline: 0;
   border: 0;
   border-block-end: 1px solid
-    color-mix(in oklab, var(--ds-ink) 10%, transparent);
+    color-mix(in oklab, var(--drawsmith-ink) 10%, transparent);
 }
 
-.ds-ui-section:last-child {
+.drawsmith-ui-section:last-child {
   border-block-end: 0;
 }
 
-.ds-ui-section-title {
+.drawsmith-ui-section-title {
   padding: 0;
   margin-block-end: 2px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   font-size: 12px;
   font-weight: 600;
 }
 
-.ds-ui-field {
+.drawsmith-ui-field {
   display: grid;
   grid-template-columns: minmax(72px, 2fr) 3fr;
   align-items: center;
   gap: 8px;
 }
 
-.ds-ui-field-label {
-  color: var(--ds-ink);
+.drawsmith-ui-field-label {
+  color: var(--drawsmith-ink);
 }
 
 /* Swatches take the panel's width, under their label. */
-.ds-ui-field:has(> .ds-ui-colour) {
+.drawsmith-ui-field:has(> .drawsmith-ui-colour) {
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
-.ds-ui-field-note {
-  color: var(--ds-muted);
+.drawsmith-ui-field-note {
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-input {
+.drawsmith-ui-input {
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--ds-ui-target);
+  min-block-size: var(--drawsmith-ui-target);
   padding-block: 4px;
   padding-inline: 8px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
-  border-radius: var(--ds-ui-radius);
-  background: var(--ds-bg);
-  color: var(--ds-ink);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
+  border-radius: var(--drawsmith-ui-radius);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
   font: inherit;
 }
 
-textarea.ds-ui-input {
+textarea.drawsmith-ui-input {
   resize: vertical;
 }
 
-.ds-ui-input::placeholder {
-  color: var(--ds-muted);
+.drawsmith-ui-input::placeholder {
+  color: var(--drawsmith-muted);
   opacity: 1;
 }
 
-.ds-ui-check {
+.drawsmith-ui-check {
   inline-size: 18px;
   block-size: 18px;
   margin-block: 7px;
   margin-inline: 0;
-  accent-color: var(--ds-selection);
+  accent-color: var(--drawsmith-selection);
 }
 
-.ds-ui-place {
+.drawsmith-ui-place {
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 12px;
 }
 
-.ds-ui-place > .ds-ui-section-title {
+.drawsmith-ui-place > .drawsmith-ui-section-title {
   grid-column: 1 / -1;
 }
 
-.ds-ui-place .ds-ui-field {
+.drawsmith-ui-place .drawsmith-ui-field {
   grid-template-columns: auto 1fr;
 }
 
-.ds-ui-colour {
+.drawsmith-ui-colour {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
 }
 
-.ds-ui-swatches {
+.drawsmith-ui-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
 }
 
-.ds-ui-swatch {
+.drawsmith-ui-swatch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--ds-ui-target);
-  block-size: var(--ds-ui-target);
+  inline-size: var(--drawsmith-ui-target);
+  block-size: var(--drawsmith-ui-target);
   padding: 0;
   margin: 0;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
   border-radius: 50%;
-  background: var(--ds-bg);
-  color: var(--ds-muted);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-muted);
   cursor: pointer;
 }
 
-.ds-ui-swatch[data-pressed] {
+.drawsmith-ui-swatch[data-pressed] {
   box-shadow:
-    0 0 0 2px var(--ds-surface),
-    0 0 0 4px var(--ds-ink);
+    0 0 0 2px var(--drawsmith-surface),
+    0 0 0 4px var(--drawsmith-ink);
 }
 
-.ds-ui-arrange.ds-ui-toolbar {
+.drawsmith-ui-arrange.drawsmith-ui-toolbar {
   flex-wrap: wrap;
   padding: 0;
   border: 0;
 }
 
-.ds-ui-input:focus-visible,
-.ds-ui-check:focus-visible,
-.ds-ui-swatch:focus-visible,
-.ds-ui-layers:focus-visible {
-  outline: 2px solid var(--ds-selection);
+.drawsmith-ui-input:focus-visible,
+.drawsmith-ui-check:focus-visible,
+.drawsmith-ui-swatch:focus-visible,
+.drawsmith-ui-layers:focus-visible {
+  outline: 2px solid var(--drawsmith-selection);
   outline-offset: 2px;
 }
 
 /* The layers panel. */
 
-.ds-ui-layers {
+.drawsmith-ui-layers {
   overflow-y: auto;
   min-block-size: 0;
   padding-block: 4px;
 }
 
-.ds-ui-layer {
+.drawsmith-ui-layer {
   gap: 4px;
   padding-inline-end: 4px;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.ds-ui-layer:hover {
-  background: color-mix(in oklab, var(--ds-ink) 6%, transparent);
+.drawsmith-ui-layer:hover {
+  background: color-mix(in oklab, var(--drawsmith-ink) 6%, transparent);
 }
 
-.ds-ui-layer[data-selected] {
-  background: color-mix(in oklab, var(--ds-selection) 16%, var(--ds-surface));
+.drawsmith-ui-layer[data-selected] {
+  background: color-mix(
+    in oklab,
+    var(--drawsmith-selection) 16%,
+    var(--drawsmith-surface)
+  );
 }
 
-.ds-ui-layers:focus-visible .ds-ui-layer[data-active] {
-  box-shadow: inset 0 0 0 2px var(--ds-selection);
+.drawsmith-ui-layers:focus-visible .drawsmith-ui-layer[data-active] {
+  box-shadow: inset 0 0 0 2px var(--drawsmith-selection);
 }
 
-.ds-ui-layer-twisty {
+.drawsmith-ui-layer-twisty {
   display: inline-flex;
   inline-size: 16px;
   flex: none;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-layer-kind {
-  color: var(--ds-muted);
+.drawsmith-ui-layer-kind {
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-layer-name {
+.drawsmith-ui-layer-name {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
@@ -881,46 +905,46 @@ textarea.ds-ui-input {
   white-space: nowrap;
 }
 
-.ds-ui-layer[data-hidden] .ds-ui-layer-name {
-  color: var(--ds-muted);
+.drawsmith-ui-layer[data-hidden] .drawsmith-ui-layer-name {
+  color: var(--drawsmith-muted);
 }
 
-.ds-ui-layer-rename {
+.drawsmith-ui-layer-rename {
   flex: 1;
   min-block-size: 0;
   block-size: calc(100% - 4px);
   padding-block: 0;
 }
 
-.ds-ui-layer-toggle {
+.drawsmith-ui-layer-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  inline-size: var(--ds-ui-target);
+  inline-size: var(--drawsmith-ui-target);
   block-size: 100%;
   padding: 0;
   margin: 0;
   border: 0;
-  border-radius: var(--ds-ui-radius);
+  border-radius: var(--drawsmith-ui-radius);
   background: transparent;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
   opacity: 0.6;
   cursor: pointer;
-  transition: opacity var(--ds-ui-fade) ease-out;
+  transition: opacity var(--drawsmith-ui-fade) ease-out;
 }
 
-.ds-ui-layer:hover .ds-ui-layer-toggle,
-.ds-ui-layer-toggle[data-pressed] {
+.drawsmith-ui-layer:hover .drawsmith-ui-layer-toggle,
+.drawsmith-ui-layer-toggle[data-pressed] {
   opacity: 1;
 }
 
-.ds-ui-layer-toggle[data-pressed] {
-  color: var(--ds-ink);
+.drawsmith-ui-layer-toggle[data-pressed] {
+  color: var(--drawsmith-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ds-ui-layer-toggle {
+  .drawsmith-ui-layer-toggle {
     transition: none;
   }
 }
@@ -932,27 +956,27 @@ textarea.ds-ui-input {
    Its own box is a container, so a narrow editor puts the side panels
    over the canvas whatever the window's width. */
 
-.ds-ui-editor {
-  container: ds-ui-editor / inline-size;
+.drawsmith-ui-editor {
+  container: drawsmith-ui-editor / inline-size;
   position: relative;
   box-sizing: border-box;
   inline-size: 100%;
   block-size: 100%;
   min-block-size: 320px;
   overflow: hidden;
-  background: var(--ds-bg);
-  color: var(--ds-ink);
-  font-family: var(--ds-font, system-ui, sans-serif);
-  font-size: var(--ds-ui-font-size);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
+  font-family: var(--drawsmith-font, system-ui, sans-serif);
+  font-size: var(--drawsmith-ui-font-size);
   line-height: 1.3;
 }
 
 /* After a touch on the canvas, every target is the larger size. */
-.ds-ui-editor[data-touch] {
-  --ds-ui-target: 44px;
+.drawsmith-ui-editor[data-touch] {
+  --drawsmith-ui-target: 44px;
 }
 
-.ds-ui-editor-frame {
+.drawsmith-ui-editor-frame {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
@@ -962,68 +986,68 @@ textarea.ds-ui-input {
   block-size: 100%;
 }
 
-.ds-ui-editor-bar {
+.drawsmith-ui-editor-bar {
   grid-area: bar;
   display: flex;
   align-items: center;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
   min-inline-size: 0;
   padding-block: 6px;
   padding-inline: 8px;
-  background: var(--ds-surface);
+  background: var(--drawsmith-surface);
   border-block-end: 1px solid
-    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+    color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
 /* The toolbar takes what room is left and scrolls when it runs short. */
-.ds-ui-editor-bar > .ds-ui-toolbar {
+.drawsmith-ui-editor-bar > .drawsmith-ui-toolbar {
   flex: 0 1 auto;
   min-inline-size: 0;
   overflow-x: auto;
 }
 
-.ds-ui-editor-actions {
+.drawsmith-ui-editor-actions {
   display: flex;
   align-items: center;
-  gap: var(--ds-ui-gap);
+  gap: var(--drawsmith-ui-gap);
   margin-inline-start: auto;
 }
 
-.ds-ui-editor-start,
-.ds-ui-editor-end {
+.drawsmith-ui-editor-start,
+.drawsmith-ui-editor-end {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  background: var(--ds-surface);
+  background: var(--drawsmith-surface);
 }
 
-.ds-ui-editor-start[hidden],
-.ds-ui-editor-end[hidden] {
+.drawsmith-ui-editor-start[hidden],
+.drawsmith-ui-editor-end[hidden] {
   display: none;
 }
 
-.ds-ui-editor-start {
+.drawsmith-ui-editor-start {
   grid-area: start;
   inline-size: 220px;
   border-inline-end: 1px solid
-    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+    color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
-.ds-ui-editor-start > section {
+.drawsmith-ui-editor-start > section {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-block-size: 0;
 }
 
-.ds-ui-editor-start .ds-ui-palette {
+.drawsmith-ui-editor-start .drawsmith-ui-palette {
   flex: 1 1 auto;
   border: 0;
   border-radius: 0;
   overflow-y: auto;
 }
 
-.ds-ui-editor-stage {
+.drawsmith-ui-editor-stage {
   grid-area: stage;
   position: relative;
   display: grid;
@@ -1031,17 +1055,17 @@ textarea.ds-ui-input {
   min-block-size: 0;
 }
 
-.ds-ui-editor-stage > .ds-canvas {
+.drawsmith-ui-editor-stage > .drawsmith-canvas {
   min-inline-size: 0;
   min-block-size: 0;
 }
 
-.ds-ui-editor-stage > .ds-canvas:focus-within {
+.drawsmith-ui-editor-stage > .drawsmith-canvas:focus-within {
   box-shadow: inset 0 0 0 2px
-    color-mix(in oklab, var(--ds-selection) 50%, transparent);
+    color-mix(in oklab, var(--drawsmith-selection) 50%, transparent);
 }
 
-.ds-ui-editor-corner {
+.drawsmith-ui-editor-corner {
   position: absolute;
   inset-block-end: 12px;
   inset-inline-end: 12px;
@@ -1054,77 +1078,78 @@ textarea.ds-ui-input {
 /* The inspector and the layers share the side: the inspector takes the
    larger part, and each scrolls on its own, so neither cuts the other
    off on a short window. */
-.ds-ui-editor-end {
+.drawsmith-ui-editor-end {
   grid-area: end;
   inline-size: 280px;
   border-inline-start: 1px solid
-    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+    color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
-.ds-ui-editor-inspector {
+.drawsmith-ui-editor-inspector {
   flex: 3 1 0;
   min-block-size: 96px;
   overflow-y: auto;
 }
 
-.ds-ui-editor-layers {
+.drawsmith-ui-editor-layers {
   display: flex;
   flex: 2 1 0;
   flex-direction: column;
   min-block-size: 96px;
   border-block-start: 1px solid
-    color-mix(in oklab, var(--ds-ink) 12%, transparent);
+    color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
-.ds-ui-editor-inspector:only-child,
-.ds-ui-editor-layers:only-child {
+.drawsmith-ui-editor-inspector:only-child,
+.drawsmith-ui-editor-layers:only-child {
   flex-grow: 1;
 }
 
-.ds-ui-editor-layers > .ds-ui-layers {
+.drawsmith-ui-editor-layers > .drawsmith-ui-layers {
   flex: 1 1 auto;
   min-block-size: 0;
 }
 
-.ds-ui-editor-heading {
+.drawsmith-ui-editor-heading {
   margin: 0;
   padding-block: 8px 4px;
   padding-inline: 12px;
-  font-size: var(--ds-ui-font-size);
+  font-size: var(--drawsmith-ui-font-size);
   font-weight: 600;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
 /* A narrow editor: the canvas takes the width, and the panels open over
    it from the buttons at the toolbar's ends. */
-@container ds-ui-editor (width < 720px) {
-  .ds-ui-editor-frame {
+@container drawsmith-ui-editor (width < 720px) {
+  .drawsmith-ui-editor-frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'bar'
       'stage';
   }
 
-  .ds-ui-editor-start,
-  .ds-ui-editor-end {
+  .drawsmith-ui-editor-start,
+  .drawsmith-ui-editor-end {
     grid-area: stage;
     z-index: 1;
     inline-size: min(300px, calc(100% - 48px));
-    box-shadow: 0 8px 24px color-mix(in oklab, var(--ds-ink) 18%, transparent);
-    animation: ds-ui-fade var(--ds-ui-fade) ease-out;
+    box-shadow: 0 8px 24px
+      color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
+    animation: drawsmith-ui-fade var(--drawsmith-ui-fade) ease-out;
   }
 
-  .ds-ui-editor-start {
+  .drawsmith-ui-editor-start {
     justify-self: start;
   }
 
-  .ds-ui-editor-end {
+  .drawsmith-ui-editor-end {
     justify-self: end;
   }
 
   /* The buttons at the toolbar's end show their icons only; their names
      stay for assistive technology. */
-  .ds-ui-editor-label {
+  .drawsmith-ui-editor-label {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -1135,8 +1160,8 @@ textarea.ds-ui-input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ds-ui-editor-start,
-  .ds-ui-editor-end {
+  .drawsmith-ui-editor-start,
+  .drawsmith-ui-editor-end {
     animation: none;
   }
 }

@@ -14,7 +14,7 @@ import {
   zoomAbout,
 } from './math';
 
-const BOUNDS = { x: 100, y: 50, width: 400, height: 200 };
+const BOUNDS = { x: 100, y: 50, w: 400, h: 200 };
 
 function frame(over: Partial<Frame> = {}): Frame {
   return {
@@ -79,8 +79,8 @@ describe('fitView', () => {
     const [left, top] = toElement(v, BOUNDS.x, BOUNDS.y);
     const [right, bottom] = toElement(
       v,
-      BOUNDS.x + BOUNDS.width,
-      BOUNDS.y + BOUNDS.height
+      BOUNDS.x + BOUNDS.w,
+      BOUNDS.y + BOUNDS.h
     );
     expect(left).toBeCloseTo(20, 9);
     expect(right).toBeCloseTo(380, 9);
@@ -89,7 +89,7 @@ describe('fitView', () => {
 
   it('does not blow a small diagram up beyond the fit limit', () => {
     const v = fitView(
-      { x: 0, y: 0, width: 10, height: 10 },
+      { x: 0, y: 0, w: 10, h: 10 },
       { width: 400, height: 300 },
       20,
       0.1,
@@ -109,7 +109,7 @@ describe('fitView', () => {
 
   it('copes with empty bounds and a tiny element', () => {
     const v = fitView(
-      { x: 5, y: 5, width: 0, height: 0 },
+      { x: 5, y: 5, w: 0, h: 0 },
       { width: 2, height: 2 },
       20,
       0.1,
@@ -126,7 +126,7 @@ describe('lowestZoom', () => {
   });
 
   it('goes below the minimum to what fitting very large content needs', () => {
-    const huge = { x: 0, y: 0, width: 127_000, height: 9_000 };
+    const huge = { x: 0, y: 0, w: 127_000, h: 9_000 };
     const z = lowestZoom(0.1, huge, { width: 1_000, height: 600 }, 20);
     expect(z).toBeCloseTo(960 / 127_000, 12);
     const v = fitView(huge, { width: 1_000, height: 600 }, 20, z, 8, 1);
@@ -166,7 +166,7 @@ describe('axisRange and clampView', () => {
     const f = frame({ mode: 'full-page' });
     const far = clampView({ x: 1e6, y: -1e6, zoom: 1 }, f);
     const [right] = toElement(far, BOUNDS.x, 0);
-    const [, bottom] = toElement(far, 0, BOUNDS.y + BOUNDS.height);
+    const [, bottom] = toElement(far, 0, BOUNDS.y + BOUNDS.h);
     expect(right).toBeLessThan(400);
     expect(bottom).toBeGreaterThan(0);
   });
@@ -228,9 +228,9 @@ describe('touchActionFor', () => {
   });
 
   it('gives the page only the axis the diagram cannot use', () => {
-    const wide = frame({ bounds: { x: 0, y: 0, width: 2000, height: 100 } });
+    const wide = frame({ bounds: { x: 0, y: 0, w: 2000, h: 100 } });
     expect(touchActionFor({ x: 0, y: 0, zoom: 1 }, wide)).toBe('pan-y');
-    const tall = frame({ bounds: { x: 0, y: 0, width: 100, height: 2000 } });
+    const tall = frame({ bounds: { x: 0, y: 0, w: 100, h: 2000 } });
     expect(touchActionFor({ x: 0, y: 0, zoom: 1 }, tall)).toBe('pan-x');
   });
 

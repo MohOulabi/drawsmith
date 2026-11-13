@@ -71,8 +71,8 @@ async function setup(
 ): Promise<{ store: DiagramStore; svg: SVGSVGElement }> {
   const s = store();
   const { container } = render(<Kit store={s}>{palette}</Kit>);
-  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
-  const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
+  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
+  const svg = container.querySelector('svg.drawsmith-diagram') as SVGSVGElement;
   act(() => svg.focus());
   return { store: s, svg };
 }
@@ -85,7 +85,9 @@ function openByKey(svg: SVGSVGElement): HTMLInputElement {
 function options(): string[] {
   return screen
     .getAllByRole('option')
-    .map(o => o.querySelector('.ds-ui-command-label')?.textContent ?? '');
+    .map(
+      o => o.querySelector('.drawsmith-ui-command-label')?.textContent ?? ''
+    );
 }
 
 /** What a host's palette was told. */
@@ -223,8 +225,7 @@ describe('CommandPalette', () => {
     let done = true;
     act(() => {
       done =
-        seen.editor?.perform({ type: 'host', name: 'command-palette' }) ===
-        true;
+        seen.editor?.perform({ type: 'host', name: 'commandPalette' }) === true;
     });
     expect(done).toBe(false);
     expect(screen.queryByRole('combobox')).toBeNull();
@@ -248,13 +249,13 @@ describe('CommandPalette', () => {
     registerCommand(
       'custom:shift',
       nothing,
-      { title: 'Shift by', args: 'some' },
+      { title: 'Shift by', takesArgs: true },
       commands
     );
     registerCommand(
       'custom:fold',
       nothing,
-      { title: 'Fold', args: 'none' },
+      { title: 'Fold', takesArgs: false },
       commands
     );
     const s = store();
@@ -263,8 +264,10 @@ describe('CommandPalette', () => {
         <CommandPalette />
       </Kit>
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
-    const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
+    const svg = container.querySelector(
+      'svg.drawsmith-diagram'
+    ) as SVGSVGElement;
     act(() => svg.focus());
     openByKey(svg);
     const listed = options();

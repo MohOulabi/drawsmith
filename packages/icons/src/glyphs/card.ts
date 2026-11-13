@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `card`: Lucide's `credit-card`. */
 export const cardIcon: BuiltinIcon = {
   name: 'card',
-  source: 'lucide',
+  library: 'lucide',
   original: 'credit-card',
   viewBox: [0, 0, 24, 24],
   paths: [

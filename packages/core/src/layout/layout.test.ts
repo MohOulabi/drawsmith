@@ -6,7 +6,7 @@ import { registerLayout } from '../plugins/layouts';
 import { createRegistries } from '../plugins/plugin';
 import type { ElkGraph, ElkInstance } from './elk-types';
 import { FRAME_PADDING, FRAME_TITLE_GAP } from './graph';
-import { type LayoutOutcome, layoutDoc } from './layout-doc';
+import { type LayoutDocResult, layoutDoc } from './layout-doc';
 import { geometryProblems } from './test-checks';
 import { controller } from './test-runtime';
 import { testSizes } from './test-sizes';
@@ -197,7 +197,7 @@ describe('layered layout', () => {
       ],
       groups: [
         { id: 'outer', label: 'Outer' },
-        { id: 'inner', label: 'Inner', parent: 'outer' },
+        { id: 'inner', label: 'Inner', group: 'outer' },
       ],
     });
     const g = await geometryOf(d);
@@ -421,10 +421,14 @@ describe('cancelling and failing', () => {
     const never: ElkInstance = {
       layout: () => new Promise<ElkGraph>(() => {}),
     };
-    const pending: Promise<LayoutOutcome> = layoutDoc(CHAIN, testSizes(CHAIN), {
-      signal: c.signal,
-      elk: never,
-    });
+    const pending: Promise<LayoutDocResult> = layoutDoc(
+      CHAIN,
+      testSizes(CHAIN),
+      {
+        signal: c.signal,
+        elk: never,
+      }
+    );
     c.abort();
     expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });
   });

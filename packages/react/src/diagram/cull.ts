@@ -7,7 +7,7 @@
 // clip-line.ts).
 
 import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
-import type { DiagramIndex } from '@drawsmith/core/geometry';
+import type { DiagramIndex } from '@drawsmith/core/diagram-index';
 import type { Scene } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
  * about 400 to 500 nodes. Below it, every frame of a pan already fits in a
  * fraction of a frame's time, and culling would only add work (and a
  * redraw whenever the view moves far).
+ * @internal
  */
 export const CULL_ABOVE = 1500;
 
@@ -176,7 +177,10 @@ export function useCulling(options: CullingOptions): Culling {
   useEffect(() => {
     if (!live || !scene || !doc || !geometry || !(big || wantIndex)) return;
     let alive = true;
-    Promise.all([import('@drawsmith/core'), import('@drawsmith/core/geometry')])
+    Promise.all([
+      import('@drawsmith/core'),
+      import('@drawsmith/core/diagram-index'),
+    ])
       .then(([core, g]) => {
         if (!alive) return;
         const index = g.createDiagramIndex(doc, geometry, {

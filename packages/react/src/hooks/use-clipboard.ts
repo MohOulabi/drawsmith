@@ -8,15 +8,15 @@
 
 import {
   contextFor,
-  type DiagramState,
   deleteElements,
+  type StoreState,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
 import { copyFragment } from '../editor/clipboard/fragment';
 import { useRootContext, useStoreSelector } from './context';
 
 /** What `useClipboard` returns. */
-export interface ClipboardControls {
+export interface ClipboardValue {
   /** True when something is selected, so there is something to copy. */
   readonly canCopy: boolean;
   /** True when something selected can be deleted, so a cut removes it. */
@@ -42,7 +42,7 @@ function clipboard(): WritableClipboard | null {
 
 /** Whether deleting the selection would remove anything (locked elements
  *  stay). */
-export function deletable(s: DiagramState): boolean {
+export function deletable(s: StoreState): boolean {
   if (s.selection.length === 0) return false;
   const ctx = contextFor(s.doc, {
     selection: s.selection,
@@ -53,7 +53,7 @@ export function deletable(s: DiagramState): boolean {
 
 /** Copy and cut of the selection for controls beside the canvas. Re-renders
  *  only when `canCopy` or `canCut` changes. */
-export function useClipboard(): ClipboardControls {
+export function useClipboard(): ClipboardValue {
   const { store } = useRootContext('useClipboard');
   const canCopy = useStoreSelector(store, s => s.selection.length > 0, []);
   const canCut = useStoreSelector(store, deletable, []);

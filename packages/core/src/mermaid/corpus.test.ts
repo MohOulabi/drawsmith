@@ -121,7 +121,7 @@ describe('the messy corpus', () => {
     expect(codes(r)).toEqual(['unclosed-block', 'unclosed-block']);
     expect(r.doc.groups).toEqual([
       { id: 'office', label: 'Riyadh office LAN' },
-      { id: 'servers', label: 'Server room', parent: 'office' },
+      { id: 'servers', label: 'Server room', group: 'office' },
     ]);
   });
 

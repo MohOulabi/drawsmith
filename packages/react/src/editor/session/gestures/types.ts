@@ -13,8 +13,8 @@ import type {
   ShapeRegistry,
   TextMeasurer,
 } from '@drawsmith/core';
+import type { DiagramIndex, Hit } from '@drawsmith/core/diagram-index';
 import type { Command, DiagramStore } from '@drawsmith/core/edit';
-import type { DiagramIndex, Hit } from '@drawsmith/core/geometry';
 import type { Scene } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
 import type { Labels } from '../../labels';

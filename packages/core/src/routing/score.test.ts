@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EdgePath, NodeBox } from '../geometry/types';
 import {
   AUTO_ROUTE_LIMIT,
-  type LayoutOutcome,
+  type LayoutDocResult,
   layoutDoc,
 } from '../layout/layout-doc';
 import { fromMermaid } from '../mermaid/from-mermaid';
@@ -33,7 +33,7 @@ function mermaid(path: string): DiagramDoc {
 async function laid(
   doc: DiagramDoc,
   routes: 'auto' | 'elk' | 'router'
-): Promise<LayoutOutcome> {
+): Promise<LayoutDocResult> {
   const { sizes } = measure(doc, {
     shapes: defaultShapeRegistry,
     measurer: MEASURER,

@@ -1,6 +1,6 @@
 // Determinism check for the flattener: one bundle of flattenSvg flattens
-// every corpus diagram and golden sample, drawn with colors 'auto' and
-// 'none', in light and dark, with the background drawn and left out, in
+// every corpus diagram and golden sample, drawn with colors 'system' and
+// 'page', in light and dark, with the background drawn and left out, in
 // Node, in Bun and in headless Chrome. Every engine must give the same
 // bytes. What the bytes are is held by the golden flat SVGs, so no hash is
 // stored here and a change to layout does not fail this check. Then the
@@ -26,14 +26,14 @@ mkdirSync(OUT, { recursive: true });
 
 const inputs: FlattenInput[] = [];
 for (const { name, scene } of await allScenes())
-  for (const colors of ['auto', 'none'] as const) {
+  for (const colors of ['system', 'page'] as const) {
     const svg = svgOf(scene, { colors });
-    for (const mode of ['light', 'dark'] as const)
-      for (const background of ['drawn', 'transparent'])
+    for (const colorMode of ['light', 'dark'] as const)
+      for (const background of [true, false])
         inputs.push({
-          name: `${name} (${colors}, ${mode}, ${background})`,
+          name: `${name} (${colors}, ${colorMode}, ${background})`,
           svg,
-          options: { mode, background },
+          options: { colorMode, background },
         });
   }
 const inputsFile = join(OUT, 'flatten-inputs.json');
@@ -125,8 +125,8 @@ const pngInputs = (await allScenes())
   .filter((_, i) => i % 8 === 0)
   .flatMap(({ name, scene }) =>
     [
-      { mode: 'light', scale: 1 },
-      { mode: 'dark', scale: 2, background: 'transparent' },
+      { colorMode: 'light', scale: 1 },
+      { colorMode: 'dark', scale: 2, background: false },
     ].map(options => ({ name, svg: svgOf(scene), options }))
   );
 const pngFile = join(OUT, 'png-inputs.json');

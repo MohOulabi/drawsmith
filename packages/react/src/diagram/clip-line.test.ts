@@ -43,7 +43,7 @@ describe('clipEdgeElements', () => {
         type: 'path',
         d: 'M-1000,50 L1000,50',
         fill: 'none',
-        stroke: 'var(--ds-edge)',
+        stroke: 'var(--drawsmith-edge)',
         strokeDasharray: '6 4',
       },
       { type: 'path', d: 'M1000,50 L990,45 L990,55 Z', fill: 'x', stroke: 'x' },

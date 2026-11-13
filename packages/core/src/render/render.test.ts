@@ -63,24 +63,24 @@ describe('renderDiagram', () => {
     ).toMatchObject({ status: 'empty' });
   });
 
-  it('says why JSON it cannot read is invalid, and never throws', async () => {
+  it('says why JSON it cannot read is an error, and never throws', async () => {
     const broken = await renderDiagram('{ "nodes": [ }');
-    expect(broken.status).toBe('invalid');
-    if (broken.status === 'invalid')
-      expect(broken.reason).toMatch(/not valid JSON/);
+    expect(broken.status).toBe('error');
+    if (broken.status === 'error')
+      expect(broken.message).toMatch(/not valid JSON/);
     const notADoc = await renderDiagram('[1, 2]', { format: 'json' });
-    expect(notADoc.status).toBe('invalid');
+    expect(notADoc.status).toBe('error');
   });
 
   it('writes the colours it is asked for', async () => {
-    const none = await renderDiagram(FLOW, { colors: 'none' });
-    const auto = await renderDiagram(FLOW, { colors: 'auto' });
+    const page = await renderDiagram(FLOW, { colors: 'page' });
+    const system = await renderDiagram(FLOW, { colors: 'system' });
     const dark = await renderDiagram(FLOW, { colors: 'dark' });
-    if (none.status !== 'ok' || auto.status !== 'ok' || dark.status !== 'ok')
+    if (page.status !== 'ok' || system.status !== 'ok' || dark.status !== 'ok')
       throw new Error('not drawn');
-    expect(none.svg).not.toContain('<style>');
-    expect(none.svg).toContain('var(--ds-');
-    expect(auto.svg).toContain('prefers-color-scheme:dark');
+    expect(page.svg).not.toContain('<style>');
+    expect(page.svg).toContain('var(--drawsmith-');
+    expect(system.svg).toContain('prefers-color-scheme:dark');
     expect(dark.svg).toContain('<style>');
     expect(dark.svg).not.toContain('prefers-color-scheme');
   });
@@ -121,7 +121,7 @@ describe('prepareRender and writePrepared', () => {
     expect(prepared.status).toBe('ok');
     if (prepared.status !== 'ok') return;
     expect(prepared.geometry.nodes.map(n => n.id)).toEqual(['A', 'B', 'C']);
-    for (const colors of ['auto', 'light', 'dark', 'none'] as const) {
+    for (const colors of ['system', 'light', 'dark', 'page'] as const) {
       const whole = await renderDiagram(FLOW, { colors, title: 'Flow' });
       if (whole.status !== 'ok') throw new Error('not drawn');
       expect(writePrepared(prepared, { colors, title: 'Flow' })).toBe(
@@ -135,7 +135,7 @@ describe('prepareRender and writePrepared', () => {
       'unsupported'
     );
     expect((await prepareRender('')).status).toBe('empty');
-    expect((await prepareRender('{"version":')).status).toBe('invalid');
+    expect((await prepareRender('{"version":')).status).toBe('error');
   });
 
   it('keep the scene and the geometry out of what renderDiagram returns', async () => {

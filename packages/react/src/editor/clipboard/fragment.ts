@@ -116,8 +116,8 @@ export function placeFragment(box: Rect, p: Placement): Point {
   if (v) {
     // Moved the least to lie inside the view; the top-left edge wins when
     // the fragment is larger than the view.
-    dx = Math.max(v.x, Math.min(box.x + dx, v.x + v.width - box.w)) - box.x;
-    dy = Math.max(v.y, Math.min(box.y + dy, v.y + v.height - box.h)) - box.y;
+    dx = Math.max(v.x, Math.min(box.x + dx, v.x + v.w - box.w)) - box.x;
+    dy = Math.max(v.y, Math.min(box.y + dy, v.y + v.h - box.h)) - box.y;
   }
   return { x: Math.round(dx), y: Math.round(dy) };
 }

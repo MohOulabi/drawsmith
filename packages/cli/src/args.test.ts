@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { helpText, parseCommandLine, parseThemes, UsageError } from './args';
+import { helpText, parseColors, parseCommandLine, UsageError } from './args';
 import { CHECK_HELP, RENDER_HELP, TOOL_HELP } from './help';
 
 function usage(argv: string[]): string {
@@ -21,7 +21,7 @@ describe('parseCommandLine', () => {
         '-',
         '--out',
         'img',
-        '--theme',
+        '--colors',
         'light, dark,light',
         '--no-background',
         '--direction',
@@ -38,7 +38,7 @@ describe('parseCommandLine', () => {
       json: false,
       verbose: false,
       out: 'img',
-      themes: ['light', 'dark'],
+      colors: ['light', 'dark'],
       background: false,
       direction: 'LR',
       title: 'Checkout',
@@ -50,7 +50,7 @@ describe('parseCommandLine', () => {
 
   it('gives render its defaults', () => {
     expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({
-      themes: ['auto'],
+      colors: ['system'],
       background: true,
       format: 'svg',
       strict: false,
@@ -64,16 +64,16 @@ describe('parseCommandLine', () => {
 
   it('reads png with a scale, and refuses a scale for svg', () => {
     expect(
-      parseCommandLine(['render', 'a.mmd', '--format', 'png', '--scale', '2'])
+      parseCommandLine(['render', 'a.mmd', '--to', 'png', '--scale', '2'])
     ).toMatchObject({ format: 'png', scale: 2 });
     expect(usage(['render', 'a.mmd', '--scale', '2'])).toBe(
-      '--scale applies only with --format png.'
+      '--scale applies only with --to png.'
+    );
+    expect(usage(['render', 'a.mmd', '--to', 'png', '--scale', '0'])).toMatch(
+      /^--scale must be a number above 0/
     );
     expect(
-      usage(['render', 'a.mmd', '--format', 'png', '--scale', '0'])
-    ).toMatch(/^--scale must be a number above 0/);
-    expect(
-      usage(['render', 'a.mmd', '--format', 'png', '--theme', 'none'])
+      usage(['render', 'a.mmd', '--to', 'png', '--colors', 'page'])
     ).toMatch(/^A PNG needs colours of its own/);
   });
 
@@ -82,7 +82,7 @@ describe('parseCommandLine', () => {
       parseCommandLine([
         'render',
         'a.mmd',
-        '--format',
+        '--to',
         'png',
         '--font',
         'cjk.ttf',
@@ -92,9 +92,9 @@ describe('parseCommandLine', () => {
     ).toMatchObject({ fonts: ['cjk.ttf', 'brand.otf'] });
     expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({ fonts: [] });
     expect(usage(['render', 'a.mmd', '--font', 'cjk.ttf'])).toBe(
-      '--font applies only with --format png: an SVG names its fonts and whatever shows it draws them with its own.'
+      '--font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
     );
-    expect(usage(['render', 'a.mmd', '--format', 'png', '--font'])).toMatch(
+    expect(usage(['render', 'a.mmd', '--to', 'png', '--font'])).toMatch(
       /^The option --font <value> needs a value/
     );
   });
@@ -150,8 +150,8 @@ describe('parseCommandLine', () => {
     expect(usage(['render'])).toBe(
       'Name at least one file or pattern. See drawsmith render --help.'
     );
-    expect(usage(['render', 'a.mmd', '--theme', 'sepia'])).toBe(
-      '--theme must be one of light, dark, auto, none, not "sepia".'
+    expect(usage(['render', 'a.mmd', '--colors', 'sepia'])).toBe(
+      '--colors must be one of light, dark, system, page, not "sepia".'
     );
     expect(usage(['render', 'a.mmd', '--direction', 'up'])).toBe(
       '--direction must be one of TB, BT, LR, RL, not "UP".'
@@ -172,11 +172,11 @@ describe('parseCommandLine', () => {
   });
 });
 
-describe('parseThemes', () => {
+describe('parseColors', () => {
   it('keeps the order given and drops repeats and blanks', () => {
-    expect(parseThemes('dark,,light,dark')).toEqual(['dark', 'light']);
-    expect(parseThemes(undefined)).toEqual(['auto']);
-    expect(() => parseThemes(',')).toThrow(UsageError);
+    expect(parseColors('dark,,light,dark')).toEqual(['dark', 'light']);
+    expect(parseColors(undefined)).toEqual(['system']);
+    expect(() => parseColors(',')).toThrow(UsageError);
   });
 });
 

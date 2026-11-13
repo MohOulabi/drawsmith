@@ -18,8 +18,8 @@ import {
 } from './index';
 
 const STYLE: ShapeStyle = {
-  fill: 'var(--ds-fill)',
-  stroke: 'var(--ds-teal)',
+  fill: 'var(--drawsmith-fill)',
+  stroke: 'var(--drawsmith-teal)',
 };
 
 /** A host shape as a host would write it: a gate with a named output. */
@@ -94,10 +94,10 @@ describe('host shapes', () => {
 
     const svg = shapeSvg(def, node, box, STYLE);
     expect(svg).toBe(
-      '<g class="ds-shape" data-shape="custom:acme/gate" transform="translate(5 7)">' +
-        '<path d="M0,0 L70,0 L100,30 L70,60 L0,60 Z" fill="var(--ds-fill)" stroke="var(--ds-teal)" stroke-width="1.6" stroke-linejoin="round"/>' +
-        '<line x1="10" y1="30" x2="50" y2="30" stroke="var(--ds-teal)" stroke-width="1.6"/>' +
-        '<text x="35" y="18" fill="var(--ds-teal)" font-size="10" text-anchor="middle" class="ds-shape-text">&amp;</text>' +
+      '<g class="drawsmith-shape" data-drawsmith-shape="custom:acme/gate" transform="translate(5 7)">' +
+        '<path d="M0,0 L70,0 L100,30 L70,60 L0,60 Z" fill="var(--drawsmith-fill)" stroke="var(--drawsmith-teal)" stroke-width="1.6" stroke-linejoin="round"/>' +
+        '<line x1="10" y1="30" x2="50" y2="30" stroke="var(--drawsmith-teal)" stroke-width="1.6"/>' +
+        '<text x="35" y="18" fill="var(--drawsmith-teal)" font-size="10" text-anchor="middle" class="drawsmith-shape-text">&amp;</text>' +
         '</g>'
     );
 

@@ -43,7 +43,7 @@ const D = doc({
 });
 
 function setup(selection: string[]) {
-  const { store, wrapper } = withStore(D, { icons: LIBRARIES });
+  const { store, wrapper } = withStore(D, { iconLibraries: LIBRARIES });
   store.select(selection);
   const { result } = renderHook(() => useIcons(), { wrapper });
   return { store, result };
@@ -96,7 +96,7 @@ describe('useIcons', () => {
     expect(store.getState().doc.nodes[0]).toEqual({ id: 'a' });
   });
 
-  it('has no sets when Root was given none', () => {
+  it('has no sets when EditorRoot was given none', () => {
     const { wrapper } = withStore(D);
     const { result } = renderHook(() => useIcons(), { wrapper });
     expect(result.current.sets).toEqual([]);

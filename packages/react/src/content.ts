@@ -1,7 +1,8 @@
-/* @drawsmith/react/content: a host's own React content inside nodes and on
-   edge labels. Diagram loads it on demand when it is given `renderNode` or
-   `renderEdgeLabel`, so a page that never draws content never loads it; the
-   editing canvas reaches it by the package's name. */
+/* @drawsmith/react/internal/content: a host's own React content inside
+   nodes and on edge labels. Diagram loads it on demand when it is given
+   `renderNode` or `renderEdgeLabel`, so a page that never draws content
+   never loads it; the editing canvas reaches it by the package's name. It
+   is not for hosts: the types a host needs are in the main entry. */
 export {
   type ContentInput,
   ContentLayer,

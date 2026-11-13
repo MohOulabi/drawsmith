@@ -13,7 +13,7 @@ import {
   useAction,
   useCommands,
   useCommandValues,
-  useEditor,
+  useEditorSession,
   useKeyAction,
   useTool,
   useViewport,
@@ -36,7 +36,7 @@ import { classOf, dataOf, type PartClassName } from './parts';
 
 /** The name of the key action that opens the palette, bound to Mod+K by
  *  default. */
-export const COMMAND_PALETTE_ACTION = 'command-palette';
+export const COMMAND_PALETTE_ACTION = 'commandPalette';
 
 /** One thing the palette offers. */
 export interface CommandPaletteEntry {
@@ -71,7 +71,7 @@ export interface CommandPaletteState {
 /** Props of `CommandPalette`. */
 export interface CommandPaletteProps {
   /** Whether it is open, for a host that opens it from its own button.
-   *  Absent: it keeps its own state, opened by the `command-palette` key
+   *  Absent: it keeps its own state, opened by the `commandPalette` key
    *  action (Mod+K). */
   open?: boolean;
   /** Told when it opens (by its key) or closes. */
@@ -123,10 +123,10 @@ const WITH_ARGUMENTS: readonly (readonly [
   Record<string, unknown>,
 ])[] = [
   ['alignLeft', 'align', { edge: 'left' }],
-  ['alignCentre', 'align', { edge: 'centerX' }],
+  ['alignCenter', 'align', { edge: 'center' }],
   ['alignRight', 'align', { edge: 'right' }],
   ['alignTop', 'align', { edge: 'top' }],
-  ['alignMiddle', 'align', { edge: 'middleY' }],
+  ['alignMiddle', 'align', { edge: 'middle' }],
   ['alignBottom', 'align', { edge: 'bottom' }],
   ['distributeAcross', 'distribute', { axis: 'h' }],
   ['distributeDown', 'distribute', { axis: 'v' }],
@@ -191,26 +191,26 @@ function useDefaultEntries(): readonly CommandPaletteEntry[] {
     useAction('undo'),
     useAction('redo'),
     useAction('delete'),
-    useAction('select-all'),
+    useAction('selectAll'),
     useAction('escape'),
-    useAction('select-connected'),
-    useAction('select-reachable'),
-    useAction('copy-style'),
-    useAction('paste-style'),
-    useAction('select-next'),
-    useAction('select-previous'),
-    useAction('extend-next'),
-    useAction('extend-previous'),
-    useAction('select-left'),
-    useAction('select-right'),
-    useAction('select-up'),
-    useAction('select-down'),
-    useAction('select-inside'),
-    useAction('select-outside'),
-    useAction('follow-edge'),
+    useAction('selectConnected'),
+    useAction('selectReachable'),
+    useAction('copyStyle'),
+    useAction('pasteStyle'),
+    useAction('selectNext'),
+    useAction('selectPrevious'),
+    useAction('extendNext'),
+    useAction('extendPrevious'),
+    useAction('selectLeft'),
+    useAction('selectRight'),
+    useAction('selectUp'),
+    useAction('selectDown'),
+    useAction('selectInside'),
+    useAction('selectOutside'),
+    useAction('followEdge'),
   ];
   const actionKey = actions
-    .map(a => `${a.enabled}:${a.label}:${a.shortcut}`)
+    .map(a => `${a.enabled}:${a.label}:${a.shortcut?.keys}`)
     .join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `actionKey` says when the actions changed.
   const fromActions = useMemo(
@@ -219,8 +219,8 @@ function useDefaultEntries(): readonly CommandPaletteEntry[] {
         (a): CommandPaletteEntry => ({
           id: `action:${a.name}`,
           label: a.label,
-          shortcutLabel: a.shortcutLabel,
-          ariaKeyShortcuts: a.ariaKeyShortcuts,
+          shortcutLabel: a.shortcut?.label,
+          ariaKeyShortcuts: a.shortcut?.aria,
           enabled: a.enabled,
           run: () => {
             a.run();
@@ -233,8 +233,8 @@ function useDefaultEntries(): readonly CommandPaletteEntry[] {
   const calls = useMemo((): CommandCall[] => {
     const plain = listed
       .filter(c =>
-        c.args !== undefined
-          ? c.args === 'none'
+        c.takesArgs !== undefined
+          ? !c.takesArgs
           : !Object.hasOwn(BUILTIN_COMMANDS, c.name) ||
             ARGUMENT_FREE.includes(c.name)
       )
@@ -252,8 +252,8 @@ function useDefaultEntries(): readonly CommandPaletteEntry[] {
       return {
         id: named ? `command:${named[0]}` : `command:${v.name}`,
         label: typeof word === 'string' ? word : v.label,
-        shortcutLabel: v.shortcutLabel,
-        ariaKeyShortcuts: v.ariaKeyShortcuts,
+        shortcutLabel: v.shortcut?.label,
+        ariaKeyShortcuts: v.shortcut?.aria,
         enabled: v.enabled,
         run: () => {
           v.run();
@@ -350,7 +350,7 @@ function PaletteBody(props: {
       <input
         type='text'
         role='combobox'
-        className='ds-ui-command-field'
+        className='drawsmith-ui-command-field'
         aria-label={words.commandSearch}
         aria-expanded='true'
         aria-controls={`${id}-list`}
@@ -373,7 +373,7 @@ function PaletteBody(props: {
         id={`${id}-list`}
         role='listbox'
         aria-label={props.label}
-        className='ds-ui-command-list'
+        className='drawsmith-ui-command-list'
       >
         {shown.map((entry, i) => {
           const state: CommandPaletteItemState = {
@@ -395,7 +395,7 @@ function PaletteBody(props: {
               data-id={entry.id}
               {...dataOf(state)}
               className={classOf(
-                'ds-ui-command-item',
+                'drawsmith-ui-command-item',
                 props.itemClassName,
                 state
               )}
@@ -406,10 +406,10 @@ function PaletteBody(props: {
                 if (!state.disabled) props.onChoose(entry);
               }}
             >
-              <span className='ds-ui-command-label'>{entry.label}</span>
+              <span className='drawsmith-ui-command-label'>{entry.label}</span>
               {entry.shortcutLabel ? (
                 <span
-                  className='ds-ui-command-keys'
+                  className='drawsmith-ui-command-keys'
                   aria-hidden='true'
                   dir='ltr'
                 >
@@ -420,7 +420,9 @@ function PaletteBody(props: {
           );
         })}
       </div>
-      {empty ? <p className='ds-ui-command-empty'>{words.noCommands}</p> : null}
+      {empty ? (
+        <p className='drawsmith-ui-command-empty'>{words.noCommands}</p>
+      ) : null}
       <div role='status' style={HIDDEN}>
         {query ? words.commandsShown(shown.length) : ''}
       </div>
@@ -429,16 +431,16 @@ function PaletteBody(props: {
 }
 
 /**
- * The command palette for the canvas under the same `Root`, in a modal
+ * The command palette for the canvas under the same `EditorRoot`, in a modal
  * `<dialog>`: a field that filters the list as one types, Up and Down to
  * move, Enter to run and close, Escape to close, after which the canvas
- * has focus again. Mod+K on the canvas opens it (the `command-palette` key
+ * has focus again. Mod+K on the canvas opens it (the `commandPalette` key
  * action, which a host may bind to other keys); a host's own button opens
  * it through `open` and `onOpenChange`.
  */
 export function CommandPalette(props: CommandPaletteProps): ReactElement {
   const words = useUiLabels();
-  const editor = useEditor();
+  const editor = useEditorSession();
   const [own, setOwn] = useState(false);
   const open = props.open ?? own;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -498,7 +500,11 @@ export function CommandPalette(props: CommandPaletteProps): ReactElement {
     <dialog
       ref={dialog}
       aria-label={props.label ?? words.commandPalette}
-      className={classOf('ds-ui-command-palette', props.className, state)}
+      className={classOf(
+        'drawsmith-ui-command-palette',
+        props.className,
+        state
+      )}
       {...dataOf(state)}
       style={props.style}
       onClick={e => {

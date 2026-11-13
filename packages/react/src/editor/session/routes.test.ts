@@ -104,7 +104,7 @@ async function open(): Promise<{ store: DiagramStore; editor: EditorSession }> {
   // The first layout can take over a second on a busy machine; the wait
   // is the one test-setup.ts gives every test.
   await vi.waitFor(() => {
-    expect(editor.getStatus()).toBe('ready');
+    expect(editor.getStatus()).toBe('ok');
     expect(store.getState().doc.nodes.every(n => n.x !== undefined)).toBe(true);
   });
   runFrames();
@@ -280,7 +280,7 @@ function holds(step: string, a: Pic, b: Pic): void {
   ).toEqual([]);
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -301,7 +301,7 @@ describe('routes kept while editing', () => {
     holds('nudge', pics[0] as Pic, last());
 
     // A drag across other edges, Cmd held so the node keeps its frame.
-    const auth = centre(editor, 'AUTH');
+    const auth = center(editor, 'AUTH');
     pointer(svg, 'pointerdown', screen(editor, auth), { metaKey: true });
     const to = { x: auth.x + 200, y: auth.y + 90 };
     for (let i = 1; i <= 8; i++) {

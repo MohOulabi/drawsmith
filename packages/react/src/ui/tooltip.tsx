@@ -78,7 +78,7 @@ export function useTooltip(
     node: open ? (
       <span
         ref={tip}
-        className='ds-ui-tooltip'
+        className='drawsmith-ui-tooltip'
         aria-hidden='true'
         style={{
           position: 'fixed',
@@ -87,9 +87,9 @@ export function useTooltip(
           visibility: at ? undefined : 'hidden',
         }}
       >
-        <span className='ds-ui-tooltip-text'>{text}</span>
+        <span className='drawsmith-ui-tooltip-text'>{text}</span>
         {keys ? (
-          <kbd className='ds-ui-tooltip-keys' dir='ltr'>
+          <kbd className='drawsmith-ui-tooltip-keys' dir='ltr'>
             {keys}
           </kbd>
         ) : null}

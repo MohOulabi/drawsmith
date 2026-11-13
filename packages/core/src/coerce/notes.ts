@@ -35,12 +35,11 @@ export const COERCE_CODES = [
   /** An edge without a usable end, or whose end names no node or group, was
    *  left out. */
   'dropped-edge',
-  /** A `group`, `parent`, `lifeline` or `lifelineTo` that names nothing
-   *  suitable was left
-   *  out. */
+  /** A `group`, `lifeline` or `lifelineTo` that names nothing suitable was
+   *  left out. */
   'dropped-reference',
-  /** Group nesting looped back on itself; one `parent` was left out to break
-   *  the loop. */
+  /** Group nesting looped back on itself; one group's `group` was left out
+   *  to break the loop. */
   'broke-group-cycle',
   /** A node had only one usable coordinate; both were left out, so layout
    *  places the node. */

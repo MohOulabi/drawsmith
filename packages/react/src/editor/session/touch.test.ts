@@ -82,7 +82,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   // The long press is timed; animation frames are run by hand already.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -329,7 +329,7 @@ describe('long press', () => {
     expect(editor.getOverlay().hold).toBeNull();
     vi.advanceTimersByTime(LONG_PRESS_MS);
     expect(asked).toHaveLength(1);
-    expect(asked[0]?.source).toBe('touch');
+    expect(asked[0]?.input).toBe('touch');
     expect(asked[0]?.selection).toEqual(['b']);
     expect(editor.getOverlay().hold).toEqual(b);
     // The finger moving on and lifting does nothing more.
@@ -553,7 +553,7 @@ describe('dragging a node in from a palette', () => {
     const downEvent = pointer(palette, 'pointerdown', start);
     editor.place.begin({ label: 'New', w: 100, h: 40 }, downEvent);
     const p = { x: 500, y: 400 };
-    const at = editor.viewport.toContent(p.x, p.y);
+    const at = editor.viewport.toCanvas(p.x, p.y);
     pointer(palette, 'pointermove', p, { altKey: true });
     const ghost = editor.getOverlay().ghost;
     const z = editor.viewport.get().zoom;

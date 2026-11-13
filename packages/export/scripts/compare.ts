@@ -1,6 +1,6 @@
 // Whether the PNG the server entry writes looks as the original SVG does
 // in a browser. For every corpus diagram and golden sample, in light and
-// dark, at 1x and 2x: the SVG renderSvg writes by default (colors 'auto')
+// dark, at 1x and 2x: the SVG renderSvg writes by default (colors 'system')
 // is drawn in headless Chrome with the bundled fonts loaded and the colour
 // scheme emulated, and the same SVG goes through renderPng from
 // @drawsmith/export/node (flattened, then drawn by resvg with only the
@@ -100,9 +100,11 @@ async function pngImage(
   mode: 'light' | 'dark',
   scale: number
 ): Promise<{ native: Image; wasm: Image }> {
-  const native = decodePng((await renderPng(svg, { mode, scale })).png);
+  const native = decodePng(
+    (await renderPng(svg, { colorMode: mode, scale })).png
+  );
   const wasm = decodePng(
-    (await renderWasm(svg, { mode, scale, fonts: wasmFonts })).png
+    (await renderWasm(svg, { colorMode: mode, scale, fonts: wasmFonts })).png
   );
   return { native, wasm };
 }

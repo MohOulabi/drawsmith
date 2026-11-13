@@ -383,7 +383,7 @@ describe('subgraphs', () => {
         'subgraph outer\n    x\n    subgraph inner\n      x\n      y\n    end\n    z\n  end\n  subgraph side\n    z\n  end'
       )
     );
-    expect(group(d, 'inner')?.parent).toBe('outer');
+    expect(group(d, 'inner')?.group).toBe('outer');
     expect(node(d, 'x')?.group).toBe('inner');
     expect(node(d, 'y')?.group).toBe('inner');
     expect(node(d, 'z')?.group).toBe('outer');

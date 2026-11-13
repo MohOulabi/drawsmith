@@ -112,7 +112,7 @@ export function gridLayout(
     for (let i = pending.length - 1; i >= 0; i--) {
       const g = pending[i];
       if (!g) continue;
-      if (pending.some(o => o.parent === g.id)) continue;
+      if (pending.some(o => o.group === g.id)) continue;
       pending.splice(i, 1);
       const title = titleH.get(g.id);
       if (g.collapsed) {
@@ -137,7 +137,7 @@ export function gridLayout(
       const members = [
         ...doc.nodes.filter(n => n.group === g.id).map(n => boxes.get(n.id)),
         ...(doc.groups ?? [])
-          .filter(o => o.parent === g.id)
+          .filter(o => o.group === g.id)
           .map(o => boxes.get(o.id)),
       ].filter((r): r is Rect => r !== undefined);
       const inner = union(members);

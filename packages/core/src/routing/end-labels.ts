@@ -61,7 +61,7 @@ function hits(a: Rect, b: Rect): boolean {
   );
 }
 
-function centred(c: Point, s: Size): Rect {
+function centerd(c: Point, s: Size): Rect {
   return { x: c.x - s.w / 2, y: c.y - s.h / 2, w: s.w, h: s.h };
 }
 
@@ -69,10 +69,10 @@ function centred(c: Point, s: Size): Rect {
  *  first candidate. */
 function firstFree(candidates: Point[], size: Size, obstacles: Rect[]): Rect {
   for (const c of candidates) {
-    const box = centred(c, size);
+    const box = centerd(c, size);
     if (!obstacles.some(o => hits(o, box))) return box;
   }
-  return centred(candidates[0] as Point, size);
+  return centerd(candidates[0] as Point, size);
 }
 
 /** A point `at` along the route and the direction of the route there. */

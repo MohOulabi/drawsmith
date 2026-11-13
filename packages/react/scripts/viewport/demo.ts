@@ -55,7 +55,7 @@ for (let r = 0; r < ROWS; r++) {
     const id = `n${r}-${c}`;
     const g = document.createElementNS(NS, 'g');
     g.setAttribute('class', 'node');
-    g.setAttribute('data-id', id);
+    g.setAttribute('data-drawsmith-id', id);
     g.setAttribute(
       'transform',
       `translate(${c * (NODE_W + GAP_X)} ${r * (NODE_H + GAP_Y)})`
@@ -80,8 +80,8 @@ for (let r = 0; r < ROWS; r++) {
 const bounds = {
   x: 0,
   y: 0,
-  width: COLUMNS * NODE_W + (COLUMNS - 1) * GAP_X,
-  height: ROWS * NODE_H + (ROWS - 1) * GAP_Y,
+  w: COLUMNS * NODE_W + (COLUMNS - 1) * GAP_X,
+  h: ROWS * NODE_H + (ROWS - 1) * GAP_Y,
 };
 
 const status = document.createElement('div');

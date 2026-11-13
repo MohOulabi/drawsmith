@@ -9,7 +9,7 @@ import { drawDiagram } from './draw';
 import { corpusFiles } from './test-files';
 import {
   type DiagramSceneOptions,
-  type DiagramState,
+  type DiagramSceneState,
   useDiagramScene,
 } from './use-diagram-scene';
 
@@ -44,7 +44,7 @@ const turn = (): Promise<void> =>
 
 /** Lets the drawing in flight finish: real turns of the event loop, since
  *  layout and the imports it makes do not run on the faked frame clock. */
-async function settle(get: () => DiagramState): Promise<void> {
+async function settle(get: () => DiagramSceneState): Promise<void> {
   for (let i = 0; i < 5000 && get().pending; i++) await act(turn);
 }
 
@@ -58,9 +58,9 @@ async function frame(): Promise<void> {
  *  ends. A node may become a group when a later line opens it as one. */
 type Meaning = string;
 
-function meanings(state: DiagramState): Map<Id, Meaning> {
+function meanings(state: DiagramSceneState): Map<Id, Meaning> {
   const out = new Map<Id, Meaning>();
-  if (state.status !== 'ready') return out;
+  if (state.status !== 'ok') return out;
   for (const n of state.doc.nodes) out.set(n.id, 'element');
   for (const g of state.doc.groups ?? []) out.set(g.id, 'element');
   for (const e of state.doc.edges) out.set(e.id, `edge ${e.from} ${e.to}`);
@@ -104,8 +104,8 @@ export interface Replay {
 
 /** The edge labels in a drawing that cover a node other than their own
  *  edge's ends. */
-function labelsOverNodes(state: DiagramState): string[] {
-  if (state.status !== 'ready') return [];
+function labelsOverNodes(state: DiagramSceneState): string[] {
+  if (state.status !== 'ok') return [];
   const ends = new Map(state.doc.edges.map(e => [e.id, [e.from, e.to]]));
   const out: string[] = [];
   for (const p of state.geometry.edges) {
@@ -137,7 +137,7 @@ export async function replay(
   size: ChunkSize = TOKENS
 ): Promise<Replay> {
   const next = chunker(seed, size);
-  const shown: DiagramState[] = [];
+  const shown: DiagramSceneState[] = [];
   const hook = renderHook(
     (options: DiagramSceneOptions) => {
       const state = useDiagramScene({ worker: false, ...options });
@@ -166,7 +166,7 @@ export async function replay(
   let before = new Set<Id>();
   for (const s of shown) {
     expect(s.status).not.toBe('error');
-    if (s.status !== 'ready') continue;
+    if (s.status !== 'ok') continue;
     const now = meanings(s);
     for (const id of before) expect(now.has(id), id).toBe(true);
     for (const [id, m] of now) {
@@ -186,7 +186,7 @@ export async function replay(
   let drawings = 0;
   const covered: string[] = [];
   for (const s of shown.slice(0, streamed)) {
-    if (s.status !== 'ready') continue;
+    if (s.status !== 'ok') continue;
     if (last === s.geometry) continue;
     drawings++;
     if (s.grown) covered.push(...labelsOverNodes(s));
@@ -209,7 +209,7 @@ export async function replay(
   const end = get();
   let jump = 0;
   let jumpTotal = 0;
-  if (last && end.status === 'ready') {
+  if (last && end.status === 'ok') {
     const was = new Map(last.nodes.map(n => [n.id, n]));
     for (const n of end.geometry.nodes) {
       const p = was.get(n.id);
@@ -222,13 +222,13 @@ export async function replay(
   const fresh = await drawDiagram({ source: text }, { worker: false });
   expect(end.status).toBe(fresh?.status);
   expect(end.streaming).toBe(false);
-  if (end.status === 'ready' && fresh?.status === 'ready') {
+  if (end.status === 'ok' && fresh?.status === 'ok') {
     expect(JSON.stringify(end.geometry)).toBe(JSON.stringify(fresh.geometry));
     expect(JSON.stringify(end.scene)).toBe(JSON.stringify(fresh.scene));
   }
   hook.unmount();
   return {
-    nodes: end.status === 'ready' ? end.geometry.nodes.length : 0,
+    nodes: end.status === 'ok' ? end.geometry.nodes.length : 0,
     moved: moves.size,
     most: Math.max(0, ...moves.values()),
     moves: [...moves.values()].reduce((a, b) => a + b, 0),
@@ -296,7 +296,7 @@ export async function replayCorpus(
     seed++;
     const folder = name.split('/')[1] as string;
     const fresh = await drawDiagram({ source: text }, { worker: false });
-    if (fresh?.status !== 'ready') continue;
+    if (fresh?.status !== 'ok') continue;
     const kind = folder === 'messy' ? (fresh.doc.kind ?? 'flowchart') : folder;
     if (!pick(folder, kind)) continue;
     const r = await replay(text, seed, size);

@@ -62,8 +62,8 @@
   ],
   "groups": [
     { "id": "front", "label": "Front end" },
-    { "id": "back", "label": "Back end", "parent": "server" },
-    { "id": "data", "label": "Data", "parent": "server" },
+    { "id": "back", "label": "Back end", "group": "server" },
+    { "id": "data", "label": "Data", "group": "server" },
     { "id": "server", "label": "Data centre" }
   ]
 }

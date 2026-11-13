@@ -35,8 +35,8 @@ describe('a sample plugin in an editor', () => {
     const definition = r.shapes.get(node.shape);
     expect(definition.name).toBe('custom:acme/service');
     const svg = shapeSvg(definition, node, shapeBox(r.shapes, node), {
-      fill: 'var(--ds-fill)',
-      stroke: 'var(--ds-teal)',
+      fill: 'var(--drawsmith-fill)',
+      stroke: 'var(--drawsmith-teal)',
     });
     expect(svg).toContain('M8,0 H132 L140,35 L132,70 H8 L0,35 Z');
 

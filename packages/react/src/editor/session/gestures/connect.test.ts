@@ -80,7 +80,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -143,7 +143,7 @@ function box(editor: EditorSession, id: string) {
   return b;
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = box(editor, id);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
@@ -179,7 +179,7 @@ describe('connection points', () => {
   it('shows the four sides of the hovered node and of the one selected', async () => {
     const { store, editor } = await open();
     expect(ports(editor)).toEqual([]);
-    hover(editor, centre(editor, 'a'));
+    hover(editor, center(editor, 'a'));
     expect(ports(editor).map(p => `${p.id}:${p.port}`)).toEqual([
       'a:top',
       'a:right',
@@ -200,9 +200,9 @@ describe('connection points', () => {
       ...DOC,
       nodes: [...DOC.nodes, { id: 'q', shape: 'diamond', x: 600, y: 0 }],
     });
-    hover(editor, centre(editor, 'lock'));
+    hover(editor, center(editor, 'lock'));
     expect(ports(editor)).toEqual([]);
-    hover(editor, centre(editor, 'q'));
+    hover(editor, center(editor, 'q'));
     expect(
       ports(editor)
         .map(p => p.port)
@@ -243,7 +243,7 @@ describe('drawing an edge', () => {
   it('connects two points as one undo step, records both sides and selects the edge', async () => {
     const { store, editor } = await open();
     const before = JSON.stringify(store.getState().doc);
-    hover(editor, centre(editor, 'a'));
+    hover(editor, center(editor, 'a'));
     const to = sidePoint(editor, 'b', 'left');
     drag(editor, sidePoint(editor, 'a', 'right'), to, {
       via: [{ x: to.x - 40, y: to.y + 30 }],
@@ -267,8 +267,8 @@ describe('drawing an edge', () => {
 
   it('records no port for a drop on the body', async () => {
     const { store, editor } = await open();
-    hover(editor, centre(editor, 'a'));
-    drag(editor, sidePoint(editor, 'a', 'bottom'), centre(editor, 'c'));
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'bottom'), center(editor, 'c'));
     const edge = store.getState().doc.edges[2];
     expect(edge).toMatchObject({ from: 'a', to: 'c', fromPort: 'bottom' });
     expect(edge?.toPort).toBeUndefined();
@@ -276,7 +276,7 @@ describe('drawing an edge', () => {
 
   it('shows the target node and the point it snapped to while dragging', async () => {
     const { editor } = await open();
-    hover(editor, centre(editor, 'a'));
+    hover(editor, center(editor, 'a'));
     const start = sidePoint(editor, 'a', 'right');
     const near = sidePoint(editor, 'b', 'top');
     drag(editor, start, { x: near.x + 3, y: near.y - 2 }, { release: false });
@@ -288,7 +288,7 @@ describe('drawing an edge', () => {
     // The line ends on the node's outline, arriving from above.
     const end = marks?.preview?.at(-1);
     expect(end).toEqual({ x: near.x, y: box(editor, 'b').y });
-    drag(editor, start, centre(editor, 'b'), { release: false });
+    drag(editor, start, center(editor, 'b'), { release: false });
     expect(editor.getOverlay().connect?.target).toMatchObject({
       x: box(editor, 'b').x,
     });
@@ -298,28 +298,28 @@ describe('drawing an edge', () => {
   it('changes nothing when dropped on empty canvas, on a locked node, or after Escape', async () => {
     const { store, editor } = await open();
     const before = JSON.stringify(store.getState().doc);
-    hover(editor, centre(editor, 'a'));
+    hover(editor, center(editor, 'a'));
     drag(editor, sidePoint(editor, 'a', 'right'), EMPTY);
-    hover(editor, centre(editor, 'a'));
-    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'lock'));
-    hover(editor, centre(editor, 'a'));
-    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'b'), {
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), center(editor, 'lock'));
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), center(editor, 'b'), {
       release: false,
     });
     key('Escape');
     expect(editor.getOverlay().connect?.preview ?? null).toBe(null);
-    pointer(window, 'pointerup', screen(editor, centre(editor, 'b')));
+    pointer(window, 'pointerup', screen(editor, center(editor, 'b')));
     expect(JSON.stringify(store.getState().doc)).toBe(before);
     expect(store.getState().canUndo).toBe(false);
   });
 
   it('draws a loop only when the pointer left the node and came back', async () => {
     const { store, editor } = await open();
-    hover(editor, centre(editor, 'a'));
-    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'a'));
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), center(editor, 'a'));
     expect(store.getState().doc.edges).toHaveLength(2);
-    hover(editor, centre(editor, 'a'));
-    drag(editor, sidePoint(editor, 'a', 'right'), centre(editor, 'a'), {
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), center(editor, 'a'), {
       via: [{ x: 600, y: 500 }],
     });
     expect(store.getState().doc.edges[2]).toMatchObject({
@@ -332,14 +332,14 @@ describe('drawing an edge', () => {
   it('with the connect tool draws from the body, then goes back to select', async () => {
     const { store, editor } = await open();
     editor.setTool(CONNECT_TOOL);
-    drag(editor, centre(editor, 'a'), centre(editor, 'b'));
+    drag(editor, center(editor, 'a'), center(editor, 'b'));
     const edge = store.getState().doc.edges[2];
     expect(edge).toEqual({ id: edge?.id, from: 'a', to: 'b' });
     expect(editor.getTool()).toBe('select');
     // Kept on, it draws one after another.
     editor.setTool(CONNECT_MANY_TOOL);
-    drag(editor, centre(editor, 'b'), centre(editor, 'c'));
-    drag(editor, centre(editor, 'c'), centre(editor, 'a'));
+    drag(editor, center(editor, 'b'), center(editor, 'c'));
+    drag(editor, center(editor, 'c'), center(editor, 'a'));
     expect(store.getState().doc.edges).toHaveLength(5);
     expect(editor.getTool()).toBe(CONNECT_MANY_TOOL);
     // A press on empty canvas does nothing, and Escape leaves the tool.
@@ -362,10 +362,10 @@ describe('drawing an edge', () => {
     if (read.status !== 'ok') throw new Error('not read');
     const { store, editor } = await open(read.doc);
     const before = JSON.stringify(store.getState().doc);
-    hover(editor, centre(editor, 'Alice'));
+    hover(editor, center(editor, 'Alice'));
     expect(ports(editor)).toEqual([]);
     editor.setTool(CONNECT_TOOL);
-    drag(editor, centre(editor, 'Alice'), centre(editor, 'Bob'));
+    drag(editor, center(editor, 'Alice'), center(editor, 'Bob'));
     expect(JSON.stringify(store.getState().doc)).toBe(before);
     store.select([store.getState().doc.edges[0]?.id ?? '']);
     expect(editor.getOverlay().connect).toBe(null);
@@ -396,7 +396,7 @@ describe('moving an edge end', () => {
     if (!end) throw new Error('no end');
     drag(editor, end, EMPTY);
     expect(JSON.stringify(store.getState().doc)).toBe(before);
-    drag(editor, end, centre(editor, 'c'));
+    drag(editor, end, center(editor, 'c'));
     expect(store.getState().doc.edges[0]).toEqual({
       id: 'ab',
       from: 'a',

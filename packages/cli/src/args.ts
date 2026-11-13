@@ -22,8 +22,8 @@ export type Command = (typeof COMMANDS)[number];
 
 /** Colours a picture can be drawn with, by the names renderDiagram's
  *  `colors` option takes. */
-export const THEMES = ['light', 'dark', 'auto', 'none'] as const;
-export type ThemeName = (typeof THEMES)[number];
+export const COLORS = ['light', 'dark', 'system', 'page'] as const;
+export type ColorsName = (typeof COLORS)[number];
 
 export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 export type DirectionName = (typeof DIRECTIONS)[number];
@@ -39,7 +39,7 @@ export interface CommonOptions {
 export interface RenderOptions extends CommonOptions {
   command: 'render';
   out?: string;
-  themes: ThemeName[];
+  colors: ColorsName[];
   background: boolean;
   direction?: DirectionName;
   title?: string;
@@ -102,12 +102,12 @@ const COMMON: Record<string, OptionSpec> = {
 const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
   render: {
     out: { type: 'string', short: 'o' },
-    theme: { type: 'string' },
+    colors: { type: 'string' },
     background: { type: 'boolean' },
     'no-background': { type: 'boolean' },
     direction: { type: 'string' },
     title: { type: 'string' },
-    format: { type: 'string' },
+    to: { type: 'string' },
     scale: { type: 'string' },
     font: { type: 'string', multiple: true },
     strict: { type: 'boolean' },
@@ -164,19 +164,19 @@ function oneOf<T extends string>(
   );
 }
 
-/** Reads `--theme light,dark` into a list without repeats, in order. */
-export function parseThemes(value: string | undefined): ThemeName[] {
-  if (value === undefined) return ['auto'];
-  const out: ThemeName[] = [];
+/** Reads `--colors light,dark` into a list without repeats, in order. */
+export function parseColors(value: string | undefined): ColorsName[] {
+  if (value === undefined) return ['system'];
+  const out: ColorsName[] = [];
   for (const part of value.split(',')) {
     const name = part.trim();
     if (name === '') continue;
-    const theme = oneOf(name, THEMES, '--theme');
-    if (!out.includes(theme)) out.push(theme);
+    const colors = oneOf(name, COLORS, '--colors');
+    if (!out.includes(colors)) out.push(colors);
   }
   if (out.length === 0)
     throw new UsageError(
-      '--theme needs at least one of light, dark, auto, none.'
+      '--colors needs at least one of light, dark, system, page.'
     );
   return out;
 }
@@ -258,20 +258,20 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
 
   switch (command) {
     case 'render': {
-      const format = oneOf(str('format') ?? 'svg', ['svg', 'png'], '--format');
+      const format = oneOf(str('to') ?? 'svg', ['svg', 'png'], '--to');
       const scale = parseScale(str('scale'));
       if (scale !== undefined && format !== 'png')
-        throw new UsageError('--scale applies only with --format png.');
+        throw new UsageError('--scale applies only with --to png.');
       const fonts = (values.font as string[] | undefined) ?? [];
       if (fonts.length > 0 && format !== 'png')
         throw new UsageError(
-          '--font applies only with --format png: an SVG names its fonts and whatever shows it draws them with its own.'
+          '--font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
         );
       const direction = str('direction');
-      const themes = parseThemes(str('theme'));
-      if (format === 'png' && themes.includes('none'))
+      const colors = parseColors(str('colors'));
+      if (format === 'png' && colors.includes('page'))
         throw new UsageError(
-          'A PNG needs colours of its own: use --theme light, dark or auto, not none.'
+          'A PNG needs colours of its own: use --colors light, dark or system, not page.'
         );
       if (flag('background') && flag('no-background'))
         throw new UsageError('Give --background or --no-background, not both.');
@@ -280,7 +280,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         command,
         ...common,
         ...(out !== undefined ? { out } : {}),
-        themes,
+        colors,
         background: !flag('no-background'),
         ...(direction !== undefined
           ? {

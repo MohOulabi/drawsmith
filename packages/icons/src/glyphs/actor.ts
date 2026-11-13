@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `actor`: Phosphor's `person-simple`. */
 export const actorIcon: BuiltinIcon = {
   name: 'actor',
-  source: 'phosphor',
+  library: 'phosphor',
   original: 'person-simple',
   viewBox: [0, 0, 256, 256],
   paths: [

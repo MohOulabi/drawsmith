@@ -13,10 +13,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { addBinding, DEFAULT_BINDINGS } from '../editor/keys';
 import type { EditorSession } from '../editor/session';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import { withStore } from './test-root';
 import { type ActionValue, useAction, useKeyAction } from './use-action';
-import { useEditor } from './use-editor';
+import { useEditorSession } from './use-editor';
 
 afterEach(cleanup);
 
@@ -37,12 +37,10 @@ describe('useAction', () => {
     expect(undo.result.current).toMatchObject({
       name: 'undo',
       label: 'Undo',
-      shortcut: 'Mod+Z',
-      shortcutLabel: '⌘Z',
-      ariaKeyShortcuts: 'Meta+Z',
+      shortcut: { keys: 'Mod+Z', label: '⌘Z', aria: 'Meta+Z' },
       enabled: false,
     });
-    expect(redo.result.current.shortcut).toBe('Shift+Mod+Z');
+    expect(redo.result.current.shortcut?.keys).toBe('Shift+Mod+Z');
     act(() => {
       store.apply([{ op: 'update', id: 'a', set: { label: 'Go' } }]);
     });
@@ -63,7 +61,7 @@ describe('useAction', () => {
     const del = renderHook(() => useAction('delete'), { wrapper });
     expect(del.result.current.enabled).toBe(false);
     expect(del.result.current.label).toBe('Delete');
-    expect(del.result.current.shortcutLabel).toBe('Del');
+    expect(del.result.current.shortcut?.label).toBe('Del');
     act(() => store.select(['a']));
     expect(del.result.current.enabled).toBe(true);
     act(() => {
@@ -74,16 +72,16 @@ describe('useAction', () => {
 
   it('selects all, and clears the selection with escape', () => {
     const { store, wrapper } = withStore(DOC, { platform: 'other' });
-    const all = renderHook(() => useAction('select-all'), { wrapper });
+    const all = renderHook(() => useAction('selectAll'), { wrapper });
     const esc = renderHook(() => useAction('escape'), { wrapper });
     expect(all.result.current).toMatchObject({
       label: 'Select all',
-      shortcutLabel: 'Ctrl+A',
+      shortcut: { keys: 'Mod+A', label: 'Ctrl+A', aria: 'Control+A' },
       enabled: true,
     });
     expect(esc.result.current).toMatchObject({
       label: 'Clear selection',
-      shortcut: 'Escape',
+      shortcut: { keys: 'Escape', label: 'Esc', aria: 'Escape' },
       enabled: false,
     });
     act(() => {
@@ -100,18 +98,18 @@ describe('useAction', () => {
   it('takes its words from the editor’s labels and keys from the keymap', () => {
     const { wrapper } = withStore(DOC, {
       platform: 'other',
-      labels: { actions: { 'select-all': 'Alles' } },
-      keymap: d => [...d, { keys: 'Alt+A', action: { type: 'select-all' } }],
+      labels: { actions: { selectAll: 'Alles' } },
+      bindings: d => [...d, { keys: 'Alt+A', action: { type: 'selectAll' } }],
     });
-    const all = renderHook(() => useAction('select-all'), { wrapper });
+    const all = renderHook(() => useAction('selectAll'), { wrapper });
     expect(all.result.current.label).toBe('Alles');
     // The first binding in force is the one shown.
-    expect(all.result.current.shortcut).toBe('Mod+A');
+    expect(all.result.current.shortcut?.keys).toBe('Mod+A');
   });
 
   it('is off when the store has nothing to select', () => {
     const { wrapper } = withStore({ version: 1, nodes: [], edges: [] });
-    const all = renderHook(() => useAction('select-all'), { wrapper });
+    const all = renderHook(() => useAction('selectAll'), { wrapper });
     const value: ActionValue = all.result.current;
     expect(value.enabled).toBe(false);
   });
@@ -121,24 +119,30 @@ describe('useAction', () => {
 const seen: { editor: EditorSession | null } = { editor: null };
 
 function Probe() {
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   return null;
 }
 
-/** A canvas under a `Root`. */
+/** A canvas under an `EditorRoot`. */
 function setup(
   store: DiagramStore,
   children?: React.ReactNode,
-  keymap?: Parameters<typeof Root>[0]['keymap']
+  bindings?: Parameters<typeof EditorRoot>[0]['bindings']
 ) {
   const out = render(
-    <Root store={store} platform='other' {...(keymap ? { keymap } : {})}>
+    <EditorRoot
+      store={store}
+      platform='other'
+      {...(bindings ? { bindings } : {})}
+    >
       <Probe />
       {children}
       <Canvas />
-    </Root>
+    </EditorRoot>
   );
-  const svg = out.container.querySelector('svg.ds-diagram') as SVGSVGElement;
+  const svg = out.container.querySelector(
+    'svg.drawsmith-diagram'
+  ) as SVGSVGElement;
   return { ...out, seen, svg };
 }
 
@@ -153,9 +157,9 @@ describe('useKeyAction', () => {
     const handler = vi.fn();
     const { seen, svg } = setup(
       store,
-      <Listener name='command-palette' handler={handler} />
+      <Listener name='commandPalette' handler={handler} />
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     const press = () =>
       fireEvent.keyDown(svg, { key: 'k', code: 'KeyK', ctrlKey: true });
     expect(press()).toBe(false);
@@ -169,7 +173,7 @@ describe('useKeyAction', () => {
       store,
       <Listener name='something-else' handler={handler} />
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     expect(
       fireEvent.keyDown(svg, { key: 'k', code: 'KeyK', ctrlKey: true })
     ).toBe(true);
@@ -180,9 +184,9 @@ describe('useKeyAction', () => {
     const store = createDiagramStore({ doc: DOC });
     const { seen, svg } = setup(
       store,
-      <Listener name='command-palette' handler={() => false} />
+      <Listener name='commandPalette' handler={() => false} />
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     expect(
       fireEvent.keyDown(svg, { key: 'k', code: 'KeyK', ctrlKey: true })
     ).toBe(true);
@@ -191,16 +195,16 @@ describe('useKeyAction', () => {
   it('follows a binding the host adds, and not in a text field', async () => {
     const store = createDiagramStore({ doc: DOC });
     const handler = vi.fn();
-    const keymap = addBinding(DEFAULT_BINDINGS, {
+    const bindings = addBinding(DEFAULT_BINDINGS, {
       keys: 'Mod+F',
       action: { type: 'host', name: 'search' },
     });
     const { seen, svg } = setup(
       store,
       <Listener name='search' handler={handler} />,
-      keymap
+      bindings
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     fireEvent.keyDown(svg, { key: 'f', code: 'KeyF', ctrlKey: true });
     expect(handler).toHaveBeenCalledTimes(1);
     // Keys typed into a text field are never the host's.
@@ -216,7 +220,7 @@ describe('EditorSession.focus', () => {
   it('gives the canvas focus', async () => {
     const store = createDiagramStore({ doc: DOC });
     const { seen, svg } = setup(store);
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     expect(document.activeElement).not.toBe(svg);
     act(() => seen.editor?.focus());
     expect(document.activeElement).toBe(svg);
@@ -237,10 +241,10 @@ const JOINED: DiagramDoc = {
 const acts: Record<string, ActionValue> = {};
 
 function Actions(): null {
-  acts.connected = useAction('select-connected');
-  acts.reachable = useAction('select-reachable');
-  acts.copy = useAction('copy-style');
-  acts.paste = useAction('paste-style');
+  acts.connected = useAction('selectConnected');
+  acts.reachable = useAction('selectReachable');
+  acts.copy = useAction('copyStyle');
+  acts.paste = useAction('pasteStyle');
   return null;
 }
 
@@ -248,7 +252,7 @@ describe('useAction on the session’s key actions', () => {
   it('grows the selection along edges only when there is more to reach', async () => {
     const store = createDiagramStore({ doc: JOINED });
     const { seen } = setup(store, <Actions />);
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     expect(acts.connected?.label).toBe('Select connected');
     expect(acts.connected?.enabled).toBe(false);
     act(() => store.select(['c']));
@@ -267,7 +271,7 @@ describe('useAction on the session’s key actions', () => {
   it('copies the style of one element and pastes it on the selection', async () => {
     const store = createDiagramStore({ doc: JOINED });
     const { seen } = setup(store, <Actions />);
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     expect(acts.copy?.enabled).toBe(false);
     expect(acts.paste?.enabled).toBe(false);
     act(() => store.select(['a', 'b']));
@@ -291,10 +295,10 @@ describe('useAction on the session’s key actions', () => {
 
   it('selects along edges without a canvas, and leaves styles alone', () => {
     const { store, wrapper } = withStore(JOINED);
-    const connected = renderHook(() => useAction('select-connected'), {
+    const connected = renderHook(() => useAction('selectConnected'), {
       wrapper,
     });
-    const copy = renderHook(() => useAction('copy-style'), { wrapper });
+    const copy = renderHook(() => useAction('copyStyle'), { wrapper });
     act(() => store.select(['b']));
     expect(copy.result.current.enabled).toBe(false);
     expect(copy.result.current.run()).toBe(false);

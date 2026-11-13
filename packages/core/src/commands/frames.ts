@@ -47,13 +47,12 @@ export const setGroup: Command<SetGroupArgs> = (ctx, args) => {
     const from = parentOf(ctx.doc, id);
     if (!found || found.kind === 'edge' || isLocked(ctx, id)) continue;
     if (around.includes(id) || from === (into ?? undefined)) continue;
-    const key = found.kind === 'node' ? 'group' : 'parent';
     moved.add(id);
     if (from !== undefined) left.add(from);
     ops.push(
       into === null
-        ? { op: 'update', id, unset: [key] }
-        : { op: 'update', id, set: { [key]: into } }
+        ? { op: 'update', id, unset: ['group'] }
+        : { op: 'update', id, set: { group: into } }
     );
   }
   for (const g of left) {

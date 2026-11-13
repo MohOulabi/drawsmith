@@ -3,6 +3,8 @@
 // `element = content * zoom + (x, y)`: the host draws it as
 // `translate(x, y) scale(zoom)`.
 
+/** Where the content is and how large: an element point is a content
+ *  point times `zoom`, plus (`x`, `y`). */
 export interface Viewport {
   x: number;
   y: number;
@@ -17,8 +19,8 @@ export interface Point {
 export interface Rect {
   x: number;
   y: number;
-  width: number;
-  height: number;
+  w: number;
+  h: number;
 }
 
 export interface Size {
@@ -32,6 +34,7 @@ export interface Size {
  * canvas that fills the window and takes every wheel event.
  */
 export const VIEWPORT_MODES = ['embedded', 'full-page'] as const;
+/** One of `VIEWPORT_MODES`: `embedded` or `full-page`. */
 export type ViewportMode = (typeof VIEWPORT_MODES)[number];
 
 /** Everything the clamping rules need besides the viewport itself. */
@@ -98,8 +101,8 @@ export function lowestZoom(
   if (!bounds || !(size.width > 0 && size.height > 0)) return min;
   const pad = Math.min(padding, size.width / 4, size.height / 4);
   const fit = Math.min(
-    (size.width - 2 * pad) / Math.max(bounds.width, 1),
-    (size.height - 2 * pad) / Math.max(bounds.height, 1)
+    (size.width - 2 * pad) / Math.max(bounds.w, 1),
+    (size.height - 2 * pad) / Math.max(bounds.h, 1)
   );
   return fit > 0 && fit < min ? fit : min;
 }
@@ -121,16 +124,16 @@ export function fitView(
   // Padding never takes more than half the element, so a tiny element still
   // gets a positive area to fit into.
   const pad = Math.min(padding, size.width / 4, size.height / 4);
-  const w = Math.max(bounds.width, 1);
-  const h = Math.max(bounds.height, 1);
+  const w = Math.max(bounds.w, 1);
+  const h = Math.max(bounds.h, 1);
   const zoom = clampZoom(
     Math.min((size.width - 2 * pad) / w, (size.height - 2 * pad) / h, fitMax),
     min,
     max
   );
   return {
-    x: size.width / 2 - (bounds.x + bounds.width / 2) * zoom,
-    y: size.height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    x: size.width / 2 - (bounds.x + bounds.w / 2) * zoom,
+    y: size.height / 2 - (bounds.y + bounds.h / 2) * zoom,
     zoom,
   };
 }
@@ -183,7 +186,7 @@ export function clampView(view: Viewport, frame: Frame): Viewport {
   if (!bounds || !(size.width > 0 && size.height > 0)) return { x, y, zoom };
   const [x0, x1] = axisRange(
     bounds.x,
-    bounds.width,
+    bounds.w,
     zoom,
     size.width,
     frame.padding,
@@ -191,7 +194,7 @@ export function clampView(view: Viewport, frame: Frame): Viewport {
   );
   const [y0, y1] = axisRange(
     bounds.y,
-    bounds.height,
+    bounds.h,
     zoom,
     size.height,
     frame.padding,
@@ -235,8 +238,8 @@ export function overflow(view: Viewport, frame: Frame): [boolean, boolean] {
   if (!bounds) return [false, false];
   if (mode === 'full-page') return [true, true];
   return [
-    longer(bounds.width, view.zoom, size.width, padding),
-    longer(bounds.height, view.zoom, size.height, padding),
+    longer(bounds.w, view.zoom, size.width, padding),
+    longer(bounds.h, view.zoom, size.height, padding),
   ];
 }
 

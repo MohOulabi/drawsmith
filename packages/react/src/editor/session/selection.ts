@@ -6,8 +6,8 @@
 // decide when to ask it.
 
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import type { ElementRef } from '@drawsmith/core/diagram-index';
 import { ancestors, lookup, unitOf } from '@drawsmith/core/edit';
-import type { ElementRef } from '@drawsmith/core/geometry';
 import { countKinds, DEFAULT_LABELS, type Labels } from '../labels';
 
 /** How far a mouse or pen moves before a press becomes a drag, in

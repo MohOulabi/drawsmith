@@ -124,7 +124,7 @@ function nodeFields(rand: Rand, p: Pools): Obj {
 function groupFields(rand: Rand, p: Pools): Obj {
   const o: Obj = {};
   if (rand() < 0.5) o.label = 'Backend';
-  if (rand() < 0.3 && p.groups.length) o.parent = anId(rand, p.groups, 0.1);
+  if (rand() < 0.3 && p.groups.length) o.group = anId(rand, p.groups, 0.1);
   const r = rand();
   if (r < 0.2) Object.assign(o, { x: 0, y: 0, w: 300, h: 200 });
   else if (r < 0.25) o.w = 300;

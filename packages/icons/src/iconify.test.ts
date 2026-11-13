@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_ICON_LICENCES,
+  DEFAULT_ICON_LICENSES,
   type IconifyJson,
-  IconLicenceError,
+  IconLicenseError,
   iconifySet,
 } from './iconify';
 
@@ -33,7 +33,7 @@ function set(
 
 describe('iconifySet', () => {
   it('rejects a GPL set with a clear message', () => {
-    expect(() => iconifySet(set('GPL-2.0-only'))).toThrow(IconLicenceError);
+    expect(() => iconifySet(set('GPL-2.0-only'))).toThrow(IconLicenseError);
     expect(() => iconifySet(set('GPL-2.0-only'))).toThrow(
       /licensed GPL-2.0-only, which is not on the allowed list/
     );
@@ -43,16 +43,16 @@ describe('iconifySet', () => {
     expect(() => iconifySet(set(undefined))).toThrow(
       /does not state its licence/
     );
-    expect(() => iconifySet(set('CC-BY-NC-4.0'))).toThrow(IconLicenceError);
-    expect(() => iconifySet(set('CC-BY-SA-4.0'))).toThrow(IconLicenceError);
+    expect(() => iconifySet(set('CC-BY-NC-4.0'))).toThrow(IconLicenseError);
+    expect(() => iconifySet(set('CC-BY-SA-4.0'))).toThrow(IconLicenseError);
   });
 
   it('allows the default licences, and others only when named', () => {
-    for (const spdx of DEFAULT_ICON_LICENCES)
+    for (const spdx of DEFAULT_ICON_LICENSES)
       expect(() => iconifySet(set(spdx))).not.toThrow();
-    expect(() => iconifySet(set('CC-BY-4.0'))).toThrow(IconLicenceError);
+    expect(() => iconifySet(set('CC-BY-4.0'))).toThrow(IconLicenseError);
     expect(() =>
-      iconifySet(set('CC-BY-4.0'), { licences: ['CC-BY-4.0'] })
+      iconifySet(set('CC-BY-4.0'), { licenses: ['CC-BY-4.0'] })
     ).not.toThrow();
   });
 

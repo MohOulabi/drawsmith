@@ -1,8 +1,7 @@
 export type {
   ApplyOptions,
-  ApplyOutcome,
+  ApplyResult,
   ChangeEvent,
-  DiagramState,
   DiagramStore,
   Gesture,
   OpSource,
@@ -10,5 +9,6 @@ export type {
   RunOptions,
   SelectionEvent,
   StoreOptions,
+  StoreState,
 } from './store';
 export { createDiagramStore } from './store';

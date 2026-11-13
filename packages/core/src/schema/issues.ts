@@ -37,7 +37,7 @@ export const ISSUE_CODES = [
   /** A reference names an element of the wrong kind (an edge ending on an
    *  edge, a node's group naming a node, a lifeline that is not one). */
   'wrong-reference',
-  /** Group nesting through `parent` loops back on itself. */
+  /** Group nesting through `group` loops back on itself. */
   'group-cycle',
   /** A node has `x` without `y`, or `y` without `x`. */
   'incomplete-position',

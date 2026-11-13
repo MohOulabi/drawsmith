@@ -16,7 +16,7 @@ import {
 } from '@drawsmith/core/svg';
 import { SceneNode } from '@drawsmith/react';
 import { memo, type ReactElement } from 'react';
-import { itemShift } from '../editor/session';
+import { itemShift } from '../editor/session/picture';
 
 /** The part of the canvas drawn, in canvas units; null for everything. */
 export type DrawnArea = Rect | null;
@@ -122,9 +122,9 @@ const Item = memo(function Item(props: ItemProps): ReactElement {
   const { part, kind, id, elements, x, y } = props;
   return (
     <g
-      className={`ds-${part}`}
-      data-kind={kind}
-      data-id={id}
+      className={`drawsmith-${part}`}
+      data-drawsmith-kind={kind}
+      data-drawsmith-id={id}
       transform={
         x !== 0 || y !== 0 ? `translate(${fmt(x)} ${fmt(y)})` : undefined
       }

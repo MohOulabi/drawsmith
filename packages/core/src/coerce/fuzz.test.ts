@@ -70,7 +70,7 @@ describe('fuzz', { timeout: 60_000 }, () => {
           garbage(rand),
           { from: 'a', to: 'a', fromPort: garbage(rand) },
         ],
-        groups: [garbage(rand), { id: 'a', parent: garbage(rand) }],
+        groups: [garbage(rand), { id: 'a', group: garbage(rand) }],
         meta: garbage(rand),
         [pick(rand, ['links', 'extra', 'kind'])]: garbage(rand),
       });
@@ -104,7 +104,7 @@ describe('fuzz', { timeout: 60_000 }, () => {
         nodes: Array.from({ length: Math.floor(rand() * 6) }, node),
         groups: Array.from({ length: Math.floor(rand() * 5) }, () => ({
           ...el(),
-          parent: pick(rand, pool),
+          group: pick(rand, pool),
         })),
         edges: Array.from({ length: Math.floor(rand() * 6) }, edge),
       });

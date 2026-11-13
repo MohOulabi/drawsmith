@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `database`: Lucide's `database`. */
 export const databaseIcon: BuiltinIcon = {
   name: 'database',
-  source: 'lucide',
+  library: 'lucide',
   original: 'database',
   viewBox: [0, 0, 24, 24],
   paths: [

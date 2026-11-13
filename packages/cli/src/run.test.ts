@@ -79,7 +79,7 @@ describe('run', () => {
       'drawsmith: Unknown option --bogus. See drawsmith check --help.\n'
     );
     expect(JSON.parse(io.out())).toMatchObject({
-      version: 1,
+      reportVersion: 1,
       command: 'check',
       exitCode: 2,
       error: 'Unknown option --bogus. See drawsmith check --help.',
@@ -143,14 +143,14 @@ describe('run', () => {
 
   it('renders standard input to standard output and nothing else there', async () => {
     const io = world(dir, { stdin: FLOW });
-    expect(await run(['render', '-', '--theme', 'light'], io)).toBe(0);
+    expect(await run(['render', '-', '--colors', 'light'], io)).toBe(0);
     expect(io.out()).toMatch(/^<svg [\s\S]*<\/svg>$/);
     expect(io.err()).toBe('render: 1 file, 1 written, 0 failed.\n');
   });
 
   it('refuses what standard output cannot hold', async () => {
     expect(
-      await run(['render', '-', '--theme', 'light,dark'], world(dir))
+      await run(['render', '-', '--colors', 'light,dark'], world(dir))
     ).toBe(2);
     expect(
       await run(['convert', 'flow.mmd', 'pie.mmd', '--to', 'json'], world(dir))
@@ -160,18 +160,18 @@ describe('run', () => {
     ).toBe(2);
   });
 
-  it('writes PNGs through the export package, one per theme', async () => {
+  it('writes PNGs through the export package, one per colour mode', async () => {
     const io = world(dir);
     expect(
       await run(
         [
           'render',
           'flow.mmd',
-          '--format',
+          '--to',
           'png',
           '--scale',
           '2',
-          '--theme',
+          '--colors',
           'light,dark',
         ],
         io
@@ -182,7 +182,7 @@ describe('run', () => {
     const dark = readFileSync(join(dir, 'flow.dark.png'));
     expect([...light.subarray(0, 4)]).toEqual(magic);
     expect([...dark.subarray(0, 4)]).toEqual(magic);
-    // The two themes are different pictures of the same size.
+    // The two colour modes are different pictures of the same size.
     expect(light.readUInt32BE(16)).toBe(dark.readUInt32BE(16));
     expect(light.equals(dark)).toBe(false);
   });
@@ -191,7 +191,7 @@ describe('run', () => {
     const font = join(bundledFontDir(), 'InterArabic-Bold.ttf');
     const io = world(dir);
     expect(
-      await run(['render', 'flow.mmd', '--format', 'png', '--font', font], io)
+      await run(['render', 'flow.mmd', '--to', 'png', '--font', font], io)
     ).toBe(0);
     expect([...readFileSync(join(dir, 'flow.png')).subarray(0, 4)]).toEqual([
       0x89, 0x50, 0x4e, 0x47,
@@ -206,10 +206,7 @@ describe('run', () => {
     ] as const) {
       const bad = world(dir);
       expect(
-        await run(
-          ['render', 'flow.mmd', '--format', 'png', '--font', given],
-          bad
-        )
+        await run(['render', 'flow.mmd', '--to', 'png', '--font', given], bad)
       ).toBe(2);
       expect(bad.err()).toBe(said);
       expect(bad.out()).toBe('');
@@ -218,9 +215,9 @@ describe('run', () => {
 
   it('writes beside the input and says what it wrote', async () => {
     const io = world(dir);
-    expect(await run(['render', 'flow.mmd', '--theme', 'light,dark'], io)).toBe(
-      0
-    );
+    expect(
+      await run(['render', 'flow.mmd', '--colors', 'light,dark'], io)
+    ).toBe(0);
     expect(io.out()).toBe(
       'wrote flow.light.svg\nwrote flow.dark.svg\nrender: 1 file, 2 written, 0 failed.\n'
     );

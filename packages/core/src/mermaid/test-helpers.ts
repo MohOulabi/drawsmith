@@ -7,7 +7,7 @@ import { coerceDoc } from '../coerce';
 import type { DiagramDoc, DiagramNode } from '../model/types';
 import { validateDoc } from '../schema';
 import { here, listFiles, readText } from '../schema/test-files';
-import type { MermaidImport, MermaidImported } from './from-mermaid';
+import type { FromMermaidResult, MermaidImported } from './from-mermaid';
 
 export const CORPUS: string = here('../../../../corpus');
 
@@ -57,7 +57,7 @@ export function stressFiles(): [string, string][] {
 
 /** Asserts the result is a document, and that the document is valid as it
  *  stands: coerceDoc changes nothing and validateDoc accepts it. */
-export function expectValidDoc(r: MermaidImport): DiagramDoc {
+export function expectValidDoc(r: FromMermaidResult): DiagramDoc {
   expect(r.status).toBe('ok');
   const doc = (r as MermaidImported).doc;
   const c = coerceDoc(doc);

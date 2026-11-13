@@ -443,19 +443,19 @@ function check(
         'incomplete-bounds',
         `Bounds need x, y, w and h together; only ${bounds.join(', ')} would be set.`
       );
-    if (el.parent !== undefined) {
-      if (el.parent === el.id)
-        refuse(at('parent'), 'group-cycle', 'A group cannot nest in itself.');
-      target(s, el.parent, ['group'], at('parent'), 'a group nests in a group');
-      let p: unknown = el.parent;
+    if (el.group !== undefined) {
+      if (el.group === el.id)
+        refuse(at('group'), 'group-cycle', 'A group cannot nest in itself.');
+      target(s, el.group, ['group'], at('group'), 'a group nests in a group');
+      let p: unknown = el.group;
       for (let n = 0; p !== undefined && n <= s.lists.group.length; n++) {
         if (p === el.id)
           refuse(
-            at('parent'),
+            at('group'),
             'group-cycle',
-            `${JSON.stringify(el.parent)} is nested in ${JSON.stringify(el.id)}, so this would make a loop.`
+            `${JSON.stringify(el.group)} is nested in ${JSON.stringify(el.id)}, so this would make a loop.`
           );
-        p = s.byId.get(p as string)?.el.parent;
+        p = s.byId.get(p as string)?.el.group;
       }
     }
   } else
@@ -581,15 +581,7 @@ function contentKind(raw: Rec, i: number): Kind {
   return kind;
 }
 
-const REF_KEYS = [
-  'id',
-  'from',
-  'to',
-  'group',
-  'parent',
-  'lifeline',
-  'lifelineTo',
-];
+const REF_KEYS = ['id', 'from', 'to', 'group', 'lifeline', 'lifelineTo'];
 
 /** The node fields that pin a node to a lifeline. A node pinned by either
  *  goes when its lifeline goes, and keeps the lifeline from changing
@@ -846,17 +838,16 @@ function removeNode(
 
 /** Dissolves a group: members and nested groups go one level up. */
 function removeGroup(s: State, id: string): void {
-  const parent = (s.byId.get(id) as Slot).el.parent;
+  const parent = (s.byId.get(id) as Slot).el.group;
   for (const kind of ['node', 'group'] as const) {
-    const key = kind === 'node' ? 'group' : 'parent';
     for (let a = 0; a < s.lists[kind].length; a++) {
       const el = s.lists[kind][a] as Rec;
-      if (el[key] === id)
+      if (el.group === id)
         put(
           s,
           kind,
           el.id as string,
-          parent === undefined ? without(el, key) : { ...el, [key]: parent }
+          parent === undefined ? without(el, 'group') : { ...el, group: parent }
         );
     }
   }
@@ -906,7 +897,7 @@ function move(s: State, raw: Rec, i: number): void {
   while (grew) {
     grew = false;
     for (const g of s.lists.group)
-      if (groups.has(g.parent) && !groups.has(g.id)) {
+      if (groups.has(g.group) && !groups.has(g.id)) {
         groups.add(g.id);
         grew = true;
       }
@@ -981,24 +972,22 @@ function group(s: State, raw: Rec, i: number): void {
     );
   const path = [i, 'group'];
   let el = newElement(s, 'group', content, path);
-  if (el.parent === undefined) {
-    const where = members.map(
-      m => m.el[m.kind === 'node' ? 'group' : 'parent']
-    );
+  if (el.group === undefined) {
+    const where = members.map(m => m.el.group);
     if (where[0] !== undefined && where.every(w => w === where[0]))
-      el = { ...el, parent: where[0] };
+      el = { ...el, group: where[0] };
   } else {
     const listed = new Set(ids);
     for (
-      let p: unknown = el.parent;
+      let p: unknown = el.group;
       p !== undefined;
-      p = s.byId.get(p as string)?.el.parent
+      p = s.byId.get(p as string)?.el.group
     )
       if (listed.has(p as string))
         refuse(
-          [...path, 'parent'],
+          [...path, 'group'],
           'group-cycle',
-          `${JSON.stringify(el.parent)} is inside ${JSON.stringify(p)}, which would go in the new group: a loop.`
+          `${JSON.stringify(el.group)} is inside ${JSON.stringify(p)}, which would go in the new group: a loop.`
         );
   }
   check(s, 'group', el, undefined, where(path, content));
@@ -1008,10 +997,7 @@ function group(s: State, raw: Rec, i: number): void {
   insert(s, 'group', at, el);
   s.created.push({ op: i, id: el.id as string });
   for (const m of members)
-    put(s, m.kind, m.el.id as string, {
-      ...m.el,
-      [m.kind === 'node' ? 'group' : 'parent']: el.id,
-    });
+    put(s, m.kind, m.el.id as string, { ...m.el, group: el.id });
 }
 
 function reorder(s: State, raw: Rec, i: number): void {

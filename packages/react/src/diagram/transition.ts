@@ -291,8 +291,8 @@ export type Movements = WeakMap<Element, Animation>;
 
 /**
  * Starts the plan's movements on the items drawn inside `layer` (each a
- * `<g>` with `data-kind`, `data-id` and a `ds-<part>` class, as
- * `SceneItems` draws them, or an element with `data-part`, as a host's
+ * `<g>` with `data-drawsmith-kind`, `data-drawsmith-id` and a `drawsmith-<part>` class, as
+ * `SceneItems` draws them, or an element with `data-drawsmith-part`, as a host's
  * content is placed). Call it after the new scene is in the page and
  * before the browser paints. An element still moving from an earlier plan
  * starts from where it is now. Does nothing where the browser has no
@@ -315,13 +315,13 @@ export function startTransition(
   const delay = plan.large ? together * 0.75 : timing.delay;
   for (const el of layer.children) {
     if (typeof (el as Partial<Element>).animate !== 'function') return;
-    const kind = el.getAttribute('data-kind');
-    const id = el.getAttribute('data-id');
+    const kind = el.getAttribute('data-drawsmith-kind');
+    const id = el.getAttribute('data-drawsmith-id');
     if (kind === null || id === null) continue;
     // A host's content names its part; a scene item has it as its class.
     const part =
-      el.getAttribute('data-part') ??
-      (el.getAttribute('class') ?? '').replace(/^ds-/, '');
+      el.getAttribute('data-drawsmith-part') ??
+      (el.getAttribute('class') ?? '').replace(/^drawsmith-/, '');
     const key = `${part}:${kind}:${id}`;
     let shift = plan.moves.get(key) ?? null;
     const running = moving.get(el);

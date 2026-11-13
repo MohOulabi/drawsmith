@@ -20,6 +20,7 @@ import type {
 } from '@drawsmith/core';
 import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
+  type BuildSceneOptions,
   buildScene,
   buildSceneItems,
   fmt,
@@ -28,7 +29,6 @@ import {
   round2,
   type Scene,
   type SceneItem,
-  type SceneOptions,
 } from '@drawsmith/core/svg';
 import { carryPath } from './carry';
 import {
@@ -149,7 +149,7 @@ export class Picture {
   readonly editable: boolean;
   /** Bumped whenever the geometry changes, for caches built from it. */
   version = 0;
-  private readonly options: SceneOptions;
+  private readonly options: BuildSceneOptions;
   private tree: FrameTree;
   /** The nesting as the document says it. */
   private readonly base: FrameTree;
@@ -178,7 +178,7 @@ export class Picture {
     doc: DiagramDoc,
     measured: Measured,
     geometry: Geometry,
-    options: SceneOptions,
+    options: BuildSceneOptions,
     editable: boolean,
     scene?: Scene
   ) {
@@ -319,14 +319,14 @@ export class Picture {
         n.w !== undefined &&
         n.h !== undefined &&
         (n.w !== box.w || n.h !== box.h);
-      const relabelled =
+      const relabeled =
         remeasure !== undefined &&
         was[k]?.id === n.id &&
         was[k]?.label !== n.label;
-      if (box.x === n.x && box.y === n.y && !sized && !relabelled) continue;
+      if (box.x === n.x && box.y === n.y && !sized && !relabeled) continue;
       let next: NodeBox = { ...box, x: n.x, y: n.y };
       const size =
-        sized || relabelled ? this.remeasured(n, remeasure) : undefined;
+        sized || relabeled ? this.remeasured(n, remeasure) : undefined;
       if (size) {
         next = { ...next, w: n.w ?? size.w, h: n.h ?? size.h };
         // Edges carried rather than routed follow the middle of the box.
@@ -397,16 +397,16 @@ export class Picture {
    */
   regroup(parents: ReadonlyMap<Id, Id | undefined>): void {
     const doc = this.doc;
-    const seat = <T extends { id: Id }>(el: T, key: 'group' | 'parent'): T =>
-      parents.has(el.id) ? { ...el, [key]: parents.get(el.id) } : el;
+    const seat = <T extends { id: Id }>(el: T): T =>
+      parents.has(el.id) ? { ...el, group: parents.get(el.id) } : el;
     const next =
       parents.size === 0
         ? this.base
         : frameTree(
             {
               ...doc,
-              nodes: doc.nodes.map(n => seat(n, 'group')),
-              groups: doc.groups?.map(g => seat(g, 'parent')),
+              nodes: doc.nodes.map(seat),
+              groups: doc.groups?.map(seat),
             },
             this.measured.sizes.groupTitles
           );

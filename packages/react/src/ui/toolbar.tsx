@@ -16,7 +16,7 @@ import {
   type ReactNode,
   useRef,
 } from 'react';
-import { Icon, type IconName } from './icons';
+import { UiIcon, type UiIconName } from './icons';
 import { useUiLabels } from './labels';
 import { useLockWord } from './lock';
 import { classOf, dataOf, type PartClassName } from './parts';
@@ -81,9 +81,9 @@ function ToolbarItem(props: ToolbarItemProps): ReactElement {
       <button
         ref={ref}
         type='button'
-        className={classOf('ds-ui-button', props.className, state)}
+        className={classOf('drawsmith-ui-button', props.className, state)}
         style={props.style}
-        data-ds-ui-item=''
+        data-drawsmith-ui-item=''
         {...dataOf(state)}
         tabIndex={-1}
         aria-label={iconOnly ? props.label : undefined}
@@ -104,7 +104,7 @@ function ToolbarItem(props: ToolbarItemProps): ReactElement {
 }
 
 /** The icon each built-in command is drawn with. */
-const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
+const COMMAND_ICONS: Readonly<Record<string, UiIconName>> = {
   deleteElements: 'delete',
   duplicate: 'duplicate',
   group: 'group',
@@ -134,7 +134,7 @@ export interface ToolbarButtonProps {
 
 function iconFor(command: string): ReactNode {
   const name = COMMAND_ICONS[command];
-  return name ? <Icon name={name} /> : undefined;
+  return name ? <UiIcon name={name} /> : undefined;
 }
 
 /** A button bound to a command by name: its label, whether it can run
@@ -142,10 +142,7 @@ function iconFor(command: string): ReactNode {
 function ToolbarButton(props: ToolbarButtonProps): ReactElement {
   const command = useCommand(props.command, props.args);
   const lock = useLockWord(props.command === 'setLocked');
-  const shortcut =
-    command.shortcutLabel && command.ariaKeyShortcuts
-      ? { label: command.shortcutLabel, aria: command.ariaKeyShortcuts }
-      : undefined;
+  const shortcut = command.shortcut;
   const icon = props.icon ?? iconFor(props.command);
   return (
     <ToolbarItem
@@ -163,7 +160,7 @@ function ToolbarButton(props: ToolbarButtonProps): ReactElement {
 
 /** Props of `Toolbar.Tool`. */
 export interface ToolbarToolProps {
-  /** `select`, `connect` or `connect-many`. */
+  /** `select`, `connect` or `connectMany`. */
   name: string;
   /** The picture. Absent: the built-in one for `select` and the connect
    *  tools, else the tool's name as text. */
@@ -181,9 +178,9 @@ function ToolbarTool(props: ToolbarToolProps): ReactElement {
   const icon =
     props.icon ??
     (props.name === 'select' ? (
-      <Icon name='select' />
+      <UiIcon name='select' />
     ) : props.name.startsWith('connect') ? (
-      <Icon name='connect' />
+      <UiIcon name='connect' />
     ) : undefined);
   return (
     <ToolbarItem
@@ -212,14 +209,11 @@ function HistoryItem(
 ): ReactElement {
   const { which } = props;
   const action = useAction(which);
-  const shortcut =
-    action.shortcutLabel && action.ariaKeyShortcuts
-      ? { label: action.shortcutLabel, aria: action.ariaKeyShortcuts }
-      : undefined;
+  const shortcut = action.shortcut;
   return (
     <ToolbarItem
       label={action.label}
-      icon={props.icon ?? <Icon name={which} />}
+      icon={props.icon ?? <UiIcon name={which} />}
       disabled={!action.enabled}
       onClick={() => action.run()}
       {...(shortcut ? { shortcut } : {})}
@@ -254,14 +248,11 @@ function ToolbarTidy(props: ToolbarTidyProps): ReactElement {
   const whole = useCommand('tidy');
   const part = useCommand('tidySelection');
   const command = part.enabled ? part : whole;
-  const shortcut =
-    command.shortcutLabel && command.ariaKeyShortcuts
-      ? { label: command.shortcutLabel, aria: command.ariaKeyShortcuts }
-      : undefined;
+  const shortcut = command.shortcut;
   return (
     <ToolbarItem
       label={command.label}
-      icon={props.icon ?? <Icon name='tidy' />}
+      icon={props.icon ?? <UiIcon name='tidy' />}
       disabled={!command.enabled}
       onClick={() => command.run()}
       {...(shortcut ? { shortcut } : {})}
@@ -286,7 +277,7 @@ function ToolbarGroup(props: ToolbarGroupProps): ReactElement {
     <div
       role='group'
       aria-label={props.label}
-      className={classOf('ds-ui-group', props.className, {})}
+      className={classOf('drawsmith-ui-group', props.className, {})}
     >
       {props.children}
     </div>
@@ -303,7 +294,7 @@ function ToolbarSeparator(props: ToolbarSeparatorProps): ReactElement {
   return (
     <hr
       aria-orientation='vertical'
-      className={classOf('ds-ui-separator', props.className, {})}
+      className={classOf('drawsmith-ui-separator', props.className, {})}
     />
   );
 }
@@ -366,7 +357,7 @@ export interface ToolbarProps {
 }
 
 /**
- * A toolbar for the canvas under the same `Root`. With no children it
+ * A toolbar for the canvas under the same `EditorRoot`. With no children it
  * shows the default set; with children, those, built from `Toolbar.Button`
  * (a command by name), `Toolbar.Tool`, `Toolbar.Undo`, `Toolbar.Redo`,
  * `Toolbar.Tidy`,
@@ -385,7 +376,9 @@ function ToolbarRoot(props: ToolbarProps): ReactElement {
       role='toolbar'
       aria-label={props.label ?? words.toolbar}
       aria-orientation={orientation}
-      className={classOf('ds-ui-toolbar', props.className, { orientation })}
+      className={classOf('drawsmith-ui-toolbar', props.className, {
+        orientation,
+      })}
       data-orientation={orientation}
       style={props.style}
       onKeyDown={onKeyDown}

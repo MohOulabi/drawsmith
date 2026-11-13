@@ -54,7 +54,7 @@ describe('renderPng in WebAssembly', () => {
     for (const { name, scene } of scenes)
       for (const options of [
         { scale: 1 },
-        { scale: 2, mode: 'dark' as const, background: 'transparent' },
+        { scale: 2, colorMode: 'dark' as const, background: false },
       ]) {
         const svg = svgOf(scene);
         const wasm = decodePng(

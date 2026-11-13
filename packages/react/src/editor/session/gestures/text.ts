@@ -41,7 +41,7 @@ import type { GestureFactory, LiveEdit } from './types';
 /** Below this size on screen, in pixels, the field's text stops getting
  *  smaller as the view zooms out, so what is typed can still be read. */
 export const MIN_FIELD_FONT = 12;
-const INK = 'var(--ds-ink)';
+const INK = 'var(--drawsmith-ink)';
 
 type Kind = TextField['kind'];
 type Part = TextField['part'];
@@ -231,7 +231,7 @@ export function fieldAt(
     outline: 1 / zoom,
     // Grown past the drawing, it is read against a surface of its own.
     background:
-      k > 1 ? (base.background ?? 'var(--ds-surface)') : base.background,
+      k > 1 ? (base.background ?? 'var(--drawsmith-surface)') : base.background,
   };
 }
 
@@ -396,7 +396,8 @@ export const createTextEdit: GestureFactory = ctx => {
       italic: at.block.font.italic === true,
       lineHeight: 0,
       color: at.color,
-      background: o.kind === 'node' ? null : (o.backing ?? 'var(--ds-bg)'),
+      background:
+        o.kind === 'node' ? null : (o.backing ?? 'var(--drawsmith-bg)'),
     });
     record = { key, scene: p.scene, field };
     return field;
@@ -487,7 +488,7 @@ export const createTextEdit: GestureFactory = ctx => {
     }
     const l = ctx.labels();
     ctx.announce(
-      changed ? l.fieldSaved : keep ? l.fieldUnchanged : l.fieldCancelled
+      changed ? l.fieldSaved : keep ? l.fieldUnchanged : l.fieldCanceled
     );
     ctx.changed();
   }

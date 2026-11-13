@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `camera`: Lucide's `cctv`. */
 export const cameraIcon: BuiltinIcon = {
   name: 'camera',
-  source: 'lucide',
+  library: 'lucide',
   original: 'cctv',
   viewBox: [0, 0, 24, 24],
   paths: [

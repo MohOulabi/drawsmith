@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `switch`: Lucide's `ethernet-port`. */
 export const switchIcon: BuiltinIcon = {
   name: 'switch',
-  source: 'lucide',
+  library: 'lucide',
   original: 'ethernet-port',
   viewBox: [0, 0, 24, 24],
   paths: [

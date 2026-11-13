@@ -90,7 +90,8 @@ function keptColumns(
 
 /** Lays out a sequence document, before rounding. Notes go into `notes`.
  *  `previous`, the drawing on screen, keeps the columns of the lifelines it
- *  holds; it is not read when the author placed the diagram. */
+ *  holds; it is not read when the author placed the diagram.
+ *  @internal */
 export function layoutSequence(
   doc: DiagramDoc,
   p: Prepared,

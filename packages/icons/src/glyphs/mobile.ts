@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `mobile`: Lucide's `smartphone`. */
 export const mobileIcon: BuiltinIcon = {
   name: 'mobile',
-  source: 'lucide',
+  library: 'lucide',
   original: 'smartphone',
   viewBox: [0, 0, 24, 24],
   paths: [

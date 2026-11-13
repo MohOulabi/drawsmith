@@ -53,7 +53,7 @@ import {
   ungroup,
 } from '../commands';
 import type { Command } from '../commands/types';
-import type { ApplyOutcome, DiagramStore, RunOptions } from '../store/store';
+import type { ApplyResult, DiagramStore, RunOptions } from '../store/store';
 import {
   applyPlugin,
   createRegistries,
@@ -76,10 +76,10 @@ export interface CommandEntry {
   readonly run: Command<never>;
   /** What a palette shows. Absent: the palette makes one from the name. */
   readonly title?: string;
-  /** Whether it needs arguments to do anything (`some`) or acts on the
-   *  selection with none (`none`), so a palette knows whether to list it.
+  /** Whether it needs arguments to do anything (true) or acts on the
+   *  selection with none (false), so a palette knows whether to list it.
    *  Absent: not said. */
-  readonly args?: 'none' | 'some';
+  readonly takesArgs?: boolean;
 }
 
 /** The built-in commands, by their stable names: the names they are
@@ -145,10 +145,8 @@ export function commandProblem(entry: CommandEntry): string | undefined {
     functionsProblem(entry, ['run']) ??
     (entry.title !== undefined && typeof entry.title !== 'string'
       ? 'title must be a string'
-      : entry.args !== undefined &&
-          entry.args !== 'none' &&
-          entry.args !== 'some'
-        ? 'args must be none or some'
+      : entry.takesArgs !== undefined && typeof entry.takesArgs !== 'boolean'
+        ? 'takesArgs must be true or false'
         : undefined)
   );
 }
@@ -170,14 +168,16 @@ export const defaultCommandRegistry: CommandRegistry =
 export function registerCommand<A>(
   name: string,
   run: Command<A>,
-  options: { title?: string; args?: 'none' | 'some' } = {},
+  options: { title?: string; takesArgs?: boolean } = {},
   registry: CommandRegistry = defaultCommandRegistry
 ): void {
   const entry: CommandEntry = { name, run };
   registry.register({
     ...entry,
     ...(options.title === undefined ? {} : { title: options.title }),
-    ...(options.args === undefined ? {} : { args: options.args }),
+    ...(options.takesArgs === undefined
+      ? {}
+      : { takesArgs: options.takesArgs }),
   });
 }
 
@@ -189,7 +189,7 @@ export function runCommand(
   name: string,
   args?: unknown,
   options?: RunOptions
-): ApplyOutcome {
+): ApplyResult {
   const entry = registry.get(name);
   if (!entry) throw new Error(`runCommand: no command is named ${name}`);
   return store.run(entry.run as Command<unknown>, args, options);

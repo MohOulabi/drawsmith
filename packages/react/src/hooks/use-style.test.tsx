@@ -74,12 +74,12 @@ describe('useStyle', () => {
   it('sets a patch on the selection as one undo step', () => {
     const { result, store } = setup(['a', 'b']);
     act(() => {
-      result.current.set({ color: 'indigo', textColor: '#ff0000' });
+      result.current.setStyle({ color: 'indigo', textColor: '#ff0000' });
     });
     expect(result.current.values.color).toBe('indigo');
     expect(result.current.values.textColor).toBe('#ff0000');
     act(() => {
-      result.current.set({ fill: null });
+      result.current.setStyle({ fill: null });
     });
     expect(result.current.values.fill).toBeNull();
     act(() => {
@@ -102,12 +102,12 @@ describe('useStyle', () => {
   it("folds a change into the step before it with the store's run options", () => {
     const { result, store } = setup(['a']);
     act(() => {
-      result.current.set({ fontSize: 16 });
+      result.current.setStyle({ fontSize: 16 });
     });
     for (const size of [17, 18]) {
       const version = store.getState().version;
       act(() => {
-        result.current.set(
+        result.current.setStyle(
           { fontSize: size },
           { merge: true, ifVersion: version }
         );

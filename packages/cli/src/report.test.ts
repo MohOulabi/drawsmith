@@ -88,7 +88,7 @@ describe('jsonReport and exitCodeOf', () => {
     expect(text.endsWith('}\n')).toBe(true);
     const report = JSON.parse(text);
     expect(Object.keys(report)).toEqual([
-      'version',
+      'reportVersion',
       'command',
       'exitCode',
       'files',

@@ -21,7 +21,7 @@ import {
   useState,
 } from 'react';
 import { isRtl } from './floating';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
 
@@ -74,7 +74,7 @@ export function ShapePicture(props: ShapePictureProps): ReactElement {
   const ph = Math.max(4, Math.round(h * scale));
   return (
     <svg
-      className='ds-ui-shape'
+      className='drawsmith-ui-shape'
       viewBox={`-1 -1 ${pw + 2} ${ph + 2}`}
       width={pw + 2}
       height={ph + 2}
@@ -112,7 +112,7 @@ function matches(shape: ShapeOption, query: string): boolean {
 
 /**
  * The shapes a host offers for adding nodes to the canvas under the same
- * `Root`, as a listbox with a search field above it. The listbox is one
+ * `EditorRoot`, as a listbox with a search field above it. The listbox is one
  * tab stop: the arrow keys move between shapes (mirrored right to left),
  * Home and End go to the ends, Enter or Space adds the shape in the
  * middle of the view, and Escape lets go of an armed shape.
@@ -164,16 +164,16 @@ export function Palette(props: PaletteProps): ReactElement {
   const state: PaletteState = { empty };
   return (
     <div
-      className={classOf('ds-ui-palette', props.className, state)}
+      className={classOf('drawsmith-ui-palette', props.className, state)}
       {...dataOf(state)}
       style={props.style}
     >
       {props.search === false ? null : (
-        <div className='ds-ui-search'>
-          <Icon name='search' className='ds-ui-search-icon' />
+        <div className='drawsmith-ui-search'>
+          <UiIcon name='search' className='drawsmith-ui-search-icon' />
           <input
             type='search'
-            className='ds-ui-search-field'
+            className='drawsmith-ui-search-field'
             aria-label={words.search}
             aria-controls={`${id}-list`}
             placeholder={words.searchPlaceholder}
@@ -199,7 +199,7 @@ export function Palette(props: PaletteProps): ReactElement {
         aria-orientation='vertical'
         aria-activedescendant={empty ? undefined : optionId(at)}
         tabIndex={empty ? -1 : 0}
-        className='ds-ui-palette-list'
+        className='drawsmith-ui-palette-list'
         onKeyDown={onListKey}
       >
         {shown.map((shape, i) => {
@@ -221,7 +221,7 @@ export function Palette(props: PaletteProps): ReactElement {
               data-shape={shape.name}
               {...dataOf(item)}
               className={classOf(
-                'ds-ui-palette-item',
+                'drawsmith-ui-palette-item',
                 props.itemClassName,
                 item
               )}
@@ -240,14 +240,18 @@ export function Palette(props: PaletteProps): ReactElement {
               {props.renderItem?.(shape, item) ?? (
                 <>
                   <ShapePicture shape={shape} />
-                  <span className='ds-ui-palette-label'>{shape.label}</span>
+                  <span className='drawsmith-ui-palette-label'>
+                    {shape.label}
+                  </span>
                 </>
               )}
             </div>
           );
         })}
       </div>
-      {empty ? <p className='ds-ui-palette-empty'>{words.noMatch}</p> : null}
+      {empty ? (
+        <p className='drawsmith-ui-palette-empty'>{words.noMatch}</p>
+      ) : null}
       <div role='status' style={HIDDEN}>
         {query ? words.shapesShown(shown.length) : ''}
       </div>

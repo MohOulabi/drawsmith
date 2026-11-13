@@ -10,7 +10,7 @@ import type { Theme } from '../../theme/theme';
  * Tints: a palette key's soft and faint tints are theme variables too, whose
  * values the theme computes as plain hex for light and for dark. A hex
  * colour has no variable, so its tint is the same mix written as CSS,
- * `color-mix(in oklab, <hex> <amount>%, var(--ds-surface))`: modern browsers
+ * `color-mix(in oklab, <hex> <amount>%, var(--drawsmith-surface))`: modern browsers
  * draw it, it follows light and dark through the surface variable, and a
  * flattener resolves it to a plain colour with the same Oklab mix the theme
  * uses for palette keys.
@@ -27,7 +27,7 @@ function percent(n: number): string {
 }
 
 /** Resolves colours for one theme. */
-export interface Colors {
+export interface ColorResolver {
   /** A colour as an outline, line or text colour. */
   solid(c: Color): string;
   /** The soft tint of a colour, filling a node. */
@@ -38,31 +38,31 @@ export interface Colors {
 
 /** Colour resolution for `theme`. `fallback` stands in for a value that is
  *  neither a palette key nor a hex colour. */
-export function colors(theme: Theme, fallback: PaletteKey): Colors {
+export function colors(theme: Theme, fallback: PaletteKey): ColorResolver {
   const valid = (c: string): string =>
     isKey(c) || isHexColor(c) ? c : fallback;
   return {
     solid(c) {
       const v = valid(c);
-      return isKey(v) ? `var(--ds-${v})` : v;
+      return isKey(v) ? `var(--drawsmith-${v})` : v;
     },
     soft(c) {
       const v = valid(c);
       return isKey(v)
-        ? `var(--ds-${v}-soft)`
-        : `color-mix(in oklab, ${v} ${percent(theme.tint.soft)}, var(--ds-surface))`;
+        ? `var(--drawsmith-${v}-soft)`
+        : `color-mix(in oklab, ${v} ${percent(theme.tint.soft)}, var(--drawsmith-surface))`;
     },
     faint(c) {
       const v = valid(c);
       return isKey(v)
-        ? `var(--ds-${v}-faint)`
-        : `color-mix(in oklab, ${v} ${percent(theme.tint.faint)}, var(--ds-bg))`;
+        ? `var(--drawsmith-${v}-faint)`
+        : `color-mix(in oklab, ${v} ${percent(theme.tint.faint)}, var(--drawsmith-bg))`;
     },
   };
 }
 
 /** Theme colours that are not in the palette. */
-export const INK = 'var(--ds-ink)';
-export const MUTED = 'var(--ds-muted)';
-export const EDGE = 'var(--ds-edge)';
-export const BACKGROUND = 'var(--ds-bg)';
+export const INK = 'var(--drawsmith-ink)';
+export const MUTED = 'var(--drawsmith-muted)';
+export const EDGE = 'var(--drawsmith-edge)';
+export const BACKGROUND = 'var(--drawsmith-bg)';

@@ -39,7 +39,7 @@ export interface IconSet {
 }
 
 /** Where a built-in icon's drawing comes from. */
-export type IconSource = 'lucide' | 'phosphor';
+export type IconLibraryName = 'lucide' | 'phosphor';
 
 /** A built-in icon: a glyph with the name documents use for it. */
 export interface BuiltinIcon extends IconGlyph {
@@ -47,7 +47,7 @@ export interface BuiltinIcon extends IconGlyph {
   name: string;
   /** The library the drawing is taken from, under its licence (Lucide:
    *  ISC; Phosphor: MIT; see THIRD-PARTY-NOTICES.md). */
-  source: IconSource;
+  library: IconLibraryName;
   /** The icon's name in that library. */
   original: string;
 }

@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `lock`: Lucide's `lock`. */
 export const lockIcon: BuiltinIcon = {
   name: 'lock',
-  source: 'lucide',
+  library: 'lucide',
   original: 'lock',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -21,8 +21,8 @@
   ],
   "groups": [
     { "id": "outer", "label": "Outer" },
-    { "id": "middle", "parent": "outer" },
-    { "id": "inner", "label": "Inner", "parent": "middle" },
+    { "id": "middle", "group": "outer" },
+    { "id": "inner", "label": "Inner", "group": "middle" },
     { "id": "empty", "label": "Empty, fitted, no bounds" }
   ],
   "meta": {

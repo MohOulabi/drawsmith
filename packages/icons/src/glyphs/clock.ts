@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `clock`: Lucide's `clock`. */
 export const clockIcon: BuiltinIcon = {
   name: 'clock',
-  source: 'lucide',
+  library: 'lucide',
   original: 'clock',
   viewBox: [0, 0, 24, 24],
   paths: [

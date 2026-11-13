@@ -2,7 +2,7 @@
 import { coerceDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
-import { Canvas, Root, useEditor } from '@drawsmith/react/edit';
+import { Canvas, EditorRoot, useEditorSession } from '@drawsmith/react/edit';
 import {
   cleanup,
   fireEvent,
@@ -12,16 +12,16 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  colorModeOf,
   ExportButton,
   ExportDialog,
   type ExportFormat,
-  themeOf,
 } from './export';
 import { UiLabelsProvider } from './labels';
 import { DOC, Kit, seen, store } from './test-kit';
 
 function Probe(): null {
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   return null;
 }
 
@@ -116,13 +116,13 @@ describe('ExportDialog', () => {
   it('draws the SVG in the canvas’s own theme, not the theme where the dialog sits', async () => {
     const s = store();
     render(
-      <Root store={s} platform='other'>
+      <EditorRoot store={s} platform='other'>
         <UiLabelsProvider>
           <Probe />
-          <Canvas theme='dark' />
+          <Canvas colors='dark' />
           <ExportButton />
         </UiLabelsProvider>
-      </Root>
+      </EditorRoot>
     );
     await waitFor(() => expect(seen.editor?.getScene()).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -181,15 +181,15 @@ describe('ExportDialog', () => {
   });
 });
 
-describe('themeOf', () => {
+describe('colorModeOf', () => {
   it('reads the nearest theme', () => {
     const outer = document.createElement('div');
     outer.className = 'dark';
     const inner = document.createElement('div');
     outer.append(inner);
-    expect(themeOf(inner)).toBe('dark');
+    expect(colorModeOf(inner)).toBe('dark');
     inner.setAttribute('data-theme', 'light');
-    expect(themeOf(inner)).toBe('light');
-    expect(themeOf(null)).toBe('light');
+    expect(colorModeOf(inner)).toBe('light');
+    expect(colorModeOf(null)).toBe('light');
   });
 });

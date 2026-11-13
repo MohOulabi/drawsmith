@@ -84,7 +84,7 @@ describe('ids', () => {
       nodes: [{ id: 'x', group: 'x' }, { id: 'y' }],
       groups: [
         { id: 'x', label: 'frame' },
-        { id: 'inner', parent: 'x' },
+        { id: 'inner', group: 'x' },
       ],
       edges: [
         { id: 'x', from: 'y', to: 'x' },
@@ -93,10 +93,10 @@ describe('ids', () => {
     });
     expect(nodeIds(doc)).toEqual(['x', 'y']);
     expect(doc.groups?.map(g => g.id)).toEqual(['x-2', 'inner']);
-    // A node's group and a group's parent name groups; an edge end names the
+    // A node's group and a group's group name groups; an edge end names the
     // first node or group with the id.
     expect(doc.nodes[0]?.group).toBe('x-2');
-    expect(doc.groups?.[1]?.parent).toBe('x-2');
+    expect(doc.groups?.[1]?.group).toBe('x-2');
     expect(ends(doc)).toEqual(['y>x', 'inner>y']);
     expect(edgeIds(doc)).toEqual(['x-3', 'e']);
     expect(notes).toEqual([

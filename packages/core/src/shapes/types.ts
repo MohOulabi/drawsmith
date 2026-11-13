@@ -1,19 +1,13 @@
+import type { Rect, Size } from '../geometry/types';
 import type { DiagramNode, Side } from '../model';
 
-/** A width and a height in canvas units. */
-export interface ShapeSize {
-  w: number;
-  h: number;
-}
+/** A width and a height in canvas units: the same record as `Size`. */
+export type ShapeSize = Size;
 
-/** A rectangle in canvas units. Inside a definition it is in the node's own
- *  coordinates, with the box's top-left corner at 0,0. */
-export interface ShapeBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** A rectangle in canvas units, the same record as `Rect`. Inside a
+ *  definition it is in the node's own coordinates, with the box's top-left
+ *  corner at 0,0. */
+export type ShapeBox = Rect;
 
 /**
  * How a mark is painted, in terms of the node's two colours, so a definition

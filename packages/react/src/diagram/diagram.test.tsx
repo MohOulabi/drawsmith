@@ -20,13 +20,15 @@ const FLOW =
 
 async function scene(source: string): Promise<Scene> {
   const result = await drawDiagram({ source }, { worker: false });
-  if (result?.status !== 'ready') throw new Error('not drawn');
+  if (result?.status !== 'ok') throw new Error('not drawn');
   return result.scene;
 }
 
 async function drawn(container: HTMLElement): Promise<SVGSVGElement> {
   await waitFor(() =>
-    expect(container.querySelector('[data-kind="node"]')).not.toBeNull()
+    expect(
+      container.querySelector('[data-drawsmith-kind="node"]')
+    ).not.toBeNull()
   );
   return container.querySelector('svg') as SVGSVGElement;
 }
@@ -40,13 +42,15 @@ describe('SceneSvg', () => {
       `${s.viewBox.x} ${s.viewBox.y} ${s.viewBox.w} ${s.viewBox.h}`
     );
     const groups = [...container.querySelectorAll('svg > g')];
-    expect(groups.map(g => g.getAttribute('data-kind'))).toEqual(
+    expect(groups.map(g => g.getAttribute('data-drawsmith-kind'))).toEqual(
       s.items.map(i => i.kind)
     );
-    const a = container.querySelector('[data-kind="node"][data-id="a"]');
+    const a = container.querySelector(
+      '[data-drawsmith-kind="node"][data-drawsmith-id="a"]'
+    );
     expect(a?.textContent).toBe('Start');
-    expect(a?.getAttribute('class')).toBe('ds-node');
-    const label = container.querySelector('.ds-edge-label text');
+    expect(a?.getAttribute('class')).toBe('drawsmith-node');
+    const label = container.querySelector('.drawsmith-edge-label text');
     expect(label?.textContent).toBe('go');
     // React spells attributes the way the scene does and writes them as SVG.
     const text = a?.querySelector('text');
@@ -66,24 +70,28 @@ describe('SceneSvg', () => {
     expect(anchors.map(a => a.getAttribute('href'))).toEqual([
       'https://example.com/a',
     ]);
-    expect(anchors[0]?.closest('[data-kind]')?.getAttribute('data-id')).toBe(
-      'a'
-    );
+    expect(
+      anchors[0]
+        ?.closest('[data-drawsmith-kind]')
+        ?.getAttribute('data-drawsmith-id')
+    ).toBe('a');
   });
 });
 
 describe('Diagram', () => {
   it('draws Mermaid text', async () => {
     const { container } = render(<Diagram source={FLOW} worker={false} />);
-    expect(container.firstElementChild?.getAttribute('data-status')).toBe(
-      'loading'
-    );
+    expect(
+      container.firstElementChild?.getAttribute('data-drawsmith-status')
+    ).toBe('loading');
     const svg = await drawn(container);
     const root = container.firstElementChild as HTMLElement;
     expect(root.getAttribute('role')).toBe('figure');
     expect(root.getAttribute('aria-label')).toBe('Flowchart');
     expect(svg.getAttribute('role')).toBe('group');
-    expect(container.querySelectorAll('[data-kind="node"]')).toHaveLength(2);
+    expect(
+      container.querySelectorAll('[data-drawsmith-kind="node"]')
+    ).toHaveLength(2);
     // The viewport's transform is on the group around the items.
     expect(svg.querySelector(':scope > g')?.getAttribute('transform')).toMatch(
       /^translate\(/
@@ -102,7 +110,9 @@ describe('Diagram', () => {
       />
     );
     await drawn(container);
-    const text = container.querySelector('[data-id="a"] text') as Element;
+    const text = container.querySelector(
+      '[data-drawsmith-id="a"] text'
+    ) as Element;
     fireEvent.click(text);
     expect(onNodeClick).toHaveBeenCalledTimes(1);
     expect(onNodeClick.mock.calls[0]?.[0]).toBe('a');
@@ -111,7 +121,7 @@ describe('Diagram', () => {
       label: 'Start',
     });
     fireEvent.click(
-      container.querySelector('[data-kind="edge"] path') as Element
+      container.querySelector('[data-drawsmith-kind="edge"] path') as Element
     );
     expect(onEdgeClick).toHaveBeenCalledTimes(1);
     expect(onEdgeClick.mock.calls[0]?.[1]).toMatchObject({
@@ -119,7 +129,9 @@ describe('Diagram', () => {
       to: 'b',
     });
     fireEvent.click(
-      container.querySelector('[data-kind="background"] path') as Element
+      container.querySelector(
+        '[data-drawsmith-kind="background"] path'
+      ) as Element
     );
     expect(onNodeClick).toHaveBeenCalledTimes(1);
     expect(onEdgeClick).toHaveBeenCalledTimes(1);
@@ -131,7 +143,9 @@ describe('Diagram', () => {
       <Diagram source={FLOW} worker={false} onNodeClick={onNodeClick} />
     );
     await drawn(container);
-    const text = container.querySelector('[data-id="a"] text') as Element;
+    const text = container.querySelector(
+      '[data-drawsmith-id="a"] text'
+    ) as Element;
     const at = { clientX: 50, clientY: 50, pointerId: 1, button: 0 };
     fireEvent.pointerDown(text, { ...at, pointerType: 'mouse' });
     fireEvent.pointerMove(window, {
@@ -157,7 +171,7 @@ describe('Diagram', () => {
   it('draws a node link as a real link', async () => {
     const { container } = render(<Diagram source={FLOW} worker={false} />);
     await drawn(container);
-    const anchor = container.querySelector('[data-id="b"] a');
+    const anchor = container.querySelector('[data-drawsmith-id="b"] a');
     expect(anchor?.getAttribute('href')).toBe('https://example.com/b');
   });
 
@@ -198,13 +212,13 @@ describe('Diagram', () => {
     );
   });
 
-  it('scopes its theme when asked to, and inherits it otherwise', async () => {
+  it('scopes its colours when asked to, and inherits them otherwise', async () => {
     const view = render(<Diagram source={FLOW} worker={false} />);
     const root = view.container.firstElementChild as HTMLElement;
     expect(root.hasAttribute('data-theme')).toBe(false);
-    view.rerender(<Diagram source={FLOW} worker={false} theme='dark' />);
+    view.rerender(<Diagram source={FLOW} worker={false} colors='dark' />);
     expect(root.getAttribute('data-theme')).toBe('dark');
-    view.rerender(<Diagram source={FLOW} worker={false} theme='auto' />);
+    view.rerender(<Diagram source={FLOW} worker={false} colors='system' />);
     expect(['light', 'dark']).toContain(root.getAttribute('data-theme'));
   });
 
@@ -224,7 +238,7 @@ describe('Diagram', () => {
     // The state is reported from an effect that runs after the drawing is
     // in the page, so it may arrive a moment later.
     await waitFor(() =>
-      expect(onStateChange.mock.calls.at(-1)?.[0].status).toBe('ready')
+      expect(onStateChange.mock.calls.at(-1)?.[0].status).toBe('ok')
     );
     const before = ref.current?.getViewport()?.zoom ?? 0;
     act(() => ref.current?.zoomTo(before * 2));
@@ -277,7 +291,9 @@ describe('Diagram by keyboard', () => {
     );
     // Edges and the background are left to the description.
     expect(
-      container.querySelector('[data-kind="edge"]')?.getAttribute('aria-hidden')
+      container
+        .querySelector('[data-drawsmith-kind="edge"]')
+        ?.getAttribute('aria-hidden')
     ).toBe('true');
     const root = container.firstElementChild as HTMLElement;
     const desc = document.getElementById(
@@ -335,7 +351,7 @@ describe('Diagram by keyboard', () => {
   it('puts a node link in the tab order instead of its group', async () => {
     const { container } = render(<Diagram source={FLOW} worker={false} />);
     await drawn(container);
-    const link = container.querySelector('[data-id="b"] a');
+    const link = container.querySelector('[data-drawsmith-id="b"] a');
     expect(link?.getAttribute('data-focus')).toBe('b');
     expect(link?.getAttribute('aria-label')).toContain('End');
   });
@@ -366,17 +382,17 @@ describe('Diagram with text still arriving', () => {
       <Diagram source={at(2)} streaming worker={false} />
     );
     await drawn(container);
-    const root = container.querySelector('.ds-view') as HTMLElement;
+    const root = container.querySelector('.drawsmith-view') as HTMLElement;
     const describedBy = () =>
       document.getElementById(root.getAttribute('aria-describedby') ?? '')
         ?.textContent ?? '';
     const status = () =>
-      container.querySelector('.ds-view > [role="status"]')?.textContent;
+      container.querySelector('.drawsmith-view > [role="status"]')?.textContent;
     expect(describedBy()).toContain('still being drawn');
     expect(root.getAttribute('aria-busy')).toBe('true');
     rerender(<Diagram source={at(3)} streaming worker={false} />);
     await waitFor(() =>
-      expect(container.querySelector('[data-id="c"]')).not.toBeNull()
+      expect(container.querySelector('[data-drawsmith-id="c"]')).not.toBeNull()
     );
     expect(describedBy()).toContain('still being drawn');
     expect(status()).toBe('');
@@ -396,9 +412,9 @@ describe('Diagram with text still arriving', () => {
     act(() => ref.current?.relayout());
     await waitFor(() =>
       expect(
-        container.querySelector('.ds-view')?.hasAttribute('aria-busy')
+        container.querySelector('.drawsmith-view')?.hasAttribute('aria-busy')
       ).toBe(false)
     );
-    expect(container.querySelector('[data-id="b"]')).not.toBeNull();
+    expect(container.querySelector('[data-drawsmith-id="b"]')).not.toBeNull();
   });
 });

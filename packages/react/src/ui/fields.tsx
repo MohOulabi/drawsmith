@@ -45,10 +45,14 @@ export function InspectorField(props: InspectorFieldProps): ReactElement {
   const state: FieldState = { mixed: props.mixed === true };
   return (
     <div
-      className={classOf('ds-ui-field', props.className, state)}
+      className={classOf('drawsmith-ui-field', props.className, state)}
       {...dataOf(state)}
     >
-      <label className='ds-ui-field-label' htmlFor={id} id={`${id}-label`}>
+      <label
+        className='drawsmith-ui-field-label'
+        htmlFor={id}
+        id={`${id}-label`}
+      >
         {props.label}
         {props.note}
       </label>
@@ -105,7 +109,7 @@ function InspectorText(props: InspectorTextProps): ReactElement {
     }
   };
   const field = {
-    className: 'ds-ui-input',
+    className: 'drawsmith-ui-input',
     value: draft.text,
     placeholder: mixed ? words.mixed : undefined,
     dir: 'auto',
@@ -210,7 +214,7 @@ function InspectorNumber(props: InspectorNumberProps): ReactElement {
       {id => (
         <input
           id={id}
-          className='ds-ui-input ds-ui-number'
+          className='drawsmith-ui-input drawsmith-ui-number'
           type='number'
           step='any'
           min={props.min}
@@ -272,7 +276,7 @@ function InspectorSelect<T extends string | number>(
       {id => (
         <select
           id={id}
-          className='ds-ui-input ds-ui-select'
+          className='drawsmith-ui-input drawsmith-ui-select'
           value={current}
           onChange={e => {
             const v = e.target.value;
@@ -328,7 +332,7 @@ function InspectorToggle(props: InspectorToggleProps): ReactElement {
         <input
           ref={box}
           id={id}
-          className='ds-ui-check'
+          className='drawsmith-ui-check'
           type='checkbox'
           checked={props.value === true}
           onChange={e => props.onChange(e.target.checked)}
@@ -339,7 +343,7 @@ function InspectorToggle(props: InspectorToggleProps): ReactElement {
 }
 
 /** What a host's own colour picker is given in the swatches' slot. */
-export interface ColourPickerProps {
+export interface ColorPickerProps {
   /** The colour in force: a palette key or a hex colour, `null` for the
    *  theme's default, or `MIXED`. */
   value: Color | null | Mixed;
@@ -365,7 +369,7 @@ export interface InspectorSwatchesProps {
   palette?: readonly PaletteKey[];
   /** A host's own picker for the same value and setter, drawn after the
    *  swatches. The kit ships none. */
-  picker?: ComponentType<ColourPickerProps> | undefined;
+  colorPicker?: ComponentType<ColorPickerProps> | undefined;
   className?: PartClassName<FieldState>;
   swatchClassName?: PartClassName<SwatchState>;
 }
@@ -380,21 +384,21 @@ function InspectorSwatches(props: InspectorSwatchesProps): ReactElement {
   const group = useRef<HTMLDivElement>(null);
   const onKeyDown = useRoving(group, 'horizontal');
   const mixed = props.value === MIXED;
-  const Picker = props.picker;
+  const Picker = props.colorPicker;
   const swatch = (key: PaletteKey | null) => {
     const state: SwatchState = { pressed: !mixed && props.value === key };
     return (
       <button
         key={key ?? ''}
         type='button'
-        data-ds-ui-item=''
+        data-drawsmith-ui-item=''
         tabIndex={-1}
-        className={classOf('ds-ui-swatch', props.swatchClassName, state)}
+        className={classOf('drawsmith-ui-swatch', props.swatchClassName, state)}
         {...dataOf(state)}
         data-colour={key ?? undefined}
-        aria-label={key ? words.colourName(key) : words.byDefault}
+        aria-label={key ? words.colorName(key) : words.byDefault}
         aria-pressed={state.pressed}
-        style={key ? { background: `var(--ds-${key})` } : undefined}
+        style={key ? { background: `var(--drawsmith-${key})` } : undefined}
         onClick={() => props.onChange(key)}
       >
         {key ? null : (
@@ -410,19 +414,21 @@ function InspectorSwatches(props: InspectorSwatchesProps): ReactElement {
       label={props.label}
       mixed={mixed}
       note={
-        mixed ? <span className='ds-ui-field-note'> {words.mixed}</span> : null
+        mixed ? (
+          <span className='drawsmith-ui-field-note'> {words.mixed}</span>
+        ) : null
       }
       {...(props.className ? { className: props.className } : {})}
     >
       {id => (
-        <div className='ds-ui-colour'>
+        <div className='drawsmith-ui-colour'>
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this groups toggle buttons */}
           <div
             ref={group}
             id={id}
             role='group'
             aria-labelledby={`${id}-label`}
-            className='ds-ui-swatches'
+            className='drawsmith-ui-swatches'
             onKeyDown={onKeyDown}
           >
             {swatch(null)}

@@ -36,8 +36,8 @@ describe('hydrating a drawing made on a server', () => {
     await new Promise(r => setTimeout(r, 50));
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
-    // Ready from the first render on, never loading or pending.
-    expect(states).toEqual(['ready:false']);
+    // Drawn from the first render on, never loading or pending.
+    expect(states).toEqual(['ok:false']);
     // Once live, the viewport moves the drawing with a transform; the
     // items themselves are the ones the server wrote.
     const svg = container.querySelector('svg');
@@ -45,13 +45,16 @@ describe('hydrating a drawing made on a server', () => {
     expect(svg?.querySelector(':scope > g')?.getAttribute('transform')).toMatch(
       /^translate/
     );
-    expect(items).toContain('data-id="a"');
+    expect(items).toContain('data-drawsmith-id="a"');
   });
 
-  it('hydrates the auto theme and a mismatch is noticed', async () => {
-    const prepared = await prepareDiagram({ source: FLOW }, { theme: 'auto' });
+  it('hydrates system colours and a mismatch is noticed', async () => {
+    const prepared = await prepareDiagram(
+      { source: FLOW },
+      { colors: 'system' }
+    );
     const html = renderToString(
-      <Diagram source={FLOW} prepared={prepared} theme='auto' />
+      <Diagram source={FLOW} prepared={prepared} colors='system' />
     );
     const container = document.createElement('div');
     container.innerHTML = html;
@@ -60,7 +63,7 @@ describe('hydrating a drawing made on a server', () => {
     await act(async () => {
       hydrateRoot(
         container,
-        <Diagram source={FLOW} prepared={prepared} theme='auto' />,
+        <Diagram source={FLOW} prepared={prepared} colors='system' />,
         { onRecoverableError: e => console.error(e) }
       );
     });
@@ -75,8 +78,8 @@ describe('hydrating a drawing made on a server', () => {
         <Diagram
           source={FLOW}
           prepared={prepared}
-          theme='auto'
-          title='Other'
+          colors='system'
+          label='Other'
         />,
         { onRecoverableError: e => console.error(e) }
       );

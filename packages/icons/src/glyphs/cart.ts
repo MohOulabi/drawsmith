@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `cart`: Lucide's `shopping-cart`. */
 export const cartIcon: BuiltinIcon = {
   name: 'cart',
-  source: 'lucide',
+  library: 'lucide',
   original: 'shopping-cart',
   viewBox: [0, 0, 24, 24],
   paths: [

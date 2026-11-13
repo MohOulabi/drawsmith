@@ -1,11 +1,14 @@
 // The flattener over a list of SVGs, hashed. Pure: it is bundled once and
 // run unchanged in Node, Bun and Chrome by the determinism check.
-import { type FlattenOptions, flattenSvg } from '../../src/flatten/flatten.ts';
+import {
+  type FlattenSvgOptions,
+  flattenSvg,
+} from '../../src/flatten/flatten.ts';
 
 export interface FlattenInput {
   name: string;
   svg: string;
-  options: FlattenOptions;
+  options: FlattenSvgOptions;
 }
 
 export interface FlattenRun {

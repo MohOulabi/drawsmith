@@ -13,7 +13,7 @@ import {
   useState,
 } from 'react';
 import { boxOf } from './floating';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { useUiLabels } from './labels';
 import { MenuEntry, MenuFrame, MenuSeparator } from './menu';
 import { classOf, dataOf, type PartClassName } from './parts';
@@ -69,12 +69,12 @@ export function ZoomMenu(props: ZoomMenuProps): ReactElement {
         ref={button}
         type='button'
         className={classOf(
-          'ds-ui-button ds-ui-zoom-level',
+          'drawsmith-ui-button drawsmith-ui-zoom-level',
           props.className,
           state
         )}
         {...dataOf(state)}
-        data-ds-ui-item=''
+        data-drawsmith-ui-item=''
         tabIndex={-1}
         aria-label={words.zoomLevel(percent)}
         aria-haspopup='menu'
@@ -107,7 +107,7 @@ export function ZoomMenu(props: ZoomMenuProps): ReactElement {
           <MenuSeparator />
           <MenuEntry
             label={words.fit}
-            icon={<Icon name='fit' />}
+            icon={<UiIcon name='fit' />}
             onSelect={() => view.fit()}
           />
           <MenuEntry
@@ -122,7 +122,7 @@ export function ZoomMenu(props: ZoomMenuProps): ReactElement {
 }
 
 /**
- * Zoom controls for the canvas under the same `Root`: zoom out, the zoom
+ * Zoom controls for the canvas under the same `EditorRoot`: zoom out, the zoom
  * (a button that opens a menu of 50%, 100%, 200%, fit and fit selection),
  * zoom in and fit. They are a toolbar of their own: one tab stop, the
  * arrow keys moving between them.
@@ -133,7 +133,7 @@ export function ZoomControls(props: ZoomControlsProps): ReactElement {
   return (
     <Toolbar
       label={words.zoom}
-      className={state => classOf('ds-ui-zoom', props.className, state)}
+      className={state => classOf('drawsmith-ui-zoom', props.className, state)}
       {...(props.style ? { style: props.style } : {})}
       {...(props.orientation ? { orientation: props.orientation } : {})}
     >
@@ -141,20 +141,20 @@ export function ZoomControls(props: ZoomControlsProps): ReactElement {
         <>
           <Toolbar.Item
             label={words.zoomOut}
-            icon={<Icon name='zoomOut' />}
+            icon={<UiIcon name='zoomOut' />}
             disabled={!view.canZoomOut}
             onClick={() => view.zoomOut()}
           />
           <ZoomMenu className={props.buttonClassName} />
           <Toolbar.Item
             label={words.zoomIn}
-            icon={<Icon name='zoomIn' />}
+            icon={<UiIcon name='zoomIn' />}
             disabled={!view.canZoomIn}
             onClick={() => view.zoomIn()}
           />
           <Toolbar.Item
             label={words.fit}
-            icon={<Icon name='fit' />}
+            icon={<UiIcon name='fit' />}
             onClick={() => view.fit()}
           />
         </>

@@ -37,7 +37,8 @@ import { routingOf } from './input';
 
 /** What the score counts, worst first. Only orthogonal edges count for
  *  nodes crossed, bends and straight edges: straight and curved ones are
- *  drawn the same either way. */
+ *  drawn the same either way.
+ *  @internal */
 export interface RouteScore {
   throughNodes: number;
   labelOverlaps: number;
@@ -51,7 +52,8 @@ export interface RouteScore {
   notStraight: number;
 }
 
-/** The order the counts are compared in; see the top of this file. */
+/** The order the counts are compared in; see the top of this file.
+ *  @internal */
 export const SCORE_ORDER: readonly (keyof RouteScore)[] = [
   'throughNodes',
   'labelOverlaps',
@@ -65,7 +67,8 @@ export const SCORE_ORDER: readonly (keyof RouteScore)[] = [
 /** Room for rounding to 0.01. */
 const SLACK = 0.02;
 
-/** The parts of a geometry the score reads. */
+/** The parts of a geometry the score reads.
+ *  @internal */
 export interface ScoredGeometry {
   nodes: readonly NodeBox[];
   edges: readonly EdgePath[];
@@ -146,7 +149,8 @@ function crossings(edges: readonly EdgePath[]): number {
   return n;
 }
 
-/** The score of one set of routes for `doc`. */
+/** The score of one set of routes for `doc`.
+ *  @internal */
 export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   const byId = new Map<string, DiagramEdge>(doc.edges.map(e => [e.id, e]));
   const nodeById = new Map(g.nodes.map(n => [n.id, n]));
@@ -211,14 +215,16 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
 }
 
 /** Which of two scores reads better: negative when `a` does, positive
- *  when `b` does, 0 when they tie. */
+ *  when `b` does, 0 when they tie.
+ *  @internal */
 export function compareScores(a: RouteScore, b: RouteScore): number {
   for (const k of SCORE_ORDER) if (a[k] !== b[k]) return a[k] - b[k];
   return 0;
 }
 
 /** Which routes to keep for `doc`: the router's only when they read
- *  strictly better than ELK's by the order above. */
+ *  strictly better than ELK's by the order above.
+ *  @internal */
 export function chooseRoutes(
   doc: DiagramDoc,
   elk: ScoredGeometry,

@@ -59,7 +59,8 @@ export interface IconSet {
 /** Most paths one glyph may have. */
 const MAX_PATHS = 64;
 
-/** A glyph after reading: the same data with its paths read into commands. */
+/** A glyph after reading: the same data with its paths read into commands.
+ *  @internal */
 export interface ReadGlyph {
   viewBox: [number, number, number, number];
   paths: {
@@ -129,7 +130,8 @@ export function glyphFor(
 }
 
 /** Whether `node`'s icon is drawn: it names one and `icons` gives a glyph
- *  for it that can be drawn. */
+ *  for it that can be drawn.
+ *  @internal */
 export function drawsIcon(node: DiagramNode, icons?: IconSet): boolean {
   return glyphFor(icons, node.icon) !== undefined;
 }

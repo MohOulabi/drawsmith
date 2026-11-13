@@ -67,8 +67,9 @@ function isLifeline(doc: DiagramDoc, id: Id): boolean {
 /**
  * Draws an edge and selects it. Between two lifelines it is a sequence
  * message, unless the edge says otherwise. In an ER or a class diagram an
- * edge that names neither end gets the ends that kind of diagram draws
- * (see `KIND_ENDS`). A message with a `y` takes its
+ * edge that names neither end gets the ends that kind of diagram draws:
+ * exactly one to zero or more in an ER diagram, an association with an
+ * open arrowhead in a class diagram. A message with a `y` takes its
  * place in time order among the messages that have one: before the first
  * whose `y` is greater. Other edges go at the end.
  */
@@ -115,7 +116,7 @@ export const deleteElements: Command<TargetArgs> = (ctx, args) => {
   // A group survives when something it holds survives.
   for (const id of keep)
     for (let p = lookup(doc, id); p && p.kind !== 'edge'; ) {
-      const up = p.kind === 'node' ? p.el.group : p.el.parent;
+      const up = p.el.group;
       if (up === undefined || keep.has(up)) break;
       keep.add(up);
       p = lookup(doc, up);

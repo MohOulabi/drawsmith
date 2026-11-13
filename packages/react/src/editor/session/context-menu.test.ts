@@ -80,7 +80,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -159,7 +159,7 @@ describe('context menu', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(store.getState().selection).toEqual(['a']);
     const menu = editor.getContextMenu();
-    expect(menu?.source).toBe('pointer');
+    expect(menu?.input).toBe('pointer');
     expect(menu?.target).toMatchObject({ kind: 'element', hit: { id: 'a' } });
     expect(menu?.selection).toEqual(['a']);
     expect(menu?.client).toEqual(screen(editor, at));
@@ -183,7 +183,7 @@ describe('context menu', () => {
     store.select(['b']);
     expect(keyDown({ key: 'F10', shiftKey: true }).defaultPrevented).toBe(true);
     const menu = editor.getContextMenu();
-    expect(menu?.source).toBe('keyboard');
+    expect(menu?.input).toBe('keyboard');
     expect(menu?.at).toEqual(middleOf(editor, 'b'));
     expect(menu?.target).toMatchObject({ kind: 'element', hit: { id: 'b' } });
     // The selection's box on screen, for a menu to open beside it.

@@ -9,8 +9,8 @@ export type Platform = 'apple' | 'other';
  *  them all; tests and other hosts may pass a plain object. */
 export interface KeyEventFields {
   readonly key: string;
-  /** The physical key (`KeyZ`), read only when `key` cannot be (see
-   *  `eventIds`). */
+  /** The physical key (`KeyZ`), read only when `key` cannot be: a key
+   *  that is not a Latin character, or punctuation Shift or Alt changed. */
   readonly code?: string;
   readonly shiftKey: boolean;
   readonly altKey: boolean;
@@ -19,7 +19,7 @@ export interface KeyEventFields {
   /** True for the events a held key repeats. */
   readonly repeat?: boolean;
   /** Whether the key went to a text field. Absent: worked out from
-   *  `target` with `isEditableTarget`. */
+   *  `target`. */
   readonly editable?: boolean;
   readonly target?: unknown;
 }

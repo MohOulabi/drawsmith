@@ -5,7 +5,7 @@
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import { useRef, useSyncExternalStore } from 'react';
-import { useEditor } from './use-editor';
+import { useEditorSession } from './use-editor';
 
 /** The boxes of a geometry by id, made once for each geometry. */
 const INDEXES = new WeakMap<Geometry, Map<Id, Rect>>();
@@ -42,13 +42,13 @@ function useSessionValue<T>(
 }
 
 /**
- * Where the canvas under this `Root` drew the node or frame `id`, in
+ * Where the canvas under this `EditorRoot` drew the node or frame `id`, in
  * canvas units, or null when it is not drawn (an edge, a hidden element,
  * a group with no frame, or no canvas yet). Re-renders only when that box
  * changes: not on hover, a selection or a change elsewhere.
  */
 export function useBox(id: Id | null): Rect | null {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const last = useRef<Rect | null>(null);
   return useSessionValue(editor?.subscribe ?? NO_SUBSCRIBE, () => {
     const g = editor?.getGeometry();
@@ -68,7 +68,7 @@ const NO_BOXES: Readonly<Record<Id, Rect>> = Object.freeze({});
  * is, so it re-renders only when one of them moves or changes size.
  */
 export function useBoxes(ids: readonly Id[]): Readonly<Record<Id, Rect>> {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const last = useRef<Readonly<Record<Id, Rect>>>(NO_BOXES);
   return useSessionValue(editor?.subscribe ?? NO_SUBSCRIBE, () => {
     const g = editor?.getGeometry();

@@ -35,7 +35,7 @@ export type MenuCloseReason =
 const MenuContext: Context<((reason: MenuCloseReason) => void) | null> =
   createContext<((reason: MenuCloseReason) => void) | null>(null);
 
-const ITEM = '[data-ds-ui-menuitem]';
+const ITEM = '[data-drawsmith-ui-menuitem]';
 /** How long typed letters add up to one search. */
 const TYPEAHEAD_MS = 500;
 
@@ -217,7 +217,7 @@ export function MenuFrame(props: MenuFrameProps): ReactElement {
     } else {
       const hit = typeahead(typed.current, e, at, items.length, i => {
         const item = items[i] as HTMLElement;
-        return item.dataset.dsUiText ?? item.textContent ?? '';
+        return item.dataset.drawsmithUiText ?? item.textContent ?? '';
       });
       if (hit >= 0) {
         e.preventDefault();
@@ -236,7 +236,7 @@ export function MenuFrame(props: MenuFrameProps): ReactElement {
         aria-label={props.label}
         aria-orientation='vertical'
         tabIndex={-1}
-        className={classOf('ds-ui-menu', props.className, state)}
+        className={classOf('drawsmith-ui-menu', props.className, state)}
         {...dataOf(state)}
         style={{
           position: 'fixed',
@@ -294,10 +294,10 @@ export function MenuEntry(props: MenuEntryProps): ReactElement {
       role={props.checked === undefined ? 'menuitem' : 'menuitemradio'}
       aria-checked={props.checked}
       tabIndex={-1}
-      data-ds-ui-menuitem=''
-      data-ds-ui-text={props.label}
+      data-drawsmith-ui-menuitem=''
+      data-drawsmith-ui-text={props.label}
       {...dataOf(state)}
-      className={classOf('ds-ui-menuitem', props.className, state)}
+      className={classOf('drawsmith-ui-menuitem', props.className, state)}
       aria-disabled={disabled || undefined}
       aria-keyshortcuts={props.ariaKeyShortcuts}
       onClick={e => {
@@ -308,12 +308,16 @@ export function MenuEntry(props: MenuEntryProps): ReactElement {
     >
       {props.children ?? (
         <>
-          <span className='ds-ui-menuitem-icon' aria-hidden='true'>
+          <span className='drawsmith-ui-menuitem-icon' aria-hidden='true'>
             {props.icon}
           </span>
-          <span className='ds-ui-menuitem-label'>{props.label}</span>
+          <span className='drawsmith-ui-menuitem-label'>{props.label}</span>
           {props.shortcutLabel ? (
-            <span className='ds-ui-menuitem-keys' aria-hidden='true' dir='ltr'>
+            <span
+              className='drawsmith-ui-menuitem-keys'
+              aria-hidden='true'
+              dir='ltr'
+            >
               {props.shortcutLabel}
             </span>
           ) : null}
@@ -331,6 +335,8 @@ export interface MenuSeparatorProps {
 /** A line between groups of items. */
 export function MenuSeparator(props: MenuSeparatorProps): ReactElement {
   return (
-    <hr className={classOf('ds-ui-menu-separator', props.className, {})} />
+    <hr
+      className={classOf('drawsmith-ui-menu-separator', props.className, {})}
+    />
   );
 }

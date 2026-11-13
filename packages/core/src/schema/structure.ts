@@ -6,7 +6,7 @@
  *
  * - ids are unique across nodes, groups and edges;
  * - every edge end names a node or a group;
- * - a node's `group` and a group's `parent` name a group, and a node's
+ * - a node's or a group's `group` names a group, and a node's
  *   `lifeline` and `lifelineTo` name lifeline nodes;
  * - group nesting has no cycles;
  * - a node's `x` and `y` come together, and a group's bounds come all four
@@ -200,14 +200,14 @@ export function checkStructure(input: unknown): Issue[] {
   items.groups.forEach((group, index) => {
     if (!group) return;
     const parent = reference(
-      at('groups', index, 'parent'),
-      own(group, 'parent'),
+      at('groups', index, 'group'),
+      own(group, 'group'),
       ['group'],
       'a group nests in a group'
     );
     const id = own(group, 'id');
     if (parent && typeof id === 'string' && ids.get(id)?.value === group)
-      parentOf.set(id, own(group, 'parent') as string);
+      parentOf.set(id, own(group, 'group') as string);
     const bounds = ['x', 'y', 'w', 'h'].filter(
       k => own(group, k) !== undefined
     );
@@ -229,10 +229,10 @@ export function checkStructure(input: unknown): Issue[] {
     while (current !== undefined && !settled.has(current)) {
       if (onChain.has(current)) {
         const loop = chain.slice(chain.indexOf(current));
-        // Report at the group whose parent closes the loop.
+        // Report at the group whose `group` closes the loop.
         const closer = ids.get(chain[chain.length - 1] as string);
         issues.push({
-          path: at('groups', closer?.index ?? 0, 'parent'),
+          path: at('groups', closer?.index ?? 0, 'group'),
           code: 'group-cycle',
           message: `Groups nest in a loop: ${[...loop, current].map(g => JSON.stringify(g)).join(' -> ')}.`,
         });

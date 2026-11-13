@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `broadcast`: Lucide's `radio-tower`. */
 export const broadcastIcon: BuiltinIcon = {
   name: 'broadcast',
-  source: 'lucide',
+  library: 'lucide',
   original: 'radio-tower',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -64,7 +64,7 @@ export function fieldStyle(field: TextField): CSSProperties {
     margin: 0,
     padding: `0 ${field.pad}px`,
     border: 0,
-    outline: `${field.outline}px solid var(--ds-selection)`,
+    outline: `${field.outline}px solid var(--drawsmith-selection)`,
     background: field.background ?? 'transparent',
     color: field.color,
     caretColor: field.color,
@@ -126,7 +126,7 @@ function Field(props: {
   return (
     <textarea
       ref={ref}
-      className='ds-text-field'
+      className='drawsmith-text-field'
       aria-label={field.name}
       dir='auto'
       spellCheck={false}
@@ -188,7 +188,7 @@ export function TextFieldLayer(props: {
 
   if (!editor || !field) return null;
   return (
-    <div ref={layer} className='ds-text-layer' style={LAYER}>
+    <div ref={layer} className='drawsmith-text-layer' style={LAYER}>
       <Field key={field.serial} editor={editor} field={field} />
     </div>
   );

@@ -1,12 +1,12 @@
-/* What `Root` gives the hooks below it, and the one way they read the store:
+/* What `EditorRoot` gives the hooks below it, and the one way they read the store:
    a selector through `useSyncExternalStore`, so a component re-renders only
    when the slice it reads changes. */
 
 import type { ShapeRegistry } from '@drawsmith/core';
 import type {
   CommandRegistry,
-  DiagramState,
   DiagramStore,
+  StoreState,
 } from '@drawsmith/core/edit';
 import type { IconSet } from '@drawsmith/core/svg';
 import {
@@ -16,13 +16,13 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
-import type { KeyBinding, KeyHandler, Platform } from '../editor/keys';
+import type { KeyBinding, Keymap, Platform } from '../editor/keys';
 import type { Labels } from '../editor/labels';
 import type { EditorSlot } from './editor-slot';
 
-/** An icon set a picker can offer, as passed to `Root`. */
+/** An icon set a picker can offer, as passed to `EditorRoot`. */
 export interface IconLibrary {
-  /** A key for the set, unique among those given to one `Root`. */
+  /** A key for the set, unique among those given to one `EditorRoot`. */
   readonly id: string;
   /** What a picker shows for the set. Absent: the id. */
   readonly label?: string;
@@ -52,17 +52,17 @@ export type ShortcutLookup = (
   args?: unknown
 ) => Shortcut | undefined;
 
-/** The keys in force under a `Root`. */
+/** The keys in force under an `EditorRoot`. */
 export interface KeymapValue {
   /** The bindings: the defaults, or what the host made of them. */
   readonly bindings: readonly KeyBinding[];
   /** The platform they are read for. */
   readonly platform: Platform;
   /** The function from a key event to what to do, for the session. */
-  readonly keymap: KeyHandler;
+  readonly keymap: Keymap;
 }
 
-/** What `Root` provides. */
+/** What `EditorRoot` provides. */
 export interface RootContextValue {
   readonly store: DiagramStore;
   readonly commands: CommandRegistry;
@@ -77,23 +77,23 @@ export interface RootContextValue {
   readonly shapes: ShapeRegistry | undefined;
 }
 
-/** The context `Root` fills. Exported for `Root` only; hosts read it through
+/** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through
  *  the hooks. */
 export const RootContext: Context<RootContextValue | null> =
   createContext<RootContextValue | null>(null);
 
-/** What `Root` provides, or a clear error naming the hook that asked. */
+/** What `EditorRoot` provides, or a clear error naming the hook that asked. */
 export function useRootContext(hook: string): RootContextValue {
   const value = useContext(RootContext);
   if (!value)
     throw new Error(
-      `${hook} must be used inside <Root>: wrap the component that calls it in a Drawsmith Root.`
+      `${hook} must be used inside <EditorRoot>: wrap the component that calls it in an EditorRoot.`
     );
   return value;
 }
 
 interface Cached<T> {
-  state: DiagramState;
+  state: StoreState;
   deps: readonly unknown[];
   value: T;
 }
@@ -111,7 +111,7 @@ function sameDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
  */
 export function useStoreSelector<T>(
   store: DiagramStore,
-  select: (state: DiagramState) => T,
+  select: (state: StoreState) => T,
   deps: readonly unknown[],
   equal: (a: T, b: T) => boolean = Object.is
 ): T {

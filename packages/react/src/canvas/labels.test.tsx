@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ClipboardResult } from '../editor/clipboard';
 import { DEFAULT_LABELS, type Labels } from '../editor/labels';
 import { useCommands, useLabels, useTool } from '../hooks';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import { Canvas } from './canvas';
 
 afterEach(cleanup);
@@ -67,13 +67,15 @@ describe('labels', () => {
     const store = createDiagramStore({ doc: DOC });
     const results: ClipboardResult[] = [];
     const { container } = render(
-      <Root store={store} labels={marked()}>
+      <EditorRoot store={store} labels={marked()}>
         <Lists />
         <Canvas onClipboard={r => results.push(r)} />
-      </Root>
+      </EditorRoot>
     );
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
     const svg = container.querySelector('svg') as SVGSVGElement;
     const said = () =>
@@ -106,7 +108,7 @@ describe('labels', () => {
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
       );
     });
-    expect(said()).toBe(`${MARK}fieldCancelled`);
+    expect(said()).toBe(`${MARK}fieldCanceled`);
 
     // Command titles, tool names and shape names.
     const builtins = Object.keys(DEFAULT_LABELS.commands);
@@ -117,13 +119,15 @@ describe('labels', () => {
     expect(shapeLabel).toBe(`${MARK}shape`);
   });
 
-  it('takes labels as a prop outside a Root', async () => {
+  it('takes labels as a prop outside an EditorRoot', async () => {
     const store = createDiagramStore({ doc: DOC });
     const { container } = render(
       <Canvas store={store} labels={{ canvas: 'Plan', canvasRole: 'plan' }} />
     );
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
     const svg = container.querySelector('svg');
     expect(svg?.getAttribute('aria-label')).toBe('Plan');

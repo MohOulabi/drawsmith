@@ -1,12 +1,12 @@
-/* Commands by name, from the registry `Root` was given: what a toolbar
+/* Commands by name, from the registry `EditorRoot` was given: what a toolbar
    button, a menu item or a command palette is built on. With a canvas
-   under the `Root`, a command runs through its session, as a key bound to
+   under the `EditorRoot`, a command runs through its session, as a key bound to
    it would: the session gives it the boxes it draws, and lays the diagram
    out first for `autoLayout` and `autoLayoutSelection`. */
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import {
-  type ApplyOutcome,
+  type ApplyResult,
   type AutoLayoutSelectionArgs,
   autoLayout,
   autoLayoutRequest,
@@ -15,9 +15,9 @@ import {
   type CommandEntry,
   canTidy,
   contextFor,
-  type DiagramState,
   type DiagramStore,
   type RunOptions,
+  type StoreState,
   type TargetArgs,
   tidy,
   tidySelection,
@@ -32,7 +32,7 @@ import {
   useRootContext,
   useStoreSelector,
 } from './context';
-import { useEditor, useEditorValue } from './use-editor';
+import { useEditorSession, useEditorValue } from './use-editor';
 
 /** A command as a menu lists it. */
 export interface CommandInfo {
@@ -41,18 +41,14 @@ export interface CommandInfo {
   /** What a button or menu shows: the title it was registered with, else
    *  one made from its name (`deleteElements` reads `Delete elements`). */
   readonly label: string;
-  /** Its keyboard shortcut as bound, such as `Mod+G`, or undefined when
-   *  no key runs it (with these arguments, for `useCommand`). */
-  readonly shortcut: string | undefined;
-  /** The shortcut as a person reads it: `⌘G` on Apple platforms, `Ctrl+G`
-   *  elsewhere. */
-  readonly shortcutLabel: string | undefined;
-  /** The shortcut for a control's `aria-keyshortcuts`: `Meta+G` or
-   *  `Control+G`. */
-  readonly ariaKeyShortcuts: string | undefined;
-  /** Whether it needs arguments, as it was registered (`none` or `some`);
-   *  undefined when it did not say. */
-  readonly args: 'none' | 'some' | undefined;
+  /** Its keyboard shortcut: the keys as bound (`Mod+G`), as a person reads
+   *  them (`⌘G` on Apple platforms, `Ctrl+G` elsewhere) and for a
+   *  control's `aria-keyshortcuts` (`Meta+G` or `Control+G`). Undefined
+   *  when no key runs it (with these arguments, for `useCommand`). */
+  readonly shortcut: Shortcut | undefined;
+  /** Whether it needs arguments, as it was registered; undefined when it
+   *  did not say. */
+  readonly takesArgs: boolean | undefined;
 }
 
 /** What `useCommand` returns. */
@@ -64,8 +60,10 @@ export interface CommandValue extends CommandInfo {
    *  `tidySelection` when there is something free to move. */
   readonly enabled: boolean;
   /** Runs the command on the current state, with `args` or else the
-   *  arguments the hook was given, as one undo step (see `runVia`). */
-  run(args?: unknown, options?: RunOptions): ApplyOutcome;
+   *  arguments the hook was given, as one undo step: through the canvas's
+   *  session when there is one and no run options are given, else on the
+   *  store. */
+  run(args?: unknown, options?: RunOptions): ApplyResult;
 }
 
 /** The arguments of a command run with none: it acts on the selection. */
@@ -89,7 +87,7 @@ export function commandLabel(
  *  the ops; a command that throws on these arguments is not enabled. */
 export function commandEnabled(
   entry: CommandEntry,
-  state: DiagramState,
+  state: StoreState,
   args: unknown
 ): boolean {
   try {
@@ -149,7 +147,7 @@ function layoutScope(entry: CommandEntry, args: unknown): boolean | null {
  *  is one, would do anything. */
 function enabledNow(
   entry: CommandEntry,
-  state: DiagramState,
+  state: StoreState,
   args: unknown,
   editor: EditorSession | null
 ): boolean {
@@ -192,7 +190,7 @@ function sessionPhase(editor: EditorSession): number {
 }
 
 /**
- * Runs `entry` with `args`. With a canvas under the `Root` and no
+ * Runs `entry` with `args`. With a canvas under the `EditorRoot` and no
  * `options`, it goes through the session as a key bound to the command
  * would (a run of nudges is ended first, the drawn boxes are added, an auto
  * layout is laid out before its places are written), and the outcome says
@@ -207,7 +205,7 @@ function runVia(
   entry: CommandEntry,
   args: unknown,
   options: RunOptions | undefined
-): ApplyOutcome {
+): ApplyResult {
   if (!editor || options !== undefined)
     return store.run(entry.run as Command<unknown>, args, options);
   const before = store.getState().version;
@@ -232,10 +230,8 @@ function infoOf(
   return {
     name: entry.name,
     label: entry.title ?? commandLabel(entry.name, labels),
-    shortcut: keys?.keys,
-    shortcutLabel: keys?.label,
-    ariaKeyShortcuts: keys?.aria,
-    args: entry.args,
+    shortcut: keys,
+    takesArgs: entry.takesArgs,
   };
 }
 
@@ -250,7 +246,7 @@ function infoOf(
 export function useCommand(name: string, args?: unknown): CommandValue {
   const { store, commands, shortcut, labels, editors } =
     useRootContext('useCommand');
-  const editor = useEditor();
+  const editor = useEditorSession();
   const phase = useEditorValue(editor, sessionPhase, 0);
   const entry = commands.get(name);
   if (!entry) throw new Error(`useCommand: no command is named ${name}`);
@@ -312,7 +308,7 @@ export function useCommandValues(
 ): readonly CommandValue[] {
   const { store, commands, shortcut, labels, editors } =
     useRootContext('useCommandValues');
-  const editor = useEditor();
+  const editor = useEditorSession();
   const phase = useEditorValue(editor, sessionPhase, 0);
   const found = useMemo(
     () =>
@@ -340,7 +336,7 @@ export function useCommandValues(
   );
 }
 
-/** The keys in force under the `Root`: its bindings, the platform they are
+/** The keys in force under the `EditorRoot`: its bindings, the platform they are
  *  read for, and the function from a key event to what to do, which the
  *  editing session takes. */
 export function useKeymap(): KeymapValue {
@@ -353,7 +349,7 @@ export interface RunCommandValue {
    *  (absent: `{}`, so it acts on the selection), as one undo step, or as
    *  `options` say; through the canvas's session when there is one, as
    *  `useCommand` does. Throws when no command has the name. */
-  run(name: string, args?: unknown, options?: RunOptions): ApplyOutcome;
+  run(name: string, args?: unknown, options?: RunOptions): ApplyResult;
   /** The keys bound to the command with these arguments in the keymap in
    *  force, or undefined when none are. */
   shortcut(name: string, args?: unknown): Shortcut | undefined;
@@ -361,7 +357,7 @@ export interface RunCommandValue {
 
 /**
  * Commands by name at the moment of an event, from the registry and the
- * keymap given to `Root`: for a control that decides what to run as it is
+ * keymap given to `EditorRoot`: for a control that decides what to run as it is
  * used (a key on a row, a menu built on the fly) rather than when it
  * renders. Never re-renders on its own.
  */

@@ -29,7 +29,7 @@ import {
   type SnapGuide,
   type Snapper,
 } from '../../../snap';
-import { labelled, throughPath } from '../carry';
+import { labeled, throughPath } from '../carry';
 import type { BendMark } from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
@@ -460,7 +460,7 @@ export const createWaypoints: GestureFactory = ctx => {
     d.route = route;
     const old = ctx.picture()?.edge(d.id);
     const path: EdgePath = { ...old, id: d.id, points: route };
-    ctx.drawPaths([labelled(path, d.label)]);
+    ctx.drawPaths([labeled(path, d.label)]);
   }
 
   function finish(d: Drag): void {

@@ -5,12 +5,12 @@
    store, so equal values compare the same. */
 
 import type { Id } from '@drawsmith/core';
-import { type DiagramState, lookup } from '@drawsmith/core/edit';
+import { lookup, type StoreState } from '@drawsmith/core/edit';
 import { useDiagramStore } from '@drawsmith/react/edit';
 import { useSyncExternalStore } from 'react';
 
 /** `read(state)`, read again whenever the store changes. */
-export function useRead<T>(read: (state: DiagramState) => T): T {
+export function useRead<T>(read: (state: StoreState) => T): T {
   const store = useDiagramStore();
   const get = () => read(store.getState());
   return useSyncExternalStore(store.subscribe, get, get);
@@ -19,7 +19,7 @@ export function useRead<T>(read: (state: DiagramState) => T): T {
 /** Whether something is selected and every selected element has `key`
  *  set to true. */
 export function allSelected(
-  state: DiagramState,
+  state: StoreState,
   key: 'locked' | 'hidden'
 ): boolean {
   const { doc, selection } = state;

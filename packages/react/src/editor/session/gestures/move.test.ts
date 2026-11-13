@@ -80,7 +80,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -149,7 +149,7 @@ function key(target: EventTarget, k: string, init: KeyboardEventInit = {}) {
   );
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -173,14 +173,14 @@ async function redrawn(
 ): Promise<void> {
   await vi.waitFor(() => expect(test()).toBe(true));
   runFrames();
-  expect(editor.getStatus()).toBe('ready');
+  expect(editor.getStatus()).toBe('ok');
 }
 
 describe('dropping into and out of frames', () => {
   it('takes a node out of its frame onto open canvas, as one undo step', async () => {
     const { store, editor } = await open();
     const before = JSON.stringify(store.getState().doc);
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: c.x, y: c.y + 300 });
     expect(node(store, 'c')?.group).toBeUndefined();
     await redrawn(editor, () => frameBox(editor, 'f1').x >= 180);
@@ -194,7 +194,7 @@ describe('dropping into and out of frames', () => {
 
   it('keeps a node in its frame after a small move inside it', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: c.x + 20, y: c.y + 15 });
     expect(node(store, 'c')).toMatchObject({ x: 20, y: 315, group: 'f1' });
   });
@@ -202,7 +202,7 @@ describe('dropping into and out of frames', () => {
   it('stops growing a frame once the node has clearly left it', async () => {
     const { editor } = await open();
     const f1 = frameBox(editor, 'f1');
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     // How far down the node's centre is from the frame's bottom.
     const edge = f1.y + f1.h - c.y;
     const far = { x: c.x, y: c.y + edge + LEAVE_MARGIN + 200 };
@@ -221,7 +221,7 @@ describe('dropping into and out of frames', () => {
 
   it('drops a loose node into the frame under the pointer, outlined while over it', async () => {
     const { store, editor } = await open();
-    const a = centre(editor, 'a');
+    const a = center(editor, 'a');
     const inside = { x: 1100, y: 650 };
     const seen: (string | undefined)[] = [];
     drag(editor, a, inside, {
@@ -240,7 +240,7 @@ describe('dropping into and out of frames', () => {
     const { store, editor } = await open();
     const before = JSON.stringify(store.getState().doc);
     const geometry = JSON.stringify(editor.getGeometry());
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: 1100, y: 650 }, { release: false });
     expect(editor.getOverlay().drop?.id).toBe('f2');
     key(window, 'Escape');
@@ -257,7 +257,7 @@ describe('dropping into and out of frames', () => {
 
   it('keeps membership while Cmd or Ctrl is held', async () => {
     const { store, editor } = await open();
-    const a = centre(editor, 'a');
+    const a = center(editor, 'a');
     let outlined = false;
     drag(
       editor,
@@ -272,7 +272,7 @@ describe('dropping into and out of frames', () => {
     );
     expect(outlined).toBe(false);
     expect(node(store, 'a')?.group).toBeUndefined();
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: c.x, y: c.y + 400 }, { mod: true });
     expect(node(store, 'c')?.group).toBe('f1');
   });
@@ -286,10 +286,10 @@ describe('dropping into and out of frames', () => {
     expect(store.getState().selection).toEqual(['f1']);
     // A small move over itself changes nothing.
     drag(editor, title, { x: title.x + 30, y: title.y + 10 });
-    expect(group(store, 'f1')?.parent).toBeUndefined();
+    expect(group(store, 'f1')?.group).toBeUndefined();
     const t2 = { x: title.x + 30, y: title.y + 10 };
     drag(editor, t2, { x: 900, y: 420 });
-    expect(group(store, 'f1')?.parent).toBe('f2');
+    expect(group(store, 'f1')?.group).toBe('f2');
     // Its members stay its own.
     expect(node(store, 'c')?.group).toBe('f1');
   });
@@ -297,7 +297,7 @@ describe('dropping into and out of frames', () => {
   it('keeps an emptied frame on the canvas with a box of its own', async () => {
     const { store, editor } = await open();
     const f2 = frameBox(editor, 'f2');
-    const e = centre(editor, 'e');
+    const e = center(editor, 'e');
     // f2 has bounds: emptying it changes nothing about them.
     drag(editor, e, { x: e.x - 600, y: e.y + 500 });
     expect(node(store, 'e')?.group).toBeUndefined();
@@ -311,7 +311,7 @@ describe('dropping into and out of frames', () => {
     // where it was, in the same undo step as the move.
     const was = frameBox(editor, 'f1');
     store.select(['c', 'd']);
-    const c = centre(editor, 'c');
+    const c = center(editor, 'c');
     drag(editor, c, { x: c.x, y: c.y + 500 });
     expect(group(store, 'f1')).toMatchObject({ x: was.x, y: was.y, h: 100 });
     expect(group(store, 'f1')?.w).toBeGreaterThanOrEqual(160);
@@ -334,7 +334,7 @@ describe('what a drag draws on top', () => {
         .filter(i => i.part === 'node')
         .map(i => i.id);
     expect(order()).toEqual(['a', 'b', 'c', 'd', 'e']);
-    const a = centre(editor, 'a');
+    const a = center(editor, 'a');
     drag(editor, a, { x: a.x + 30, y: a.y + 30 }, { release: false });
     expect(order()).toEqual(['b', 'c', 'd', 'e', 'a']);
     pointer(window, 'pointerup', screen(editor, { x: a.x + 30, y: a.y + 30 }));
@@ -400,7 +400,7 @@ describe('locks and paint order by key', () => {
     expect(node(store, 'a')?.locked).toBe(true);
     // Still selectable by a click, and not moved or deleted by hand.
     store.clearSelection();
-    const a = centre(editor, 'a');
+    const a = center(editor, 'a');
     pointer(svg, 'pointerdown', screen(editor, a));
     pointer(window, 'pointerup', screen(editor, a));
     expect(store.getState().selection).toEqual(['a']);

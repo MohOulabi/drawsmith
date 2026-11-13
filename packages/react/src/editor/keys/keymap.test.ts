@@ -1,6 +1,11 @@
 import { createCommandRegistry } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYMAP, type KeyInput } from '../session/keymap';
+import {
+  type EditorAction,
+  type KeyInput,
+  NUDGE,
+  NUDGE_FAR,
+} from '../session/keymap';
 import {
   addBinding,
   ariaKeys,
@@ -10,7 +15,6 @@ import {
   detectPlatform,
   findConflicts,
   formatKeys,
-  isEditableTarget,
   type KeyBinding,
   type KeyEventFields,
   type Platform,
@@ -19,6 +23,7 @@ import {
   removeBinding,
   unbindKeys,
 } from '.';
+import { isEditableTarget } from './chord';
 
 const PLATFORMS: readonly Platform[] = ['apple', 'other'];
 
@@ -123,8 +128,40 @@ describe('every default binding', () => {
   });
 });
 
-describe("today's keys", () => {
-  // Every key the session's own keymap answers must give the same action.
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/** The keys every editor answers, written out by hand: Delete and
+ *  Backspace remove the selection, Cmd or Ctrl with Z undoes and with Shift
+ *  as well redoes (Ctrl with Y too), the arrows nudge the selection (ten
+ *  units with Shift), Escape cancels or clears, and Cmd or Ctrl with A
+ *  selects everything. */
+function basicKeys(e: KeyInput): EditorAction | null {
+  const command = e.metaKey || e.ctrlKey;
+  if (e.altKey) return null;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (command) {
+    if (key === 'z') return { type: e.shiftKey ? 'redo' : 'undo' };
+    if (key === 'y' && !e.shiftKey) return { type: 'redo' };
+    if (key === 'a' && !e.shiftKey) return { type: 'selectAll' };
+    return null;
+  }
+  if (key === 'Delete' || key === 'Backspace') return { type: 'delete' };
+  if (key === 'Escape') return { type: 'escape' };
+  const arrow = ARROWS[key];
+  if (arrow) {
+    const step = e.shiftKey ? NUDGE_FAR : NUDGE;
+    return { type: 'nudge', dx: arrow[0] * step, dy: arrow[1] * step };
+  }
+  return null;
+}
+
+describe('the basic keys', () => {
+  // Every key the hand-written keymap answers gives the same action.
   const KEYS = [
     ...'abcdefghijklmnopqrstuvwxyz0123456789[]',
     'Delete',
@@ -152,7 +189,7 @@ describe("today's keys", () => {
           };
           // Cmd and Ctrl held together: not a chord anyone presses.
           if (e.ctrlKey && e.metaKey) continue;
-          const before = DEFAULT_KEYMAP(e);
+          const before = basicKeys(e);
           if (!before) continue;
           answered++;
           expect(keymap(e), JSON.stringify(e)).toEqual(before);
@@ -211,9 +248,9 @@ describe('command registry', () => {
 
   // The session's own actions with no key, and why.
   const ACTIONS_NOT_BOUND: Record<string, string> = {
-    'select-connected':
+    selectConnected:
       'no chord for it is common to the tools people know: a palette or a menu runs it',
-    'select-reachable':
+    selectReachable:
       'no chord for it is common to the tools people know: a palette or a menu runs it',
   };
 
@@ -227,15 +264,15 @@ describe('command registry', () => {
     const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
     const mac = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
     expect(keymap(event('c', { ctrlKey: true, altKey: true }))).toEqual({
-      type: 'copy-style',
+      type: 'copyStyle',
     });
     // Option composes a character on a Mac; the key is read by its place.
     expect(
       mac(event('ç', { code: 'KeyC', metaKey: true, altKey: true }))
-    ).toEqual({ type: 'copy-style' });
+    ).toEqual({ type: 'copyStyle' });
     expect(
       mac(event('√', { code: 'KeyV', metaKey: true, altKey: true }))
-    ).toEqual({ type: 'paste-style' });
+    ).toEqual({ type: 'pasteStyle' });
   });
 
   it('binds every command or says why not', () => {

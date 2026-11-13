@@ -3,7 +3,7 @@
 The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert between the two, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
 
 ```sh
-drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
+drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
 drawsmith check 'docs/**/*.drawsmith.json'
 ```
 
@@ -24,19 +24,19 @@ Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inp
 | Option | Meaning |
 | --- | --- |
 | `-o, --out <folder>` | Where to write. Default: beside each input. Inputs in different folders keep their folders below it, counted from the deepest folder they all share, so `docs/a.mmd` and `docs/api/b.mmd` with `--out img` give `img/a.svg` and `img/api/b.svg`. The folder is made if needed. |
-| `--theme <list>` | Which colours to draw with, comma-separated. One file per theme: `--theme light,dark` writes `flow.light.svg` and `flow.dark.svg`; a single theme writes `flow.svg`. Default: `auto`. See below. |
+| `--colors <list>` | Which colours to draw with, comma-separated. One file for each: `--colors light,dark` writes `flow.light.svg` and `flow.dark.svg`; a single one writes `flow.svg`. Default: `system`. See below. |
 | `--no-background` | Leave the background transparent. |
 | `--direction <dir>` | Flow direction instead of the diagram's own: `TB`, `BT`, `LR` or `RL`. |
 | `--title <text>` | The accessible name of each picture. Default: the kind of diagram. |
-| `--format <format>` | `svg` (the default) or `png`. See below. |
+| `--to <format>` | `svg` (the default) or `png`. See below. |
 | `--scale <number>` | For PNG: pixels per unit. Default: 1. |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
 
-The four themes, by the names `renderDiagram`'s `colors` option uses:
+The four colour modes, by the names `renderDiagram`'s `colors` option uses:
 
 - **`light`** and **`dark`**: fixed colours inside the SVG. Use these for an image in a README, or anywhere the page's own styles cannot reach the picture (an SVG shown through `<img>` never sees the page's CSS).
-- **`auto`**: both sets inside the SVG, chosen by the reader's light or dark system setting.
-- **`none`**: no colours of its own. The page's theme stylesheet, `@drawsmith/core/theme.css`, colours it, so it follows the page's own light and dark switch. Use this for an SVG placed inline in a web page that loads that stylesheet.
+- **`system`**: both sets inside the SVG, chosen by the reader's light or dark system setting.
+- **`page`**: no colours of its own. The page's theme stylesheet, `@drawsmith/core/theme.css`, colours it, so it follows the page's own light and dark switch. Use this for an SVG placed inline in a web page that loads that stylesheet.
 
 A README that shows the right picture in each mode:
 
@@ -49,7 +49,7 @@ A README that shows the right picture in each mode:
 
 Labels are measured with the bundled font, "Inter Arabic". An SVG shown as an image cannot load fonts, so it draws with Inter if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
-**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--format png` draws each theme as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--format png` stops with exit code 2 and says so. `--theme auto` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, which the command line does not take yet.
+**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, which the command line does not take yet.
 
 ### `drawsmith convert <files...> --to mermaid|json`
 
@@ -112,7 +112,7 @@ The same inputs and options give the same files, in Node and in Bun, on every ru
 | --- | --- |
 | `0` | Everything went well. Warnings do not change this. |
 | `1` | At least one input could not be read, was invalid, or could not be drawn or written. |
-| `2` | The command was called wrongly: an unknown option, a missing value, a theme that does not exist, PNG without the export package. |
+| `2` | The command was called wrongly: an unknown option, a missing value, a colour mode that does not exist, PNG without the export package. |
 
 Bad input never prints a stack trace. If something unexpected fails, the command says so in one line and exits with 1; `--verbose` prints the details.
 
@@ -135,7 +135,7 @@ One object on standard output, keys always in this order:
 
 ```json
 {
-  "version": 1,
+  "reportVersion": 1,
   "command": "check",
   "exitCode": 1,
   "files": [
@@ -159,7 +159,7 @@ One object on standard output, keys always in this order:
 }
 ```
 
-- `version` changes only if a field changes meaning or goes away.
+- `reportVersion` changes only if a field changes meaning or goes away.
 - `status` is `ok`, `unchanged` (`layout --write` found nothing to change), `skipped` (a Mermaid type not drawn yet) or `failed`.
 - `outputs` are the files written, shown like `file`; `-` is standard output.
 - A problem has `severity`, `code` and `message`, and `line`, `column`, `path` (a place in a document) and `id` (the element it is about) when they are known.
@@ -192,7 +192,7 @@ jobs:
       - run: npm ci
       # Fails with exit code 1, and marks each problem on the pull request.
       - run: npx drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'
-      - run: npx drawsmith render 'docs/**/*.mmd' 'docs/**/*.drawsmith.json' --out docs/img --theme light,dark
+      - run: npx drawsmith render 'docs/**/*.mmd' 'docs/**/*.drawsmith.json' --out docs/img --colors light,dark
       # The output is the same every time, so any difference means an image
       # was not drawn again after its diagram changed.
       - run: git diff --exit-code -- docs/img

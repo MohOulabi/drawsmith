@@ -36,7 +36,7 @@ export const INTER_FILES: readonly string[] = [
   'InterArabic-Italic.ttf',
 ];
 
-const LICENCES = ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'];
+const LICENSES = ['Inter-OFL.txt', 'NotoSansArabic-OFL.txt'];
 const EMOJI_WOFF = /^noto-emoji-(\w+)-400-normal\.woff$/;
 
 /** The folder of @fontsource/noto-emoji, as installed. */
@@ -63,13 +63,13 @@ export function writeFonts(out: string = FONTS_OUT, force = false): string {
   const emoji = emojiWoffFiles();
   const wanted = [
     ...INTER_FILES,
-    ...LICENCES,
+    ...LICENSES,
     ...emoji.map(emojiName),
     'NotoEmoji-OFL.txt',
   ];
   if (!force && wanted.every(f => existsSync(join(out, f)))) return out;
   mkdirSync(out, { recursive: true });
-  for (const f of [...INTER_FILES, ...LICENCES])
+  for (const f of [...INTER_FILES, ...LICENSES])
     copyFileSync(join(CORE_FONTS, f), join(out, f));
   const from = emojiPackage();
   for (const f of emoji)

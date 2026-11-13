@@ -41,7 +41,7 @@ import type { GestureFactory, Target } from './types';
  *  `select`. */
 export const CONNECT_TOOL = 'connect';
 /** The tool that keeps drawing edges until another tool is chosen. */
-export const CONNECT_MANY_TOOL = 'connect-many';
+export const CONNECT_MANY_TOOL = 'connectMany';
 
 /** Side of a connection point as drawn, in screen pixels. */
 export const PORT_SIZE = 8;

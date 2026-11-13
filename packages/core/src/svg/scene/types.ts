@@ -12,7 +12,7 @@ import type { Id } from '../../model/types';
  * draws, and the string renderer writes the same records as markup. The
  * shape records made by `shapeElements` are elements of this kind already.
  *
- * Colours are CSS values: `var(--ds-...)` for theme colours, a hex colour as
+ * Colours are CSS values: `var(--drawsmith-...)` for theme colours, a hex colour as
  * the document wrote it, `color-mix(...)` for the tint of a hex colour, or
  * `none`. Numbers are canvas units, rounded to 0.01.
  */
@@ -65,7 +65,7 @@ export interface SceneText {
 export interface SceneGroup {
   type: 'g';
   className?: string;
-  'data-shape'?: string;
+  'data-drawsmith-shape'?: string;
   transform?: string;
   children: SceneElement[];
 }

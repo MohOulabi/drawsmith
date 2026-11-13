@@ -30,7 +30,7 @@ function perform(
     case 'redo':
       store.redo();
       return;
-    case 'select-all':
+    case 'selectAll':
       store.selectAll();
       return;
     case 'escape':

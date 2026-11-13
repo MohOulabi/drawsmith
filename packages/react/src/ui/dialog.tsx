@@ -5,7 +5,7 @@
    and the press takes focus from the canvas, so a dialog opened from a
    button had nothing to give focus back to: then the canvas has it. */
 
-import { useEditor } from '@drawsmith/react/edit';
+import { useEditorSession } from '@drawsmith/react/edit';
 import {
   type CSSProperties,
   type MouseEvent,
@@ -104,7 +104,7 @@ export function DialogFrame(props: DialogFrameProps): ReactElement {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { onOpenChange } = props;
-  const editor = useEditor();
+  const editor = useEditorSession();
   useModal(
     ref,
     props.open,
@@ -117,20 +117,24 @@ export function DialogFrame(props: DialogFrameProps): ReactElement {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={classOf(`ds-ui-dialog ${props.base}`, props.className, state)}
+      className={classOf(
+        `drawsmith-ui-dialog ${props.base}`,
+        props.className,
+        state
+      )}
       {...dataOf(state)}
       style={props.style}
       onClick={e => {
         if (onBackdrop(e)) onOpenChange(false);
       }}
     >
-      <div className='ds-ui-dialog-head'>
-        <h2 id={titleId} className='ds-ui-dialog-title'>
+      <div className='drawsmith-ui-dialog-head'>
+        <h2 id={titleId} className='drawsmith-ui-dialog-title'>
           {props.title}
         </h2>
         <button
           type='button'
-          className='ds-ui-button ds-ui-dialog-close'
+          className='drawsmith-ui-button drawsmith-ui-dialog-close'
           onClick={() => onOpenChange(false)}
         >
           {words.close}

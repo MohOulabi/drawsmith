@@ -226,7 +226,7 @@ export function stateToDoc(d: StateDiagram, w: Warnings): DiagramDoc {
         ? plain(say, c.description)
         : c.id.slice(0, LIMITS.textLength),
     };
-    if (c.parent !== undefined) g.parent = docId(c.parent, c.span);
+    if (c.parent !== undefined) g.group = docId(c.parent, c.span);
     groups.push(withStyle(g, sheet.of(c.id, 'group')));
   }
 

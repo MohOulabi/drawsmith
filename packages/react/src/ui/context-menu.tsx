@@ -17,7 +17,7 @@ import {
   useCommands,
   useContextMenu,
   useEdge,
-  useEditor,
+  useEditorSession,
   useKeymap,
   useViewport,
 } from '@drawsmith/react/edit';
@@ -27,7 +27,7 @@ import {
   type ReactNode,
   useEffect,
 } from 'react';
-import { Icon, type IconName } from './icons';
+import { UiIcon, type UiIconName } from './icons';
 import { useUiLabels } from './labels';
 import { useLockWord } from './lock';
 import {
@@ -40,7 +40,7 @@ import {
 import type { PartClassName } from './parts';
 import type { Box } from './position';
 
-const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
+const COMMAND_ICONS: Readonly<Record<string, UiIconName>> = {
   deleteElements: 'delete',
   duplicate: 'duplicate',
   group: 'group',
@@ -97,10 +97,10 @@ function CommandItem(
   return (
     <MenuEntry
       label={props.label ?? lock?.label ?? command.label}
-      icon={props.icon ?? lock?.icon ?? (name ? <Icon name={name} /> : null)}
+      icon={props.icon ?? lock?.icon ?? (name ? <UiIcon name={name} /> : null)}
       disabled={!command.enabled}
-      shortcutLabel={command.shortcutLabel}
-      ariaKeyShortcuts={command.ariaKeyShortcuts}
+      shortcutLabel={command.shortcut?.label}
+      ariaKeyShortcuts={command.shortcut?.aria}
       onSelect={() => command.run()}
       {...(props.children === undefined ? {} : { children: props.children })}
       {...(props.className === undefined ? {} : { className: props.className })}
@@ -143,7 +143,7 @@ function ClipboardItems(): ReactElement {
     <>
       <ContextMenuItem
         label={words.cut}
-        icon={<Icon name='cut' />}
+        icon={<UiIcon name='cut' />}
         disabled={!clip.canCut}
         onSelect={() => {
           void clip.cut();
@@ -152,7 +152,7 @@ function ClipboardItems(): ReactElement {
       />
       <ContextMenuItem
         label={words.copy}
-        icon={<Icon name='copy' />}
+        icon={<UiIcon name='copy' />}
         disabled={!clip.canCopy}
         onSelect={() => {
           void clip.copy();
@@ -172,8 +172,8 @@ function ActionItem(props: {
     <MenuEntry
       label={action.label}
       disabled={!action.enabled}
-      shortcutLabel={action.shortcutLabel}
-      ariaKeyShortcuts={action.ariaKeyShortcuts}
+      shortcutLabel={action.shortcut?.label}
+      ariaKeyShortcuts={action.shortcut?.aria}
       onSelect={() => action.run()}
     />
   );
@@ -200,10 +200,10 @@ function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
   if (request.selection.length === 0)
     return (
       <>
-        <ActionItem action='select-all' />
+        <ActionItem action='selectAll' />
         <ContextMenuItem
           label={words.fit}
-          icon={<Icon name='fit' />}
+          icon={<UiIcon name='fit' />}
           onSelect={() => view.fit()}
         />
         {item('tidy')}
@@ -234,8 +234,8 @@ function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
       {item('duplicate')}
       {item('deleteElements')}
       <MenuSeparator />
-      <ActionItem action='copy-style' />
-      <ActionItem action='paste-style' />
+      <ActionItem action='copyStyle' />
+      <ActionItem action='pasteStyle' />
       <MenuSeparator />
       {item('bringForward')}
       {item('sendBackward')}
@@ -257,7 +257,7 @@ function anchorOf(request: ContextMenuRequest): {
   side: 'block-end' | 'inline-end';
   gap: number;
 } {
-  if (request.source === 'keyboard' && request.anchor)
+  if (request.input === 'keyboard' && request.anchor)
     return { anchor: request.anchor, side: 'inline-end', gap: 8 };
   return {
     anchor: { x: request.client.x, y: request.client.y, w: 0, h: 0 },
@@ -279,7 +279,7 @@ export interface ContextMenuProps {
 }
 
 /**
- * Draws the context menu the canvas under the same `Root` asks for. While
+ * Draws the context menu the canvas under the same `EditorRoot` asks for. While
  * it is in the page the browser's own menu stays shut over the canvas.
  * Focus moves into the menu when it opens and back to the canvas when it
  * closes; Escape, Tab, a press outside, a scroll, a change of view and a
@@ -289,7 +289,7 @@ function ContextMenuRoot(props: ContextMenuProps): ReactElement | null {
   const { request, close } = useContextMenu();
   const words = useUiLabels();
   const view = useViewport();
-  const editor = useEditor();
+  const editor = useEditorSession();
 
   // Panning or zooming the canvas moves what the menu is about.
   useEffect(() => {
@@ -315,7 +315,7 @@ function ContextMenuRoot(props: ContextMenuProps): ReactElement | null {
   return (
     <MenuFrame
       // A new request is a new menu, which takes focus again.
-      key={`${request.source}:${request.client.x},${request.client.y}`}
+      key={`${request.input}:${request.client.x},${request.client.y}`}
       label={props.label ?? words.menu(request.selection.length)}
       anchor={anchor}
       side={side}

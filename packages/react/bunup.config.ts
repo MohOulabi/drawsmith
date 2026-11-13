@@ -1,7 +1,7 @@
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'bunup';
-import { cleanDist } from '../../bunup.shared';
+import { cleanDist, stripInternal } from '../../bunup.shared';
 
 /* Four builds into one dist/: the client entry is marked 'use client', and
    the server entry is not, since a Server Component must not be. The
@@ -31,11 +31,11 @@ export default defineConfig([
     entry: 'src/index.ts',
     ...shared,
     // Loaded on demand, by the package's name, so it stays its own file.
-    external: ['react', 'react-dom', '@drawsmith/react/content'],
+    external: ['react', 'react-dom', '@drawsmith/react/internal/content'],
     banner: "'use client';",
     /* bunup's own clean does not wait; see cleanDist. */
     clean: false,
-    plugins: [cleanDist],
+    plugins: [cleanDist, stripInternal],
   },
   {
     name: 'server',
@@ -53,7 +53,7 @@ export default defineConfig([
       'react',
       'react-dom',
       '@drawsmith/react',
-      '@drawsmith/react/content',
+      '@drawsmith/react/internal/content',
     ],
     banner: "'use client';",
     clean: false,

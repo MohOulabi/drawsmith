@@ -62,7 +62,8 @@ export interface CompartmentText {
 
 /** The icon drawn for a node, placed in its box. */
 export interface NodeIcon {
-  /** The glyph, read and checked (see `../icons.ts`). */
+  /** The glyph, read and checked: path commands and numbers only, and
+   *  hex colours. */
   glyph: ReadGlyph;
   /** Side of the square the glyph is drawn in, in canvas units. */
   size: number;
@@ -92,7 +93,7 @@ export interface NodeText {
   compartments?: CompartmentText[];
   /** `actor` for a lifeline whose icon is `user`: no box, and a head above
    *  the name, the set's `user` glyph in `icon` or else a built-in stick
-   *  figure (see `../icons.ts`). */
+   *  figure. */
   mark?: 'actor';
   /** Fragments: the guard, and each later section's label. */
   guard?: TextBlock;
@@ -107,7 +108,8 @@ export interface EdgeText {
   toLabel?: TextBlock;
 }
 
-/** A shortened form of a title and its measured width. */
+/** A shortened form of a title and its measured width.
+ *  @internal */
 export interface TitleCut {
   text: string;
   w: number;
@@ -142,7 +144,7 @@ export interface MeasureOptions {
   /** Absent: the default theme. */
   theme?: Theme;
   /** The icons that will be drawn. Absent: none, so every node is sized
-   *  and drawn as if it had no icon (see `../icons.ts`). */
+   *  and drawn as if it had no icon. */
   icons?: IconSet;
   /** The size of a node whose drawing is the host's own (custom content in
    *  a React view), for nodes the document gives no `w` or `h`: layout
@@ -155,6 +157,7 @@ export interface MeasureOptions {
 /**
  * Glyph-like shapes whose mark leaves no room for text: their label is drawn
  * below the box, centred, and their box keeps its size.
+ * @internal
  */
 export const LABEL_BELOW: ReadonlySet<string> = new Set([
   'final',

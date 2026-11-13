@@ -404,33 +404,39 @@ const CASES: [string, unknown, string, IssueCode][] = [
     'wrong-reference',
   ],
   [
-    'group parent missing',
-    make(d => (groups(d)[0].parent = 'nope')),
-    'groups[0].parent',
+    'enclosing group missing',
+    make(d => (groups(d)[0].group = 'nope')),
+    'groups[0].group',
     'unknown-reference',
   ],
   [
-    'group parent is a node',
-    make(d => (groups(d)[0].parent = 'a')),
-    'groups[0].parent',
+    'group nested in a node',
+    make(d => (groups(d)[0].group = 'a')),
+    'groups[0].group',
     'wrong-reference',
   ],
   [
-    'group is its own parent',
-    make(d => (groups(d)[0].parent = 'g')),
-    'groups[0].parent',
+    'group nested in itself',
+    make(d => (groups(d)[0].group = 'g')),
+    'groups[0].group',
     'group-cycle',
+  ],
+  [
+    'group naming its enclosing group with parent',
+    make(d => Object.assign(groups(d)[0], { parent: 'g' })),
+    'groups[0].parent',
+    'unknown-key',
   ],
   [
     'three groups in a loop',
     make(d =>
       groups(d).push(
-        { id: 'g1', parent: 'g3' },
-        { id: 'g2', parent: 'g1' },
-        { id: 'g3', parent: 'g2' }
+        { id: 'g1', group: 'g3' },
+        { id: 'g2', group: 'g1' },
+        { id: 'g3', group: 'g2' }
       )
     ),
-    'groups[2].parent',
+    'groups[2].group',
     'group-cycle',
   ],
   [

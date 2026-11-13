@@ -21,7 +21,7 @@ import { SceneNode } from './scene';
 
 const Chunk = memo(function Chunk(props: { chunk: FarChunk }): ReactElement {
   return (
-    <g data-part={props.chunk.part}>
+    <g data-drawsmith-part={props.chunk.part}>
       {props.chunk.paths.map(p => (
         <path
           key={`${p.fill}|${p.stroke}|${p.strokeWidth}|${p.strokeDasharray}|${p.strokeLinecap}|${p.strokeLinejoin}|${p.fillRule}`}
@@ -59,7 +59,7 @@ const Elements = memo(function Elements(props: {
 const Single = memo(function Single(props: { item: SceneItem }): ReactElement {
   const { item } = props;
   return (
-    <g className={`ds-${item.part}`}>
+    <g className={`drawsmith-${item.part}`}>
       <Elements elements={item.elements} />
     </g>
   );
@@ -70,7 +70,7 @@ const Moved = memo(function Moved(props: {
   elements: SceneElement[];
 }): ReactElement {
   return (
-    <g className={`ds-${props.part}`}>
+    <g className={`drawsmith-${props.part}`}>
       <Elements elements={props.elements} />
     </g>
   );
@@ -83,15 +83,16 @@ export interface FarItemsProps {
 
 /**
  * A scene's merged drawing, for a view far enough out that its nodes are
- * only a few pixels across. It carries the class `ds-far`, which the view's
+ * only a few pixels across. It carries the class `drawsmith-far`, which the view's
  * stylesheet (`FAR_STYLE`) shows only at level 2, and is hidden from
  * assistive technology: the nodes a keyboard reaches stay in the scene's own
  * items.
+ * @internal
  */
 export function FarItems(props: FarItemsProps): ReactElement {
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in it takes focus
-    <g className='ds-far' aria-hidden='true' pointerEvents='none'>
+    <g className='drawsmith-far' aria-hidden='true' pointerEvents='none'>
       {props.drawing.entries.map(e =>
         e.type === 'chunk' ? (
           <Chunk key={e.chunk.key} chunk={e.chunk} />
@@ -117,7 +118,8 @@ const SLICE = 400;
 const SETTLE_MS = 400;
 
 /** When a merged drawing is wanted: not at all, ready ahead of need (worked
- *  out between frames), or now (shown, so worked out at once if it must). */
+ *  out between frames), or now (shown, so worked out at once if it must).
+ *  @internal */
 export type FarWant = 'off' | 'ahead' | 'now';
 
 /**
@@ -127,6 +129,7 @@ export type FarWant = 'off' | 'ahead' | 'now';
  * shares most of them and is built at once, rebuilding only the chunks
  * whose items changed. Null while not wanted, and while still being worked
  * out ahead of need.
+ * @internal
  */
 export function useFarDrawing(
   scene: Scene | null,

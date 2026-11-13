@@ -12,7 +12,7 @@ import type { DiagramDoc, Direction } from '../model';
 import { defaultShapeRegistry, type ShapeRegistry } from '../shapes';
 import {
   buildScene,
-  type EmbeddedMode,
+  type Colors,
   type IconSet,
   type MeasureOptions,
   measure,
@@ -36,15 +36,15 @@ export interface RenderDiagramOptions {
    */
   format?: 'auto' | 'mermaid' | 'json';
   /**
-   * Which colours the SVG carries, as `renderSvg` takes them: `auto` (the
+   * Which colours the SVG carries, as `renderSvg` takes them: `system` (the
    * default; light, and dark when the reader's system prefers it), `light`,
-   * `dark`, or `none`, which embeds no colours and leaves every
-   * `var(--ds-*)` to the page (`@drawsmith/core/theme.css`, which follows a
+   * `dark`, or `page`, which embeds no colours and leaves every
+   * `var(--drawsmith-*)` to the page (`@drawsmith/core/theme.css`, which follows a
    * `.dark` class or `data-theme` on any ancestor).
    */
-  colors?: EmbeddedMode;
+  colors?: Colors;
   /** The theme to measure, draw and embed colours with. Absent: the
-   *  default theme. With `colors: 'none'` the page's variables still decide
+   *  default theme. With `colors: 'page'` the page's variables still decide
    *  the colours; sizes and weights come from this theme. */
   theme?: Theme;
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
@@ -72,7 +72,7 @@ export interface RenderDiagramOptions {
   description?: string;
   /**
    * Prefix of the ids in the SVG (its root's, its title's and its
-   * description's). Absent: `ds-` and a hash of the drawing, which differs
+   * description's). Absent: `drawsmith-` and a hash of the drawing, which differs
    * between different diagrams but is the same for the same diagram drawn
    * twice; give each its own when one page may show a diagram twice.
    * Letters, digits, `-` and `_` only.
@@ -117,7 +117,7 @@ export interface RenderOk {
 }
 
 /** A diagram read, measured and laid out, not yet written. */
-export interface PreparedDiagram extends Omit<RenderOk, 'svg'> {
+export interface PreparedRender extends Omit<RenderOk, 'svg'> {
   /** What to draw; `writePrepared` and `renderSvg` take it. */
   scene: Scene;
   /** Where every node, frame and edge is. */
@@ -126,7 +126,7 @@ export interface PreparedDiagram extends Omit<RenderOk, 'svg'> {
 
 /** What `writePrepared` takes: the options of `renderDiagram` that only
  *  the writing reads. */
-export type WriteOptions = Pick<
+export type WritePreparedOptions = Pick<
   RenderDiagramOptions,
   'colors' | 'theme' | 'title' | 'description' | 'idPrefix' | 'background'
 >;
@@ -153,10 +153,10 @@ export interface RenderEmpty {
 }
 
 /** The input could not be drawn. */
-export interface RenderInvalid {
-  status: 'invalid';
+export interface RenderError {
+  status: 'error';
   /** A sentence saying why. */
-  reason: string;
+  message: string;
   warnings: RenderWarning[];
 }
 
@@ -165,15 +165,15 @@ export type RenderResult =
   | RenderOk
   | RenderUnsupported
   | RenderEmpty
-  | RenderInvalid;
+  | RenderError;
 
 /** What `prepareRender` gives: as `RenderResult`, with a prepared diagram
  *  in place of a drawn one. */
-export type PreparedResult =
-  | PreparedDiagram
+export type PrepareRenderResult =
+  | PreparedRender
   | RenderUnsupported
   | RenderEmpty
-  | RenderInvalid;
+  | RenderError;
 
 let tables: TextMeasurer | undefined;
 
@@ -214,8 +214,8 @@ function read(input: unknown, format: RenderDiagramOptions['format']): Read {
       return {
         ok: false,
         result: {
-          status: 'invalid',
-          reason: `The document is not valid JSON: ${messageOf(error)}`,
+          status: 'error',
+          message: `The document is not valid JSON: ${messageOf(error)}`,
           warnings: [],
         },
       };
@@ -254,7 +254,7 @@ function read(input: unknown, format: RenderDiagramOptions['format']): Read {
 async function prepare(
   input: unknown,
   options: RenderDiagramOptions
-): Promise<PreparedResult> {
+): Promise<PrepareRenderResult> {
   const given = read(input, options.format);
   if (!given.ok) return given.result;
   const warnings = given.warnings;
@@ -269,8 +269,8 @@ async function prepare(
     });
   if (coerced.notes.some(n => n.code === 'invalid-input'))
     return {
-      status: 'invalid',
-      reason: coerced.notes[0]?.message ?? 'The document could not be read.',
+      status: 'error',
+      message: coerced.notes[0]?.message ?? 'The document could not be read.',
       warnings,
     };
   const doc: DiagramDoc = options.direction
@@ -301,8 +301,8 @@ async function prepare(
     });
   if (!laid.ok)
     return {
-      status: 'invalid',
-      reason:
+      status: 'error',
+      message:
         laid.notes.find(n => n.code === 'engine-failed')?.message ??
         'The diagram could not be laid out.',
       warnings,
@@ -352,13 +352,13 @@ export async function renderDiagram(
 export async function prepareRender(
   input: RenderInput,
   options: RenderDiagramOptions = {}
-): Promise<PreparedResult> {
+): Promise<PrepareRenderResult> {
   try {
     return await prepare(input, options);
   } catch (error) {
     return {
-      status: 'invalid',
-      reason: `The diagram could not be drawn: ${messageOf(error)}`,
+      status: 'error',
+      message: `The diagram could not be drawn: ${messageOf(error)}`,
       warnings: [],
     };
   }
@@ -370,11 +370,11 @@ export async function prepareRender(
  * in dark costs little more than writing it once.
  */
 export function writePrepared(
-  prepared: PreparedDiagram,
-  options: WriteOptions = {}
+  prepared: PreparedRender,
+  options: WritePreparedOptions = {}
 ): string {
   return renderSvg(prepared.scene, {
-    colors: options.colors ?? 'auto',
+    colors: options.colors ?? 'system',
     description: options.description ?? prepared.description.text,
     ...(options.theme ? { theme: options.theme } : {}),
     ...(options.title ? { title: options.title } : {}),

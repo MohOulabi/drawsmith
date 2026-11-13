@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `certificate`: Phosphor's `certificate`. */
 export const certificateIcon: BuiltinIcon = {
   name: 'certificate',
-  source: 'phosphor',
+  library: 'phosphor',
   original: 'certificate',
   viewBox: [0, 0, 256, 256],
   paths: [

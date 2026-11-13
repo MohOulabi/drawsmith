@@ -1,8 +1,8 @@
-import { builtinIcons } from '@drawsmith/icons/all';
+import { builtinIconSet } from '@drawsmith/icons/all';
 import {
   Diagram,
   type DiagramHandle,
-  type DiagramState,
+  type DiagramSceneState,
 } from '@drawsmith/react';
 import { useEffect, useRef, useState } from 'react';
 import { Article } from './article';
@@ -33,23 +33,18 @@ interface Line {
 }
 
 /** Everything the diagram had to say, one line each. */
-function linesOf(state: DiagramState | null): Line[] {
+function linesOf(state: DiagramSceneState | null): Line[] {
   if (!state) return [];
   return [
     ...state.warnings.map((w, i) => ({
       key: `w${i}`,
-      where: `${w.line}:${w.column}`,
+      where:
+        w.from === 'mermaid'
+          ? `${w.line}:${w.column}`
+          : w.from === 'document'
+            ? w.path || 'doc'
+            : 'layout',
       text: w.message,
-    })),
-    ...state.notes.map((n, i) => ({
-      key: `n${i}`,
-      where: n.path || 'doc',
-      text: n.message,
-    })),
-    ...state.layoutNotes.map((n, i) => ({
-      key: `l${i}`,
-      where: 'layout',
-      text: n.message,
     })),
   ];
 }
@@ -69,12 +64,12 @@ function timingText(t: Timing | null): string {
     : `, drawn in ${t.ms} ms`;
 }
 
-function statusText(state: DiagramState | null, t: Timing | null): string {
+function statusText(state: DiagramSceneState | null, t: Timing | null): string {
   if (state?.streaming) return 'Arriving…';
   if (!state || state.status === 'loading') return 'Drawing…';
   if (state.pending) return 'Drawing…';
   switch (state.status) {
-    case 'ready': {
+    case 'ok': {
       const nodes = state.doc.nodes.length;
       return `${nodes} node${nodes === 1 ? '' : 's'}${timingText(t)}`;
     }
@@ -132,7 +127,7 @@ export function App({
     const first = SAMPLES[0]?.text;
     return typeof first === 'string' ? first : '';
   });
-  const [state, setState] = useState<DiagramState | null>(null);
+  const [state, setState] = useState<DiagramSceneState | null>(null);
   const [zoom, setZoom] = useState(1);
   const [timing, setTiming] = useState<Timing | null>(null);
   const drawnOnce = useRef(false);
@@ -169,9 +164,9 @@ export function App({
     setText(next);
   };
 
-  const onStateChange = (next: DiagramState) => {
+  const onStateChange = (next: DiagramSceneState) => {
     setState(next);
-    if (!next.pending && next.status === 'ready') {
+    if (!next.pending && next.status === 'ok') {
       setTiming({
         ms: Math.round(performance.now() - started.current),
         first: !drawnOnce.current,
@@ -295,7 +290,7 @@ export function App({
               /* Said outright, so typing in the editor is drawn at once
                  and only "Stream it" is treated as a reply arriving. */
               streaming={streaming}
-              icons={builtinIcons}
+              icons={builtinIconSet}
               /* This panel is a canvas of its own, so a swipe always pans it.
                The diagrams in the article below keep the default, which
                leaves the page's scrolling alone. */
@@ -307,7 +302,7 @@ export function App({
               className='zoom'
               role='toolbar'
               aria-label='Zoom'
-              hidden={state?.status !== 'ready'}
+              hidden={state?.status !== 'ok'}
             >
               <button
                 type='button'

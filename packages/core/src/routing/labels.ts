@@ -167,7 +167,7 @@ function len(a: Point, b: Point): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-function centred(c: Point, s: Size): Rect {
+function centerd(c: Point, s: Size): Rect {
   return { x: c.x - s.w / 2, y: c.y - s.h / 2, w: s.w, h: s.h };
 }
 
@@ -350,29 +350,29 @@ export function placeMiddleLabels(
     };
     // Clear of every node, whatever else it touches.
     const bare = (c: Point): boolean => {
-      const box = centred(c, label.size);
+      const box = centerd(c, label.size);
       for (const r of nodes.near(box)) if (overlaps(box, r)) return false;
       return true;
     };
     const { on, off, close } = spots(path.points, label);
-    const beside = () => close.find(c => free(centred(c, label.size), true));
+    const beside = () => close.find(c => free(centerd(c, label.size), true));
     const pick =
-      on.find(c => free(centred(c, label.size), true)) ??
+      on.find(c => free(centerd(c, label.size), true)) ??
       // Just beside the line, hiding no other edge, reads as this edge's
       // better than on it over another edge's line.
       (onLine ? undefined : beside()) ??
-      on.find(c => free(centred(c, label.size), false)) ??
+      on.find(c => free(centerd(c, label.size), false)) ??
       // Touching what is beside it, still on the line, before leaving it.
-      on.find(c => free(centred(c, label.size), false, 0)) ??
+      on.find(c => free(centerd(c, label.size), false, 0)) ??
       // On its line across a frame's border rather than beside it.
       (onLine ? on.find(bare) : undefined) ??
       (onLine ? beside() : undefined) ??
-      off.find(c => free(centred(c, label.size), false)) ??
+      off.find(c => free(centerd(c, label.size), false)) ??
       // Nowhere free: over another label or a frame's border rather than
       // over a node, on the line first.
       [...on, ...close, ...off].find(bare) ??
       (on[0] as Point);
-    const box = centred(pick, label.size);
+    const box = centerd(pick, label.size);
     path.label = box;
     solid.add(box, box);
   }
@@ -409,11 +409,11 @@ export function placeLabels(
   /** Boxes already taken, such as labels that are not being placed again. */
   taken: readonly Rect[] = []
 ): void {
-  const labelledOut = new Map<Id, number>();
+  const labeledOut = new Map<Id, number>();
   const list: MiddleLabel[] = [];
   for (const e of plan.edges)
     if (plan.labels.has(e.id))
-      labelledOut.set(e.from, (labelledOut.get(e.from) ?? 0) + 1);
+      labeledOut.set(e.from, (labeledOut.get(e.from) ?? 0) + 1);
   /* A node with several labelled ways out is a decision: each label names
      its branch. A class or entity box with several labelled relations is
      not; its labels name the relation and go in the middle. */
@@ -421,7 +421,7 @@ export function placeLabels(
   for (const e of plan.edges) {
     const size = plan.labels.get(e.id);
     if (!size || (plan.only && !plan.only.has(e.id))) continue;
-    const branch = (labelledOut.get(e.from) ?? 0) > 1 && !boxes.has(e.from);
+    const branch = (labeledOut.get(e.from) ?? 0) > 1 && !boxes.has(e.from);
     const slots = plan.slots?.get(e.id);
     list.push({
       id: e.id,

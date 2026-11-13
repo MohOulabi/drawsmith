@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `tablet`: Lucide's `tablet`. */
 export const tabletIcon: BuiltinIcon = {
   name: 'tablet',
-  source: 'lucide',
+  library: 'lucide',
   original: 'tablet',
   viewBox: [0, 0, 24, 24],
   paths: [

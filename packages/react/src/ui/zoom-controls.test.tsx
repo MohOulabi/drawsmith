@@ -20,7 +20,7 @@ async function setup() {
       <ZoomControls />
     </Kit>
   );
-  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
   const vp = seen.editor?.viewport;
   if (!vp) throw new Error('no view');
   return {

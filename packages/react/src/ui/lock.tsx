@@ -2,7 +2,7 @@
    everything selected is locked already. */
 
 import type { ReactNode } from 'react';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { useUiLabels } from './labels';
 import { allSelected, useRead } from './read';
 
@@ -15,6 +15,6 @@ export function useLockWord(
   const all = useRead(s => allSelected(s, 'locked'));
   if (!on) return undefined;
   return all
-    ? { label: words.unlock, icon: <Icon name='unlock' /> }
-    : { label: words.lock, icon: <Icon name='lock' /> };
+    ? { label: words.unlock, icon: <UiIcon name='unlock' /> }
+    : { label: words.lock, icon: <UiIcon name='lock' /> };
 }

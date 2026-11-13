@@ -9,11 +9,11 @@ import {
 } from '@drawsmith/core/edit';
 import {
   Canvas,
+  EditorRoot,
   type EditorSession,
   type KeyBinding,
   type LabelsInput,
-  Root,
-  useEditor,
+  useEditorSession,
 } from '@drawsmith/react/edit';
 import type { ReactNode } from 'react';
 import { type UiLabelsInput, UiLabelsProvider } from './labels';
@@ -39,26 +39,26 @@ export const DOC: DiagramDoc = {
 export const seen: { editor: EditorSession | null } = { editor: null };
 
 function Probe(): null {
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   return null;
 }
 
-/** A `Root` with a canvas and `children`, on platform `other`. */
+/** An `EditorRoot` with a canvas and `children`, on platform `other`. */
 export function Kit(props: {
   store: DiagramStore;
   children?: ReactNode;
   labels?: LabelsInput;
   ui?: UiLabelsInput;
   canvas?: boolean;
-  keymap?: (defaults: readonly KeyBinding[]) => readonly KeyBinding[];
+  bindings?: (defaults: readonly KeyBinding[]) => readonly KeyBinding[];
   commands?: CommandRegistry;
 }): ReactNode {
   return (
-    <Root
+    <EditorRoot
       store={props.store}
       platform='other'
       {...(props.labels ? { labels: props.labels } : {})}
-      {...(props.keymap ? { keymap: props.keymap } : {})}
+      {...(props.bindings ? { bindings: props.bindings } : {})}
       {...(props.commands ? { commands: props.commands } : {})}
     >
       <UiLabelsProvider {...(props.ui ? { labels: props.ui } : {})}>
@@ -66,7 +66,7 @@ export function Kit(props: {
         {props.children}
         {props.canvas === false ? null : <Canvas />}
       </UiLabelsProvider>
-    </Root>
+    </EditorRoot>
   );
 }
 

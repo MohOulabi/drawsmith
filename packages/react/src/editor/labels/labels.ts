@@ -14,8 +14,8 @@ export interface ElementCounts {
 /** What a copy, cut or paste did, as the clipboard tells it. */
 export interface ClipboardSummary extends ElementCounts {
   readonly operation: 'copy' | 'cut' | 'paste';
-  readonly status: 'done' | 'unsupported' | 'too-large' | 'failed';
-  /** For `unsupported`, the Mermaid keyword; for `failed`, why. */
+  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
+  /** For `unsupported`, the Mermaid keyword; for `error`, why. */
   readonly detail?: string | undefined;
 }
 
@@ -77,7 +77,7 @@ export type SessionActionName =
   | 'undo'
   | 'redo'
   | 'delete'
-  | 'select-all'
+  | 'selectAll'
   | 'escape';
 
 /** The session's own actions that only keys and `EditorSession.perform` reach:
@@ -85,31 +85,31 @@ export type SessionActionName =
  *  element and pasting it onto others, and moving the selection from
  *  element to element. */
 export type SessionKeyActionName =
-  | 'select-connected'
-  | 'select-reachable'
-  | 'copy-style'
-  | 'paste-style'
+  | 'selectConnected'
+  | 'selectReachable'
+  | 'copyStyle'
+  | 'pasteStyle'
   | WalkActionName;
 
 /** The actions that move the selection from element to element. */
 export type WalkActionName =
-  | 'select-next'
-  | 'select-previous'
-  | 'extend-next'
-  | 'extend-previous'
-  | 'select-left'
-  | 'select-right'
-  | 'select-up'
-  | 'select-down'
-  | 'select-inside'
-  | 'select-outside'
-  | 'follow-edge';
+  | 'selectNext'
+  | 'selectPrevious'
+  | 'extendNext'
+  | 'extendPrevious'
+  | 'selectLeft'
+  | 'selectRight'
+  | 'selectUp'
+  | 'selectDown'
+  | 'selectInside'
+  | 'selectOutside'
+  | 'followEdge';
 
 /** The tools the session reads a press with. */
-export type ToolName = 'select' | 'connect' | 'connect-many' | 'place';
+export type ToolName = 'select' | 'connect' | 'connectMany' | 'place';
 
 /**
- * Everything the editor says. A host passes a part of it to `Root` (or to
+ * Everything the editor says. A host passes a part of it to `EditorRoot` (or to
  * a `Canvas` outside one) and the rest stays English. Every key is
  * required here, so a full dictionary for another language that misses
  * one does not compile.
@@ -136,7 +136,7 @@ export interface Labels {
   /** Said when a field closes with the text it had. */
   readonly fieldUnchanged: string;
   /** Said when a field is cancelled. */
-  readonly fieldCancelled: string;
+  readonly fieldCanceled: string;
   /** What a copy, cut or paste did, for a host to say. */
   clipboard(result: ClipboardSummary): string;
   /** Why a paste of Mermaid text gave nothing. */
@@ -172,7 +172,7 @@ export interface Labels {
   readonly autoLayoutLocked: string;
 }
 
-/** A part of a dictionary, as `Root` and `Canvas` take it. */
+/** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
 export type LabelsInput = Partial<
   Omit<Labels, 'tools' | 'commands' | 'actions'>
 > & {
@@ -231,12 +231,12 @@ export const DEFAULT_LABELS: Labels = {
     `${name}: Enter saves, Shift+Enter adds a line, Escape cancels.`,
   fieldSaved: 'Saved.',
   fieldUnchanged: 'Nothing changed.',
-  fieldCancelled: 'Editing cancelled.',
+  fieldCanceled: 'Editing cancelled.',
   clipboard: r => {
     if (r.status === 'too-large') return 'Too much text to paste.';
     if (r.status === 'unsupported')
       return `${r.detail ?? 'This'} diagrams cannot be pasted yet.`;
-    if (r.status === 'failed')
+    if (r.status === 'error')
       return `Nothing was pasted${r.detail ? `: ${r.detail}` : '.'}`;
     const what = counted(r) || 'nothing';
     const done = { copy: 'copied', cut: 'cut', paste: 'pasted' }[r.operation];
@@ -248,7 +248,7 @@ export const DEFAULT_LABELS: Labels = {
   tools: {
     select: 'Select',
     connect: 'Connect',
-    'connect-many': 'Connect many',
+    connectMany: 'Connect many',
     place: 'Add',
   },
   shape: name => SHAPE_NAMES[name] ?? wordsOf(name),
@@ -307,23 +307,23 @@ export const DEFAULT_LABELS: Labels = {
     undo: 'Undo',
     redo: 'Redo',
     delete: 'Delete',
-    'select-all': 'Select all',
+    selectAll: 'Select all',
     escape: 'Clear selection',
-    'select-connected': 'Select connected',
-    'select-reachable': 'Select all connected',
-    'copy-style': 'Copy style',
-    'paste-style': 'Paste style',
-    'select-next': 'Select next',
-    'select-previous': 'Select previous',
-    'extend-next': 'Add next to selection',
-    'extend-previous': 'Add previous to selection',
-    'select-left': 'Select to the left',
-    'select-right': 'Select to the right',
-    'select-up': 'Select above',
-    'select-down': 'Select below',
-    'select-inside': 'Select inside',
-    'select-outside': 'Select outside',
-    'follow-edge': 'Follow edge',
+    selectConnected: 'Select connected',
+    selectReachable: 'Select all connected',
+    copyStyle: 'Copy style',
+    pasteStyle: 'Paste style',
+    selectNext: 'Select next',
+    selectPrevious: 'Select previous',
+    extendNext: 'Add next to selection',
+    extendPrevious: 'Add previous to selection',
+    selectLeft: 'Select to the left',
+    selectRight: 'Select to the right',
+    selectUp: 'Select above',
+    selectDown: 'Select below',
+    selectInside: 'Select inside',
+    selectOutside: 'Select outside',
+    followEdge: 'Follow edge',
   },
   lineName: (from, to) => `${from} to ${to}`,
   styleCopied: 'Style copied.',

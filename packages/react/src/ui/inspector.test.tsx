@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ColourPickerProps } from './fields';
+import type { ColorPickerProps } from './fields';
 import { Inspector } from './inspector';
 import { Kit, store } from './test-kit';
 
@@ -46,12 +46,12 @@ const SIZED: DiagramDoc = {
 
 function setup(
   doc: DiagramDoc = SIZED,
-  picker?: (p: ColourPickerProps) => null | React.ReactElement
+  picker?: (p: ColorPickerProps) => null | React.ReactElement
 ) {
   const s = store(doc);
   render(
     <Kit store={s} canvas={false}>
-      <Inspector {...(picker ? { colourPicker: picker } : {})} />
+      <Inspector {...(picker ? { colorPicker: picker } : {})} />
     </Kit>
   );
   return s;
@@ -70,7 +70,7 @@ function fill(id: string, s: ReturnType<typeof store>): unknown {
 const pickerSaw: unknown[] = [];
 
 /** A host's own colour picker: the browser's. */
-function Picker(p: ColourPickerProps) {
+function Picker(p: ColorPickerProps) {
   pickerSaw.push(p.value);
   return (
     <input
@@ -361,7 +361,7 @@ describe('Inspector', () => {
       </Kit>
     );
     const panel = screen.getByRole('region', { name: 'Inspector' });
-    expect(panel.className).toBe('ds-ui-inspector none');
+    expect(panel.className).toBe('drawsmith-ui-inspector none');
     const flag = screen.getByRole('checkbox', { name: 'Flag' });
     expect((flag as HTMLInputElement).indeterminate).toBe(true);
     fireEvent.click(flag);

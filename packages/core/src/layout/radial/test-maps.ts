@@ -186,7 +186,7 @@ export function radialFixtures(): [string, DiagramDoc][] {
         ],
         groups: [
           { id: 'build', label: 'Build team' },
-          { id: 'inner', label: 'Editor', parent: 'build' },
+          { id: 'inner', label: 'Editor', group: 'build' },
           { id: 'odd', label: 'Not one branch' },
         ],
       },

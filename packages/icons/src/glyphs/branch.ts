@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `branch`: Lucide's `git-branch`. */
 export const branchIcon: BuiltinIcon = {
   name: 'branch',
-  source: 'lucide',
+  library: 'lucide',
   original: 'git-branch',
   viewBox: [0, 0, 24, 24],
   paths: [

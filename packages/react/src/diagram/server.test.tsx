@@ -7,16 +7,16 @@ import { Diagram } from './diagram';
 describe('Diagram on a server', () => {
   it('renders its loading state', () => {
     const html = renderToString(
-      <Diagram source={'flowchart LR\n  a --> b'} theme='auto' />
+      <Diagram source={'flowchart LR\n  a --> b'} colors='system' />
     );
-    expect(html).toContain('data-status="loading"');
+    expect(html).toContain('data-drawsmith-status="loading"');
     expect(html).not.toContain('data-theme');
     expect(html).not.toContain('<svg');
   });
 
   it('renders the host loading view and a fixed theme', () => {
     const html = renderToString(
-      <Diagram doc={{}} theme='dark' renderLoading={() => 'Wait'} />
+      <Diagram doc={{}} colors='dark' renderLoading={() => 'Wait'} />
     );
     expect(html).toContain('data-theme="dark"');
     expect(html).toContain('Wait');

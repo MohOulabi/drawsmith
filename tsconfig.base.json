@@ -40,7 +40,9 @@
     "paths": {
       "@drawsmith/*": ["./packages/*/src/index.ts"],
       "@drawsmith/core/edit": ["./packages/core/src/edit.ts"],
-      "@drawsmith/core/geometry": ["./packages/core/src/geometry/query.ts"],
+      "@drawsmith/core/diagram-index": [
+        "./packages/core/src/geometry/query.ts"
+      ],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
       "@drawsmith/core/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"
@@ -53,7 +55,7 @@
       ],
       "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
       "@drawsmith/core/mermaid/load": ["./packages/core/src/mermaid/load.ts"],
-      "@drawsmith/core/mermaid/read/*": [
+      "@drawsmith/core/internal/mermaid/read/*": [
         "./packages/core/src/mermaid/read/*.ts"
       ],
       "@drawsmith/core/mermaid/write": [
@@ -63,13 +65,13 @@
       "@drawsmith/core/routing": ["./packages/core/src/routing/index.ts"],
       "@drawsmith/core/routing/edit": ["./packages/core/src/routing/edit.ts"],
       "@drawsmith/core/svg": ["./packages/core/src/svg/index.ts"],
-      "@drawsmith/export/flatten": ["./packages/export/src/flatten/index.ts"],
+      "@drawsmith/core/svg/selection": ["./packages/core/src/svg/selection.ts"],
       "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
       "@drawsmith/react/edit": ["./packages/react/src/edit.ts"],
       "@drawsmith/react/ui": ["./packages/react/src/ui.ts"],
-      "@drawsmith/react/content": ["./packages/react/src/content.ts"]
+      "@drawsmith/react/internal/content": ["./packages/react/src/content.ts"]
     }
   }
 }

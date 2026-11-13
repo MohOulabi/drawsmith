@@ -134,7 +134,7 @@ try {
   }
 
   const PAGE = 'window.customPage';
-  const ED = `${PAGE}.canvas.current.getEditor()`;
+  const ED = `${PAGE}.canvas.current.getSession()`;
   const STORE = `${PAGE}.store`;
   const VIEWER = `${PAGE}.diagram.current`;
 
@@ -176,9 +176,9 @@ try {
   const cardBoxes = (view: string, part = 'node') =>
     evaluate<Record<string, Box>>(`(() => {
       const out = {};
-      for (const el of document.querySelectorAll('${view} .ds-content > [data-part="${part}"]')) {
+      for (const el of document.querySelectorAll('${view} .drawsmith-content > [data-drawsmith-part="${part}"]')) {
         const r = el.getBoundingClientRect();
-        out[el.getAttribute('data-id')] = { x: r.left, y: r.top, w: r.width, h: r.height };
+        out[el.getAttribute('data-drawsmith-id')] = { x: r.left, y: r.top, w: r.width, h: r.height };
       }
       return out;
     })()`);
@@ -206,7 +206,7 @@ try {
       let off = 0;
       for (const b of ed.getGeometry().nodes) {
         if (!want.includes(b.id)) continue;
-        const el = document.querySelector('.custom-editor .ds-content > [data-part="node"][data-id="' + b.id + '"]');
+        const el = document.querySelector('.custom-editor .drawsmith-content > [data-drawsmith-part="node"][data-drawsmith-id="' + b.id + '"]');
         if (!el) return 99;
         const r = el.getBoundingClientRect();
         const p = ed.viewport.toClient(b.x, b.y);
@@ -218,10 +218,10 @@ try {
   const viewerShapes = () =>
     evaluate<Record<string, Box>>(`(() => {
       const out = {};
-      for (const g of document.querySelectorAll('.custom-viewer svg [data-kind="node"][data-id]')) {
-        const shape = g.querySelector('.ds-shape') ?? g;
+      for (const g of document.querySelectorAll('.custom-viewer svg [data-drawsmith-kind="node"][data-drawsmith-id]')) {
+        const shape = g.querySelector('.drawsmith-shape') ?? g;
         const r = shape.getBoundingClientRect();
-        out[g.getAttribute('data-id')] = { x: r.left, y: r.top, w: r.width, h: r.height };
+        out[g.getAttribute('data-drawsmith-id')] = { x: r.left, y: r.top, w: r.width, h: r.height };
       }
       return out;
     })()`);
@@ -248,13 +248,13 @@ try {
         let last = '';
         const look = when => {
           const shapes = {};
-          for (const g of root.querySelectorAll('svg.ds-diagram [data-kind="node"][data-id]')) {
-            const r = (g.querySelector('.ds-shape') ?? g).getBoundingClientRect();
-            shapes[g.getAttribute('data-id')] = r;
+          for (const g of root.querySelectorAll('svg.drawsmith-diagram [data-drawsmith-kind="node"][data-drawsmith-id]')) {
+            const r = (g.querySelector('.drawsmith-shape') ?? g).getBoundingClientRect();
+            shapes[g.getAttribute('data-drawsmith-id')] = r;
           }
           const cards = {};
-          for (const el of root.querySelectorAll('.ds-content > [data-part="node"]')) {
-            cards[el.getAttribute('data-id')] = el.getBoundingClientRect();
+          for (const el of root.querySelectorAll('.drawsmith-content > [data-drawsmith-part="node"]')) {
+            cards[el.getAttribute('data-drawsmith-id')] = el.getBoundingClientRect();
           }
           for (const [id, c] of Object.entries(cards)) {
             carded.add(id);
@@ -305,7 +305,7 @@ try {
   await browser.goto(`${ORIGIN}/custom.html`);
   const editorReady = () =>
     until(
-      `!!${PAGE}?.canvas.current?.getEditor() && ${ED}.getStatus() === 'ready' && !!${ED}.getGeometry()`
+      `!!${PAGE}?.canvas.current?.getSession() && ${ED}.getStatus() === 'ok' && !!${ED}.getGeometry()`
     );
   check('the editor draws the diagram', await editorReady());
   check(
@@ -321,13 +321,13 @@ try {
   check(
     'the plain node keeps its drawn label in both',
     await evaluate<boolean>(
-      `['.custom-viewer', '.custom-editor'].every(v => [...document.querySelectorAll(v + ' svg [data-kind="node"][data-id="plain"] text')].some(t => t.textContent === 'A plain node'))`
+      `['.custom-viewer', '.custom-editor'].every(v => [...document.querySelectorAll(v + ' svg [data-drawsmith-kind="node"][data-drawsmith-id="plain"] text')].some(t => t.textContent === 'A plain node'))`
     )
   );
   check(
     'a card node keeps its shape and loses its drawn label',
     await evaluate<boolean>(
-      `['.custom-viewer', '.custom-editor'].every(v => { const g = document.querySelector(v + ' svg [data-kind="node"][data-id="orders"]'); return !!g && !!g.querySelector('path') && g.querySelectorAll('text').length === 0; })`
+      `['.custom-viewer', '.custom-editor'].every(v => { const g = document.querySelector(v + ' svg [data-drawsmith-kind="node"][data-drawsmith-id="orders"]'); return !!g && !!g.querySelector('path') && g.querySelectorAll('text').length === 0; })`
     )
   );
 
@@ -648,7 +648,7 @@ try {
     check(
       'and the plain label of the other edge is still drawn',
       await evaluate<boolean>(
-        `[...document.querySelectorAll('.custom-editor svg [data-kind="edge"][data-id="ships"] text')].some(t => t.textContent === 'ships')`
+        `[...document.querySelectorAll('.custom-editor svg [data-drawsmith-kind="edge"][data-drawsmith-id="ships"] text')].some(t => t.textContent === 'ships')`
       )
     );
   }
@@ -675,7 +675,7 @@ try {
   check(
     'a card without controls is hidden from assistive technology, the counter is not',
     await evaluate<boolean>(
-      `document.querySelector('.custom-editor .ds-content [data-id="orders"]').getAttribute('aria-hidden') === 'true' && !document.querySelector('.custom-editor .ds-content [data-id="counter"]').hasAttribute('aria-hidden')`
+      `document.querySelector('.custom-editor .drawsmith-content [data-drawsmith-id="orders"]').getAttribute('aria-hidden') === 'true' && !document.querySelector('.custom-editor .drawsmith-content [data-drawsmith-id="counter"]').hasAttribute('aria-hidden')`
     )
   );
   await browser.emulateMedia({ colorScheme: 'dark' });
@@ -767,7 +767,7 @@ try {
     const middle = await evaluate<string>(`(() => {
       const ed = ${ED};
       const r = document.querySelector('.custom-editor').getBoundingClientRect();
-      const c = ed.viewport.toContent(r.left + r.width / 2, r.top + r.height / 2);
+      const c = ed.viewport.toCanvas(r.left + r.width / 2, r.top + r.height / 2);
       let best = '';
       let d = Infinity;
       for (const b of ed.getGeometry().nodes) {
@@ -849,7 +849,7 @@ try {
     const id = await evaluate<string>(`(() => {
       const ed = ${ED};
       const r = document.querySelector('.custom-editor').getBoundingClientRect();
-      const c = ed.viewport.toContent(r.left + r.width / 2, r.top + r.height / 2);
+      const c = ed.viewport.toCanvas(r.left + r.width / 2, r.top + r.height / 2);
       let best = '';
       let d = Infinity;
       for (const b of ed.getGeometry().nodes) {
@@ -873,7 +873,7 @@ try {
       // Where the drawing shows the node, which may be its item moved by
       // a transform. Both are read in one call, so in one frame.
       const both = await evaluate<{ drawn: Box; card: Box }>(
-        `(() => { const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { drawn: box(document.querySelector('.custom-editor svg [data-kind="node"][data-id="${id}"] .ds-shape')), card: box(document.querySelector('.custom-editor .ds-content > [data-part="node"][data-id="${id}"]')) }; })()`
+        `(() => { const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { drawn: box(document.querySelector('.custom-editor svg [data-drawsmith-kind="node"][data-drawsmith-id="${id}"] .drawsmith-shape')), card: box(document.querySelector('.custom-editor .drawsmith-content > [data-drawsmith-part="node"][data-drawsmith-id="${id}"]')) }; })()`
       );
       off = Math.max(off, worst({ [id]: both.drawn }, { [id]: both.card }).off);
     }

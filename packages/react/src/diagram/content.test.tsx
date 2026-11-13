@@ -79,14 +79,12 @@ function row(count: number, columns = count) {
   const measured = measure(doc, { shapes: SHAPES, measurer: MEASURER });
   const scene = buildScene(doc, measured, geometry, { shapes: SHAPES });
   const prepared: PreparedDiagram = {
-    status: 'ready',
+    status: 'ok',
     scene,
     doc,
     geometry,
     description: describeDoc(doc),
     warnings: [],
-    notes: [],
-    layoutNotes: [],
     key: inputFingerprint(undefined, doc),
   };
   return { doc, geometry, scene, prepared };
@@ -179,7 +177,7 @@ describe('resolveContent', () => {
     expect(calls).toEqual(['n2', 'n3']);
     calls.length = 0;
     // One node relabelled: that one only.
-    const relabelled: DiagramDoc = {
+    const relabeled: DiagramDoc = {
       ...movedDoc,
       nodes: movedDoc.nodes.map(n =>
         n.id === 'n0' ? { ...n, label: 'New' } : n
@@ -190,7 +188,7 @@ describe('resolveContent', () => {
       input({
         renderNode,
         geometry: moved,
-        doc: relabelled,
+        doc: relabeled,
         selection: ['n2'],
         hover: 'n3',
       })
@@ -208,11 +206,17 @@ describe('resolveContent', () => {
           return undefined;
         },
         selection: ['n1'],
-        theme: 'dark',
+        colorMode: 'dark',
       })
     );
     expect(seen).toEqual([
-      { width: 120, height: 60, selected: true, hovered: false, theme: 'dark' },
+      {
+        width: 120,
+        height: 60,
+        selected: true,
+        hovered: false,
+        colorMode: 'dark',
+      },
     ]);
   });
 
@@ -332,16 +336,16 @@ describe('Diagram with content', () => {
     await waitFor(() =>
       expect(container.querySelectorAll('[data-card]').length).toBe(2)
     );
-    const layer = container.querySelector('.ds-content') as HTMLElement;
+    const layer = container.querySelector('.drawsmith-content') as HTMLElement;
     expect(layer.style.pointerEvents).toBe('none');
     expect(layer.textContent).toContain('n0');
     const card = container.querySelector(
-      'svg [data-kind="node"][data-id="n0"]'
+      'svg [data-drawsmith-kind="node"][data-drawsmith-id="n0"]'
     );
     expect(card?.querySelector('path')).not.toBeNull();
     expect(card?.querySelector('text')).toBeNull();
     const plain = container.querySelector(
-      'svg [data-kind="node"][data-id="n1"]'
+      'svg [data-drawsmith-kind="node"][data-drawsmith-id="n1"]'
     );
     expect(plain?.querySelector('text')?.textContent).toBe('Node 1');
     // The node keeps its name for a screen reader; the content says
@@ -349,7 +353,7 @@ describe('Diagram with content', () => {
     expect(card?.getAttribute('aria-label')).toMatch(/^Node 0\b/);
     expect(
       container
-        .querySelector('.ds-content [data-id="n0"]')
+        .querySelector('.drawsmith-content [data-drawsmith-id="n0"]')
         ?.getAttribute('aria-hidden')
     ).toBe('true');
   });
@@ -367,10 +371,13 @@ describe('Diagram with content', () => {
     );
     await waitFor(() =>
       expect(
-        container.querySelector('.ds-content [data-id="n0"]')?.textContent
+        container.querySelector('.drawsmith-content [data-drawsmith-id="n0"]')
+          ?.textContent
       ).toBe('bare')
     );
-    const g = container.querySelector('svg [data-kind="node"][data-id="n0"]');
+    const g = container.querySelector(
+      'svg [data-drawsmith-kind="node"][data-drawsmith-id="n0"]'
+    );
     const paths = [...(g?.querySelectorAll('path') ?? [])];
     expect(paths.length).toBeGreaterThan(0);
     for (const p of paths) {
@@ -388,7 +395,7 @@ describe('Diagram with content', () => {
         prepared={prepared}
         renderNode={n =>
           n.id === 'n0' ? (
-            <button type='button' data-ds-interactive>
+            <button type='button' data-drawsmith-interactive>
               Go
             </button>
           ) : undefined
@@ -396,16 +403,18 @@ describe('Diagram with content', () => {
       />
     );
     await waitFor(() =>
-      expect(container.querySelector('.ds-content button')).not.toBeNull()
+      expect(
+        container.querySelector('.drawsmith-content button')
+      ).not.toBeNull()
     );
     expect(
       container
-        .querySelector('.ds-content [data-id="n0"]')
+        .querySelector('.drawsmith-content [data-drawsmith-id="n0"]')
         ?.hasAttribute('aria-hidden')
     ).toBe(false);
-    expect(container.querySelector('.ds-content style')?.textContent).toContain(
-      '[data-ds-interactive]{pointer-events:auto'
-    );
+    expect(
+      container.querySelector('.drawsmith-content style')?.textContent
+    ).toContain('[data-drawsmith-interactive]{pointer-events:auto');
   });
 
   it('renders no content again while the view pans and zooms', async () => {
@@ -425,7 +434,7 @@ describe('Diagram with content', () => {
       expect(container.querySelectorAll('[data-card]').length).toBe(2)
     );
     const before = new Map(counts);
-    const layer = container.querySelector('.ds-content') as HTMLElement;
+    const layer = container.querySelector('.drawsmith-content') as HTMLElement;
     const transform = layer.style.transform;
     await act(async () => {
       ref.current?.zoomTo(2);
@@ -454,7 +463,9 @@ describe('Diagram with content', () => {
     );
     const svg = container.querySelector('svg') as SVGSVGElement;
     const n0 = () =>
-      container.querySelector('svg [data-kind="node"][data-id="n0"]');
+      container.querySelector(
+        'svg [data-drawsmith-kind="node"][data-drawsmith-id="n0"]'
+      );
     expect(n0()?.querySelector('text')).toBeNull();
     // At a zoom of 0.1 the labels are under 2 px on screen.
     await act(async () => {
@@ -515,7 +526,7 @@ describe('Diagram with content', () => {
       // near the view keeps its content.
       await waitFor(() => {
         const mounted = container.querySelectorAll(
-          '.ds-content [data-part]'
+          '.drawsmith-content [data-drawsmith-part]'
         ).length;
         expect(mounted).toBeGreaterThan(0);
         expect(mounted).toBeLessThan(1200 / 4);
@@ -537,7 +548,7 @@ describe('Diagram with content', () => {
         nodeSize: n => (n.id === 'a' ? { w: 240, h: 130 } : undefined),
       }
     );
-    if (plain?.status !== 'ready' || sized?.status !== 'ready')
+    if (plain?.status !== 'ok' || sized?.status !== 'ok')
       throw new Error('not drawn');
     const a = sized.geometry.nodes.find(n => n.id === 'a');
     expect([a?.w, a?.h]).toEqual([240, 130]);
@@ -555,7 +566,7 @@ describe('Diagram with content', () => {
         worker={false}
         nodeSize={n => (n.id === 'a' ? { w: 222, h: 111 } : undefined)}
         onStateChange={s => {
-          if (s.status === 'ready') {
+          if (s.status === 'ok') {
             const a = s.geometry.nodes.find(n => n.id === 'a');
             if (a) states.push({ w: a.w, h: a.h });
           }

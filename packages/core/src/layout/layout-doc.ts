@@ -47,8 +47,8 @@ export interface LayoutDocOptions {
   worker?: LayoutWorkerFactory | false;
   /** Who routes the edges of a document laid out layered: `elk`, the
    *  layout engine's own routes; `router`, the orthogonal edge router over
-   *  ELK's boxes; or `auto`, both, keeping whichever reads better (see
-   *  `routing/score.ts`), and ELK's alone above `AUTO_ROUTE_LIMIT` edges.
+   *  ELK's boxes; or `auto`, both, keeping whichever reads better, and
+   *  ELK's alone above 300 edges.
    *  Absent: `auto`. Documents whose nodes all have positions are always
    *  routed by the router. */
   routes?: EdgeRoutes;
@@ -66,9 +66,8 @@ export interface LayoutDocOptions {
    *  have grown, and nodes new since are placed beside their neighbours,
    *  so nothing that was drawn jumps. Read for graph documents laid out
    *  layered (not with `positions: 'fresh'`), for sequence documents,
-   *  whose lifelines keep their columns (see `sequence/columns.ts`), and
-   *  for radial documents, whose branches keep their sides and places
-   *  (see `radial/kept.ts`). */
+   *  whose lifelines keep their columns, and for radial documents, whose
+   *  branches keep their sides and places. */
   previous?: Geometry;
 }
 
@@ -127,7 +126,7 @@ export interface NotLaidOut {
 }
 
 /** What `layoutDoc` gives. */
-export type LayoutOutcome = LaidOut | NotLaidOut;
+export type LayoutDocResult = LaidOut | NotLaidOut;
 
 function aborted(notes: LayoutNote[]): NotLaidOut {
   notes.push(layoutNote('aborted', 'The layout was cancelled.'));
@@ -176,8 +175,7 @@ function notLoaded(name: string, error: unknown): string {
  *   layout) are laid out round their root with no engine: first-level
  *   branches on both sides, each subtree in a band of its own, curved
  *   edges from parent to child. Positions already in the document are not
- *   kept; a tree drawn in `previous` grows from there. See
- *   `radial/layout-radial.ts`.
+ *   kept; a tree drawn in `previous` grows from there.
  *
  * The same document and sizes always give the same geometry, byte for byte,
  * in every engine. Never throws and never changes its input.
@@ -186,7 +184,7 @@ export async function layoutDoc(
   doc: DiagramDoc,
   sizes: Sizes,
   options: LayoutDocOptions = {}
-): Promise<LayoutOutcome> {
+): Promise<LayoutDocResult> {
   const notes: LayoutNote[] = [];
   try {
     return await run(doc, sizes, options, notes);
@@ -200,7 +198,7 @@ async function run(
   sizes: Sizes,
   o: LayoutDocOptions,
   notes: LayoutNote[]
-): Promise<LayoutOutcome> {
+): Promise<LayoutDocResult> {
   const shapes = o.shapes ?? defaultShapeRegistry;
   if (o.signal?.aborted) return aborted(notes);
   if (isSequence(doc)) {
@@ -397,7 +395,7 @@ async function runCustom(
   shapes: ShapeRegistry,
   name: string,
   notes: LayoutNote[]
-): Promise<LayoutOutcome | undefined> {
+): Promise<LayoutDocResult | undefined> {
   const engine = o.layouts?.get(name);
   if (!engine) {
     notes.push(

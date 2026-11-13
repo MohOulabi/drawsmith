@@ -26,26 +26,26 @@ export const DEFAULT_OUT: string = join(HERE, '..', 'proof');
 const PAGE_CSS = `
 body {
   margin: 0;
-  background: var(--ds-surface);
-  color: var(--ds-ink);
-  font: 16px/1.6 var(--ds-font);
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
+  font: 16px/1.6 var(--drawsmith-font);
 }
 main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
 header { display: flex; justify-content: flex-end; }
 button {
   font: inherit;
   color: inherit;
-  background: var(--ds-bg);
-  border: 1px solid var(--ds-muted);
+  background: var(--drawsmith-bg);
+  border: 1px solid var(--drawsmith-muted);
   border-radius: 6px;
   padding: 4px 12px;
   cursor: pointer;
 }
 figure.drawsmith { margin: 24px 0; }
 figure.drawsmith svg { display: block; border-radius: 8px; }
-.drawsmith-note { color: var(--ds-muted); font-size: 14px; }
-pre { background: var(--ds-bg); padding: 12px; border-radius: 8px; overflow: auto; }
-code { font-family: var(--ds-font-mono); }
+.drawsmith-note { color: var(--drawsmith-muted); font-size: 14px; }
+pre { background: var(--drawsmith-bg); padding: 12px; border-radius: 8px; overflow: auto; }
+code { font-family: var(--drawsmith-font-mono); }
 `;
 
 /* The site's own switch, not part of any diagram: it sets the class that
@@ -69,7 +69,7 @@ export async function buildProof(
       .use(remarkParse)
       .use(remarkRehype)
       .use(rehypeDrawsmith, {
-        theme: 'auto',
+        colors: 'page',
         cache: false,
         onDiagram: event => events.push(event),
       })

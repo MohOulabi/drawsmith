@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   useCommand,
-  useDiagram,
+  useDoc,
   useHistory,
   useLayers,
   useNode,
@@ -12,10 +12,10 @@ import {
   useStyle,
 } from '../hooks';
 import { row } from '../hooks/test-root';
-import { Root } from './root';
+import { EditorRoot } from './root';
 
 function Summary() {
-  const { doc, version } = useDiagram();
+  const { doc, version } = useDoc();
   const node = useNode('n1');
   const { ids } = useSelection();
   const { canUndo } = useHistory();
@@ -30,21 +30,21 @@ function Summary() {
 }
 
 // No DOM here: a server renders the first state and nothing else.
-describe('Root on a server', () => {
+describe('EditorRoot on a server', () => {
   it('renders the hooks over the first document', () => {
     const html = renderToString(
-      <Root defaultDoc={row(3)}>
+      <EditorRoot defaultDoc={row(3)}>
         <Summary />
-      </Root>
+      </EditorRoot>
     );
     expect(html).toBe('<p>3 0 Node 1 [] false 3 undefined false</p>');
   });
 
   it('renders a controlled document', () => {
     const html = renderToString(
-      <Root doc={row(2)}>
+      <EditorRoot doc={row(2)}>
         <Summary />
-      </Root>
+      </EditorRoot>
     );
     expect(html).toContain('<p>2 0 Node 1 []');
   });
@@ -55,9 +55,9 @@ describe('Root on a server', () => {
     const onOps = vi.spyOn(store, 'onOps');
     const load = vi.spyOn(store, 'load');
     renderToString(
-      <Root store={store} doc={row(5)} onOps={() => {}}>
+      <EditorRoot store={store} doc={row(5)} onOps={() => {}}>
         <Summary />
-      </Root>
+      </EditorRoot>
     );
     expect(onOps).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();

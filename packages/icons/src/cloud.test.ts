@@ -49,7 +49,7 @@ describe('cloudIconSet', () => {
   it('draws in the node colour only when asked', () => {
     const aws = cloudIconSet([{ path: 'a_64.svg', svg: S3 }], {
       prefix: 'aws',
-      colors: 'mono',
+      glyphColors: 'mono',
     });
     expect(aws.get('aws:a')?.paths.every(p => p.color === undefined)).toBe(
       true

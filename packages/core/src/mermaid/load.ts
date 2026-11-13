@@ -8,14 +8,14 @@
  * `@drawsmith/core/mermaid`, which holds every reader and needs no waiting.
  */
 import { readScanned, scanText } from '../mermaid-parser/front';
-import type { FromMermaidOptions, MermaidImport } from './from-mermaid';
+import type { FromMermaidOptions, FromMermaidResult } from './from-mermaid';
 import type { MermaidReader, ReadType } from './reader';
 import { readerNotLoaded, readParsed } from './reader';
 
 export type {
   FromMermaidOptions,
+  FromMermaidResult,
   MermaidEmpty,
-  MermaidImport,
   MermaidImported,
   MermaidTree,
   MermaidUnsupported,
@@ -27,7 +27,7 @@ export type {
 } from './warnings';
 
 /* Each import names the reader's source file; built, it names the
-   published entry, `@drawsmith/core/mermaid/read/<type>` (see
+   published entry, `@drawsmith/core/internal/mermaid/read/<type>` (see
    bunup.config.ts), so the reader stays a file of its own. */
 const LOADERS: Record<ReadType, () => Promise<{ READER: MermaidReader }>> = {
   flowchart: () => import('./read/flowchart'),
@@ -75,7 +75,7 @@ function noDoc(): never {
 export async function loadMermaid(
   text: string,
   options: FromMermaidOptions = {}
-): Promise<MermaidImport> {
+): Promise<FromMermaidResult> {
   const streaming = options.streaming === true;
   const scanned = scanText(text, { streaming });
   const type = scanned.type;

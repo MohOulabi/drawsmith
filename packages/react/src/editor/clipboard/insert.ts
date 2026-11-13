@@ -4,7 +4,7 @@
 
 import type { DiagramDoc } from '@drawsmith/core';
 import {
-  type ApplyOutcome,
+  type ApplyResult,
   type DiagramStore,
   type Op,
   paste,
@@ -17,12 +17,15 @@ import { type LayoutContext, layOut } from './mermaid';
  *  the canvas in view, which places it when the diagram is empty. */
 export interface InsertContext extends LayoutContext {
   visibleRect?(): ViewRect;
+  /** Whether the work is still wanted once layout is done; when it says
+   *  no, nothing is added. Absent: always. */
+  live?(): boolean;
 }
 
 /** What bringing a document in did. */
-export type InsertOutcome =
+export type InsertResult =
   | {
-      readonly status: 'done';
+      readonly status: 'ok';
       /** Elements added. */
       readonly nodes: number;
       readonly edges: number;
@@ -31,9 +34,9 @@ export type InsertOutcome =
   | {
       /** Layout gave nothing, or the store refused the change; nothing
        *  changed. */
-      readonly status: 'failed';
+      readonly status: 'error';
       /** Why, in words. */
-      readonly detail: string;
+      readonly message: string;
     };
 
 /** Elements of `after` whose ids `before` does not have, by kind. */
@@ -58,17 +61,17 @@ export function addedCounts(
  * beside the diagram in `store`, 80 units to the right with tops level
  * (left in a right-to-left diagram), as one undo step that selects what it
  * added. Ids are kept where the diagram does not use them. Resolves to
- * null when `live` says the work is no longer wanted once layout is done.
+ * null when `context.live` says the work is no longer wanted once layout
+ * is done.
  */
 export async function addBeside(
   store: DiagramStore,
   doc: DiagramDoc,
-  context: InsertContext = {},
-  live: () => boolean = () => true
-): Promise<InsertOutcome | null> {
+  context: InsertContext = {}
+): Promise<InsertResult | null> {
   const laid = await layOut(doc, context);
-  if (!live()) return null;
-  if (typeof laid === 'string') return { status: 'failed', detail: laid };
+  if (context.live && !context.live()) return null;
+  if (typeof laid === 'string') return { status: 'error', message: laid };
   const before = store.getState().doc;
   const { nodes, edges, groups = [] } = laid.doc;
   const offset = placeBeside(
@@ -82,12 +85,12 @@ export async function addBeside(
     offset,
     keepIds: true,
   });
-  if (!out.ok) return { status: 'failed', detail: refusal(out) };
-  return { status: 'done', ...addedCounts(store.getState().doc, before) };
+  if (!out.ok) return { status: 'error', message: refusal(out) };
+  return { status: 'ok', ...addedCounts(store.getState().doc, before) };
 }
 
 /** Why the store refused a batch, in words. */
-function refusal(out: ApplyOutcome): string {
+function refusal(out: ApplyResult): string {
   if (out.ok) return '';
   return out.reason === 'refused' ? out.issue.message : out.reason;
 }
@@ -106,11 +109,11 @@ export async function replaceDoc(
   store: DiagramStore,
   doc: DiagramDoc,
   context: InsertContext = {}
-): Promise<InsertOutcome> {
+): Promise<InsertResult> {
   let next = doc;
   if (doc.nodes.some(n => n.x === undefined || n.y === undefined)) {
     const laid = await layOut(doc, context);
-    if (typeof laid === 'string') return { status: 'failed', detail: laid };
+    if (typeof laid === 'string') return { status: 'error', message: laid };
     next = laid.doc;
   }
   let failed = '';
@@ -146,10 +149,10 @@ export async function replaceDoc(
     if (!out.ok) failed = refusal(out);
     store.clearSelection();
   });
-  if (failed) return { status: 'failed', detail: failed };
+  if (failed) return { status: 'error', message: failed };
   const after = store.getState().doc;
   return {
-    status: 'done',
+    status: 'ok',
     nodes: after.nodes.length,
     edges: after.edges.length,
     groups: after.groups?.length ?? 0,

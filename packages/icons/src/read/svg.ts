@@ -25,7 +25,7 @@ import { readXml, type XmlElement } from './xml';
 /** How colours are read. `mono`: every painted shape takes the node's icon
  *  colour. `keep`: a shape painted in a definite colour keeps it as hex
  *  (`currentColor` still follows the node). */
-export type ColorMode = 'mono' | 'keep';
+export type GlyphColors = 'mono' | 'keep';
 
 /** What reading a glyph gives: the glyph, or why it was refused. */
 export type GlyphRead =
@@ -106,7 +106,7 @@ interface Paint {
 }
 
 interface Ctx {
-  mode: ColorMode;
+  mode: GlyphColors;
   /** Colours of gradients by id: their first stop's colour. */
   gradients: Map<string, string>;
   /** Fill and stroke set by class name in a `<style>`. */
@@ -461,7 +461,7 @@ function walk(el: XmlElement, paint: Paint, ctx: Ctx): string | undefined {
 
 /** Options for `readGlyph`. */
 export interface ReadGlyphOptions {
-  mode: ColorMode;
+  mode: GlyphColors;
   /** The view box when the markup is an icon's body without its `<svg>`
    *  (Iconify), as left, top, width, height. */
   viewBox?: [number, number, number, number];

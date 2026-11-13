@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `cpu`: Lucide's `cpu`. */
 export const cpuIcon: BuiltinIcon = {
   name: 'cpu',
-  source: 'lucide',
+  library: 'lucide',
   original: 'cpu',
   viewBox: [0, 0, 24, 24],
   paths: [

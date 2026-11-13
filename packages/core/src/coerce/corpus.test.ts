@@ -34,7 +34,7 @@ function large(messy: boolean): unknown {
   const groups = Array.from({ length: 100 }, (_, i) => ({
     id: `g${i}`,
     label: `Group ${i}`,
-    ...(i > 0 && rand() < 0.5 ? { parent: `g${Math.floor(rand() * i)}` } : {}),
+    ...(i > 0 && rand() < 0.5 ? { group: `g${Math.floor(rand() * i)}` } : {}),
   }));
   const nodes = Array.from({ length: 5_000 }, (_, i) => ({
     id: `svc-${i}`,

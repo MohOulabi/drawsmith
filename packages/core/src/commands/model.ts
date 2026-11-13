@@ -47,9 +47,7 @@ export function lookup(doc: DiagramDoc, id: Id): Indexed | undefined {
 export function parentOf(doc: DiagramDoc, id: Id): Id | undefined {
   const found = lookup(doc, id);
   if (!found) return undefined;
-  if (found.kind === 'node') return found.el.group;
-  if (found.kind === 'group') return found.el.parent;
-  return undefined;
+  return found.kind === 'edge' ? undefined : found.el.group;
 }
 
 /** The groups around `id`, innermost first. */
@@ -74,7 +72,7 @@ export function childrenOf(doc: DiagramDoc, id: Id): readonly Id[] {
       if (list) list.push(child);
       else children.set(parent, [child]);
     };
-    for (const g of doc.groups ?? []) add(g.parent, g.id);
+    for (const g of doc.groups ?? []) add(g.group, g.id);
     for (const n of doc.nodes) add(n.group, n.id);
     index.children = children;
   }
@@ -102,6 +100,7 @@ export function withDescendants(doc: DiagramDoc, ids: readonly Id[]): Id[] {
  * container whose members are picked one by one), or the element itself
  * when there is none. When the user has entered a group around it, the
  * search stops at that group. Edges select themselves.
+ * @internal
  */
 export function unitOf(doc: DiagramDoc, id: Id, entered: Id | null): Id {
   let unit = id;
@@ -149,6 +148,7 @@ const PREFIX: Record<ElementKind, string> = {
  * of the document uses, as ops mint them. Predictable and short, which suits
  * a single editor; a host that merges edits from several places supplies its
  * own (random or server-issued) through the store's `ids` option.
+ * @internal
  */
 export const SEQUENTIAL_IDS: IdFactory = (doc: DiagramDoc): NewId => {
   const counters: Record<ElementKind, number> = { node: 0, edge: 0, group: 0 };
@@ -162,7 +162,8 @@ export const SEQUENTIAL_IDS: IdFactory = (doc: DiagramDoc): NewId => {
   };
 };
 
-/** A command context for `doc`, with the defaults a store would use. */
+/** A command context for `doc`, with the defaults a store would use.
+ *  @internal */
 export function contextFor(
   doc: DiagramDoc,
   options: Partial<Omit<CommandContext, 'doc'>> = {}

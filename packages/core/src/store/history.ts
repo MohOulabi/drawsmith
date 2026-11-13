@@ -151,7 +151,7 @@ export interface Open {
 
 const FIXED: Record<ElementKind, readonly string[]> = {
   node: ['shape', 'lifeline', 'lifelineTo', 'group'],
-  group: ['parent'],
+  group: ['group'],
   edge: ['from', 'to', 'variant'],
 };
 

@@ -153,7 +153,7 @@ export function writeFlowchart(doc: DiagramDoc, notes: Notes): string {
     }
   let index = 0;
   const writeGroup = (g: DiagramGroup): void => {
-    groupFields(g, notes, ['parent', 'label', 'style', 'y', 'h']);
+    groupFields(g, notes, ['group', 'label', 'style', 'y', 'h']);
     if (anonymous.has(g.id) && g.id !== `subgraph:${index}`)
       notes.renumbered('untitled subgraphs', g.id, `subgraph:${index}`);
     index++;

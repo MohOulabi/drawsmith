@@ -7,7 +7,7 @@ import type { Element, ElementContent, Root } from 'hast';
 import { visit } from 'unist-util-visit';
 import {
   type DiagramLanguage,
-  type DrawsmithOptions,
+  type DrawsmithMarkdownOptions,
   languageOf,
   noteElement,
   type Settings,
@@ -67,14 +67,14 @@ function onlyCode(pre: Element): Element | undefined {
  * A rehype plugin that draws `<pre><code class="language-mermaid">` and
  * `language-drawsmith` blocks as inline SVG in a `<figure>`, at build time:
  *
- *   rehypePlugins: [[rehypeDrawsmith, { theme: 'auto' }]]
+ *   rehypePlugins: [[rehypeDrawsmith, { colors: 'page' }]]
  *
  * Use it or `remarkDrawsmith`, not both: whichever runs second finds
  * nothing left to draw. The pipeline must be run asynchronously
  * (`process`, not `processSync`).
  */
 export function rehypeDrawsmith(
-  options: DrawsmithOptions = {}
+  options: DrawsmithMarkdownOptions = {}
 ): (tree: Root, file?: FileLike) => Promise<void> {
   const settings = settingsOf(options);
   return async (tree, file) => {

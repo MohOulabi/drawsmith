@@ -68,16 +68,14 @@ describe('renderPng on a server', () => {
 
   it('gives the same bytes for the same input, run after run', async () => {
     const svg = await svgOfText(FLOW);
-    const a = await renderPng(svg, { scale: 2, mode: 'dark' });
-    const b = await renderPng(svg, { scale: 2, mode: 'dark' });
+    const a = await renderPng(svg, { scale: 2, colorMode: 'dark' });
+    const b = await renderPng(svg, { scale: 2, colorMode: 'dark' });
     expect(Buffer.from(a.png).equals(Buffer.from(b.png))).toBe(true);
   });
 
   it('keeps an alpha channel with a transparent background', async () => {
     const svg = await svgOfText(FLOW);
-    const clear = decodePng(
-      (await renderPng(svg, { background: 'transparent' })).png
-    );
+    const clear = decodePng((await renderPng(svg, { background: false })).png);
     expect(pixel(clear, 0, 0)[3]).toBe(0);
     expect(pixel(clear, clear.width - 1, clear.height - 1)[3]).toBe(0);
     const drawn = decodePng((await renderPng(svg)).png);
@@ -91,7 +89,7 @@ describe('renderPng on a server', () => {
   it('draws in dark colours when asked', async () => {
     const svg = await svgOfText(FLOW);
     const light = decodePng((await renderPng(svg)).png);
-    const dark = decodePng((await renderPng(svg, { mode: 'dark' })).png);
+    const dark = decodePng((await renderPng(svg, { colorMode: 'dark' })).png);
     const lum = (p: number[]) => (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0);
     expect(lum(pixel(light, 1, 1))).toBeGreaterThan(600);
     expect(lum(pixel(dark, 1, 1))).toBeLessThan(150);
@@ -175,12 +173,12 @@ describe('renderDiagramPng', () => {
   it('draws Mermaid text to a PNG with what renderDiagram gives', async () => {
     const r = await renderDiagramPng(FLOW, {
       scale: 2,
-      mode: 'dark',
-      background: 'transparent',
+      colorMode: 'dark',
+      background: false,
     });
     if (r.status !== 'ok') throw new Error(r.status);
-    expect(r.width).toBe(Math.ceil(r.unitsWide * 2));
-    expect(r.height).toBe(Math.ceil(r.unitsHigh * 2));
+    expect(r.width).toBe(Math.ceil(r.svgWidth * 2));
+    expect(r.height).toBe(Math.ceil(r.svgHeight * 2));
     expect(r.doc.nodes.map(n => n.id)).toEqual(['A', 'B', 'C']);
     expect(r.description.text.length).toBeGreaterThan(0);
     expect(pixel(decodePng(r.png), 0, 0)[3]).toBe(0);
@@ -192,15 +190,15 @@ describe('renderDiagramPng', () => {
     expect((await renderDiagramPng('gantt\n  title A plan')).status).toBe(
       'unsupported'
     );
-    expect((await renderDiagramPng('{ not json')).status).toBe('invalid');
+    expect((await renderDiagramPng('{ not json')).status).toBe('error');
   });
 
-  it('says a picture over the limit is invalid, with the reason', async () => {
+  it('says a picture over the limit is an error, with the reason', async () => {
     const r = await renderDiagramPng(FLOW, { scale: 4, maxPixels: 1000 });
-    expect(r.status).toBe('invalid');
-    if (r.status === 'invalid') expect(r.reason).toMatch(/over the limit/);
+    expect(r.status).toBe('error');
+    if (r.status === 'error') expect(r.message).toMatch(/over the limit/);
     const bad = await renderDiagramPng(FLOW, { scale: -1 });
-    expect(bad.status).toBe('invalid');
+    expect(bad.status).toBe('error');
   });
 });
 

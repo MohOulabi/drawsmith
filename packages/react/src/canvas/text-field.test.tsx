@@ -31,7 +31,7 @@ const FIELD: TextField = {
   fontFamily: null,
   italic: false,
   lineHeight: 19.5,
-  color: 'var(--ds-ink)',
+  color: 'var(--drawsmith-ink)',
   background: null,
   outline: 1,
 };
@@ -136,17 +136,17 @@ describe('TextFieldLayer', () => {
   it('styles a scaled field and a backed one from the record alone', () => {
     const s = fieldStyle({
       ...FIELD,
-      background: 'var(--ds-bg)',
-      fontFamily: 'var(--ds-font-mono)',
+      background: 'var(--drawsmith-bg)',
+      fontFamily: 'var(--drawsmith-font-mono)',
       italic: true,
       align: 'right',
     });
     expect(s).toMatchObject({
-      background: 'var(--ds-bg)',
-      fontFamily: 'var(--ds-font-mono)',
+      background: 'var(--drawsmith-bg)',
+      fontFamily: 'var(--drawsmith-font-mono)',
       fontStyle: 'italic',
       textAlign: 'right',
-      outline: '1px solid var(--ds-selection)',
+      outline: '1px solid var(--drawsmith-selection)',
     });
   });
 });

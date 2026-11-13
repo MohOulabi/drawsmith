@@ -1,16 +1,15 @@
-import type { DiagramDoc, Geometry } from '@drawsmith/core';
-import { defaultShapeRegistry } from '@drawsmith/core';
-import { layoutDoc } from '@drawsmith/core/layout';
-import { fromMermaid } from '@drawsmith/core/mermaid';
-import {
-  buildScene,
-  measure,
-  renderSvg,
-  type Scene,
-} from '@drawsmith/core/svg';
-import { createTableMeasurer } from '@drawsmith/core/text';
-import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { describe, expect, it } from 'vitest';
+import type { Geometry } from '../geometry/types';
+import { layoutDoc } from '../layout';
+import { fromMermaid } from '../mermaid';
+import type { DiagramDoc } from '../model/types';
+import { defaultShapeRegistry } from '../shapes';
+import { createTableMeasurer } from '../text';
+import { DEFAULT_FACES } from '../text/faces/default';
+import { measure } from './measure/measure';
+import { renderSvg } from './render/render-svg';
+import { buildScene } from './scene/build';
+import type { Scene } from './scene/types';
 import { selectionScene } from './selection';
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
@@ -130,7 +129,7 @@ describe('selectionScene', () => {
     const svg = renderSvg(part);
     const { x, y, w, h } = part.viewBox;
     expect(svg).toContain(`viewBox="${x} ${y} ${w} ${h}"`);
-    expect(svg).toContain('data-id="B"');
-    expect(svg).not.toContain('data-id="A"');
+    expect(svg).toContain('data-drawsmith-id="B"');
+    expect(svg).not.toContain('data-drawsmith-id="A"');
   });
 });

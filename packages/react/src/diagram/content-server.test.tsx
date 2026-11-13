@@ -5,7 +5,6 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   prepareDiagram,
-  renderDiagramSvg,
   StaticDiagram,
   type StaticDiagramProps,
 } from '../server/server';
@@ -48,52 +47,47 @@ describe('content on a server', () => {
     );
     expect(given).toBe(plain);
     expect(given).toContain('>Orders</text>');
-    expect(given).not.toContain('ds-content');
+    expect(given).not.toContain('drawsmith-content');
   });
 
   it('draws the shape and label at the size nodeSize gives', async () => {
     const p = await prepareDiagram({ doc: DOC }, { nodeSize });
-    if (p.status !== 'ready') throw new Error('not drawn');
+    if (p.status !== 'ok') throw new Error('not drawn');
     expect(p.geometry.nodes.find(n => n.id === 'a')).toMatchObject({
       w: 220,
       h: 110,
     });
     const without = await prepareDiagram({ doc: DOC });
-    if (without.status !== 'ready') throw new Error('not drawn');
+    if (without.status !== 'ok') throw new Error('not drawn');
     expect(p.geometry.nodes.find(n => n.id === 'a')?.w).not.toBe(
       without.geometry.nodes.find(n => n.id === 'a')?.w
     );
   });
 
-  it('gives the same SVG string and static markup with renderers passed in', async () => {
+  it('gives the same static markup with renderers passed in', async () => {
     const given = {
       renderNode,
       renderEdgeLabel,
     } as Partial<StaticDiagramProps>;
-    const a = await renderDiagramSvg({ doc: DOC }, { colors: 'none' });
-    const b = await renderDiagramSvg(
-      { doc: DOC },
-      { colors: 'none', ...given }
-    );
-    expect(b.svg).toBe(a.svg);
     const p = await prepareDiagram({ doc: DOC });
-    if (p.status !== 'ready') throw new Error('not drawn');
+    if (p.status !== 'ok') throw new Error('not drawn');
     expect(renderSvg(p.scene)).toContain('>Orders</text>');
     const plain = renderToStaticMarkup(await StaticDiagram({ doc: DOC }));
     const passed = renderToStaticMarkup(
       await StaticDiagram({ doc: DOC, ...given })
     );
     // Each static diagram scopes its description with an id of its own.
-    const same = (html: string) => html.replace(/ds-[a-z0-9]+/g, 'ds-id');
+    const same = (html: string) =>
+      html.replace(/drawsmith-[a-z0-9]+/g, 'drawsmith-id');
     expect(same(passed)).toBe(same(plain));
   });
 
   it('gives the same SVG string as before for a nodeSize that answers nothing', async () => {
-    const a = await renderDiagramSvg({ doc: DOC }, { colors: 'none' });
-    const b = await renderDiagramSvg(
-      { doc: DOC },
-      { colors: 'none', nodeSize: () => undefined }
+    const a = await prepareDiagram({ doc: DOC });
+    const b = await prepareDiagram({ doc: DOC }, { nodeSize: () => undefined });
+    if (a.status !== 'ok' || b.status !== 'ok') throw new Error('not drawn');
+    expect(renderSvg(b.scene, { colors: 'page' })).toBe(
+      renderSvg(a.scene, { colors: 'page' })
     );
-    expect(b.svg).toBe(a.svg);
   });
 });

@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `queue`: Lucide's `columns-3`. */
 export const queueIcon: BuiltinIcon = {
   name: 'queue',
-  source: 'lucide',
+  library: 'lucide',
   original: 'columns-3',
   viewBox: [0, 0, 24, 24],
   paths: [

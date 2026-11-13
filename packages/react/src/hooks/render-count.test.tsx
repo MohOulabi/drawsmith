@@ -4,10 +4,10 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
 import type { EditorSession } from '../editor/session';
-import { Root } from '../parts/root';
+import { EditorRoot } from '../parts/root';
 import { row } from './test-root';
-import { useDiagram, useNode } from './use-diagram';
-import { useEditor } from './use-editor';
+import { useDoc, useNode } from './use-diagram';
+import { useEditorSession } from './use-editor';
 import { useHistory } from './use-history';
 import { useSelection } from './use-selection';
 import { useStyle } from './use-style';
@@ -34,7 +34,7 @@ function SelectionView() {
 }
 
 function DocView() {
-  const { version } = useDiagram();
+  const { version } = useDoc();
   count('doc');
   return <u>{version}</u>;
 }
@@ -57,7 +57,7 @@ const IDS = Array.from({ length: N }, (_, i) => `n${i}`);
 function setup() {
   const store = createDiagramStore({ doc: row(N) });
   render(
-    <Root store={store}>
+    <EditorRoot store={store}>
       {IDS.map(id => (
         <NodeView key={id} id={id} />
       ))}
@@ -65,7 +65,7 @@ function setup() {
       <DocView />
       <HistoryView />
       <StyleView />
-    </Root>
+    </EditorRoot>
   );
   renders.clear();
   return store;
@@ -120,7 +120,7 @@ let editor: EditorSession | null = null;
 
 function ZoomView() {
   const { zoom } = useViewport();
-  editor = useEditor();
+  editor = useEditorSession();
   count('zoom');
   return <i>{Math.round(zoom * 100)}%</i>;
 }
@@ -129,13 +129,15 @@ describe('re-renders of the view', () => {
   it('a zoom readout re-renders when the zoom changes, never while the canvas is panned', async () => {
     const store = createDiagramStore({ doc: row(3) });
     const { container } = render(
-      <Root store={store}>
+      <EditorRoot store={store}>
         <ZoomView />
         <Canvas />
-      </Root>
+      </EditorRoot>
     );
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(3)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(3)
     );
     await waitFor(() => expect(editor).not.toBeNull());
     renders.clear();

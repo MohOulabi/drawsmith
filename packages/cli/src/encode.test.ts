@@ -11,7 +11,7 @@ describe('loadEncoder', () => {
     expect(
       await encode(
         { svg: '<svg/>', width: 1, height: 1 },
-        { format: 'svg', scale: 1, mode: 'light' }
+        { format: 'svg', scale: 1, colorMode: 'light' }
       )
     ).toBe('<svg/>');
   });
@@ -26,7 +26,7 @@ describe('loadEncoder', () => {
     );
   });
 
-  it('hands the scale and the mode to the PNG renderer', async () => {
+  it('hands the scale and the colour mode to the PNG renderer', async () => {
     const seen: unknown[] = [];
     const encode = await loadEncoder('png', async () => ({
       renderPng: async (svg: string, options: unknown) => {
@@ -36,17 +36,17 @@ describe('loadEncoder', () => {
     }));
     const bytes = await encode(
       { svg: '<svg/>', width: 10, height: 10 },
-      { format: 'png', scale: 2, mode: 'dark' }
+      { format: 'png', scale: 2, colorMode: 'dark' }
     );
     expect([...(bytes as Uint8Array)]).toEqual([1, 2, 3]);
-    expect(seen).toEqual([['<svg/>', { scale: 2, mode: 'dark' }]]);
+    expect(seen).toEqual([['<svg/>', { scale: 2, colorMode: 'dark' }]]);
     await encode(
       { svg: '<svg/>', width: 10, height: 10 },
-      { format: 'png', scale: 1, mode: 'light', fonts: ['/f/cjk.ttf'] }
+      { format: 'png', scale: 1, colorMode: 'light', fonts: ['/f/cjk.ttf'] }
     );
     expect(seen[1]).toEqual([
       '<svg/>',
-      { scale: 1, mode: 'light', fonts: ['/f/cjk.ttf'] },
+      { scale: 1, colorMode: 'light', fonts: ['/f/cjk.ttf'] },
     ]);
   });
 });

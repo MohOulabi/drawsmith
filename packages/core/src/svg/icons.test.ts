@@ -121,8 +121,8 @@ describe('icon sets', () => {
     });
     expect(head.measured.sizes).toEqual(stick.measured.sizes);
     expect(head.measured.nodes[0]?.mark).toBe('actor');
-    expect(head.svg).toContain('class="ds-icon"');
-    expect(stick.svg).not.toContain('class="ds-icon"');
+    expect(head.svg).toContain('class="drawsmith-icon"');
+    expect(stick.svg).not.toContain('class="drawsmith-icon"');
   });
 
   it('sizes an icon node to its glyph and label, with no box', () => {

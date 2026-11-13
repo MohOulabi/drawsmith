@@ -7,7 +7,7 @@ import { fastestAsync } from '../../schema/test-timing';
 import { defaultShapeRegistry } from '../../shapes/registry';
 import type { ElkInstance } from '../elk-types';
 import { FRAME_PADDING, prepare } from '../graph';
-import { type LayoutOutcome, layoutDoc } from '../layout-doc';
+import { type LayoutDocResult, layoutDoc } from '../layout-doc';
 import { testSizes } from '../test-sizes';
 import {
   BAR_NEST,
@@ -41,7 +41,7 @@ const FILES: [string, DiagramDoc][] = [
   `${CORPUS}/templates/sample.json`,
 ].map(f => [f.split('/').slice(-2).join('/'), read(f)]);
 
-async function layout(d: DiagramDoc): Promise<LayoutOutcome> {
+async function layout(d: DiagramDoc): Promise<LayoutDocResult> {
   return layoutDoc(d, testSizes(d), { elk: NO_ELK });
 }
 

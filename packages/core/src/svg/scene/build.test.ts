@@ -25,7 +25,7 @@ const DOC: DiagramDoc = {
   kind: 'flowchart',
   groups: [
     { id: 'outer', label: 'Outer' },
-    { id: 'inner', label: 'Inner', parent: 'outer' },
+    { id: 'inner', label: 'Inner', group: 'outer' },
     { id: 'off', label: 'Not drawn', hidden: true },
   ],
   nodes: [
@@ -84,13 +84,13 @@ describe('the scene', () => {
     expect(texts(label)).toEqual(['next']);
     const backing = label?.elements[0] as ScenePath;
     expect(backing.type).toBe('path');
-    expect(backing.fill).toMatch(/^var\(--ds-/);
+    expect(backing.fill).toMatch(/^var\(--drawsmith-/);
   });
 
   it('names theme colours as variables, never as resolved values', () => {
     const json = JSON.stringify(scene);
-    expect(json).toContain('var(--ds-teal)');
-    expect(json).toContain('var(--ds-teal-soft)');
+    expect(json).toContain('var(--drawsmith-teal)');
+    expect(json).toContain('var(--drawsmith-teal-soft)');
     expect(json).not.toMatch(/#[0-9a-f]{6}/i);
   });
 
@@ -201,25 +201,25 @@ describe('mind map branches', () => {
   it('colours each branch as one, nodes and the lines into them', () => {
     const ids = ['root', 'a', 'a1', 'b', 'b1', 'c', 'ra', 'aa', 'bb', 'rc'];
     expect(ids.map(id => strokeOf(map, id))).toEqual([
-      'var(--ds-teal)',
-      'var(--ds-indigo)',
-      'var(--ds-indigo)',
-      'var(--ds-emerald)',
-      'var(--ds-emerald)',
-      'var(--ds-amber)',
-      'var(--ds-indigo)',
-      'var(--ds-indigo)',
-      'var(--ds-emerald)',
-      'var(--ds-slate)',
+      'var(--drawsmith-teal)',
+      'var(--drawsmith-indigo)',
+      'var(--drawsmith-indigo)',
+      'var(--drawsmith-emerald)',
+      'var(--drawsmith-emerald)',
+      'var(--drawsmith-amber)',
+      'var(--drawsmith-indigo)',
+      'var(--drawsmith-indigo)',
+      'var(--drawsmith-emerald)',
+      'var(--drawsmith-slate)',
     ]);
   });
 
   it('leaves documents that are not radial in the theme colours', () => {
     const flow = { ...map, kind: 'flowchart' as const };
-    expect(strokeOf(flow, 'a1')).toBe('var(--ds-teal)');
-    expect(strokeOf(flow, 'aa')).toBe('var(--ds-edge)');
+    expect(strokeOf(flow, 'a1')).toBe('var(--drawsmith-teal)');
+    expect(strokeOf(flow, 'aa')).toBe('var(--drawsmith-edge)');
     const asked = { ...flow, layout: 'radial' as const };
-    expect(strokeOf(asked, 'a1')).toBe('var(--ds-indigo)');
+    expect(strokeOf(asked, 'a1')).toBe('var(--drawsmith-indigo)');
   });
 });
 
@@ -251,7 +251,7 @@ describe('arrowheads', () => {
       else {
         expect(heads.length, head).toBeGreaterThanOrEqual(2);
         for (const p of heads)
-          expect([p.fill, p.stroke]).toContain('var(--ds-rose)');
+          expect([p.fill, p.stroke]).toContain('var(--drawsmith-rose)');
       }
     });
   });
@@ -283,10 +283,16 @@ describe('text on author fills', () => {
   });
 
   it('keeps the theme ink on palette fills, tints and faint fills', () => {
-    expect(fillsOf('key')).toEqual(['var(--ds-ink)']);
-    expect(fillsOf('tint')).toEqual(['var(--ds-ink)', 'var(--ds-ink)']);
-    expect(fillsOf('faint')).toEqual(['var(--ds-ink)', 'var(--ds-ink)']);
-    expect(fillsOf('inpale')).toEqual(['var(--ds-ink)']);
+    expect(fillsOf('key')).toEqual(['var(--drawsmith-ink)']);
+    expect(fillsOf('tint')).toEqual([
+      'var(--drawsmith-ink)',
+      'var(--drawsmith-ink)',
+    ]);
+    expect(fillsOf('faint')).toEqual([
+      'var(--drawsmith-ink)',
+      'var(--drawsmith-ink)',
+    ]);
+    expect(fillsOf('inpale')).toEqual(['var(--drawsmith-ink)']);
   });
 
   it('uses a text colour the author gave, as given', () => {

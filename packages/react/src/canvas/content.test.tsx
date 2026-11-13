@@ -36,7 +36,7 @@ function Card(props: {
     <div data-card={props.id} data-selected={props.selected}>
       {props.id}
       {props.id === 'b' ? (
-        <button type='button' data-ds-interactive>
+        <button type='button' data-drawsmith-interactive>
           Count
         </button>
       ) : null}
@@ -104,11 +104,11 @@ async function open(renderNode: RenderNode, doc: DiagramDoc = DOC) {
   await waitFor(() =>
     expect(view.container.querySelectorAll('[data-card]').length).toBe(2)
   );
-  const editor = ref.current?.getEditor() as EditorSession;
+  const editor = ref.current?.getSession() as EditorSession;
   return { ...view, store, editor };
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return editor.viewport.toClient(b.x + b.w / 2, b.y + b.h / 2);
@@ -131,12 +131,18 @@ function pointer(target: EventTarget, type: string, at: Point): void {
 describe('Canvas with content', () => {
   it('draws content in place of labels, with the overlay above it', async () => {
     const { container, store } = await open(cards().renderNode);
-    const main = container.querySelector('svg.ds-diagram') as SVGSVGElement;
-    const a = main.querySelector('[data-kind="node"][data-id="a"]');
+    const main = container.querySelector(
+      'svg.drawsmith-diagram'
+    ) as SVGSVGElement;
+    const a = main.querySelector(
+      '[data-drawsmith-kind="node"][data-drawsmith-id="a"]'
+    );
     expect(a?.querySelector('path')).not.toBeNull();
     expect(a?.querySelector('text')).toBeNull();
     expect(
-      main.querySelector('[data-kind="node"][data-id="c"] text')?.textContent
+      main.querySelector(
+        '[data-drawsmith-kind="node"][data-drawsmith-id="c"] text'
+      )?.textContent
     ).toBe('Plain');
     expect(container.querySelector('[data-pill="ab"]')?.textContent).toBe(
       'pays'
@@ -144,10 +150,10 @@ describe('Canvas with content', () => {
     act(() => store.select(['a']));
     // Selection outlines are drawn in a layer over the content, not in the
     // drawing beneath it.
-    expect(main.querySelector('.ds-overlay')).toBeNull();
-    const over = container.querySelector('.ds-content + svg');
+    expect(main.querySelector('.drawsmith-overlay')).toBeNull();
+    const over = container.querySelector('.drawsmith-content + svg');
     expect(over?.getAttribute('aria-hidden')).toBe('true');
-    expect(over?.querySelector('.ds-overlay rect')).not.toBeNull();
+    expect(over?.querySelector('.drawsmith-overlay rect')).not.toBeNull();
   });
 
   it('renders only the card whose state or node changed', async () => {
@@ -168,7 +174,7 @@ describe('Canvas with content', () => {
       expect(
         (
           document.querySelector(
-            '.ds-content [data-id="a"]'
+            '.drawsmith-content [data-drawsmith-id="a"]'
           ) as HTMLElement | null
         )?.style.translate
       ).toBe('40px 20px')
@@ -190,7 +196,7 @@ describe('Canvas with content', () => {
     const { counts, renderNode } = cards();
     const { editor, container } = await open(renderNode);
     const before = new Map(counts);
-    const layer = container.querySelector('.ds-content') as HTMLElement;
+    const layer = container.querySelector('.drawsmith-content') as HTMLElement;
     act(() => {
       editor.viewport.panBy(40, 10);
       editor.viewport.zoomTo(2);
@@ -203,11 +209,13 @@ describe('Canvas with content', () => {
     const { container, store, editor } = await open(cards().renderNode);
     // A press on content that is not marked reaches the drawing beneath
     // (the layer takes no pointer), which selects the node.
-    const layer = container.querySelector('.ds-content') as HTMLElement;
+    const layer = container.querySelector('.drawsmith-content') as HTMLElement;
     expect(layer.style.pointerEvents).toBe('none');
-    const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
-    pointer(svg, 'pointerdown', centre(editor, 'a'));
-    pointer(window, 'pointerup', centre(editor, 'a'));
+    const svg = container.querySelector(
+      'svg.drawsmith-diagram'
+    ) as SVGSVGElement;
+    pointer(svg, 'pointerdown', center(editor, 'a'));
+    pointer(window, 'pointerup', center(editor, 'a'));
     expect(store.getState().selection).toEqual(['a']);
     act(() => store.select([]));
     // A marked element takes its own events: the canvas never hears them.
@@ -217,8 +225,8 @@ describe('Canvas with content', () => {
     const heard = vi.fn();
     svg.addEventListener('pointerdown', heard);
     svg.addEventListener('keydown', heard);
-    pointer(button, 'pointerdown', centre(editor, 'b'));
-    pointer(button, 'pointerup', centre(editor, 'b'));
+    pointer(button, 'pointerdown', center(editor, 'b'));
+    pointer(button, 'pointerup', center(editor, 'b'));
     button.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })
     );
@@ -229,7 +237,9 @@ describe('Canvas with content', () => {
 
   it('opens no text field over content that replaces a label', async () => {
     const { container, store, editor } = await open(cards().renderNode);
-    const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
+    const svg = container.querySelector(
+      'svg.drawsmith-diagram'
+    ) as SVGSVGElement;
     const key = (k: string) =>
       svg.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -251,8 +261,8 @@ describe('Canvas with content', () => {
       svg.dispatchEvent(
         new MouseEvent('dblclick', {
           bubbles: true,
-          clientX: centre(editor, 'a').x,
-          clientY: centre(editor, 'a').y,
+          clientX: center(editor, 'a').x,
+          clientY: center(editor, 'a').y,
         })
       );
     });
@@ -275,9 +285,13 @@ describe('Canvas with content', () => {
     const { container, store, editor } = await open(n =>
       isCard(n) ? { content: <i data-card={n.id} />, under: 'all' } : undefined
     );
-    const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
+    const svg = container.querySelector(
+      'svg.drawsmith-diagram'
+    ) as SVGSVGElement;
     expect(
-      svg.querySelector('[data-kind="node"][data-id="a"] text')?.textContent
+      svg.querySelector(
+        '[data-drawsmith-kind="node"][data-drawsmith-id="a"] text'
+      )?.textContent
     ).toBe('Orders');
     act(() => store.select(['a']));
     act(() => {
@@ -308,9 +322,9 @@ describe('Canvas with content', () => {
       />
     );
     await waitFor(() =>
-      expect(ref.current?.getEditor()?.getGeometry()).toBeTruthy()
+      expect(ref.current?.getSession()?.getGeometry()).toBeTruthy()
     );
-    const nodes = ref.current?.getEditor()?.getGeometry()?.nodes ?? [];
+    const nodes = ref.current?.getSession()?.getGeometry()?.nodes ?? [];
     expect(nodes.find(n => n.id === 'a')).toMatchObject({ w: 210, h: 105 });
     expect(nodes.find(n => n.id === 'b')?.w).not.toBe(210);
   });
@@ -319,13 +333,16 @@ describe('Canvas with content', () => {
     const store = createDiagramStore({ doc: DOC });
     const { container } = render(<Canvas store={store} />);
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(3)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(3)
     );
-    expect(container.querySelector('.ds-content')).toBeNull();
+    expect(container.querySelector('.drawsmith-content')).toBeNull();
     expect(container.querySelectorAll('svg')).toHaveLength(1);
     expect(
-      container.querySelector('[data-kind="node"][data-id="a"] text')
-        ?.textContent
+      container.querySelector(
+        '[data-drawsmith-kind="node"][data-drawsmith-id="a"] text'
+      )?.textContent
     ).toBe('Orders');
   });
   it('glides each card with its node when the diagram is tidied', async () => {
@@ -363,15 +380,19 @@ describe('Canvas with content', () => {
       const after = editor.getGeometry()?.nodes.find(n => n.id === 'a');
       expect(after?.x !== before?.x || after?.y !== before?.y).toBe(true);
       const glide = (id: string, selector: string): string | undefined => {
-        const el = container.querySelector(`${selector}[data-id="${id}"]`);
+        const el = container.querySelector(
+          `${selector}[data-drawsmith-id="${id}"]`
+        );
         const run = started.find(s => s.el === el);
         return run ? JSON.stringify(run.frames) : undefined;
       };
       for (const id of ['a', 'b']) {
-        const node = glide(id, 'svg [data-kind="node"]');
+        const node = glide(id, 'svg [data-drawsmith-kind="node"]');
         expect(node).toBeDefined();
         // The card starts from where its node starts, at the same moment.
-        expect(glide(id, '.ds-content > [data-part="node"]')).toBe(node);
+        expect(
+          glide(id, '.drawsmith-content > [data-drawsmith-part="node"]')
+        ).toBe(node);
       }
     } finally {
       delete (Element.prototype as unknown as Record<string, unknown>).animate;

@@ -3,18 +3,21 @@
    module do not depend on elkjs's own declarations, and any ELK build (the
    host's own instance, a worker) fits. */
 
-/** ELK layout options: option id to value, all strings. */
+/** ELK layout options: option id to value, all strings.
+ *  @internal */
 export interface ElkOptions {
   [key: string]: string;
 }
 
-/** A point in an ELK result. */
+/** A point in an ELK result.
+ *  @internal */
 export interface ElkPoint {
   x: number;
   y: number;
 }
 
-/** A label, on an edge. */
+/** A label, on an edge.
+ *  @internal */
 export interface ElkLabel {
   id: string;
   text?: string;
@@ -25,7 +28,8 @@ export interface ElkLabel {
   layoutOptions?: ElkOptions;
 }
 
-/** A port: where an edge attaches to a node's side. */
+/** A port: where an edge attaches to a node's side.
+ *  @internal */
 export interface ElkPort {
   id: string;
   x?: number;
@@ -35,7 +39,8 @@ export interface ElkPort {
   layoutOptions?: ElkOptions;
 }
 
-/** One straight-segment run of an edge's route. */
+/** One straight-segment run of an edge's route.
+ *  @internal */
 export interface ElkSection {
   id?: string;
   startPoint: ElkPoint;
@@ -43,7 +48,8 @@ export interface ElkSection {
   bendPoints?: ElkPoint[];
 }
 
-/** An edge, with its route once laid out. */
+/** An edge, with its route once laid out.
+ *  @internal */
 export interface ElkEdge {
   id: string;
   sources: string[];
@@ -53,7 +59,8 @@ export interface ElkEdge {
   layoutOptions?: ElkOptions;
 }
 
-/** A node, a group (a node with children), or the root of the graph. */
+/** A node, a group (a node with children), or the root of the graph.
+ *  @internal */
 export interface ElkGraph {
   id: string;
   x?: number;
@@ -68,7 +75,8 @@ export interface ElkGraph {
 }
 
 /** Anything that lays out an ELK graph: an elkjs `ELK` instance, or a
- *  host's own wrapper around one. */
+ *  host's own wrapper around one.
+ *  @internal */
 export interface ElkInstance {
   layout(graph: ElkGraph): Promise<ElkGraph>;
 }

@@ -9,7 +9,7 @@ import { placeMiddleLabels } from './labels';
 const NONE = { nodes: [], frames: [], titles: [] };
 const SIZE = { w: 40, h: 20 };
 
-function centre(r: Rect | undefined) {
+function center(r: Rect | undefined) {
   return r && { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 
@@ -27,7 +27,7 @@ describe('middle labels', () => {
       },
     ];
     placeMiddleLabels(paths, [{ id: 'e', size: SIZE, nearStart: false }], NONE);
-    expect(centre(paths[0]?.label)).toEqual({ x: 100, y: 40 });
+    expect(center(paths[0]?.label)).toEqual({ x: 100, y: 40 });
   });
 
   it('sit near the start for a branch of a decision', () => {
@@ -42,7 +42,7 @@ describe('middle labels', () => {
     ];
     placeMiddleLabels(paths, [{ id: 'e', size: SIZE, nearStart: true }], NONE);
     // Half the label's height plus the gap from the start.
-    expect(centre(paths[0]?.label)).toEqual({ x: 0, y: 13 });
+    expect(center(paths[0]?.label)).toEqual({ x: 0, y: 13 });
   });
 
   it('slide along the line clear of a node, a label and a frame border', () => {
@@ -109,7 +109,7 @@ describe('middle labels', () => {
       titles: [],
     });
     // Just beside the line, clear of the node.
-    expect(centre(paths[0]?.label)).toEqual({ x: 30, y: 19 });
+    expect(center(paths[0]?.label)).toEqual({ x: 30, y: 19 });
   });
 
   it('stay in the middle of the line when every place covers a node', () => {
@@ -127,7 +127,7 @@ describe('middle labels', () => {
       frames: [],
       titles: [],
     });
-    expect(centre(paths[0]?.label)).toEqual({ x: 30, y: 0 });
+    expect(center(paths[0]?.label)).toEqual({ x: 30, y: 0 });
   });
 
   it('give each branch of a decision its own label by its branch', async () => {

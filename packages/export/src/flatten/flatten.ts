@@ -26,36 +26,36 @@ import {
 } from './xml';
 
 /** How `flattenSvg` resolves what the SVG leaves to the page. */
-export interface FlattenOptions {
+export interface FlattenSvgOptions {
   /**
    * The colours to resolve for: `light` or `dark`. It chooses between the
-   * colours an SVG drawn with `colors: 'auto'` carries, and the theme's
-   * colours for one drawn with `colors: 'none'`. An SVG drawn with fixed
+   * colours an SVG drawn with `colors: 'system'` carries, and the theme's
+   * colours for one drawn with `colors: 'page'`. An SVG drawn with fixed
    * colours (`colors: 'light'` or `'dark'`) keeps them, as it does in a
    * page. Absent: `light`.
    */
-  mode?: 'light' | 'dark';
+  colorMode?: 'light' | 'dark';
   /** The theme whose colours stand in for the page's, for an SVG that
-   *  carries none of its own (`colors: 'none'`). Pass the theme given to
+   *  carries none of its own (`colors: 'page'`). Pass the theme given to
    *  `renderSvg`. Absent: the default theme. */
   theme?: Theme;
   /**
    * CSS variables of the host page, by name with the leading `--` (such
-   * as `{ '--ds-ink': '#222' }`), as an ancestor of the SVG would set
+   * as `{ '--drawsmith-ink': '#222' }`), as an ancestor of the SVG would set
    * them. They may use `var()` and `color-mix()`. They override the
    * theme's, and the SVG's own colours override them, as in a page.
    */
   variables?: Readonly<Record<string, string>>;
   /**
-   * The background: `drawn` keeps the one the SVG paints, `transparent`
-   * leaves it out (so a PNG keeps an alpha channel), and any other value
-   * is a colour to paint instead, which may use the theme's variables
-   * (`var(--ds-surface)`). Absent: `drawn`.
+   * The background: true keeps the one the SVG paints, false leaves it
+   * out (so a PNG keeps an alpha channel), and a string is a colour to
+   * paint instead, which may use the theme's variables
+   * (`var(--drawsmith-surface)`). Absent: true.
    */
-  background?: string;
+  background?: boolean | string;
   /** The font families and faces to write. Absent: the bundled family,
    *  `Inter Arabic`, with `Noto Emoji` after it. */
-  fonts?: FlattenFonts;
+  families?: FlattenFonts;
 }
 
 /** Properties whose value is a colour. */
@@ -300,7 +300,7 @@ function isBackground(n: XmlNode): n is XmlElement {
   return (
     n.kind === 'element' &&
     n.name === 'g' &&
-    (attr(n, 'class') ?? '').split(/\s+/).includes('ds-background')
+    (attr(n, 'class') ?? '').split(/\s+/).includes('drawsmith-background')
   );
 }
 
@@ -318,10 +318,13 @@ function isBackground(n: XmlNode): n is XmlElement {
  * every engine. Throws when the input is not well-formed XML with an
  * `<svg>` root, or names a colour it cannot work out.
  */
-export function flattenSvg(svg: string, options: FlattenOptions = {}): string {
-  const mode = options.mode ?? 'light';
+export function flattenSvg(
+  svg: string,
+  options: FlattenSvgOptions = {}
+): string {
+  const colorMode = options.colorMode ?? 'light';
   const theme = options.theme ?? DEFAULT_THEME;
-  const fonts = options.fonts ?? {};
+  const fonts = options.families ?? {};
   const settings: Settings = {
     fonts,
     weights: fonts.weights ?? DEFAULT_WEIGHTS,
@@ -335,19 +338,19 @@ export function flattenSvg(svg: string, options: FlattenOptions = {}): string {
 
   const styles: string[] = [];
   collectStyles([root], styles);
-  const page = new Map(themeVariables(theme, mode));
+  const page = new Map(themeVariables(theme, colorMode));
   const host = new Map(Object.entries(options.variables ?? {}));
-  const rules = new Map(rootRuleVars(styles, root, mode));
+  const rules = new Map(rootRuleVars(styles, root, colorMode));
   const scope: Scope = {
     vars: rules,
     parent: { vars: host, parent: { vars: page } },
   };
 
-  const background = options.background ?? 'drawn';
+  const background = options.background ?? true;
   const found = root.children.findIndex(isBackground);
-  if (background !== 'drawn') {
+  if (background !== true) {
     if (found >= 0) root.children.splice(found, 1);
-    if (background !== 'transparent') {
+    if (typeof background === 'string') {
       const fill = colorValue(
         resolveVars(background, lookup(scope)) ?? background
       );

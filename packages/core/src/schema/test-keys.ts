@@ -99,7 +99,7 @@ const EDGE: Record<keyof DiagramEdge, true> = {
 const GROUP: Record<keyof DiagramGroup, true> = {
   id: true,
   label: true,
-  parent: true,
+  group: true,
   frame: true,
   collapsed: true,
   hidden: true,

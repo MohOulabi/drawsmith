@@ -6,7 +6,7 @@
    A press centres the view there, a drag pans it with the pointer, and the
    arrow keys pan it. */
 
-import { useEditor, useViewport } from '@drawsmith/react/edit';
+import { useEditorSession, useViewport } from '@drawsmith/react/edit';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
 
@@ -78,19 +78,19 @@ export function fitMapping(
   };
 }
 
-/** Colours the picture is drawn with, read from the `--ds-*` tokens in
+/** Colours the picture is drawn with, read from the `--drawsmith-*` tokens in
  *  force on its element. */
-interface Colours {
+interface Colors {
   node: string;
   frame: string;
 }
 
-function readColours(probe: HTMLElement): Colours {
+function readColors(probe: HTMLElement): Colors {
   const read = (token: string) => {
     probe.style.color = `var(${token})`;
     return getComputedStyle(probe).color;
   };
-  return { node: read('--ds-muted'), frame: read('--ds-ink') };
+  return { node: read('--drawsmith-muted'), frame: read('--drawsmith-ink') };
 }
 
 /** Calls `onChange` when the page's theme may have changed: a class,
@@ -119,14 +119,14 @@ function watchTheme(element: Element, onChange: () => void): () => void {
 }
 
 /**
- * A minimap of the canvas under the same `Root`, for a corner: the whole
+ * A minimap of the canvas under the same `EditorRoot`, for a corner: the whole
  * diagram small, with the part in view outlined. A press on it centres
  * the view there, a drag pans with the pointer (by touch too), and the
  * arrow keys pan while it has focus. Its button collapses it.
  */
 export function Minimap(props: MinimapProps): ReactElement {
   const words = useUiLabels();
-  const editor = useEditor();
+  const editor = useEditorSession();
   const view = useViewport();
   const [own, setOwn] = useState(true);
   const open = props.open ?? own;
@@ -153,8 +153,8 @@ export function Minimap(props: MinimapProps): ReactElement {
     const r = now.visible;
     el.style.visibility = '';
     el.style.transform = `translate(${r.x * m.scale + m.x}px, ${r.y * m.scale + m.y}px)`;
-    el.style.width = `${r.width * m.scale}px`;
-    el.style.height = `${r.height * m.scale}px`;
+    el.style.width = `${r.w * m.scale}px`;
+    el.style.height = `${r.h * m.scale}px`;
   }, [view]);
 
   // The picture: drawn from the geometry whenever it changes, at most
@@ -166,7 +166,7 @@ export function Minimap(props: MinimapProps): ReactElement {
     el.width = Math.round(width * ratio);
     el.height = Math.round(height * ratio);
     const ctx = el.getContext('2d');
-    let colours = probe.current ? readColours(probe.current) : null;
+    let colors = probe.current ? readColors(probe.current) : null;
     let drawn: unknown = null;
     let pending = 0;
     const draw = () => {
@@ -175,7 +175,7 @@ export function Minimap(props: MinimapProps): ReactElement {
       drawn = g;
       mapping.current = fitMapping(g?.bounds ?? null, width, height);
       placeFrame();
-      if (!ctx || !g || !colours) return;
+      if (!ctx || !g || !colors) return;
       const m = mapping.current;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, width, height);
@@ -193,13 +193,13 @@ export function Minimap(props: MinimapProps): ReactElement {
         for (const b of groups) ctx.rect(b.x, b.y, b.w, b.h);
         ctx.globalAlpha = 0.35;
         ctx.lineWidth = 1 / m.scale;
-        ctx.strokeStyle = colours.frame;
+        ctx.strokeStyle = colors.frame;
         ctx.stroke();
       }
       ctx.beginPath();
       for (const b of g.nodes) ctx.rect(b.x, b.y, b.w, b.h);
       ctx.globalAlpha = 0.6;
-      ctx.fillStyle = colours.node;
+      ctx.fillStyle = colors.node;
       ctx.fill();
       ctx.globalAlpha = 1;
     };
@@ -210,7 +210,7 @@ export function Minimap(props: MinimapProps): ReactElement {
       if (editor.getGeometry() !== drawn) later();
     });
     const offTheme = watchTheme(el, () => {
-      if (probe.current) colours = readColours(probe.current);
+      if (probe.current) colors = readColors(probe.current);
       later();
     });
     draw();
@@ -248,8 +248,8 @@ export function Minimap(props: MinimapProps): ReactElement {
     if (!dx && !dy) return;
     e.preventDefault();
     view.panTo(
-      r.x + r.width / 2 + dx * step * r.width,
-      r.y + r.height / 2 + dy * step * r.height
+      r.x + r.w / 2 + dx * step * r.w,
+      r.y + r.h / 2 + dy * step * r.h
     );
   };
 
@@ -260,14 +260,14 @@ export function Minimap(props: MinimapProps): ReactElement {
 
   return (
     <div
-      className={classOf('ds-ui-minimap', props.className, state)}
+      className={classOf('drawsmith-ui-minimap', props.className, state)}
       {...dataOf(state)}
       style={props.style}
     >
       {open ? (
-        <div className='ds-ui-minimap-panel' id={`${id}-panel`}>
+        <div className='drawsmith-ui-minimap-panel' id={`${id}-panel`}>
           <div
-            className='ds-ui-minimap-view'
+            className='drawsmith-ui-minimap-view'
             // biome-ignore lint/a11y/noNoninteractiveTabindex: an application takes the arrow keys while it has focus
             tabIndex={0}
             role='application'
@@ -304,7 +304,7 @@ export function Minimap(props: MinimapProps): ReactElement {
             <canvas ref={canvas} style={{ display: 'block', width, height }} />
             <div
               ref={frame}
-              className='ds-ui-minimap-frame'
+              className='drawsmith-ui-minimap-frame'
               aria-hidden='true'
               style={{
                 position: 'absolute',
@@ -326,13 +326,13 @@ export function Minimap(props: MinimapProps): ReactElement {
       ) : null}
       <button
         type='button'
-        className='ds-ui-button ds-ui-minimap-toggle'
+        className='drawsmith-ui-button drawsmith-ui-minimap-toggle'
         aria-expanded={open}
         aria-controls={open ? `${id}-panel` : undefined}
         aria-label={open ? words.hideMinimap : words.showMinimap}
         onClick={toggle}
       >
-        <Icon name='map' />
+        <UiIcon name='map' />
       </button>
     </div>
   );

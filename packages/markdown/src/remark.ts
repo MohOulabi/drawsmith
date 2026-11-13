@@ -8,7 +8,7 @@ import type { Element, ElementContent, Properties } from 'hast';
 import type { Code, Data, Paragraph, Parent, Root, RootContent } from 'mdast';
 import { visit } from 'unist-util-visit';
 import {
-  type DrawsmithOptions,
+  type DrawsmithMarkdownOptions,
   languageOf,
   noteParts,
   type Settings,
@@ -79,7 +79,7 @@ function noteNode(
  * (`process`, not `processSync`).
  */
 export function remarkDrawsmith(
-  options: DrawsmithOptions = {}
+  options: DrawsmithMarkdownOptions = {}
 ): (tree: Root, file?: FileLike) => Promise<void> {
   const settings = settingsOf(options);
   return async (tree, file) => {

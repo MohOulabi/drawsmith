@@ -125,18 +125,18 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   const pending = [...groups];
   while (pending.length > 0) {
     let k = pending.findIndex(
-      g => !g.parent || !ids.has(g.parent) || added.has(g.parent)
+      g => !g.group || !ids.has(g.group) || added.has(g.group)
     );
     if (k < 0) k = 0;
     const g = pending.splice(k, 1)[0] as DiagramGroup;
     const group = shift({ ...g, id: ids.get(g.id) as Id }, by);
-    const parent = ref(g.parent, ['group']);
+    const parent = ref(g.group, ['group']);
     if (
       parent === undefined ||
-      (ids.has(g.parent as Id) && !added.has(g.parent as Id))
+      (ids.has(g.group as Id) && !added.has(g.group as Id))
     )
-      delete group.parent;
-    else group.parent = parent;
+      delete group.group;
+    else group.group = parent;
     added.add(g.id);
     ops.push({ op: 'add', group });
   }
@@ -180,7 +180,7 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   }
   ops.push(...later);
   const top = [
-    ...groups.filter(g => !g.parent || !ids.has(g.parent)),
+    ...groups.filter(g => !g.group || !ids.has(g.group)),
     ...nodes.filter(n => !n.group || !ids.has(n.group)),
   ].map(el => ids.get(el.id) as Id);
   const select =

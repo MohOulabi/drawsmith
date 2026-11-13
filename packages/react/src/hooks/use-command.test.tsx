@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import {
-  type ApplyOutcome,
+  type ApplyResult,
   type Command,
   createCommandRegistry,
   createDiagramStore,
@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { rebind } from '../editor/keys';
 import type { EditorSession } from '../editor/session';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import { row, withStore } from './test-root';
 import {
   type CommandCall,
@@ -31,7 +31,7 @@ import {
   useCommandValues,
   useRunCommand,
 } from './use-command';
-import { useBusy, useEditor } from './use-editor';
+import { useBusy, useEditorSession } from './use-editor';
 
 afterEach(cleanup);
 
@@ -51,7 +51,7 @@ describe('useCommand', () => {
     const { result } = renderHook(() => useCommand('group'), { wrapper });
     expect(result.current.name).toBe('group');
     expect(result.current.label).toBe('Group');
-    expect(result.current.shortcut).toBe('Mod+G');
+    expect(result.current.shortcut?.keys).toBe('Mod+G');
     expect(result.current.enabled).toBe(false);
     act(() => store.select(['n0', 'n1']));
     expect(result.current.enabled).toBe(true);
@@ -150,11 +150,9 @@ describe('useCommands', () => {
     expect(result.current.find(c => c.name === 'bringToFront')).toEqual({
       name: 'bringToFront',
       label: 'Bring to front',
-      shortcut: 'Alt+Mod+]',
-      shortcutLabel: '⌥⌘]',
-      ariaKeyShortcuts: 'Alt+Meta+]',
+      shortcut: { keys: 'Alt+Mod+]', label: '⌥⌘]', aria: 'Alt+Meta+]' },
     });
-    expect(result.current.find(c => c.name === 'align')?.shortcut).toBe(
+    expect(result.current.find(c => c.name === 'align')?.shortcut?.keys).toBe(
       undefined
     );
     expect(result.current.at(-1)?.label).toBe('Tidy');
@@ -185,7 +183,7 @@ describe('useCommandValues', () => {
       'setDirection',
     ]);
     expect(result.current.map(c => c.enabled)).toEqual([false, false, true]);
-    expect(result.current[1]?.shortcut).toBe('Alt+A');
+    expect(result.current[1]?.shortcut?.keys).toBe('Alt+A');
     const before = renders;
     act(() => store.select(['n0']));
     expect(renders).toBe(before);
@@ -203,19 +201,24 @@ describe('a command that says whether it needs arguments', () => {
   it('carries what it was registered with to useCommands', () => {
     const commands = createCommandRegistry();
     const none: Command<unknown> = () => ({ ops: [] });
-    registerCommand('custom:tidy', none, { args: 'none' }, commands);
-    registerCommand('custom:move', none, { args: 'some' }, commands);
+    registerCommand('custom:tidy', none, { takesArgs: false }, commands);
+    registerCommand('custom:move', none, { takesArgs: true }, commands);
     registerCommand('custom:quiet', none, {}, commands);
     expect(() =>
-      registerCommand('custom:odd', none, { args: 'maybe' as 'none' }, commands)
-    ).toThrow(/args/);
+      registerCommand(
+        'custom:odd',
+        none,
+        { takesArgs: 'maybe' as unknown as boolean },
+        commands
+      )
+    ).toThrow(/takesArgs/);
     const { wrapper } = withStore(row(1), { commands });
     const { result } = renderHook(() => useCommands(), { wrapper });
-    const args = (name: string) =>
-      result.current.find(c => c.name === name)?.args;
-    expect(args('custom:tidy')).toBe('none');
-    expect(args('custom:move')).toBe('some');
-    expect(args('custom:quiet')).toBeUndefined();
+    const takesArgs = (name: string) =>
+      result.current.find(c => c.name === name)?.takesArgs;
+    expect(takesArgs('custom:tidy')).toBe(false);
+    expect(takesArgs('custom:move')).toBe(true);
+    expect(takesArgs('custom:quiet')).toBeUndefined();
   });
 });
 
@@ -258,7 +261,7 @@ describe('useRunCommand', () => {
     expect(result.current.shortcut('setHidden')?.keys).toBe('Shift+Mod+H');
     const moved = withStore(row(1), {
       platform: 'other',
-      keymap: defaults => rebind(defaults, 'setHidden', 'Shift+Alt+J'),
+      bindings: defaults => rebind(defaults, 'setHidden', 'Shift+Alt+J'),
     });
     const other = renderHook(() => useRunCommand(), {
       wrapper: moved.wrapper,
@@ -309,7 +312,7 @@ const LINE_UP: readonly CommandCall[] = [
 ];
 
 function Probe(): null {
-  got.editor = useEditor();
+  got.editor = useEditorSession();
   got.auto = useCommand('autoLayout');
   got.tidy = useCommand('tidy');
   got.values = useCommandValues(LINE_UP);
@@ -326,15 +329,15 @@ describe('a command run from a control, with a canvas', () => {
   it('lays the diagram out through the session, busy meanwhile, as one undo step', async () => {
     const store = createDiagramStore({ doc: PILED });
     render(
-      <Root store={store} platform='other'>
+      <EditorRoot store={store} platform='other'>
         <Probe />
         <Canvas />
-      </Root>
+      </EditorRoot>
     );
-    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ok'));
     await waitFor(() => expect(got.auto?.enabled).toBe(true));
     const before = places(store);
-    let outcome: ApplyOutcome | undefined;
+    let outcome: ApplyResult | undefined;
     act(() => {
       outcome = got.auto?.run();
     });
@@ -354,15 +357,15 @@ describe('a command run from a control, with a canvas', () => {
   it('tidies the diagram up through the session at once, as one undo step', async () => {
     const store = createDiagramStore({ doc: PILED });
     render(
-      <Root store={store} platform='other'>
+      <EditorRoot store={store} platform='other'>
         <Probe />
         <Canvas />
-      </Root>
+      </EditorRoot>
     );
-    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ok'));
     await waitFor(() => expect(got.tidy?.enabled).toBe(true));
     const before = places(store);
-    let outcome: ApplyOutcome | undefined;
+    let outcome: ApplyResult | undefined;
     act(() => {
       outcome = got.tidy?.run();
     });
@@ -379,12 +382,12 @@ describe('a command run from a control, with a canvas', () => {
     // No sizes in the document: only the drawn boxes say where edges are.
     const store = createDiagramStore({ doc: PILED });
     render(
-      <Root store={store} platform='other'>
+      <EditorRoot store={store} platform='other'>
         <Probe />
         <Canvas />
-      </Root>
+      </EditorRoot>
     );
-    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ok'));
     const [align, autoSel] = got.values;
     expect(align?.enabled).toBe(false);
     act(() => store.select(['a', 'b']));

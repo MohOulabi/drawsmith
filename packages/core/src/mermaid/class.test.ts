@@ -207,7 +207,7 @@ describe('class diagrams', () => {
     );
     expect(r.doc.groups).toEqual([
       { id: 'Shop', label: 'Shop' },
-      { id: 'Pay', label: 'Pay', parent: 'Shop' },
+      { id: 'Pay', label: 'Pay', group: 'Shop' },
     ]);
     expect(node(r, 'Cart')?.group).toBe('Shop');
     expect(node(r, 'Card')?.group).toBe('Pay');

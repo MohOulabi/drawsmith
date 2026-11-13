@@ -56,7 +56,7 @@
         "default": "./dist/schema/index.cjs"
       }
     },
-    "./geometry": {
+    "./diagram-index": {
       "import": {
         "types": "./dist/geometry/query.d.ts",
         "default": "./dist/geometry/query.js"
@@ -136,7 +136,7 @@
         "default": "./dist/mermaid/load.cjs"
       }
     },
-    "./mermaid/read/*": {
+    "./internal/mermaid/read/*": {
       "import": {
         "types": "./dist/mermaid/read/*.d.ts",
         "default": "./dist/mermaid/read/*.js"
@@ -194,6 +194,16 @@
       "require": {
         "types": "./dist/svg/index.d.cts",
         "default": "./dist/svg/index.cjs"
+      }
+    },
+    "./svg/selection": {
+      "import": {
+        "types": "./dist/svg/selection.d.ts",
+        "default": "./dist/svg/selection.js"
+      },
+      "require": {
+        "types": "./dist/svg/selection.d.cts",
+        "default": "./dist/svg/selection.cjs"
       }
     },
     "./text": {

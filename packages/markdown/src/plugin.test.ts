@@ -5,7 +5,7 @@ import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
-import type { DiagramEvent, DrawsmithOptions } from './draw';
+import type { DiagramEvent, DrawsmithMarkdownOptions } from './draw';
 import { rehypeDrawsmith } from './rehype';
 import { remarkDrawsmith } from './remark';
 
@@ -20,7 +20,7 @@ function fence(lang: string, body: string, meta = ''): string {
 
 async function viaRemark(
   markdown: string,
-  options: DrawsmithOptions = {}
+  options: DrawsmithMarkdownOptions = {}
 ): Promise<{ html: string; messages: string[] }> {
   const file = await unified()
     .use(remarkParse)
@@ -33,7 +33,7 @@ async function viaRemark(
 
 async function viaRehype(
   markdown: string,
-  options: DrawsmithOptions = {},
+  options: DrawsmithMarkdownOptions = {},
   raw = false
 ): Promise<{ html: string; messages: string[] }> {
   const parsed = unified()
@@ -101,20 +101,20 @@ describe('remarkDrawsmith', () => {
       for (const ref of refs.split(' ')) expect(all).toContain(ref);
   });
 
-  it('writes colours as the theme option says', async () => {
-    const auto = (await viaRemark(fence('mermaid', FLOW))).html;
-    expect(auto).not.toContain('<style>');
-    expect(auto).toContain('var(--ds-');
-    const light = (await viaRemark(fence('mermaid', FLOW), { theme: 'light' }))
+  it('writes colours as the colors option says', async () => {
+    const page = (await viaRemark(fence('mermaid', FLOW))).html;
+    expect(page).not.toContain('<style>');
+    expect(page).toContain('var(--drawsmith-');
+    const light = (await viaRemark(fence('mermaid', FLOW), { colors: 'light' }))
       .html;
-    const dark = (await viaRemark(fence('mermaid', FLOW), { theme: 'dark' }))
+    const dark = (await viaRemark(fence('mermaid', FLOW), { colors: 'dark' }))
       .html;
     expect(light).toContain('<style>');
     expect(dark).toContain('<style>');
     expect(light).not.toBe(dark);
     expect(light).not.toContain('prefers-color-scheme');
     const system = (
-      await viaRemark(fence('mermaid', FLOW), { theme: 'system' })
+      await viaRemark(fence('mermaid', FLOW), { colors: 'system' })
     ).html;
     expect(system).toContain('prefers-color-scheme:dark');
   });
@@ -266,15 +266,15 @@ function find(node: unknown, type: string): Made | undefined {
 }
 
 describe('remarkDrawsmith in MDX', () => {
-  it.each(['auto', 'dark'] as const)(
-    'compiles a page with a diagram in the %s theme',
-    async theme => {
+  it.each(['page', 'dark'] as const)(
+    'compiles a page with a diagram in %s colours',
+    async colors => {
       const mdx = `# Page\n\n<Note>Hello</Note>\n\n${fence('mermaid', FLOW, 'title="In MDX"')}`;
       const module = await evaluate(mdx, {
         Fragment: 'fragment',
         jsx: make,
         jsxs: make,
-        remarkPlugins: [[remarkDrawsmith, { theme }]],
+        remarkPlugins: [[remarkDrawsmith, { colors }]],
       });
       const page = module.default({
         components: { Note: (p: { children?: unknown }) => p.children },
@@ -285,8 +285,10 @@ describe('remarkDrawsmith in MDX', () => {
       expect(svg?.props.viewBox).toMatch(/^[\d.-]+ [\d.-]+ [\d.]+ [\d.]+$/);
       expect(svg?.props.role).toBe('img');
       expect(find(page, 'title')?.props.children).toBe('In MDX');
-      if (theme === 'dark')
-        expect(String(find(page, 'style')?.props.children)).toContain('--ds-');
+      if (colors === 'dark')
+        expect(String(find(page, 'style')?.props.children)).toContain(
+          '--drawsmith-'
+        );
     }
   );
 });

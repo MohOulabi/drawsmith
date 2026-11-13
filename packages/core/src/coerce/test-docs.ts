@@ -228,7 +228,7 @@ export function validDoc(rand: Rand, scale = 12): DiagramDoc {
     };
     // Parents come earlier, so nesting never loops.
     if (i > 0 && rand() < 0.4)
-      g.parent = (groups[Math.floor(rand() * i)] as Obj).id;
+      g.group = (groups[Math.floor(rand() * i)] as Obj).id;
     if (rand() < 0.3)
       Object.assign(g, {
         x: coordinate(rand),

@@ -66,7 +66,7 @@ const FLOW: DiagramDoc = doc({
   ],
   groups: [
     { id: 'g1', label: 'G1' },
-    { id: 'g2', parent: 'g1' },
+    { id: 'g2', group: 'g1' },
   ],
 });
 
@@ -551,12 +551,12 @@ describe('align', () => {
   it('lines up sides and centres, rounding centres', () => {
     const left = pure(FLOW, align, { ids: ['a', 'c'], edge: 'left' });
     expect(node(left.doc, 'c')).toMatchObject({ x: 0, y: 100 });
-    const centre = pure(FLOW, align, {
+    const center = pure(FLOW, align, {
       ids: ['a', 'b'],
-      edge: 'middleY',
+      edge: 'middle',
       boxes: { b: { x: 200, y: 0, w: 100, h: 51 } },
     });
-    expect(node(centre.doc, 'b')?.y).toBe(0);
+    expect(node(center.doc, 'b')?.y).toBe(0);
     const right = pure(FLOW, align, { ids: ['a', 'b'], edge: 'right' });
     expect(node(right.doc, 'a')?.x).toBe(200);
     undoable(FLOW, align, { edge: 'top' }, ['a', 'c']);
@@ -625,7 +625,7 @@ describe('group', () => {
   it('brings a member in as its outermost undrawn group, which nests', () => {
     const r = pure(UNDRAWN, group, {}, { selection: ['a', 'd'] });
     expect(r.ops[0]).toMatchObject({ ids: ['a', 'g1'] });
-    expect(r.doc.groups?.find(g => g.id === 'g1')?.parent).toBe('g3');
+    expect(r.doc.groups?.find(g => g.id === 'g1')?.group).toBe('g3');
   });
 
   it('groups inside an entered group, and stays inside it', () => {
@@ -639,13 +639,13 @@ describe('group', () => {
       }
     );
     expect(r.ops[0]).toMatchObject({ ids: ['c', 'g2'] });
-    expect(r.doc.groups?.find(g => g.id === 'g3')?.parent).toBe('g1');
+    expect(r.doc.groups?.find(g => g.id === 'g3')?.group).toBe('g1');
   });
 
   it('groups members of a frame inside that frame', () => {
     const r = pure(FLOW, group, {}, { selection: ['c', 'g2'] });
     expect(r.ops[0]).toMatchObject({ ids: ['c', 'g2'] });
-    expect(r.doc.groups?.find(g => g.id === 'g3')?.parent).toBe('g1');
+    expect(r.doc.groups?.find(g => g.id === 'g3')?.group).toBe('g1');
   });
 
   it('needs two units, or one group to wrap', () => {
@@ -676,7 +676,7 @@ describe('ungroup', () => {
       ...FLOW,
       groups: [
         { id: 'g1', locked: true },
-        { id: 'g2', parent: 'g1' },
+        { id: 'g2', group: 'g1' },
       ],
     });
     expect(pure(locked, ungroup, { ids: ['g1'] }).ops).toEqual([]);
@@ -685,17 +685,17 @@ describe('ungroup', () => {
 
 describe('renameGroup', () => {
   it('sets the title, trimmed, and clears it when empty', () => {
-    const r = pure(FLOW, renameGroup, { id: 'g2', name: '  Inner ' });
+    const r = pure(FLOW, renameGroup, { id: 'g2', label: '  Inner ' });
     expect(r.doc.groups?.[1]).toEqual({
       id: 'g2',
-      parent: 'g1',
+      group: 'g1',
       label: 'Inner',
     });
     expect(
-      pure(FLOW, renameGroup, { id: 'g1', name: ' ' }).doc.groups?.[0]
+      pure(FLOW, renameGroup, { id: 'g1', label: ' ' }).doc.groups?.[0]
     ).toEqual({ id: 'g1' });
-    expect(pure(FLOW, renameGroup, { id: 'a', name: 'x' }).ops).toEqual([]);
-    undoable(FLOW, renameGroup, { id: 'g1', name: 'Renamed' });
+    expect(pure(FLOW, renameGroup, { id: 'a', label: 'x' }).ops).toEqual([]);
+    undoable(FLOW, renameGroup, { id: 'g1', label: 'Renamed' });
   });
 });
 
@@ -758,7 +758,7 @@ describe('paste and duplicate', () => {
     expect(r.select).toEqual(['g3', 'n1']);
     expect(r.doc.groups?.slice(2)).toEqual([
       { id: 'g3', label: 'G1' },
-      { id: 'g4', parent: 'g3' },
+      { id: 'g4', group: 'g3' },
     ]);
     expect(r.doc.nodes.slice(6)).toEqual([
       { id: 'n1', label: 'B', x: 228, y: 28, w: 100, h: 50 },

@@ -139,7 +139,7 @@ describe('applyOps over random documents and batches', {
         if (r.ok) doc = r.doc;
       }
     }
-    expect(h.toString(16)).toBe('a12e9bbc');
+    expect(h.toString(16)).toBe('d33b56aa');
   });
 
   it('mixes every op and meets every refusal code it can', () => {

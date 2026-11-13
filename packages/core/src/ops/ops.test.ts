@@ -104,13 +104,13 @@ describe('add', () => {
 
   it('adds a group, and an edge to it', () => {
     const r = ok(BASE, [
-      { op: 'add', group: { id: 'ops', label: 'Ops', parent: 'backend' } },
+      { op: 'add', group: { id: 'ops', label: 'Ops', group: 'backend' } },
       { op: 'add', edge: { from: 'api', to: 'ops' } },
     ]);
     expect(r.doc.groups?.[1]).toEqual({
       id: 'ops',
       label: 'Ops',
-      parent: 'backend',
+      group: 'backend',
     });
     expect(r.doc.edges[1]).toEqual({ id: 'e2', from: 'api', to: 'ops' });
   });
@@ -221,7 +221,7 @@ describe('add', () => {
       code: 'incomplete-bounds',
     });
     expect(
-      refused(BASE, [{ op: 'add', group: { id: 'z', parent: 'z' } }])
+      refused(BASE, [{ op: 'add', group: { id: 'z', group: 'z' } }])
     ).toMatchObject({ code: 'group-cycle' });
     expect(refused(BASE, [{ op: 'add', edge: { from: 'api' } }])).toMatchObject(
       { path: '[0].edge.to', code: 'required' }
@@ -459,15 +459,15 @@ describe('update', () => {
   it('refuses a group cycle', () => {
     const d = doc({
       nodes: [],
-      groups: [{ id: 'a' }, { id: 'b', parent: 'a' }, { id: 'c', parent: 'b' }],
+      groups: [{ id: 'a' }, { id: 'b', group: 'a' }, { id: 'c', group: 'b' }],
     });
     expect(
-      refused(d, [{ op: 'update', id: 'a', set: { parent: 'c' } }])
-    ).toMatchObject({ path: '[0].set.parent', code: 'group-cycle' });
+      refused(d, [{ op: 'update', id: 'a', set: { group: 'c' } }])
+    ).toMatchObject({ path: '[0].set.group', code: 'group-cycle' });
     expect(
-      refused(d, [{ op: 'update', id: 'a', set: { parent: 'a' } }])
+      refused(d, [{ op: 'update', id: 'a', set: { group: 'a' } }])
     ).toMatchObject({ code: 'group-cycle' });
-    ok(d, [{ op: 'update', id: 'c', set: { parent: 'a' } }]);
+    ok(d, [{ op: 'update', id: 'c', set: { group: 'a' } }]);
   });
 });
 
@@ -585,7 +585,7 @@ describe('group', () => {
     const inside = ok(d, [
       { op: 'group', ids: ['a', 'b'], group: { id: 'inner' } },
     ]);
-    expect(inside.doc.groups?.[1]).toEqual({ id: 'inner', parent: 'outer' });
+    expect(inside.doc.groups?.[1]).toEqual({ id: 'inner', group: 'outer' });
     const mixed = ok(d, [
       { op: 'group', ids: ['a', 'c'], group: { id: 'inner' } },
     ]);
@@ -594,16 +594,16 @@ describe('group', () => {
       { op: 'group', ids: ['outer'], group: { id: 'top' } },
     ]);
     expect(groups.doc.groups).toEqual([
-      { id: 'outer', parent: 'top' },
+      { id: 'outer', group: 'top' },
       { id: 'top' },
     ]);
   });
 
   it('refusals', () => {
-    const d = doc({ groups: [{ id: 'a' }, { id: 'b', parent: 'a' }] });
+    const d = doc({ groups: [{ id: 'a' }, { id: 'b', group: 'a' }] });
     expect(
-      refused(d, [{ op: 'group', ids: ['a'], group: { parent: 'b' } }])
-    ).toMatchObject({ path: '[0].group.parent', code: 'group-cycle' });
+      refused(d, [{ op: 'group', ids: ['a'], group: { group: 'b' } }])
+    ).toMatchObject({ path: '[0].group.group', code: 'group-cycle' });
     expect(refused(BASE, [{ op: 'group', ids: ['e1'] }])).toMatchObject({
       path: '[0].ids[0]',
       code: 'wrong-kind',
@@ -743,7 +743,7 @@ describe('document', () => {
    caller would write it: never a field the op does not have. */
 describe('paths in refusals and notes', () => {
   const where = (ops: unknown[]) => refused(BASE, ops).path;
-  const G = doc({ groups: [{ id: 'a' }, { id: 'b', parent: 'a' }] });
+  const G = doc({ groups: [{ id: 'a' }, { id: 'b', group: 'a' }] });
 
   it('connect: its ends are its own fields; the rest is under edge', () => {
     expect(where([{ op: 'connect', from: 'ghost', to: 'api' }])).toBe(
@@ -771,11 +771,11 @@ describe('paths in refusals and notes', () => {
 
   it('group: inside its content', () => {
     expect(
-      refused(G, [{ op: 'group', ids: ['a'], group: { parent: 'b' } }]).path
-    ).toBe('[0].group.parent');
+      refused(G, [{ op: 'group', ids: ['a'], group: { group: 'b' } }]).path
+    ).toBe('[0].group.group');
     expect(
-      refused(G, [{ op: 'group', ids: ['b'], group: { parent: 'ghost' } }]).path
-    ).toBe('[0].group.parent');
+      refused(G, [{ op: 'group', ids: ['b'], group: { group: 'ghost' } }]).path
+    ).toBe('[0].group.group');
     expect(
       refused(G, [{ op: 'group', ids: ['b'], group: { w: 1 } }]).path
     ).toBe('[0].group.x');

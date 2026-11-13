@@ -237,7 +237,7 @@ function apply(
 function parentOf(doc: DiagramDoc, id: Id): Id | undefined {
   return (
     doc.nodes.find(n => n.id === id)?.group ??
-    doc.groups?.find(g => g.id === id)?.parent
+    doc.groups?.find(g => g.id === id)?.group
   );
 }
 

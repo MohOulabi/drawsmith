@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import { relabel } from '@drawsmith/core/edit';
-import { type CanvasHandle, useEditor } from '@drawsmith/react/edit';
+import { type CanvasHandle, useEditorSession } from '@drawsmith/react/edit';
 import {
   act,
   cleanup,
@@ -19,7 +19,7 @@ import {
   NEXT_REGION_ACTION,
   PREVIOUS_REGION_ACTION,
 } from './editor';
-import type { ColourPickerProps } from './fields';
+import type { ColorPickerProps } from './fields';
 import { Inspector } from './inspector';
 import { DOC, seen } from './test-kit';
 
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function Probe(): null {
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   return null;
 }
 
@@ -42,16 +42,18 @@ async function setup(props: EditorProps = {}) {
       </Editor>
     </div>
   );
-  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
-  const root = view.container.querySelector('.ds-ui-editor') as HTMLElement;
+  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
+  const root = view.container.querySelector(
+    '.drawsmith-ui-editor'
+  ) as HTMLElement;
   return { ...view, root };
 }
 
 function region(root: HTMLElement, name: string): HTMLElement | null {
-  return root.querySelector(`[data-ds-region="${name}"]`);
+  return root.querySelector(`[data-drawsmith-region="${name}"]`);
 }
 
-function Picker(p: ColourPickerProps) {
+function Picker(p: ColorPickerProps) {
   return <span data-testid='picker'>{p.label}</span>;
 }
 
@@ -90,10 +92,12 @@ describe('Editor', () => {
     expect(screen.getByRole('region', { name: 'Inspector' })).toBeTruthy();
     expect(screen.getByRole('tree', { name: 'Layers' })).toBeTruthy();
     expect(screen.getByRole('toolbar', { name: 'Zoom' })).toBeTruthy();
-    expect(root.querySelector('.ds-ui-minimap')).not.toBeNull();
+    expect(root.querySelector('.drawsmith-ui-minimap')).not.toBeNull();
     for (const name of ['Commands', 'Import', 'Export'])
       expect(screen.getByRole('button', { name })).toBeTruthy();
-    expect(root.querySelector('dialog.ds-ui-command-palette')).not.toBeNull();
+    expect(
+      root.querySelector('dialog.drawsmith-ui-command-palette')
+    ).not.toBeNull();
   });
 
   it('leaves out each region given false', async () => {
@@ -106,15 +110,15 @@ describe('Editor', () => {
       zoomControls: false,
       contextMenu: false,
       commandPalette: false,
-      import: false,
-      export: false,
+      importButton: false,
+      exportButton: false,
     });
     expect(region(root, 'canvas')).not.toBeNull();
     for (const name of ['palette', 'inspector', 'layers'])
       expect(region(root, name)).toBeNull();
     expect(screen.queryByRole('toolbar')).toBeNull();
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(root.querySelector('.ds-ui-minimap')).toBeNull();
+    expect(root.querySelector('.drawsmith-ui-minimap')).toBeNull();
     expect(root.querySelector('dialog')).toBeNull();
     // With no side panels there is nothing for their buttons to show.
     expect(screen.queryAllByRole('button')).toEqual([]);
@@ -131,8 +135,8 @@ describe('Editor', () => {
       zoomControls: mine('zoom'),
       contextMenu: mine('menu'),
       commandPalette: mine('commands'),
-      import: mine('import'),
-      export: mine('export'),
+      importButton: mine('import'),
+      exportButton: mine('export'),
     });
     for (const id of [
       'toolbar',
@@ -158,7 +162,7 @@ describe('Editor', () => {
 
   it('takes the kit’s own part with the host’s options, and the host’s children', async () => {
     await setup({
-      inspector: <Inspector colourPicker={Picker} />,
+      inspector: <Inspector colorPicker={Picker} />,
       children: <p data-testid='child'>mine</p>,
     });
     // With nothing selected the diagram's background has a picker.
@@ -170,8 +174,10 @@ describe('Editor', () => {
     const { root } = await setup();
     const shapes = screen.getByRole('button', { name: 'Shapes' });
     const side = screen.getByRole('button', { name: 'Inspector and layers' });
-    const start = root.querySelector('.ds-ui-editor-start') as HTMLElement;
-    const end = root.querySelector('.ds-ui-editor-end') as HTMLElement;
+    const start = root.querySelector(
+      '.drawsmith-ui-editor-start'
+    ) as HTMLElement;
+    const end = root.querySelector('.drawsmith-ui-editor-end') as HTMLElement;
     expect(shapes.getAttribute('aria-expanded')).toBe('true');
     expect(shapes.getAttribute('aria-controls')).toBe(start.id);
     fireEvent.click(shapes);
@@ -192,11 +198,11 @@ describe('Editor', () => {
 
   it('moves focus from region to region with F6 and back with Shift+F6', async () => {
     const { root } = await setup();
-    const svg = root.querySelector('svg.ds-diagram') as SVGSVGElement;
+    const svg = root.querySelector('svg.drawsmith-diagram') as SVGSVGElement;
     const inRegion = () =>
       document.activeElement
-        ?.closest('[data-ds-region]')
-        ?.getAttribute('data-ds-region');
+        ?.closest('[data-drawsmith-region]')
+        ?.getAttribute('data-drawsmith-region');
     act(() => svg.focus());
     const f6 = (shift = false) =>
       fireEvent.keyDown(document.activeElement as Element, {
@@ -230,12 +236,14 @@ describe('Editor', () => {
     const tree = screen.getByRole('tree', { name: 'Layers' });
     act(() => tree.focus());
     fireEvent.keyDown(tree, { key: 'Escape' });
-    expect(document.activeElement).toBe(root.querySelector('svg.ds-diagram'));
+    expect(document.activeElement).toBe(
+      root.querySelector('svg.drawsmith-diagram')
+    );
   });
 
   it('lets a host bind the region moves to keys of its own', async () => {
     const { root } = await setup({
-      keymap: defaults => [
+      bindings: defaults => [
         ...defaults,
         { keys: 'Alt+R', action: { type: 'host', name: NEXT_REGION_ACTION } },
         {
@@ -244,20 +252,20 @@ describe('Editor', () => {
         },
       ],
     });
-    const svg = root.querySelector('svg.ds-diagram') as SVGSVGElement;
+    const svg = root.querySelector('svg.drawsmith-diagram') as SVGSVGElement;
     act(() => svg.focus());
     fireEvent.keyDown(svg, { key: 'F6', code: 'F6' });
     expect(document.activeElement).toBe(svg);
     fireEvent.keyDown(svg, { key: 'r', code: 'KeyR', altKey: true });
     expect(
-      document.activeElement?.closest('[data-ds-region="inspector"]')
+      document.activeElement?.closest('[data-drawsmith-region="inspector"]')
     ).not.toBeNull();
   });
 
   it('puts the panels over the canvas in a narrow box, closed until asked for', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
       function (this: HTMLElement) {
-        const narrow = this.classList.contains('ds-ui-editor');
+        const narrow = this.classList.contains('drawsmith-ui-editor');
         return {
           x: 0,
           y: 0,
@@ -273,8 +281,10 @@ describe('Editor', () => {
     );
     const { root } = await setup();
     expect(root.hasAttribute('data-narrow')).toBe(true);
-    const start = root.querySelector('.ds-ui-editor-start') as HTMLElement;
-    const end = root.querySelector('.ds-ui-editor-end') as HTMLElement;
+    const start = root.querySelector(
+      '.drawsmith-ui-editor-start'
+    ) as HTMLElement;
+    const end = root.querySelector('.drawsmith-ui-editor-end') as HTMLElement;
     expect(start.hidden).toBe(true);
     expect(end.hidden).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Shapes' }));
@@ -286,7 +296,9 @@ describe('Editor', () => {
     );
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
     expect(start.hidden).toBe(true);
-    expect(document.activeElement).toBe(root.querySelector('svg.ds-diagram'));
+    expect(document.activeElement).toBe(
+      root.querySelector('svg.drawsmith-diagram')
+    );
     // One at a time, and a press on the canvas closes it.
     fireEvent.click(screen.getByRole('button', { name: 'Shapes' }));
     fireEvent.click(
@@ -308,11 +320,11 @@ describe('Editor', () => {
       </>
     );
     await waitFor(() => {
-      expect(one.current?.getEditor()?.getStatus()).toBe('ready');
-      expect(two.current?.getEditor()?.getStatus()).toBe('ready');
+      expect(one.current?.getSession()?.getStatus()).toBe('ok');
+      expect(two.current?.getSession()?.getStatus()).toBe('ok');
     });
-    const a = one.current?.getEditor()?.store;
-    const b = two.current?.getEditor()?.store;
+    const a = one.current?.getSession()?.store;
+    const b = two.current?.getSession()?.store;
     expect(a).not.toBe(b);
     act(() => a?.select(['a']));
     act(() => {
@@ -321,14 +333,14 @@ describe('Editor', () => {
     expect(b?.getState().selection).toEqual([]);
     expect(b?.getState().doc.nodes[0]?.label).toBe('Start');
     const [first, second] = [
-      ...view.container.querySelectorAll<HTMLElement>('.ds-ui-editor'),
+      ...view.container.querySelectorAll<HTMLElement>('.drawsmith-ui-editor'),
     ] as [HTMLElement, HTMLElement];
     fireEvent.click(within(first).getByRole('button', { name: 'Shapes' }));
     expect(
-      (first.querySelector('.ds-ui-editor-start') as HTMLElement).hidden
+      (first.querySelector('.drawsmith-ui-editor-start') as HTMLElement).hidden
     ).toBe(true);
     expect(
-      (second.querySelector('.ds-ui-editor-start') as HTMLElement).hidden
+      (second.querySelector('.drawsmith-ui-editor-start') as HTMLElement).hidden
     ).toBe(false);
     const ids = [...view.container.querySelectorAll('[id]')].map(e => e.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -348,9 +360,9 @@ describe('Editor', () => {
       />
     );
     await waitFor(() =>
-      expect(ref.current?.getEditor()?.getStatus()).toBe('ready')
+      expect(ref.current?.getSession()?.getStatus()).toBe('ok')
     );
-    const store = ref.current?.getEditor()?.store;
+    const store = ref.current?.getSession()?.store;
     act(() => {
       store?.run(relabel, { id: 'a', label: 'Begin' });
     });

@@ -49,7 +49,7 @@ import { fitFrames } from '../positioned';
 import { placeKept } from './kept';
 import {
   BRANCH_GAP,
-  CENTRE_GAP,
+  CENTER_GAP,
   LABEL_PAD,
   LEVEL_GAP,
   LOOP_REACH,
@@ -86,8 +86,9 @@ interface Placed {
 const NO_PADS: Pads = [0, 0, 0, 0];
 
 /** Geometry for a radial document, before rounding. With `previous`, the
- *  drawing on screen, a tree whose root is drawn there grows from it (see
- *  `kept.ts`) and any other tree stands to its right. */
+ *  drawing on screen, a tree whose root is drawn there grows from it and
+ *  any other tree stands to its right.
+ *  @internal */
 export function layoutRadial(
   doc: DiagramDoc,
   p: Prepared,
@@ -178,7 +179,7 @@ export function layoutRadial(
     const path: EdgePath = { id: e.id, points: clipped };
     const sizes = p.labels.get(e.id);
     if (sizes?.label)
-      path.label = label ?? centredOn(chordMiddle(clipped), sizes.label);
+      path.label = label ?? centerdOn(chordMiddle(clipped), sizes.label);
     if (sizes?.fromLabel)
       path.fromLabel = besideEnd(clipped, true, sizes.fromLabel);
     if (sizes?.toLabel) path.toLabel = besideEnd(clipped, false, sizes.toLabel);
@@ -456,7 +457,7 @@ function placeSide(ctx: Ctx, root: Id, side: Id[], out: Placed): void {
     let x = home;
     const c = clear[i] as number;
     if (most > 0 && c > 0 && !labelInto(ctx, id)) {
-      const room = home - CENTRE_GAP - (ctx.pads.get(id) ?? NO_PADS)[3];
+      const room = home - CENTER_GAP - (ctx.pads.get(id) ?? NO_PADS)[3];
       const t = c / most;
       if (room > 0) x = home - room * t * t;
     }
@@ -697,7 +698,7 @@ function chordMiddle(points: Point[]): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-function centredOn(at: Point, s: Size): Rect {
+function centerdOn(at: Point, s: Size): Rect {
   return { x: at.x - s.w / 2, y: at.y - s.h / 2, w: s.w, h: s.h };
 }
 

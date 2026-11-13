@@ -165,7 +165,7 @@ export function writeClass(doc: DiagramDoc, notes: Notes): string {
     ) {
       seen.add(g.id);
       out.unshift(g);
-      g = g.parent !== undefined ? groupIds.get(g.parent) : undefined;
+      g = g.group !== undefined ? groupIds.get(g.group) : undefined;
     }
     return out;
   };
@@ -186,7 +186,7 @@ export function writeClass(doc: DiagramDoc, notes: Notes): string {
     for (const g of target.slice(k)) {
       if (!written.has(g.id)) {
         written.add(g.id);
-        groupFields(g, notes, ['parent', 'label', 'y', 'h']);
+        groupFields(g, notes, ['group', 'label', 'y', 'h']);
         if (g.label !== undefined && g.label !== g.id)
           notes.add(
             'dropped',

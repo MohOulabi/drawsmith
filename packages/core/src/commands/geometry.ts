@@ -2,6 +2,7 @@
    distributing. They stand for direct manipulation, so locked elements are
    left where they are. */
 
+import type { Rect } from '../geometry/types';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
@@ -16,13 +17,8 @@ import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
-/** A box in canvas units. */
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** A box in canvas units: the same record as `Rect`. */
+export type Box = Rect;
 
 /** What to do with the bend points of an edge when only one of its ends
  *  moves. */
@@ -260,10 +256,10 @@ function place(ctx: CommandContext, moves: [Id, Box, Point][]): CommandResult {
 /** Which side or centre line `align` lines up. */
 export type AlignEdge =
   | 'left'
-  | 'centerX'
+  | 'center'
   | 'right'
   | 'top'
-  | 'middleY'
+  | 'middle'
   | 'bottom';
 
 /** Arguments of `align`. */
@@ -282,7 +278,7 @@ export const align: Command<AlignArgs> = (ctx, args) => {
   const units = boxed(ctx, args);
   if (units.length < 2) return NOTHING;
   const boxes = units.map(([, b]) => b);
-  const horizontal = ['left', 'centerX', 'right'].includes(args.edge);
+  const horizontal = ['left', 'center', 'right'].includes(args.edge);
   let to: (b: Box) => number;
   if (args.edge === 'left') {
     const m = Math.min(...boxes.map(b => b.x));
@@ -290,7 +286,7 @@ export const align: Command<AlignArgs> = (ctx, args) => {
   } else if (args.edge === 'right') {
     const m = Math.max(...boxes.map(b => b.x + b.w));
     to = b => m - b.w;
-  } else if (args.edge === 'centerX') {
+  } else if (args.edge === 'center') {
     const m = average(boxes.map(b => b.x + b.w / 2));
     to = b => Math.round(m - b.w / 2);
   } else if (args.edge === 'top') {
@@ -325,11 +321,11 @@ export const distribute: Command<DistributeArgs> = (ctx, args) => {
   const units = boxed(ctx, args);
   if (units.length < 3) return NOTHING;
   const h = args.axis === 'h';
-  const centre = (b: Box) => (h ? b.x + b.w / 2 : b.y + b.h / 2);
-  units.sort((a, b) => centre(a[1]) - centre(b[1]));
-  const c0 = centre((units[0] as [Id, Box])[1]);
+  const center = (b: Box) => (h ? b.x + b.w / 2 : b.y + b.h / 2);
+  units.sort((a, b) => center(a[1]) - center(b[1]));
+  const c0 = center((units[0] as [Id, Box])[1]);
   const step =
-    (centre((units[units.length - 1] as [Id, Box])[1]) - c0) /
+    (center((units[units.length - 1] as [Id, Box])[1]) - c0) /
     (units.length - 1);
   return place(
     ctx,

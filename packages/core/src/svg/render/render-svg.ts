@@ -1,25 +1,25 @@
-import { type EmbeddedMode, embeddedCss } from '../../theme/css';
+import { type Colors, embeddedCss } from '../../theme/css';
 import { DEFAULT_THEME, type Theme } from '../../theme/theme';
 import { fmt } from '../format';
 import type { Scene, SceneElement, SceneItem } from '../scene/types';
 
 /** How a scene is written out. */
-export interface RenderOptions {
+export interface RenderSvgOptions {
   /**
    * Prefix of the ids in the SVG (the root element's, its title's and its
-   * description's). Absent: `ds-` and a hash of the drawing, so two
+   * description's). Absent: `drawsmith-` and a hash of the drawing, so two
    * different diagrams on one page never clash and the same diagram always
    * gets the same ids. Pass one when the same diagram appears twice on a
    * page. Letters, digits, `-` and `_` only; anything else is dropped.
    */
   idPrefix?: string;
   /**
-   * Which colours the SVG carries in its own `<style>`: `auto` (light, and
-   * dark when the reader prefers it), `light`, `dark`, or `none` to take
-   * them from the page (`@drawsmith/core/theme.css`, or the host's own
-   * variables). Absent: `auto`, so the string looks right on its own.
+   * Which colours the SVG carries in its own `<style>`: `system` (light,
+   * and dark when the reader prefers it), `light`, `dark`, or `page` to
+   * take them from the page (`@drawsmith/core/theme.css`, or the host's own
+   * variables). Absent: `system`, so the string looks right on its own.
    */
-  colors?: EmbeddedMode;
+  colors?: Colors;
   /** The theme whose colours are embedded. Absent: the default theme. */
   theme?: Theme;
   /** Whether to paint the background. Absent: true. */
@@ -79,7 +79,7 @@ const ATTRS: Record<SceneElement['type'], [string, string][]> = {
   ],
   g: [
     ['className', 'class'],
-    ['data-shape', 'data-shape'],
+    ['data-drawsmith-shape', 'data-drawsmith-shape'],
     ['transform', 'transform'],
   ],
 };
@@ -96,7 +96,8 @@ function attrs(el: SceneElement): string {
   return out;
 }
 
-/** One element record, and its children, as SVG markup. */
+/** One element record, and its children, as SVG markup.
+ *  @internal */
 export function elementToSvg(el: SceneElement): string {
   if (el.type === 'g')
     return `<g${attrs(el)}>${el.children.map(elementToSvg).join('')}</g>`;
@@ -106,9 +107,10 @@ export function elementToSvg(el: SceneElement): string {
 }
 
 function itemToSvg(item: SceneItem): string {
-  const id = item.id !== undefined ? ` data-id="${escapeText(item.id)}"` : '';
+  const id =
+    item.id !== undefined ? ` data-drawsmith-id="${escapeText(item.id)}"` : '';
   return (
-    `<g class="ds-${item.part}" data-kind="${item.kind}"${id}>` +
+    `<g class="drawsmith-${item.part}" data-drawsmith-kind="${item.kind}"${id}>` +
     item.elements.map(elementToSvg).join('') +
     '</g>'
   );
@@ -136,9 +138,12 @@ function safeCss(css: string): string {
  * attributes are written in a fixed order and text is escaped, so the same
  * scene gives the same bytes in every engine.
  */
-export function renderSvg(scene: Scene, options: RenderOptions = {}): string {
+export function renderSvg(
+  scene: Scene,
+  options: RenderSvgOptions = {}
+): string {
   const theme = options.theme ?? DEFAULT_THEME;
-  const mode = options.colors ?? 'auto';
+  const colors = options.colors ?? 'system';
   const title = options.title ?? scene.title;
   const description = options.description ?? scene.description;
   const items =
@@ -151,13 +156,13 @@ export function renderSvg(scene: Scene, options: RenderOptions = {}): string {
      style must not reach the first one's elements. */
   const id =
     given ||
-    `ds-${hash(`${embeddedCss(theme, mode, '')}\u0000${title}\u0000${description}\u0000${body}`)}`;
+    `drawsmith-${hash(`${embeddedCss(theme, colors, '')}\u0000${title}\u0000${description}\u0000${body}`)}`;
   const vb = scene.viewBox;
-  const css = embeddedCss(theme, mode, id);
-  const font = `var(--ds-font,${theme.fonts.sans})`;
+  const css = embeddedCss(theme, colors, id);
+  const font = `var(--drawsmith-font,${theme.fonts.sans})`;
   const style = `font-family:${font};font-feature-settings:'calt' 0,'liga' 0;direction:ltr`;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" id="${id}" class="ds-diagram"` +
+    `<svg xmlns="http://www.w3.org/2000/svg" id="${id}" class="drawsmith-diagram"` +
     ` viewBox="${fmt(vb.x)} ${fmt(vb.y)} ${fmt(vb.w)} ${fmt(vb.h)}"` +
     ` width="${fmt(vb.w)}" height="${fmt(vb.h)}"` +
     ` role="img" aria-labelledby="${id}-title ${id}-desc"` +

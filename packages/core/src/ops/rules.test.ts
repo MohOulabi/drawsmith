@@ -114,8 +114,8 @@ describe('removing or dissolving a group', () => {
     ],
     groups: [
       { id: 'outer' },
-      { id: 'inner', parent: 'outer', label: 'Inner' },
-      { id: 'deep', parent: 'inner' },
+      { id: 'inner', group: 'outer', label: 'Inner' },
+      { id: 'deep', group: 'inner' },
     ],
     edges: [
       { id: 'e1', from: 'c', to: 'inner' },
@@ -128,7 +128,7 @@ describe('removing or dissolving a group', () => {
     expect(r.doc.nodes[0]).toEqual({ id: 'a', group: 'outer' });
     expect(r.doc.groups).toEqual([
       { id: 'outer' },
-      { id: 'deep', parent: 'outer' },
+      { id: 'deep', group: 'outer' },
     ]);
     expect(r.doc.edges.map(e => e.id)).toEqual(['e2']);
   });
@@ -152,7 +152,7 @@ describe('moving', () => {
     ],
     groups: [
       { id: 'outer', x: -10, y: -10, w: 200, h: 200 },
-      { id: 'inner', parent: 'outer' },
+      { id: 'inner', group: 'outer' },
       { id: 'other', x: 0, y: 0, w: 1, h: 1 },
     ],
     edges: [

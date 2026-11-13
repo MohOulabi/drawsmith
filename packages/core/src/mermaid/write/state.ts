@@ -93,7 +93,7 @@ export function writeState(doc: DiagramDoc, notes: Notes): string {
   ]);
   for (const g of groups) scopes.set(g.id, { group: g, items: [] });
   const parentOf = (g: string | undefined): string | undefined => {
-    const p = g !== undefined ? groupById.get(g)?.parent : undefined;
+    const p = g !== undefined ? groupById.get(g)?.group : undefined;
     return p !== undefined && groupById.has(p) ? p : undefined;
   };
   const chain = (g: string | undefined): (string | undefined)[] => {
@@ -365,7 +365,7 @@ export function writeState(doc: DiagramDoc, notes: Notes): string {
     for (const it of items) {
       if (it.scope) {
         const g = it.scope.group as DiagramGroup;
-        groupFields(g, notes, ['parent', 'label', 'style', 'y', 'h']);
+        groupFields(g, notes, ['group', 'label', 'style', 'y', 'h']);
         const label = g.label ?? g.id;
         out.open(
           `state ${label !== g.id ? `"${escapeText(label)}" as ` : ''}${name(g.id)} {`

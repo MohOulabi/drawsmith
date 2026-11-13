@@ -135,7 +135,7 @@ describe('walking the selection by key', () => {
 
   it('does nothing for an action it does not know', async () => {
     const { editor } = await open();
-    expect(editor.perform({ type: 'select-sideways' } as never)).toBe(false);
+    expect(editor.perform({ type: 'selectSideways' } as never)).toBe(false);
   });
 
   it('brings what it reached into view', async () => {
@@ -148,7 +148,7 @@ describe('walking the selection by key', () => {
       s.runFrames();
       const r = editor.viewport.visibleRect();
       expect(r.x).toBeLessThanOrEqual(4000);
-      expect(r.x + r.width).toBeGreaterThanOrEqual(4100);
+      expect(r.x + r.w).toBeGreaterThanOrEqual(4100);
     });
   });
 });

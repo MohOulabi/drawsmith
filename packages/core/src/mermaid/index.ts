@@ -8,8 +8,8 @@
  */
 export type {
   FromMermaidOptions,
+  FromMermaidResult,
   MermaidEmpty,
-  MermaidImport,
   MermaidImported,
   MermaidTree,
   MermaidUnsupported,

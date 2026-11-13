@@ -25,7 +25,7 @@ const D = doc({
   groups: [
     { id: 'outer', label: 'Outer' },
     { id: 'side' },
-    { id: 'inner', parent: 'outer', label: 'Inner' },
+    { id: 'inner', group: 'outer', label: 'Inner' },
   ],
 });
 
@@ -109,6 +109,14 @@ describe('useLayers', () => {
     expect(result.current.items[4]?.locked).toBe(true);
     act(() => {
       result.current.setLocked('b', false);
+    });
+    expect(store.getState().doc.nodes[1]).toEqual({ id: 'b', label: 'B' });
+    act(() => {
+      result.current.setLocked('b');
+    });
+    expect(result.current.items[4]?.locked).toBe(true);
+    act(() => {
+      result.current.setLocked('b');
     });
     expect(store.getState().doc.nodes[1]).toEqual({ id: 'b', label: 'B' });
     act(() => {

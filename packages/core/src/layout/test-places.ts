@@ -53,7 +53,7 @@ export function framesOver(
   g: Geometry
 ): { strangers: string[]; nonMembers: string[] } {
   const up = new Map<Id, Id | undefined>();
-  for (const x of doc.groups ?? []) up.set(x.id, x.parent);
+  for (const x of doc.groups ?? []) up.set(x.id, x.group);
   for (const n of doc.nodes) up.set(n.id, n.group);
   const within = (a: Id, b: Id) => {
     for (let p = up.get(a), d = 0; p && d < 1000; p = up.get(p), d++)
@@ -84,7 +84,7 @@ export function framesOver(
 export function withPlaces(doc: DiagramDoc, g: Geometry): DiagramDoc {
   const nodes = new Map(g.nodes.map(b => [b.id, b]));
   const holding = new Set<Id>();
-  const parent = new Map((doc.groups ?? []).map(x => [x.id, x.parent]));
+  const parent = new Map((doc.groups ?? []).map(x => [x.id, x.group]));
   for (const n of doc.nodes)
     for (let at = n.group, d = 0; at && d < 1000; at = parent.get(at), d++)
       holding.add(at);
@@ -226,7 +226,7 @@ export function nestedDiagram(seed: number): DiagramDoc {
     groups.push({
       id: `g${i}`,
       ...(label ? { label } : {}),
-      ...(parent ? { parent } : {}),
+      ...(parent ? { group: parent } : {}),
       ...(rand() < 0.08 ? { frame: false } : {}),
       ...(rand() < 0.08 ? { collapsed: true } : {}),
       ...(rand() < 0.08 ? { x: 0, y: 0, w: 200, h: 120 } : {}),
@@ -247,7 +247,7 @@ export function nestedDiagram(seed: number): DiagramDoc {
   // where nodes were put; groups with nothing in them have tests of their
   // own.
   const held = new Set<string>();
-  const parentOf = new Map(groups.map(x => [x.id, x.parent]));
+  const parentOf = new Map(groups.map(x => [x.id, x.group]));
   for (const node of nodes)
     for (let at = node.group, d = 0; at && d < 10; at = parentOf.get(at), d++)
       held.add(at);

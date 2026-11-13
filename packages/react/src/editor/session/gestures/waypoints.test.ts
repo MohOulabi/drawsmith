@@ -80,7 +80,7 @@ async function open(
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false, ...options });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }

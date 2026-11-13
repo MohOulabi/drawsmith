@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `mail`: Lucide's `mail`. */
 export const mailIcon: BuiltinIcon = {
   name: 'mail',
-  source: 'lucide',
+  library: 'lucide',
   original: 'mail',
   viewBox: [0, 0, 24, 24],
   paths: [

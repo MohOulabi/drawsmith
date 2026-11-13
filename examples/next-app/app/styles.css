@@ -14,10 +14,10 @@ html.dark {
 
 body {
   margin: 0;
-  background: var(--ds-bg);
-  color: var(--ds-ink);
+  background: var(--drawsmith-bg);
+  color: var(--drawsmith-ink);
   font:
-    16px / 1.6 var(--ds-font),
+    16px / 1.6 var(--drawsmith-font),
     sans-serif;
 }
 
@@ -27,7 +27,8 @@ body {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 24px;
-  border-bottom: 1px solid color-mix(in oklab, var(--ds-ink) 12%, transparent);
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
 .bar nav {
@@ -37,23 +38,23 @@ body {
 }
 
 a {
-  color: var(--ds-ink);
+  color: var(--drawsmith-ink);
 }
 
 .switch {
   font: inherit;
   font-size: 14px;
   padding: 4px 12px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 25%, transparent);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 25%, transparent);
   border-radius: 8px;
-  background: var(--ds-surface);
-  color: var(--ds-ink);
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
   cursor: pointer;
 }
 
 .switch[aria-pressed='true'] {
-  background: var(--ds-ink);
-  color: var(--ds-bg);
+  background: var(--drawsmith-ink);
+  color: var(--drawsmith-bg);
 }
 
 main {
@@ -69,7 +70,7 @@ h1 {
 }
 
 .diagram,
-.ds-static {
+.drawsmith-static {
   margin: 24px 0;
   border-radius: 12px;
 }
@@ -91,15 +92,15 @@ h1 {
   min-height: 180px;
   padding: 12px;
   border-radius: 10px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 25%, transparent);
-  background: var(--ds-surface);
-  color: var(--ds-ink);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 25%, transparent);
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
   font:
-    13px / 1.6 var(--ds-font-mono),
+    13px / 1.6 var(--drawsmith-font-mono),
     monospace;
 }
 
 .status {
   font-size: 14px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }

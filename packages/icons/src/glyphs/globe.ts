@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `globe`: Lucide's `globe`. */
 export const globeIcon: BuiltinIcon = {
   name: 'globe',
-  source: 'lucide',
+  library: 'lucide',
   original: 'globe',
   viewBox: [0, 0, 24, 24],
   paths: [

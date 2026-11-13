@@ -1,4 +1,4 @@
-/* The view of the canvas under a `Root`, for zoom controls and a minimap
+/* The view of the canvas under an `EditorRoot`, for zoom controls and a minimap
    beside it. The zoom is React state, read so a control re-renders only
    when the zoom changes, never while the canvas is panned; every frame of
    the view is a subscription outside React, for a minimap. */
@@ -7,7 +7,7 @@ import type { Point } from '@drawsmith/core';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { EditorSession } from '../editor/session';
 import type { Rect, Viewport } from '../editor/viewport';
-import { useEditor } from './use-editor';
+import { useEditorSession } from './use-editor';
 
 /** How much one step of `zoomIn` or `zoomOut` zooms. */
 export const ZOOM_STEP = 1.25;
@@ -44,7 +44,7 @@ export interface ViewportValue {
   /** A client point (as on a pointer event) in canvas units. */
   toCanvas(clientX: number, clientY: number): Point;
   /** A canvas point in client pixels. */
-  toScreen(x: number, y: number): Point;
+  toClient(x: number, y: number): Point;
   /**
    * Calls `listener` whenever the view changes, at most once a frame,
    * without going through React: what a minimap uses, reading `get()` in
@@ -70,12 +70,12 @@ function limits(editor: EditorSession | null): { min: number; max: number } {
 }
 
 /**
- * Zoom and fit for the canvas under this `Root`, and the view for a
+ * Zoom and fit for the canvas under this `EditorRoot`, and the view for a
  * minimap. A component that shows the zoom re-renders when the zoom
  * changes, never while the canvas is panned.
  */
 export function useViewport(): ViewportValue {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!editor) return () => {};
@@ -121,8 +121,8 @@ export function useViewport(): ViewportValue {
       fitSelection: () => {
         editor?.fitSelection();
       },
-      toCanvas: (x, y) => vp?.toContent(x, y) ?? ORIGIN,
-      toScreen: (x, y) => vp?.toClient(x, y) ?? ORIGIN,
+      toCanvas: (x, y) => vp?.toCanvas(x, y) ?? ORIGIN,
+      toClient: (x, y) => vp?.toClient(x, y) ?? ORIGIN,
       subscribe: listener => (vp ? vp.subscribe(() => listener()) : () => {}),
       get: () => {
         if (!editor) return null;
@@ -130,16 +130,14 @@ export function useViewport(): ViewportValue {
         return {
           view: editor.viewport.get(),
           visible: editor.viewport.visibleRect(),
-          bounds: box
-            ? { x: box.x, y: box.y, width: box.w, height: box.h }
-            : null,
+          bounds: box ?? null,
         };
       },
       panTo: (x, y) => {
         if (!vp) return;
         const r = vp.visibleRect();
         const { zoom: z } = vp.get();
-        vp.panBy((r.x + r.width / 2 - x) * z, (r.y + r.height / 2 - y) * z);
+        vp.panBy((r.x + r.w / 2 - x) * z, (r.y + r.h / 2 - y) * z);
       },
       panBy: (dx, dy) => vp?.panBy(dx, dy),
     };

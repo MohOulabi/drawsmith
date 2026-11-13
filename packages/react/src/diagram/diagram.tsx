@@ -1,9 +1,5 @@
-import type {
-  DiagramEdge,
-  DiagramNode,
-  Id,
-  Rect as SceneRect,
-} from '@drawsmith/core';
+import type { DiagramEdge, DiagramNode, Id } from '@drawsmith/core';
+import type { Colors } from '@drawsmith/core/svg';
 import {
   type CSSProperties,
   type FocusEvent,
@@ -23,7 +19,6 @@ import {
 import { flushSync } from 'react-dom';
 import {
   createViewport,
-  type Rect,
   type Viewport,
   type ViewportController,
   type ViewportMode,
@@ -36,7 +31,7 @@ import { FarItems, type FarWant, useFarDrawing } from './far-layer';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { useSlow } from './slow';
 import { HIDDEN, progressWords, StateView } from './states';
-import { type DiagramTheme, useThemeAttribute } from './theme';
+import { useColorModeAttribute } from './theme';
 import {
   type Drawing,
   fadeOut,
@@ -49,7 +44,7 @@ import {
 import {
   type DiagramLoading,
   type DiagramSceneOptions,
-  type DiagramState,
+  type DiagramSceneState,
   useDiagramScene,
 } from './use-diagram-scene';
 
@@ -72,12 +67,13 @@ export interface DiagramHandle {
    *  order without one. False when there is no such node. */
   focusNode(id?: Id): boolean;
   /** Lays the diagram out afresh and moves everything to its new place;
-   *  see `DiagramState.relayout`. Works without `interactive` too. */
+   *  see `DiagramSceneState.relayout`. Works without `interactive` too. */
   relayout(): void;
 }
 
 /** The content module, once loaded: every diagram on the page shares it. */
-let contentKit: typeof import('@drawsmith/react/content') | null = null;
+let contentKit: typeof import('@drawsmith/react/internal/content') | null =
+  null;
 
 /** The event that activated a node: a click, or Enter or Space on it. */
 export type ActivateEvent = MouseEvent | KeyboardEvent;
@@ -91,23 +87,24 @@ export interface DiagramProps extends DiagramSceneOptions {
   /** False for a still picture: no pan, no zoom, no keyboard. Default
    *  true. */
   interactive?: boolean;
-  /** The diagram's own colours: `light`, `dark` or `auto` (the reader's
-   *  system setting). Absent: the page's, from `theme.css`. */
-  theme?: DiagramTheme;
+  /** The diagram's colours: `light`, `dark`, `system` (the reader's
+   *  system setting) or `page` (the page's, from `theme.css`). Absent:
+   *  `page`. */
+  colors?: Colors;
   /** Classes for the root element. A height given here (or in `style`)
    *  makes the diagram fill that box; without one it takes its own height
    *  at the width it has, never drawn larger than its natural size. */
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram (`Flowchart`). */
-  title?: string;
+  label?: string;
   /** A node was clicked (not panned), or Enter or Space was pressed on it,
    *  with the document's node. */
   onNodeClick?: (id: Id, node: DiagramNode, event: ActivateEvent) => void;
   /** An edge or its label was clicked, with the document's edge. */
   onEdgeClick?: (id: Id, edge: DiagramEdge, event: MouseEvent) => void;
-  /** Called with every new state: warnings, notes, status, description. */
-  onStateChange?: (state: DiagramState) => void;
+  /** Called with every new state: status, warnings, description. */
+  onStateChange?: (state: DiagramSceneState) => void;
   /** Called at most once a frame while the view moves. */
   onViewportChange?: (view: Viewport) => void;
   /** Draws nodes with the host's own React content: a node it returns
@@ -115,7 +112,7 @@ export interface DiagramProps extends DiagramSceneOptions {
    *  (see `HostContent` for other choices); undefined leaves it as usual.
    *  Give `nodeSize` for such nodes the document gives no size. The
    *  content is HTML in a layer over the drawing; a press on it is a press
-   *  on the node, except on elements marked `data-ds-interactive`, which
+   *  on the node, except on elements marked `data-drawsmith-interactive`, which
    *  take their own pointer and keys. The server's markup, the SVG string
    *  and exports cannot run it, and draw such nodes as if it were not
    *  given. */
@@ -149,10 +146,6 @@ const RING_GAP = 4;
  *  pixels, to count as on it: a thin edge seen from far out is hard to
  *  hit exactly. */
 const CLICK_SLACK = 6;
-
-function toRect(r: SceneRect): Rect {
-  return { x: r.x, y: r.y, width: r.w, height: r.h };
-}
 
 function transformOf(v: Viewport): string {
   return `translate(${v.x} ${v.y}) scale(${v.zoom})`;
@@ -220,16 +213,16 @@ export function Diagram(props: DiagramProps): ReactElement {
   const {
     mode = 'embedded',
     interactive = true,
-    theme,
+    colors,
     className,
     style,
-    title,
+    label: title,
     onNodeClick,
     onEdgeClick,
     ref,
   } = props;
   const state = useDiagramScene(props);
-  const themeAttr = useThemeAttribute(theme);
+  const colorMode = useColorModeAttribute(colors);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -246,7 +239,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   const callbacks = useRef(props);
   callbacks.current = props;
 
-  const ready = state.status === 'ready' ? state : null;
+  const ready = state.status === 'ok' ? state : null;
   const live = ready !== null && interactive && mounted;
 
   // From one drawing of the diagram to the next: which items move, which
@@ -359,10 +352,10 @@ export function Diagram(props: DiagramProps): ReactElement {
     if (r)
       for (const b of ready?.geometry.nodes ?? [])
         if (
-          b.x + b.w >= r.x - r.width / 2 &&
-          b.x <= r.x + r.width * 1.5 &&
-          b.y + b.h >= r.y - r.height / 2 &&
-          b.y <= r.y + r.height * 1.5
+          b.x + b.w >= r.x - r.w / 2 &&
+          b.x <= r.x + r.w * 1.5 &&
+          b.y + b.h >= r.y - r.h / 2 &&
+          b.y <= r.y + r.h * 1.5
         )
           near.add(b.id);
     sight = near;
@@ -374,7 +367,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   useEffect(() => {
     if (!custom || kit) return;
     let on = true;
-    import('@drawsmith/react/content').then(
+    import('@drawsmith/react/internal/content').then(
       m => {
         contentKit = m;
         if (on) setKit(m);
@@ -393,7 +386,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     geometry: ready?.geometry,
     scene,
     only: sight,
-    theme: themeAttr,
+    colorMode,
   });
 
   /** The level for a zoom, set on the svg at once and told to React when
@@ -423,8 +416,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     leveled(v.zoom);
     contentKit?.placeContent(contentRef.current, v);
     const seen = viewport.current?.visibleRect();
-    if (seen)
-      cull.view({ x: seen.x, y: seen.y, w: seen.width, h: seen.height });
+    if (seen) cull.view({ x: seen.x, y: seen.y, w: seen.w, h: seen.h });
     callbacks.current.onViewportChange?.(v);
   };
 
@@ -438,7 +430,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     const vp = createViewport(svg, {
       mode,
       padding: 0,
-      bounds: toRect(scene.viewBox),
+      bounds: scene.viewBox,
     });
     viewport.current = vp;
     apply(vp.get());
@@ -492,7 +484,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     onScreen.current = { scene: plan.scene, geometry: ready.geometry };
     const vp = viewport.current;
     if (!vp) return;
-    vp.setBounds(toRect(plan.scene.viewBox), {
+    vp.setBounds(plan.scene.viewBox, {
       animate: plan.before !== null,
     });
     apply(vp.get());
@@ -633,7 +625,9 @@ export function Diagram(props: DiagramProps): ReactElement {
     if (!id) return;
     setCurrent(id);
     reveal(el);
-    const node = el.closest('[data-kind="node"]') as SVGGraphicsElement | null;
+    const node = el.closest(
+      '[data-drawsmith-kind="node"]'
+    ) as SVGGraphicsElement | null;
     let keyboard = true;
     try {
       keyboard = el.matches(':focus-visible');
@@ -735,16 +729,16 @@ export function Diagram(props: DiagramProps): ReactElement {
    *  that ends one. */
   const onClick = (event: MouseEvent<SVGSVGElement>): void => {
     const target = event.target as Element;
-    const item = target.closest?.('[data-kind]');
-    let kind = item?.getAttribute('data-kind') ?? null;
-    let id = item?.getAttribute('data-id') ?? null;
+    const item = target.closest?.('[data-drawsmith-kind]');
+    let kind = item?.getAttribute('data-drawsmith-kind') ?? null;
+    let id = item?.getAttribute('data-drawsmith-id') ?? null;
     if (item && !event.currentTarget.contains(item)) return;
     // A click that missed every node and edge (on the background or inside
     // a frame) may still be within a few pixels of one: ask the index.
     const vp = viewport.current;
     if (kind !== 'node' && kind !== 'edge' && cull.index && vp) {
       const hit = cull.index.hitTest(
-        vp.toContent(event.clientX, event.clientY),
+        vp.toCanvas(event.clientX, event.clientY),
         {
           zoom: vp.get().zoom,
           tolerance: CLICK_SLACK,
@@ -811,19 +805,19 @@ export function Diagram(props: DiagramProps): ReactElement {
   );
 
   const prepared = props.prepared;
-  // A server that drew this diagram for `theme="auto"` sent the colours of
-  // both modes, scoped to this diagram, so the first paint already follows
-  // the reader's setting.
-  const autoCss =
-    theme === 'auto' && ready && prepared?.themeCss
-      ? prepared.themeCss
+  // A server that drew this diagram for `colors="system"` sent the colours
+  // of both modes, scoped to this diagram, so the first paint already
+  // follows the reader's setting.
+  const systemCss =
+    colors === 'system' && ready && prepared?.colorsCss
+      ? prepared.colorsCss
       : undefined;
 
   const rootStyle: CSSProperties = {
     position: 'relative',
     overflow: 'hidden',
-    background: 'var(--ds-bg)',
-    color: 'var(--ds-ink)',
+    background: 'var(--drawsmith-bg)',
+    color: 'var(--drawsmith-ink)',
     ...style,
   };
 
@@ -859,7 +853,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     };
     body = (
       <>
-        {autoCss ? <style>{autoCss.css}</style> : null}
+        {systemCss ? <style>{systemCss.css}</style> : null}
         {/* Gives the root the diagram's height at the width it has, like a
             responsive image, capped at the natural height. A host height
             on the root wins over it. */}
@@ -892,7 +886,7 @@ export function Diagram(props: DiagramProps): ReactElement {
         <svg
           ref={svgRef}
           xmlns='http://www.w3.org/2000/svg'
-          className='ds-diagram'
+          className='drawsmith-diagram'
           role='group'
           aria-roledescription='diagram'
           // The nodes are the tab stop; the viewport must not add another.
@@ -923,14 +917,14 @@ export function Diagram(props: DiagramProps): ReactElement {
             {items}
             {ring ? (
               <rect
-                className='ds-focus-ring'
+                className='drawsmith-focus-ring'
                 x={ring.x}
                 y={ring.y}
                 width={ring.w}
                 height={ring.h}
                 rx={6}
                 fill='none'
-                stroke='var(--ds-ink)'
+                stroke='var(--drawsmith-ink)'
                 strokeWidth={2.5}
                 vectorEffect='non-scaling-stroke'
                 pointerEvents='none'
@@ -949,11 +943,11 @@ export function Diagram(props: DiagramProps): ReactElement {
 
   return (
     <div
-      id={autoCss?.id}
-      className={className ? `ds-view ${className}` : 'ds-view'}
+      id={systemCss?.id}
+      className={className ? `drawsmith-view ${className}` : 'drawsmith-view'}
       style={rootStyle}
-      data-theme={themeAttr}
-      data-status={state.status}
+      data-theme={colorMode}
+      data-drawsmith-status={state.status}
       aria-busy={state.pending || state.streaming || undefined}
       {...(ready
         ? {
@@ -987,6 +981,8 @@ function boxRing(node: SVGGraphicsElement): Box {
 function ringOf(svg: SVGSVGElement | null): Box | null {
   const el = svg?.ownerDocument.activeElement;
   if (!svg || !el || !svg.contains(el)) return null;
-  const node = el.closest('[data-kind="node"]') as SVGGraphicsElement | null;
+  const node = el.closest(
+    '[data-drawsmith-kind="node"]'
+  ) as SVGGraphicsElement | null;
   return node && typeof node.getBBox === 'function' ? boxRing(node) : null;
 }

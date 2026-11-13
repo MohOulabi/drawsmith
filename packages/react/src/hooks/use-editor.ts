@@ -1,7 +1,7 @@
-/* The editing session of the canvas under a `Root`, for controls that sit
+/* The editing session of the canvas under an `EditorRoot`, for controls that sit
    beside the canvas rather than in it: the tool, adding nodes, the
    context menu, and the editor's words. With two canvases under one
-   `Root`, the one that last had focus is the one these see. */
+   `EditorRoot`, the one that last had focus is the one these see. */
 
 import type { Id } from '@drawsmith/core';
 import {
@@ -25,12 +25,12 @@ import { RootContext, useRootContext } from './context';
 const NOTHING = (): (() => void) => () => {};
 
 /**
- * The editing session of the canvas under this `Root`, or null before
- * one is in the page. With two canvases under one `Root`, it is the one
+ * The editing session of the canvas under this `EditorRoot`, or null before
+ * one is in the page. With two canvases under one `EditorRoot`, it is the one
  * that last had focus (the first to start, until one has).
  */
-export function useEditor(): EditorSession | null {
-  const { editors } = useRootContext('useEditor');
+export function useEditorSession(): EditorSession | null {
+  const { editors } = useRootContext('useEditorSession');
   return useSyncExternalStore(editors.subscribe, editors.get, () => null);
 }
 
@@ -58,7 +58,7 @@ export interface ToolInfo {
 
 /** What `useTool` returns. */
 export interface ToolValue {
-  /** The tool a press is read with: `select`, `connect`, `connect-many`,
+  /** The tool a press is read with: `select`, `connect`, `connectMany`,
    *  or `place` while a node is armed. */
   readonly tool: string;
   setTool(tool: string): void;
@@ -71,7 +71,7 @@ const TOOLS: readonly ToolName[] = ['select', CONNECT_TOOL, CONNECT_MANY_TOOL];
 /** The tool in force on the canvas, and the tools there are. Re-renders
  *  only when the tool changes. */
 export function useTool(): ToolValue {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const labels = useLabels();
   const tool = useEditorValue(editor, e => e.getTool(), 'select');
   const setTool = useCallback(
@@ -112,7 +112,7 @@ export interface PlaceValue {
 /** Adding nodes from a host's palette: by click, by dragging in, or with
  *  a key or a button. */
 export function usePlace(): PlaceValue {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const placing = useEditorValue(editor, e => e.place.get(), null);
   return useMemo(
     () => ({
@@ -144,7 +144,7 @@ export interface ContextMenuValue {
  * the browser's own menu stays shut over the canvas.
  */
 export function useContextMenu(): ContextMenuValue {
-  const editor = useEditor();
+  const editor = useEditorSession();
   // Listening is what tells the session a menu will be drawn.
   useEffect(() => editor?.onContextMenu(() => {}), [editor]);
   const request = useEditorValue(editor, e => e.getContextMenu(), null);
@@ -154,8 +154,8 @@ export function useContextMenu(): ContextMenuValue {
   );
 }
 
-/** What the editor says under this `Root`: its `labels` over the English
- *  defaults. Outside a `Root`, the defaults. */
+/** What the editor says under this `EditorRoot`: its `labels` over the English
+ *  defaults. Outside an `EditorRoot`, the defaults. */
 export function useLabels(): Labels {
   return useContext(RootContext)?.labels ?? DEFAULT_LABELS;
 }
@@ -163,7 +163,7 @@ export function useLabels(): Labels {
 /** The kind of pointer last pressed on the canvas (`mouse` until one is),
  *  for controls that grow larger after a touch. */
 export function usePointerType(): PointerKind {
-  return useEditorValue(useEditor(), e => e.getPointerType(), 'mouse');
+  return useEditorValue(useEditorSession(), e => e.getPointerType(), 'mouse');
 }
 
 /**
@@ -172,5 +172,5 @@ export function usePointerType(): PointerKind {
  * only when it changes.
  */
 export function useBusy(): boolean {
-  return useEditorValue(useEditor(), e => e.isBusy(), false);
+  return useEditorValue(useEditorSession(), e => e.isBusy(), false);
 }

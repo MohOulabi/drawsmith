@@ -1,1 +1,1 @@
-export { Root, type RootProps } from './root';
+export { EditorRoot, type EditorRootProps } from './root';

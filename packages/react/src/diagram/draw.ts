@@ -28,7 +28,7 @@ export interface DiagramInput {
 }
 
 /** Options for `drawDiagram`. */
-export interface DrawOptions {
+export interface DrawDiagramOptions {
   /** Cancels the drawing. A cancelled call resolves to `null`. */
   signal?: AbortSignal;
   /** Where layout runs: a factory for a worker running
@@ -53,7 +53,7 @@ export interface DrawOptions {
    *  nodes it holds keep their place, moving only to make room, and new
    *  ones are placed beside their neighbours (see `layoutDoc`). While
    *  `streaming`, always used; otherwise only when the document shares
-   *  most of its nodes with it (see `sharesMost`), since a document that
+   *  at least half its nodes both ways with it, since a document that
    *  is mostly new is better laid out afresh. */
   previous?: Geometry;
   /** Told as the drawing moves from one step to the next, so a host can
@@ -75,25 +75,31 @@ export interface DiagramProgress {
   edges?: number;
 }
 
+/** Something said about the input on its way to a picture, by the step
+ *  that said it: reading Mermaid (what was skipped, approximated or
+ *  repaired), repairing a document with `coerceDoc`, or layout (what it
+ *  noticed or decided). Each keeps every field its step gives. */
+export type DiagramWarning =
+  | (MermaidWarning & { from: 'mermaid' })
+  | (CoerceNote & { from: 'document' })
+  | (LayoutNote & { from: 'layout' });
+
 /** What was said about the input on its way to a picture. */
 export interface DiagramReport {
-  /** From reading Mermaid: what was skipped, approximated or repaired. */
-  warnings: MermaidWarning[];
-  /** From `coerceDoc`: what was repaired in a document. */
-  notes: CoerceNote[];
-  /** From layout: what it noticed or decided. */
-  layoutNotes: LayoutNote[];
+  /** In the order the steps ran: Mermaid, then the document, then
+   *  layout. */
+  warnings: DiagramWarning[];
 }
 
 /** A drawn diagram. */
-export interface DiagramReady extends DiagramReport {
-  status: 'ready';
+export interface DiagramOk extends DiagramReport {
+  status: 'ok';
   scene: Scene;
   /** The document drawn, for looking up what was clicked. */
   doc: DiagramDoc;
   /** Where layout put everything, for hit testing and for drawing only
    *  what is in view (see `createDiagramIndex` in
-   *  `@drawsmith/core/geometry`). */
+   *  `@drawsmith/core/diagram-index`). */
   geometry: Geometry;
   /** The diagram in words, for screen readers and as a text alternative,
    *  with the nodes in reading order; see `describeDoc`. */
@@ -138,7 +144,7 @@ export interface DiagramError extends DiagramReport {
 
 /** What `drawDiagram` gives for an input. */
 export type DiagramResult =
-  | DiagramReady
+  | DiagramOk
   | DiagramUnsupported
   | DiagramEmpty
   | DiagramError;
@@ -212,11 +218,23 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function report(partial: Partial<DiagramReport> = {}): DiagramReport {
+/** What each step said, as one list in the order the steps ran. */
+function report(
+  said: {
+    warnings?: readonly MermaidWarning[];
+    notes?: readonly CoerceNote[];
+    layoutNotes?: readonly LayoutNote[];
+  } = {}
+): DiagramReport {
   return {
-    warnings: partial.warnings ?? [],
-    notes: partial.notes ?? [],
-    layoutNotes: partial.layoutNotes ?? [],
+    warnings: [
+      ...(said.warnings ?? []).map(w => ({ ...w, from: 'mermaid' as const })),
+      ...(said.notes ?? []).map(n => ({ ...n, from: 'document' as const })),
+      ...(said.layoutNotes ?? []).map(n => ({
+        ...n,
+        from: 'layout' as const,
+      })),
+    ],
   };
 }
 
@@ -243,7 +261,7 @@ function parseJson(
  */
 export async function drawDiagram(
   input: DiagramInput,
-  options: DrawOptions = {}
+  options: DrawDiagramOptions = {}
 ): Promise<DiagramResult | null> {
   try {
     return await draw(input, options);
@@ -259,7 +277,7 @@ export async function drawDiagram(
 
 async function draw(
   input: DiagramInput,
-  options: DrawOptions
+  options: DrawDiagramOptions
 ): Promise<DiagramResult | null> {
   const { signal, onProgress } = options;
   let warnings: MermaidWarning[] = [];
@@ -374,7 +392,7 @@ async function draw(
     shapes: e.shapes,
   });
   return {
-    status: 'ready',
+    status: 'ok',
     scene,
     doc,
     geometry: laid.geometry,

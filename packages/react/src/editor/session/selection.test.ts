@@ -1,6 +1,5 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYMAP, type KeyInput } from './keymap';
 import {
   describeSelection,
   marqueeSelection,
@@ -125,7 +124,7 @@ describe('a selection rectangle', () => {
   it('selects a frame in a frame, and members of an outer one', () => {
     const nested: DiagramDoc = {
       version: 1,
-      groups: [{ id: 'outer' }, { id: 'inner', parent: 'outer' }],
+      groups: [{ id: 'outer' }, { id: 'inner', group: 'outer' }],
       nodes: [
         { id: 'p', x: 0, y: 0, group: 'outer' },
         { id: 'q', x: 0, y: 0, group: 'inner' },
@@ -151,34 +150,5 @@ describe('the selection in words', () => {
     expect(describeSelection(DOC, ['a', 'b', 'ab', 'g'])).toBe(
       '2 nodes, 1 edge and 1 group selected'
     );
-  });
-});
-
-describe('the default keys', () => {
-  const k = (key: string, mods: Partial<KeyInput> = {}) =>
-    DEFAULT_KEYMAP({
-      key,
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      ...mods,
-    });
-
-  it('map to the editor actions', () => {
-    expect(k('Delete')).toEqual({ type: 'delete' });
-    expect(k('Backspace')).toEqual({ type: 'delete' });
-    expect(k('z', { metaKey: true })).toEqual({ type: 'undo' });
-    expect(k('Z', { ctrlKey: true, shiftKey: true })).toEqual({ type: 'redo' });
-    expect(k('a', { metaKey: true })).toEqual({ type: 'select-all' });
-    expect(k('Escape')).toEqual({ type: 'escape' });
-    expect(k('ArrowUp')).toEqual({ type: 'nudge', dx: 0, dy: -1 });
-    expect(k('ArrowLeft', { shiftKey: true })).toEqual({
-      type: 'nudge',
-      dx: -10,
-      dy: 0,
-    });
-    expect(k('a')).toBeNull();
-    expect(k('ArrowUp', { altKey: true })).toBeNull();
   });
 });

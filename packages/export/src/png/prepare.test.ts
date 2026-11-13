@@ -4,14 +4,14 @@ import { DEFAULT_MAX_PIXELS, isFlat, preparePng, sizedSvg } from './prepare';
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">' +
-  '<style>:root{--ds-surface:#fff}@media (prefers-color-scheme: dark){:root{--ds-surface:#111}}</style>' +
-  '<g class="ds-background" data-kind="background"><path d="M0 0H200V100H0Z" fill="var(--ds-surface)" stroke="none"/></g>' +
-  '<g class="ds-node" data-kind="node" data-id="a"><path d="M10 10H90V50H10Z" fill="var(--ds-surface)" stroke="#000"/></g>' +
+  '<style>:root{--drawsmith-surface:#fff}@media (prefers-color-scheme: dark){:root{--drawsmith-surface:#111}}</style>' +
+  '<g class="drawsmith-background" data-drawsmith-kind="background"><path d="M0 0H200V100H0Z" fill="var(--drawsmith-surface)" stroke="none"/></g>' +
+  '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a"><path d="M10 10H90V50H10Z" fill="var(--drawsmith-surface)" stroke="#000"/></g>' +
   '</svg>';
 
 describe('preparePng', () => {
   it('flattens for the mode and works out the size at the scale', () => {
-    const p = preparePng(SVG, { scale: 2, mode: 'dark' });
+    const p = preparePng(SVG, { scale: 2, colorMode: 'dark' });
     expect(p.width).toBe(400);
     expect(p.height).toBe(200);
     expect(p.svg).toContain('#111');
@@ -46,13 +46,13 @@ describe('preparePng', () => {
   });
 
   it('draws a flat SVG as it is, and its background as asked', () => {
-    const flat = flattenSvg(SVG, { mode: 'dark' });
-    expect(preparePng(flat, { mode: 'light' }).svg).toBe(flat);
-    const none = preparePng(flat, { background: 'transparent' });
-    expect(none.svg).not.toContain('data-kind="background"');
+    const flat = flattenSvg(SVG, { colorMode: 'dark' });
+    expect(preparePng(flat, { colorMode: 'light' }).svg).toBe(flat);
+    const none = preparePng(flat, { background: false });
+    expect(none.svg).not.toContain('data-drawsmith-kind="background"');
     expect(none.fill).toBeUndefined();
     const red = preparePng(flat, { background: '#ff0000' });
-    expect(red.svg).not.toContain('data-kind="background"');
+    expect(red.svg).not.toContain('data-drawsmith-kind="background"');
     expect(red.fill).toBe('#ff0000');
   });
 

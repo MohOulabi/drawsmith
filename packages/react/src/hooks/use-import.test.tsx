@@ -32,7 +32,7 @@ describe('useImportDoc', () => {
     await act(async () => {
       out = await result.current.beside(mermaid('flowchart TD\n  a --> c'));
     });
-    expect(out).toMatchObject({ status: 'done', nodes: 2, edges: 1 });
+    expect(out).toMatchObject({ status: 'ok', nodes: 2, edges: 1 });
     const now = store.getState().doc;
     const added = now.nodes.slice(2);
     // `a` is taken, so the new one is renamed.

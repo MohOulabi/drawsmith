@@ -21,7 +21,7 @@ async function laidOut(doc: DiagramDoc): Promise<Geometry> {
   return out.geometry;
 }
 
-function centre(r: Rect, axis: 'x' | 'y'): number {
+function center(r: Rect, axis: 'x' | 'y'): number {
   return axis === 'x' ? r.x + r.w / 2 : r.y + r.h / 2;
 }
 
@@ -59,7 +59,7 @@ describe.each([
     it('orders the groups Client, Edge, Services, Data', async () => {
       const g = await geometry;
       const order = [...g.groups]
-        .sort((a, b) => centre(a, axis) - centre(b, axis))
+        .sort((a, b) => center(a, axis) - center(b, axis))
         .map(x => x.id);
       expect(order).toEqual(['client', 'edge', 'services', 'data']);
     });
@@ -67,7 +67,7 @@ describe.each([
     it('keeps the groups apart along the flow', async () => {
       const g = await geometry;
       const sorted = [...g.groups].sort(
-        (a, b) => centre(a, axis) - centre(b, axis)
+        (a, b) => center(a, axis) - center(b, axis)
       );
       for (let i = 0; i + 1 < sorted.length; i++) {
         const a = sorted[i] as Rect;
@@ -89,7 +89,7 @@ describe.each([
         const from = box.get(e.from) as Rect;
         const to = box.get(e.to) as Rect;
         // Edges drawn against the flow may go round the groups.
-        if (centre(to, axis) < centre(from, axis)) continue;
+        if (center(to, axis) < center(from, axis)) continue;
         const path = g.edges.find(p => p.id === e.id);
         if (path?.points.some(p => p[across] < lo - 1 || p[across] > hi + 1))
           outside.push(e.id);

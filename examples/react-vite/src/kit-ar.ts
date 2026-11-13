@@ -161,14 +161,14 @@ export const EDITOR_AR: Labels = {
     `${name}: ‏Enter للحفظ، وShift+Enter لسطر جديد، وEscape للإلغاء.`,
   fieldSaved: 'تم الحفظ.',
   fieldUnchanged: 'لم يتغير شيء.',
-  fieldCancelled: 'أُلغي التعديل.',
+  fieldCanceled: 'أُلغي التعديل.',
   clipboard: r => {
     if (r.status === 'too-large') return 'النص أطول من أن يُلصق.';
     if (r.status === 'unsupported')
       return r.detail
         ? `لا يمكن لصق مخططات ${r.detail} بعد.`
         : 'لا يمكن لصق هذا النوع من المخططات بعد.';
-    if (r.status === 'failed')
+    if (r.status === 'error')
       return r.detail ? `لم يُلصق شيء: ${r.detail}` : 'لم يُلصق شيء.';
     const what = counted(r) || 'لا شيء';
     const done = { copy: 'نُسخ', cut: 'قُص', paste: 'لُصق' }[r.operation];
@@ -180,7 +180,7 @@ export const EDITOR_AR: Labels = {
   tools: {
     select: 'تحديد',
     connect: 'توصيل',
-    'connect-many': 'توصيل متتابع',
+    connectMany: 'توصيل متتابع',
     place: 'إضافة',
   },
   shape: name => SHAPE_NAMES[name] ?? 'شكل مخصص',
@@ -239,23 +239,23 @@ export const EDITOR_AR: Labels = {
     undo: 'تراجع',
     redo: 'إعادة',
     delete: 'حذف',
-    'select-all': 'تحديد الكل',
+    selectAll: 'تحديد الكل',
     escape: 'إلغاء التحديد',
-    'select-connected': 'تحديد المتصل',
-    'select-reachable': 'تحديد كل المتصل',
-    'copy-style': 'نسخ التنسيق',
-    'paste-style': 'لصق التنسيق',
-    'select-next': 'تحديد التالي',
-    'select-previous': 'تحديد السابق',
-    'extend-next': 'إضافة التالي إلى التحديد',
-    'extend-previous': 'إضافة السابق إلى التحديد',
-    'select-left': 'تحديد ما على اليسار',
-    'select-right': 'تحديد ما على اليمين',
-    'select-up': 'تحديد ما فوق',
-    'select-down': 'تحديد ما تحت',
-    'select-inside': 'تحديد ما بالداخل',
-    'select-outside': 'تحديد ما يحيط به',
-    'follow-edge': 'اتباع الخط',
+    selectConnected: 'تحديد المتصل',
+    selectReachable: 'تحديد كل المتصل',
+    copyStyle: 'نسخ التنسيق',
+    pasteStyle: 'لصق التنسيق',
+    selectNext: 'تحديد التالي',
+    selectPrevious: 'تحديد السابق',
+    extendNext: 'إضافة التالي إلى التحديد',
+    extendPrevious: 'إضافة السابق إلى التحديد',
+    selectLeft: 'تحديد ما على اليسار',
+    selectRight: 'تحديد ما على اليمين',
+    selectUp: 'تحديد ما فوق',
+    selectDown: 'تحديد ما تحت',
+    selectInside: 'تحديد ما بالداخل',
+    selectOutside: 'تحديد ما يحيط به',
+    followEdge: 'اتباع الخط',
   },
   lineName: (from, to) => `${from} إلى ${to}`,
   styleCopied: 'تم نسخ التنسيق.',
@@ -279,7 +279,7 @@ const KINDS_AR: Readonly<Record<string, string>> = {
   network: 'مخطط شبكة',
 };
 
-const COLOURS: Readonly<Record<string, string>> = {
+const COLORS: Readonly<Record<string, string>> = {
   teal: 'أزرق مخضر',
   indigo: 'نيلي',
   amber: 'كهرماني',
@@ -343,10 +343,10 @@ const GRIDS: Readonly<Record<string, string>> = {
 
 const ALIGNS: Readonly<Record<string, string>> = {
   left: 'محاذاة إلى اليسار',
-  centerX: 'محاذاة المراكز أفقيًا',
+  center: 'محاذاة المراكز أفقيًا',
   right: 'محاذاة إلى اليمين',
   top: 'محاذاة إلى الأعلى',
-  middleY: 'محاذاة المنتصفات عموديًا',
+  middle: 'محاذاة المنتصفات عموديًا',
   bottom: 'محاذاة إلى الأسفل',
 };
 
@@ -376,7 +376,7 @@ export const UI_AR: UiLabels = {
   inspector: 'الخصائص',
   sectionText: 'النص',
   sectionShape: 'الشكل',
-  sectionColour: 'اللون',
+  sectionColor: 'اللون',
   sectionLine: 'الخط',
   sectionPlace: 'الحجم والموضع',
   sectionFrame: 'الإطار',
@@ -391,7 +391,7 @@ export const UI_AR: UiLabels = {
   radius: 'استدارة الزوايا',
   fill: 'التعبئة',
   stroke: 'الحد',
-  textColour: 'لون النص',
+  textColor: 'لون النص',
   strokeWidth: 'عرض الخط',
   dashed: 'متقطع',
   routing: 'المسار',
@@ -407,7 +407,7 @@ export const UI_AR: UiLabels = {
   mixed: 'قيم مختلفة',
   byDefault: 'الافتراضي',
   noIcon: 'بلا أيقونة',
-  colourName: key => COLOURS[key] ?? key,
+  colorName: key => COLORS[key] ?? key,
   fontName: key => FONTS[key] ?? key,
   weightName: weight => WEIGHTS[weight] ?? NUMBER.format(weight),
   routingName: routing => ROUTINGS[routing] ?? routing,
@@ -426,7 +426,7 @@ export const UI_AR: UiLabels = {
   noCommands: 'لا توجد أوامر مطابقة',
   commandsShown: n => count(n, COMMANDS),
   alignLeft: 'محاذاة الحواف اليسرى',
-  alignCentre: 'محاذاة المراكز أفقيًا',
+  alignCenter: 'محاذاة المراكز أفقيًا',
   alignRight: 'محاذاة الحواف اليمنى',
   alignTop: 'محاذاة الحواف العليا',
   alignMiddle: 'محاذاة المراكز رأسيًا',
@@ -467,7 +467,7 @@ export const UI_AR: UiLabels = {
   importPlaceholder: 'الصق هنا نص Mermaid أو JSON من Drawsmith',
   importFile: 'اختيار ملف',
   importFound: f => {
-    const from = f.source === 'mermaid' ? 'Mermaid' : 'JSON من Drawsmith';
+    const from = f.format === 'mermaid' ? 'Mermaid' : 'JSON من Drawsmith';
     return `${from}، ${f.kind}: ${count(f.nodes, NODES)} و${count(f.edges, EDGES)}.`;
   },
   diagramKind: kind => KINDS_AR[kind] ?? 'مخطط',

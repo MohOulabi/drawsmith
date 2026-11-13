@@ -66,8 +66,8 @@ export async function drawPage(
         };
       } catch (error) {
         result = {
-          status: 'invalid',
-          reason: error instanceof Error ? error.message : String(error),
+          status: 'error',
+          message: error instanceof Error ? error.message : String(error),
           warnings: result.warnings,
         };
       }

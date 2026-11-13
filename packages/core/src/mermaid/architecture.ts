@@ -177,7 +177,7 @@ export function architectureToDoc(
   }
   for (const g of groups) {
     const p = resolved.get(raw.get(g) as string);
-    if (p !== undefined) g.parent = fitId(p);
+    if (p !== undefined) g.group = fitId(p);
   }
 
   const edges: DiagramEdge[] = [];

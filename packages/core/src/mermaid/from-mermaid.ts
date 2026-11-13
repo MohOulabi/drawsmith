@@ -98,7 +98,10 @@ export interface MermaidEmpty {
 }
 
 /** What `fromMermaid` returns. */
-export type MermaidImport = MermaidImported | MermaidUnsupported | MermaidEmpty;
+export type FromMermaidResult =
+  | MermaidImported
+  | MermaidUnsupported
+  | MermaidEmpty;
 
 /**
  * Reads Mermaid text, bare or inside a chat reply, into a Drawsmith document.
@@ -131,7 +134,7 @@ export type MermaidImport = MermaidImported | MermaidUnsupported | MermaidEmpty;
 export function fromMermaid(
   text: string,
   options: FromMermaidOptions = {}
-): MermaidImport {
+): FromMermaidResult {
   const streaming = options.streaming === true;
   return readParsed(parseMermaid(text, { streaming }), toDoc, streaming);
 }

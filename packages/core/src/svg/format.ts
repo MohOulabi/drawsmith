@@ -5,14 +5,16 @@
  * same input gives the same bytes in every engine.
  */
 
-/** `n` rounded to 0.01, as a number. Not a finite number gives 0. */
+/** `n` rounded to 0.01, as a number. Not a finite number gives 0.
+ *  @internal */
 export function round2(n: number): number {
   if (!Number.isFinite(n)) return 0;
   const r = Math.round(n * 100) / 100;
   return r === 0 ? 0 : r;
 }
 
-/** `n` rounded to 0.01 and written out: `12`, `-3.5`, `0.25`. */
+/** `n` rounded to 0.01 and written out: `12`, `-3.5`, `0.25`.
+ *  @internal */
 export function fmt(n: number): string {
   const r = round2(n);
   if (r === 0) return '0';

@@ -46,7 +46,9 @@ describe('the theme', () => {
     expect(t.light.palette.rose).toBe(DEFAULT_THEME.light.palette.rose);
     expect(DEFAULT_THEME.light.palette.teal).toBe('#0d9488');
     const vars = new Map(themeVariables(t, 'light'));
-    expect(vars.get('--ds-teal-soft')).toBe(softTint(t, 'light', 'teal'));
+    expect(vars.get('--drawsmith-teal-soft')).toBe(
+      softTint(t, 'light', 'teal')
+    );
   });
 
   it('names every palette colour and both tints in each mode', () => {
@@ -54,17 +56,17 @@ describe('the theme', () => {
       const vars = new Map(themeVariables(DEFAULT_THEME, mode));
       for (const key of PALETTE_KEYS)
         for (const name of [
-          `--ds-${key}`,
-          `--ds-${key}-soft`,
-          `--ds-${key}-faint`,
+          `--drawsmith-${key}`,
+          `--drawsmith-${key}-soft`,
+          `--drawsmith-${key}-faint`,
         ])
           expect(isHexColor(vars.get(name) ?? '')).toBe(true);
       for (const name of [
-        '--ds-bg',
-        '--ds-surface',
-        '--ds-ink',
-        '--ds-muted',
-        '--ds-edge',
+        '--drawsmith-bg',
+        '--drawsmith-surface',
+        '--drawsmith-ink',
+        '--drawsmith-muted',
+        '--drawsmith-edge',
       ])
         expect(vars.has(name)).toBe(true);
     }
@@ -78,26 +80,34 @@ describe('the theme', () => {
   });
 
   it('scopes embedded colours to the diagram', () => {
-    expect(embeddedCss(DEFAULT_THEME, 'none', 'x')).toBe('');
+    expect(embeddedCss(DEFAULT_THEME, 'page', 'x')).toBe('');
     const light = embeddedCss(DEFAULT_THEME, 'light', 'd1');
     expect(light.startsWith('#d1{')).toBe(true);
-    expect(light).toContain(`--ds-teal:${DEFAULT_THEME.light.palette.teal};`);
+    expect(light).toContain(
+      `--drawsmith-teal:${DEFAULT_THEME.light.palette.teal};`
+    );
     expect(light).not.toContain('@media');
     const dark = embeddedCss(DEFAULT_THEME, 'dark', 'd1');
-    expect(dark).toContain(`--ds-teal:${DEFAULT_THEME.dark.palette.teal};`);
-    const auto = embeddedCss(DEFAULT_THEME, 'auto', 'd1');
-    expect(auto).toContain('@media (prefers-color-scheme:dark){#d1{');
+    expect(dark).toContain(
+      `--drawsmith-teal:${DEFAULT_THEME.dark.palette.teal};`
+    );
+    const system = embeddedCss(DEFAULT_THEME, 'system', 'd1');
+    expect(system).toContain('@media (prefers-color-scheme:dark){#d1{');
   });
 
   it('gives the page the editor colours, and a standalone SVG none', () => {
     const css = themeCss(DEFAULT_THEME);
-    expect(css).toContain(`--ds-selection: ${DEFAULT_THEME.light.selection};`);
-    expect(css).toContain(`--ds-selection: ${DEFAULT_THEME.dark.selection};`);
-    expect(css).toContain(`--ds-guide: ${DEFAULT_THEME.light.guide};`);
-    expect(css).toContain(`--ds-guide: ${DEFAULT_THEME.dark.guide};`);
-    const embedded = embeddedCss(DEFAULT_THEME, 'auto', 'd1');
-    expect(embedded).not.toContain('--ds-selection');
-    expect(embedded).not.toContain('--ds-guide');
+    expect(css).toContain(
+      `--drawsmith-selection: ${DEFAULT_THEME.light.selection};`
+    );
+    expect(css).toContain(
+      `--drawsmith-selection: ${DEFAULT_THEME.dark.selection};`
+    );
+    expect(css).toContain(`--drawsmith-guide: ${DEFAULT_THEME.light.guide};`);
+    expect(css).toContain(`--drawsmith-guide: ${DEFAULT_THEME.dark.guide};`);
+    const embedded = embeddedCss(DEFAULT_THEME, 'system', 'd1');
+    expect(embedded).not.toContain('--drawsmith-selection');
+    expect(embedded).not.toContain('--drawsmith-guide');
   });
 });
 

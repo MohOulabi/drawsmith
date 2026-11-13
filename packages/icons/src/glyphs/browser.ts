@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `browser`: Lucide's `app-window`. */
 export const browserIcon: BuiltinIcon = {
   name: 'browser',
-  source: 'lucide',
+  library: 'lucide',
   original: 'app-window',
   viewBox: [0, 0, 24, 24],
   paths: [

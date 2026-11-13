@@ -6,15 +6,20 @@
  *   const geometry = await layout(doc, measured.sizes);   // the layout module
  *   const scene = buildScene(doc, measured, geometry, { shapes });
  *   const svg = renderSvg(scene);
+ *
+ * fmt, round2, drawsIcon, ReadGlyph, TitleCut, TextBlock, TextRole,
+ * LABEL_BELOW, visibility and elementToSvg are the drawing's own working
+ * parts, which the editing entry reaches through this one; they are not for
+ * hosts, so each is tagged @internal and left out of the declaration files.
  */
 export {
   type ColorMode,
+  type Colors,
   type CompartmentTheme,
   createTheme,
   DEFAULT_THEME,
   type DeepPartial,
   type EdgeTheme,
-  type EmbeddedMode,
   embeddedCss,
   type FrameTheme,
   type NodeTheme,
@@ -50,13 +55,13 @@ export {
 export type { TextBlock, TextFont } from './measure/text-block';
 export {
   elementToSvg,
-  type RenderOptions,
+  type RenderSvgOptions,
   renderSvg,
 } from './render/render-svg';
 export {
+  type BuildSceneOptions,
   buildScene,
   buildSceneItems,
-  type SceneOptions,
 } from './scene/build';
 export type {
   Scene,

@@ -1,7 +1,7 @@
 /* `drawsmith render`: each input laid out once with prepareRender, one file per
-   theme. */
+   colour mode. */
 
-import type { PreparedDiagram, RenderResult } from '@drawsmith/core/render';
+import type { PreparedRender, RenderResult } from '@drawsmith/core/render';
 import type { RenderOptions } from '../args';
 import { type Encoder, loadEncoder, readFonts } from '../encode';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
@@ -18,15 +18,15 @@ import {
 import type { Context } from './context';
 import { writePlanned } from './write';
 
-/** The file name for an input drawn in one theme: `flow.svg` for a single
- *  theme, `flow.light.svg` when there are several. */
+/** The file name for an input drawn in one colour mode: `flow.svg` for a
+ *  single one, `flow.light.svg` when there are several. */
 export function renderName(
   stem: string,
-  theme: string,
-  themes: number,
+  colors: string,
+  count: number,
   format: 'svg' | 'png'
 ): string {
-  return themes > 1 ? `${stem}.${theme}.${format}` : `${stem}.${format}`;
+  return count > 1 ? `${stem}.${colors}.${format}` : `${stem}.${format}`;
 }
 
 export async function render(
@@ -101,11 +101,12 @@ async function renderOne(
   const problems: Problem[] = [];
   const outputs: string[] = [];
   let status: FileReport['status'] = 'ok';
-  // Laying out is the slow part: it is done once and written per theme.
-  let prepared: PreparedDiagram | undefined;
-  for (const [index, theme] of options.themes.entries()) {
+  // Laying out is the slow part: it is done once and written per colour
+  // mode.
+  let prepared: PreparedRender | undefined;
+  for (const [index, colors] of options.colors.entries()) {
     const write = {
-      colors: theme,
+      colors,
       background: options.background,
       ...(options.title !== undefined ? { title: options.title } : {}),
     };
@@ -125,7 +126,7 @@ async function renderOne(
         result = { ...rest, svg: writePrepared(first, write) };
       } else result = first;
     }
-    // Every theme reads the same input, so its warnings are said once.
+    // Every colour mode reads the same input, so its warnings are said once.
     if (index === 0)
       for (const w of result.warnings) {
         if (w.from === 'mermaid') problems.push(mermaidProblem(w));
@@ -158,11 +159,11 @@ async function renderOne(
       problems.push(emptyProblem(result.reason));
       return failed(input, problems);
     }
-    if (result.status === 'invalid') {
+    if (result.status === 'error') {
       problems.push({
         severity: 'error',
         code: 'invalid',
-        message: result.reason,
+        message: result.message,
       });
       return failed(input, problems);
     }
@@ -172,7 +173,7 @@ async function renderOne(
       bytes = await encode(result, {
         format: options.format,
         scale: options.scale ?? 1,
-        mode: theme === 'dark' ? 'dark' : 'light',
+        colorMode: colors === 'dark' ? 'dark' : 'light',
         fonts,
       });
     } catch (error) {
@@ -186,7 +187,7 @@ async function renderOne(
     const path = input.path
       ? outputPath(
           input,
-          renderName(input.stem, theme, options.themes.length, options.format),
+          renderName(input.stem, colors, options.colors.length, options.format),
           options.out,
           base,
           ctx.io.cwd

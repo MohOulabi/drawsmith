@@ -7,7 +7,7 @@
  */
 import type { ParseResult, TypeParser } from '../mermaid-parser';
 import type { DiagramDoc } from '../model/types';
-import type { MermaidImport, MermaidTree } from './from-mermaid';
+import type { FromMermaidResult, MermaidTree } from './from-mermaid';
 import type { Warnings } from './warnings';
 import { addWarning, mergeWarnings } from './warnings';
 
@@ -46,7 +46,7 @@ export function readParsed(
   parsed: ParseResult,
   toDoc: ToDoc,
   streaming: boolean
-): MermaidImport {
+): FromMermaidResult {
   const own: Warnings = { list: [], dropped: 0 };
   try {
     const r = read(parsed, own, streaming, toDoc);
@@ -67,7 +67,10 @@ export function readParsed(
 
 /** What reading gives when the reader for a type could not be loaded: a
  *  final failure with a warning that says so, never a throw. */
-export function readerNotLoaded(type: ReadType, error: unknown): MermaidImport {
+export function readerNotLoaded(
+  type: ReadType,
+  error: unknown
+): FromMermaidResult {
   const failed: Warnings = { list: [], dropped: 0 };
   addWarning(
     failed,
@@ -84,7 +87,7 @@ function read(
   own: Warnings,
   streaming: boolean,
   toDoc: ToDoc
-): MermaidImport {
+): FromMermaidResult {
   switch (parsed.type) {
     case 'flowchart':
     case 'sequence':

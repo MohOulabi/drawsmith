@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce';
 import type { DiagramDoc } from '../model/types';
 import { validateDoc } from '../schema';
-import type { FromMermaidOptions, MermaidImport } from './from-mermaid';
+import type { FromMermaidOptions, FromMermaidResult } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
 import { loadMermaid } from './load';
 import { meanings, mermaidFiles, stressFiles } from './test-helpers';
@@ -17,7 +17,7 @@ import { meanings, mermaidFiles, stressFiles } from './test-helpers';
 type Read = (
   text: string,
   options?: FromMermaidOptions
-) => MermaidImport | Promise<MermaidImport>;
+) => FromMermaidResult | Promise<FromMermaidResult>;
 
 const READS: [string, Read][] = [
   ['fromMermaid', fromMermaid],
@@ -37,7 +37,7 @@ const FILES = [
 
 /** Why a result is not acceptable, or null. Checked by hand rather than with
  *  `expect`, which is too slow for tens of thousands of calls. */
-function problem(r: MermaidImport, strict: boolean): string | null {
+function problem(r: FromMermaidResult, strict: boolean): string | null {
   if (r.status === 'empty' || r.status === 'unsupported')
     return Array.isArray(r.warnings) ? null : 'no warnings list';
   const c = coerceDoc(r.doc);

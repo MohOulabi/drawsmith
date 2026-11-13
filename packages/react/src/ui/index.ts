@@ -5,7 +5,6 @@ export {
   type CommandPaletteItemState,
   type CommandPaletteProps,
   type CommandPaletteState,
-  filterEntries,
 } from './command-palette';
 export {
   ContextMenu,
@@ -23,6 +22,7 @@ export {
   PREVIOUS_REGION_ACTION,
 } from './editor';
 export {
+  colorModeOf,
   defaultExportFormats,
   ExportButton,
   type ExportButtonProps,
@@ -31,10 +31,9 @@ export {
   type ExportDialogProps,
   type ExportFormat,
   type ExportResult,
-  themeOf,
 } from './export';
 export type {
-  ColourPickerProps,
+  ColorPickerProps,
   FieldState,
   InspectorFieldProps,
   InspectorNumberProps,
@@ -45,13 +44,18 @@ export type {
   SelectOption,
   SwatchState,
 } from './fields';
-export { ICON_NAMES, Icon, type IconName, type IconProps } from './icons';
+export {
+  UI_ICON_NAMES,
+  UiIcon,
+  type UiIconName,
+  type UiIconProps,
+} from './icons';
 export {
   ImportButton,
   type ImportButtonProps,
   ImportDialog,
   type ImportDialogProps,
-  type ImportReading,
+  type ReadImportResult,
   readImport,
 } from './import';
 export {

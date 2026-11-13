@@ -24,7 +24,7 @@ function back(from: Rect, to: Rect, scale: boolean): string {
 }
 
 /** Starts a glide on the items drawn inside `layer`, each a `<g>` with
- *  `data-kind`, `data-id` and a `ds-<part>` class. Call it after the new
+ *  `data-drawsmith-kind`, `data-drawsmith-id` and a `drawsmith-<part>` class. Call it after the new
  *  scene is in the page and before the browser paints. */
 export function startGlide(
   layer: Element,
@@ -36,8 +36,8 @@ export function startGlide(
   for (const b of [...geometry.nodes, ...geometry.groups]) boxes.set(b.id, b);
   for (const el of layer.children) {
     if (typeof (el as Partial<Element>).animate !== 'function') return;
-    const kind = el.getAttribute('data-kind');
-    const id = el.getAttribute('data-id');
+    const kind = el.getAttribute('data-drawsmith-kind');
+    const id = el.getAttribute('data-drawsmith-id');
     if (kind === null || id === null) continue;
     if (kind === 'edge') {
       if (glide.redrawn.has(id))
@@ -52,7 +52,7 @@ export function startGlide(
     if (!from || !to) continue;
     // A frame grows or shrinks to its new size; its title and the nodes
     // only travel.
-    const frame = el.getAttribute('class') === 'ds-frame';
+    const frame = el.getAttribute('class') === 'drawsmith-frame';
     el.animate([{ transform: back(from, to, frame) }, { transform: 'none' }], {
       duration: DURATION,
       easing: EASE,

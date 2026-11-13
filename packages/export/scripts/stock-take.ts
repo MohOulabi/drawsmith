@@ -5,13 +5,13 @@
 // @resvg/resvg-js 2.6.2) draws wrongly.
 //
 //   bun scripts/stock-take.ts
-import type { EmbeddedMode } from '@drawsmith/core/svg';
+import type { Colors } from '@drawsmith/core/svg';
 import { parseStylesheet } from '../src/flatten/css.ts';
 import { svgOf } from '../src/flatten/test-corpus.ts';
 import { parseXml, type XmlElement } from '../src/flatten/xml.ts';
 import { allScenes } from './lib/inputs.ts';
 
-const MODES: EmbeddedMode[] = ['auto', 'light', 'dark', 'none'];
+const MODES: Colors[] = ['system', 'light', 'dark', 'page'];
 
 /** Feature to [occurrences, files]. */
 const counts = new Map<string, [number, Set<string>]>();
@@ -23,11 +23,13 @@ function count(feature: string, file: string): void {
 }
 
 function valueForm(prop: string, v: string): string {
-  if (v.startsWith('var(--ds-font')) return v.replace(/,.*$/, ',…)');
+  if (v.startsWith('var(--drawsmith-font')) return v.replace(/,.*$/, ',…)');
   if (v.startsWith('color-mix('))
-    return 'color-mix(in oklab, <hex> <n>%, var(--ds-*))';
-  if (/^var\(--ds-[a-z]+-soft\)$/.test(v)) return 'var(--ds-<key>-soft)';
-  if (/^var\(--ds-[a-z]+-faint\)$/.test(v)) return 'var(--ds-<key>-faint)';
+    return 'color-mix(in oklab, <hex> <n>%, var(--drawsmith-*))';
+  if (/^var\(--drawsmith-[a-z]+-soft\)$/.test(v))
+    return 'var(--drawsmith-<key>-soft)';
+  if (/^var\(--drawsmith-[a-z]+-faint\)$/.test(v))
+    return 'var(--drawsmith-<key>-faint)';
   if (v.startsWith('var(')) return v;
   if (/^#[0-9a-f]{6}$/i.test(v)) return '#rrggbb';
   if (/^#[0-9a-f]{8}$/i.test(v)) return '#rrggbbaa';
@@ -51,12 +53,17 @@ const NUMERIC = new Set([
   'font-size',
   'stroke-width',
 ]);
-const NAMES = new Set(['id', 'data-id', 'aria-labelledby', 'viewBox']);
+const NAMES = new Set([
+  'id',
+  'data-drawsmith-id',
+  'aria-labelledby',
+  'viewBox',
+]);
 
 function walk(el: XmlElement, file: string): void {
   count(`element <${el.name}>`, file);
   for (const a of el.attrs) {
-    if (NAMES.has(a.name) || a.name === 'data-shape') {
+    if (NAMES.has(a.name) || a.name === 'data-drawsmith-shape') {
       count(`attribute ${a.name}`, file);
       continue;
     }
@@ -139,7 +146,7 @@ const KNOWN: [string, (k: string) => boolean][] = [
   ['<marker>', k => k === 'element <marker>'],
   [
     'font stacks (system-ui, ui-monospace)',
-    k => /system-ui|ui-monospace|var\(--ds-font/.test(k),
+    k => /system-ui|ui-monospace|var\(--drawsmith-font/.test(k),
   ],
   [
     'weights with no face (not 400 to 700)',

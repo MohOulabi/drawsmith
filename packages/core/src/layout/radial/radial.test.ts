@@ -10,7 +10,7 @@ import { measure } from '../../svg/measure/measure';
 import { DEFAULT_FACES } from '../../text/faces/default';
 import { createTableMeasurer } from '../../text/measure';
 import type { ElkInstance } from '../elk-types';
-import { type LayoutOutcome, layoutDoc } from '../layout-doc';
+import { type LayoutDocResult, layoutDoc } from '../layout-doc';
 import { geometryProblems, overlaps } from '../test-checks';
 import { testSizes } from '../test-sizes';
 import { curvePoints, radialProblems } from './test-checks';
@@ -40,7 +40,7 @@ async function laidOut(
 async function checked(
   d: DiagramDoc,
   sizes: Sizes = testSizes(d)
-): Promise<LayoutOutcome & { ok: true }> {
+): Promise<LayoutDocResult & { ok: true }> {
   const out = await layoutDoc(d, sizes, { elk: NO_ELK });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   expect(out.method).toBe('radial');

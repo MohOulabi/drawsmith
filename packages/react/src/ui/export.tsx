@@ -6,8 +6,8 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import {
   type EditorSession,
-  useDiagram,
-  useEditor,
+  useDoc,
+  useEditorSession,
 } from '@drawsmith/react/edit';
 import {
   type CSSProperties,
@@ -21,7 +21,7 @@ import {
   useState,
 } from 'react';
 import { DialogFrame, type DialogState, HIDDEN } from './dialog';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { type UiLabels, useUiLabels } from './labels';
 import { classOf, type PartClassName } from './parts';
 
@@ -30,9 +30,9 @@ export interface ExportContext {
   /** The document as it is now. */
   readonly doc: DiagramDoc;
   /** The canvas's session, for what it draws; null without a canvas. */
-  readonly editor: EditorSession | null;
+  readonly session: EditorSession | null;
   /** The colours the canvas draws with. */
-  readonly theme: 'light' | 'dark';
+  readonly colorMode: 'light' | 'dark';
 }
 
 /** What a format makes: text or a file, with anything worth saying about
@@ -59,18 +59,14 @@ export interface ExportFormat {
 }
 
 /** The colours in force on `element`: the nearest `data-theme`, `dark`
- *  or `light` class, else the reader's setting where the page follows
- *  it, else light. */
-export function themeOf(element: Element | null): 'light' | 'dark' {
+ *  or `light` class, else light, as `theme.css` reads them. */
+export function colorModeOf(element: Element | null): 'light' | 'dark' {
   const near = element?.closest('[data-theme], .dark, .light');
   const named = near?.getAttribute('data-theme');
   if (named === 'dark' || named === 'light') return named;
   if (near && named === null)
     return near.classList.contains('dark') ? 'dark' : 'light';
-  const prefers =
-    typeof matchMedia === 'function' &&
-    matchMedia('(prefers-color-scheme: dark)').matches;
-  return named === 'auto' && prefers ? 'dark' : 'light';
+  return 'light';
 }
 
 /** The kit's formats: Drawsmith JSON, Mermaid and SVG. */
@@ -101,11 +97,11 @@ export function defaultExportFormats(words: UiLabels): ExportFormat[] {
       label: words.formatSvg,
       extension: 'svg',
       type: 'image/svg+xml',
-      create: async ({ editor, theme }) => {
-        const scene = editor?.getScene();
+      create: async ({ session, colorMode }) => {
+        const scene = session?.getScene();
         if (!scene) throw new Error(words.exportNothing);
         const { renderSvg } = await import('@drawsmith/core/svg');
-        return `${renderSvg(scene, { colors: theme })}\n`;
+        return `${renderSvg(scene, { colors: colorMode })}\n`;
       },
     },
   ];
@@ -191,23 +187,23 @@ function ExportBody(props: {
   fileName: string;
 }): ReactElement {
   const words = useUiLabels();
-  const { doc } = useDiagram();
-  const editor = useEditor();
+  const { doc } = useDoc();
+  const session = useEditorSession();
   const id = useId();
   const [chosen, setChosen] = useState(props.formats[0]?.id ?? '');
   const [said, setSaid] = useState('');
   const format = props.formats.find(f => f.id === chosen) ?? props.formats[0];
   const body = useRef<HTMLDivElement>(null);
   // The document as the dialog opened, so the text does not change while
-  // it is read, and the theme the canvas draws with; without a canvas,
-  // the theme where the dialog is.
+  // it is read, and the colours the canvas draws with; without a canvas,
+  // those where the dialog is.
   const [context, setContext] = useState<ExportContext | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when the dialog opens.
   useLayoutEffect(() => {
     setContext({
       doc,
-      editor,
-      theme: editor?.getTheme() ?? themeOf(body.current),
+      session,
+      colorMode: session?.getColorMode() ?? colorModeOf(body.current),
     });
   }, []);
   const made = useMade(format, context);
@@ -231,11 +227,11 @@ function ExportBody(props: {
   };
 
   return (
-    <div ref={body} className='ds-ui-dialog-body'>
-      <fieldset className='ds-ui-choices'>
+    <div ref={body} className='drawsmith-ui-dialog-body'>
+      <fieldset className='drawsmith-ui-choices'>
         <legend>{words.exportFormat}</legend>
         {props.formats.map(f => (
-          <label key={f.id} className='ds-ui-choice'>
+          <label key={f.id} className='drawsmith-ui-choice'>
             <input
               type='radio'
               name={`${id}-format`}
@@ -251,12 +247,12 @@ function ExportBody(props: {
         ))}
       </fieldset>
       {made.status === 'failed' ? (
-        <p className='ds-ui-dialog-error' role='alert'>
+        <p className='drawsmith-ui-dialog-error' role='alert'>
           {words.exportFailed(made.reason)}
         </p>
       ) : (
         <textarea
-          className='ds-ui-dialog-text'
+          className='drawsmith-ui-dialog-text'
           aria-label={words.exportText}
           aria-busy={made.status === 'busy'}
           readOnly
@@ -267,7 +263,7 @@ function ExportBody(props: {
         />
       )}
       {made.status === 'ready' && made.warnings.length > 0 ? (
-        <div className='ds-ui-dialog-notes'>
+        <div className='drawsmith-ui-dialog-notes'>
           <h3>{words.exportWarnings}</h3>
           <ul>
             {made.warnings.map((w, i) => (
@@ -277,10 +273,10 @@ function ExportBody(props: {
           </ul>
         </div>
       ) : null}
-      <div className='ds-ui-dialog-actions'>
+      <div className='drawsmith-ui-dialog-actions'>
         <button
           type='button'
-          className='ds-ui-button ds-ui-dialog-primary'
+          className='drawsmith-ui-button drawsmith-ui-dialog-primary'
           disabled={made.status !== 'ready' || !format}
           onClick={() => {
             if (made.status !== 'ready' || !format) return;
@@ -291,16 +287,16 @@ function ExportBody(props: {
             );
           }}
         >
-          <Icon name='download' />
+          <UiIcon name='download' />
           {words.download}
         </button>
         <button
           type='button'
-          className='ds-ui-button'
+          className='drawsmith-ui-button'
           disabled={!text}
           onClick={copy}
         >
-          <Icon name='copy' />
+          <UiIcon name='copy' />
           {words.copy}
         </button>
       </div>
@@ -308,7 +304,7 @@ function ExportBody(props: {
         {said}
       </div>
       {said ? (
-        <p className='ds-ui-dialog-said' aria-hidden='true'>
+        <p className='drawsmith-ui-dialog-said' aria-hidden='true'>
           {said}
         </p>
       ) : null}
@@ -317,7 +313,7 @@ function ExportBody(props: {
 }
 
 /**
- * Exports the document under the same `Root`: choose a format, see the
+ * Exports the document under the same `EditorRoot`: choose a format, see the
  * text, then download it or copy it. Mermaid's writer is loaded only when
  * Mermaid is chosen, and what Mermaid cannot say is listed plainly. The
  * SVG is the picture the canvas shows, with the colours of the theme in
@@ -336,7 +332,7 @@ export function ExportDialog(props: ExportDialogProps): ReactElement {
       open={props.open}
       onOpenChange={props.onOpenChange}
       title={words.exportTitle}
-      base='ds-ui-export'
+      base='drawsmith-ui-export'
       className={props.className}
       style={props.style}
     >
@@ -362,13 +358,13 @@ export function ExportButton(props: ExportButtonProps): ReactElement {
     <>
       <button
         type='button'
-        className={classOf('ds-ui-button', buttonClassName, { open })}
+        className={classOf('drawsmith-ui-button', buttonClassName, { open })}
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
         {children ?? (
           <>
-            <Icon name='download' />
+            <UiIcon name='download' />
             {words.export}
           </>
         )}

@@ -22,11 +22,11 @@ export const OP_CODES = [
   'immutable-id',
   /** An edge lacks `from` or `to`. */
   'required',
-  /** A reference (`from`, `to`, `group`, `parent`, `lifeline`,
-   *  `lifelineTo`) names no element. */
+  /** A reference (`from`, `to`, `group`, `lifeline`, `lifelineTo`) names no
+   *  element. */
   'unknown-reference',
   /** A reference names an element of the wrong kind: an edge end on an edge,
-   *  a `group` or `parent` that is not a group, a `lifeline` or `lifelineTo`
+   *  a `group` that is not a group, a `lifeline` or `lifelineTo`
    *  that is not a lifeline node. */
   'wrong-reference',
   /** The op would make group nesting loop back on itself. */

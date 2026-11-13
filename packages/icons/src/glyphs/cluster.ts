@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `cluster`: Lucide's `boxes`. */
 export const clusterIcon: BuiltinIcon = {
   name: 'cluster',
-  source: 'lucide',
+  library: 'lucide',
   original: 'boxes',
   viewBox: [0, 0, 24, 24],
   paths: [

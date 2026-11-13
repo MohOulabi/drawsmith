@@ -10,7 +10,7 @@ export const BRANCH_GAP = 28;
 export const SIBLING_GAP = 12;
 /** The least room between a branch pulled in towards the root and the
  *  vertical line through the root's centre, so the two sides never meet. */
-export const CENTRE_GAP = 24;
+export const CENTER_GAP = 24;
 /** Vertical room a branch keeps from the root's box before it may be pulled
  *  in towards the root. */
 export const ROOT_CLEARANCE = 16;

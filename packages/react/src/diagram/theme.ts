@@ -1,8 +1,5 @@
+import type { ColorMode, Colors } from '@drawsmith/core/svg';
 import { useSyncExternalStore } from 'react';
-
-/** Which colours a diagram uses: `light` or `dark`, `auto` to follow the
- *  reader's system setting, or absent to inherit the page's. */
-export type DiagramTheme = 'light' | 'dark' | 'auto';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -22,20 +19,20 @@ function prefersDark(): boolean | undefined {
  * The `data-theme` value for a diagram's root. `theme.css` sets the light
  * variables on `[data-theme="light"]` and the dark ones on
  * `[data-theme="dark"]`, so the attribute scopes the diagram's colours
- * whatever the page uses. Absent leaves the attribute off, so the page's
- * own variables apply. `auto` is unknown on the server and during
- * hydration, so it is left off until the page is live, rather than guessed
- * and then corrected with a mismatch.
+ * whatever the page uses. `page` (or absent) leaves the attribute off, so
+ * the page's own variables apply. `system` is unknown on the server and
+ * during hydration, so it is left off until the page is live, rather than
+ * guessed and then corrected with a mismatch.
  */
-export function useThemeAttribute(
-  theme: DiagramTheme | undefined
-): 'light' | 'dark' | undefined {
+export function useColorModeAttribute(
+  colors: Colors | undefined
+): ColorMode | undefined {
   const dark = useSyncExternalStore(
     subscribe,
     prefersDark,
     (): boolean | undefined => undefined
   );
-  if (theme === 'light' || theme === 'dark') return theme;
-  if (theme === 'auto' && dark !== undefined) return dark ? 'dark' : 'light';
+  if (colors === 'light' || colors === 'dark') return colors;
+  if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
   return undefined;
 }

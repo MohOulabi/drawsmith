@@ -29,6 +29,10 @@ import {
   type TextMeasurer,
 } from '@drawsmith/core';
 import {
+  createDiagramIndex,
+  type DiagramIndex,
+} from '@drawsmith/core/diagram-index';
+import {
   type AutoLayoutArgs,
   autoLayout,
   autoLayoutRequest,
@@ -53,42 +57,33 @@ import {
   tidy,
   tidySelection,
 } from '@drawsmith/core/edit';
-import {
-  createDiagramIndex,
-  type DiagramIndex,
-} from '@drawsmith/core/geometry';
 import { type LayoutWorkerFactory, layoutDoc } from '@drawsmith/core/layout';
 import {
   createEditRouter,
   type EditRouter,
 } from '@drawsmith/core/routing/edit';
 import {
+  type BuildSceneOptions,
   type IconSet,
   type Measured,
   type MeasureOptions,
   measure,
   type Scene,
-  type SceneOptions,
   type Theme,
   visibility,
 } from '@drawsmith/core/svg';
 import { attachClipboard, type ClipboardResult } from '../clipboard';
-import {
-  createKeymap,
-  DEFAULT_BINDINGS,
-  detectPlatform,
-  isEditableTarget,
-} from '../keys';
+import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
+import { isEditableTarget } from '../keys/chord';
 import { DEFAULT_LABELS, type Labels } from '../labels';
 import {
   createViewport,
   fitView,
   lowestZoom,
   type ViewportController,
-  type Rect as ViewRect,
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
-import { carryPath, labelled, straightPath, throughPath } from './carry';
+import { carryPath, labeled, straightPath, throughPath } from './carry';
 import type { EditorExtension, ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
@@ -104,7 +99,7 @@ import { createMarquee } from './gestures/marquee';
 import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
 import { edgeRouting } from './gestures/waypoints';
 import { type Glide, planGlide } from './glide';
-import type { EditorAction, Keymap } from './keymap';
+import type { EditorAction, SessionKeymap } from './keymap';
 import {
   EMPTY_OVERLAY,
   type Overlay,
@@ -145,7 +140,7 @@ export interface EditorOptions {
   theme?: Theme;
   /** Which key does what. Absent: the default bindings for this platform
    *  (`DEFAULT_BINDINGS`). */
-  keymap?: Keymap;
+  keymap?: SessionKeymap;
   /** Copy, cut and paste on the element. Absent or true: on. False: off,
    *  for a host with a clipboard of its own. */
   clipboard?: boolean;
@@ -192,7 +187,7 @@ export interface ContextMenuRequest {
   readonly selection: readonly Id[];
   /** How it was asked for: a right click, the ContextMenu key or
    *  Shift+F10, or a long press. */
-  readonly source: 'pointer' | 'keyboard' | 'touch';
+  readonly input: 'pointer' | 'keyboard' | 'touch';
   /** For a key, the selection's box on screen in client pixels, so a
    *  menu can open beside what it acts on instead of over it. Absent for
    *  a pointer, and when nothing drawn is selected. */
@@ -200,7 +195,7 @@ export interface ContextMenuRequest {
 }
 
 /** Whether there is anything to show yet. */
-export type EditorStatus = 'loading' | 'ready' | 'error';
+export type EditorStatus = 'loading' | 'ok' | 'error';
 
 /** An editing session; see `createEditor`. */
 export interface EditorSession {
@@ -273,14 +268,14 @@ export interface EditorSession {
   /** The colours the canvas draws with where its element sits: the
    *  nearest `data-theme`, or `dark` or `light` class, else light, as
    *  `theme.css` reads them. */
-  getTheme(): 'light' | 'dark';
+  getColorMode(): 'light' | 'dark';
   /** True while an auto layout is being laid out; the canvas stays live
    *  meanwhile. */
   isBusy(): boolean;
   /** The last movement of Tidy up or Auto layout, for a binding to animate once, before the
    *  browser paints the new scene; null when there is none. */
   getGlide(): Glide | null;
-  /** True once `copy-style` has kept a style, which `paste-style` can
+  /** True once `copyStyle` has kept a style, which `pasteStyle` can
    *  give the selection. */
   hasCopiedStyle(): boolean;
 }
@@ -302,17 +297,17 @@ const NUDGE_RUN_MS = 600;
 
 /** How the actions that walk the selection move it. */
 const WALKS: Record<string, [WalkMove, boolean]> = {
-  'select-next': ['next', false],
-  'select-previous': ['previous', false],
-  'extend-next': ['next', true],
-  'extend-previous': ['previous', true],
-  'select-left': ['left', false],
-  'select-right': ['right', false],
-  'select-up': ['up', false],
-  'select-down': ['down', false],
-  'select-inside': ['inside', false],
-  'select-outside': ['outside', false],
-  'follow-edge': ['edge', false],
+  selectNext: ['next', false],
+  selectPrevious: ['previous', false],
+  extendNext: ['next', true],
+  extendPrevious: ['previous', true],
+  selectLeft: ['left', false],
+  selectRight: ['right', false],
+  selectUp: ['up', false],
+  selectDown: ['down', false],
+  selectInside: ['inside', false],
+  selectOutside: ['outside', false],
+  followEdge: ['edge', false],
 };
 
 /** Room kept between an element a walk reaches and the edge of the
@@ -406,10 +401,6 @@ function allPlaced(doc: DiagramDoc): boolean {
   );
 }
 
-function toViewRect(r: Rect): ViewRect {
-  return { x: r.x, y: r.y, width: r.w, height: r.h };
-}
-
 let tables: Promise<TextMeasurer> | undefined;
 
 /** The default measurer: the font tables, loaded once for every session. */
@@ -498,13 +489,13 @@ export function createEditor(
 ): EditorSession {
   const { store } = options;
   const shapes = options.shapes ?? defaultShapeRegistry;
-  const keymap: Keymap =
+  const keymap: SessionKeymap =
     options.keymap ??
     createKeymap(DEFAULT_BINDINGS, { platform: detectPlatform() });
   const commands = options.commands ?? defaultCommandRegistry;
   const budget = options.routeBudget ?? DEFAULT_ROUTE_BUDGET;
   const limit = options.routeLimit ?? DEFAULT_ROUTE_LIMIT;
-  const sceneOptions: SceneOptions = {
+  const sceneOptions: BuildSceneOptions = {
     shapes,
     ...(options.theme ? { theme: options.theme } : {}),
   };
@@ -589,7 +580,7 @@ export function createEditor(
   /** Nodes a tidy or an auto layout moved, whose edges are routed once its picture is
    *  shown in a diagram too large to route while it is edited. */
   let rerouteNext: readonly Id[] | null = null;
-  /** The style copied by `copy-style`, kept in the session. */
+  /** The style copied by `copyStyle`, kept in the session. */
   let copiedStyle: StylePatch | null = null;
   /** The element a walk by key reached, which shows a focus ring while it
    *  is selected, until a pointer goes down. */
@@ -713,8 +704,8 @@ export function createEditor(
     zoom: () => viewport.get().zoom,
     view() {
       const r = element.getBoundingClientRect();
-      const a = viewport.toContent(r.left, r.top);
-      const b = viewport.toContent(r.left + r.width, r.top + r.height);
+      const a = viewport.toCanvas(r.left, r.top);
+      const b = viewport.toCanvas(r.left + r.width, r.top + r.height);
       return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
     },
     targetAt,
@@ -747,7 +738,7 @@ export function createEditor(
     },
     bound: e => keymap(e) !== null || keymap.find?.(e) != null,
     labels: () => labels,
-    toCanvas: (x, y) => viewport.toContent(x, y),
+    toCanvas: (x, y) => viewport.toCanvas(x, y),
     openContextMenu: (input, source) => openMenu(input, source),
     drawPaths(paths) {
       if (!picture) return;
@@ -975,7 +966,7 @@ export function createEditor(
           e.waypoints ?? [],
           isSquare(doc, e)
         );
-        edges.push(labelled(path, labels.get(e.id)?.label));
+        edges.push(labeled(path, labels.get(e.id)?.label));
         continue;
       }
       if (old && wasA && wasB) {
@@ -1089,13 +1080,14 @@ export function createEditor(
       doc: was.doc,
       geometry: was.geometry,
     };
-    const r = createEditRouter(
-      next.doc,
-      next.geometry,
-      next.measured.sizes,
-      { shapes },
-      { doc: shown.doc, boxes: shown.geometry, paths: shown.geometry.edges }
-    );
+    const r = createEditRouter(next.doc, next.geometry, next.measured.sizes, {
+      shapes,
+      drawn: {
+        doc: shown.doc,
+        boxes: shown.geometry,
+        paths: shown.geometry.edges,
+      },
+    });
     next.setPaths(r.paths());
     next.redrawAll();
     return r;
@@ -1128,7 +1120,7 @@ export function createEditor(
     fresh = false;
     memory.remember(next.doc, next.geometry);
     index = null;
-    status = 'ready';
+    status = 'ok';
     error = '';
     dirty.clear();
     movedSince.clear();
@@ -1149,7 +1141,7 @@ export function createEditor(
    *  it while the diagram changes under it. */
   function setBounds(): void {
     if (!picture) return;
-    const bounds = toViewRect(picture.scene.viewBox);
+    const bounds = picture.scene.viewBox;
     if (fitNext) {
       fitNext = false;
       viewport.setBounds(bounds);
@@ -1179,11 +1171,13 @@ export function createEditor(
       picture.doc,
       picture.geometry,
       picture.measured.sizes,
-      { shapes },
       {
-        doc: picture.doc,
-        boxes: picture.geometry,
-        paths: picture.geometry.edges,
+        shapes,
+        drawn: {
+          doc: picture.doc,
+          boxes: picture.geometry,
+          paths: picture.geometry.edges,
+        },
       }
     );
     routerFor = picture;
@@ -1303,7 +1297,7 @@ export function createEditor(
       if (wps.length === 0 && (deltas.has(e.from) || deltas.has(e.to)))
         continue;
       const path = throughPath(e.id, a, b, wps, isSquare(p.doc, e));
-      out.push(labelled(path, labels.find(l => l.id === e.id)?.label));
+      out.push(labeled(path, labels.find(l => l.id === e.id)?.label));
     }
     return out;
   }
@@ -1562,7 +1556,7 @@ export function createEditor(
     if (menu) closeMenu();
     if (e.button !== 0 || pans(e)) return;
     commitNudge();
-    const at = viewport.toContent(e.clientX, e.clientY);
+    const at = viewport.toCanvas(e.clientX, e.clientY);
     const input = { ...inputOf(e, at), target: targetAt(at), tool };
     hover = null;
     hoverPending = null;
@@ -1621,7 +1615,7 @@ export function createEditor(
         // The pointer is already gone.
       }
     }
-    pr.gesture.move?.(inputOf(e, viewport.toContent(e.clientX, e.clientY)));
+    pr.gesture.move?.(inputOf(e, viewport.toCanvas(e.clientX, e.clientY)));
   }
 
   function onPressUp(e: PointerEvent): void {
@@ -1635,7 +1629,7 @@ export function createEditor(
       win.cancelAnimationFrame(frameId);
       frameId = 0;
     }
-    const input = inputOf(e, viewport.toContent(e.clientX, e.clientY));
+    const input = inputOf(e, viewport.toCanvas(e.clientX, e.clientY));
     if (!pr.dead) pr.gesture.end?.(input, pr.moved);
     if (pr.touch) tapped(pr, input);
     // Edges still waiting for routes, or a hover that came meanwhile.
@@ -1778,7 +1772,7 @@ export function createEditor(
 
   function onHoverMove(e: PointerEvent): void {
     if (press || e.pointerType === 'touch') return;
-    hoverPending = viewport.toContent(e.clientX, e.clientY);
+    hoverPending = viewport.toCanvas(e.clientX, e.clientY);
     schedule();
   }
 
@@ -1797,7 +1791,7 @@ export function createEditor(
     if (destroyed || press || !picture || e.button !== 0) return;
     // A double tap was read as one already.
     if (now() - lastTouchUp < TOUCH_ECHO_MS) return;
-    const at = viewport.toContent(e.clientX, e.clientY);
+    const at = viewport.toCanvas(e.clientX, e.clientY);
     if (doubleAt({ ...inputOf(e, at), target: targetAt(at), tool }))
       e.preventDefault();
   }
@@ -1842,7 +1836,7 @@ export function createEditor(
       at: input.at,
       target,
       selection: store.getState().selection,
-      source,
+      input: source,
     });
     return true;
   }
@@ -1856,7 +1850,7 @@ export function createEditor(
     }
     if (destroyed || press || menuListeners.size === 0) return;
     e.preventDefault();
-    const at = viewport.toContent(e.clientX, e.clientY);
+    const at = viewport.toCanvas(e.clientX, e.clientY);
     openMenu(inputOf(e, at), 'pointer');
   }
 
@@ -1919,7 +1913,7 @@ export function createEditor(
       at,
       target,
       selection,
-      source: 'keyboard',
+      input: 'keyboard',
       ...(box && corner
         ? {
             anchor: {
@@ -1938,7 +1932,7 @@ export function createEditor(
 
   function zoomLimits(): { min: number; max: number } {
     const r = element.getBoundingClientRect();
-    const bounds = picture ? toViewRect(picture.scene.viewBox) : null;
+    const bounds = picture ? picture.scene.viewBox : null;
     return {
       min: lowestZoom(
         MIN_ZOOM,
@@ -1956,7 +1950,7 @@ export function createEditor(
     const r = element.getBoundingClientRect();
     const { min, max } = zoomLimits();
     const view = fitView(
-      toViewRect(box),
+      box,
       { width: r.width, height: r.height },
       FIT_PADDING,
       min,
@@ -2034,7 +2028,7 @@ export function createEditor(
         commitNudge();
         store.redo();
         return true;
-      case 'select-all':
+      case 'selectAll':
         commitNudge();
         store.selectAll();
         return true;
@@ -2057,7 +2051,7 @@ export function createEditor(
         const step = grid.style === 'none' ? 1 : grid.size;
         return nudgeBy(action.dx * step, action.dy * step);
       }
-      case 'context-menu':
+      case 'contextMenu':
         return keyMenu();
       case 'command': {
         const entry = commands.get(action.name);
@@ -2083,19 +2077,19 @@ export function createEditor(
           if (fn() !== false) handled = true;
         return handled;
       }
-      case 'select-connected':
-      case 'select-reachable': {
+      case 'selectConnected':
+      case 'selectReachable': {
         const next = connectedSelection(
           st.doc,
           st.selection,
-          action.type === 'select-reachable'
+          action.type === 'selectReachable'
         );
         if (next.length === st.selection.length) return false;
         commitNudge();
         store.select(next, { entered: st.entered });
         return true;
       }
-      case 'copy-style': {
+      case 'copyStyle': {
         const only = st.selection.length === 1 ? st.selection[0] : undefined;
         const style = only === undefined ? null : elementStyle(st.doc, only);
         announcement = style ? labels.styleCopied : labels.styleNotCopied;
@@ -2103,7 +2097,7 @@ export function createEditor(
         notify();
         return style !== null;
       }
-      case 'paste-style': {
+      case 'pasteStyle': {
         if (!copiedStyle || st.selection.length === 0) return false;
         commitNudge();
         const out = store.run(styleSelection, { style: copiedStyle });
@@ -2136,12 +2130,12 @@ export function createEditor(
     if (
       box.x >= r.x &&
       box.y >= r.y &&
-      box.x + box.w <= r.x + r.width &&
-      box.y + box.h <= r.y + r.height
+      box.x + box.w <= r.x + r.w &&
+      box.y + box.h <= r.y + r.h
     )
       return true;
     const z = viewport.get().zoom;
-    const m = Math.min(REVEAL_MARGIN / z, r.width / 4, r.height / 4);
+    const m = Math.min(REVEAL_MARGIN / z, r.w / 4, r.h / 4);
     const shift = (lo: number, size: number, from: number, span: number) =>
       size > span - 2 * m
         ? from + span / 2 - (lo + size / 2)
@@ -2150,8 +2144,8 @@ export function createEditor(
           : lo + size > from + span - m
             ? from + span - m - (lo + size)
             : 0;
-    const dx = shift(box.x, box.w, r.x, r.width);
-    const dy = shift(box.y, box.h, r.y, r.height);
+    const dx = shift(box.x, box.w, r.x, r.w);
+    const dy = shift(box.y, box.h, r.y, r.h);
     if (dx || dy) viewport.panBy(dx * z, dy * z, { animate: true });
     return true;
   }
@@ -2308,7 +2302,7 @@ export function createEditor(
         const b = e && at.get(e.to);
         if (a && b)
           geometry.edges.push(
-            labelled(straightPath(id, a, b), labelSizes.get(id))
+            labeled(straightPath(id, a, b), labelSizes.get(id))
           );
       }
       const next = new Picture(doc, measured, geometry, sceneOptions, true);
@@ -2342,7 +2336,7 @@ export function createEditor(
   redraw(true);
 
   const extensionContext: ExtensionContext = {
-    toCanvas: (x, y) => viewport.toContent(x, y),
+    toCanvas: (x, y) => viewport.toCanvas(x, y),
     perform,
     geometry: () => picture?.geometry ?? null,
   };
@@ -2465,14 +2459,10 @@ export function createEditor(
         set.delete(listener);
       };
     },
-    getTheme: () => {
+    getColorMode: () => {
       const near = element.closest('[data-theme], .dark, .light');
       const named = near?.getAttribute('data-theme');
       if (named === 'dark' || named === 'light') return named;
-      if (named === 'auto')
-        return win.matchMedia?.('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light';
       return near?.classList.contains('dark') ? 'dark' : 'light';
     },
     isBusy: () => autoAbort !== null,

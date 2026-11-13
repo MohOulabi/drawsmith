@@ -17,7 +17,12 @@ import {
 } from './far';
 
 /** A node drawn as the scene draws one: a shape group and a label. */
-function node(id: string, x: number, y: number, fill = 'var(--ds-teal-soft)') {
+function node(
+  id: string,
+  x: number,
+  y: number,
+  fill = 'var(--drawsmith-teal-soft)'
+) {
   return {
     kind: 'node',
     id,
@@ -25,15 +30,15 @@ function node(id: string, x: number, y: number, fill = 'var(--ds-teal-soft)') {
     elements: [
       {
         type: 'g',
-        className: 'ds-shape',
-        'data-shape': 'rect',
+        className: 'drawsmith-shape',
+        'data-drawsmith-shape': 'rect',
         transform: `translate(${x} ${y})`,
         children: [
           {
             type: 'path',
             d: 'M6,0 L50,0 A6,6 0 0 1 56,6 L56,50 L0,50 L0,6 A6,6 0 0 1 6,0 Z',
             fill,
-            stroke: 'var(--ds-teal)',
+            stroke: 'var(--drawsmith-teal)',
             strokeWidth: 1.6,
             strokeLinejoin: 'round',
           },
@@ -43,7 +48,7 @@ function node(id: string, x: number, y: number, fill = 'var(--ds-teal-soft)') {
         type: 'text',
         x: x + 28,
         y: y + 30,
-        fill: 'var(--ds-ink)',
+        fill: 'var(--drawsmith-ink)',
         fontSize: 15,
         textAnchor: 'middle',
         text: id,
@@ -62,14 +67,14 @@ function edge(id: string, x0: number, y0: number, x1: number, y1: number) {
         type: 'path',
         d: `M${x0},${y0} L${x1},${y1}`,
         fill: 'none',
-        stroke: 'var(--ds-edge)',
+        stroke: 'var(--drawsmith-edge)',
         strokeWidth: 1.6,
         strokeLinejoin: 'round',
       },
       {
         type: 'path',
         d: `M${x1},${y1} L${x1 - 10},${y1 - 4} L${x1 - 10},${y1 + 4} Z`,
-        fill: 'var(--ds-edge)',
+        fill: 'var(--drawsmith-edge)',
         stroke: 'none',
       },
     ],
@@ -84,8 +89,8 @@ const FRAME = {
     {
       type: 'path',
       d: 'M0,0 H400 V200 H0 Z',
-      fill: 'var(--ds-slate-faint)',
-      stroke: 'var(--ds-slate)',
+      fill: 'var(--drawsmith-slate-faint)',
+      stroke: 'var(--drawsmith-slate)',
       strokeWidth: 1.6,
     },
   ],
@@ -99,14 +104,14 @@ const TITLE = {
     {
       type: 'path',
       d: 'M2,2 H40 V20 H2 Z',
-      fill: 'var(--ds-slate-faint)',
+      fill: 'var(--drawsmith-slate-faint)',
       stroke: 'none',
     },
     {
       type: 'text',
       x: 4,
       y: 16,
-      fill: 'var(--ds-slate)',
+      fill: 'var(--drawsmith-slate)',
       fontSize: 13,
       textAnchor: 'start',
       text: 'Frame',
@@ -125,7 +130,7 @@ function sceneOf(items: SceneItem[]): Scene {
 
 const A = node('a', 10, 10);
 const B = node('b', 100, 10);
-const C = node('c', 300, 150, 'var(--ds-blue-soft)');
+const C = node('c', 300, 150, 'var(--drawsmith-blue-soft)');
 const AB = edge('ab', 66, 35, 100, 35);
 const SCENE = sceneOf([FRAME, AB, TITLE, A, B, C]);
 
@@ -267,7 +272,7 @@ describe('plainItem', () => {
         ...A.elements,
         {
           type: 'g',
-          className: 'ds-icon',
+          className: 'drawsmith-icon',
           children: [
             { type: 'path', d: 'M0,0 L1,1', fill: 'none', stroke: 'red' },
           ],
@@ -276,7 +281,7 @@ describe('plainItem', () => {
     } satisfies SceneItem;
     const plain = plainItem(icon);
     expect(JSON.stringify(plain)).not.toContain('"text"');
-    expect(JSON.stringify(plain)).not.toContain('ds-icon');
+    expect(JSON.stringify(plain)).not.toContain('drawsmith-icon');
     expect(plainItem(icon)).toBe(plain);
   });
 });
@@ -286,14 +291,14 @@ describe('createFarBuilder', () => {
     const drawing = createFarBuilder().build(SCENE);
     const fills = pathsByFill(drawing);
     // Both teal nodes are near each other: one path for the two.
-    expect(fills['var(--ds-teal-soft)']).toEqual([
+    expect(fills['var(--drawsmith-teal-soft)']).toEqual([
       'M16 10 L60 10 A6 6 0 0 1 66 16 L66 60 L10 60 L10 16 A6 6 0 0 1 16 10 Z' +
         'M106 10 L150 10 A6 6 0 0 1 156 16 L156 60 L100 60 L100 16 A6 6 0 0 1 106 10 Z',
     ]);
-    expect(fills['var(--ds-blue-soft)']).toHaveLength(1);
+    expect(fills['var(--drawsmith-blue-soft)']).toHaveLength(1);
     // The edge's line, but no head.
     expect(fills.none).toEqual(['M66,35 L100,35']);
-    expect(fills['var(--ds-edge)']).toBeUndefined();
+    expect(fills['var(--drawsmith-edge)']).toBeUndefined();
     expect(JSON.stringify(drawing)).not.toContain('"text"');
   });
 
@@ -327,7 +332,7 @@ describe('createFarBuilder', () => {
     const teal = (d: FarDrawing) =>
       d.entries.flatMap(e =>
         e.type === 'chunk' &&
-        e.chunk.paths.some(p => p.fill === 'var(--ds-teal-soft)')
+        e.chunk.paths.some(p => p.fill === 'var(--drawsmith-teal-soft)')
           ? [e.chunk]
           : []
       )[0];
@@ -346,7 +351,9 @@ describe('createFarBuilder', () => {
     expect(
       four.entries.some(e => e.type === 'item' && e.key.endsWith('\u0000a'))
     ).toBe(false);
-    expect(pathsByFill(four)['var(--ds-teal-soft)']?.[0]).toContain('M36 10');
+    expect(pathsByFill(four)['var(--drawsmith-teal-soft)']?.[0]).toContain(
+      'M36 10'
+    );
     expect(b.settle()).toBe(false);
   });
 
@@ -395,7 +402,7 @@ describe('createFarBuilder', () => {
           type: 'path',
           d: 'M10,10 L1000,10 L1000,1000 L3000,1000',
           fill: 'none',
-          stroke: 'var(--ds-edge)',
+          stroke: 'var(--drawsmith-edge)',
           strokeWidth: 1.6,
         },
       ],
@@ -426,7 +433,7 @@ describe('createFarBuilder', () => {
     b.build(SCENE);
     const drawing = b.build(sceneOf([FRAME, TITLE, A, B]));
     expect(pathsByFill(drawing).none).toBeUndefined();
-    expect(pathsByFill(drawing)['var(--ds-blue-soft)']).toBeUndefined();
+    expect(pathsByFill(drawing)['var(--drawsmith-blue-soft)']).toBeUndefined();
   });
 
   it('works out pieces a slice at a time', () => {

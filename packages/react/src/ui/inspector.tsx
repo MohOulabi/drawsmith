@@ -59,7 +59,7 @@ import {
   useRef,
 } from 'react';
 import {
-  type ColourPickerProps,
+  type ColorPickerProps,
   InspectorField,
   InspectorNumber,
   InspectorSelect,
@@ -67,7 +67,7 @@ import {
   InspectorText,
   InspectorToggle,
 } from './fields';
-import { Icon, type IconName } from './icons';
+import { UiIcon, type UiIconName } from './icons';
 import { useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
 import { allSelected, useRead } from './read';
@@ -111,10 +111,10 @@ function useRun(): Run {
 /** A style change to the selection, through `useStyle`, with a run of
  *  arrow-key steps as one undo step. */
 function useSetStyle(): (patch: StylePatch, continued?: boolean) => void {
-  const { set } = useStyle();
+  const { setStyle } = useStyle();
   const step = useStep();
   return (patch, continued = false) =>
-    step(continued, options => set(patch, options));
+    step(continued, options => setStyle(patch, options));
 }
 
 /** A default as a field shows it while unset. */
@@ -133,8 +133,8 @@ export interface InspectorSectionProps {
 /** Fields that belong together, under a heading. */
 function InspectorSection(props: InspectorSectionProps): ReactElement {
   return (
-    <fieldset className={classOf('ds-ui-section', props.className, {})}>
-      <legend className='ds-ui-section-title'>{props.label}</legend>
+    <fieldset className={classOf('drawsmith-ui-section', props.className, {})}>
+      <legend className='drawsmith-ui-section-title'>{props.label}</legend>
       {props.children}
     </fieldset>
   );
@@ -158,7 +158,7 @@ function TextSection(props: { id: Id | null }): ReactElement | null {
         <InspectorText
           label={words.title}
           value={label}
-          onCommit={name => run(renameGroup, { id, name })}
+          onCommit={text => run(renameGroup, { id, label: text })}
         />
       ) : id && kind ? (
         <InspectorText
@@ -260,8 +260,8 @@ function ShapeSection(): ReactElement | null {
 
 /** Fill, outline or line, and text colour, as swatches of the theme's
  *  palette with the host's picker beside them. */
-function ColourSection(props: {
-  picker: ComponentType<ColourPickerProps> | undefined;
+function ColorSection(props: {
+  colorPicker: ComponentType<ColorPickerProps> | undefined;
 }): ReactElement | null {
   const words = useUiLabels();
   const { values } = useStyle();
@@ -270,19 +270,19 @@ function ColourSection(props: {
     [
       ['fill', words.fill],
       ['color', words.stroke],
-      ['textColor', words.textColour],
+      ['textColor', words.textColor],
     ] as const
   ).filter(([key]) => key in values);
   if (fields.length === 0) return null;
   return (
-    <InspectorSection label={words.sectionColour}>
+    <InspectorSection label={words.sectionColor}>
       {fields.map(([key, label]) => (
         <InspectorSwatches
           key={key}
           label={label}
           value={values[key] ?? null}
-          picker={props.picker}
-          onChange={colour => set({ [key]: colour })}
+          colorPicker={props.colorPicker}
+          onChange={color => set({ [key]: color })}
         />
       ))}
     </InspectorSection>
@@ -384,7 +384,7 @@ function PlaceSection(props: { id: Id }): ReactElement | null {
   };
   const names = { x: words.x, y: words.y, w: words.width, h: words.height };
   return (
-    <InspectorSection label={words.sectionPlace} className='ds-ui-place'>
+    <InspectorSection label={words.sectionPlace} className='drawsmith-ui-place'>
       {PLACE.map(key => (
         <InspectorNumber
           key={key}
@@ -402,10 +402,10 @@ function PlaceSection(props: { id: Id }): ReactElement | null {
 
 const ALIGN: readonly AlignEdge[] = [
   'left',
-  'centerX',
+  'center',
   'right',
   'top',
-  'middleY',
+  'middle',
   'bottom',
 ];
 
@@ -420,22 +420,22 @@ function ArrangeSection(props: { count: number }): ReactElement {
   // Boxes as drawn, so nodes whose place is layout's count too.
   const drawn = useBoxes(useSelection().ids);
   const boxes = (): Record<Id, Box> => ({ ...drawn });
-  const button = (name: string, icon: IconName) =>
+  const button = (name: string, icon: UiIconName) =>
     registered.has(name) ? (
-      <Toolbar.Button command={name} icon={<Icon name={icon} />} />
+      <Toolbar.Button command={name} icon={<UiIcon name={icon} />} />
     ) : null;
   return (
     <InspectorSection label={words.groupArrange}>
-      <Toolbar label={words.groupArrange} className='ds-ui-arrange'>
+      <Toolbar label={words.groupArrange} className='drawsmith-ui-arrange'>
         {count >= 2
           ? ALIGN.map(edge => (
               <Toolbar.Item
                 key={edge}
                 label={words.alignName(edge)}
                 icon={
-                  <Icon
+                  <UiIcon
                     name={
-                      `align${edge.charAt(0).toUpperCase()}${edge.slice(1)}` as IconName
+                      `align${edge.charAt(0).toUpperCase()}${edge.slice(1)}` as UiIconName
                     }
                   />
                 }
@@ -449,7 +449,7 @@ function ArrangeSection(props: { count: number }): ReactElement {
                 key={axis}
                 label={words.distributeName(axis)}
                 icon={
-                  <Icon name={axis === 'h' ? 'spaceAcross' : 'spaceDown'} />
+                  <UiIcon name={axis === 'h' ? 'spaceAcross' : 'spaceDown'} />
                 }
                 onClick={() => run(distribute, { axis, boxes: boxes() })}
               />
@@ -462,7 +462,7 @@ function ArrangeSection(props: { count: number }): ReactElement {
         ) : null}
         <Toolbar.Item
           label={hidden ? words.show : words.hide}
-          icon={<Icon name={hidden ? 'show' : 'hide'} />}
+          icon={<UiIcon name={hidden ? 'show' : 'hide'} />}
           onClick={() => run(setHidden, { hidden: !hidden })}
         />
       </Toolbar>
@@ -498,7 +498,7 @@ const GRIDS: readonly GridStyle[] = ['none', 'dots', 'lines'];
 /** With nothing selected: the diagram's direction, background and grid,
  *  with the grid's size while it is shown. */
 function DiagramSection(props: {
-  picker: ComponentType<ColourPickerProps> | undefined;
+  colorPicker: ComponentType<ColorPickerProps> | undefined;
 }): ReactElement {
   const words = useUiLabels();
   const run = useRun();
@@ -522,7 +522,7 @@ function DiagramSection(props: {
       <InspectorSwatches
         label={words.background}
         value={background}
-        picker={props.picker}
+        colorPicker={props.colorPicker}
         onChange={color => run(setBackground, { color })}
       />
       <InspectorSelect
@@ -551,21 +551,21 @@ function DiagramSection(props: {
 /** Props of `Inspector.Defaults`. */
 export interface InspectorDefaultsProps {
   /** A host's own colour picker, drawn beside each set of swatches. */
-  colourPicker?: ComponentType<ColourPickerProps> | undefined;
+  colorPicker?: ComponentType<ColorPickerProps> | undefined;
 }
 
 /** The default sections for the selection, or the diagram's with nothing
  *  selected. */
 function InspectorDefaults(props: InspectorDefaultsProps): ReactElement {
   const { ids } = useSelection();
-  const picker = props.colourPicker;
-  if (ids.length === 0) return <DiagramSection picker={picker} />;
+  const picker = props.colorPicker;
+  if (ids.length === 0) return <DiagramSection colorPicker={picker} />;
   const one = ids.length === 1 ? (ids[0] as Id) : null;
   return (
     <>
       <TextSection id={one} />
       <ShapeSection />
-      <ColourSection picker={picker} />
+      <ColorSection colorPicker={picker} />
       <LineSection />
       {one ? <PlaceSection id={one} /> : null}
       <ArrangeSection count={ids.length} />
@@ -588,7 +588,7 @@ export interface InspectorProps {
   children?: ReactNode;
   /** A host's own colour picker for the default sections, given each
    *  colour's value and setter. The kit ships swatches only. */
-  colourPicker?: ComponentType<ColourPickerProps>;
+  colorPicker?: ComponentType<ColorPickerProps>;
   /** The accessible name. Absent: the kit's `inspector` label. */
   label?: string;
   className?: PartClassName<InspectorState>;
@@ -596,7 +596,7 @@ export interface InspectorProps {
 }
 
 /**
- * A panel for what is selected on the canvas under the same `Root`, or
+ * A panel for what is selected on the canvas under the same `EditorRoot`, or
  * for the diagram when nothing is. With no children it shows the default
  * sections that apply; with children, those, built from
  * `Inspector.Section`, `Inspector.Field` and the controls
@@ -613,13 +613,11 @@ function InspectorRoot(props: InspectorProps): ReactElement {
   return (
     <section
       aria-label={props.label ?? words.inspector}
-      className={classOf('ds-ui-inspector', props.className, state)}
+      className={classOf('drawsmith-ui-inspector', props.className, state)}
       {...dataOf(state)}
       style={props.style}
     >
-      {props.children ?? (
-        <InspectorDefaults colourPicker={props.colourPicker} />
-      )}
+      {props.children ?? <InspectorDefaults colorPicker={props.colorPicker} />}
     </section>
   );
 }

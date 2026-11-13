@@ -108,7 +108,7 @@ export function setUpSessions(): Sessions {
       const store = createDiagramStore({ doc });
       const editor = createEditor(svg, { store, worker: false });
       editors.push(editor);
-      await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+      await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
       runFrames();
       return { store, editor };
     },

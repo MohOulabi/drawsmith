@@ -1,4 +1,4 @@
-/* Bringing a whole document into the canvas under a `Root`, as an import
+/* Bringing a whole document into the canvas under an `EditorRoot`, as an import
    dialog does: beside the diagram, laid out on its own the way pasted
    Mermaid is, or in the diagram's place. */
 
@@ -7,11 +7,11 @@ import { useMemo } from 'react';
 import {
   addBeside,
   type InsertContext,
-  type InsertOutcome,
+  type InsertResult,
   replaceDoc,
 } from '../editor/clipboard';
 import { useRootContext } from './context';
-import { useEditor } from './use-editor';
+import { useEditorSession } from './use-editor';
 
 /** What `useImportDoc` returns. */
 export interface ImportDocValue {
@@ -21,17 +21,17 @@ export interface ImportDocValue {
    * selects what it added. Ids are kept where the diagram does not use
    * them.
    */
-  beside(doc: DiagramDoc): Promise<InsertOutcome>;
+  beside(doc: DiagramDoc): Promise<InsertResult>;
   /** Puts `doc` in place of the diagram as one undo step, laying it out
    *  first when its nodes are not all placed. */
-  replace(doc: DiagramDoc): Promise<InsertOutcome>;
+  replace(doc: DiagramDoc): Promise<InsertResult>;
 }
 
 /** Adding a document beside the diagram, or replacing the diagram with
- *  it, measured with the shapes and words of the `Root`. */
+ *  it, measured with the shapes and words of the `EditorRoot`. */
 export function useImportDoc(): ImportDocValue {
   const { store, shapes, labels } = useRootContext('useImportDoc');
-  const editor = useEditor();
+  const editor = useEditorSession();
   return useMemo(() => {
     const registry = editor?.shapes ?? shapes;
     const context: InsertContext = {
@@ -42,7 +42,7 @@ export function useImportDoc(): ImportDocValue {
     return {
       beside: doc =>
         addBeside(store, doc, context).then(
-          out => out ?? { status: 'failed', detail: '' }
+          out => out ?? { status: 'error', message: '' }
         ),
       replace: doc => replaceDoc(store, doc, context),
     };

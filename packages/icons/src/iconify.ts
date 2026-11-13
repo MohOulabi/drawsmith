@@ -9,7 +9,7 @@
  * and reduced to plain path data (see `read/svg.ts`).
  */
 import { IDENTITY, type Matrix, multiply } from './read/path';
-import { applyMatrix, type ColorMode, readGlyph } from './read/svg';
+import { applyMatrix, type GlyphColors, readGlyph } from './read/svg';
 import type { HostIconSet, IconGlyph } from './types';
 
 /** One icon of an Iconify set. */
@@ -57,7 +57,7 @@ export interface IconifyJson {
  * than keeping a notice. CC-BY-4.0 is not here: it asks for visible credit,
  * which a host must show before adding it.
  */
-export const DEFAULT_ICON_LICENCES: readonly string[] = [
+export const DEFAULT_ICON_LICENSES: readonly string[] = [
   'MIT',
   'ISC',
   'Apache-2.0',
@@ -71,22 +71,22 @@ export const DEFAULT_ICON_LICENCES: readonly string[] = [
 /** Options for `iconifySet`. */
 export interface IconifyOptions {
   /** SPDX identifiers of the licences allowed. Absent:
-   *  `DEFAULT_ICON_LICENCES`. */
-  licences?: readonly string[];
+   *  `DEFAULT_ICON_LICENSES`. */
+  licenses?: readonly string[];
   /** `mono`: every icon takes the node's icon colour. `keep`: colours the
    *  icons give are kept. Absent: `keep` for a set that says it is
    *  multi-colour (`info.palette`), `mono` otherwise. */
-  colors?: ColorMode;
+  glyphColors?: GlyphColors;
 }
 
 /** A set refused for its licence. */
-export class IconLicenceError extends Error {
+export class IconLicenseError extends Error {
   /** The licence the set states, or undefined when it states none. */
-  readonly licence: string | undefined;
-  constructor(message: string, licence: string | undefined) {
+  readonly license: string | undefined;
+  constructor(message: string, license: string | undefined) {
     super(message);
-    this.name = 'IconLicenceError';
-    this.licence = licence;
+    this.name = 'IconLicenseError';
+    this.license = license;
   }
 }
 
@@ -122,7 +122,7 @@ function finite(v: unknown, fallback: number): number {
 
 /**
  * An icon set from Iconify JSON, its icons named `prefix:name`. Throws an
- * `IconLicenceError` when the set's licence is missing or not allowed, and
+ * `IconLicenseError` when the set's licence is missing or not allowed, and
  * an `Error` when the value is not an Iconify set.
  *
  *   import mdi from '@iconify-json/mdi/icons.json';
@@ -144,23 +144,23 @@ export function iconifySet(
       'Not an Iconify icon set: it needs a `prefix` of lower-case letters, digits and dashes, and an `icons` object.'
     );
   const prefix = json.prefix;
-  const allowed = options.licences ?? DEFAULT_ICON_LICENCES;
+  const allowed = options.licenses ?? DEFAULT_ICON_LICENSES;
   const spdx = json.info?.license?.spdx;
   const title = json.info?.license?.title;
   if (typeof spdx !== 'string' || spdx === '')
-    throw new IconLicenceError(
+    throw new IconLicenseError(
       `The Iconify set "${prefix}" does not state its licence (info.license.spdx), so it cannot be checked. Add the licence its authors give, after checking it.`,
       undefined
     );
   if (!allowed.includes(spdx))
-    throw new IconLicenceError(
-      `The Iconify set "${prefix}" is licensed ${spdx}${title && title !== spdx ? ` (${title})` : ''}, which is not on the allowed list (${allowed.join(', ')}). Pass it in \`licences\` only if you have checked that its terms suit how your diagrams are used and shared.`,
+    throw new IconLicenseError(
+      `The Iconify set "${prefix}" is licensed ${spdx}${title && title !== spdx ? ` (${title})` : ''}, which is not on the allowed list (${allowed.join(', ')}). Pass it in \`licenses\` only if you have checked that its terms suit how your diagrams are used and shared.`,
       spdx
     );
   if (Object.keys(json.icons).length > MAX_ICONS)
     throw new Error(`The Iconify set "${prefix}" has too many icons.`);
-  const mode: ColorMode =
-    options.colors ?? (json.info?.palette === true ? 'keep' : 'mono');
+  const mode: GlyphColors =
+    options.glyphColors ?? (json.info?.palette === true ? 'keep' : 'mono');
   const read = new Map<string, IconGlyph | string>();
 
   /** The icon and the turns and flips on the way to it from `name`. */

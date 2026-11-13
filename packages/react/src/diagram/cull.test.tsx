@@ -5,7 +5,7 @@ import {
   describeDoc,
   type Geometry,
 } from '@drawsmith/core';
-import { createDiagramIndex } from '@drawsmith/core/geometry';
+import { createDiagramIndex } from '@drawsmith/core/diagram-index';
 import { buildScene, measure } from '@drawsmith/core/svg';
 import { createTableMeasurer } from '@drawsmith/core/text';
 import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
@@ -88,14 +88,12 @@ function grid(count: number, columns = 40) {
   const measured = measure(doc, { shapes: SHAPES, measurer: MEASURER });
   const scene = buildScene(doc, measured, geometry, { shapes: SHAPES });
   const prepared: PreparedDiagram = {
-    status: 'ready',
+    status: 'ok',
     scene,
     doc,
     geometry,
     description: describeDoc(doc),
     warnings: [],
-    notes: [],
-    layoutNotes: [],
     key: inputFingerprint(undefined, doc),
   };
   return { doc, geometry, scene, prepared };
@@ -170,7 +168,7 @@ describe('Diagram on a large scene', () => {
 
   const big = grid(1200);
   const count = (c: HTMLElement) =>
-    c.querySelectorAll('svg g[data-kind]').length;
+    c.querySelectorAll('svg g[data-drawsmith-kind]').length;
 
   it('is above the size it starts culling at', () => {
     expect(big.scene.items.length).toBeGreaterThan(CULL_ABOVE);
@@ -196,9 +194,9 @@ describe('Diagram on a large scene', () => {
       expect(count(container)).toBeLessThan(big.scene.items.length / 4)
     );
     // Paint order is kept: the background first, nodes after edges.
-    const kinds = [...container.querySelectorAll('svg g[data-kind]')].map(g =>
-      g.getAttribute('data-kind')
-    );
+    const kinds = [
+      ...container.querySelectorAll('svg g[data-drawsmith-kind]'),
+    ].map(g => g.getAttribute('data-drawsmith-kind'));
     expect(kinds[0]).toBe('background');
     expect(kinds.lastIndexOf('edge')).toBeLessThan(kinds.indexOf('node'));
     await act(async () => {
@@ -228,7 +226,7 @@ describe('Diagram on a large scene', () => {
     // The first node in reading order stays drawn: it is the tab stop.
     expect(container.querySelector('[data-focus="n0"]')).not.toBeNull();
     const far = 'n1199';
-    expect(container.querySelector(`[data-id="${far}"]`)).toBeNull();
+    expect(container.querySelector(`[data-drawsmith-id="${far}"]`)).toBeNull();
     let moved = false;
     act(() => {
       moved = ref.current?.focusNode(far) ?? false;
@@ -280,7 +278,7 @@ describe('clicks', () => {
     // 3 pixels below the middle of the first edge, on the background.
     const at = { x: 160, y: 30 };
     const background = container.querySelector(
-      '[data-kind="background"] path'
+      '[data-drawsmith-kind="background"] path'
     ) as Element;
     await waitFor(() => {
       fireEvent.click(background, {

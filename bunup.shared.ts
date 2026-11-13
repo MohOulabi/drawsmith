@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { BunupPlugin } from 'bunup';
@@ -35,3 +35,75 @@ export const cleanDist: BunupPlugin = {
     },
   },
 };
+
+/* Leaves out of an entry's declaration files every name whose declaration
+   carries an `@internal` tag. Such a name is exported only so that another
+   entry of the package can reach it by the package's name, and is no part
+   of what a host may use; its declaration stays in the file, unexported,
+   for the types that refer to it. The JavaScript still exports it. */
+export const stripInternal: BunupPlugin = {
+  name: 'strip-internal',
+  hooks: {
+    onBuildDone: async ({ files }) => {
+      const ts = (await import('typescript')).default;
+      for (const file of files) {
+        if (!file.dts || file.kind !== 'entry-point') continue;
+        const text = readFileSync(file.fullPath, 'utf8');
+        const out = withoutInternal(ts, text);
+        if (out !== text) writeFileSync(file.fullPath, out);
+      }
+    },
+  },
+};
+
+function withoutInternal(
+  ts: typeof import('typescript'),
+  text: string
+): string {
+  const source = ts.createSourceFile(
+    'entry.d.ts',
+    text,
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const internal = new Set<string>();
+  const tagged = (node: import('typescript').Node): boolean =>
+    ts.getJSDocTags(node).some(tag => tag.tagName.text === 'internal');
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations)
+        if (ts.isIdentifier(declaration.name) && tagged(declaration))
+          internal.add(declaration.name.text);
+    } else if (
+      (ts.isFunctionDeclaration(statement) ||
+        ts.isClassDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement) ||
+        ts.isTypeAliasDeclaration(statement)) &&
+      statement.name &&
+      tagged(statement)
+    )
+      internal.add(statement.name.text);
+  }
+  if (internal.size === 0) return text;
+  let out = text;
+  const lists = source.statements.filter(
+    (s): s is import('typescript').ExportDeclaration =>
+      ts.isExportDeclaration(s) &&
+      !s.moduleSpecifier &&
+      s.exportClause !== undefined &&
+      ts.isNamedExports(s.exportClause)
+  );
+  for (const list of lists.reverse()) {
+    const clause = list.exportClause as import('typescript').NamedExports;
+    const kept = clause.elements.filter(
+      element => !internal.has((element.propertyName ?? element.name).text)
+    );
+    if (kept.length === clause.elements.length) continue;
+    const written = `export ${list.isTypeOnly ? 'type ' : ''}{ ${kept
+      .map(element => element.getText(source))
+      .join(', ')} };`;
+    out =
+      out.slice(0, list.getStart(source)) + written + out.slice(list.getEnd());
+  }
+  return out;
+}

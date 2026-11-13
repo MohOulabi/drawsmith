@@ -36,7 +36,7 @@ import {
 } from 'react';
 import { composing } from './composing';
 import { isRtl } from './floating';
-import { Icon } from './icons';
+import { UiIcon } from './icons';
 import { type UiLabels, useUiLabels } from './labels';
 import { type Typed, typeahead } from './menu';
 import { classOf, dataOf, type PartClassName } from './parts';
@@ -174,7 +174,7 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
     <button
       type='button'
       tabIndex={-1}
-      className='ds-ui-layer-toggle'
+      className='drawsmith-ui-layer-toggle'
       aria-label={label}
       aria-pressed={pressed}
       aria-keyshortcuts={keys}
@@ -187,7 +187,7 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
         act();
       }}
     >
-      <Icon name={icon} />
+      <UiIcon name={icon} />
     </button>
   );
   return (
@@ -207,7 +207,7 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
       data-id={item.id}
       data-kind={item.kind}
       {...dataOf(state)}
-      className={classOf('ds-ui-layer', c.rowClassName, state)}
+      className={classOf('drawsmith-ui-layer', c.rowClassName, state)}
       style={{
         position: 'absolute',
         insetInline: 0,
@@ -224,7 +224,7 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
     >
       {/* The keys open and close a group; this is for the pointer. */}
       <span
-        className='ds-ui-layer-twisty'
+        className='drawsmith-ui-layer-twisty'
         aria-hidden='true'
         onPointerDown={e => e.stopPropagation()}
         onClick={e => {
@@ -232,13 +232,18 @@ const LayerRow = memo(function LayerRow(props: RowProps): ReactElement {
           if (group) c.toggle(item.id);
         }}
       >
-        {group ? <Icon name={props.open ? 'more' : 'next'} size={14} /> : null}
+        {group ? (
+          <UiIcon name={props.open ? 'more' : 'next'} size={14} />
+        ) : null}
       </span>
-      <Icon name={KIND_ICONS[item.kind]} className='ds-ui-layer-kind' />
+      <UiIcon
+        name={KIND_ICONS[item.kind]}
+        className='drawsmith-ui-layer-kind'
+      />
       {props.renaming ? (
         <RenameField item={item} controls={c} />
       ) : (
-        <span className='ds-ui-layer-name'>
+        <span className='drawsmith-ui-layer-name'>
           {c.renderRow?.(item, state) ?? item.name}
         </span>
       )}
@@ -275,7 +280,7 @@ function RenameField(props: {
   };
   return (
     <input
-      className='ds-ui-input ds-ui-layer-rename'
+      className='drawsmith-ui-input drawsmith-ui-layer-rename'
       aria-label={controls.words.rename(item.name)}
       defaultValue={item.name}
       dir='auto'
@@ -330,7 +335,7 @@ function defaultRowHeight(): number {
 }
 
 /**
- * The elements of the diagram under the same `Root` as a tree, front
+ * The elements of the diagram under the same `EditorRoot` as a tree, front
  * first: groups and frames hold their members, and each row shows the
  * element's name, a picture of its kind, and buttons that hide and lock
  * it. A click selects (Shift, Cmd or Ctrl adds or takes out), the
@@ -504,7 +509,7 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
         // frame's title) is changed where the element has no name.
         if (item.ownName) now.current.layers.rename(item.id, text);
         else if (item.kind === 'group')
-          store.run(renameGroup, { id: item.id, name: text });
+          store.run(renameGroup, { id: item.id, label: text });
         else store.run(relabel, { id: item.id, label: text });
       },
       startRename(key) {
@@ -596,7 +601,7 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
         activeRow && renaming === null ? rowId(activeRow.item.id) : undefined
       }
       tabIndex={0}
-      className={classOf('ds-ui-layers', props.className, state)}
+      className={classOf('drawsmith-ui-layers', props.className, state)}
       {...dataOf(state)}
       style={{ overflowY: 'auto', position: 'relative', ...props.style }}
       onKeyDown={onKeyDown}
@@ -630,14 +635,14 @@ export function LayersPanel(props: LayersPanelProps): ReactElement {
           ))}
         {drop ? (
           <div
-            className='ds-ui-layers-drop'
+            className='drawsmith-ui-layers-drop'
             aria-hidden='true'
             style={{
               position: 'absolute',
               insetInline: 0,
               insetBlockStart: (drop.at + (drop.after ? 1 : 0)) * rowHeight - 1,
               blockSize: 2,
-              background: 'var(--ds-selection)',
+              background: 'var(--drawsmith-selection)',
             }}
           />
         ) : null}

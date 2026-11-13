@@ -59,26 +59,30 @@ const FLIPS: readonly string[] = [
 ];
 
 /** The name of a built-in icon. */
-export type IconName = keyof typeof PATHS;
+export type UiIconName = keyof typeof PATHS;
 
 /** Every built-in icon's name. */
-export const ICON_NAMES: readonly IconName[] = Object.keys(PATHS) as IconName[];
+export const UI_ICON_NAMES: readonly UiIconName[] = Object.keys(
+  PATHS
+) as UiIconName[];
 
-/** Props of `Icon`. */
-export interface IconProps {
-  name: IconName;
+/** Props of `UiIcon`. */
+export interface UiIconProps {
+  name: UiIconName;
   /** Width and height in pixels. Default 16. */
   size?: number;
   className?: string;
 }
 
 /** A built-in icon, hidden from assistive technology. */
-export function Icon(props: IconProps): ReactElement {
+export function UiIcon(props: UiIconProps): ReactElement {
   const size = props.size ?? 16;
   return (
     <svg
       className={
-        props.className ? `ds-ui-icon ${props.className}` : 'ds-ui-icon'
+        props.className
+          ? `drawsmith-ui-icon ${props.className}`
+          : 'drawsmith-ui-icon'
       }
       viewBox='0 0 24 24'
       width={size}

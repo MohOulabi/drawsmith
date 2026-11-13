@@ -13,7 +13,7 @@ import {
 
 const LEFT = 10;
 const TOP = 20;
-const BOUNDS: Rect = { x: 0, y: 0, width: 400, height: 300 };
+const BOUNDS: Rect = { x: 0, y: 0, w: 400, h: 300 };
 
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
@@ -193,9 +193,9 @@ describe('fit and resize', () => {
   it('keeps the centre of a view the user moved', () => {
     const c = make({ mode: 'full-page', padding: 0 });
     c.set({ x: -100, y: -50, zoom: 2 });
-    const before = c.toContent(LEFT + 200, TOP + 150);
+    const before = c.toCanvas(LEFT + 200, TOP + 150);
     resize(600, 500);
-    const after = c.toContent(LEFT + 300, TOP + 250);
+    const after = c.toCanvas(LEFT + 300, TOP + 250);
     expect(after.x).toBeCloseTo(before.x, 9);
     expect(after.y).toBeCloseTo(before.y, 9);
     expect(c.isFitted()).toBe(false);
@@ -203,12 +203,12 @@ describe('fit and resize', () => {
 
   it('refits when the bounds change while fitted', () => {
     const c = make({ padding: 0 });
-    c.setBounds({ x: 0, y: 0, width: 800, height: 600 });
+    c.setBounds({ x: 0, y: 0, w: 800, h: 600 });
     expect(c.get().zoom).toBeCloseTo(0.5, 9);
   });
 
   it('fits content too large for the lowest zoom, and zooms out no further', () => {
-    const huge = { x: 0, y: 0, width: 127_000, height: 3_000 };
+    const huge = { x: 0, y: 0, w: 127_000, h: 3_000 };
     const c = make({ padding: 0, bounds: huge });
     expect(c.get().zoom).toBeCloseTo(400 / 127_000, 12);
     expect(drawn(c.get(), 127_000, 0)[0]).toBeCloseTo(400, 6);
@@ -223,7 +223,7 @@ describe('fit and resize', () => {
   it('glides to new bounds when asked, and follows a resize on the way', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const c = make({ padding: 0, animate: true });
-    c.setBounds({ x: 0, y: 0, width: 800, height: 600 }, { animate: true });
+    c.setBounds({ x: 0, y: 0, w: 800, h: 600 }, { animate: true });
     expect(c.get().zoom).toBe(1);
     // A frame at a time: the view heads for half size...
     const zooms: number[] = [];
@@ -249,7 +249,7 @@ describe('fit and resize', () => {
   it('leaves a view the reader moved where it is when the bounds change', () => {
     const c = make({ mode: 'full-page', padding: 0 });
     c.set({ x: -30, y: -20, zoom: 2 });
-    c.setBounds({ x: 0, y: 0, width: 800, height: 600 }, { animate: true });
+    c.setBounds({ x: 0, y: 0, w: 800, h: 600 }, { animate: true });
     expect(c.get()).toEqual({ x: -30, y: -20, zoom: 2 });
   });
 });
@@ -283,7 +283,7 @@ describe('coordinates', () => {
   it('converts between client and content points both ways', () => {
     const c = make({ mode: 'full-page' });
     c.set({ x: 30, y: 40, zoom: 2 });
-    const p = c.toContent(LEFT + 130, TOP + 240);
+    const p = c.toCanvas(LEFT + 130, TOP + 240);
     expect(p).toEqual({ x: 50, y: 100 });
     expect(c.toClient(p.x, p.y)).toEqual({ x: LEFT + 130, y: TOP + 240 });
   });
@@ -294,8 +294,8 @@ describe('coordinates', () => {
     expect(c.visibleRect()).toEqual({
       x: -15,
       y: -20,
-      width: size.width / 2,
-      height: size.height / 2,
+      w: size.width / 2,
+      h: size.height / 2,
     });
   });
 });
@@ -319,7 +319,7 @@ describe('wheel in full-page mode', () => {
 
   it('zooms about the pointer on ctrl+wheel', () => {
     const c = make({ mode: 'full-page' });
-    const at = c.toContent(LEFT + 50, TOP + 60);
+    const at = c.toCanvas(LEFT + 50, TOP + 60);
     const e = wheel({
       deltaY: -20,
       ctrlKey: true,
@@ -328,7 +328,7 @@ describe('wheel in full-page mode', () => {
     });
     expect(e.defaultPrevented).toBe(true);
     expect(c.get().zoom).toBeGreaterThan(1);
-    const after = c.toContent(LEFT + 50, TOP + 60);
+    const after = c.toCanvas(LEFT + 50, TOP + 60);
     expect(after.x).toBeCloseTo(at.x, 9);
     expect(after.y).toBeCloseTo(at.y, 9);
   });
@@ -406,7 +406,7 @@ describe('wheel in embedded mode', () => {
     // Wide content: it can scroll sideways but not up and down.
     const c = make({
       padding: 0,
-      bounds: { x: 0, y: 0, width: 2000, height: 100 },
+      bounds: { x: 0, y: 0, w: 2000, h: 100 },
       fitMaxZoom: 1,
       initial: { x: 0, y: 50, zoom: 1 },
     });
@@ -430,7 +430,7 @@ describe('wheel in embedded mode', () => {
 describe('Safari gestures', () => {
   it('zooms about the gesture point', () => {
     const c = make({ mode: 'full-page' });
-    const at = c.toContent(LEFT + 80, TOP + 90);
+    const at = c.toCanvas(LEFT + 80, TOP + 90);
     const fire = (type: string, scale: number): Event => {
       const e = new Event(type, { cancelable: true });
       Object.assign(e, { scale, clientX: LEFT + 80, clientY: TOP + 90 });
@@ -444,7 +444,7 @@ describe('Safari gestures', () => {
     wheel({ deltaY: -20, ctrlKey: true });
     expect(c.get().zoom).toBeCloseTo(2, 9);
     fire('gestureend', 2);
-    const after = c.toContent(LEFT + 80, TOP + 90);
+    const after = c.toCanvas(LEFT + 80, TOP + 90);
     expect(after.x).toBeCloseTo(at.x, 9);
     expect(after.y).toBeCloseTo(at.y, 9);
   });
@@ -521,14 +521,14 @@ describe('drag', () => {
 describe('touch', () => {
   it('pinches about the midpoint of two fingers', () => {
     const c = make({ mode: 'full-page' });
-    const mid = c.toContent(LEFT + 200, TOP + 150);
+    const mid = c.toCanvas(LEFT + 200, TOP + 150);
     const t = { pointerType: 'touch' };
     pointer('pointerdown', 150, 150, { ...t, pointerId: 1 });
     pointer('pointerdown', 250, 150, { ...t, pointerId: 2 });
     pointer('pointermove', 100, 150, { ...t, pointerId: 1 });
     pointer('pointermove', 300, 150, { ...t, pointerId: 2 });
     expect(c.get().zoom).toBeCloseTo(2, 9);
-    const after = c.toContent(LEFT + 200, TOP + 150);
+    const after = c.toCanvas(LEFT + 200, TOP + 150);
     expect(after.x).toBeCloseTo(mid.x, 9);
     expect(after.y).toBeCloseTo(mid.y, 9);
   });

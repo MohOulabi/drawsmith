@@ -7,7 +7,7 @@ export {
   over,
 } from './color';
 export {
-  type EmbeddedMode,
+  type Colors,
   editorVariables,
   embeddedCss,
   fontVariables,

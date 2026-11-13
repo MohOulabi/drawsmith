@@ -8,42 +8,35 @@
 // bundled into the server entry, which never loads the viewport or any
 // other browser code.
 
-import type { IconSet } from '@drawsmith/core/svg';
-import {
-  DEFAULT_THEME,
-  type EmbeddedMode,
-  embeddedCss,
-  renderSvg,
-} from '@drawsmith/core/svg';
+import type { Colors, IconSet } from '@drawsmith/core/svg';
+import { DEFAULT_THEME, embeddedCss } from '@drawsmith/core/svg';
 import { Diagram, type DiagramProps } from '@drawsmith/react';
 import type { CSSProperties, ReactElement } from 'react';
 import {
   type DiagramInput,
-  type DiagramResult,
-  type DrawOptions,
+  type DrawDiagramOptions,
   drawDiagram,
 } from '../diagram/draw';
 import { inputFingerprint } from '../diagram/input-key';
 import { SCENE_STYLE, SceneItems } from '../diagram/scene';
 import { HIDDEN, StateView } from '../diagram/states';
-import type { DiagramTheme } from '../diagram/theme';
 import type { PreparedDiagram } from '../diagram/use-diagram-scene';
 
 /** Options for drawing on a server. */
-export interface PrepareOptions {
+export interface PrepareDiagramOptions {
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`.
    *  The browser shows the drawing as made here; a later input drawn in the
    *  browser uses the icons given to `Diagram` there. */
   icons?: IconSet;
-  /** `auto` also prepares the colours of both modes for the diagram, so
-   *  its first paint follows the reader's setting; see `themeCss` on
+  /** `system` also prepares the colours of both modes for the diagram, so
+   *  its first paint follows the reader's setting; see `colorsCss` on
    *  `PreparedDiagram`. */
-  theme?: DiagramTheme;
+  colors?: Colors;
   /** The size of nodes the browser draws with content of the host's own;
-   *  see `DrawOptions.nodeSize`. Give the same function as `Diagram` has,
+   *  see `DrawDiagramOptions.nodeSize`. Give the same function as `Diagram` has,
    *  so the drawing made here has the boxes the content needs. Here the
    *  content itself is not drawn: such nodes show their shape and label. */
-  nodeSize?: DrawOptions['nodeSize'];
+  nodeSize?: DrawDiagramOptions['nodeSize'];
 }
 
 let scopes = 0;
@@ -52,7 +45,7 @@ let scopes = 0;
  *  across requests in one process, so a random part is added. */
 function scopeId(): string {
   scopes = (scopes + 1) % 1_000_000;
-  return `ds-${scopes.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `drawsmith-${scopes.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 /**
@@ -67,7 +60,7 @@ function scopeId(): string {
  */
 export async function prepareDiagram(
   input: DiagramInput,
-  options: PrepareOptions = {}
+  options: PrepareDiagramOptions = {}
 ): Promise<PreparedDiagram> {
   const result = (await drawDiagram(input, {
     worker: false,
@@ -77,17 +70,15 @@ export async function prepareDiagram(
     status: 'error',
     message: 'The drawing was cancelled.',
     warnings: [],
-    notes: [],
-    layoutNotes: [],
   };
   const key = inputFingerprint(input.source, input.doc);
-  if (options.theme !== 'auto' || result.status !== 'ready')
+  if (options.colors !== 'system' || result.status !== 'ok')
     return { ...result, key };
   const id = scopeId();
   return {
     ...result,
     key,
-    themeCss: { id, css: embeddedCss(DEFAULT_THEME, 'auto', id) },
+    colorsCss: { id, css: embeddedCss(DEFAULT_THEME, 'system', id) },
   };
 }
 
@@ -99,16 +90,16 @@ export type ServerDiagramProps = Pick<
   | 'doc'
   | 'mode'
   | 'interactive'
-  | 'theme'
+  | 'colors'
   | 'className'
   | 'style'
-  | 'title'
+  | 'label'
 > & {
   /** The icons to draw with here; not sent to the browser. */
   icons?: IconSet;
   /** The size of nodes the browser draws with content of its own; see
-   *  `PrepareOptions.nodeSize`. Not sent to the browser. */
-  nodeSize?: PrepareOptions['nodeSize'];
+   *  `PrepareDiagramOptions.nodeSize`. Not sent to the browser. */
+  nodeSize?: PrepareDiagramOptions['nodeSize'];
 };
 
 /**
@@ -134,7 +125,7 @@ export async function ServerDiagram(
   const prepared = await prepareDiagram(input, {
     ...(icons ? { icons } : {}),
     ...(nodeSize ? { nodeSize } : {}),
-    ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.colors ? { colors: props.colors } : {}),
   });
   return <Diagram {...rest} prepared={prepared} />;
 }
@@ -145,16 +136,16 @@ export interface StaticDiagramProps {
   doc?: unknown;
   icons?: IconSet;
   /** The size of nodes drawn elsewhere with content of the host's own;
-   *  see `PrepareOptions.nodeSize`. Here they show their shape and label. */
-  nodeSize?: PrepareOptions['nodeSize'];
-  /** `light` or `dark` fixes the colours; `auto` follows the reader's
-   *  setting with CSS of its own. Absent: the page's `theme.css`, so a
-   *  class on the page switches it. */
-  theme?: DiagramTheme;
+   *  see `PrepareDiagramOptions.nodeSize`. Here they show their shape and label. */
+  nodeSize?: PrepareDiagramOptions['nodeSize'];
+  /** `light` or `dark` fixes the colours; `system` follows the reader's
+   *  setting with CSS of its own; `page` takes the page's `theme.css`, so a
+   *  class on the page switches it. Absent: `page`. */
+  colors?: Colors;
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram. */
-  title?: string;
+  label?: string;
 }
 
 /**
@@ -173,45 +164,53 @@ export async function StaticDiagram(
   const p = await prepareDiagram(input, {
     ...(props.icons ? { icons: props.icons } : {}),
     ...(props.nodeSize ? { nodeSize: props.nodeSize } : {}),
-    ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.colors ? { colors: props.colors } : {}),
   });
-  const themeAttr =
-    props.theme === 'light' || props.theme === 'dark' ? props.theme : undefined;
+  const colorMode =
+    props.colors === 'light' || props.colors === 'dark'
+      ? props.colors
+      : undefined;
   const root: CSSProperties = {
-    color: 'var(--ds-ink)',
+    color: 'var(--drawsmith-ink)',
     ...props.style,
   };
-  if (p.status !== 'ready')
+  if (p.status !== 'ok')
     return (
       <div
         className={
-          props.className ? `ds-static ${props.className}` : 'ds-static'
+          props.className
+            ? `drawsmith-static ${props.className}`
+            : 'drawsmith-static'
         }
         style={root}
-        data-theme={themeAttr}
-        data-status={p.status}
+        data-theme={colorMode}
+        data-drawsmith-status={p.status}
       >
         <StateView state={p} props={{}} />
       </div>
     );
   const vb = p.scene.viewBox;
-  const id = p.themeCss?.id ?? scopeId();
+  const id = p.colorsCss?.id ?? scopeId();
   const d = p.description;
   return (
     <div
       id={id}
-      className={props.className ? `ds-static ${props.className}` : 'ds-static'}
+      className={
+        props.className
+          ? `drawsmith-static ${props.className}`
+          : 'drawsmith-static'
+      }
       style={root}
-      data-theme={themeAttr}
-      data-status='ready'
+      data-theme={colorMode}
+      data-drawsmith-status='ok'
     >
-      {p.themeCss ? <style>{p.themeCss.css}</style> : null}
+      {p.colorsCss ? <style>{p.colorsCss.css}</style> : null}
       <svg
         xmlns='http://www.w3.org/2000/svg'
-        className='ds-diagram'
+        className='drawsmith-diagram'
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         role='img'
-        aria-label={props.title ?? p.scene.title}
+        aria-label={props.label ?? p.scene.title}
         aria-describedby={`${id}-desc`}
         style={{
           display: 'block',
@@ -219,7 +218,7 @@ export async function StaticDiagram(
           maxWidth: vb.w,
           height: 'auto',
           margin: '0 auto',
-          background: 'var(--ds-bg)',
+          background: 'var(--drawsmith-bg)',
           ...SCENE_STYLE,
         }}
       >
@@ -230,46 +229,4 @@ export async function StaticDiagram(
       </div>
     </div>
   );
-}
-
-/** What `renderDiagramSvg` gives. */
-export interface RenderedSvg {
-  /** The drawing's result: its status, warnings and description. */
-  result: DiagramResult;
-  /** A standalone `<svg>` string, or null when nothing was drawn. */
-  svg: string | null;
-}
-
-/**
- * The diagram as a standalone SVG string, for build steps and pipelines
- * that write files or HTML without React. `colors` says which colours the
- * SVG carries: `auto` (default; light, and dark when the reader prefers
- * it), `light`, `dark`, or `none` to take them from the page's
- * `theme.css`.
- */
-export async function renderDiagramSvg(
-  input: DiagramInput,
-  options: {
-    icons?: IconSet;
-    colors?: EmbeddedMode;
-    title?: string;
-    /** See `PrepareOptions.nodeSize`: such nodes are drawn with their
-     *  shape and label at that size. */
-    nodeSize?: PrepareOptions['nodeSize'];
-  } = {}
-): Promise<RenderedSvg> {
-  const p = await prepareDiagram(input, {
-    ...(options.icons ? { icons: options.icons } : {}),
-    ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
-  });
-  const { key: _, themeCss: __, ...result } = p;
-  if (result.status !== 'ready') return { result, svg: null };
-  return {
-    result,
-    svg: renderSvg(result.scene, {
-      colors: options.colors ?? 'auto',
-      ...(options.title ? { title: options.title } : {}),
-      description: result.description.summary,
-    }),
-  };
 }

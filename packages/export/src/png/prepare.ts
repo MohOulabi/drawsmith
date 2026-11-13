@@ -31,22 +31,22 @@ export interface PngOptions {
   scale?: number;
   /**
    * The colours to draw with: `light` or `dark`. An SVG drawn with
-   * `colors: 'auto'` or `'none'` takes this mode's colours; one drawn with
+   * `colors: 'system'` or `'page'` takes these colours; one drawn with
    * fixed colours keeps them. Absent: `light`.
    */
-  mode?: 'light' | 'dark';
+  colorMode?: 'light' | 'dark';
   /** The theme given to `renderSvg`, for an SVG drawn with
-   *  `colors: 'none'`. Absent: the default theme. */
+   *  `colors: 'page'`. Absent: the default theme. */
   theme?: Theme;
   /** The host page's own CSS variables, as `flattenSvg` takes them. */
   variables?: Readonly<Record<string, string>>;
   /**
-   * `drawn` keeps the background the SVG paints, `transparent` leaves it
-   * out so the PNG has an alpha channel, and any other value is a CSS
-   * colour to paint instead (it may name a theme variable, such as
-   * `var(--ds-surface)`). Absent: `drawn`.
+   * True keeps the background the SVG paints, false leaves it out so the
+   * PNG has an alpha channel, and a string is a CSS colour to paint
+   * instead (it may name a theme variable, such as `var(--drawsmith-surface)`).
+   * Absent: true.
    */
-  background?: string;
+  background?: boolean | string;
   /** The family names to write, as `flattenSvg` takes them, for a host
    *  that registers its own font. Absent: `Inter Arabic`, then `Noto
    *  Emoji`. */
@@ -68,8 +68,8 @@ export interface Prepared {
   /** The flat SVG. */
   svg: string;
   /** Its size in SVG units, as its width and height say. */
-  unitsWide: number;
-  unitsHigh: number;
+  svgWidth: number;
+  svgHeight: number;
   /** The PNG's size in pixels. */
   width: number;
   height: number;
@@ -121,20 +121,20 @@ export function scaleOf(scale: number | undefined): number {
 
 /**
  * The flat SVG and the PNG's size for `svg` drawn with `options`. An SVG
- * from `renderSvg` or `renderDiagram` is flattened for the mode and
+ * from `renderSvg` or `renderDiagram` is flattened for the colour mode and
  * background asked for. One that is flat already is drawn as it is:
- * `mode`, `theme` and `variables` change nothing, `transparent` leaves out
+ * `colorMode`, `theme` and `variables` change nothing, false leaves out
  * the background group the flattener keeps, and a colour is painted
  * beneath it. Throws when the SVG cannot be read, and a `RangeError` when
  * the PNG would be larger than allowed.
  */
 export function preparePng(svg: string, options: PngOptions = {}): Prepared {
   const scale = scaleOf(options.scale);
-  const background = options.background ?? 'drawn';
+  const background = options.background ?? true;
   let flat: string;
   let fill: string | undefined;
   if (isFlat(svg)) {
-    if (background === 'drawn') flat = svg;
+    if (background === true) flat = svg;
     else {
       const nodes = parseXml(svg);
       const root = rootOf(nodes);
@@ -143,19 +143,19 @@ export function preparePng(svg: string, options: PngOptions = {}): Prepared {
           !(
             c.kind === 'element' &&
             c.name === 'g' &&
-            attr(c, 'data-kind') === 'background'
+            attr(c, 'data-drawsmith-kind') === 'background'
           )
       );
       flat = writeXml(nodes);
-      if (background !== 'transparent') fill = background;
+      if (typeof background === 'string') fill = background;
     }
   } else
     flat = flattenSvg(svg, {
-      mode: options.mode ?? 'light',
+      colorMode: options.colorMode ?? 'light',
       background,
       ...(options.theme ? { theme: options.theme } : {}),
       ...(options.variables ? { variables: options.variables } : {}),
-      ...(options.families ? { fonts: options.families } : {}),
+      ...(options.families ? { families: options.families } : {}),
     });
   const { w, h } = sizeOf(rootOf(parseXml(flat)));
   const width = Math.ceil(w * scale);
@@ -171,8 +171,8 @@ export function preparePng(svg: string, options: PngOptions = {}): Prepared {
     );
   return {
     svg: flat,
-    unitsWide: w,
-    unitsHigh: h,
+    svgWidth: w,
+    svgHeight: h,
     width,
     height,
     scale,
@@ -188,7 +188,7 @@ export function sizedSvg(prepared: Prepared): string {
   const nodes = parseXml(prepared.svg);
   const root = rootOf(nodes);
   if (attr(root, 'viewBox') === undefined)
-    setAttr(root, 'viewBox', `0 0 ${prepared.unitsWide} ${prepared.unitsHigh}`);
+    setAttr(root, 'viewBox', `0 0 ${prepared.svgWidth} ${prepared.svgHeight}`);
   setAttr(root, 'width', String(prepared.width));
   setAttr(root, 'height', String(prepared.height));
   return writeXml(nodes);

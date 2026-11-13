@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinIcons } from './all';
+import { builtinIconSet } from './all';
 import { BUILTIN_ICONS } from './builtins';
 import { cloudIcon, databaseIcon, serverIcon } from './glyphs';
 import { combineIconSets, createIconSet } from './set';
@@ -30,7 +30,7 @@ describe('the built-in icons', () => {
     const names = BUILTIN_ICONS.map(i => i.name);
     expect(new Set(names).size).toBe(names.length);
     for (const icon of BUILTIN_ICONS) {
-      expect(['lucide', 'phosphor']).toContain(icon.source);
+      expect(['lucide', 'phosphor']).toContain(icon.library);
       expect(icon.paths.length).toBeGreaterThan(0);
     }
   });
@@ -98,11 +98,11 @@ describe('the built-in icons', () => {
       'pin',
       'bulb',
     ])
-      expect(builtinIcons.has(name), name).toBe(true);
+      expect(builtinIconSet.has(name), name).toBe(true);
   });
 
   it("draws Mermaid's architecture names", () => {
     for (const name of ['cloud', 'database', 'disk', 'internet', 'server'])
-      expect(builtinIcons.has(name), name).toBe(true);
+      expect(builtinIconSet.has(name), name).toBe(true);
   });
 });

@@ -95,7 +95,7 @@ function meet(a: Rect, b: Rect): boolean {
  *  node that is not their member. */
 function frameProblems(d: { doc: DiagramDoc; geometry: Geometry }): string[] {
   const parent = new Map<Id, Id>();
-  for (const g of d.doc.groups ?? []) if (g.parent) parent.set(g.id, g.parent);
+  for (const g of d.doc.groups ?? []) if (g.group) parent.set(g.id, g.group);
   for (const n of d.doc.nodes) if (n.group) parent.set(n.id, n.group);
   const ups = (id: Id) => {
     const s = new Set<Id>();

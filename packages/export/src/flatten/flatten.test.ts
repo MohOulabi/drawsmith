@@ -46,12 +46,13 @@ describe('variables', () => {
 
   it('lets the SVG override the host and the host override the theme', () => {
     const body =
-      '<path d="M0,0" fill="var(--ds-ink)"/><path d="M0,0" fill="var(--ds-bg)"/>' +
-      '<path d="M0,0" fill="var(--ds-edge)"/>';
-    const out = flattenSvg(svg(body, '', '#d{--ds-ink:#111111}'), {
+      '<path d="M0,0" fill="var(--drawsmith-ink)"/><path d="M0,0" fill="var(--drawsmith-bg)"/>' +
+      '<path d="M0,0" fill="var(--drawsmith-edge)"/>';
+    const out = flattenSvg(svg(body, '', '#d{--drawsmith-ink:#111111}'), {
       variables: {
-        '--ds-ink': '#222222',
-        '--ds-bg': 'color-mix(in srgb, var(--ds-ink) 50%, #ffffff)',
+        '--drawsmith-ink': '#222222',
+        '--drawsmith-bg':
+          'color-mix(in srgb, var(--drawsmith-ink) 50%, #ffffff)',
       },
     });
     expect(out).toContain('fill="#111111"');
@@ -62,18 +63,18 @@ describe('variables', () => {
 
   it('chooses the dark block of an SVG that follows the page', () => {
     const css =
-      '#d{--ds-bg:#ffffff}@media (prefers-color-scheme:dark){#d{--ds-bg:#000000}}';
-    const body = '<path d="M0,0" fill="var(--ds-bg)"/>';
+      '#d{--drawsmith-bg:#ffffff}@media (prefers-color-scheme:dark){#d{--drawsmith-bg:#000000}}';
+    const body = '<path d="M0,0" fill="var(--drawsmith-bg)"/>';
     expect(flattenSvg(svg(body, '', css))).toContain('fill="#ffffff"');
-    expect(flattenSvg(svg(body, '', css), { mode: 'dark' })).toContain(
+    expect(flattenSvg(svg(body, '', css), { colorMode: 'dark' })).toContain(
       'fill="#000000"'
     );
   });
 
   it('reads a dark theme chosen by a class on the root', () => {
-    const css = ':root{--ds-bg:#ffffff}.dark{--ds-bg:#000000}';
-    const body = '<path d="M0,0" fill="var(--ds-bg)"/>';
-    const out = flattenSvg(svg(body, ' class="ds-diagram dark"', css));
+    const css = ':root{--drawsmith-bg:#ffffff}.dark{--drawsmith-bg:#000000}';
+    const body = '<path d="M0,0" fill="var(--drawsmith-bg)"/>';
+    const out = flattenSvg(svg(body, ' class="drawsmith-diagram dark"', css));
     expect(out).toContain('fill="#000000"');
     expect(out).not.toContain('class=');
   });
@@ -81,10 +82,10 @@ describe('variables', () => {
   it("uses a host theme's colours for an SVG that carries none", () => {
     const theme = createTheme({ dark: { ink: '#fafafa' } });
     const out = flattenSvg(
-      svg('<text x="0" y="0" fill="var(--ds-ink)">a</text>'),
+      svg('<text x="0" y="0" fill="var(--drawsmith-ink)">a</text>'),
       {
         theme,
-        mode: 'dark',
+        colorMode: 'dark',
       }
     );
     expect(out).toContain('fill="#fafafa"');
@@ -97,7 +98,7 @@ describe('colours', () => {
       svg(
         '<path d="M0,0" fill="color-mix(in srgb, rgba(255,0,0,0.5), #0000ff)"/>' +
           '<path d="M0,0" fill="color-mix(in srgb, #ff0000 20%, #0000ff 30%)"/>' +
-          `<path d="M0,0" fill="color-mix(in oklab, var(--ds-teal) ${DEFAULT_THEME.tint.soft * 100}%, var(--ds-surface))"/>`
+          `<path d="M0,0" fill="color-mix(in oklab, var(--drawsmith-teal) ${DEFAULT_THEME.tint.soft * 100}%, var(--drawsmith-surface))"/>`
       )
     );
     // Premultiplied: the opaque blue carries twice the weight of the red.
@@ -106,7 +107,7 @@ describe('colours', () => {
     expect(out).toContain('fill="rgba(102,0,153,0.5)"');
     // The tint the theme computes for a palette key is the same mix.
     const soft = new Map(themeVariables(DEFAULT_THEME, 'light')).get(
-      '--ds-teal-soft'
+      '--drawsmith-teal-soft'
     );
     expect(out).toContain(`fill="${soft}"`);
     expect(checkFlatSvg(out)).toEqual([]);
@@ -146,11 +147,11 @@ describe('fonts', () => {
   it('names the bundled family for every stack, with the emoji family after it', () => {
     const out = flattenSvg(
       svg(
-        '<text x="0" y="0" font-family="var(--ds-font-mono)">a</text>' +
+        '<text x="0" y="0" font-family="var(--drawsmith-font-mono)">a</text>' +
           '<text x="0" y="0" font-family="Comic Sans MS, cursive">b</text>',
-        ` style="font-family:var(--ds-font,'Inter Arabic', system-ui, sans-serif);direction:ltr"`
+        ` style="font-family:var(--drawsmith-font,'Inter Arabic', system-ui, sans-serif);direction:ltr"`
       ),
-      { fonts: { mono: 'Inter Arabic Mono' } }
+      { families: { mono: 'Inter Arabic Mono' } }
     );
     expect(out).toContain(`style="font-family:'Inter Arabic', 'Noto Emoji'"`);
     expect(out).toContain(`font-family="'Inter Arabic Mono', 'Noto Emoji'">a<`);
@@ -167,7 +168,7 @@ describe('fonts', () => {
 
   it('leaves emoji in the text as they are', () => {
     const out = flattenSvg(svg('<text x="0" y="0">Ship it 🚀</text>'), {
-      fonts: { emoji: false },
+      families: { emoji: false },
     });
     expect(out).toContain('>Ship it 🚀</text>');
   });
@@ -204,7 +205,7 @@ describe('right-to-left text', () => {
 
 describe('background', () => {
   const body =
-    '<g class="ds-background" data-kind="background"><path d="M0,0 H100 V50 H0 Z" fill="var(--ds-bg)" stroke="none"/></g>' +
+    '<g class="drawsmith-background" data-drawsmith-kind="background"><path d="M0,0 H100 V50 H0 Z" fill="var(--drawsmith-bg)" stroke="none"/></g>' +
     '<path d="M1,1" fill="#000000"/>';
 
   it('keeps the drawn background by default', () => {
@@ -214,8 +215,8 @@ describe('background', () => {
   });
 
   it('leaves it out for a transparent picture', () => {
-    const out = flattenSvg(svg(body), { background: 'transparent' });
-    expect(out).not.toContain('data-kind="background"');
+    const out = flattenSvg(svg(body), { background: false });
+    expect(out).not.toContain('data-drawsmith-kind="background"');
     expect(out).toContain('<path d="M1,1" fill="#000000"/>');
   });
 
@@ -223,7 +224,7 @@ describe('background', () => {
     const out = flattenSvg(
       svg('<title>t</title><path d="M1,1" fill="#000000"/>'),
       {
-        background: 'var(--ds-surface)',
+        background: 'var(--drawsmith-surface)',
       }
     );
     expect(out).toContain(

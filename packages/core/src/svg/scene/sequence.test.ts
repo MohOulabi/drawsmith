@@ -76,7 +76,7 @@ describe('sequence diagrams', () => {
     const plain = flat(outside?.elements ?? []).find(e => e.type === 'text') as
       | SceneText
       | undefined;
-    expect(plain?.fill).toBe('var(--ds-ink)');
+    expect(plain?.fill).toBe('var(--drawsmith-ink)');
   });
 
   it('draws a band with no tab and no text', () => {
@@ -99,8 +99,8 @@ describe('sequence diagrams', () => {
     const outline = flat(bar?.elements ?? []).find(
       (e): e is ScenePath => e.type === 'path'
     );
-    expect(outline?.fill).toBe('var(--ds-amber-soft)');
-    expect(outline?.stroke).toBe('var(--ds-amber)');
+    expect(outline?.fill).toBe('var(--drawsmith-amber-soft)');
+    expect(outline?.stroke).toBe('var(--drawsmith-amber)');
   });
 
   it('draws an actor as a person mark above its name, with no box', () => {
@@ -151,7 +151,7 @@ describe('sequence diagrams', () => {
       ) as ScenePath[];
     const line = (id: string): ScenePath =>
       items(id).find(i => i.part === 'edge')?.elements[0] as ScenePath;
-    expect(heads('m0').map(h => h.fill)).toEqual(['var(--ds-teal)']);
+    expect(heads('m0').map(h => h.fill)).toEqual(['var(--drawsmith-teal)']);
     expect(heads('m1')[0]?.fill).toBe('none');
     expect(line('m3').strokeDasharray).toBeDefined();
     expect(heads('m4')[0]?.d.match(/M/g)).toHaveLength(1);

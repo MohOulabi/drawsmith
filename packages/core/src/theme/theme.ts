@@ -8,36 +8,37 @@ import { alphaOf, contrast, mixOklab, over } from './color';
  *
  * Sizes, weights and paddings change where things are drawn, so they are
  * plain numbers baked into the SVG. Colours are not: the SVG names them as
- * CSS variables (`var(--ds-teal)`), so a host re-themes with plain CSS and
+ * CSS variables (`var(--drawsmith-teal)`), so a host re-themes with plain CSS and
  * light and dark switch without rendering again.
  */
 
 /** One mode's colours. Every value is a hex colour. */
 export interface ThemeColors {
-  /** The canvas behind everything (`--ds-bg`). */
+  /** The canvas behind everything (`--drawsmith-bg`). */
   background: string;
-  /** The surface tints are mixed into (`--ds-surface`). */
+  /** The surface tints are mixed into (`--drawsmith-surface`). */
   surface: string;
-  /** Text (`--ds-ink`). */
+  /** Text (`--drawsmith-ink`). */
   ink: string;
-  /** Secondary text: stereotypes, key columns (`--ds-muted`). */
+  /** Secondary text: stereotypes, key columns (`--drawsmith-muted`). */
   muted: string;
-  /** Edges that name no colour (`--ds-edge`). */
+  /** Edges that name no colour (`--drawsmith-edge`). */
   edge: string;
   /** What an editor draws over the diagram: the outline round the
    *  selection and what the pointer is over, and the selection rectangle
-   *  (`--ds-selection`). Never part of a drawing, so a standalone SVG does not carry
+   *  (`--drawsmith-selection`). Never part of a drawing, so a standalone SVG does not carry
    *  it. */
   selection: string;
   /** The guides an editor draws while something snaps into line or into
-   *  even spacing with its neighbours (`--ds-guide`). Editor only, like
+   *  even spacing with its neighbours (`--drawsmith-guide`). Editor only, like
    *  `selection`. */
   guide: string;
-  /** The palette (`--ds-<key>`). */
+  /** The palette (`--drawsmith-<key>`). */
   palette: Record<PaletteKey, string>;
 }
 
-/** How one kind of text is set. */
+/** How one kind of text is set.
+ *  @internal */
 export interface TextRole {
   /** In canvas units. */
   fontSize: number;
@@ -144,7 +145,7 @@ export interface SequenceTheme {
 
 /** Everything sizing and drawing need. */
 export interface Theme {
-  /** CSS font stacks for the font keys (`--ds-font`, `--ds-font-<key>`). */
+  /** CSS font stacks for the font keys (`--drawsmith-font`, `--drawsmith-font-<key>`). */
   fonts: Record<FontKey, string>;
   node: NodeTheme;
   edge: EdgeTheme;

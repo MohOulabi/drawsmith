@@ -46,9 +46,9 @@ const NESTED: DiagramDoc = {
   edges: [],
   groups: [
     { id: 'outer', label: `${TITLE} and wider again at the top` },
-    { id: 'middle', label: TITLE, parent: 'outer' },
-    { id: 'inner', label: TITLE, parent: 'middle', x: 0, y: 0, w: 90, h: 60 },
-    { id: 'folded', label: TITLE, parent: 'outer', collapsed: true },
+    { id: 'middle', label: TITLE, group: 'outer' },
+    { id: 'inner', label: TITLE, group: 'middle', x: 0, y: 0, w: 90, h: 60 },
+    { id: 'folded', label: TITLE, group: 'outer', collapsed: true },
   ],
 };
 

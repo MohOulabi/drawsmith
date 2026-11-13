@@ -71,7 +71,7 @@ function painted(): Promise<void> {
  *  reaching new parts of the diagram; a zoom pinches out for half the
  *  frames and back in for the rest, about the middle of the view. */
 function frames(kind: 'pan' | 'zoom', count: number): Promise<number[]> {
-  const svg = document.querySelector('.ds-view svg');
+  const svg = document.querySelector('.drawsmith-view svg');
   if (!svg) return Promise.resolve([]);
   const r = svg.getBoundingClientRect();
   const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
@@ -126,7 +126,7 @@ function View({ data }: { data: Prepared }) {
       mode='full-page'
       style={{ height: '100vh' }}
       onStateChange={s => {
-        if (s.status === 'ready' && !s.pending)
+        if (s.status === 'ok' && !s.pending)
           painted().then(() => {
             window.bench.ready = true;
           });
@@ -175,14 +175,12 @@ async function chain(doc: unknown): Promise<{
       items: scene.items.length,
     },
     prepared: {
-      status: 'ready',
+      status: 'ok',
       scene,
       doc: coerced,
       geometry: laid.geometry,
       description: core.describeDoc(coerced),
-      warnings: [],
-      notes: [],
-      layoutNotes: laid.notes,
+      warnings: laid.notes.map(n => ({ ...n, from: 'layout' as const })),
       key: input.inputFingerprint(undefined, doc),
     } as PreparedDiagram,
   };

@@ -9,7 +9,7 @@ import type {
   Id,
 } from '@drawsmith/core';
 import {
-  type ApplyOutcome,
+  type ApplyResult,
   ancestors,
   type DiagramStore,
   group,
@@ -18,6 +18,7 @@ import {
   patch,
   reorderLayer,
   setHidden,
+  setLocked,
   ungroup,
 } from '@drawsmith/core/edit';
 import { useMemo, useRef } from 'react';
@@ -62,24 +63,25 @@ export interface LayersValue {
   readonly items: readonly LayerItem[];
   /** Moves an element to another's place in the same list (dragging a
    *  row): `reorderLayer`. */
-  reorder(id: Id, over: Id): ApplyOutcome;
+  reorder(id: Id, over: Id): ApplyResult;
   /** Moves an element one place in its list, `up` to the front:
    *  `moveLayer`. */
-  move(id: Id, dir: 'up' | 'down'): ApplyOutcome;
+  move(id: Id, dir: 'up' | 'down'): ApplyResult;
   /** Moves the nodes of a group, as one block, before another group's
    *  nodes or before a node (dragging a group row): `moveGroup`. */
-  moveGroup(id: Id, over: Id): ApplyOutcome;
+  moveGroup(id: Id, over: Id): ApplyResult;
   /** Hides or shows an element; absent `hidden` flips it: `setHidden`. */
-  setHidden(id: Id, hidden?: boolean): ApplyOutcome;
-  /** Locks or unlocks an element: `patch` on its `locked` field. */
-  setLocked(id: Id, locked: boolean): ApplyOutcome;
+  setHidden(id: Id, hidden?: boolean): ApplyResult;
+  /** Locks or unlocks an element: `patch` on its `locked` field; absent
+   *  `locked` flips it: `setLocked`. */
+  setLocked(id: Id, locked?: boolean): ApplyResult;
   /** Sets the name the panel shows (the element's `name`, which changes
    *  nothing drawn); an empty name falls back to the label: `patch`. */
-  rename(id: Id, name: string): ApplyOutcome;
+  rename(id: Id, name: string): ApplyResult;
   /** Puts elements in a new group and selects it: `group`. */
-  group(ids: readonly Id[]): ApplyOutcome;
+  group(ids: readonly Id[]): ApplyResult;
   /** Dissolves a group, selecting what it held: `ungroup`. */
-  ungroup(id: Id): ApplyOutcome;
+  ungroup(id: Id): ApplyResult;
   /** Selects exactly this element, entering the group around it so it is
    *  selected on its own; with `toggle`, adds it to the selection or takes
    *  it out. */
@@ -171,7 +173,7 @@ export function layerTree(
     if (list) list.push(el);
     else map.set(key, [el]);
   };
-  for (const g of doc.groups ?? []) add(groups, g.parent ?? '', g);
+  for (const g of doc.groups ?? []) add(groups, g.group ?? '', g);
   for (const n of doc.nodes) add(nodes, n.group ?? '', n);
   const inside = (key: Id): LayerItem[] => [
     ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
@@ -197,7 +199,9 @@ function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
         hidden === undefined ? { ids: [id] } : { ids: [id], hidden }
       ),
     setLocked: (id, locked) =>
-      store.run(patch, { id, set: { locked: locked ? true : null } }),
+      locked === undefined
+        ? store.run(setLocked, { ids: [id] })
+        : store.run(patch, { id, set: { locked: locked ? true : null } }),
     rename: (id, name) =>
       store.run(patch, { id, set: { name: name.trim() || null } }),
     group: ids => store.run(group, { ids }),

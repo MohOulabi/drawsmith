@@ -4,7 +4,7 @@ import { type ColorMode, faintTint, softTint, type Theme } from './theme';
 /**
  * The CSS variables of a theme, and the stylesheet built from them. The
  * variable names are the contract between the SVG and the page: the SVG only
- * ever names `var(--ds-...)` for a theme colour.
+ * ever names `var(--drawsmith-...)` for a theme colour.
  */
 
 /** The variables of one mode, as name and value pairs in a fixed order. */
@@ -14,16 +14,16 @@ export function themeVariables(
 ): [string, string][] {
   const c = theme[mode];
   const out: [string, string][] = [
-    ['--ds-bg', c.background],
-    ['--ds-surface', c.surface],
-    ['--ds-ink', c.ink],
-    ['--ds-muted', c.muted],
-    ['--ds-edge', c.edge],
+    ['--drawsmith-bg', c.background],
+    ['--drawsmith-surface', c.surface],
+    ['--drawsmith-ink', c.ink],
+    ['--drawsmith-muted', c.muted],
+    ['--drawsmith-edge', c.edge],
   ];
   for (const key of PALETTE_KEYS) {
-    out.push([`--ds-${key}`, c.palette[key]]);
-    out.push([`--ds-${key}-soft`, softTint(theme, mode, key)]);
-    out.push([`--ds-${key}-faint`, faintTint(theme, mode, key)]);
+    out.push([`--drawsmith-${key}`, c.palette[key]]);
+    out.push([`--drawsmith-${key}-soft`, softTint(theme, mode, key)]);
+    out.push([`--drawsmith-${key}-faint`, faintTint(theme, mode, key)]);
   }
   return out;
 }
@@ -35,15 +35,15 @@ export function editorVariables(
   mode: ColorMode
 ): [string, string][] {
   return [
-    ['--ds-selection', theme[mode].selection],
-    ['--ds-guide', theme[mode].guide],
+    ['--drawsmith-selection', theme[mode].selection],
+    ['--drawsmith-guide', theme[mode].guide],
   ];
 }
 
 /** The font stacks, which do not change with the mode. */
 export function fontVariables(theme: Theme): [string, string][] {
   return FONT_KEYS.map(k => [
-    k === 'sans' ? '--ds-font' : `--ds-font-${k}`,
+    k === 'sans' ? '--drawsmith-font' : `--drawsmith-font-${k}`,
     theme.fonts[k],
   ]);
 }
@@ -79,25 +79,30 @@ export function themeCss(theme: Theme): string {
   );
 }
 
-/** Which colours a standalone SVG carries in its own `<style>`. */
-export type EmbeddedMode = 'light' | 'dark' | 'auto' | 'none';
+/**
+ * Which colours a diagram is drawn in: `light` or `dark`; `system`, which
+ * follows the reader's system setting (`prefers-color-scheme`); or `page`,
+ * which takes them from the page, through `@drawsmith/core/theme.css` or
+ * the host's own variables.
+ */
+export type Colors = 'light' | 'dark' | 'system' | 'page';
 
 /**
  * The CSS a standalone SVG embeds, scoped to its root element's id so two
- * diagrams on one page never style each other. `auto` follows the reader's
- * `prefers-color-scheme`; `none` embeds nothing and leaves the colours to
- * the page's `theme.css`.
+ * diagrams on one page never style each other. `system` follows the
+ * reader's `prefers-color-scheme`; `page` embeds nothing and leaves the
+ * colours to the page's `theme.css`.
  */
 export function embeddedCss(
   theme: Theme,
-  mode: EmbeddedMode,
+  colors: Colors,
   rootId: string
 ): string {
-  if (mode === 'none') return '';
+  if (colors === 'page') return '';
   const sel = `#${rootId}`;
   const fonts = fontVariables(theme);
-  if (mode !== 'auto')
-    return block(sel, [...fonts, ...themeVariables(theme, mode)]);
+  if (colors !== 'system')
+    return block(sel, [...fonts, ...themeVariables(theme, colors)]);
   return (
     block(sel, [...fonts, ...themeVariables(theme, 'light')]) +
     `@media (prefers-color-scheme:dark){${block(sel, themeVariables(theme, 'dark'))}}`

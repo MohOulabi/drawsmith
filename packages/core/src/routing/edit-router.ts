@@ -213,6 +213,14 @@ function keptOf(
   return { kept, relabel };
 }
 
+/** Options for `createEditRouter`: routing's own, and the routes a
+ *  picture shows. */
+export interface CreateEditRouterOptions extends RoutingOptions {
+  /** The paths a picture shows, for this document or for it before an
+   *  edit. Absent: every edge is routed afresh. */
+  drawn?: DrawnRoutes;
+}
+
 /**
  * A router for `doc` as laid out in `boxes` (a `Geometry`'s nodes and
  * groups), whose labels have the sizes in `sizes`. Without `drawn`, its
@@ -225,10 +233,10 @@ export function createEditRouter(
   doc: DiagramDoc,
   boxes: RoutingBoxes,
   sizes: RoutingSizes,
-  options: RoutingOptions = {},
-  drawn?: DrawnRoutes
+  options: CreateEditRouterOptions = {}
 ): EditRouter {
-  const r = new DocRouting(doc, boxes, sizes, options);
+  const { drawn, ...routing } = options;
+  const r = new DocRouting(doc, boxes, sizes, routing);
   const input = r.input();
   const { kept, relabel } = drawn
     ? keptOf(r, drawn, (r.options.margin ?? 12) - 0.5)

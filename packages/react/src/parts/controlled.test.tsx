@@ -23,7 +23,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDiagramStore } from '../hooks';
 import { random, row } from '../hooks/test-root';
-import { Root } from './root';
+import { EditorRoot } from './root';
 
 afterEach(cleanup);
 
@@ -49,9 +49,9 @@ function Host(props: {
       return r.doc;
     });
   return (
-    <Root doc={doc} onOps={onOps}>
+    <EditorRoot doc={doc} onOps={onOps}>
       <Probe onStore={props.onStore} />
-    </Root>
+    </EditorRoot>
   );
 }
 
@@ -180,7 +180,7 @@ function history(store: DiagramStore): { undo: number; redo: number } {
   return { undo, redo };
 }
 
-describe('a controlled Root', () => {
+describe('a controlled EditorRoot', () => {
   it('stays equal to the store byte for byte over random edits', () => {
     for (const seed of [1, 2]) {
       const initial = row(6);
@@ -212,7 +212,7 @@ describe('a controlled Root', () => {
       // The edits do change the document, most of the time.
       expect(changed).toBeGreaterThan(STEPS / 2);
       expect(load).not.toHaveBeenCalled();
-      // At most one host render per step: no loop between Root and host.
+      // At most one host render per step: no loop between EditorRoot and host.
       expect(hostRenders).toBeLessThanOrEqual(STEPS);
       const steps = history(ref);
       let walked: { undo: number; redo: number } | undefined;

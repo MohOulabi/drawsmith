@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `warning`: Lucide's `triangle-exclamation-point`. */
 export const warningIcon: BuiltinIcon = {
   name: 'warning',
-  source: 'lucide',
+  library: 'lucide',
   original: 'triangle-exclamation-point',
   viewBox: [0, 0, 24, 24],
   paths: [

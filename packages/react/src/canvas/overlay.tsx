@@ -91,7 +91,7 @@ const OutlineShape = memo(function OutlineShape(
       <path
         d={d}
         fill='none'
-        stroke='var(--ds-selection)'
+        stroke='var(--drawsmith-selection)'
         strokeOpacity={hover ? 0.18 : 0.3}
         strokeWidth={EDGE_BAND}
         strokeLinecap='round'
@@ -110,7 +110,7 @@ const OutlineShape = memo(function OutlineShape(
       height={box.h + 2 * gap}
       rx={RADIUS / zoom}
       fill='none'
-      stroke='var(--ds-selection)'
+      stroke='var(--drawsmith-selection)'
       strokeOpacity={opacity}
       strokeWidth={STROKE}
       vectorEffect='non-scaling-stroke'
@@ -130,9 +130,9 @@ const RING = 2;
 function FocusRing(props: { outline: Outline; zoom: number }): ReactElement {
   const { outline, zoom } = props;
   const paint = {
-    className: 'ds-focus',
+    className: 'drawsmith-focus',
     fill: 'none',
-    stroke: 'var(--ds-selection)',
+    stroke: 'var(--drawsmith-selection)',
     strokeWidth: RING,
     vectorEffect: 'non-scaling-stroke',
   } as const;
@@ -200,7 +200,7 @@ function ManyOutlines(props: {
         <path
           d={lines}
           fill='none'
-          stroke='var(--ds-selection)'
+          stroke='var(--drawsmith-selection)'
           strokeOpacity={0.3}
           strokeWidth={EDGE_BAND}
           strokeLinecap='round'
@@ -212,7 +212,7 @@ function ManyOutlines(props: {
         <path
           d={boxes}
           fill='none'
-          stroke='var(--ds-selection)'
+          stroke='var(--drawsmith-selection)'
           strokeWidth={STROKE}
           vectorEffect='non-scaling-stroke'
         />
@@ -242,7 +242,7 @@ function Guide(props: { guide: SnapGuide; zoom: number }): ReactElement {
     <path
       d={d}
       fill='none'
-      stroke='var(--ds-guide)'
+      stroke='var(--drawsmith-guide)'
       strokeWidth={1}
       vectorEffect='non-scaling-stroke'
     />
@@ -262,8 +262,8 @@ function Handle(props: { mark: HandleMark; zoom: number }): ReactElement {
       width={side}
       height={side}
       rx={1.5 / zoom}
-      fill='var(--ds-surface)'
-      stroke='var(--ds-selection)'
+      fill='var(--drawsmith-surface)'
+      stroke='var(--drawsmith-selection)'
       strokeWidth={1.5}
       vectorEffect='non-scaling-stroke'
     />
@@ -287,7 +287,7 @@ export function OverlayLayer(props: {
     : overlay.selection;
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: the overlay holds nothing that takes focus
-    <g className='ds-overlay' pointerEvents='none' aria-hidden='true'>
+    <g className='drawsmith-overlay' pointerEvents='none' aria-hidden='true'>
       {overlay.hover ? (
         <OutlineShape outline={overlay.hover} zoom={zoom} hover />
       ) : null}
@@ -307,20 +307,20 @@ export function OverlayLayer(props: {
       {overlay.focus ? <FocusRing outline={overlay.focus} zoom={zoom} /> : null}
       {marquee ? (
         <rect
-          className='ds-marquee'
+          className='drawsmith-marquee'
           x={marquee.x}
           y={marquee.y}
           width={marquee.w}
           height={marquee.h}
-          fill='var(--ds-selection)'
+          fill='var(--drawsmith-selection)'
           fillOpacity={0.08}
-          stroke='var(--ds-selection)'
+          stroke='var(--drawsmith-selection)'
           strokeWidth={1}
           vectorEffect='non-scaling-stroke'
         />
       ) : null}
       {overlay.guides.length > 0 ? (
-        <g className='ds-guides'>
+        <g className='drawsmith-guides'>
           {overlay.guides.map((g, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: guides have no ids, and are drawn again whole when they change
             <Guide key={i} guide={g} zoom={zoom} />
@@ -330,19 +330,19 @@ export function OverlayLayer(props: {
       {overlay.connect ? (
         <ConnectLayer marks={overlay.connect} zoom={handleZoom} />
       ) : null}
-      <g className='ds-handles'>
+      <g className='drawsmith-handles'>
         {overlay.handles.map(m => (
           <Handle key={m.handle} mark={m} zoom={handleZoom} />
         ))}
       </g>
       {overlay.ghost ? (
         <path
-          className='ds-ghost'
+          className='drawsmith-ghost'
           transform={`translate(${overlay.ghost.box.x} ${overlay.ghost.box.y})`}
           d={overlay.ghost.d}
-          fill='var(--ds-selection)'
+          fill='var(--drawsmith-selection)'
           fillOpacity={0.12}
-          stroke='var(--ds-selection)'
+          stroke='var(--drawsmith-selection)'
           strokeWidth={STROKE}
           strokeDasharray='4 3'
           vectorEffect='non-scaling-stroke'
@@ -378,7 +378,7 @@ function BendLayer(props: {
 }): ReactElement {
   const { marks, zoom } = props;
   return (
-    <g className='ds-bends'>
+    <g className='drawsmith-bends'>
       {marks.map(m => (
         <circle
           key={`${m.middle ? 'm' : 'b'}${m.index}`}
@@ -387,9 +387,9 @@ function BendLayer(props: {
           cx={m.x}
           cy={m.y}
           r={(m.middle ? BEND_MIDDLE : BEND) / 2 / zoom}
-          fill='var(--ds-selection)'
+          fill='var(--drawsmith-selection)'
           fillOpacity={m.middle ? 0.8 : 1}
-          stroke='var(--ds-surface)'
+          stroke='var(--drawsmith-surface)'
           strokeWidth={1.5}
           vectorEffect='non-scaling-stroke'
         />
@@ -427,7 +427,7 @@ function ConnectLayer(props: {
   }
   const r = HANDLE / 2 / zoom;
   return (
-    <g className='ds-connect'>
+    <g className='drawsmith-connect'>
       {marks.target ? (
         <OutlineShape
           outline={{ kind: 'node', id: '', box: marks.target }}
@@ -436,18 +436,18 @@ function ConnectLayer(props: {
         />
       ) : null}
       {line ? (
-        <g className='ds-connect-preview'>
+        <g className='drawsmith-connect-preview'>
           <path
             d={line
               .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`)
               .join('')}
             fill='none'
-            stroke='var(--ds-selection)'
+            stroke='var(--drawsmith-selection)'
             strokeWidth={STROKE}
             strokeLinejoin='round'
             vectorEffect='non-scaling-stroke'
           />
-          {head ? <path d={head} fill='var(--ds-selection)' /> : null}
+          {head ? <path d={head} fill='var(--drawsmith-selection)' /> : null}
         </g>
       ) : null}
       {marks.ports.map(p => (
@@ -458,8 +458,10 @@ function ConnectLayer(props: {
           cx={p.x}
           cy={p.y}
           r={r}
-          fill={p.active ? 'var(--ds-selection)' : 'var(--ds-surface)'}
-          stroke='var(--ds-selection)'
+          fill={
+            p.active ? 'var(--drawsmith-selection)' : 'var(--drawsmith-surface)'
+          }
+          stroke='var(--drawsmith-selection)'
           strokeWidth={1.5}
           vectorEffect='non-scaling-stroke'
         />
@@ -473,8 +475,8 @@ function ConnectLayer(props: {
           width={2 * r}
           height={2 * r}
           rx={1.5 / zoom}
-          fill='var(--ds-surface)'
-          stroke='var(--ds-selection)'
+          fill='var(--drawsmith-surface)'
+          stroke='var(--drawsmith-selection)'
           strokeWidth={1.5}
           vectorEffect='non-scaling-stroke'
         />
@@ -491,15 +493,15 @@ function DropTarget(props: { outline: Outline; zoom: number }): ReactElement {
   const { box } = outline;
   return (
     <rect
-      className='ds-drop'
+      className='drawsmith-drop'
       x={box.x}
       y={box.y}
       width={box.w}
       height={box.h}
       rx={RADIUS / zoom}
-      fill='var(--ds-selection)'
+      fill='var(--drawsmith-selection)'
       fillOpacity={0.06}
-      stroke='var(--ds-selection)'
+      stroke='var(--drawsmith-selection)'
       strokeWidth={2.5}
       vectorEffect='non-scaling-stroke'
     />
@@ -529,13 +531,13 @@ function HoldMark(props: { x: number; y: number; zoom: number }): ReactElement {
   return (
     <circle
       ref={ref}
-      className='ds-hold'
+      className='drawsmith-hold'
       cx={x}
       cy={y}
       r={HOLD_RADIUS / zoom}
-      fill='var(--ds-selection)'
+      fill='var(--drawsmith-selection)'
       fillOpacity={0.12}
-      stroke='var(--ds-selection)'
+      stroke='var(--drawsmith-selection)'
       strokeWidth={1.5}
       opacity={0.6}
       vectorEffect='non-scaling-stroke'

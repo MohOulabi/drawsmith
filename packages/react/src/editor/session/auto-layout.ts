@@ -299,7 +299,7 @@ async function clearOfTheRest(
  *  node that is not its member, as `frame node-or-frame`. */
 function framesOver(doc: DiagramDoc, g: Geometry): string[] {
   const up = new Map<Id, Id | undefined>();
-  for (const x of doc.groups ?? []) up.set(x.id, x.parent);
+  for (const x of doc.groups ?? []) up.set(x.id, x.group);
   for (const n of doc.nodes) up.set(n.id, n.group);
   // Whether `a` is inside `b`, at any depth.
   const within = (a: Id, b: Id) => {

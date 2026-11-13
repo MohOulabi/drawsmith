@@ -86,7 +86,7 @@ export interface RoutingOptions {
    *  radius the scene draws. */
   router?: RouterOptions;
   /** Slide stretches of the routes that run along a frame's border clear
-   *  of it, where that changes nothing else (`clearOfFrames`). Layout asks
+   *  of it, where that changes nothing else. Layout asks
    *  for it on a fresh layout, whose frames are fitted round their members
    *  and leave no room for a route between them and the border. */
   clearFrames?: boolean;
@@ -146,7 +146,7 @@ export function foldsOf(doc: DiagramDoc): Map<Id, Id> {
       const g = groups.get(id);
       if (!g) break;
       if (g.collapsed) found = g.id;
-      id = g.parent;
+      id = g.group;
     }
     return found;
   };
@@ -155,7 +155,7 @@ export function foldsOf(doc: DiagramDoc): Map<Id, Id> {
     if (f !== undefined) out.set(n.id, f);
   }
   for (const g of groups.values()) {
-    const f = outer(g.parent);
+    const f = outer(g.group);
     if (f !== undefined) out.set(g.id, f);
   }
   return out;
@@ -480,6 +480,7 @@ export class DocRouting {
  * place. Layout runs it on ELK's routes of a fresh layout, whose frames
  * are fitted round their members after ELK drew them. `groups` are the
  * boxes of every group an edge may end on.
+ * @internal
  */
 export function keepOffFrames(
   doc: DiagramDoc,

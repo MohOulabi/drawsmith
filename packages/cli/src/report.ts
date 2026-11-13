@@ -9,7 +9,7 @@ export type Severity = 'error' | 'warning' | 'info';
 export interface Problem {
   severity: Severity;
   /** Stable: a code from Drawsmith's reader, validator or layout, or one
-   *  of the command's own (see `CLI_CODES`). */
+   *  of the command line's own. */
   code: string;
   /** A sentence for people. Not stable. */
   message: string;
@@ -58,7 +58,7 @@ export interface FileReport {
 export interface RunReport {
   /** The shape of this object. Raised only when a field changes meaning
    *  or goes away. */
-  version: 1;
+  reportVersion: 1;
   command: string;
   exitCode: number;
   /** For exit code 2: what was wrong with the command line. */
@@ -148,7 +148,7 @@ export function jsonReport(
   error?: string
 ): string {
   const report: RunReport = {
-    version: 1,
+    reportVersion: 1,
     command,
     exitCode,
     ...(error !== undefined ? { error } : {}),

@@ -95,7 +95,7 @@ const ARTICLE: Record<Kind, string> = {
  *   every string the input uses as an id or a reference. The prefix is only
  *   for people reading the document; nothing reads meaning from an id.
  * - A reference means the first holder of its id among the kinds it may
- *   name: a node's `group` and a group's `parent` the first group, a node's
+ *   name: a node's or a group's `group` the first group, a node's
  *   `lifeline` and `lifelineTo` the first node (which must be a lifeline),
  *   an edge end the
  *   first node, else the first group. One that names nothing suitable is
@@ -347,7 +347,7 @@ interface Ids {
   notes: Notes;
 }
 
-const REFS = ['from', 'to', 'group', 'parent', 'lifeline', 'lifelineTo'];
+const REFS = ['from', 'to', 'group', 'lifeline', 'lifelineTo'];
 
 function newIds(items: Item[], notes: Notes): Ids {
   const taken = new Set<string>();
@@ -424,7 +424,7 @@ function hold(ids: Ids, item: Item): void {
 /** Points a reference at its target's final id, or leaves it out. */
 function resolve(
   item: Item,
-  key: 'group' | 'parent' | 'lifeline' | 'lifelineTo',
+  key: 'group' | 'lifeline' | 'lifelineTo',
   ids: Ids,
   notes: Notes
 ): void {
@@ -447,13 +447,13 @@ function resolve(
   );
 }
 
-/** Breaks every loop in group nesting by leaving out the `parent` of the
+/** Breaks every loop in group nesting by leaving out the `group` of the
  *  loop's member that comes last in `groups`. */
 function breakCycles(groups: Item[], notes: Notes): void {
   const index = new Map<string, number>();
   for (const [i, g] of groups.entries()) index.set(g.id as string, i);
   const parent = groups.map(g =>
-    typeof g.out.parent === 'string' ? (index.get(g.out.parent) ?? -1) : -1
+    typeof g.out.group === 'string' ? (index.get(g.out.group) ?? -1) : -1
   );
   const state = new Uint8Array(groups.length);
   for (let i = 0; i < groups.length; i++) {
@@ -470,11 +470,11 @@ function breakCycles(groups: Item[], notes: Notes): void {
       const g = groups[last] as Item;
       note(
         notes,
-        [...g.path, 'parent'],
+        [...g.path, 'group'],
         'broke-group-cycle',
-        `Groups nest in a loop (${[...loop, j].map(k => JSON.stringify(groups[k]?.id)).join(' -> ')}); left out the parent of "${g.id}".`
+        `Groups nest in a loop (${[...loop, j].map(k => JSON.stringify(groups[k]?.id)).join(' -> ')}); left out the group "${g.id}" nests in.`
       );
-      delete g.out.parent;
+      delete g.out.group;
     }
     for (const k of path) state[k] = 2;
   }
@@ -557,7 +557,7 @@ function build(source: unknown, notes: Notes): DiagramDoc {
     resolve(item, 'lifeline', ids, notes);
     resolve(item, 'lifelineTo', ids, notes);
   }
-  for (const item of allGroups) resolve(item, 'parent', ids, notes);
+  for (const item of allGroups) resolve(item, 'group', ids, notes);
   breakCycles(allGroups, notes);
 
   doc.nodes = nodes.map(finish);

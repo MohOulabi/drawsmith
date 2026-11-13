@@ -77,8 +77,9 @@ const GRID_STYLES: readonly string[] = ['dots', 'lines', 'none'];
 
 /** The grid's size in canvas units when the document gives none. */
 export const GRID_SIZE = 10;
-/** The smallest and largest grid size `setGridSize` writes. */
+/** The smallest grid size `setGridSize` writes. */
 export const GRID_SIZE_MIN = 2;
+/** The largest grid size `setGridSize` writes. */
 export const GRID_SIZE_MAX = 400;
 
 /** The editor's grid as a document keeps it. */

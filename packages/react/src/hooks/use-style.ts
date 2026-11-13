@@ -8,10 +8,10 @@ import {
   type PaletteKey,
 } from '@drawsmith/core';
 import {
-  type ApplyOutcome,
-  type DiagramState,
+  type ApplyResult,
   lookup,
   type RunOptions,
+  type StoreState,
   type StylePatch,
   styleSelection,
 } from '@drawsmith/core/edit';
@@ -46,14 +46,14 @@ export interface StyleValue {
   /** How many elements a change would style: the selection, groups
    *  standing for what they hold, without locked elements. */
   readonly count: number;
-  /** The theme's palette keys, which follow the theme (`var(--ds-<key>)`).
+  /** The theme's palette keys, which follow the theme (`var(--drawsmith-<key>)`).
    *  A hex colour is accepted too, but does not re-theme. */
   readonly palette: readonly PaletteKey[];
   /** Styles the selection as one undo step; `null` clears a field.
    *  `options` are the store's run options: `{ merge: true, ifVersion }`
    *  folds a change into the step before it, as a run of arrow-key steps
    *  in a number field does. */
-  set(patch: StylePatch, options?: RunOptions): ApplyOutcome;
+  setStyle(patch: StylePatch, options?: RunOptions): ApplyResult;
 }
 
 type Fields = Record<string, unknown>;
@@ -86,7 +86,7 @@ function styled(doc: DiagramDoc, selection: readonly Id[]): Id[] {
     else children.set(parent, [id]);
   };
   if (selection.some(id => lookup(doc, id)?.kind === 'group')) {
-    for (const g of doc.groups ?? []) add(g.parent, g.id);
+    for (const g of doc.groups ?? []) add(g.group, g.id);
     for (const n of doc.nodes) add(n.group, n.id);
   }
   const out: Id[] = [];
@@ -145,7 +145,7 @@ export interface StyleSlice {
   count: number;
 }
 
-export function selectStyle(state: DiagramState): StyleSlice {
+export function selectStyle(state: StoreState): StyleSlice {
   const ids = styled(state.doc, state.selection);
   return { values: styleOf(state.doc, ids), count: ids.length };
 }
@@ -164,7 +164,7 @@ export function useStyle(): StyleValue {
     () => ({
       ...slice,
       palette: PALETTE_KEYS,
-      set: (patch: StylePatch, options?: RunOptions) =>
+      setStyle: (patch: StylePatch, options?: RunOptions) =>
         store.run(styleSelection, { style: patch }, options),
     }),
     [slice, store]
@@ -209,7 +209,7 @@ function defaultsOf(kind: Drawn, theme: Theme): StyleDefaults {
 
 const NO_DEFAULTS: StyleDefaults = Object.freeze({});
 
-function kindsOf(state: DiagramState): string {
+function kindsOf(state: StoreState): string {
   const kinds = new Set<Drawn>();
   for (const id of styled(state.doc, state.selection)) {
     const found = lookup(state.doc, id);

@@ -86,7 +86,7 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
@@ -293,7 +293,7 @@ describe('without a pointer', () => {
     const box = await drawn(editor, first as string);
     const view = editor.viewport.visibleRect();
     expect(
-      Math.abs((box?.x ?? 0) + (box?.w ?? 0) / 2 - (view.x + view.width / 2))
+      Math.abs((box?.x ?? 0) + (box?.w ?? 0) / 2 - (view.x + view.w / 2))
     ).toBeLessThan(1);
     expect(document.activeElement).toBe(svg);
   });

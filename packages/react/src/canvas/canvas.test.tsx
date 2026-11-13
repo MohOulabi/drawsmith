@@ -5,7 +5,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useHistory } from '../hooks';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import { Canvas, type CanvasHandle } from './canvas';
 
 afterEach(cleanup);
@@ -35,61 +35,71 @@ describe('Canvas', () => {
     const ref = createRef<CanvasHandle>();
     const { container } = render(
       <StrictMode>
-        <Canvas store={store} ref={ref} title='Plan' />
+        <Canvas store={store} ref={ref} label='Plan' />
       </StrictMode>
     );
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
     const svg = container.querySelector('svg');
     expect(svg?.getAttribute('aria-label')).toBe('Plan');
     expect(svg?.getAttribute('tabindex')).toBe('0');
-    expect(ref.current?.getEditor()?.getStatus()).toBe('ready');
+    expect(ref.current?.getSession()?.getStatus()).toBe('ok');
     act(() => store.select(['a', 'b']));
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       '2 nodes selected'
     );
     // One outline for each selected node.
-    expect(container.querySelectorAll('.ds-overlay rect').length).toBe(2);
+    expect(container.querySelectorAll('.drawsmith-overlay rect').length).toBe(
+      2
+    );
   });
 
-  it('takes its store from the Root it is inside', async () => {
+  it('takes its store from the EditorRoot it is inside', async () => {
     const ref = createRef<CanvasHandle>();
     const { container, getByText } = render(
-      <Root defaultDoc={DOC}>
+      <EditorRoot defaultDoc={DOC}>
         <Undo />
         <Canvas ref={ref} />
-      </Root>
+      </EditorRoot>
     );
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
-    const store = ref.current?.getEditor()?.store;
+    const store = ref.current?.getSession()?.store;
     expect(getByText('Undo')).toHaveProperty('disabled', true);
     act(() => {
       store?.apply([{ op: 'remove', id: 'b' }], { source: 'user' });
     });
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(1)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(1)
     );
     // The button outside the canvas reads the same store.
     expect(getByText('Undo')).toHaveProperty('disabled', false);
     act(() => getByText('Undo').click());
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
   });
 
   it('says what it needs when it has no store', () => {
-    expect(() => render(<Canvas />)).toThrow(/inside <Root>/);
+    expect(() => render(<Canvas />)).toThrow(/inside <EditorRoot>/);
   });
 
   it('lets go of its session when it leaves the page', async () => {
     const store = createDiagramStore({ doc: DOC });
     const ref = createRef<CanvasHandle>();
     const { unmount } = render(<Canvas store={store} ref={ref} />);
-    await waitFor(() => expect(ref.current?.getEditor()).not.toBeNull());
-    const editor = ref.current?.getEditor();
+    await waitFor(() => expect(ref.current?.getSession()).not.toBeNull());
+    const editor = ref.current?.getSession();
     unmount();
     expect(editor?.getScene()).toBeNull();
   });
@@ -101,25 +111,27 @@ describe('the grid', () => {
     const ref = createRef<CanvasHandle>();
     const { container } = render(<Canvas store={store} ref={ref} />);
     await waitFor(() =>
-      expect(container.querySelectorAll('[data-kind="node"]').length).toBe(2)
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
     );
-    expect(container.querySelector('.ds-grid')).toBeNull();
+    expect(container.querySelector('.drawsmith-grid')).toBeNull();
     act(() => {
       store.run(setGrid, { grid: 'lines' });
       store.run(setGridSize, { size: 25 });
     });
     const svg = container.querySelector('svg') as SVGSVGElement;
-    const grid = container.querySelector('.ds-grid');
+    const grid = container.querySelector('.drawsmith-grid');
     // Before the drawing, so the drawing is over it.
     expect(svg.firstElementChild?.tagName.toLowerCase()).toBe('style');
     expect(
-      grid?.nextElementSibling?.querySelector('[data-kind]')
+      grid?.nextElementSibling?.querySelector('[data-drawsmith-kind]')
     ).not.toBeNull();
     expect(svg.getAttribute('data-grid')).toBe('lines');
     const pattern = grid?.querySelector('pattern');
     expect(pattern?.getAttribute('width')).toBe('25');
     act(() =>
-      ref.current?.getEditor()?.viewport.set({ x: 10, y: 20, zoom: 2 })
+      ref.current?.getSession()?.viewport.set({ x: 10, y: 20, zoom: 2 })
     );
     await waitFor(() =>
       expect(pattern?.getAttribute('patternTransform')).toBe(
@@ -132,18 +144,18 @@ describe('the grid', () => {
     expect(grid?.querySelector('rect')?.getAttribute('opacity')).toBe('1');
     // Cells of two pixels on screen are not drawn.
     act(() =>
-      ref.current?.getEditor()?.viewport.set({ x: 0, y: 0, zoom: 0.1 })
+      ref.current?.getSession()?.viewport.set({ x: 0, y: 0, zoom: 0.1 })
     );
     await waitFor(() =>
       expect(grid?.querySelector('rect')?.getAttribute('opacity')).toBe('0')
     );
     // The editor's own drawing: not part of the scene a host exports.
-    const scene = JSON.stringify(ref.current?.getEditor()?.getScene());
+    const scene = JSON.stringify(ref.current?.getSession()?.getScene());
     expect(scene).not.toContain('pattern');
     act(() => {
       store.run(setGrid, { grid: 'none' });
     });
-    expect(container.querySelector('.ds-grid')).toBeNull();
+    expect(container.querySelector('.drawsmith-grid')).toBeNull();
     expect(svg.hasAttribute('data-grid')).toBe(false);
   });
 });

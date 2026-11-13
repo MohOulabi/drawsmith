@@ -35,7 +35,7 @@ async function setup(): Promise<{ renders: () => number }> {
 }
 
 function outline(): HTMLElement {
-  return document.querySelector('.ds-ui-minimap-frame') as HTMLElement;
+  return document.querySelector('.drawsmith-ui-minimap-frame') as HTMLElement;
 }
 
 describe('fitMapping', () => {
@@ -83,7 +83,7 @@ describe('Minimap', () => {
     const m = fitMapping(g.bounds, 200, 140);
     const middle = () => {
       const r = editor.viewport.visibleRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     };
     // A press on the picture's point for canvas (300, 20).
     const at = (x: number, y: number) => ({
@@ -110,7 +110,7 @@ describe('Minimap', () => {
     if (!editor || !r) throw new Error('no view');
     fireEvent.keyDown(map, { key: 'ArrowRight' });
     const after = editor.viewport.visibleRect();
-    expect(after.x - r.x).toBeCloseTo(r.width * 0.1, 3);
+    expect(after.x - r.x).toBeCloseTo(r.w * 0.1, 3);
   });
 
   it('collapses with its button', async () => {

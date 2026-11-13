@@ -31,7 +31,7 @@ const FRAMES: DiagramDoc = doc({
   groups: [
     { id: 'f1', label: 'One' },
     { id: 'f2', label: 'Two' },
-    { id: 'f3', parent: 'f2' },
+    { id: 'f3', group: 'f2' },
   ],
 });
 
@@ -48,7 +48,7 @@ describe('setGroup', () => {
 
   it('nests a frame in another', () => {
     const r = pure(FRAMES, setGroup, { ids: ['f2'], group: 'f1' });
-    expect(r.doc.groups?.find(g => g.id === 'f2')?.parent).toBe('f1');
+    expect(r.doc.groups?.find(g => g.id === 'f2')?.group).toBe('f1');
     const out = pure(FRAMES, setGroup, { ids: ['f3'], group: null });
     expect(out.doc.groups?.find(g => g.id === 'f3')).toEqual({ id: 'f3' });
   });
@@ -71,7 +71,7 @@ describe('setGroup', () => {
     });
     expect(r.doc.groups?.find(g => g.id === 'f3')).toEqual({
       id: 'f3',
-      parent: 'f2',
+      group: 'f2',
       ...box,
     });
     // f2 still holds d and f3; f1 keeps k, which is locked and stays.
@@ -119,7 +119,7 @@ describe('frameSelection', () => {
 
   it('frames members of a frame inside that frame', () => {
     const r = pure(FRAMES, frameSelection, { ids: ['d', 'f3'] });
-    expect(r.doc.groups?.at(-1)?.parent).toBe('f2');
+    expect(r.doc.groups?.at(-1)?.group).toBe('f2');
   });
 });
 

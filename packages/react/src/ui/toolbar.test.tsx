@@ -56,7 +56,7 @@ describe('Toolbar', () => {
         <Toolbar />
       </Kit>
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     const tidy = () => screen.getByRole('button', { name: /^Tidy up/ });
     await waitFor(() =>
       expect(tidy().getAttribute('aria-disabled')).toBeNull()
@@ -192,12 +192,12 @@ describe('Toolbar', () => {
       </Kit>
     );
     const bar = screen.getByRole('toolbar');
-    expect(bar.className).toBe('ds-ui-toolbar bar-horizontal');
+    expect(bar.className).toBe('drawsmith-ui-toolbar bar-horizontal');
     expect(screen.getByTestId('own').parentElement).toBe(bar);
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(clicks).toEqual(['share']);
     const duplicate = screen.getByRole('button', { name: 'Duplicate' });
-    expect(duplicate.className).toBe('ds-ui-button off');
+    expect(duplicate.className).toBe('drawsmith-ui-button off');
     expect(duplicate.querySelector('b')?.textContent).toBe('D');
   });
 });

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGlyph } from '../src/read/svg.ts';
 import type { BuiltinIcon } from '../src/types.ts';
-import { CATALOGUE, type CatalogueEntry } from './catalogue.ts';
+import { CATALOG, type CatalogEntry } from './catalog.ts';
 
 const MODULES = join(import.meta.dirname, '..', 'node_modules');
 
@@ -48,17 +48,17 @@ function phosphorMarkup(original: string): string {
 }
 
 /** One catalogue entry read from its library. */
-export async function readEntry(entry: CatalogueEntry): Promise<BuiltinIcon> {
+export async function readEntry(entry: CatalogEntry): Promise<BuiltinIcon> {
   const markup =
-    entry.source === 'lucide'
+    entry.library === 'lucide'
       ? await lucideMarkup(entry.original)
       : phosphorMarkup(entry.original);
   const read = readGlyph(markup, { mode: 'mono' });
   if (!read.ok)
-    throw new Error(`${entry.source} ${entry.original}: ${read.reason}`);
+    throw new Error(`${entry.library} ${entry.original}: ${read.reason}`);
   return {
     name: entry.name,
-    source: entry.source,
+    library: entry.library,
     original: entry.original,
     ...read.glyph,
   };
@@ -66,7 +66,7 @@ export async function readEntry(entry: CatalogueEntry): Promise<BuiltinIcon> {
 
 /** Every built-in icon, in catalogue order. */
 export async function readAll(): Promise<BuiltinIcon[]> {
-  return Promise.all(CATALOGUE.map(readEntry));
+  return Promise.all(CATALOG.map(readEntry));
 }
 
 /** The versions of the libraries the icons are read from. */

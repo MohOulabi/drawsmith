@@ -29,8 +29,8 @@
   ],
   "groups": [
     { "id": "g_hr", "label": "People team", "frame": false },
-    { "id": "g_it_accounts", "label": "Accounts", "parent": "g_it", "frame": false },
-    { "id": "g_it_hardware", "label": "Hardware", "parent": "g_it", "frame": false },
+    { "id": "g_it_accounts", "label": "Accounts", "group": "g_it", "frame": false },
+    { "id": "g_it_hardware", "label": "Hardware", "group": "g_it", "frame": false },
     { "id": "g_it", "label": "IT", "frame": false }
   ],
   "meta": { "editor": { "grid": "lines" } }

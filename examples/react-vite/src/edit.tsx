@@ -9,11 +9,11 @@ import {
   Canvas,
   type CanvasHandle,
   describeSelection,
+  EditorRoot,
   type NodeSpec,
-  Root,
   useCommand,
   useContextMenu,
-  useDiagram,
+  useDoc,
   useHistory,
   usePlace,
   useSelection,
@@ -51,10 +51,10 @@ async function sampleDoc(id: string) {
 }
 
 /** The smallest host: undo and redo, and what is selected. Each control is
- *  a value and a setter from a hook, read from the `Root` it sits in. */
+ *  a value and a setter from a hook, read from the `EditorRoot` it sits in. */
 function Chrome() {
   const { canUndo, canRedo, undo, redo } = useHistory();
-  const { doc } = useDiagram();
+  const { doc } = useDoc();
   const { ids } = useSelection();
   return (
     <div className='edit-tools'>
@@ -76,7 +76,7 @@ function ToolSwitch() {
   return (
     <div className='edit-tools'>
       {tools
-        .filter(t => t.name !== 'connect-many')
+        .filter(t => t.name !== 'connectMany')
         .map(t => (
           <button
             key={t.name}
@@ -264,17 +264,17 @@ function EditPage() {
   const canvas = (i: number) => (
     <Canvas
       className='edit-canvas'
-      title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
+      label={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
       ref={handle => {
         canvases.current[i] = handle;
       }}
     />
   );
   // The controls in the bar and the strip sit in the first canvas's
-  // `Root`, so the hooks reach its session; a second canvas has a `Root`
+  // `EditorRoot`, so the hooks reach its session; a second canvas has an `EditorRoot`
   // of its own.
   return (
-    <Root store={first}>
+    <EditorRoot store={first}>
       <div className='edit-page'>
         <header className='bar'>
           <div className='brand'>
@@ -299,10 +299,12 @@ function EditPage() {
         <Strip />
         <main className={TWO ? 'edit-main two' : 'edit-main'}>
           {canvas(0)}
-          {stores[1] ? <Root store={stores[1]}>{canvas(1)}</Root> : null}
+          {stores[1] ? (
+            <EditorRoot store={stores[1]}>{canvas(1)}</EditorRoot>
+          ) : null}
         </main>
       </div>
-    </Root>
+    </EditorRoot>
   );
 }
 

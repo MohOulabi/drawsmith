@@ -199,7 +199,7 @@ describe('fuzz', { timeout: 60_000 }, () => {
       '{"version":1,"nodes":[{"id":"a","__proto__":{"polluted":1}}],"edges":[]}',
       '{"version":1,"nodes":[],"edges":[],"meta":{"a":{"__proto__":{"polluted":1}}}}',
       '{"version":1,"nodes":[{"id":"a","style":{"__proto__":{"color":"teal"}}}],"edges":[]}',
-      '{"version":1,"nodes":[],"edges":[],"groups":[{"id":"constructor","parent":"prototype"},{"id":"prototype"}]}',
+      '{"version":1,"nodes":[],"edges":[],"groups":[{"id":"constructor","group":"prototype"},{"id":"prototype"}]}',
     ];
     const results = texts.map(t => validateDoc(JSON.parse(t)));
     for (const r of results.slice(0, 4)) {

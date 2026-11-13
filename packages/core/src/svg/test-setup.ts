@@ -10,7 +10,7 @@ import { createTableMeasurer } from '../text/measure';
 import type { Theme } from '../theme/theme';
 import type { IconSet } from './icons';
 import { type Measured, measure } from './measure/measure';
-import { type RenderOptions, renderSvg } from './render/render-svg';
+import { type RenderSvgOptions, renderSvg } from './render/render-svg';
 import { buildScene } from './scene/build';
 import type { Scene } from './scene/types';
 import { gridLayout } from './test-grid';
@@ -33,7 +33,7 @@ export function drawDoc(
   options: {
     columns?: number;
     theme?: Theme;
-    render?: RenderOptions;
+    render?: RenderSvgOptions;
     /** Lay the document out as a sequence diagram instead of on a grid. */
     sequence?: boolean;
     icons?: IconSet;

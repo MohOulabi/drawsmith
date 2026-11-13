@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `filter`: Lucide's `funnel`. */
 export const filterIcon: BuiltinIcon = {
   name: 'filter',
-  source: 'lucide',
+  library: 'lucide',
   original: 'funnel',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -252,7 +252,7 @@
       "additionalProperties": false
     },
     "DiagramGroup": {
-      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members point to their innermost group with `group`.",
+      "description": "A group: nodes that belong together, with nesting. It is drawn as a frame (a labelled region behind its members) unless `frame` is false. Mermaid subgraphs, composite states, sequence `box` blocks and network zones are groups. Members, nodes and nested groups alike, point to their innermost group with `group`.",
       "type": "object",
       "properties": {
         "id": {
@@ -264,8 +264,8 @@
           "type": "string",
           "maxLength": 10000
         },
-        "parent": {
-          "description": "Id of the group this one is nested in. The nesting must not form a cycle. Absent: a top-level group.",
+        "group": {
+          "description": "Id of the group this one is nested in, named as a node names its group. The nesting must not form a cycle. Absent: a top-level group.",
           "$ref": "#/$defs/Id"
         },
         "frame": {
@@ -369,7 +369,7 @@
           "maximum": 1000000
         },
         "group": {
-          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's `parent`. Absent: in no group.",
+          "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
           "$ref": "#/$defs/Id"
         },
         "style": {

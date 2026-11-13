@@ -69,7 +69,7 @@ describe('state diagrams', () => {
     );
     expect(r.doc.groups).toEqual([
       { id: 'First', label: 'First' },
-      { id: 'Inner', label: 'Inner', parent: 'First' },
+      { id: 'Inner', label: 'Inner', group: 'First' },
     ]);
     expect(r.doc.nodes.map(n => [n.id, n.group])).toEqual([
       ['start:', undefined],

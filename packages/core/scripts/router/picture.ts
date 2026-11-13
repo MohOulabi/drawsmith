@@ -41,7 +41,7 @@ if (!out) {
   process.exit(1);
 }
 
-const COLOURS = [
+const COLORS = [
   '#2563eb',
   '#059669',
   '#d97706',
@@ -97,7 +97,7 @@ function svg(f: Fixture, routes: RoutedEdge[], title: string): string {
   }
   routes.forEach((r, i) => {
     const bad = hit.has(r.id);
-    const c = bad ? '#dc2626' : (COLOURS[i % COLOURS.length] as string);
+    const c = bad ? '#dc2626' : (COLORS[i % COLORS.length] as string);
     parts.push(
       `<polyline points="${poly(r.points)}" fill="none" stroke="${c}" stroke-width="${bad ? 3 : 1.5}" stroke-linejoin="round"/>`
     );

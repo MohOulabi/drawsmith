@@ -836,7 +836,7 @@ describe('references', () => {
     `);
   });
 
-  it('group, parent and lifeline that name nothing suitable', () => {
+  it('groups and lifelines that name nothing suitable', () => {
     expect(
       run(
         doc({
@@ -846,7 +846,7 @@ describe('references', () => {
             { id: 'life', shape: 'lifeline' },
             { id: 'bar', lifeline: 'life', group: 'g' },
           ],
-          groups: [{ id: 'g', parent: 'b' }],
+          groups: [{ id: 'g', group: 'b' }],
         })
       )
     ).toMatchInlineSnapshot(`
@@ -881,7 +881,7 @@ describe('references', () => {
           "nodes[0].group | dropped-reference | No group has the id "nope". Left out.",
           "nodes[0].lifeline | dropped-reference | No lifeline node has the id "b". Left out.",
           "nodes[1].group | dropped-reference | No group has the id "a". Left out.",
-          "groups[0].parent | dropped-reference | No group has the id "b". Left out.",
+          "groups[0].group | dropped-reference | No group has the id "b". Left out.",
         ],
       }
     `);
@@ -956,16 +956,14 @@ describe('references', () => {
     `);
   });
 
-  it('group nesting loops are broken at the last group in the loop', () => {
+  it('a group that names its enclosing group with parent', () => {
     expect(
       run(
         doc({
           groups: [
-            { id: 'self', parent: 'self' },
-            { id: 'x', parent: 'z' },
-            { id: 'y', parent: 'x' },
-            { id: 'z', parent: 'y' },
-            { id: 'w', parent: 'z' },
+            { id: 'outer' },
+            { id: 'inner', parent: 'outer' },
+            { id: 'both', group: 'outer', parent: 'inner' },
           ],
         })
       )
@@ -975,22 +973,20 @@ describe('references', () => {
           "edges": [],
           "groups": [
             {
-              "id": "self",
+              "id": "outer",
             },
             {
-              "id": "x",
-              "parent": "z",
+              "group": "outer",
+              "id": "inner",
             },
             {
-              "id": "y",
-              "parent": "x",
-            },
-            {
-              "id": "z",
-            },
-            {
-              "id": "w",
-              "parent": "z",
+              "group": "outer",
+              "id": "both",
+              "meta": {
+                "$drawsmith": {
+                  "parent": "inner",
+                },
+              },
             },
           ],
           "nodes": [
@@ -1004,8 +1000,63 @@ describe('references', () => {
           "version": 1,
         },
         "notes": [
-          "groups[0].parent | broke-group-cycle | Groups nest in a loop ("self" -> "self"); left out the parent of "self".",
-          "groups[3].parent | broke-group-cycle | Groups nest in a loop ("x" -> "z" -> "y" -> "x"); left out the parent of "z".",
+          "groups[1].parent | converted | Read "parent" as "group".",
+          "groups[2].parent | kept-unknown-field | "parent" is not a field this release knows; kept under meta.",
+        ],
+      }
+    `);
+  });
+
+  it('group nesting loops are broken at the last group in the loop', () => {
+    expect(
+      run(
+        doc({
+          groups: [
+            { id: 'self', group: 'self' },
+            { id: 'x', group: 'z' },
+            { id: 'y', group: 'x' },
+            { id: 'z', group: 'y' },
+            { id: 'w', group: 'z' },
+          ],
+        })
+      )
+    ).toMatchInlineSnapshot(`
+      {
+        "doc": {
+          "edges": [],
+          "groups": [
+            {
+              "id": "self",
+            },
+            {
+              "group": "z",
+              "id": "x",
+            },
+            {
+              "group": "x",
+              "id": "y",
+            },
+            {
+              "id": "z",
+            },
+            {
+              "group": "z",
+              "id": "w",
+            },
+          ],
+          "nodes": [
+            {
+              "id": "a",
+            },
+            {
+              "id": "b",
+            },
+          ],
+          "version": 1,
+        },
+        "notes": [
+          "groups[0].group | broke-group-cycle | Groups nest in a loop ("self" -> "self"); left out the group "self" nests in.",
+          "groups[3].group | broke-group-cycle | Groups nest in a loop ("x" -> "z" -> "y" -> "x"); left out the group "z" nests in.",
         ],
       }
     `);

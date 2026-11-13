@@ -76,7 +76,7 @@ describe('architecture diagrams', () => {
       ],
       groups: [
         { id: 'api', label: 'API' },
-        { id: 'inner', label: 'Inner', parent: 'api' },
+        { id: 'inner', label: 'Inner', group: 'api' },
       ],
     });
     expect(r.warnings.map(w => w.code)).toEqual(['unsupported-feature']);

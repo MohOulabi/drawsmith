@@ -1,6 +1,6 @@
 /* One tab stop for a set of controls: the arrow keys move between them
    (mirrored right to left), Home and End go to the ends, and Tab leaves.
-   Items are the elements marked `data-ds-ui-item` inside the root; each
+   Items are the elements marked `data-drawsmith-ui-item` inside the root; each
    renders with `tabIndex={-1}` and the one to come back to is given 0
    here, so React never fights over the attribute. */
 
@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { isRtl } from './floating';
 
-const ITEM = '[data-ds-ui-item]';
+const ITEM = '[data-drawsmith-ui-item]';
 
 /** The items of `root`, in order. */
 export function itemsOf(root: HTMLElement): HTMLElement[] {

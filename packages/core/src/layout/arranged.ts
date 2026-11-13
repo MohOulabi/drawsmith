@@ -7,7 +7,9 @@
 
    This file is its own entry, `@drawsmith/core/layout/arranged`, which
    layout-doc.ts loads on demand, so a page that only lays documents out
-   afresh or draws positions as given never loads the keeper. */
+   afresh or draws positions as given never loads the keeper. Its
+   functions are for layout, not hosts, so they are tagged @internal and
+   left out of the declaration files. */
 
 import { type ArrangeBox, type ArrangeFrame, arrange } from '../arrange';
 import type {
@@ -21,7 +23,7 @@ import type { DiagramDoc, Id } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { finish } from './finish';
 import { frameInsets, frameMinWidth, type Prepared, prepare } from './graph';
-import type { LayoutDocOptions, LayoutOutcome } from './layout-doc';
+import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
 import { type LayoutNote, layoutNote } from './notes';
 import type { PlacedBoxes } from './positioned';
 
@@ -46,6 +48,7 @@ export interface Arranged {
  * an earlier layout of this diagram) starts where it was and makes room if
  * it grew; any other node is new. Also gives the document to route, with
  * the waypoints dropped from edges whose ends were placed or moved.
+ * @internal
  */
 export function placeKept(
   doc: DiagramDoc,
@@ -223,7 +226,8 @@ function count(n: number): string {
  *  the document or in `o.previous`: boxes from `placeKept`, edges from
  *  `route` (layout's call into routing, which is loaded on demand), every
  *  number rounded. Undefined when no visible node has a place, so the
- *  caller lays the document out afresh. */
+ *  caller lays the document out afresh.
+ *  @internal */
 export async function layoutKept(
   doc: DiagramDoc,
   sizes: Sizes,
@@ -237,7 +241,7 @@ export async function layoutKept(
     sizes: Sizes,
     shapes: ShapeRegistry
   ) => Promise<EdgePath[]>
-): Promise<LayoutOutcome | undefined> {
+): Promise<LayoutDocResult | undefined> {
   const earlier = new Map((o.previous?.nodes ?? []).map(n => [n.id, n]));
   if (
     !doc.nodes.some(

@@ -9,7 +9,7 @@ import { fromMermaid } from '@drawsmith/core/mermaid';
 import { pngFormat } from '@drawsmith/export/browser';
 import type { CanvasHandle } from '@drawsmith/react/edit';
 import {
-  type ColourPickerProps,
+  type ColorPickerProps,
   Editor,
   ExportButton,
   type ExportFormat,
@@ -61,10 +61,10 @@ const PNG_FORMATS: Record<
   Language,
   (defaults: readonly ExportFormat[]) => ExportFormat[]
 > = {
-  en: d => [...d, pngFormat({ scale: 2, background: 'transparent' })],
+  en: d => [...d, pngFormat({ scale: 2, background: false })],
   ar: d => [
     ...d,
-    pngFormat({ scale: 2, background: 'transparent', label: 'صورة PNG' }),
+    pngFormat({ scale: 2, background: false, label: 'صورة PNG' }),
   ],
 };
 
@@ -152,10 +152,10 @@ function KitPage() {
             store={store}
             ref={canvas}
             {...(arabic ? { labels: EDITOR_AR, uiLabels: UI_AR } : {})}
-            inspector={<Inspector colourPicker={BrowserPicker} />}
-            export={
+            inspector={<Inspector colorPicker={BrowserPicker} />}
+            exportButton={
               <ExportButton
-                buttonClassName='ds-ui-editor-export'
+                buttonClassName='drawsmith-ui-editor-export'
                 formats={PNG_FORMATS[language]}
               />
             }
@@ -172,7 +172,7 @@ const PageWordsContext = createContext<PageWords>(PAGE_EN);
 /** The page's own colour picker in the inspector's slot: the browser's.
  *  It sets the colour once a person has chosen, not at every step of a
  *  drag inside the picker, so a choice is one undo step. */
-function BrowserPicker(props: ColourPickerProps) {
+function BrowserPicker(props: ColorPickerProps) {
   const page = useContext(PageWordsContext);
   const { onChange } = props;
   const input = useRef<HTMLInputElement>(null);

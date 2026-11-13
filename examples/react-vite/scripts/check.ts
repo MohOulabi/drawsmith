@@ -114,15 +114,15 @@ const FIRST_PAINT = `(() => {
   const ch = new MessageChannel();
   ch.port1.onmessage = () => {
     const views = [];
-    for (const root of document.querySelectorAll('.ds-view')) {
+    for (const root of document.querySelectorAll('.drawsmith-view')) {
       const svg = root.querySelector('svg');
-      const nodes = svg ? svg.querySelectorAll('[data-kind="node"]') : [];
+      const nodes = svg ? svg.querySelectorAll('[data-drawsmith-kind="node"]') : [];
       if (!svg || nodes.length === 0) { views.push(null); continue; }
       const s = svg.getBoundingClientRect();
       const places = {};
       for (const n of [...nodes].slice(0, 12)) {
         const r = n.getBoundingClientRect();
-        places[n.getAttribute('data-id')] = [r.left - s.left, r.top - s.top, r.width, r.height];
+        places[n.getAttribute('data-drawsmith-id')] = [r.left - s.left, r.top - s.top, r.width, r.height];
       }
       views.push({ size: [s.width, s.height], places });
     }
@@ -214,10 +214,10 @@ try {
     await Bun.write(join(shots, `${name}.png`), await browser.screenshot(clip));
   }
 
-  const PLAY = '.canvas .ds-view';
+  const PLAY = '.canvas .drawsmith-view';
   const nodeCount = (sel: string) =>
     evaluate<number>(
-      `document.querySelectorAll('${sel} [data-kind="node"]').length`
+      `document.querySelectorAll('${sel} [data-drawsmith-kind="node"]').length`
     );
 
   /** The view of a diagram, read back from its transform. */
@@ -255,10 +255,10 @@ try {
   const overflowing = (sel: string) =>
     evaluate<string[]>(`(() => {
       const out = [];
-      for (const g of document.querySelectorAll('${sel} [data-kind="node"]')) {
+      for (const g of document.querySelectorAll('${sel} [data-drawsmith-kind="node"]')) {
         // The shape's outline; an icon node has none, its label being
         // under the glyph rather than in a box.
-        const path = g.querySelector('.ds-shape path');
+        const path = g.querySelector('.drawsmith-shape path');
         if (!path) continue;
         // Screen boxes, so transforms on either element do not matter; a
         // pixel of slack for antialiasing.
@@ -268,7 +268,7 @@ try {
           if (getComputedStyle(t).display === 'none') continue;
           const b = t.getBoundingClientRect();
           if (b.left < box.left - 1 || b.right > box.right + 1)
-            out.push(g.dataset.id + ': ' + t.textContent + ' (' + b.width.toFixed(1) + ' in ' + box.width.toFixed(1) + ')');
+            out.push(g.dataset.drawsmithId + ': ' + t.textContent + ' (' + b.width.toFixed(1) + ' in ' + box.width.toFixed(1) + ')');
         }
       }
       return out;
@@ -325,14 +325,14 @@ try {
     // anything is checked.
     await browser.goto(ORIGIN);
     await until(
-      `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+      `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
     );
     await Bun.sleep(1500);
     errors.length = 0;
   }
   await browser.goto(ORIGIN);
   const loaded = await until(
-    `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+    `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
   );
   await evaluate('document.fonts.ready.then(() => true)');
   check('the first sample is drawn', loaded);
@@ -458,7 +458,7 @@ try {
     server.delayFonts(4000);
     await browser.goto(`${ORIGIN}/?fonts-late`);
     await until(
-      `document.querySelector('${PLAY}')?.dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+      `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     await settle();
     const early = await evaluate<{ picture: string; loaded: boolean }>(
@@ -483,7 +483,7 @@ try {
     );
     await browser.goto(ORIGIN);
     await until(
-      `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+      `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
     );
     await evaluate('document.fonts.ready.then(() => true)');
   }
@@ -595,7 +595,7 @@ try {
 
   // Theme.
   console.log('\ntheme');
-  const fillOf = `getComputedStyle(document.querySelector('${PLAY} [data-kind="background"] path')).fill + ' / ' + getComputedStyle(document.querySelector('${PLAY} [data-kind="node"] text')).fill`;
+  const fillOf = `getComputedStyle(document.querySelector('${PLAY} [data-drawsmith-kind="background"] path')).fill + ' / ' + getComputedStyle(document.querySelector('${PLAY} [data-drawsmith-kind="node"] text')).fill`;
   await evaluate(
     `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === 'Light').click()`
   );
@@ -638,7 +638,7 @@ try {
     check(`${id}: no label overflows its node`, o.length === 0, o.join('; '));
     if (name === '12-icons') {
       const glyphs = await evaluate<number>(
-        `document.querySelectorAll('${PLAY} [data-kind="node"] .ds-icon').length`
+        `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"] .drawsmith-icon').length`
       );
       check(
         'every architecture service draws its icon',
@@ -668,11 +668,11 @@ try {
   for (const label of ['Sequence: OAuth', 'Class', 'ER', 'State', 'Mind map']) {
     await showSample(label);
     const drawn = await evaluate<{ status: string; nodes: number }>(
-      `({ status: document.querySelector('${PLAY}').dataset.status, nodes: document.querySelectorAll('${PLAY} [data-kind="node"]').length })`
+      `({ status: document.querySelector('${PLAY}').dataset.drawsmithStatus, nodes: document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length })`
     );
     check(
       `${label}: drawn`,
-      drawn.status === 'ready' && drawn.nodes > 0,
+      drawn.status === 'ok' && drawn.nodes > 0,
       `${drawn.status}, ${drawn.nodes} nodes`
     );
   }
@@ -725,13 +725,13 @@ try {
       span.style.cssText = 'position: absolute; left: 0; top: 0; white-space: pre; visibility: hidden; unicode-bidi: plaintext';
       document.body.append(span);
       for (const t of g.querySelectorAll('text')) {
-        const item = t.closest('[data-kind]');
+        const item = t.closest('[data-drawsmith-kind]');
         if (!item || !t.textContent) continue;
-        const kind = item.getAttribute('data-kind');
+        const kind = item.getAttribute('data-drawsmith-kind');
         // How far the line's box reaches outside its node's shape, on
         // screen; zero inside.
         let outside = 0;
-        const shape = kind === 'node' ? item.querySelector('.ds-shape path') : null;
+        const shape = kind === 'node' ? item.querySelector('.drawsmith-shape path') : null;
         if (shape) {
           const s = shape.getBoundingClientRect();
           const b = t.getBoundingClientRect();
@@ -750,7 +750,7 @@ try {
         span.style.letterSpacing = style.letterSpacing;
         span.textContent = t.textContent;
         const width = span.getBoundingClientRect().width;
-        out.push({ key: kind + ':' + item.getAttribute('data-id'), text: t.textContent, width, zoom, outside });
+        out.push({ key: kind + ':' + item.getAttribute('data-drawsmith-id'), text: t.textContent, width, zoom, outside });
       }
       span.remove();
       return out;
@@ -816,12 +816,12 @@ try {
       const out = new Map();
       const view = root.querySelector('svg > g');
       const zoom = view ? +(/scale(([-d.e]+))/.exec(view.getAttribute('transform') ?? '')?.[1] ?? 1) : 1;
-      for (const g of root.querySelectorAll('[data-kind="node"]')) {
+      for (const g of root.querySelectorAll('[data-drawsmith-kind="node"]')) {
         const r = g.getBoundingClientRect();
         const bb = g.getBBox();
         const t = getComputedStyle(g).transform;
         const m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
-        out.set(g.dataset.id + ' ' + g.getAttribute('class'), [r.left, r.top, r.right, r.bottom, (bb.x * m.a + m.e) * zoom, (bb.y * m.d + m.f) * zoom]);
+        out.set(g.dataset.drawsmithId + ' ' + g.getAttribute('class'), [r.left, r.top, r.right, r.bottom, (bb.x * m.a + m.e) * zoom, (bb.y * m.d + m.f) * zoom]);
       }
       return out;
     };
@@ -950,11 +950,11 @@ try {
     // not in it, so following the growing bounds moves nothing.
     const boxes = () => {
       const out = new Map();
-      for (const g of root.querySelectorAll('g.ds-node[data-kind="node"]')) {
+      for (const g of root.querySelectorAll('g.drawsmith-node[data-drawsmith-kind="node"]')) {
         const bb = g.getBBox();
         const t = getComputedStyle(g).transform;
         const m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
-        out.set(g.dataset.id, { x: bb.x * m.a + m.e, y: bb.y * m.d + m.f, w: bb.width * m.a, h: bb.height * m.d });
+        out.set(g.dataset.drawsmithId, { x: bb.x * m.a + m.e, y: bb.y * m.d + m.f, w: bb.width * m.a, h: bb.height * m.d });
       }
       return out;
     };
@@ -1145,15 +1145,15 @@ try {
   // Wait for the drawing the text starts, then for it to end: read at
   // once, the page may not have taken the text in yet.
   await until(
-    `document.querySelector('${PLAY}').hasAttribute('aria-busy') || document.querySelector('${PLAY}').dataset.status !== 'unsupported'`
+    `document.querySelector('${PLAY}').hasAttribute('aria-busy') || document.querySelector('${PLAY}').dataset.drawsmithStatus !== 'unsupported'`
   );
   await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
   const status = await evaluate<string>(
-    `document.querySelector('${PLAY}').dataset.status`
+    `document.querySelector('${PLAY}').dataset.drawsmithStatus`
   );
   check(
     'a broken flowchart does not crash',
-    ['ready', 'empty', 'error'].includes(status),
+    ['ok', 'empty', 'error'].includes(status),
     status
   );
   await type('');
@@ -1179,8 +1179,8 @@ try {
         t.dispatchEvent(new Event('input', { bubbles: true }));
         const tick = () => {
           const root = document.querySelector('${PLAY}');
-          const first = root.querySelector('[data-kind="node"][data-id="n0"]');
-          if (first && first.textContent === 'Run ${run}' && root.querySelectorAll('[data-kind="node"]').length === ${n})
+          const first = root.querySelector('[data-drawsmith-kind="node"][data-drawsmith-id="n0"]');
+          if (first && first.textContent === 'Run ${run}' && root.querySelectorAll('[data-drawsmith-kind="node"]').length === ${n})
             requestAnimationFrame(() => resolve(performance.now() - start));
           else requestAnimationFrame(tick);
         };
@@ -1229,7 +1229,7 @@ try {
       const base = ${JSON.stringify(flowchart(n, 0))};
       // A long name wraps onto two lines; join them back with a space.
       const label = () => {
-        const first = document.querySelector('${PLAY} [data-id="n0"]');
+        const first = document.querySelector('${PLAY} [data-drawsmith-id="n0"]');
         return first ? [...first.querySelectorAll('text')].map(x => x.textContent).join(' ') : '';
       };
       const shown = [];
@@ -1293,7 +1293,7 @@ try {
     `[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Large: 2,000 services').click()`
   );
   const largeDrawn = await until(
-    `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy') && !!document.querySelector('${PLAY} [data-id="web_bff"]')`,
+    `document.querySelector('${PLAY}').dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy') && !!document.querySelector('${PLAY} [data-drawsmith-id="web_bff"]')`,
     120_000
   );
   check('the large sample is drawn', largeDrawn);
@@ -1413,14 +1413,14 @@ try {
         const svg = document.querySelector('${PLAY} svg');
         const v = svg.getBoundingClientRect();
         const out = [];
-        for (const g of svg.querySelectorAll('[data-kind]')) {
+        for (const g of svg.querySelectorAll('[data-drawsmith-kind]')) {
           if (getComputedStyle(g).display === 'none') continue;
           const r = g.getBoundingClientRect();
           if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) continue;
           const text = [...g.querySelectorAll('text')].some(t => getComputedStyle(t).display !== 'none');
-          out.push(g.getAttribute('class') + ':' + g.dataset.id + (text ? ':text' : ''));
+          out.push(g.getAttribute('class') + ':' + g.dataset.drawsmithId + (text ? ':text' : ''));
         }
-        const far = svg.querySelector('.ds-far');
+        const far = svg.querySelector('.drawsmith-far');
         const merged = far && getComputedStyle(far).display !== 'none';
         return (svg.getAttribute('data-far') ?? '0') + (merged ? ' merged' : '') + '\\n' + out.sort().join('\\n');
       })()`);
@@ -1521,17 +1521,17 @@ try {
     }>(`(() => {
       const svg = document.querySelector('${PLAY} svg');
       let nodes = 0;
-      for (const p of svg.querySelectorAll('.ds-far [data-part="node"] path'))
+      for (const p of svg.querySelectorAll('.drawsmith-far [data-drawsmith-part="node"] path'))
         if (p.getAttribute('fill') !== 'none') nodes += (p.getAttribute('d').match(/M/g) || []).length;
-      const alone = [...svg.querySelectorAll('[data-kind]')].filter(g => getComputedStyle(g).display !== 'none').length;
+      const alone = [...svg.querySelectorAll('[data-drawsmith-kind]')].filter(g => getComputedStyle(g).display !== 'none').length;
       // Items kept in the page but not shown cost nothing to draw.
       const shown = [...svg.querySelectorAll('*')].filter(e => {
-        const item = e.closest('[data-kind]');
+        const item = e.closest('[data-drawsmith-kind]');
         return !item || getComputedStyle(item).display !== 'none';
       });
       const where = {};
-      for (const c of svg.querySelector('.ds-far')?.children ?? []) {
-        const k = (c.getAttribute('class') || '') + (c.dataset.part ? ':' + c.dataset.part : '') + (c.getAttribute('transform') ? ':moved' : '');
+      for (const c of svg.querySelector('.drawsmith-far')?.children ?? []) {
+        const k = (c.getAttribute('class') || '') + (c.dataset.drawsmithPart ? ':' + c.dataset.drawsmithPart : '') + (c.getAttribute('transform') ? ':moved' : '');
         where[k] = (where[k] || 0) + 1;
       }
       return { level: svg.getAttribute('data-far'), nodes, elements: shown.length, alone, where: JSON.stringify(where) };
@@ -1567,8 +1567,8 @@ try {
       await settle();
       const at = await evaluate<{ id: string | null; shown: boolean }>(`(() => {
         const el = document.activeElement;
-        const item = el?.closest('[data-kind="node"]');
-        return { id: el?.getAttribute('data-focus') ?? null, shown: !!item && getComputedStyle(item).display !== 'none' && item.getBoundingClientRect().width > 0 && !!document.querySelector('${PLAY} .ds-focus-ring') };
+        const item = el?.closest('[data-drawsmith-kind="node"]');
+        return { id: el?.getAttribute('data-focus') ?? null, shown: !!item && getComputedStyle(item).display !== 'none' && item.getBoundingClientRect().width > 0 && !!document.querySelector('${PLAY} .drawsmith-focus-ring') };
       })()`);
       farWalk.push(at.id ?? '-');
       farShown &&= at.shown;
@@ -1625,12 +1625,12 @@ try {
 
   // The article: the page scrolls over fitted diagrams.
   console.log('\narticle');
-  const ART = '.article .ds-view';
+  const ART = '.article .drawsmith-view';
   const count = await evaluate<number>(
     `document.querySelectorAll('${ART}').length`
   );
   await until(
-    `[...document.querySelectorAll('${ART}')].every(d => d.dataset.status === 'ready')`
+    `[...document.querySelectorAll('${ART}')].every(d => d.dataset.drawsmithStatus === 'ok')`
   );
   check('three diagrams sit in the article', count === 3, String(count));
   await evaluate(
@@ -1708,7 +1708,7 @@ try {
   console.log('\naccessibility');
   await browser.reload();
   await until(
-    `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+    `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
   );
   const press = async (k: string, keyCode: number) => {
     const base: Key = { key: k, code: k, keyCode };
@@ -1736,7 +1736,7 @@ try {
   );
   check(
     'the focused node has a ring',
-    await evaluate<boolean>("!!document.querySelector('.ds-focus-ring')")
+    await evaluate<boolean>("!!document.querySelector('.drawsmith-focus-ring')")
   );
   const unzoomed = await evaluate<string>(
     `document.querySelector('${PLAY} svg > g').getAttribute('transform')`
@@ -1784,7 +1784,7 @@ try {
   await browser.setScreen({ width: 390, height: 844, scale: 2, mobile: true });
   await browser.reload();
   await until(
-    `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+    `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
   );
   await evaluate('window.scrollTo(0, 0)');
   await shot('11-phone');
@@ -1834,7 +1834,7 @@ try {
         .filter(([, n]) => n > 0);
     await browser.goto(ORIGIN);
     await until(
-      `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0 && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+      `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0 && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     const atFirst = readersIn(await requested());
     check(
@@ -1868,9 +1868,9 @@ try {
       new MutationObserver(() => {
         const root = document.querySelector('${PLAY}');
         if (!root) return;
-        const words = root.querySelector('[data-ds-progress]')?.textContent ?? null;
+        const words = root.querySelector('[data-drawsmith-progress]')?.textContent ?? null;
         const region = root.lastElementChild?.getAttribute('role') === 'status' ? root.lastElementChild.textContent : null;
-        const now = root.dataset.status;
+        const now = root.dataset.drawsmithStatus;
         if (words !== shown) seen.push({ t: performance.now(), shown: words });
         if (region !== said) seen.push({ t: performance.now(), said: region });
         if (now !== status) seen.push({ t: performance.now(), status: now });
@@ -1889,7 +1889,7 @@ try {
 
     await browser.goto(`${ORIGIN}/?sample=checkout`);
     await until(
-      `document.querySelector('${PLAY}')?.dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+      `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     await Bun.sleep(SAY_AFTER + 200);
     const small = await progressOf();
@@ -1908,7 +1908,7 @@ try {
         `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === ${JSON.stringify(theme)}).click()`
       );
       const shown = await until(
-        `!!document.querySelector('${PLAY} [data-ds-progress]')`,
+        `!!document.querySelector('${PLAY} [data-drawsmith-progress]')`,
         60_000
       );
       if (shown)
@@ -1917,14 +1917,14 @@ try {
           await browser.screenshot(await rect('.playground'))
         );
       const drawn = await until(
-        `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`,
+        `document.querySelector('${PLAY}').dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`,
         120_000
       );
       const seen = await progressOf();
       const words = seen.flatMap(s => (s.shown ? [s.shown] : []));
       const said = seen.flatMap(s => (s.said ? [s.said] : []));
       const start = seen.find(s => s.shown)?.t ?? 0;
-      const ready = seen.find(s => s.status === 'ready')?.t ?? 0;
+      const ready = seen.find(s => s.status === 'ok')?.t ?? 0;
       console.log(
         `     ${theme.toLowerCase()}: ${seen
           .filter(s => s.shown || s.status)
@@ -1954,7 +1954,7 @@ try {
           'the words go once the diagram is drawn',
           ready > start &&
             (await evaluate<boolean>(
-              `!document.querySelector('${PLAY} [data-ds-progress]') && document.querySelector('${PLAY}').lastElementChild.textContent === ''`
+              `!document.querySelector('${PLAY} [data-drawsmith-progress]') && document.querySelector('${PLAY}').lastElementChild.textContent === ''`
             )),
           `words at ${Math.round(start)} ms, drawn at ${Math.round(ready)} ms`
         );

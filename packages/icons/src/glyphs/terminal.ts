@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `terminal`: Lucide's `terminal`. */
 export const terminalIcon: BuiltinIcon = {
   name: 'terminal',
-  source: 'lucide',
+  library: 'lucide',
   original: 'terminal',
   viewBox: [0, 0, 24, 24],
   paths: [{ d: 'M12 19h8m4 17 6 -6 -6 -6', paint: 'stroke', strokeWidth: 2 }],

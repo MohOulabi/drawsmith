@@ -157,7 +157,7 @@ try {
     );
   }
 
-  const ED = 'window.kitPage.canvas.current.getEditor()';
+  const ED = 'window.kitPage.canvas.current.getSession()';
   const STORE = 'window.kitPage.store';
   const nodes = () =>
     evaluate<{ id: string; shape?: string }[]>(
@@ -165,7 +165,7 @@ try {
     );
   const ready = () =>
     until(
-      `!!window.kitPage?.canvas.current?.getEditor() && ${ED}.getStatus() === 'ready' && !!${ED}.getGeometry()`
+      `!!window.kitPage?.canvas.current?.getSession() && ${ED}.getStatus() === 'ok' && !!${ED}.getGeometry()`
     );
   /** The client box of the first element `selector` finds. */
   const boxOf = (selector: string) =>
@@ -173,7 +173,7 @@ try {
       `(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
     );
   const middle = (b: Box): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-  async function centreOf(id: string): Promise<Point> {
+  async function centerOf(id: string): Promise<Point> {
     return evaluate<Point>(
       `(() => { const b = ${ED}.getGeometry().nodes.find(n => n.id === ${JSON.stringify(id)}); const p = ${ED}.viewport.toClient(b.x + b.w / 2, b.y + b.h / 2); return { x: p.x, y: p.y }; })()`
     );
@@ -188,7 +188,7 @@ try {
         const z = ed.viewport.get().zoom;
         return { x: a.x - 24, y: a.y - 24, w: b.w * z + 48, h: b.h * z + 48 };
       });
-      const r = document.querySelector('.ds-ui-editor-stage .ds-canvas').getBoundingClientRect();
+      const r = document.querySelector('.drawsmith-ui-editor-stage .drawsmith-canvas').getBoundingClientRect();
       for (let y = r.top + 40; y < r.bottom - 80; y += 20)
         for (let x = r.left + 40; x < r.right - 260; x += 20)
           if (!boxes.some(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h))
@@ -253,7 +253,7 @@ try {
   }
 
   const button = (name: string) =>
-    `[...document.querySelectorAll('.ds-ui-toolbar button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === ${JSON.stringify(name)})`;
+    `[...document.querySelectorAll('.drawsmith-ui-toolbar button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === ${JSON.stringify(name)})`;
   async function pressButton(name: string): Promise<void> {
     const b = await evaluate<Box | null>(
       `(() => { const b = ${button(name)}; if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
@@ -263,7 +263,7 @@ try {
   }
   const focusIsCanvas = () =>
     evaluate<boolean>(
-      "document.activeElement === document.querySelector('.ds-ui-editor-stage svg.ds-diagram')"
+      "document.activeElement === document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram')"
     );
 
   await browser.goto(`${ORIGIN}/kit.html`);
@@ -274,7 +274,7 @@ try {
   // The toolbar: a button runs its command, and undo puts it back.
   const before = (await nodes()).length;
   const first = (await nodes())[0]?.id ?? '';
-  await click(await centreOf(first));
+  await click(await centerOf(first));
   check(
     'a click on a node selects it',
     (await evaluate<string[]>(`[...${STORE}.getState().selection]`))[0] ===
@@ -297,12 +297,13 @@ try {
   check(
     'the toolbar is one tab stop',
     await evaluate<boolean>(
-      "[...document.querySelectorAll('.ds-ui-editor-bar [data-ds-ui-item]')].filter(b => b.tabIndex === 0).length === 1"
+      "[...document.querySelectorAll('.drawsmith-ui-editor-bar [data-drawsmith-ui-item]')].filter(b => b.tabIndex === 0).length === 1"
     )
   );
 
   // The palette: a click arms a shape and a click on the canvas places it.
-  const option = (name: string) => `.ds-ui-palette-item[data-shape="${name}"]`;
+  const option = (name: string) =>
+    `.drawsmith-ui-palette-item[data-shape="${name}"]`;
   const diamond = await boxOf(option('diamond'));
   if (!diamond) throw new Error('no diamond in the palette');
   await click(middle(diamond));
@@ -337,7 +338,7 @@ try {
   // The zoom menu.
   await evaluate(`${ED}.viewport.zoomTo(0.6)`);
   await until(`Math.abs(${ED}.viewport.get().zoom - 0.6) < 0.01`);
-  const level = await boxOf('.ds-ui-zoom-level');
+  const level = await boxOf('.drawsmith-ui-zoom-level');
   if (!level) throw new Error('no zoom button');
   await click(middle(level));
   const hundred = await evaluate<Box | null>(
@@ -348,7 +349,7 @@ try {
   check(
     'and 100% in it sets the zoom to 100%',
     await until(
-      `Math.abs(${ED}.viewport.get().zoom - 1) < 0.001 && document.querySelector('.ds-ui-zoom-level').textContent === '100%'`
+      `Math.abs(${ED}.viewport.get().zoom - 1) < 0.001 && document.querySelector('.drawsmith-ui-zoom-level').textContent === '100%'`
     )
   );
   await evaluate(`${ED}.viewport.fit()`);
@@ -356,12 +357,12 @@ try {
   await Bun.sleep(400);
 
   // The context menu, at the pointer.
-  const pointer = await centreOf(first);
+  const pointer = await centerOf(first);
   await mouse('mouseMoved', pointer);
   await mouse('mousePressed', pointer, { button: 'right' });
   await mouse('mouseReleased', pointer, { button: 'right' });
   await settle();
-  const menu = await boxOf('.ds-ui-menu');
+  const menu = await boxOf('.drawsmith-ui-menu');
   // Below the pointer, or above it when there is no room below.
   check(
     'a right click opens the context menu at the pointer',
@@ -374,7 +375,7 @@ try {
   check(
     'with focus on its first item',
     await evaluate<boolean>(
-      "document.activeElement?.getAttribute('role') === 'menuitem' && document.querySelector('.ds-ui-menu').contains(document.activeElement)"
+      "document.activeElement?.getAttribute('role') === 'menuitem' && document.querySelector('.drawsmith-ui-menu').contains(document.activeElement)"
     )
   );
   await shot('04-menu-pointer');
@@ -382,12 +383,12 @@ try {
   await key('Escape', 'Escape', 27);
   check(
     'Escape closes it and gives focus back to the canvas',
-    (await boxOf('.ds-ui-menu')) === null && (await focusIsCanvas())
+    (await boxOf('.drawsmith-ui-menu')) === null && (await focusIsCanvas())
   );
 
   // The context menu from the keyboard, beside the selection.
   await key('F10', 'F10', 121, SHIFT);
-  const keyed = await boxOf('.ds-ui-menu');
+  const keyed = await boxOf('.drawsmith-ui-menu');
   const anchor = await evaluate<Box | null>(
     `(() => { const r = ${ED}.getContextMenu()?.anchor; return r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null; })()`
   );
@@ -409,7 +410,7 @@ try {
   await key('Escape', 'Escape', 27);
   check(
     'and Escape gives focus back to the canvas',
-    (await boxOf('.ds-ui-menu')) === null && (await focusIsCanvas())
+    (await boxOf('.drawsmith-ui-menu')) === null && (await focusIsCanvas())
   );
 
   // Copy and cut from the menu reach the system clipboard, and a paste
@@ -418,14 +419,14 @@ try {
     // The menu is drawn a moment after the key or the press that asks for
     // it, so its item is waited for and not read at once.
     await until(
-      `[...document.querySelectorAll('.ds-ui-menuitem-label')].some(l => l.textContent === ${JSON.stringify(label)})`
+      `[...document.querySelectorAll('.drawsmith-ui-menuitem-label')].some(l => l.textContent === ${JSON.stringify(label)})`
     );
     const item = await evaluate<Box | null>(
-      `(() => { const i = [...document.querySelectorAll('.ds-ui-menuitem')].find(i => i.querySelector('.ds-ui-menuitem-label')?.textContent === ${JSON.stringify(label)}); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+      `(() => { const i = [...document.querySelectorAll('.drawsmith-ui-menuitem')].find(i => i.querySelector('.drawsmith-ui-menuitem-label')?.textContent === ${JSON.stringify(label)}); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
     );
     if (!item) {
       const seen = await evaluate<string>(
-        `JSON.stringify({ items: [...document.querySelectorAll('.ds-ui-menuitem-label')].map(l => l.textContent), menu: !!document.querySelector('.ds-ui-menu'), selection: ${STORE}.getState().selection, focus: document.activeElement?.tagName + '.' + (document.activeElement?.getAttribute('class') ?? '') })`
+        `JSON.stringify({ items: [...document.querySelectorAll('.drawsmith-ui-menuitem-label')].map(l => l.textContent), menu: !!document.querySelector('.drawsmith-ui-menu'), selection: ${STORE}.getState().selection, focus: document.activeElement?.tagName + '.' + (document.activeElement?.getAttribute('class') ?? '') })`
       );
       throw new Error(`no menu item ${label}: ${seen}`);
     }
@@ -435,14 +436,14 @@ try {
     evaluate<string>('navigator.clipboard.readText().catch(e => String(e))');
   async function pasteOnCanvas(): Promise<void> {
     await evaluate(
-      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+      "document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()"
     );
     const mod = process.platform === 'darwin' ? 4 : 2;
     await key('v', 'KeyV', 86, mod, { commands: ['paste'] });
   }
   if (browser.grantClipboard) {
     const count = (await nodes()).length;
-    await click(await centreOf(first));
+    await click(await centerOf(first));
     await key('F10', 'F10', 121, SHIFT);
     await chooseInMenu('Copy');
     const copied = await clipboardText();
@@ -459,7 +460,7 @@ try {
     );
     await evaluate(`${STORE}.undo()`);
     await settle();
-    await click(await centreOf(first));
+    await click(await centerOf(first));
     await key('F10', 'F10', 121, SHIFT);
     await chooseInMenu('Cut');
     check(
@@ -525,9 +526,9 @@ try {
       "document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar'"
     )
   );
-  const palette = await boxOf('.ds-ui-editor-start');
-  const stage = await boxOf('.ds-ui-editor-stage');
-  const zoom = await boxOf('.ds-ui-editor-corner .ds-ui-zoom');
+  const palette = await boxOf('.drawsmith-ui-editor-start');
+  const stage = await boxOf('.drawsmith-ui-editor-stage');
+  const zoom = await boxOf('.drawsmith-ui-editor-corner .drawsmith-ui-zoom');
   check(
     'the palette moves to the right and the zoom controls to the left',
     palette !== null &&
@@ -538,10 +539,10 @@ try {
     `palette at ${palette?.x}, stage ${stage?.x} to ${(stage?.x ?? 0) + (stage?.w ?? 0)}, zoom at ${zoom?.x}`
   );
   const toolbarFirst = await evaluate<number>(
-    "document.querySelector('.ds-ui-editor-bar [data-ds-ui-item]').getBoundingClientRect().left"
+    "document.querySelector('.drawsmith-ui-editor-bar [data-drawsmith-ui-item]').getBoundingClientRect().left"
   );
   const toolbarLast = await evaluate<number>(
-    "[...document.querySelectorAll('.ds-ui-editor-bar [data-ds-ui-item]')].at(-1).getBoundingClientRect().left"
+    "[...document.querySelectorAll('.drawsmith-ui-editor-bar [data-drawsmith-ui-item]')].at(-1).getBoundingClientRect().left"
   );
   check(
     'the toolbar reads from the right',
@@ -556,9 +557,9 @@ try {
     `${ED}.getGeometry().nodes.reduce((a, b) => (b.x > a.x ? b : a)).id`
   );
   await click(await emptyPoint());
-  await click(await centreOf(far));
+  await click(await centerOf(far));
   await key('F10', 'F10', 121, SHIFT);
-  const menuAr = await boxOf('.ds-ui-menu');
+  const menuAr = await boxOf('.drawsmith-ui-menu');
   const anchorAr = await evaluate<Box | null>(
     `(() => { const r = ${ED}.getContextMenu()?.anchor; return r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null; })()`
   );
@@ -586,11 +587,11 @@ try {
     words.filter(w => ENGLISH.some(e => w === e || w.includes(e)));
   let seenWords = await shown();
   await key('Escape', 'Escape', 27);
-  const levelAr = await boxOf('.ds-ui-zoom-level');
+  const levelAr = await boxOf('.drawsmith-ui-zoom-level');
   if (levelAr) await click(middle(levelAr));
   seenWords = [...seenWords, ...(await shown())];
   await key('Escape', 'Escape', 27);
-  const search = await boxOf('.ds-ui-search-field');
+  const search = await boxOf('.drawsmith-ui-search-field');
   if (search) await click(middle(search));
   for (const ch of 'zzz') await browser.insertText(ch);
   await settle();
@@ -605,7 +606,7 @@ try {
     seenWords.includes('لا توجد أشكال مطابقة')
   );
   await evaluate(
-    `(() => { const f = document.querySelector('.ds-ui-search-field'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); })()`
+    `(() => { const f = document.querySelector('.drawsmith-ui-search-field'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })); })()`
   );
   await settle();
   await shot('03-kit-arabic-light');
@@ -618,8 +619,8 @@ try {
   // The inspector and the layers panel.
   {
     const errorsBefore = errors.length;
-    const side = '.ds-ui-editor-end';
-    const svg = '.ds-ui-editor-stage svg.ds-diagram';
+    const side = '.drawsmith-ui-editor-end';
+    const svg = '.drawsmith-ui-editor-stage svg.drawsmith-diagram';
     const js = (v: unknown) => JSON.stringify(v);
     const doc = <T>(expr: string) =>
       evaluate<T>(
@@ -628,7 +629,7 @@ try {
     const nodeOf = (id: string) =>
       `${STORE}.getState().doc.nodes.find(n => n.id === ${js(id)})`;
     const drawn = (id: string) =>
-      `document.querySelector(${js(`${svg} [data-kind="node"][data-id="${id}"]`)})`;
+      `document.querySelector(${js(`${svg} [data-drawsmith-kind="node"][data-drawsmith-id="${id}"]`)})`;
     /** The client box of an element found by a script expression. */
     const boxBy = (expr: string) =>
       evaluate<Box | null>(
@@ -652,7 +653,7 @@ try {
       `[...document.querySelectorAll('${side} [role="treeitem"]')].find(r => r.getAttribute('aria-label') === ${js(name)})`;
     const paintOrder = () =>
       evaluate<string[]>(
-        `[...document.querySelectorAll(${js(`${svg} [data-kind="node"]`)})].map(g => g.dataset.id)`
+        `[...document.querySelectorAll(${js(`${svg} [data-drawsmith-kind="node"]`)})].map(g => g.dataset.drawsmithId)`
       );
 
     // In English, light, on the architecture sample, as the page opens.
@@ -671,7 +672,7 @@ try {
     const labelA = await doc<string>(`${nodeOf(a)}.label`);
 
     // A click selects a node, and the inspector shows its label.
-    await click(await centreOf(a));
+    await click(await centerOf(a));
     const labelField = field('textarea', 'Label');
     check(
       'selecting a node shows its label in the inspector',
@@ -712,12 +713,12 @@ try {
     );
 
     // A swatch sets a palette key, and the picture follows.
-    await click(await centreOf(a));
+    await click(await centerOf(a));
     await press(inGroup('Fill', 'Violet'), 'the violet swatch');
     check(
       'a swatch sets the node’s fill and the picture',
       await until(
-        `${nodeOf(a)}.style?.fill === 'violet' && [...${drawn(a)}.querySelectorAll('[fill]')].some(e => e.getAttribute('fill').includes('--ds-violet'))`
+        `${nodeOf(a)}.style?.fill === 'violet' && [...${drawn(a)}.querySelectorAll('[fill]')].some(e => e.getAttribute('fill').includes('--drawsmith-violet'))`
       )
     );
     await shot('06-inspector-light');
@@ -784,7 +785,7 @@ try {
       await mouse('mouseReleased', middle(rowBox), { clickCount });
     }
     await settle();
-    const renameField = `document.querySelector('${side} .ds-ui-layer-rename')`;
+    const renameField = `document.querySelector('${side} .drawsmith-ui-layer-rename')`;
     check(
       'a double click on a row opens its name to edit',
       await until(`!!${renameField}`)
@@ -822,7 +823,7 @@ try {
     check(
       'Alt with Up in the tree brings the element forward one place',
       (await until(
-        `(() => { const o = [...document.querySelectorAll(${js(`${svg} [data-kind="node"]`)})].map(g => g.dataset.id); return o.indexOf(${js(a)}) > ${before.indexOf(a)}; })()`
+        `(() => { const o = [...document.querySelectorAll(${js(`${svg} [data-drawsmith-kind="node"]`)})].map(g => g.dataset.drawsmithId); return o.indexOf(${js(a)}) > ${before.indexOf(a)}; })()`
       )) && atA > before.indexOf(a),
       `${before.indexOf(a)} -> ${(await paintOrder()).indexOf(a)}`
     );
@@ -861,7 +862,7 @@ try {
       if (typeof v === 'string') kitWords.add(v);
     }
     for (const [name, values] of [
-      ['colourName', ['teal', 'violet', 'sky']],
+      ['colorName', ['teal', 'violet', 'sky']],
       ['fontName', ['sans', 'serif', 'mono', 'rounded']],
       ['routingName', ['straight', 'orthogonal', 'curved']],
       ['headName', ['none', 'solid', 'open', 'dot', 'bar']],
@@ -919,20 +920,20 @@ try {
   {
     const errorsBefore = errors.length;
     const js = (v: unknown) => JSON.stringify(v);
-    const ROOT = '.ds-ui-editor';
+    const ROOT = '.drawsmith-ui-editor';
     const regions = () =>
       evaluate<string[]>(
-        `[...document.querySelectorAll('${ROOT} [data-ds-region]')].filter(r => !r.closest('[hidden]')).map(r => r.dataset.dsRegion)`
+        `[...document.querySelectorAll('${ROOT} [data-drawsmith-region]')].filter(r => !r.closest('[hidden]')).map(r => r.dataset.drawsmithRegion)`
       );
     const regionOfFocus = () =>
       evaluate<string | null>(
-        "document.activeElement?.closest('[data-ds-region]')?.dataset.dsRegion ?? null"
+        "document.activeElement?.closest('[data-drawsmith-region]')?.dataset.drawsmithRegion ?? null"
       );
     const toggle = (side: 'start' | 'end') =>
-      `${ROOT} .ds-ui-editor-toggle[data-side="${side}"]`;
+      `${ROOT} .drawsmith-ui-editor-toggle[data-side="${side}"]`;
     const shownSide = (side: 'start' | 'end') =>
       evaluate<boolean>(
-        `!document.querySelector('${ROOT} .ds-ui-editor-${side}').hidden`
+        `!document.querySelector('${ROOT} .drawsmith-ui-editor-${side}').hidden`
       );
     /** Presses what `selector` finds, and waits for any fade it starts
      *  to end, so axe reads the colours as they settle. */
@@ -972,7 +973,7 @@ try {
       js(present) ===
         js(['toolbar', 'palette', 'canvas', 'inspector', 'layers']) &&
         (await evaluate<boolean>(
-          `['.ds-ui-minimap', '.ds-ui-zoom', '.ds-ui-editor-commands', '.ds-ui-editor-import', '.ds-ui-editor-export'].every(s => document.querySelector('${ROOT} ' + s))`
+          `['.drawsmith-ui-minimap', '.drawsmith-ui-zoom', '.drawsmith-ui-editor-commands', '.drawsmith-ui-editor-import', '.drawsmith-ui-editor-export'].every(s => document.querySelector('${ROOT} ' + s))`
         )),
       present.join(', ')
     );
@@ -985,9 +986,9 @@ try {
     await shot('07-editor-wide');
 
     // The side panel collapses, and the canvas takes its room.
-    const wideStage = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    const wideStage = await boxOf(`${ROOT} .drawsmith-ui-editor-stage`);
     await pressAt(toggle('end'));
-    const narrowerSide = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    const narrowerSide = await boxOf(`${ROOT} .drawsmith-ui-editor-stage`);
     check(
       'the inspector and layers collapse from their button',
       !(await shownSide('end')) &&
@@ -1002,7 +1003,7 @@ try {
       'and open again',
       (await shownSide('end')) &&
         Math.abs(
-          ((await boxOf(`${ROOT} .ds-ui-editor-stage`))?.w ?? 0) -
+          ((await boxOf(`${ROOT} .drawsmith-ui-editor-stage`))?.w ?? 0) -
             (wideStage?.w ?? 0)
         ) <= 1
     );
@@ -1053,7 +1054,7 @@ try {
       `${STORE}.getState().doc.nodes.find(n => !n.hidden && !n.compartments && n.style?.fontSize === undefined)?.id ?? null`
     );
     await evaluate(`${STORE}.select(${js([plain])})`);
-    const sizeField = `[...document.querySelectorAll('${ROOT} .ds-ui-editor-end input[type="number"]')].find(e => document.querySelector('label[for="' + CSS.escape(e.id) + '"]')?.textContent === 'Text size')`;
+    const sizeField = `[...document.querySelectorAll('${ROOT} .drawsmith-ui-editor-end input[type="number"]')].find(e => document.querySelector('label[for="' + CSS.escape(e.id) + '"]')?.textContent === 'Text size')`;
     check(
       'the text size field shows the theme’s default while unset',
       await until(
@@ -1072,10 +1073,10 @@ try {
 
     // Arabic mirrors the whole layout.
     await setLanguage('ar');
-    const start = await boxOf(`${ROOT} .ds-ui-editor-start`);
-    const end = await boxOf(`${ROOT} .ds-ui-editor-end`);
-    const stage = await boxOf(`${ROOT} .ds-ui-editor-stage`);
-    const corner = await boxOf(`${ROOT} .ds-ui-editor-corner`);
+    const start = await boxOf(`${ROOT} .drawsmith-ui-editor-start`);
+    const end = await boxOf(`${ROOT} .drawsmith-ui-editor-end`);
+    const stage = await boxOf(`${ROOT} .drawsmith-ui-editor-stage`);
+    const corner = await boxOf(`${ROOT} .drawsmith-ui-editor-corner`);
     const startButton = await boxOf(toggle('start'));
     const endButton = await boxOf(toggle('end'));
     check(
@@ -1114,8 +1115,8 @@ try {
       js(box)
     );
     await pressAt(toggle('start'));
-    const over = await boxOf(`${ROOT} .ds-ui-editor-start`);
-    const under = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    const over = await boxOf(`${ROOT} .drawsmith-ui-editor-start`);
+    const under = await boxOf(`${ROOT} .drawsmith-ui-editor-stage`);
     check(
       'the shapes open over the canvas from the bar, with focus in them',
       (await shownSide('start')) &&
@@ -1136,7 +1137,7 @@ try {
       !(await shownSide('start')) && (await focusIsCanvas())
     );
     await pressAt(toggle('end'));
-    const panel = await boxOf(`${ROOT} .ds-ui-editor-end`);
+    const panel = await boxOf(`${ROOT} .drawsmith-ui-editor-end`);
     check(
       'the inspector and layers open over the canvas, on the far side',
       (await shownSide('end')) &&
@@ -1152,8 +1153,8 @@ try {
     check('a press on the canvas closes them', !(await shownSide('end')));
     await setLanguage('ar');
     await pressAt(toggle('start'));
-    const overAr = await boxOf(`${ROOT} .ds-ui-editor-start`);
-    const underAr = await boxOf(`${ROOT} .ds-ui-editor-stage`);
+    const overAr = await boxOf(`${ROOT} .drawsmith-ui-editor-start`);
+    const underAr = await boxOf(`${ROOT} .drawsmith-ui-editor-stage`);
     check(
       'narrow in Arabic, the shapes open from the right',
       !!overAr &&
@@ -1183,8 +1184,8 @@ try {
     const errorsBefore = errors.length;
     const js = (v: unknown) => JSON.stringify(v);
     const MOD = process.platform === 'darwin' ? 4 : 2;
-    const side = '.ds-ui-editor-end';
-    const svg = '.ds-ui-editor-stage svg.ds-diagram';
+    const side = '.drawsmith-ui-editor-end';
+    const svg = '.drawsmith-ui-editor-stage svg.drawsmith-diagram';
     const nodeOf = (id: string) =>
       `${STORE}.getState().doc.nodes.find(n => n.id === ${js(id)})`;
     /** Where the document puts each node. */
@@ -1207,13 +1208,13 @@ try {
       `[...document.querySelectorAll(${js(`${side} [id]`)})].find(e => e.matches(${js(role)}) && document.querySelector('label[for="' + CSS.escape(e.id) + '"]')?.textContent === ${js(name)})`;
     const optionLabels = () =>
       evaluate<string[]>(
-        `[...document.querySelectorAll('.ds-ui-command-item .ds-ui-command-label')].map(e => e.textContent)`
+        `[...document.querySelectorAll('.drawsmith-ui-command-item .drawsmith-ui-command-label')].map(e => e.textContent)`
       );
     async function openPalette(): Promise<void> {
       await evaluate(`document.querySelector(${js(svg)}).focus()`);
       await key('k', 'KeyK', 75, MOD);
       await until(
-        "document.querySelector('dialog.ds-ui-command-palette')?.open === true"
+        "document.querySelector('dialog.drawsmith-ui-command-palette')?.open === true"
       );
     }
     async function runInPalette(text: string): Promise<string> {
@@ -1252,7 +1253,7 @@ try {
     if (
       await evaluate<boolean>(`!!document.querySelector(${js(side)})?.hidden`)
     ) {
-      const open = await boxOf('.ds-ui-editor-toggle[data-side="end"]');
+      const open = await boxOf('.drawsmith-ui-editor-toggle[data-side="end"]');
       if (open) await click(middle(open));
     }
     await evaluate(`${STORE}.clearSelection(); ${ED}.viewport.fit()`);
@@ -1347,7 +1348,7 @@ try {
     await click(await emptyPoint());
     await key('F10', 'F10', 121, SHIFT);
     const menuLabels = await evaluate<string[]>(
-      `[...document.querySelectorAll('.ds-ui-menuitem .ds-ui-menuitem-label')].map(e => e.textContent)`
+      `[...document.querySelectorAll('.drawsmith-ui-menuitem .drawsmith-ui-menuitem-label')].map(e => e.textContent)`
     );
     check(
       'the canvas’s menu offers Tidy up, and Auto layout in each direction',
@@ -1405,7 +1406,7 @@ try {
     // and Select next from nothing selects the first element.
     await openPalette();
     const walks = await evaluate<[string, string][]>(
-      `[...document.querySelectorAll('.ds-ui-command-item')].map(e => [e.querySelector('.ds-ui-command-label')?.textContent ?? '', e.querySelector('.ds-ui-command-keys')?.textContent ?? ''])`
+      `[...document.querySelectorAll('.drawsmith-ui-command-item')].map(e => [e.querySelector('.drawsmith-ui-command-label')?.textContent ?? '', e.querySelector('.drawsmith-ui-command-keys')?.textContent ?? ''])`
     );
     const walkTitles = [
       'Select next',
@@ -1448,7 +1449,7 @@ try {
     await evaluate(
       `(() => { const s = ${gridSelect}; s.value = 'dots'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`
     );
-    const pattern = `document.querySelector(${js(`${svg} .ds-grid pattern`)})`;
+    const pattern = `document.querySelector(${js(`${svg} .drawsmith-grid pattern`)})`;
     check(
       'choosing dots shows the grid on the canvas',
       await until(
@@ -1474,7 +1475,7 @@ try {
     check(
       'and lines draw it as lines',
       await until(
-        `document.querySelector(${js(svg)}).dataset.grid === 'lines' && !!document.querySelector(${js(`${svg} .ds-grid pattern path`)})`
+        `document.querySelector(${js(svg)}).dataset.grid === 'lines' && !!document.querySelector(${js(`${svg} .drawsmith-grid pattern path`)})`
       )
     );
     await shot('18-grid-lines');
@@ -1482,8 +1483,8 @@ try {
     // A menu asked for by key stays open when a modifier is pressed while
     // it is open, and when it is asked for while a walk is still gliding
     // the view.
-    const menuOpen = `!!document.querySelector('.ds-ui-menu')`;
-    await click(await centreOf(a));
+    const menuOpen = `!!document.querySelector('.drawsmith-ui-menu')`;
+    await click(await centerOf(a));
     await until(`${STORE}.getState().selection.join() === ${js(a)}`);
     await key('F10', 'F10', 121, SHIFT);
     await until(menuOpen);
@@ -1496,19 +1497,19 @@ try {
     );
     await key('Escape', 'Escape', 27);
     await until(`!${menuOpen}`);
-    const centre = await evaluate<Point>(
+    const center = await evaluate<Point>(
       `(() => { const b = ${ED}.getGeometry().nodes.find(n => n.id === ${js(a)}); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; })()`
     );
     await evaluate(
-      `(() => { const r = document.querySelector(${js(svg)}).getBoundingClientRect(); ${ED}.viewport.set({ x: r.width / 2 - ${centre.x} * 8, y: r.height / 2 - ${centre.y} * 8, zoom: 8 }); })()`
+      `(() => { const r = document.querySelector(${js(svg)}).getBoundingClientRect(); ${ED}.viewport.set({ x: r.width / 2 - ${center.x} * 8, y: r.height / 2 - ${center.y} * 8, zoom: 8 }); })()`
     );
     await evaluate(`document.querySelector(${js(svg)}).focus()`);
     await settle();
     const seenBefore = await evaluate<{
       x: number;
       y: number;
-      width: number;
-      height: number;
+      w: number;
+      h: number;
     }>(`${ED}.viewport.visibleRect()`);
     let walkedTo: string[] = [];
     for (const [k, code, vk] of [
@@ -1535,8 +1536,8 @@ try {
       !!reached &&
       (reached.x < seenBefore.x ||
         reached.y < seenBefore.y ||
-        reached.x + reached.w > seenBefore.x + seenBefore.width ||
-        reached.y + reached.h > seenBefore.y + seenBefore.height);
+        reached.x + reached.w > seenBefore.x + seenBefore.w ||
+        reached.y + reached.h > seenBefore.y + seenBefore.h);
     check(
       'and a menu asked for while a walk glides the view stays open',
       glided && (await evaluate<boolean>(menuOpen)),
@@ -1550,7 +1551,7 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'update', id: ${js(a)}, set: { style: { fill: 'violet' } } }])`
     );
-    await click(await centreOf(a));
+    await click(await centerOf(a));
     // The menu a key asks for is the selection's, so the click has to have
     // selected the node first.
     await until(`${STORE}.getState().selection.join() === ${js(a)}`);
@@ -1560,14 +1561,14 @@ try {
     // pixels from the middle of the next node, and an engine that takes
     // the pointer at whole pixels (WebKit) lands on it and starts an edge.
     await evaluate(`${STORE}.clearSelection()`);
-    await click(await centreOf(b));
+    await click(await centerOf(b));
     await key('F10', 'F10', 121, SHIFT);
     await chooseInMenu('Paste style');
-    const drawnB = `document.querySelector(${js(`${svg} [data-kind="node"][data-id="${b}"]`)})`;
+    const drawnB = `document.querySelector(${js(`${svg} [data-drawsmith-kind="node"][data-drawsmith-id="${b}"]`)})`;
     check(
       'Copy style and Paste style in the context menu carry a fill to another node',
       await until(
-        `${nodeOf(b)}.style?.fill === 'violet' && [...${drawnB}.querySelectorAll('[fill]')].some(e => e.getAttribute('fill').includes('--ds-violet'))`
+        `${nodeOf(b)}.style?.fill === 'violet' && [...${drawnB}.querySelectorAll('[fill]')].some(e => e.getAttribute('fill').includes('--drawsmith-violet'))`
       ),
       js(await evaluate(`${nodeOf(b)}.style ?? null`))
     );
@@ -1594,10 +1595,10 @@ try {
       DEFAULT_LABELS.commands.autoLayout,
       DEFAULT_LABELS.commands.autoLayoutSelection,
       DEFAULT_LABELS.commands.toggleGrid,
-      DEFAULT_LABELS.actions['select-connected'],
-      DEFAULT_LABELS.actions['select-reachable'],
-      DEFAULT_LABELS.actions['copy-style'],
-      DEFAULT_LABELS.actions['paste-style'],
+      DEFAULT_LABELS.actions.selectConnected,
+      DEFAULT_LABELS.actions.selectReachable,
+      DEFAULT_LABELS.actions.copyStyle,
+      DEFAULT_LABELS.actions.pasteStyle,
       DEFAULT_UI_LABELS.autoLayoutDown,
       DEFAULT_UI_LABELS.autoLayoutUp,
       DEFAULT_UI_LABELS.autoLayoutRight,
@@ -1611,7 +1612,7 @@ try {
       ...(await shown()),
       ...(await evaluate<string[]>(optionsText)),
     ];
-    await click(await centreOf(a));
+    await click(await centerOf(a));
     await key('F10', 'F10', 121, SHIFT);
     words = [...words, ...(await shown())];
     await key('Escape', 'Escape', 27);
@@ -1654,7 +1655,7 @@ try {
   {
     const errorsBefore = errors.length;
     const js = (v: unknown) => JSON.stringify(v);
-    const svgSel = '.ds-ui-editor-stage svg.ds-diagram';
+    const svgSel = '.drawsmith-ui-editor-stage svg.drawsmith-diagram';
     /** Room the format leaves round a selection, in diagram units. */
     const MARGIN = 24;
     /* The canvas and an image drawn into a canvas set glyph edges with a
@@ -1679,7 +1680,7 @@ try {
       `(() => { const s = document.querySelector('.kit-sample select'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'checkout'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`
     );
     await until(
-      `${ED}.getStatus() === 'ready' && (${ED}.getGeometry()?.groups.length ?? 1) === 0`
+      `${ED}.getStatus() === 'ok' && (${ED}.getGeometry()?.groups.length ?? 1) === 0`
     );
     await theme('dark');
     await settle();
@@ -1696,8 +1697,8 @@ try {
     const drawnBox = await evaluate<Box>(`(() => {
       const ids = ${js([pair.from, pair.to, pair.edge])};
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const g of document.querySelectorAll(${js(`${svgSel} [data-id]`)})) {
-        if (!ids.includes(g.getAttribute('data-id'))) continue;
+      for (const g of document.querySelectorAll(${js(`${svgSel} [data-drawsmith-id]`)})) {
+        if (!ids.includes(g.getAttribute('data-drawsmith-id'))) continue;
         const b = g.getBBox();
         x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
         x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
@@ -1715,18 +1716,20 @@ try {
         return make.call(URL, b);
       };
     })()`);
-    const exportButton = await boxOf('.ds-ui-editor-export');
+    const exportButton = await boxOf('.drawsmith-ui-editor-export');
     if (exportButton) await click(middle(exportButton));
-    await until("!!document.querySelector('dialog[open] .ds-ui-choice')");
+    await until(
+      "!!document.querySelector('dialog[open] .drawsmith-ui-choice')"
+    );
     const pngChoice = await evaluate<Box | null>(
-      `(() => { const l = [...document.querySelectorAll('dialog[open] .ds-ui-choice')].find(l => l.textContent.trim() === 'PNG picture'); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+      `(() => { const l = [...document.querySelectorAll('dialog[open] .drawsmith-ui-choice')].find(l => l.textContent.trim() === 'PNG picture'); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
     );
     check('the export dialog offers a PNG', pngChoice !== null);
     if (pngChoice) await click(middle(pngChoice));
     await until(
       'document.querySelector(\'dialog[open] input[value="png"]\')?.checked === true'
     );
-    const download = 'dialog[open] .ds-ui-dialog-primary';
+    const download = 'dialog[open] .drawsmith-ui-dialog-primary';
     const ready2 = await until(
       `!document.querySelector(${js(download)})?.disabled`,
       30_000
@@ -1834,7 +1837,7 @@ try {
         mobile: false,
       });
     await settle();
-    const stage = await boxOf('.ds-ui-editor-stage .ds-canvas');
+    const stage = await boxOf('.drawsmith-ui-editor-stage .drawsmith-canvas');
     if (!stage) throw new Error('no canvas');
     await evaluate(`(() => {
       const ed = ${ED};
@@ -1945,7 +1948,8 @@ try {
   // The minimap, the command palette, and import and export.
   {
     const MOD = process.platform === 'darwin' ? 4 : 2;
-    const palette = "document.querySelector('dialog.ds-ui-command-palette')";
+    const palette =
+      "document.querySelector('dialog.drawsmith-ui-command-palette')";
     const openDialog = (name: string) =>
       `[...document.querySelectorAll('dialog')].find(d => d.open && d.querySelector('h2')?.textContent === ${JSON.stringify(name)})`;
     const selection = () =>
@@ -1966,7 +1970,7 @@ try {
     };
     const optionLabels = () =>
       evaluate<string[]>(
-        `[...document.querySelectorAll('.ds-ui-command-item .ds-ui-command-label')].map(e => e.textContent)`
+        `[...document.querySelectorAll('.drawsmith-ui-command-item .drawsmith-ui-command-label')].map(e => e.textContent)`
       );
     const field = (selector: string) =>
       evaluate<string>(
@@ -1974,17 +1978,17 @@ try {
       );
     const chooseFormat = async (label: string) => {
       const b = await evaluate<Box | null>(
-        `(() => { const l = [...document.querySelectorAll('.ds-ui-choice')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+        `(() => { const l = [...document.querySelectorAll('.drawsmith-ui-choice')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return null; const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
       );
       if (!b) throw new Error(`no format ${label}`);
       await click(middle(b));
       await until(
-        "(document.querySelector('dialog[open] .ds-ui-dialog-text')?.value ?? '') !== ''"
+        "(document.querySelector('dialog[open] .drawsmith-ui-dialog-text')?.value ?? '') !== ''"
       );
     };
     const frameAt = () =>
       evaluate<string>(
-        "document.querySelector('.ds-ui-minimap-frame')?.style.transform ?? ''"
+        "document.querySelector('.drawsmith-ui-minimap-frame')?.style.transform ?? ''"
       );
     /** axe once fades have finished, so it reads the colours at rest. */
     const axeAtRest = async (when: string) => {
@@ -2001,7 +2005,7 @@ try {
     };
     const middleOfView = () =>
       evaluate<Point>(
-        `(() => { const r = ${ED}.viewport.visibleRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
+        `(() => { const r = ${ED}.viewport.visibleRect(); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; })()`
       );
 
     check(
@@ -2012,7 +2016,7 @@ try {
 
     // The command palette: Cmd or Ctrl+K on the canvas.
     await evaluate(
-      `${STORE}.clearSelection(); document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()`
+      `${STORE}.clearSelection(); document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()`
     );
     await key('k', 'KeyK', 75, MOD);
     check(
@@ -2041,7 +2045,7 @@ try {
         (await evaluate<boolean>(`${palette}?.open === false`)) &&
         (await focusIsCanvas())
     );
-    await pressIn('.ds-ui-editor-commands');
+    await pressIn('.drawsmith-ui-editor-commands');
     check(
       'the page’s own button opens it too',
       await until(`${palette}?.open === true`)
@@ -2056,7 +2060,7 @@ try {
     // them with Enter; in Safari's order that Enter arrives after the
     // composition has ended, and must not run a command.
     await evaluate(
-      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+      "document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()"
     );
     await key('k', 'KeyK', 75, MOD);
     await until(`${palette}?.open === true`);
@@ -2093,7 +2097,7 @@ try {
 
     // The minimap.
     await until(
-      "document.querySelector('.ds-ui-minimap-frame')?.style.visibility === ''"
+      "document.querySelector('.drawsmith-ui-minimap-frame')?.style.visibility === ''"
     );
     const frameBefore = await frameAt();
     await evaluate(`${ED}.viewport.panBy(-160, -90)`);
@@ -2104,7 +2108,7 @@ try {
       frameBefore !== '' && frameAfter !== frameBefore,
       `${frameBefore} -> ${frameAfter}`
     );
-    const map = await boxOf('.ds-ui-minimap-view');
+    const map = await boxOf('.drawsmith-ui-minimap-view');
     const viewBefore = await middleOfView();
     if (map) await click({ x: map.x + 20, y: map.y + map.h - 20 });
     const viewAfter = await middleOfView();
@@ -2119,12 +2123,12 @@ try {
 
     // Export: three formats, and the Mermaid imports back.
     const { fromMermaid } = await import('@drawsmith/core/mermaid');
-    await pressIn('.ds-ui-editor-export');
+    await pressIn('.drawsmith-ui-editor-export');
     check(
       'the export dialog opens',
       await until(`!!${openDialog('Export the diagram')}`)
     );
-    const json = await field('dialog[open] .ds-ui-dialog-text');
+    const json = await field('dialog[open] .drawsmith-ui-dialog-text');
     const docIds = await evaluate<string[]>(
       `${STORE}.getState().doc.nodes.map(n => n.id).sort()`
     );
@@ -2141,7 +2145,7 @@ try {
     await shot('08-export-light');
     await axeAtRest('light, left to right, with the export dialog open');
     await chooseFormat('Mermaid text');
-    const mermaid = await field('dialog[open] .ds-ui-dialog-text');
+    const mermaid = await field('dialog[open] .drawsmith-ui-dialog-text');
     const back = fromMermaid(mermaid);
     const edgeCount = await evaluate<number>(
       `${STORE}.getState().doc.edges.length`
@@ -2157,7 +2161,7 @@ try {
         : back.status
     );
     await chooseFormat('SVG picture');
-    const svg = await field('dialog[open] .ds-ui-dialog-text');
+    const svg = await field('dialog[open] .drawsmith-ui-dialog-text');
     check(
       'and as an SVG file',
       svg.startsWith('<svg') && svg.includes('<style>'),
@@ -2172,12 +2176,12 @@ try {
     // Focus inside each dialog while open and back where it was after.
     const js = (v: unknown) => JSON.stringify(v);
     for (const [opener, title] of [
-      ['.ds-ui-editor-export', 'Export the diagram'],
-      ['.ds-ui-editor-import', 'Import a diagram'],
+      ['.drawsmith-ui-editor-export', 'Export the diagram'],
+      ['.drawsmith-ui-editor-import', 'Import a diagram'],
     ] as const) {
       const what = title.split(' ')[0]?.toLowerCase();
       await evaluate(
-        "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+        "document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()"
       );
       await pressIn(opener);
       await until(`!!${openDialog(title)}`);
@@ -2187,7 +2191,7 @@ try {
       await key('Escape', 'Escape', 27);
       await until(`!${openDialog(title)}`);
       const back = await evaluate<string>(
-        `(() => { const a = document.activeElement; if (a === document.querySelector(${js(opener)})) return 'button'; if (a === document.querySelector('.ds-ui-editor-stage svg.ds-diagram')) return 'canvas'; return a?.tagName ?? 'none'; })()`
+        `(() => { const a = document.activeElement; if (a === document.querySelector(${js(opener)})) return 'button'; if (a === document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram')) return 'canvas'; return a?.tagName ?? 'none'; })()`
       );
       check(
         `opened by a click, the ${what} dialog has focus inside it, and Escape gives focus back to its button or the canvas`,
@@ -2215,19 +2219,19 @@ try {
 
     // Import beside the diagram, and one undo.
     const countBefore = (await nodes()).length;
-    await pressIn('.ds-ui-editor-import');
+    await pressIn('.drawsmith-ui-editor-import');
     check(
       'the import dialog opens',
       await until(`!!${openDialog('Import a diagram')}`)
     );
-    await pressIn('dialog[open] .ds-ui-dialog-text');
+    await pressIn('dialog[open] .drawsmith-ui-dialog-text');
     await typeText(
       'flowchart LR\n  kitA[Alpha] --> kitB[Beta]\n  kitB --> kitC[Gamma]\n'
     );
     check(
       'it says what it found',
       await until(
-        "document.querySelector('dialog[open] .ds-ui-dialog-summary')?.textContent === 'Mermaid, flowchart: 3 nodes and 2 edges.'"
+        "document.querySelector('dialog[open] .drawsmith-ui-dialog-summary')?.textContent === 'Mermaid, flowchart: 3 nodes and 2 edges.'"
       )
     );
     await shot('10-import-light');
@@ -2259,19 +2263,19 @@ try {
     // Dark, with the palette open.
     await theme('dark');
     await evaluate(
-      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+      "document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()"
     );
     await key('k', 'KeyK', 75, MOD);
     await until(`${palette}?.open === true`);
     await shot('11-palette-dark');
     await axeAtRest('dark, left to right, with the command palette open');
     await key('Escape', 'Escape', 27);
-    await pressIn('.ds-ui-editor-export');
+    await pressIn('.drawsmith-ui-editor-export');
     await until(`!!${openDialog('Export the diagram')}`);
     await shot('12-export-dark');
     await axeAtRest('dark, left to right, with the export dialog open');
     await key('Escape', 'Escape', 27);
-    await pressIn('.ds-ui-editor-import');
+    await pressIn('.drawsmith-ui-editor-import');
     await until(`!!${openDialog('Import a diagram')}`);
     await axeAtRest('dark, left to right, with the import dialog open');
     await key('Escape', 'Escape', 27);
@@ -2281,7 +2285,7 @@ try {
     check('the page opens in Arabic', await load(`${ORIGIN}/kit.html?lang=ar`));
     let arabicWords = await shown();
     await evaluate(
-      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+      "document.querySelector('.drawsmith-ui-editor-stage svg.drawsmith-diagram').focus()"
     );
     await key('k', 'KeyK', 75, MOD);
     await until(`${palette}?.open === true`);
@@ -2290,18 +2294,18 @@ try {
     await shot('13-palette-arabic');
     await axeAtRest('light, right to left, with the command palette open');
     await key('Escape', 'Escape', 27);
-    await pressIn('.ds-ui-editor-export');
-    await until("!!document.querySelector('dialog.ds-ui-export[open]')");
+    await pressIn('.drawsmith-ui-editor-export');
+    await until("!!document.querySelector('dialog.drawsmith-ui-export[open]')");
     arabicWords = [...arabicWords, ...(await shown())];
     await shot('14-export-arabic');
     await axeAtRest('light, right to left, with the export dialog open');
     await key('Escape', 'Escape', 27);
-    await pressIn('.ds-ui-editor-import');
-    await until("!!document.querySelector('dialog.ds-ui-import[open]')");
-    await pressIn('dialog[open] .ds-ui-dialog-text');
+    await pressIn('.drawsmith-ui-editor-import');
+    await until("!!document.querySelector('dialog.drawsmith-ui-import[open]')");
+    await pressIn('dialog[open] .drawsmith-ui-dialog-text');
     await typeText('flowchart LR\n  a1[ألف] --> b1[باء]\n');
     await until(
-      "(document.querySelector('dialog[open] .ds-ui-dialog-summary')?.textContent ?? '') !== ''"
+      "(document.querySelector('dialog[open] .drawsmith-ui-dialog-summary')?.textContent ?? '') !== ''"
     );
     arabicWords = [...arabicWords, ...(await shown())];
     await shot('15-import-arabic');
@@ -2322,7 +2326,7 @@ try {
       `(() => { const s = document.querySelector('.kit-sample select'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'large'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`
     );
     const large = await until(
-      `${STORE}.getState().doc.nodes.length >= 2000 && ${ED}.getStatus() === 'ready' && (${ED}.getGeometry()?.nodes.length ?? 0) >= 2000`,
+      `${STORE}.getState().doc.nodes.length >= 2000 && ${ED}.getStatus() === 'ok' && (${ED}.getGeometry()?.nodes.length ?? 0) >= 2000`,
       120_000
     );
     check('the 2,000-node sample is drawn', large);
@@ -2379,9 +2383,9 @@ try {
       };
     }
     const withMap = await panCost();
-    await pressIn('.ds-ui-minimap-toggle');
+    await pressIn('.drawsmith-ui-minimap-toggle');
     const without = await panCost();
-    await pressIn('.ds-ui-minimap-toggle');
+    await pressIn('.drawsmith-ui-minimap-toggle');
     console.log(
       browser.taskDuration
         ? `     each frame while panning at 2,000 nodes: ${withMap.task.toFixed(2)} ms of work with the minimap, ${without.task.toFixed(2)} ms without`

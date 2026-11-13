@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `desktop`: Lucide's `monitor`. */
 export const desktopIcon: BuiltinIcon = {
   name: 'desktop',
-  source: 'lucide',
+  library: 'lucide',
   original: 'monitor',
   viewBox: [0, 0, 24, 24],
   paths: [

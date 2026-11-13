@@ -341,7 +341,7 @@ function describeGraph(ctx: Ctx, kind: string): Built {
   // group.
   const children = new Map<Id | undefined, DiagramGroup[]>();
   for (const g of doc.groups ?? []) {
-    const parent = g.parent && ctx.groups.has(g.parent) ? g.parent : undefined;
+    const parent = g.group && ctx.groups.has(g.group) ? g.group : undefined;
     children.set(parent, [...(children.get(parent) ?? []), g]);
   }
   const members = new Map<Id, DiagramNode[]>();
@@ -351,9 +351,9 @@ function describeGraph(ctx: Ctx, kind: string): Built {
   const top = (id: Id): Id => {
     let g = ctx.groups.get(id);
     const seen = new Set<Id>();
-    while (g?.parent && ctx.groups.has(g.parent) && !seen.has(g.parent)) {
+    while (g?.group && ctx.groups.has(g.group) && !seen.has(g.group)) {
       seen.add(g.id);
-      g = ctx.groups.get(g.parent);
+      g = ctx.groups.get(g.group);
     }
     return g?.id ?? id;
   };

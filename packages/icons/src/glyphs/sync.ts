@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `sync`: Lucide's `refresh-cw`. */
 export const syncIcon: BuiltinIcon = {
   name: 'sync',
-  source: 'lucide',
+  library: 'lucide',
   original: 'refresh-cw',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -154,7 +154,7 @@ describe('routing a document over its positions', () => {
         ],
         groups: [
           { id: 'outer', label: 'Outer' },
-          { id: 'inner', label: 'Inner', parent: 'outer' },
+          { id: 'inner', label: 'Inner', group: 'outer' },
         ],
         edges: [
           { id: 'to-group', from: 'c', to: 'inner' },
@@ -236,7 +236,7 @@ describe('routing a document over its positions', () => {
       ],
       groups: [
         { id: 'f', label: 'Folded', collapsed: true },
-        { id: 'inner', parent: 'f' },
+        { id: 'inner', group: 'f' },
       ],
     });
     const sizes = testSizes(d, createShapeRegistry());

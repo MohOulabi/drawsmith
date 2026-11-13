@@ -593,7 +593,7 @@ export const EDGE_ALIASES: Record<string, string> = {
 export const GROUP: Spec = {
   id,
   label: text,
-  parent: ref,
+  group: ref,
   frame: bool,
   collapsed: bool,
   hidden: bool,
@@ -606,7 +606,12 @@ export const GROUP: Spec = {
   name: text,
   meta,
 };
-export const GROUP_ALIASES: Record<string, string> = LABEL_ALIASES;
+/** A group that names its enclosing group with `parent` is read as naming it
+ *  with `group`, with a note. */
+export const GROUP_ALIASES: Record<string, string> = {
+  ...LABEL_ALIASES,
+  parent: 'group',
+};
 
 /** The document's own fields. `version`, `nodes`, `edges` and `groups` are
  *  read by `coerceDoc` itself; here they pass through untouched. */

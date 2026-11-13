@@ -12,8 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   useCommand,
   useCommands,
-  useDiagram,
   useDiagramStore,
+  useDoc,
   useEdge,
   useGroup,
   useHistory,
@@ -24,18 +24,18 @@ import {
   useStyle,
 } from '../hooks';
 import { doc, row } from '../hooks/test-root';
-import { Root } from './root';
+import { EditorRoot } from './root';
 
 afterEach(cleanup);
 
-/** Hands the store of the nearest Root to the test. */
+/** Hands the store of the nearest EditorRoot to the test. */
 function Probe(props: { onStore: (store: DiagramStore) => void }) {
   props.onStore(useDiagramStore());
   return null;
 }
 
 function Labels() {
-  const { doc } = useDiagram();
+  const { doc } = useDoc();
   return <p>{doc.nodes.map(n => n.label).join(',')}</p>;
 }
 
@@ -52,9 +52,12 @@ function Host(props: {
   props.onRender?.();
   props.expose?.(setDoc);
   return (
-    <Root doc={doc} {...(props.listen === false ? {} : { onChange: setDoc })}>
+    <EditorRoot
+      doc={doc}
+      {...(props.listen === false ? {} : { onChange: setDoc })}
+    >
       {props.children}
-    </Root>
+    </EditorRoot>
   );
 }
 
@@ -66,14 +69,16 @@ function Side(props: { stores: DiagramStore[] }) {
   return <span>{ids.join(',')}</span>;
 }
 
-describe('Root', () => {
+describe('EditorRoot', () => {
   it('makes its own store from defaultDoc, read through coerceDoc', () => {
     let store: DiagramStore | undefined;
     render(
-      <Root defaultDoc={{ nodes: [{ id: 'a', label: 'A' }, { id: 'b' }] }}>
+      <EditorRoot
+        defaultDoc={{ nodes: [{ id: 'a', label: 'A' }, { id: 'b' }] }}
+      >
         <Probe onStore={s => (store = s)} />
         <Labels />
-      </Root>
+      </EditorRoot>
     );
     expect(store?.getState().doc).toEqual({
       version: 1,
@@ -83,21 +88,21 @@ describe('Root', () => {
   });
 
   it('starts from an empty document with nothing given', () => {
-    const { result } = renderHook(() => useDiagram(), { wrapper: Root });
+    const { result } = renderHook(() => useDoc(), { wrapper: EditorRoot });
     expect(result.current.doc).toEqual({ version: 1, nodes: [], edges: [] });
   });
 
   it('reads defaultDoc once and keeps the same store across renders', () => {
     const seen = new Set<DiagramStore>();
     const { rerender } = render(
-      <Root defaultDoc={row(1)}>
+      <EditorRoot defaultDoc={row(1)}>
         <Probe onStore={s => seen.add(s)} />
-      </Root>
+      </EditorRoot>
     );
     rerender(
-      <Root defaultDoc={row(3)}>
+      <EditorRoot defaultDoc={row(3)}>
         <Probe onStore={s => seen.add(s)} />
-      </Root>
+      </EditorRoot>
     );
     expect(seen.size).toBe(1);
     expect([...seen][0]?.getState().doc.nodes).toHaveLength(1);
@@ -107,9 +112,9 @@ describe('Root', () => {
     const store = createDiagramStore({ doc: row(2) });
     let got: DiagramStore | undefined;
     render(
-      <Root store={store}>
+      <EditorRoot store={store}>
         <Probe onStore={s => (got = s)} />
-      </Root>
+      </EditorRoot>
     );
     expect(got).toBe(store);
   });
@@ -120,14 +125,14 @@ describe('Root', () => {
     const onSelectionChange = vi.fn();
     let store: DiagramStore | undefined;
     render(
-      <Root
+      <EditorRoot
         defaultDoc={row(1)}
         onOps={onOps}
         onChange={onChange}
         onSelectionChange={onSelectionChange}
       >
         <Probe onStore={s => (store = s)} />
-      </Root>
+      </EditorRoot>
     );
     act(() => {
       store?.run(addNode, { node: { id: 'x' } });
@@ -146,8 +151,8 @@ describe('Root', () => {
     const subscribe = vi.spyOn(store, 'onOps');
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender } = render(<Root store={store} onOps={first} />);
-    rerender(<Root store={store} onOps={second} />);
+    const { rerender } = render(<EditorRoot store={store} onOps={first} />);
+    rerender(<EditorRoot store={store} onOps={second} />);
     act(() => {
       store.run(addNode, {});
     });
@@ -159,7 +164,7 @@ describe('Root', () => {
   it('stops reporting once unmounted', () => {
     const store = createDiagramStore({ doc: row(1) });
     const onOps = vi.fn();
-    const { unmount } = render(<Root store={store} onOps={onOps} />);
+    const { unmount } = render(<EditorRoot store={store} onOps={onOps} />);
     unmount();
     store.run(addNode, {});
     expect(onOps).not.toHaveBeenCalled();
@@ -223,12 +228,12 @@ describe('Root', () => {
     const stores: DiagramStore[] = [];
     const { container } = render(
       <>
-        <Root defaultDoc={row(2)}>
+        <EditorRoot defaultDoc={row(2)}>
           <Side stores={stores} />
-        </Root>
-        <Root defaultDoc={row(2)}>
+        </EditorRoot>
+        <EditorRoot defaultDoc={row(2)}>
           <Side stores={stores} />
-        </Root>
+        </EditorRoot>
       </>
     );
     expect(stores).toHaveLength(2);
@@ -247,10 +252,10 @@ describe('Root', () => {
     const onChange = vi.fn();
     const { container } = render(
       <StrictMode>
-        <Root defaultDoc={row(1)} onOps={onOps} onChange={onChange}>
+        <EditorRoot defaultDoc={row(1)} onOps={onOps} onChange={onChange}>
           <Probe onStore={s => seen.add(s)} />
           <Labels />
-        </Root>
+        </EditorRoot>
       </StrictMode>
     );
     expect(seen.size).toBe(1);
@@ -286,10 +291,10 @@ describe('Root', () => {
     expect(container.textContent).toBe('Node 0');
   });
 
-  it('makes every hook used outside a Root throw one clear error', () => {
+  it('makes every hook used outside an EditorRoot throw one clear error', () => {
     const hooks: [string, () => unknown][] = [
       ['useDiagramStore', useDiagramStore],
-      ['useDiagram', useDiagram],
+      ['useDoc', useDoc],
       ['useSelection', useSelection],
       ['useNode', () => useNode('a')],
       ['useEdge', () => useEdge('a')],
@@ -304,15 +309,15 @@ describe('Root', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     for (const [name, hook] of hooks)
       expect(() => renderHook(hook)).toThrow(
-        `${name} must be used inside <Root>`
+        `${name} must be used inside <EditorRoot>`
       );
     quiet.mockRestore();
   });
 
   it('reads an invalid document as a valid one', () => {
-    const { result } = renderHook(() => useDiagram(), {
+    const { result } = renderHook(() => useDoc(), {
       wrapper: ({ children }) => (
-        <Root defaultDoc={'not a document'}>{children}</Root>
+        <EditorRoot defaultDoc={'not a document'}>{children}</EditorRoot>
       ),
     });
     expect(result.current.doc).toEqual(doc());

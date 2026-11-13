@@ -1,6 +1,6 @@
 /**
  * The closed vocabularies of the v1 document, as readonly tuples. Each union
- * type in `types.ts` is derived from one of these, and the schema validates
+ * type of the document is derived from one of these, and the schema validates
  * against the same tuples, so a value cannot be added to one and not the other.
  *
  * Adding a value to any of these lists changes the v1 contract: a document
@@ -98,7 +98,7 @@ export const BUILTIN_SHAPES = [
   'arrowBi',
 ] as const;
 
-/** Theme palette keys. A key resolves to a theme colour (`--ds-<key>`), so a
+/** Theme palette keys. A key resolves to a theme colour (`--drawsmith-<key>`), so a
  *  document that uses keys re-themes with the host; a hex colour does not. */
 export const PALETTE_KEYS = [
   'teal',
@@ -142,7 +142,7 @@ export const LOOP_SIDES = ['left', 'right'] as const;
 /** The side of its lifeline a sequence note sits on, instead of over it. */
 export const NOTE_SIDES = ['left', 'right'] as const;
 
-/** Edge end markers. `ArrowHead` in `types.ts` says what each draws. */
+/** Edge end markers. `ArrowHead` says what each draws. */
 export const ARROW_HEADS = [
   'none',
   'solid',

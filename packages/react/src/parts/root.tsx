@@ -1,4 +1,4 @@
-/* Root: the store every editing hook below it reads. It draws nothing. */
+/* EditorRoot: the store every editing hook below it reads. It draws nothing. */
 
 import {
   coerceDoc,
@@ -43,8 +43,8 @@ import {
 } from '../hooks/context';
 import { createEditorSlot } from '../hooks/editor-slot';
 
-/** Props of `Root`. */
-export interface RootProps {
+/** Props of `EditorRoot`. */
+export interface EditorRootProps {
   children?: ReactNode;
   /**
    * The document, held by the host: the editor shows it, and every change
@@ -61,8 +61,8 @@ export interface RootProps {
   /** The first document, when the editor holds it (no `doc`). Any JSON is
    *  read through `coerceDoc`. Absent: an empty document. Read once. */
   defaultDoc?: unknown;
-  /** A store the host made, used instead of one of `Root`'s own. `doc`
-   *  still applies to it; `defaultDoc`, `historyLimit` and `ids` do not. */
+  /** A store the host made, used instead of one of `EditorRoot`'s own. `doc`
+   *  still applies to it; `defaultDoc`, `historyLimit` and `idFactory` do not. */
   store?: DiagramStore;
   /** Called whenever the document changes: by an edit, undo, redo or a
    *  load. */
@@ -78,17 +78,17 @@ export interface RootProps {
    *  there. */
   commands?: CommandRegistry;
   /** The icon sets `useIcons` offers. */
-  icons?: readonly IconLibrary[];
+  iconLibraries?: readonly IconLibrary[];
   /** Most undo steps kept. Absent: 100. Read once. */
   historyLimit?: number;
   /** Where commands get ids for new elements. Read once. */
-  ids?: IdFactory;
+  idFactory?: IdFactory;
   /** The editor's keys: a list of bindings that replaces the defaults, or a
    *  function from the defaults to the host's list (to add, remove or
    *  rebind with `addBinding`, `removeBinding`, `rebind`, `unbindKeys`).
    *  Pass a stable value: a new one each render rebuilds the keymap.
    *  Absent: `DEFAULT_BINDINGS`. */
-  keymap?:
+  bindings?:
     | readonly KeyBinding[]
     | ((defaults: readonly KeyBinding[]) => readonly KeyBinding[]);
   /** Which keyboard to read and show the keys for. Absent: `other` on a
@@ -117,15 +117,15 @@ function serverPlatform(): Platform {
   return 'other';
 }
 
-/** The keys under a `Root`, and each command's shortcut from them. */
+/** The keys under an `EditorRoot`, and each command's shortcut from them. */
 export function keymapFor(
-  keymap: RootProps['keymap'],
+  given: EditorRootProps['bindings'],
   platform: Platform
 ): { keys: KeymapValue; shortcut: ShortcutLookup } {
   const bindings =
-    typeof keymap === 'function'
-      ? keymap(DEFAULT_BINDINGS)
-      : (keymap ?? DEFAULT_BINDINGS);
+    typeof given === 'function'
+      ? given(DEFAULT_BINDINGS)
+      : (given ?? DEFAULT_BINDINGS);
   const handler = createKeymap(bindings, { platform });
   const shortcut: ShortcutLookup = (command, args) => {
     const keys = handler.shortcut(command, args);
@@ -164,12 +164,19 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * Provides a store to the editing hooks inside it. Uncontrolled with
  * `defaultDoc` (it keeps the document), controlled with `doc` and `onOps`
  * or `onChange` (the host keeps it), or around a host's own `store`. Each
- * `Root` has its own store, so two on a page share nothing. On a server it
+ * `EditorRoot` has its own store, so two on a page share nothing. On a server it
  * only makes the store with the first document; it subscribes to nothing
  * until it is mounted.
  */
-export function Root(props: RootProps): ReactNode {
-  const { doc, store: given, commands, icons, keymap, shapes } = props;
+export function EditorRoot(props: EditorRootProps): ReactNode {
+  const {
+    doc,
+    store: given,
+    commands,
+    iconLibraries,
+    bindings,
+    shapes,
+  } = props;
   const [editors] = useState(createEditorSlot);
   const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
   const own = useRef<DiagramStore | null>(null);
@@ -182,7 +189,7 @@ export function Root(props: RootProps): ReactNode {
       ...(props.historyLimit === undefined
         ? {}
         : { historyLimit: props.historyLimit }),
-      ...(props.ids === undefined ? {} : { ids: props.ids }),
+      ...(props.idFactory === undefined ? {} : { idFactory: props.idFactory }),
     });
     synced.current = doc;
   }
@@ -218,7 +225,7 @@ export function Root(props: RootProps): ReactNode {
   }, [store]);
 
   // A server renders `other`, and so does hydration, so the markup always
-  // matches; React then renders again with the browser's platform. A Root
+  // matches; React then renders again with the browser's platform. An EditorRoot
   // rendered only in the browser reads its platform on the first render.
   const detected = useSyncExternalStore(
     noSubscription,
@@ -226,19 +233,22 @@ export function Root(props: RootProps): ReactNode {
     serverPlatform
   );
   const platform = props.platform ?? detected;
-  const keys = useMemo(() => keymapFor(keymap, platform), [keymap, platform]);
+  const keys = useMemo(
+    () => keymapFor(bindings, platform),
+    [bindings, platform]
+  );
 
   const value = useMemo<RootContextValue>(
     () => ({
       store,
       commands: commands ?? defaultCommandRegistry,
-      icons: icons ?? NO_ICONS,
+      icons: iconLibraries ?? NO_ICONS,
       ...keys,
       editors,
       labels,
       shapes,
     }),
-    [store, commands, icons, keys, editors, labels, shapes]
+    [store, commands, iconLibraries, keys, editors, labels, shapes]
   );
   return (
     <RootContext.Provider value={value}>{props.children}</RootContext.Provider>

@@ -68,6 +68,7 @@ export interface MoveOptions {
   animate?: boolean;
 }
 
+/** Pan, zoom and fit of one element: an editing session's `viewport`. */
 export interface ViewportController {
   /** The current viewport. */
   get(): Viewport;
@@ -89,7 +90,7 @@ export interface ViewportController {
   /** Whether the view is still the fitted one. */
   isFitted(): boolean;
   /** A client point (as on a mouse event) in content coordinates. */
-  toContent(clientX: number, clientY: number): Point;
+  toCanvas(clientX: number, clientY: number): Point;
   /** A content point in client coordinates. */
   toClient(x: number, y: number): Point;
   /** The part of the content the element shows, in content coordinates.
@@ -99,8 +100,8 @@ export interface ViewportController {
   subscribe(listener: (view: Viewport) => void): () => void;
   /** Removes every listener and observer and restores the element. */
   destroy(): void;
-  /** Follows a pointer already down whose press the viewport left alone
-   *  (see `canDrag`), so that the next pointer down pinches with it. */
+  /** Follows a pointer already down whose press the viewport left alone,
+   *  so that the next pointer down pinches with it. */
   adoptPointer(id: number, clientX: number, clientY: number): void;
 }
 
@@ -205,7 +206,7 @@ export function createViewport(
     };
   }
 
-  function centre(): Point {
+  function center(): Point {
     return { x: size.width / 2, y: size.height / 2 };
   }
 
@@ -569,13 +570,13 @@ export function createViewport(
       if (!canPan(view, frame(), arrow[0], arrow[1])) return;
       pan(arrow[0], arrow[1]);
     } else if (e.key === '+' || e.key === '=') {
-      zoomAt(view.zoom * KEY_ZOOM, centre(), true);
+      zoomAt(view.zoom * KEY_ZOOM, center(), true);
     } else if (e.key === '-' || e.key === '_') {
-      zoomAt(view.zoom / KEY_ZOOM, centre(), true);
+      zoomAt(view.zoom / KEY_ZOOM, center(), true);
     } else if (e.key === '0') {
       fitNow(true);
     } else if (e.key === '1') {
-      zoomAt(1, centre(), true);
+      zoomAt(1, center(), true);
     } else {
       return;
     }
@@ -653,11 +654,11 @@ export function createViewport(
     },
     fit: o => fitNow(o?.animate ?? false),
     zoomTo(zoom, o) {
-      const at = o?.at ? local(o.at.x, o.at.y) : centre();
+      const at = o?.at ? local(o.at.x, o.at.y) : center();
       zoomAt(zoom, at, o?.animate ?? false);
     },
     zoomBy(factor, o) {
-      const at = o?.at ? local(o.at.x, o.at.y) : centre();
+      const at = o?.at ? local(o.at.x, o.at.y) : center();
       zoomAt(view.zoom * factor, at, o?.animate ?? false);
     },
     panBy: pan,
@@ -667,7 +668,7 @@ export function createViewport(
       else commit(view);
     },
     isFitted: () => fitted,
-    toContent(clientX, clientY) {
+    toCanvas(clientX, clientY) {
       const p = local(clientX, clientY);
       return { x: (p.x - view.x) / view.zoom, y: (p.y - view.y) / view.zoom };
     },
@@ -681,8 +682,8 @@ export function createViewport(
     visibleRect: () => ({
       x: -view.x / view.zoom,
       y: -view.y / view.zoom,
-      width: size.width / view.zoom,
-      height: size.height / view.zoom,
+      w: size.width / view.zoom,
+      h: size.height / view.zoom,
     }),
     subscribe(fn) {
       listeners.add(fn);

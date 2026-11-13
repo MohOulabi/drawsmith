@@ -49,7 +49,9 @@ function seeded(
   g: Geometry,
   sizes: ReturnType<typeof testSizes>
 ): EditRouter {
-  return createEditRouter(doc, g, sizes, {}, { doc, boxes: g, paths: g.edges });
+  return createEditRouter(doc, g, sizes, {
+    drawn: { doc, boxes: g, paths: g.edges },
+  });
 }
 
 function near(points: readonly Point[], r: Rect, by: number): boolean {
@@ -262,13 +264,9 @@ describe('an editing router given the picture from before an edit', () => {
       edges: [...doc.edges, { id: 'new', from: 'W', to: 'AUTH' }],
     };
     const sizes2 = testSizes(next);
-    const r = createEditRouter(
-      next,
-      g,
-      sizes2,
-      {},
-      { doc, boxes: g, paths: g.edges }
-    );
+    const r = createEditRouter(next, g, sizes2, {
+      drawn: { doc, boxes: g, paths: g.edges },
+    });
     const paths = r.paths();
     expect(changedIds(g.edges, paths)).toEqual(['new']);
     const after = { ...g, edges: paths };
@@ -287,13 +285,9 @@ describe('an editing router given the picture from before an edit', () => {
       ),
     };
     const g2 = { ...g, nodes: g.nodes.map(n => (n.id === 'AUTH' ? grown : n)) };
-    const r = createEditRouter(
-      next,
-      g2,
-      sizes,
-      {},
-      { doc, boxes: g, paths: g.edges }
-    );
+    const r = createEditRouter(next, g2, sizes, {
+      drawn: { doc, boxes: g, paths: g.edges },
+    });
     const allowed = new Set(
       doc.edges
         .filter(e => {
@@ -315,13 +309,9 @@ describe('an editing router given the picture from before an edit', () => {
   it('keeps every path of a deleted edge’s neighbours', async () => {
     const { doc, g, sizes } = await architecture();
     const next = { ...doc, edges: doc.edges.filter(e => e.id !== 'link:4') };
-    const r = createEditRouter(
-      next,
-      g,
-      sizes,
-      {},
-      { doc, boxes: g, paths: g.edges }
-    );
+    const r = createEditRouter(next, g, sizes, {
+      drawn: { doc, boxes: g, paths: g.edges },
+    });
     expect(r.paths()).toEqual(g.edges.filter(p => p.id !== 'link:4'));
   });
 });

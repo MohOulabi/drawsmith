@@ -152,7 +152,7 @@ export function middleOf(points: readonly Point[]): Point {
 }
 
 /** `path` with its middle label, of size `size`, centred on its line. */
-export function labelled(
+export function labeled(
   path: EdgePath,
   size: { w: number; h: number } | undefined
 ): EdgePath {

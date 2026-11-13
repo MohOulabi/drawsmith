@@ -15,23 +15,23 @@ const icons = createIconSet([serverIcon, databaseIcon, userIcon]);
 Every built-in at once, with Mermaid's `architecture-beta` names (`disk`, `internet`) as aliases, is a separate entry, so it is never loaded by accident:
 
 ```ts
-import { builtinIcons } from '@drawsmith/icons/all';
+import { builtinIconSet } from '@drawsmith/icons/all';
 ```
 
-The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `certificate`, [Phosphor](https://phosphoricons.com) (MIT, regular weight). Each icon says which in `source` and `original`; `THIRD-PARTY-NOTICES.md` holds both licences. They are generated into `src/glyphs` by `bun run generate` from the libraries, which are dev dependencies only.
+The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `certificate`, [Phosphor](https://phosphoricons.com) (MIT, regular weight). Each icon says which in `library` and `original`; `THIRD-PARTY-NOTICES.md` holds both licences. They are generated into `src/glyphs` by `bun run generate` from the libraries, which are dev dependencies only.
 
 ## Your own icons, from Iconify JSON
 
 ```ts
 import { combineIconSets } from '@drawsmith/icons';
-import { builtinIcons } from '@drawsmith/icons/all';
+import { builtinIconSet } from '@drawsmith/icons/all';
 import { iconifySet } from '@drawsmith/icons/iconify';
 import tabler from '@iconify-json/tabler/icons.json';
 
-const icons = combineIconSets(iconifySet(tabler), builtinIcons);   // `tabler:server`
+const icons = combineIconSets(iconifySet(tabler), builtinIconSet);   // `tabler:server`
 ```
 
-A set must state its licence (`info.license.spdx`), and the licence must be on the allowed list: MIT, ISC, Apache-2.0, CC0-1.0, OFL-1.1, BSD-2-Clause, BSD-3-Clause and Unlicense by default. Anything else (GPL, CC-BY-SA, non-commercial sets, a set with no licence) throws an `IconLicenceError` saying why. Pass `licences` to allow more once you have checked the terms; CC-BY-4.0 needs visible credit, so it is never allowed by default.
+A set must state its licence (`info.license.spdx`), and the licence must be on the allowed list: MIT, ISC, Apache-2.0, CC0-1.0, OFL-1.1, BSD-2-Clause, BSD-3-Clause and Unlicense by default. Anything else (GPL, CC-BY-SA, non-commercial sets, a set with no licence) throws an `IconLicenseError` saying why. Pass `licenses` to allow more once you have checked the terms; CC-BY-4.0 needs visible credit, so it is never allowed by default.
 
 ## Cloud provider icons
 

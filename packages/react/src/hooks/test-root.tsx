@@ -4,7 +4,7 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import type { ReactNode } from 'react';
-import { Root, type RootProps } from '../parts/root';
+import { EditorRoot, type EditorRootProps } from '../parts/root';
 
 /** A document from a loose literal. */
 export function doc(d: Record<string, unknown> = {}): DiagramDoc {
@@ -26,16 +26,16 @@ export function row(count: number): DiagramDoc {
 /** A store over `d`, and a wrapper for `renderHook` that provides it. */
 export function withStore(
   d: DiagramDoc = doc(),
-  props: Omit<RootProps, 'store' | 'children'> = {}
+  props: Omit<EditorRootProps, 'store' | 'children'> = {}
 ): {
   store: DiagramStore;
   wrapper: (p: { children: ReactNode }) => ReactNode;
 } {
   const store = createDiagramStore({ doc: d });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <Root store={store} {...props}>
+    <EditorRoot store={store} {...props}>
       {children}
-    </Root>
+    </EditorRoot>
   );
   return { store, wrapper };
 }

@@ -62,7 +62,7 @@ interface Unit {
   /** The drawn frames round it, innermost first: the first is its own. */
   frames: Id[];
   /** The middle of its box when the drag began. */
-  centre: Point;
+  center: Point;
 }
 
 interface Drag {
@@ -162,7 +162,7 @@ export const createMove: GestureFactory = ctx => {
       units.push({
         id,
         frames,
-        centre: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+        center: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
       });
     }
     const targets = [...vis.frames].filter(id => !moving.has(id));
@@ -189,7 +189,7 @@ export const createMove: GestureFactory = ctx => {
     const out = new Map<Id, Id | undefined>();
     if (mod) return out;
     for (const u of d.units) {
-      const c = { x: u.centre.x + d.applied.x, y: u.centre.y + d.applied.y };
+      const c = { x: u.center.x + d.applied.x, y: u.center.y + d.applied.y };
       const keep = u.frames.find(f => {
         const b = d.was.get(f);
         return b !== undefined && contains(b, c, LEAVE_MARGIN);

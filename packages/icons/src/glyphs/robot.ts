@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `robot`: Lucide's `bot`. */
 export const robotIcon: BuiltinIcon = {
   name: 'robot',
-  source: 'lucide',
+  library: 'lucide',
   original: 'bot',
   viewBox: [0, 0, 24, 24],
   paths: [

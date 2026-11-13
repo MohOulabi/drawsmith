@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `firewall`: Lucide's `brick-wall-fire`. */
 export const firewallIcon: BuiltinIcon = {
   name: 'firewall',
-  source: 'lucide',
+  library: 'lucide',
   original: 'brick-wall-fire',
   viewBox: [0, 0, 24, 24],
   paths: [

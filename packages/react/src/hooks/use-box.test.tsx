@@ -11,10 +11,10 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
 import type { EditorSession } from '../editor/session';
-import { Root } from '../parts/root';
+import { EditorRoot } from '../parts/root';
 import { doc } from './test-root';
 import { useBox, useBoxes } from './use-box';
-import { useEditor } from './use-editor';
+import { useEditorSession } from './use-editor';
 
 afterEach(cleanup);
 
@@ -37,7 +37,7 @@ const seen: {
 
 function BoxView(props: { id: string }) {
   seen.box = useBox(props.id);
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   seen.renders++;
   return null;
 }
@@ -53,11 +53,11 @@ function BoxesView() {
 async function setup() {
   const store = createDiagramStore({ doc: D });
   const view = render(
-    <Root store={store}>
+    <EditorRoot store={store}>
       <BoxView id='a' />
       <BoxesView />
       <Canvas />
-    </Root>
+    </EditorRoot>
   );
   await waitFor(() => expect(seen.box).not.toBeNull());
   await waitFor(() => expect(Object.keys(seen.boxes)).toHaveLength(2));
@@ -77,9 +77,9 @@ describe('useBox', () => {
     cleanup();
     seen.box = { x: 1, y: 1, w: 1, h: 1 };
     render(
-      <Root store={createDiagramStore({ doc: D })}>
+      <EditorRoot store={createDiagramStore({ doc: D })}>
         <BoxView id='a' />
-      </Root>
+      </EditorRoot>
     );
     expect(seen.box).toBeNull();
   });

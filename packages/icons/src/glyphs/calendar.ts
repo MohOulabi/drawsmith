@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `calendar`: Lucide's `calendar`. */
 export const calendarIcon: BuiltinIcon = {
   name: 'calendar',
-  source: 'lucide',
+  library: 'lucide',
   original: 'calendar',
   viewBox: [0, 0, 24, 24],
   paths: [

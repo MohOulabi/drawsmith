@@ -4,8 +4,8 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
 import {
-  useDiagram,
   useDiagramStore,
+  useDoc,
   useEdge,
   useGroup,
   useNode,
@@ -30,10 +30,10 @@ describe('useDiagramStore', () => {
   });
 });
 
-describe('useDiagram', () => {
+describe('useDoc', () => {
   it('gives the document and its version, and follows changes', () => {
     const { store, wrapper } = withStore(D);
-    const { result } = renderHook(() => useDiagram(), { wrapper });
+    const { result } = renderHook(() => useDoc(), { wrapper });
     expect(result.current).toEqual({ doc: D, version: 0 });
     act(() => {
       store.run(addNode, { node: { id: 'c' } });
@@ -45,7 +45,7 @@ describe('useDiagram', () => {
 
   it('keeps the same value when only the selection changes', () => {
     const { store, wrapper } = withStore(D);
-    const { result } = renderHook(() => useDiagram(), { wrapper });
+    const { result } = renderHook(() => useDoc(), { wrapper });
     const before = result.current;
     act(() => store.select(['a']));
     expect(result.current).toBe(before);

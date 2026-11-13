@@ -204,7 +204,7 @@ export function classToDoc(d: ClassDiagram, w: Warnings): DiagramDoc {
       label: ns.id.slice(0, LIMITS.textLength),
     };
     if (parent !== undefined && groupIds.has(parent))
-      g.parent = docId(parent, ns.headerSpan);
+      g.group = docId(parent, ns.headerSpan);
     groups.push(withStyle(g, sheet.of(ns.id, 'group')));
   }
 

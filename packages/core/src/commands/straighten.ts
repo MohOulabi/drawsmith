@@ -308,7 +308,7 @@ function pass(boxes: readonly TidyBox[], grid: number): Rect[] {
         ? Math.min(s0, f.pad[0] + f.pad[2])
         : s0;
     };
-    const centre = (j: number, a: number) =>
+    const center = (j: number, a: number) =>
       lo(R[j] as Rect, a) + size(R[j] as Rect, a) / 2;
     /** The lower weighted median of `values`, one for each box in `list`,
      *  each weighing what its box carries. */
@@ -511,7 +511,7 @@ function pass(boxes: readonly TidyBox[], grid: number): Rect[] {
      *  as lists of indices; every box is in exactly one. */
     function lines(a: number): number[][] {
       const order = R.map((_, j) => j);
-      const k = (j: number) => centre(j, a);
+      const k = (j: number) => center(j, a);
       order.sort((p, q) => k(p) - k(q) || p - q);
       const out: number[][] = [];
       const fixedAt: (number | undefined)[] = [];

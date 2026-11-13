@@ -21,7 +21,7 @@ describe('labels', () => {
 
   it('says what the clipboard did', () => {
     const say = DEFAULT_LABELS.clipboard;
-    expect(say({ ...none, nodes: 2, operation: 'paste', status: 'done' })).toBe(
+    expect(say({ ...none, nodes: 2, operation: 'paste', status: 'ok' })).toBe(
       '2 nodes pasted.'
     );
     expect(

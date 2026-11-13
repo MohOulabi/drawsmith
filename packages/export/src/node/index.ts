@@ -14,8 +14,8 @@ import { inflateSync } from 'node:zlib';
 import {
   type RenderDiagramOptions,
   type RenderEmpty,
+  type RenderError,
   type RenderInput,
-  type RenderInvalid,
   type RenderOk,
   type RenderUnsupported,
   renderDiagram,
@@ -34,7 +34,6 @@ export {
   type PngImage,
   type PngOptions,
 } from '../png/prepare';
-export { type SelectionOptions, selectionScene } from '../png/selection';
 
 /** The font files this package ships, in the order they are registered:
  *  the five Inter Arabic faces, then the subsets of Noto Emoji. */
@@ -141,8 +140,8 @@ function loadResvg(): Promise<ResvgModule> {
 
 /**
  * Draws an SVG as a PNG. `svg` is what `renderSvg` or `renderDiagram`
- * wrote, flattened here for `mode` and `background`; an SVG flattened
- * already is drawn as it is (see `preparePng`). The same SVG and options
+ * wrote, flattened here for `colorMode` and `background`; an SVG flattened
+ * already is drawn as it is. The same SVG and options
  * give the same bytes on one machine, run after run.
  *
  * Throws when the SVG cannot be read, and a `RangeError` for a scale that
@@ -185,11 +184,11 @@ export interface DiagramPngOk extends Omit<RenderOk, 'svg'> {
   /** The PNG's bytes. */
   png: Uint8Array;
   /** Its size in pixels; `RenderOk`'s width and height are in SVG
-   *  units, as `unitsWide` and `unitsHigh` here. */
+   *  units, as `svgWidth` and `svgHeight` here. */
   width: number;
   height: number;
-  unitsWide: number;
-  unitsHigh: number;
+  svgWidth: number;
+  svgHeight: number;
 }
 
 /** What `renderDiagramPng` gives: as `renderDiagram`, with the PNG in
@@ -198,11 +197,11 @@ export type DiagramPngResult =
   | DiagramPngOk
   | RenderUnsupported
   | RenderEmpty
-  | RenderInvalid;
+  | RenderError;
 
 /** Options for `renderDiagramPng`: those of `renderDiagram`, apart from
- *  `colors`, which `mode` decides, and those of `renderPng`. */
-export interface DiagramPngOptions
+ *  `colors`, which `colorMode` decides, and those of `renderPng`. */
+export interface RenderDiagramPngOptions
   extends Omit<RenderDiagramOptions, 'colors' | 'background'>,
     NodePngOptions {}
 
@@ -217,11 +216,11 @@ export interface DiagramPngOptions
  */
 export async function renderDiagramPng(
   input: RenderInput,
-  options: DiagramPngOptions = {}
+  options: RenderDiagramPngOptions = {}
 ): Promise<DiagramPngResult> {
   const {
     scale: _scale,
-    mode,
+    colorMode,
     background: _background,
     families: _families,
     maxPixels: _maxPixels,
@@ -232,7 +231,7 @@ export async function renderDiagramPng(
   } = options;
   const drawn = await renderDiagram(input, {
     ...drawing,
-    colors: mode ?? 'light',
+    colors: colorMode ?? 'light',
   });
   if (drawn.status !== 'ok') return drawn;
   try {
@@ -243,13 +242,13 @@ export async function renderDiagramPng(
       png: image.png,
       width: image.width,
       height: image.height,
-      unitsWide: drawn.width,
-      unitsHigh: drawn.height,
+      svgWidth: drawn.width,
+      svgHeight: drawn.height,
     };
   } catch (error) {
     return {
-      status: 'invalid',
-      reason: error instanceof Error ? error.message : String(error),
+      status: 'error',
+      message: error instanceof Error ? error.message : String(error),
       warnings: drawn.warnings,
     };
   }

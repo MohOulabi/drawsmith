@@ -108,7 +108,7 @@ function cutDoc(doc: DiagramDoc, n: number): DiagramDoc {
     let g = x.group;
     while (g && !used.has(g)) {
       used.add(g);
-      g = groups.get(g)?.parent;
+      g = groups.get(g)?.group;
     }
   }
   return {

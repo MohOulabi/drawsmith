@@ -12,13 +12,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import type { ContextMenuRequest, EditorSession } from '../editor/session';
 import type { Viewport } from '../editor/viewport';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import {
   type ContextMenuValue,
   type PlaceValue,
   type ToolValue,
   useContextMenu,
-  useEditor,
+  useEditorSession,
   usePlace,
   useTool,
 } from './use-editor';
@@ -47,7 +47,7 @@ const seen: {
 } = {};
 
 function Editor_() {
-  seen.editor = useEditor();
+  seen.editor = useEditorSession();
   return null;
 }
 function Tools() {
@@ -73,34 +73,34 @@ function Shapes() {
 
 async function ready(container: HTMLElement, count = 1): Promise<void> {
   await waitFor(() =>
-    expect(container.querySelectorAll('[data-kind="node"]').length).toBe(
-      2 * count
-    )
+    expect(
+      container.querySelectorAll('[data-drawsmith-kind="node"]').length
+    ).toBe(2 * count)
   );
 }
 
 function setup(children: React.ReactNode, store?: DiagramStore) {
   const s = store ?? createDiagramStore({ doc: DOC });
-  const out = render(<Root store={s}>{children}</Root>);
+  const out = render(<EditorRoot store={s}>{children}</EditorRoot>);
   return { store: s, ...out };
 }
 
-describe('useEditor', () => {
+describe('useEditorSession', () => {
   it('is null until a canvas is in the page, then its session', async () => {
     const { rerender, store } = setup(<Editor_ />);
     expect(seen.editor).toBeNull();
     rerender(
-      <Root store={store}>
+      <EditorRoot store={store}>
         <Editor_ />
         <Canvas />
-      </Root>
+      </EditorRoot>
     );
     await waitFor(() => expect(seen.editor).not.toBeNull());
     expect(seen.editor?.store).toBe(store);
     rerender(
-      <Root store={store}>
+      <EditorRoot store={store}>
         <Editor_ />
-      </Root>
+      </EditorRoot>
     );
     expect(seen.editor).toBeNull();
   });
@@ -195,15 +195,15 @@ describe('context menu', () => {
     const svg = container.querySelector('svg') as SVGSVGElement;
     expect(fireEvent.contextMenu(svg)).toBe(true);
     rerender(
-      <Root store={store}>
+      <EditorRoot store={store}>
         <Canvas />
         <Menu />
-      </Root>
+      </EditorRoot>
     );
     expect(container.querySelector('svg')).toBe(svg);
     expect(seen.menu?.request).toBeNull();
     expect(fireEvent.contextMenu(svg)).toBe(false);
-    expect(seen.menu?.request?.source).toBe('pointer');
+    expect(seen.menu?.request?.input).toBe('pointer');
     act(() => seen.menu?.close());
     expect(seen.menu?.request).toBeNull();
   });
@@ -255,7 +255,7 @@ describe('useViewport', () => {
     await waitFor(() => expect(seen.view?.get()).not.toBeNull());
     const middle = () => {
       const r = seen.view?.get()?.visible;
-      return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+      return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null;
     };
     act(() => seen.view?.panTo(300, -40));
     const at = middle();

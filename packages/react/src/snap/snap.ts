@@ -18,7 +18,7 @@ import type {
    for what holds after snapping, and sums of the same numbers taken in a
    different order may differ in the last bit. */
 const EPS = 1e-6;
-const SIDES = ['start', 'centre', 'end'] as const;
+const SIDES = ['start', 'center', 'end'] as const;
 const AXES = ['x', 'y'] as const;
 const RANK: Record<SnapKind, number> = { align: 0, spacing: 1, grid: 2 };
 const NONE: readonly SnapGuide[] = [];

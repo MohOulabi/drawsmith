@@ -35,8 +35,8 @@
   ],
   "groups": [
     { "id": "region", "label": "AWS me-central-1", "style": { "color": "slate" } },
-    { "id": "vpc", "label": "VPC 10.20.0.0/16", "parent": "region", "style": { "color": "indigo" } },
-    { "id": "az_a", "label": "Availability zone A", "parent": "vpc", "style": { "color": "teal" } },
-    { "id": "az_b", "label": "Availability zone B", "parent": "vpc", "style": { "color": "teal" } }
+    { "id": "vpc", "label": "VPC 10.20.0.0/16", "group": "region", "style": { "color": "indigo" } },
+    { "id": "az_a", "label": "Availability zone A", "group": "vpc", "style": { "color": "teal" } },
+    { "id": "az_b", "label": "Availability zone B", "group": "vpc", "style": { "color": "teal" } }
   ]
 }

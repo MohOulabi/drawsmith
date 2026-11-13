@@ -70,12 +70,12 @@ export function compareImages(a: Image, b: Image): Difference {
       const i = (y * a.width + x) * 4;
       const j = (y * b.width + x) * 4;
       const o = (y * w + x) * 4;
-      const grey =
+      const gray =
         ((a.data[i] as number) +
           (a.data[i + 1] as number) +
           (a.data[i + 2] as number)) /
         3;
-      out[o] = out[o + 1] = out[o + 2] = 160 + grey / 4;
+      out[o] = out[o + 1] = out[o + 2] = 160 + gray / 4;
       out[o + 3] = 255;
       if (close(a.data, i, b.data, j)) continue;
       if (nearby(a, b, x, y, b.width) && nearby(b, a, x, y, a.width)) {

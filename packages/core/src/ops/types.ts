@@ -65,8 +65,8 @@ export interface FieldValues {
 
 /**
  * Adds one node, group or edge. Give exactly one of `node`, `group` and
- * `edge`. References in it (`group`, `parent`, `lifeline`, `lifelineTo`,
- * `from`, `to`) must name elements that exist. Adding a message edge keeps every message index
+ * `edge`. References in it (`group`, `lifeline`, `lifelineTo`, `from`,
+ * `to`) must name elements that exist. Adding a message edge keeps every message index
  * in the document pointing at the same messages (see `ReorderOp`).
  */
 export interface AddOp {
@@ -202,12 +202,12 @@ export interface MoveOp {
 }
 
 /**
- * Puts nodes and groups into a new group. Each listed node's `group`, and
- * each listed group's `parent`, becomes the new group. The new group nests
- * where the content's `parent` says, or, without one, where the listed
- * elements already were when they were all in the same place (so grouping
- * inside a group stays inside it), or at the top level. To move elements
- * into a group that exists, `update` their `group` or `parent`.
+ * Puts nodes and groups into a new group. Each listed node's or group's
+ * `group` becomes the new group. The new group nests where the content's
+ * `group` says, or, without one, where the listed elements already were when
+ * they were all in the same place (so grouping inside a group stays inside
+ * it), or at the top level. To move elements into a group that exists,
+ * `update` their `group`.
  */
 export interface GroupOp {
   op: 'group';
@@ -223,7 +223,7 @@ export interface GroupOp {
 
 /**
  * Dissolves a group: its member nodes and nested groups move one level up
- * (to the group's own `parent`, or out of any group), the edges that end on
+ * (to the group's own `group`, or out of any group), the edges that end on
  * the group itself are removed, and the group goes. The same as `remove` on
  * a group.
  */

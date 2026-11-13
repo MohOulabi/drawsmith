@@ -3,23 +3,23 @@
 // written for earlier editors keep their icons. Lucide is the default for
 // its even line style; Phosphor (regular weight) fills the few places
 // Lucide has nothing close.
-import type { IconSource } from '../src/types.ts';
+import type { IconLibraryName } from '../src/types.ts';
 
-export interface CatalogueEntry {
+export interface CatalogEntry {
   name: string;
-  source: IconSource;
+  library: IconLibraryName;
   original: string;
 }
 
-function lucide(name: string, original = name): CatalogueEntry {
-  return { name, source: 'lucide', original };
+function lucide(name: string, original = name): CatalogEntry {
+  return { name, library: 'lucide', original };
 }
 
-function phosphor(name: string, original = name): CatalogueEntry {
-  return { name, source: 'phosphor', original };
+function phosphor(name: string, original = name): CatalogEntry {
+  return { name, library: 'phosphor', original };
 }
 
-export const CATALOGUE: CatalogueEntry[] = [
+export const CATALOG: CatalogEntry[] = [
   // Cloud and infrastructure
   lucide('server'),
   lucide('cloud'),

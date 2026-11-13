@@ -15,7 +15,7 @@ beforeAll(async () => {
 });
 
 const MODES = ['light', 'dark'] as const;
-const COLORS = ['auto', 'none', 'light', 'dark'] as const;
+const COLORS = ['system', 'page', 'light', 'dark'] as const;
 
 describe('the corpus, flattened', () => {
   it('reads every hand-written diagram', () => {
@@ -26,29 +26,29 @@ describe('the corpus, flattened', () => {
     const problems: string[] = [];
     for (const { name, scene } of scenes)
       for (const colors of COLORS)
-        for (const mode of MODES) {
-          const flat = flattenSvg(svgOf(scene, { colors }), { mode });
+        for (const colorMode of MODES) {
+          const flat = flattenSvg(svgOf(scene, { colors }), { colorMode });
           for (const p of checkFlatSvg(flat))
-            problems.push(`${name} (${colors}, ${mode}): ${p}`);
+            problems.push(`${name} (${colors}, ${colorMode}): ${p}`);
         }
     expect(problems).toEqual([]);
   });
 
   it('gives the same picture whatever colors mode drew the SVG', () => {
     for (const { name, scene } of scenes)
-      for (const mode of MODES) {
+      for (const colorMode of MODES) {
         const flat = (colors: (typeof COLORS)[number]): string =>
-          flattenSvg(svgOf(scene, { colors, idPrefix: 'd' }), { mode });
-        const auto = flat('auto');
-        expect(flat('none'), name).toBe(auto);
-        expect(flat(mode), name).toBe(auto);
+          flattenSvg(svgOf(scene, { colors, idPrefix: 'd' }), { colorMode });
+        const system = flat('system');
+        expect(flat('page'), name).toBe(system);
+        expect(flat(colorMode), name).toBe(system);
       }
   });
 
   it('leaves the background out when asked', () => {
     for (const { name, scene } of scenes) {
-      const flat = flattenSvg(svgOf(scene), { background: 'transparent' });
-      expect(flat, name).not.toContain('data-kind="background"');
+      const flat = flattenSvg(svgOf(scene), { background: false });
+      expect(flat, name).not.toContain('data-drawsmith-kind="background"');
       expect(checkFlatSvg(flat), name).toEqual([]);
     }
   });

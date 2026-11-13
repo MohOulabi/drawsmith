@@ -116,8 +116,8 @@ export function prepare(
   const groupIds = new Set(allGroups.map(g => g.id));
   const parentAll = new Map<Id, Id>();
   for (const g of allGroups)
-    if (g.parent !== undefined && groupIds.has(g.parent) && g.parent !== g.id)
-      parentAll.set(g.id, g.parent);
+    if (g.group !== undefined && groupIds.has(g.group) && g.group !== g.id)
+      parentAll.set(g.id, g.group);
   const nodeGroup = new Map<Id, Id>();
   for (const n of nodes)
     if (n.group !== undefined && groupIds.has(n.group))

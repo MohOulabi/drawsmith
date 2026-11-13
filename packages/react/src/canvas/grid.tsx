@@ -76,7 +76,12 @@ export function GridLayer(props: {
   const half = grid.size / 2;
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in the grid takes focus; the canvas does
-    <g ref={ref} className='ds-grid' aria-hidden='true' pointerEvents='none'>
+    <g
+      ref={ref}
+      className='drawsmith-grid'
+      aria-hidden='true'
+      pointerEvents='none'
+    >
       <defs>
         <pattern
           id={id}
@@ -90,7 +95,7 @@ export function GridLayer(props: {
               cx={half}
               cy={half}
               r={1}
-              fill='var(--ds-muted)'
+              fill='var(--drawsmith-muted)'
               opacity={0.55}
             />
           ) : (
@@ -98,7 +103,7 @@ export function GridLayer(props: {
               data-grid-mark=''
               d={`M${half} 0V${grid.size}M0 ${half}H${grid.size}`}
               fill='none'
-              stroke='var(--ds-muted)'
+              stroke='var(--drawsmith-muted)'
               strokeWidth={1}
               opacity={0.22}
             />

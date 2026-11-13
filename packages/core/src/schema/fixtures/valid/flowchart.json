@@ -78,7 +78,7 @@
     { "id": "client", "label": "Client" },
     { "id": "edge", "label": "Edge" },
     { "id": "services", "label": "Services" },
-    { "id": "data", "label": "Data", "parent": "services" }
+    { "id": "data", "label": "Data", "group": "services" }
   ],
   "meta": { "editor": { "grid": "lines" }, "source": "architecture.mmd" }
 }

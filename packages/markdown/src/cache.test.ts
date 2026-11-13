@@ -4,7 +4,7 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDrawsmithCache } from './cache';
-import type { DrawsmithOptions } from './draw';
+import type { DrawsmithMarkdownOptions } from './draw';
 import { remarkDrawsmith } from './remark';
 import { filesIn, temporaryFolder } from './test-node';
 
@@ -33,7 +33,7 @@ const PAGE = [
   '```',
 ].join('\n');
 
-async function build(options: DrawsmithOptions = {}): Promise<string> {
+async function build(options: DrawsmithMarkdownOptions = {}): Promise<string> {
   const file = await unified()
     .use(remarkParse)
     .use(remarkDrawsmith, options)
@@ -60,7 +60,7 @@ describe('the cache', () => {
 
   it('draws again when an option changes, and not with the cache off', async () => {
     await build();
-    await build({ theme: 'dark' });
+    await build({ colors: 'dark' });
     expect(drawn.count).toBe(4);
     await build({ cache: false });
     await build({ cache: false });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Root } from '../parts';
+import { EditorRoot } from '../parts';
 import {
   type LayerItem,
   MIXED,
@@ -18,7 +18,7 @@ afterEach(cleanup);
    hooks and nothing else: the proof that the hooks are enough. */
 
 function FillPicker() {
-  const { values, palette, set } = useStyle();
+  const { values, palette, setStyle } = useStyle();
   if (!('fill' in values)) return <p>Nothing to fill</p>;
   const fill = values.fill;
   return (
@@ -31,12 +31,12 @@ function FillPicker() {
           key={key}
           type='button'
           aria-pressed={fill === key}
-          onClick={() => set({ fill: key })}
+          onClick={() => setStyle({ fill: key })}
         >
           {key}
         </button>
       ))}
-      <button type='button' onClick={() => set({ fill: null })}>
+      <button type='button' onClick={() => setStyle({ fill: null })}>
         Clear fill
       </button>
     </fieldset>
@@ -109,12 +109,12 @@ const D = doc({
 
 function App() {
   return (
-    <Root defaultDoc={D}>
+    <EditorRoot defaultDoc={D}>
       <UndoButtons />
       <GroupButton />
       <FillPicker />
       <LayersList />
-    </Root>
+    </EditorRoot>
   );
 }
 

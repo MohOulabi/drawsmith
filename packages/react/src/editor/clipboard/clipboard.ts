@@ -49,25 +49,25 @@ export interface ClipboardWarning {
 /** What one copy, cut or paste did, for a host to say so. */
 export interface ClipboardResult {
   readonly operation: 'copy' | 'cut' | 'paste';
-  /** `done`; `unsupported`, a Mermaid type that cannot be drawn yet;
-   *  `too-large`, text over `MAX_PASTE_CHARS`; `failed`, the import or its
-   *  layout gave nothing. Nothing changed unless it is `done`. */
-  readonly status: 'done' | 'unsupported' | 'too-large' | 'failed';
+  /** `ok`; `unsupported`, a Mermaid type that cannot be drawn yet;
+   *  `too-large`, text over `MAX_PASTE_CHARS`; `error`, the import or its
+   *  layout gave nothing. Nothing changed unless it is `ok`. */
+  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
   /** What the clipboard held: our own form, a document or fragment as JSON
    *  text, Mermaid, or something else. */
-  readonly source: 'drawsmith' | 'json' | 'mermaid' | 'other';
+  readonly format: 'drawsmith' | 'json' | 'mermaid' | 'other';
   /** Elements copied, removed by a cut, or added by a paste. */
   readonly nodes: number;
   readonly edges: number;
   readonly groups: number;
   readonly warnings: readonly ClipboardWarning[];
-  /** For `unsupported` the Mermaid keyword; for `failed`, why. */
+  /** For `unsupported` the Mermaid keyword; for `error`, why. */
   readonly detail?: string | undefined;
   /** What it did in words, from the editor's labels: `2 nodes pasted.` */
   readonly message: string;
 }
 
-type Source = ClipboardResult['source'];
+type Source = ClipboardResult['format'];
 
 /** How many of each kind a result reports. */
 interface Counted {
@@ -96,7 +96,7 @@ function result(
   return {
     operation,
     status,
-    source,
+    format: source,
     nodes: counted?.nodes ?? 0,
     edges: counted?.edges ?? 0,
     groups: counted?.groups ?? 0,
@@ -151,7 +151,7 @@ export function attachClipboard(
       store.run(deleteElements, {});
       counted = addedCounts(doc, store.getState().doc);
     }
-    report(result(operation, 'done', 'drawsmith', counted));
+    report(result(operation, 'ok', 'drawsmith', counted));
   }
 
   function add(
@@ -165,7 +165,7 @@ export function attachClipboard(
     report(
       result(
         'paste',
-        'done',
+        'ok',
         source,
         addedCounts(store.getState().doc, before),
         warnings
@@ -180,18 +180,21 @@ export function attachClipboard(
     source: Source,
     warnings: readonly ClipboardWarning[]
   ): Promise<void> {
-    const out = await addBeside(store, doc, context, () => !detached);
+    const out = await addBeside(store, doc, {
+      ...context,
+      live: () => !detached,
+    });
     if (!out) return;
     report(
-      out.status === 'done'
-        ? result('paste', 'done', source, out, warnings)
-        : result('paste', 'failed', source, undefined, [], out.detail)
+      out.status === 'ok'
+        ? result('paste', 'ok', source, out, warnings)
+        : result('paste', 'error', source, undefined, [], out.message)
     );
   }
 
   function later(work: Promise<void>, source: Source): void {
     work.catch(error =>
-      report(result('paste', 'failed', source, undefined, [], String(error)))
+      report(result('paste', 'error', source, undefined, [], String(error)))
     );
   }
 
@@ -259,7 +262,7 @@ export function attachClipboard(
         ? result('paste', 'unsupported', 'mermaid', undefined, [], read.keyword)
         : result(
             'paste',
-            'failed',
+            'error',
             'mermaid',
             undefined,
             [],

@@ -7,7 +7,7 @@ import {
   type DiagramProgress,
   type DiagramReport,
   type DiagramResult,
-  type DrawOptions,
+  type DrawDiagramOptions,
   drawDiagram,
 } from './draw';
 import { inputFingerprint, inputKey } from './input-key';
@@ -20,8 +20,8 @@ export interface DiagramSceneOptions {
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
    *  one; it is repaired by `coerceDoc`. A document that is a new object
    *  with the same content is not drawn again. A new document that shares
-   *  most of its nodes with the one on screen grows from it: what was
-   *  drawn keeps its place (see `sharesMost`). */
+   *  at least half its nodes both ways with the one on screen grows from
+   *  it: what was drawn keeps its place. */
   doc?: unknown;
   /** Whether `source` is still arriving, as a model's reply does token by
    *  token. While true, an unfinished last line is held back, each drawing
@@ -41,16 +41,16 @@ export interface DiagramSceneOptions {
    *  counts as complete, in ms. Default 1000: a reply rarely pauses that
    *  long inside a diagram, and a reader does not notice a second. */
   settleAfter?: number;
-  /** Where layout runs; see `DrawOptions.worker`. Read when an input is
+  /** Where layout runs; see `DrawDiagramOptions.worker`. Read when an input is
    *  drawn, so changing it alone draws nothing again. */
   worker?: LayoutWorkerFactory | false;
-  /** The icons nodes are drawn with; see `DrawOptions.icons`. Another set
+  /** The icons nodes are drawn with; see `DrawDiagramOptions.icons`. Another set
    *  draws the input again; keep the same set object between renders. */
   icons?: IconSet;
-  /** The size of nodes the host draws itself; see `DrawOptions.nodeSize`.
+  /** The size of nodes the host draws itself; see `DrawDiagramOptions.nodeSize`.
    *  Read when an input is drawn, so changing it alone draws nothing
    *  again. */
-  nodeSize?: DrawOptions['nodeSize'];
+  nodeSize?: DrawDiagramOptions['nodeSize'];
   /** A drawing made ahead of time, on a server, by `prepareDiagram` from
    *  `@drawsmith/react/server`. When it was made from this same input it is
    *  shown at once, with no drawing and no loading state, so a page
@@ -62,12 +62,13 @@ export interface DiagramSceneOptions {
 /** A drawing made ahead of time, with a fingerprint of the input it was
  *  made from. Plain JSON, so it crosses from a server to the browser. */
 export type PreparedDiagram = DiagramResult & {
-  /** The input's fingerprint; see `inputFingerprint`. */
+  /** A fingerprint of the input it was drawn from, which `Diagram` matches
+   *  against its own input so that hydrating draws nothing again. */
   key: string;
-  /** For `theme="auto"`: the colours of both modes as CSS scoped to the
+  /** For `colors="system"`: the colours of both modes as CSS scoped to the
    *  element with this id, so a page rendered on a server follows the
    *  reader's setting from its first paint. */
-  themeCss?: { id: string; css: string };
+  colorsCss?: { id: string; css: string };
 };
 
 /** Nothing drawn yet. Also the state while text is arriving that is not
@@ -84,11 +85,11 @@ export interface DiagramLoading extends DiagramReport {
 
 /**
  * The state of a diagram being drawn: `loading` until the first input is
- * drawn, then the latest result (`ready`, `unsupported`, `empty` or
+ * drawn, then the latest result (`ok`, `unsupported`, `empty` or
  * `error`). While a newer input is being drawn, the previous result stays
  * and `pending` is true, so an editor being typed into never flashes.
  */
-export type DiagramState = (DiagramLoading | DiagramResult) & {
+export type DiagramSceneState = (DiagramLoading | DiagramResult) & {
   /** True while a newer input than the one shown is being drawn. */
   pending: boolean;
   /** True while the text is still arriving (by the `streaming` flag, or
@@ -113,8 +114,6 @@ const LOADING: Kept = {
   pending: true,
   streaming: false,
   warnings: [],
-  notes: [],
-  layoutNotes: [],
 };
 
 /** How long text with no `streaming` flag must stay unchanged to count as
@@ -154,7 +153,7 @@ interface Job {
   input: DiagramInput;
   worker: LayoutWorkerFactory | false | undefined;
   icons: IconSet | undefined;
-  nodeSize: DrawOptions['nodeSize'];
+  nodeSize: DrawDiagramOptions['nodeSize'];
   /** The text is still arriving: hold back its last line, grow from the
    *  drawing on screen, and start at most once a frame. */
   arriving: boolean;
@@ -212,7 +211,7 @@ function jobOf(
 
 /**
  * Draws Mermaid text or a document as a scene, off the main thread where it
- * can, and returns plain state: a status, the scene when ready, and what the
+ * can, and returns plain state: a status, the scene when drawn, and what the
  * import, the repair and layout had to say. It never throws, whatever the
  * input.
  *
@@ -232,7 +231,9 @@ function jobOf(
  * A type that cannot be drawn shows as `unsupported` as soon as its header
  * is complete.
  */
-export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
+export function useDiagramScene(
+  options: DiagramSceneOptions
+): DiagramSceneState {
   const { source, doc, icons } = options;
   const baseKey = useMemo(
     () => iconsKey(icons) + inputKey(source, doc),
@@ -243,7 +244,7 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
   const [state, setState] = useState<Kept>(() => {
     const p = options.prepared;
     if (!p || p.key !== inputFingerprint(source, doc)) return LOADING;
-    const { key: _, themeCss: __, ...result } = p;
+    const { key: _, colorsCss: __, ...result } = p;
     return { ...result, pending: false, streaming: false };
   });
   // The key of the input on screen, so the same input is not drawn again,
@@ -254,12 +255,12 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
       : jobOf(baseKey, options, options.streaming === true).key
   );
   const geometry = useRef<Geometry | null>(
-    state.status === 'ready' ? state.geometry : null
+    state.status === 'ok' ? state.geometry : null
   );
   // The text of the drawing on screen, to tell text that carries on from
   // it from text that starts again.
   const text = useRef<string | undefined>(
-    state.status === 'ready' ? source : undefined
+    state.status === 'ok' ? source : undefined
   );
   // The input and options as of the latest render, read by the effects so
   // they depend on the key alone.
@@ -351,9 +352,9 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
             });
           }
         } else {
-          const ready = result.status === 'ready';
-          geometry.current = ready ? result.geometry : null;
-          text.current = ready ? job.input.source : undefined;
+          const ok = result.status === 'ok';
+          geometry.current = ok ? result.geometry : null;
+          text.current = ok ? job.input.source : undefined;
           setState({ ...result, pending, streaming });
         }
       }

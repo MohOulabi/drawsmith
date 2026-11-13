@@ -8,11 +8,10 @@ export {
   CLIPBOARD_TYPE,
   type Fragment,
   MAX_PASTE_CHARS,
-  PASTE_STEP,
 } from './fragment';
 export {
   addBeside,
   type InsertContext,
-  type InsertOutcome,
+  type InsertResult,
   replaceDoc,
 } from './insert';

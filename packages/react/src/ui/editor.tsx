@@ -1,20 +1,20 @@
-/* The whole editor as one component: `Root`, the kit's dictionary, the
+/* The whole editor as one component: `EditorRoot`, the kit's dictionary, the
    canvas and every part of the kit, laid out on a grid. Each region can
    be left out or replaced, the side panels collapse, a narrow box (by a
    container query on the editor's own box, not the window) puts them over
    the canvas, and F6 moves between the regions. Nothing here is more than
    a host could write from the same parts. */
 
-import type { DiagramTheme } from '@drawsmith/react';
+import type { Colors } from '@drawsmith/core/svg';
 import {
   ariaKeys,
   Canvas,
   type CanvasHandle,
   type CanvasProps,
+  EditorRoot,
+  type EditorRootProps,
   type KeyBinding,
-  Root,
-  type RootProps,
-  useEditor,
+  useEditorSession,
   useIcons,
   useKeyAction,
   useKeymap,
@@ -39,7 +39,7 @@ import {
 import { COMMAND_PALETTE_ACTION, CommandPalette } from './command-palette';
 import { ContextMenu } from './context-menu';
 import { ExportButton } from './export';
-import { Icon, type IconName } from './icons';
+import { UiIcon, type UiIconName } from './icons';
 import { ImportButton } from './import';
 import { Inspector } from './inspector';
 import { type UiLabelsInput, UiLabelsProvider, useUiLabels } from './labels';
@@ -51,10 +51,10 @@ import { Toolbar } from './toolbar';
 import { ZoomControls } from './zoom-controls';
 
 /** The host action that moves focus to the next region, bound to F6. */
-export const NEXT_REGION_ACTION = 'next-region';
+export const NEXT_REGION_ACTION = 'nextRegion';
 /** The host action that moves focus to the region before, bound to
  *  Shift+F6. */
-export const PREVIOUS_REGION_ACTION = 'previous-region';
+export const PREVIOUS_REGION_ACTION = 'previousRegion';
 
 /** Below this width of its own box, in pixels, the editor puts its side
  *  panels over the canvas; `ui.css` holds the same number in its
@@ -75,10 +75,10 @@ export interface EditorState {
 }
 
 /** Props of `Editor`. */
-export interface EditorProps extends Omit<RootProps, 'children'> {
-  /** The colours of the whole editor: `light`, `dark` or `auto`. Absent:
-   *  the page's. */
-  theme?: DiagramTheme;
+export interface EditorProps extends Omit<EditorRootProps, 'children'> {
+  /** The colours of the whole editor: `light`, `dark`, `system` or
+   *  `page`. Absent: `page`. */
+  colors?: Colors;
   /** As `Canvas` takes it: told the view whenever it changes. */
   onViewportChange?: CanvasProps['onViewportChange'];
   /** As `Canvas` takes it: told what each copy, cut and paste did. */
@@ -89,7 +89,7 @@ export interface EditorProps extends Omit<RootProps, 'children'> {
   renderEdgeLabel?: CanvasProps['renderEdgeLabel'];
   nodeSize?: CanvasProps['nodeSize'];
   /** The kit's words: any part of its dictionary. The editor's own words
-   *  are `labels`, as `Root` takes them. Pass a stable value. */
+   *  are `labels`, as `EditorRoot` takes them. Pass a stable value. */
   uiLabels?: UiLabelsInput;
   className?: PartClassName<EditorState>;
   style?: CSSProperties;
@@ -113,10 +113,10 @@ export interface EditorProps extends Omit<RootProps, 'children'> {
    *  An element in its place gets no button. */
   commandPalette?: EditorPart;
   /** The import button, at the toolbar's end. */
-  import?: EditorPart;
+  importButton?: EditorPart;
   /** The export button, at the toolbar's end. */
-  export?: EditorPart;
-  /** A host's own parts, inside the same `Root`. */
+  exportButton?: EditorPart;
+  /** A host's own parts, inside the same `EditorRoot`. */
   children?: ReactNode;
 }
 
@@ -128,16 +128,18 @@ function partOf(given: EditorPart | undefined, made: () => ReactNode) {
   return given;
 }
 
-type Keymap = RootProps['keymap'];
+type Bindings = EditorRootProps['bindings'];
 
 /** The host's keys with F6 and Shift+F6 bound to the region actions,
  *  unless the host bound those actions to keys of its own. */
 function withRegionKeys(
-  keymap: Keymap
+  bindings: Bindings
 ): (defaults: readonly KeyBinding[]) => readonly KeyBinding[] {
   return defaults => {
     const list =
-      typeof keymap === 'function' ? keymap(defaults) : (keymap ?? defaults);
+      typeof bindings === 'function'
+        ? bindings(defaults)
+        : (bindings ?? defaults);
     const bound = (name: string) =>
       list.some(
         b => 'action' in b && b.action.type === 'host' && b.action.name === name
@@ -166,18 +168,18 @@ function watchScheme(onChange: () => void): () => void {
   return () => query.removeEventListener('change', onChange);
 }
 
-/** The `data-theme` for the editor's root: the theme asked for, with
- *  `auto` read from the reader's setting once the page is live. */
-function useThemeOf(
-  theme: DiagramTheme | undefined
+/** The `data-theme` for the editor's root: the colours asked for, with
+ *  `system` read from the reader's setting once the page is live. */
+function useColorModeOf(
+  colors: Colors | undefined
 ): 'light' | 'dark' | undefined {
   const dark = useSyncExternalStore(
     watchScheme,
     () => typeof matchMedia === 'function' && matchMedia(DARK).matches,
     () => undefined
   );
-  if (theme === 'light' || theme === 'dark') return theme;
-  if (theme === 'auto' && dark !== undefined) return dark ? 'dark' : 'light';
+  if (colors === 'light' || colors === 'dark') return colors;
+  if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
   return undefined;
 }
 
@@ -199,7 +201,7 @@ const FOCUSABLE =
 /** The first element of `region` that takes focus from Tab. */
 function firstFocusable(region: Element): HTMLElement | null {
   const own =
-    region.getAttribute('data-ds-region') === 'toolbar'
+    region.getAttribute('data-drawsmith-region') === 'toolbar'
       ? region.querySelector<HTMLElement>('[role="toolbar"] [tabindex="0"]')
       : null;
   if (own) return own;
@@ -210,12 +212,14 @@ function firstFocusable(region: Element): HTMLElement | null {
 
 /** The regions of `root` that are shown, in order. */
 function regionsOf(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('[data-ds-region]')].filter(
-    r => !r.closest('[hidden]') && r.closest('.ds-ui-editor') === root
+  return [
+    ...root.querySelectorAll<HTMLElement>('[data-drawsmith-region]'),
+  ].filter(
+    r => !r.closest('[hidden]') && r.closest('.drawsmith-ui-editor') === root
   );
 }
 
-/** What `Editor` passes on to `Root`, besides the keymap. */
+/** What `Editor` passes on to `EditorRoot`, besides the bindings. */
 const ROOT_PROPS = [
   'doc',
   'defaultDoc',
@@ -224,19 +228,19 @@ const ROOT_PROPS = [
   'onOps',
   'onSelectionChange',
   'commands',
-  'icons',
+  'iconLibraries',
   'historyLimit',
-  'ids',
+  'idFactory',
   'platform',
   'labels',
   'shapes',
 ] as const;
 
-function rootPropsOf(props: EditorProps): RootProps {
+function rootPropsOf(props: EditorProps): EditorRootProps {
   const out: Record<string, unknown> = {};
   for (const key of ROOT_PROPS)
     if (props[key] !== undefined) out[key] = props[key];
-  return out as RootProps;
+  return out as EditorRootProps;
 }
 
 /** Which side panel is open over the canvas in a narrow box. */
@@ -245,14 +249,14 @@ type Over = 'start' | 'end' | null;
 function EditorFrame(props: EditorProps): ReactElement {
   const words = useUiLabels();
   const labels = useLabels();
-  const session = useEditor();
+  const session = useEditorSession();
   const { keymap, platform } = useKeymap();
   const paletteShortcut = keymap.actionShortcut(COMMAND_PALETTE_ACTION);
   const paletteKeys =
     paletteShortcut && ariaKeys(paletteShortcut, { platform });
   const icons = useIcons();
   const touch = usePointerType() === 'touch';
-  const theme = useThemeOf(props.theme);
+  const colorMode = useColorModeOf(props.colors);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -295,8 +299,10 @@ function EditorFrame(props: EditorProps): ReactElement {
   // A panel opened over the canvas takes focus, so the keys reach it.
   useEffect(() => {
     if (!over) return;
-    const panel = root.current?.querySelector(`[data-ds-side="${over}"]`);
-    const region = panel?.querySelector('[data-ds-region]');
+    const panel = root.current?.querySelector(
+      `[data-drawsmith-side="${over}"]`
+    );
+    const region = panel?.querySelector('[data-drawsmith-region]');
     if (region) firstFocusable(region)?.focus();
   }, [over]);
 
@@ -324,7 +330,8 @@ function EditorFrame(props: EditorProps): ReactElement {
           : list.length - 1
         : (now + step + list.length) % list.length;
     const region = list[at] as HTMLElement;
-    if (region.getAttribute('data-ds-region') === 'canvas') session?.focus();
+    if (region.getAttribute('data-drawsmith-region') === 'canvas')
+      session?.focus();
     else (firstFocusable(region) ?? region).focus();
   };
 
@@ -337,7 +344,7 @@ function EditorFrame(props: EditorProps): ReactElement {
     if (e.defaultPrevented) return;
     const target = e.target as Element;
     // The canvas's keys are the session's; dialogs and menus keep theirs.
-    if (target.closest('.ds-diagram, dialog, [role="menu"]')) return;
+    if (target.closest('.drawsmith-diagram, dialog, [role="menu"]')) return;
     const bound = keymap.find(e.nativeEvent);
     const name =
       bound && 'action' in bound && bound.action.type === 'host'
@@ -348,8 +355,11 @@ function EditorFrame(props: EditorProps): ReactElement {
       e.preventDefault();
       move(name === NEXT_REGION_ACTION ? 1 : -1);
     } else if (e.key === 'Escape') {
-      const region = target.closest('[data-ds-region]');
-      if (over || (region && !region.matches('[data-ds-region="canvas"]'))) {
+      const region = target.closest('[data-drawsmith-region]');
+      if (
+        over ||
+        (region && !region.matches('[data-drawsmith-region="canvas"]'))
+      ) {
         e.preventDefault();
         toCanvas();
       }
@@ -362,13 +372,13 @@ function EditorFrame(props: EditorProps): ReactElement {
   const sideButton = (
     side: 'start' | 'end',
     label: string,
-    icon: IconName,
+    icon: UiIconName,
     controls: string,
     open: boolean
   ) => (
     <button
       type='button'
-      className='ds-ui-button ds-ui-editor-toggle'
+      className='drawsmith-ui-button drawsmith-ui-editor-toggle'
       aria-label={label}
       aria-expanded={open}
       aria-controls={controls}
@@ -376,7 +386,7 @@ function EditorFrame(props: EditorProps): ReactElement {
       {...(open ? { 'data-active': '' } : {})}
       onClick={() => toggle(side)}
     >
-      <Icon name={icon} />
+      <UiIcon name={icon} />
     </button>
   );
   const commandPalette =
@@ -392,16 +402,16 @@ function EditorFrame(props: EditorProps): ReactElement {
     // biome-ignore lint/a11y/noStaticElementInteractions: see above
     <div
       ref={root}
-      className={classOf('ds-ui-editor', props.className, state)}
+      className={classOf('drawsmith-ui-editor', props.className, state)}
       {...dataOf(state)}
-      data-theme={theme}
+      data-theme={colorMode}
       style={props.style}
       onKeyDown={onKeyDown}
     >
-      <div className='ds-ui-editor-frame'>
+      <div className='drawsmith-ui-editor-frame'>
         <section
-          className='ds-ui-editor-bar'
-          data-ds-region='toolbar'
+          className='drawsmith-ui-editor-bar'
+          data-drawsmith-region='toolbar'
           aria-label={words.toolbar}
         >
           {palette !== null
@@ -416,32 +426,36 @@ function EditorFrame(props: EditorProps): ReactElement {
           {partOf(props.toolbar, () => (
             <Toolbar />
           ))}
-          <div className='ds-ui-editor-actions'>
+          <div className='drawsmith-ui-editor-actions'>
             {props.commandPalette === undefined ||
             props.commandPalette === true ? (
               <button
                 type='button'
-                className='ds-ui-button ds-ui-editor-commands'
+                className='drawsmith-ui-button drawsmith-ui-editor-commands'
                 aria-haspopup='dialog'
                 aria-keyshortcuts={paletteKeys}
                 onClick={() => setCommands(true)}
               >
-                <Icon name='command' />
-                <span className='ds-ui-editor-label'>
+                <UiIcon name='command' />
+                <span className='drawsmith-ui-editor-label'>
                   {words.commandPalette}
                 </span>
               </button>
             ) : null}
-            {partOf(props.import, () => (
-              <ImportButton buttonClassName='ds-ui-editor-import'>
-                <Icon name='upload' />
-                <span className='ds-ui-editor-label'>{words.import}</span>
+            {partOf(props.importButton, () => (
+              <ImportButton buttonClassName='drawsmith-ui-editor-import'>
+                <UiIcon name='upload' />
+                <span className='drawsmith-ui-editor-label'>
+                  {words.import}
+                </span>
               </ImportButton>
             ))}
-            {partOf(props.export, () => (
-              <ExportButton buttonClassName='ds-ui-editor-export'>
-                <Icon name='download' />
-                <span className='ds-ui-editor-label'>{words.export}</span>
+            {partOf(props.exportButton, () => (
+              <ExportButton buttonClassName='drawsmith-ui-editor-export'>
+                <UiIcon name='download' />
+                <span className='drawsmith-ui-editor-label'>
+                  {words.export}
+                </span>
               </ExportButton>
             ))}
             {hasSide
@@ -452,20 +466,20 @@ function EditorFrame(props: EditorProps): ReactElement {
         {palette !== null ? (
           <div
             id={startId}
-            className='ds-ui-editor-start'
-            data-ds-side='start'
+            className='drawsmith-ui-editor-start'
+            data-drawsmith-side='start'
             hidden={!startShown}
             {...(!narrow && collapsed.start ? { 'data-collapsed': '' } : {})}
             {...(narrow && startShown ? { 'data-over': '' } : {})}
           >
-            <section data-ds-region='palette' aria-label={words.palette}>
+            <section data-drawsmith-region='palette' aria-label={words.palette}>
               {palette}
             </section>
           </div>
         ) : null}
         <section
-          className='ds-ui-editor-stage'
-          data-ds-region='canvas'
+          className='drawsmith-ui-editor-stage'
+          data-drawsmith-region='canvas'
           aria-label={labels.canvas}
           onPointerDown={() => {
             if (over) setOver(null);
@@ -473,7 +487,7 @@ function EditorFrame(props: EditorProps): ReactElement {
         >
           <Canvas
             ref={props.ref}
-            {...(props.theme ? { theme: props.theme } : {})}
+            {...(props.colors ? { colors: props.colors } : {})}
             {...(icons.sets.length ? { icons: icons.combined } : {})}
             {...(props.onViewportChange
               ? { onViewportChange: props.onViewportChange }
@@ -485,7 +499,7 @@ function EditorFrame(props: EditorProps): ReactElement {
               : {})}
             {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
           />
-          <div className='ds-ui-editor-corner'>
+          <div className='drawsmith-ui-editor-corner'>
             {partOf(props.minimap, () => (
               <Minimap />
             ))}
@@ -497,8 +511,8 @@ function EditorFrame(props: EditorProps): ReactElement {
         {hasSide ? (
           <div
             id={endId}
-            className='ds-ui-editor-end'
-            data-ds-side='end'
+            className='drawsmith-ui-editor-end'
+            data-drawsmith-side='end'
             hidden={!endShown}
             {...(!narrow && collapsed.end ? { 'data-collapsed': '' } : {})}
             {...(narrow && endShown ? { 'data-over': '' } : {})}
@@ -507,8 +521,8 @@ function EditorFrame(props: EditorProps): ReactElement {
               // The kit's inspector names itself as a region; a host's own
               // part in its place is a region named for it here.
               <div
-                className='ds-ui-editor-inspector'
-                data-ds-region='inspector'
+                className='drawsmith-ui-editor-inspector'
+                data-drawsmith-region='inspector'
                 {...(isValidElement(inspector) && inspector.type !== Inspector
                   ? { role: 'region', 'aria-label': words.inspector }
                   : {})}
@@ -518,11 +532,11 @@ function EditorFrame(props: EditorProps): ReactElement {
             ) : null}
             {layers !== null ? (
               <section
-                className='ds-ui-editor-layers'
-                data-ds-region='layers'
+                className='drawsmith-ui-editor-layers'
+                data-drawsmith-region='layers'
                 aria-labelledby={`${id}-layers`}
               >
-                <h2 id={`${id}-layers`} className='ds-ui-editor-heading'>
+                <h2 id={`${id}-layers`} className='drawsmith-ui-editor-heading'>
                   {words.layers}
                 </h2>
                 {layers}
@@ -541,25 +555,25 @@ function EditorFrame(props: EditorProps): ReactElement {
 }
 
 /**
- * A whole diagram editor in one element: `Root` with the document, the
+ * A whole diagram editor in one element: `EditorRoot` with the document, the
  * kit's dictionary, the canvas, and the toolbar, palette, inspector,
  * layers, minimap, zoom controls, context menu, command palette, import
  * and export, laid out on a grid that fills the box the host gives it.
  * Each region takes false to leave it out or an element to use instead;
- * `children` adds the host's own parts inside the same `Root`. The side
+ * `children` adds the host's own parts inside the same `EditorRoot`. The side
  * panels collapse from buttons in the toolbar, and in a box narrower than
  * `EDITOR_NARROW` they open over the canvas instead and close on Escape
  * or a press on the canvas. F6 and Shift+F6 move between the regions.
  * Two editors on a page share nothing.
  */
 export function Editor(props: EditorProps): ReactElement {
-  const { keymap, uiLabels } = props;
-  const keys = useMemo(() => withRegionKeys(keymap), [keymap]);
+  const { bindings, uiLabels } = props;
+  const keys = useMemo(() => withRegionKeys(bindings), [bindings]);
   return (
-    <Root {...rootPropsOf(props)} keymap={keys}>
+    <EditorRoot {...rootPropsOf(props)} bindings={keys}>
       <UiLabelsProvider {...(uiLabels ? { labels: uiLabels } : {})}>
         <EditorFrame {...props} />
       </UiLabelsProvider>
-    </Root>
+    </EditorRoot>
   );
 }

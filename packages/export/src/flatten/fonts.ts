@@ -50,12 +50,11 @@ export function quoteFamily(name: string): string {
   return /^[a-z][\w-]*$/i.test(name) ? name : `'${name.replace(/'/g, "\\'")}'`;
 }
 
-/** The theme font key a `font-family` value names: a `var(--ds-font-*)`
+/** The theme font key a `font-family` value names: a `var(--drawsmith-font-*)`
  *  reference, else `sans`. */
 export function fontKey(value: string): FontKey {
-  const m = /^\s*var\(\s*--ds-font(?:-(serif|mono|rounded))?\s*[,)]/.exec(
-    value
-  );
+  const m =
+    /^\s*var\(\s*--drawsmith-font(?:-(serif|mono|rounded))?\s*[,)]/.exec(value);
   return (m?.[1] as FontKey | undefined) ?? 'sans';
 }
 

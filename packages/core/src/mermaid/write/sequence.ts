@@ -446,8 +446,8 @@ export function writeSequence(doc: DiagramDoc, notes: Notes): string {
     let head: string;
     if (label === '') {
       const fill = n.style?.fill;
-      const colour = fill?.startsWith('#') ? rgb(fill) : undefined;
-      if (fill !== undefined && !colour)
+      const color = fill?.startsWith('#') ? rgb(fill) : undefined;
+      if (fill !== undefined && !color)
         notes.dropped('A palette colour (it follows the theme)', n.id);
       if (n.guard !== undefined)
         notes.add(
@@ -455,7 +455,7 @@ export function writeSequence(doc: DiagramDoc, notes: Notes): string {
           `The guard of the band "${n.id}" is not drawn by Mermaid; it was left out.`,
           n.id
         );
-      head = colour ? `rect ${colour}` : 'rect';
+      head = color ? `rect ${color}` : 'rect';
       op = 'rect';
     } else {
       if (!OPS.has(label)) {
@@ -502,11 +502,11 @@ export function writeSequence(doc: DiagramDoc, notes: Notes): string {
 
 function boxLine(g: DiagramGroup, notes: Notes): string {
   const fill = g.style?.fill;
-  const colour = fill?.startsWith('#') ? rgb(fill) : undefined;
-  if (fill !== undefined && !colour)
+  const color = fill?.startsWith('#') ? rgb(fill) : undefined;
+  if (fill !== undefined && !color)
     notes.dropped('A palette colour (it follows the theme)', g.id);
   const title = g.label !== undefined ? text(g.label) : '';
-  return ['box', colour, title].filter(Boolean).join(' ');
+  return ['box', color, title].filter(Boolean).join(' ');
 }
 
 /** A message as an arrow. */

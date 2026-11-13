@@ -59,7 +59,7 @@ async function write(src: { name: string; path: string }): Promise<void> {
   // The nearest enclosing group that is drawn.
   const drawn = (id: string | undefined): string | undefined => {
     let p = id;
-    while (p && !frameIds.has(p)) p = groups.get(p)?.parent;
+    while (p && !frameIds.has(p)) p = groups.get(p)?.group;
     return p;
   };
   const lines: unknown[] = [
@@ -67,7 +67,7 @@ async function write(src: { name: string; path: string }): Promise<void> {
   ];
   for (const f of g.groups) {
     const title = titles.get(f.id);
-    const parent = drawn(groups.get(f.id)?.parent);
+    const parent = drawn(groups.get(f.id)?.group);
     lines.push({
       frame: f.id,
       pad: frameInsets(title),

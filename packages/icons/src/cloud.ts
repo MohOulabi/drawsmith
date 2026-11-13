@@ -7,7 +7,7 @@
  * The icons keep their own colours, since Azure's terms forbid changing
  * them, and any icon whose SVG holds anything but drawing is refused.
  */
-import { type ColorMode, readGlyph } from './read/svg';
+import { type GlyphColors, readGlyph } from './read/svg';
 import type { HostIconSet, IconGlyph } from './types';
 
 /** One file of a downloaded icon archive: its path inside the archive (or
@@ -24,7 +24,7 @@ export interface CloudIconOptions {
   prefix: string;
   /** Absent: `keep`, the provider's own colours. `mono` draws every icon in
    *  the node's icon colour, which providers' terms may not allow. */
-  colors?: ColorMode;
+  glyphColors?: GlyphColors;
 }
 
 /** Most files read into one set. */
@@ -88,7 +88,7 @@ export function cloudIconSet(
     throw new Error(
       'A cloud icon set needs a `prefix` of lower-case letters, digits and dashes, such as "aws".'
     );
-  const mode = options.colors ?? 'keep';
+  const mode = options.glyphColors ?? 'keep';
   const chosen = new Map<string, CloudIconFile>();
   let count = 0;
   for (const file of files) {

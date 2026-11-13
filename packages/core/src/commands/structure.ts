@@ -106,13 +106,13 @@ export interface RenameGroupArgs {
   /** The group. */
   id: Id;
   /** Its new title, trimmed; empty clears it. */
-  name: string;
+  label: string;
 }
 
 /** Sets a group's title (its `label`, drawn on the frame). */
 export const renameGroup: Command<RenameGroupArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
-  const label = args.name.trim();
+  const label = args.label.trim();
   if (found?.kind !== 'group' || (found.el.label ?? '') === label)
     return NOTHING;
   return {

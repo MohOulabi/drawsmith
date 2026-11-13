@@ -20,7 +20,6 @@ export {
   type PngImage,
   type PngOptions,
 } from '../png/prepare';
-export { type SelectionOptions, selectionScene } from '../png/selection';
 
 /** What resvg's wasm module can be started from: the compiled module,
  *  its bytes, a response or a URL to fetch, or a promise of one. */

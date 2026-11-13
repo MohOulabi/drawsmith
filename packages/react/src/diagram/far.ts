@@ -22,7 +22,8 @@
 import type { Geometry } from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
 
-/** How much is drawn: 0 everything, 1 no text, 2 merged blocks and lines. */
+/** How much is drawn: 0 everything, 1 no text, 2 merged blocks and lines.
+ *  @internal */
 export type FarLevel = 0 | 1 | 2;
 
 /** Labels are hidden below this size on screen, in CSS pixels: the
@@ -41,7 +42,8 @@ export const FAR_BLOCK_PX = 5;
 export const FAR_SLACK = 0.08;
 
 /** A diagram's usual sizes, in canvas units, from which its level is read
- *  at each zoom. */
+ *  at each zoom.
+ *  @internal */
 export interface FarSizes {
   /** The usual font size of its node labels; 0 when it has none. */
   text: number;
@@ -76,7 +78,8 @@ function fontSizes(elements: readonly SceneElement[], out: number[]): void {
   }
 }
 
-/** The usual sizes of a scene's labels and nodes, from a sample of them. */
+/** The usual sizes of a scene's labels and nodes, from a sample of them.
+ *  @internal */
 export function farSizes(scene: Scene, geometry: Geometry): FarSizes {
   const fonts: number[] = [];
   for (const item of sampled(scene.items, i => i.part === 'node'))
@@ -97,6 +100,7 @@ function edge(px: number, there: boolean, was: FarLevel | null): number {
 /**
  * The level to draw at for `zoom`, given the level drawn now (null for a
  * first view, which takes the thresholds as they are).
+ * @internal
  */
 export function farLevel(
   sizes: FarSizes,
@@ -113,7 +117,8 @@ export function farLevel(
 }
 
 /** Whether a view at `zoom` is near enough to level 2 (within twice its
- *  threshold) that its drawing should be made and kept ready. */
+ *  threshold) that its drawing should be made and kept ready.
+ *  @internal */
 export function farNear(sizes: FarSizes, zoom: number): boolean {
   return sizes.node > 0 && sizes.node * zoom < 2 * FAR_BLOCK_PX;
 }
@@ -124,11 +129,12 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
  * hides every item but the one in the tab order and the one with focus
  * (which stay real, focusable elements over the merged drawing), and shows
  * the merged drawing, which is hidden at every other level.
+ * @internal
  */
 export const FAR_STYLE: string = [
-  '.ds-diagram[data-far] [data-kind] text,.ds-diagram[data-far] [data-kind] .ds-icon{display:none}',
-  '.ds-diagram[data-far="2"] [data-kind]:not([tabindex="0"]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
-  '.ds-diagram:not([data-far="2"]) .ds-far{display:none}',
+  '.drawsmith-diagram[data-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
+  '.drawsmith-diagram[data-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
+  '.drawsmith-diagram:not([data-far="2"]) .drawsmith-far{display:none}',
 ].join('');
 
 /** The look of one merged path: the attributes its pieces share. */
@@ -396,7 +402,7 @@ function piecesOf(elements: readonly SceneElement[]): Pieces {
         el.x1,
         el.y1
       );
-    } else if (el.className !== 'ds-icon') {
+    } else if (el.className !== 'drawsmith-icon') {
       const inner = piecesOf(el.children);
       const [dx, dy] = translation(el.transform);
       for (const p of inner.list)
@@ -460,7 +466,7 @@ function strip(elements: readonly SceneElement[]): SceneElement[] {
   for (const el of elements) {
     if (el.type === 'text') continue;
     if (el.type === 'g') {
-      if (el.className === 'ds-icon') continue;
+      if (el.className === 'drawsmith-icon') continue;
       out.push({ ...el, children: strip(el.children) });
     } else out.push(el);
   }

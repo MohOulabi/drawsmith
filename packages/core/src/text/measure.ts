@@ -30,7 +30,10 @@ export interface Fallback {
   other: number;
 }
 
+/** Options for `createTableMeasurer`. */
 export interface TableMeasurerOptions {
+  /** The widths, in em, of text no table covers; what is not given keeps
+   *  its default. */
   fallback?: Partial<Fallback>;
   /** overrides the id derived from the tables */
   id?: string;

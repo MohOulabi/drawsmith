@@ -277,7 +277,7 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
 export const GroupSchema: z.ZodMiniType<DiagramGroup> = z.strictObject({
   id: IdSchema,
   label: z.optional(text),
-  parent: z.optional(IdSchema),
+  group: z.optional(IdSchema),
   frame: z.optional(z.boolean()),
   collapsed: z.optional(z.boolean()),
   hidden: z.optional(z.boolean()),

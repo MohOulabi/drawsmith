@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `printer`: Lucide's `printer`. */
 export const printerIcon: BuiltinIcon = {
   name: 'printer',
-  source: 'lucide',
+  library: 'lucide',
   original: 'printer',
   viewBox: [0, 0, 24, 24],
   paths: [

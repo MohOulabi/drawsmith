@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `pin`: Lucide's `map-pin`. */
 export const pinIcon: BuiltinIcon = {
   name: 'pin',
-  source: 'lucide',
+  library: 'lucide',
   original: 'map-pin',
   viewBox: [0, 0, 24, 24],
   paths: [

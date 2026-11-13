@@ -20,7 +20,7 @@ describe('readImport', () => {
     );
     expect(r).toMatchObject({
       status: 'ok',
-      source: 'mermaid',
+      format: 'mermaid',
       kind: 'flowchart',
     });
     if (r.status === 'ok') {
@@ -39,7 +39,7 @@ describe('readImport', () => {
     );
     expect(r).toMatchObject({
       status: 'ok',
-      source: 'json',
+      format: 'json',
       kind: 'flowchart',
     });
     if (r.status === 'ok') expect(r.warnings.length).toBeGreaterThan(0);
@@ -66,7 +66,7 @@ async function open() {
       <ImportButton />
     </Kit>
   );
-  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));
   const dialog = screen.getByRole('dialog', {
     name: 'Import a diagram',

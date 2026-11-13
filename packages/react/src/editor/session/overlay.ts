@@ -96,6 +96,8 @@ const NO_GUIDES: readonly SnapGuide[] = [];
 const NO_HANDLES: readonly HandleMark[] = [];
 const NO_BENDS: readonly BendMark[] = [];
 
+/** The overlay with nothing to draw, at zoom 1: what a session hands out
+ *  before its first picture. */
 export const EMPTY_OVERLAY: Overlay = {
   zoom: 1,
   selection: [],

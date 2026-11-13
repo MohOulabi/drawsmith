@@ -124,7 +124,7 @@ export function geometryProblems(
   const groupBox = new Map(g.groups.map(x => [x.id, x as Rect]));
   const parent = new Map<Id, Id>();
   for (const x of doc.groups ?? [])
-    if (x.parent !== undefined) parent.set(x.id, x.parent);
+    if (x.group !== undefined) parent.set(x.id, x.group);
   const frameAround = (start: Id | undefined): [Id, Rect] | undefined => {
     for (let at = start, n = 0; at !== undefined && n < 1_000; n++) {
       const box = groupBox.get(at);
@@ -142,7 +142,7 @@ export function geometryProblems(
   }
   for (const x of doc.groups ?? []) {
     const box = groupBox.get(x.id);
-    const frame = frameAround(x.parent);
+    const frame = frameAround(x.group);
     if (box && frame && !inside(frame[1], box))
       out.push(`group ${x.id} is outside group ${frame[0]}`);
   }

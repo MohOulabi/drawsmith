@@ -17,6 +17,7 @@ export interface TextFont {
 /**
  * A label broken into lines and measured: everything the scene needs to
  * draw it without measuring again.
+ * @internal
  */
 export interface TextBlock {
   /** The lines, in logical order. An empty label has one empty line. */

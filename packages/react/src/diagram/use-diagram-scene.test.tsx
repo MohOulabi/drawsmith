@@ -4,19 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { drawDiagram } from './draw';
 import {
   type DiagramSceneOptions,
-  type DiagramState,
+  type DiagramSceneState,
   useDiagramScene,
 } from './use-diagram-scene';
 
-function nodeIds(state: DiagramState): string[] {
-  return state.status === 'ready'
+function nodeIds(state: DiagramSceneState): string[] {
+  return state.status === 'ok'
     ? state.scene.items.filter(i => i.kind === 'node').map(i => i.id ?? '')
     : [];
 }
 
 /** Renders the hook and keeps every state it returned. */
 function track(initial: DiagramSceneOptions) {
-  const seen: DiagramState[] = [];
+  const seen: DiagramSceneState[] = [];
   const hook = renderHook(
     (options: DiagramSceneOptions) => {
       const state = useDiagramScene({ worker: false, ...options });
@@ -32,19 +32,19 @@ describe('useDiagramScene', () => {
   it('starts loading and becomes ready', async () => {
     const { result, seen } = track({ source: 'flowchart LR\n  a --> b' });
     expect(seen[0]?.status).toBe('loading');
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     expect(nodeIds(result.current)).toEqual(['a', 'b']);
     expect(result.current.pending).toBe(false);
   });
 
   it('gives each state for bad input without throwing', async () => {
-    const cases: [DiagramSceneOptions, DiagramState['status']][] = [
+    const cases: [DiagramSceneOptions, DiagramSceneState['status']][] = [
       [{ source: 'pie title Pets\n  "Dogs" : 3' }, 'unsupported'],
       [{ source: '@@@ ### !!!' }, 'empty'],
       [{ source: '' }, 'empty'],
       [{ doc: '{not json' }, 'error'],
       [{ doc: 'null' }, 'error'],
-      [{ doc: { nodes: [{ id: 'x', label: 'X' }] } }, 'ready'],
+      [{ doc: { nodes: [{ id: 'x', label: 'X' }] } }, 'ok'],
       [{}, 'empty'],
     ];
     for (const [options, status] of cases) {
@@ -69,7 +69,7 @@ describe('useDiagramScene', () => {
     const { result, rerender, seen } = track({
       source: 'flowchart LR\n  a --> b',
     });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     const before = seen.length;
     rerender({ source: 'flowchart LR\n  a --> b --> c' });
     await waitFor(() =>
@@ -77,7 +77,7 @@ describe('useDiagramScene', () => {
     );
     const between = seen.slice(before);
     // Never back to loading, never an empty picture on the way.
-    expect(between.every(s => s.status === 'ready')).toBe(true);
+    expect(between.every(s => s.status === 'ok')).toBe(true);
     expect(between.some(s => s.pending)).toBe(true);
     expect(result.current.pending).toBe(false);
   });
@@ -94,7 +94,7 @@ describe('useDiagramScene', () => {
       expect(nodeIds(result.current)).toEqual(['c1', 'c2', 'c3'])
     );
     await new Promise(r => setTimeout(r, 100));
-    const shown = [...new Set(seen.filter(s => s.status === 'ready'))].map(
+    const shown = [...new Set(seen.filter(s => s.status === 'ok'))].map(
       s => nodeIds(s)[0]
     );
     expect(shown).toEqual(['a1', 'c1']);
@@ -109,9 +109,9 @@ describe('useDiagramScene', () => {
     const { result, rerender, seen } = track({ source: a });
     rerender({ source: 'flowchart TD\n  b1 --> b2' });
     rerender({ source: a });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     await new Promise(r => setTimeout(r, 100));
-    const shown = [...new Set(seen.filter(s => s.status === 'ready'))];
+    const shown = [...new Set(seen.filter(s => s.status === 'ok'))];
     expect(shown.map(s => nodeIds(s)[0])).toEqual(['a1']);
     expect(result.current.pending).toBe(false);
   });
@@ -125,7 +125,7 @@ describe('useDiagramScene', () => {
       rerender({ source: text(n) });
     }
     await waitFor(() => expect(nodeIds(result.current)).toHaveLength(13));
-    const sizes = [...new Set(seen.filter(s => s.status === 'ready'))].map(
+    const sizes = [...new Set(seen.filter(s => s.status === 'ok'))].map(
       s => nodeIds(s).length
     );
     // Never an older drawing after a newer one, and the last is the last.
@@ -143,16 +143,13 @@ describe('useDiagramScene', () => {
   it('does not draw again for an equal document in a new object', async () => {
     const make = () => ({ nodes: [{ id: 'a', label: 'A' }], edges: [] });
     const { result, rerender, seen } = track({ doc: make() });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
-    const scene =
-      result.current.status === 'ready' ? result.current.scene : null;
+    await waitFor(() => expect(result.current.status).toBe('ok'));
+    const scene = result.current.status === 'ok' ? result.current.scene : null;
     const before = seen.length;
     rerender({ doc: make() });
     await new Promise(r => setTimeout(r, 50));
     expect(seen.slice(before).every(s => !s.pending)).toBe(true);
-    expect(result.current.status === 'ready' && result.current.scene).toBe(
-      scene
-    );
+    expect(result.current.status === 'ok' && result.current.scene).toBe(scene);
   });
 
   it('draws again for a new icon set, and not for the same one', async () => {
@@ -164,34 +161,32 @@ describe('useDiagramScene', () => {
     const doc = { nodes: [{ id: 'a', label: 'A', icon: 'x' }], edges: [] };
     const first = set();
     const { result, rerender } = track({ doc });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
-    const plain = result.current.status === 'ready' && result.current.scene;
+    await waitFor(() => expect(result.current.status).toBe('ok'));
+    const plain = result.current.status === 'ok' && result.current.scene;
     rerender({ doc, icons: first });
     await waitFor(() =>
-      expect(
-        result.current.status === 'ready' && result.current.scene
-      ).not.toBe(plain)
+      expect(result.current.status === 'ok' && result.current.scene).not.toBe(
+        plain
+      )
     );
-    const drawn = result.current.status === 'ready' && result.current.scene;
-    expect(JSON.stringify(drawn)).toContain('ds-icon');
+    const drawn = result.current.status === 'ok' && result.current.scene;
+    expect(JSON.stringify(drawn)).toContain('drawsmith-icon');
     rerender({ doc, icons: first });
     await new Promise(r => setTimeout(r, 50));
-    expect(result.current.status === 'ready' && result.current.scene).toBe(
-      drawn
-    );
+    expect(result.current.status === 'ok' && result.current.scene).toBe(drawn);
   });
 });
 
 const FLOW =
   'flowchart LR\n  a[Start] --> b[Check]\n  b --> c[Done]\n  b --> d[Retry]\n  d --> b\n';
 
-function geometryOf(state: DiagramState): string {
-  return state.status === 'ready' ? JSON.stringify(state.geometry) : '';
+function geometryOf(state: DiagramSceneState): string {
+  return state.status === 'ok' ? JSON.stringify(state.geometry) : '';
 }
 
 async function freshGeometry(source: string): Promise<string> {
   const r = await drawDiagram({ source }, { worker: false });
-  return r?.status === 'ready' ? JSON.stringify(r.geometry) : '';
+  return r?.status === 'ok' ? JSON.stringify(r.geometry) : '';
 }
 
 describe('useDiagramScene with text still arriving', () => {
@@ -245,15 +240,13 @@ describe('useDiagramScene with text still arriving', () => {
       });
       await waitFor(() => expect(result.current.pending).toBe(false));
     }
-    const grown = seen.filter(s => s.status === 'ready' && s.grown);
+    const grown = seen.filter(s => s.status === 'ok' && s.grown);
     expect(grown.length).toBeGreaterThan(0);
     rerender({ source: FLOW, streaming: false });
     await waitFor(() =>
       expect(result.current.streaming || result.current.pending).toBe(false)
     );
-    expect(
-      result.current.status === 'ready' && result.current.grown
-    ).toBeFalsy();
+    expect(result.current.status === 'ok' && result.current.grown).toBeFalsy();
     expect(geometryOf(result.current)).toBe(await freshGeometry(FLOW));
   });
 
@@ -263,7 +256,7 @@ describe('useDiagramScene with text still arriving', () => {
       streaming: true,
       settle: 'keep',
     });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     rerender({ source: FLOW, streaming: true, settle: 'keep' });
     await waitFor(() => expect(nodeIds(result.current)).toHaveLength(4));
     const grown = geometryOf(result.current);
@@ -281,7 +274,7 @@ describe('useDiagramScene with text still arriving', () => {
   it('infers a stream from text that grows at its end, and settles when it stops', async () => {
     const start = FLOW.slice(0, FLOW.indexOf('\n', 14) + 1);
     const { result, rerender } = track({ source: start, settleAfter: 400 });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     expect(result.current.streaming).toBe(false);
     rerender({ source: FLOW, settleAfter: 400 });
     await waitFor(() => expect(result.current.streaming).toBe(true));
@@ -294,7 +287,7 @@ describe('useDiagramScene with text still arriving', () => {
 
   it('draws an edit that is not an append at once, without holding a line back', async () => {
     const { result, rerender } = track({ source: FLOW, settleAfter: 5000 });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     const edited = FLOW.replace('Start', 'Begin').trimEnd();
     rerender({ source: edited, settleAfter: 5000 });
     await waitFor(() =>
@@ -320,15 +313,15 @@ describe('useDiagramScene with a document that changes', () => {
 
   it('keeps the nodes in place when most of them stay', async () => {
     const { result, rerender } = track({ doc: doc(6) });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     const before =
-      result.current.status === 'ready' ? result.current.geometry.nodes : [];
+      result.current.status === 'ok' ? result.current.geometry.nodes : [];
     rerender({ doc: doc(7) });
     await waitFor(() => expect(nodeIds(result.current)).toHaveLength(7));
     const now = result.current;
-    expect(now.status === 'ready' && now.grown).toBe(true);
+    expect(now.status === 'ok' && now.grown).toBe(true);
     const after = new Map(
-      (now.status === 'ready' ? now.geometry.nodes : []).map(n => [n.id, n])
+      (now.status === 'ok' ? now.geometry.nodes : []).map(n => [n.id, n])
     );
     for (const n of before)
       expect([after.get(n.id)?.x, after.get(n.id)?.y]).toEqual([n.x, n.y]);
@@ -336,10 +329,10 @@ describe('useDiagramScene with a document that changes', () => {
 
   it('lays a mostly new document out afresh', async () => {
     const { result, rerender } = track({ doc: doc(2) });
-    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(result.current.status).toBe('ok'));
     rerender({ doc: doc(8) });
     await waitFor(() => expect(nodeIds(result.current)).toHaveLength(8));
     const now = result.current;
-    expect(now.status === 'ready' && now.grown).toBeFalsy();
+    expect(now.status === 'ok' && now.grown).toBeFalsy();
   });
 });

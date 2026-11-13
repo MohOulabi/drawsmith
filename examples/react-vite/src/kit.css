@@ -22,24 +22,24 @@
   gap: 8px;
   margin-inline-start: auto;
   font-size: 13px;
-  color: var(--ds-muted);
+  color: var(--drawsmith-muted);
 }
 
 .kit-sample select,
 .kit-language {
   min-height: 32px;
   padding-inline: 12px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
   border-radius: 8px;
-  background: var(--ds-surface);
-  color: var(--ds-ink);
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
   font-size: 13px;
   cursor: pointer;
 }
 
 .kit-language:focus-visible,
 .kit-sample select:focus-visible {
-  outline: 2px solid var(--ds-selection);
+  outline: 2px solid var(--drawsmith-selection);
   outline-offset: 2px;
 }
 
@@ -57,16 +57,16 @@
 }
 
 .kit-picker {
-  inline-size: var(--ds-ui-target);
-  block-size: var(--ds-ui-target);
+  inline-size: var(--drawsmith-ui-target);
+  block-size: var(--drawsmith-ui-target);
   padding: 2px;
-  border: 1px solid color-mix(in oklab, var(--ds-ink) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 20%, transparent);
   border-radius: 8px;
-  background: var(--ds-bg);
+  background: var(--drawsmith-bg);
   cursor: pointer;
 }
 
 .kit-picker:focus-visible {
-  outline: 2px solid var(--ds-selection);
+  outline: 2px solid var(--drawsmith-selection);
   outline-offset: 2px;
 }

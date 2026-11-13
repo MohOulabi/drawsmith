@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MermaidImport } from './from-mermaid';
+import type { FromMermaidResult } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
 import { meanings, mermaidFiles } from './test-helpers';
 
@@ -49,7 +49,7 @@ const GARBAGE: [string, string, string[]][] = [
   ['long dashes', 'A -- '.repeat(20_000), ['class', 'er', 'state']],
 ];
 
-function shape(r: MermaidImport): string {
+function shape(r: FromMermaidResult): string {
   return r.status === 'ok' ? JSON.stringify([...meanings(r.doc)]) : r.status;
 }
 

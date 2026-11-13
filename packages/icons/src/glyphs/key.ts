@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `key`: Lucide's `key-round`. */
 export const keyIcon: BuiltinIcon = {
   name: 'key',
-  source: 'lucide',
+  library: 'lucide',
   original: 'key-round',
   viewBox: [0, 0, 24, 24],
   paths: [

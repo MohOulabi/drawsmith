@@ -1,3 +1,8 @@
+/* CULL_ABOVE, SCENE_STYLE, SceneNode and the far-away drawing's names are
+   here for the editing entry, which reaches them through the package's
+   name; they are not for hosts. Each is tagged @internal, which leaves it
+   out of the declaration files. */
+export type { Colors } from '@drawsmith/core/svg';
 export type {
   ContentState,
   ContentUnder,
@@ -16,38 +21,26 @@ export {
   type DiagramEmpty,
   type DiagramError,
   type DiagramInput,
+  type DiagramOk,
   type DiagramProgress,
-  type DiagramReady,
   type DiagramReport,
   type DiagramResult,
   type DiagramUnsupported,
-  type DrawOptions,
+  type DiagramWarning,
+  type DrawDiagramOptions,
   drawDiagram,
   preloadDiagram,
-  sharesMost,
 } from './draw';
 export {
   FAR_STYLE,
-  type FarChunk,
-  type FarDrawing,
-  type FarEntry,
   type FarLevel,
-  type FarLook,
-  type FarMoved,
-  type FarPath,
   type FarSizes,
   farLevel,
   farNear,
   farSizes,
 } from './far';
+export { FarItems, type FarWant, useFarDrawing } from './far-layer';
 export {
-  FarItems,
-  type FarItemsProps,
-  type FarWant,
-  useFarDrawing,
-} from './far-layer';
-export {
-  isSafeLink,
   SCENE_STYLE,
   type SceneFocus,
   SceneItems,
@@ -56,21 +49,10 @@ export {
   SceneSvg,
   type SceneSvgProps,
 } from './scene';
-export type { DiagramTheme } from './theme';
-export {
-  type Drawing,
-  fadeOut,
-  type Movements,
-  planTransition,
-  prefersReducedMotion,
-  type Shift,
-  startTransition,
-  type TransitionPlan,
-} from './transition';
 export {
   type DiagramLoading,
   type DiagramSceneOptions,
-  type DiagramState,
+  type DiagramSceneState,
   type PreparedDiagram,
   useDiagramScene,
 } from './use-diagram-scene';

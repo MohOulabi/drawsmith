@@ -78,7 +78,7 @@ describe('Palette', () => {
         <Palette shapes={SHAPES} />
       </Kit>
     );
-    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
     const list = screen.getByRole('listbox');
     expect(list.tabIndex).toBe(0);
     act(() => list.focus());
@@ -116,6 +116,6 @@ describe('Palette', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
     const option = screen.getByRole('option');
     expect(option.textContent).toBe('rect:false');
-    expect(option.className).toBe('ds-ui-palette-item mine');
+    expect(option.className).toBe('drawsmith-ui-palette-item mine');
   });
 });

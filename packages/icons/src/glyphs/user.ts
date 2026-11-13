@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `user`: Lucide's `user`. */
 export const userIcon: BuiltinIcon = {
   name: 'user',
-  source: 'lucide',
+  library: 'lucide',
   original: 'user',
   viewBox: [0, 0, 24, 24],
   paths: [

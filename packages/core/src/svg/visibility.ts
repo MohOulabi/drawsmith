@@ -39,12 +39,13 @@ function ancestors(
     const g = groups.get(id);
     if (!g) break;
     out.push(g);
-    id = g.parent;
+    id = g.group;
   }
   return out;
 }
 
-/** Works out what of `doc` is drawn. */
+/** Works out what of `doc` is drawn.
+ *  @internal */
 export function visibility(doc: DiagramDoc): Visibility {
   const groups = new Map<Id, DiagramGroup>();
   for (const g of doc.groups ?? []) if (!groups.has(g.id)) groups.set(g.id, g);
@@ -68,7 +69,7 @@ export function visibility(doc: DiagramDoc): Visibility {
   const collapsed = new Set<Id>();
   const depth = new Map<Id, number>();
   for (const g of groups.values()) {
-    const above = ancestors(g.parent, groups);
+    const above = ancestors(g.group, groups);
     depth.set(g.id, above.length);
     const fold = outerCollapsed(above);
     if (fold !== undefined) {

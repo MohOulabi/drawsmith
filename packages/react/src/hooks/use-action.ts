@@ -6,35 +6,32 @@
 
 import {
   connectedSelection,
-  type DiagramState,
   deleteElements,
   elementStyle,
+  type StoreState,
 } from '@drawsmith/core/edit';
 import { useEffect, useMemo, useRef } from 'react';
 import { ariaKeys, formatKeys } from '../editor/keys';
 import type { SessionActionName, SessionKeyActionName } from '../editor/labels';
-import { useRootContext, useStoreSelector } from './context';
+import { type Shortcut, useRootContext, useStoreSelector } from './context';
 import { deletable } from './use-clipboard';
-import { useEditor, useEditorValue } from './use-editor';
+import { useEditorSession, useEditorValue } from './use-editor';
 
 /** An action `useAction` offers. */
 type AnyActionName = SessionActionName | SessionKeyActionName;
 
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
-  /** The action: `undo`, `redo`, `delete`, `select-all`, `escape`,
-   *  `select-connected`, `select-reachable`, `copy-style`, `paste-style`,
+  /** The action: `undo`, `redo`, `delete`, `selectAll`, `escape`,
+   *  `selectConnected`, `selectReachable`, `copyStyle`, `pasteStyle`,
    *  or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
   /** Its name in the editor's words (`actions` in the labels). */
   readonly label: string;
-  /** Its keyboard shortcut as bound, such as `Mod+Z`, or undefined when no
-   *  key does it. */
-  readonly shortcut: string | undefined;
-  /** The shortcut as a person reads it: `⌘Z` or `Ctrl+Z`. */
-  readonly shortcutLabel: string | undefined;
-  /** The shortcut for `aria-keyshortcuts`: `Meta+Z` or `Control+Z`. */
-  readonly ariaKeyShortcuts: string | undefined;
+  /** Its keyboard shortcut: the keys as bound (`Mod+Z`), as a person reads
+   *  them (`⌘Z` or `Ctrl+Z`) and for `aria-keyshortcuts` (`Meta+Z` or
+   *  `Control+Z`). Undefined when no key does it. */
+  readonly shortcut: Shortcut | undefined;
   /** True when doing it now would change something. */
   readonly enabled: boolean;
   /** Does it as its key would; true when it did something. */
@@ -46,7 +43,7 @@ export interface ActionValue {
  *  style actions need. */
 function enabledFor(
   name: AnyActionName,
-  s: DiagramState,
+  s: StoreState,
   copied: boolean | null
 ): boolean {
   switch (name) {
@@ -56,18 +53,18 @@ function enabledFor(
       return s.canRedo;
     case 'delete':
       return deletable(s);
-    case 'select-all':
+    case 'selectAll':
       return s.doc.nodes.length + s.doc.edges.length > 0;
     case 'escape':
       return s.selection.length > 0 || s.entered !== null;
-    case 'select-connected':
-    case 'select-reachable':
+    case 'selectConnected':
+    case 'selectReachable':
       return (
         s.selection.length > 0 &&
-        connectedSelection(s.doc, s.selection, name === 'select-reachable')
+        connectedSelection(s.doc, s.selection, name === 'selectReachable')
           .length > s.selection.length
       );
-    case 'copy-style': {
+    case 'copyStyle': {
       const only = s.selection.length === 1 ? s.selection[0] : undefined;
       return (
         copied !== null &&
@@ -75,7 +72,7 @@ function enabledFor(
         elementStyle(s.doc, only) !== null
       );
     }
-    case 'paste-style':
+    case 'pasteStyle':
       return copied === true && s.selection.length > 0;
     default:
       // Walking the selection reads where things are drawn, so it needs
@@ -86,7 +83,7 @@ function enabledFor(
 
 /**
  * One of the session's own actions, for a toolbar button or a menu item:
- * its label, its shortcut from the keymap given to `Root`, whether it
+ * its label, its shortcut from the keymap given to `EditorRoot`, whether it
  * would do anything now, and `run`, which goes through the canvas's
  * session when there is one (so a run of nudges is ended first, and
  * Escape cancels a drag) and straight to the store otherwise. Copying and
@@ -97,7 +94,7 @@ export function useAction(
   name: SessionActionName | SessionKeyActionName
 ): ActionValue {
   const { store, keys, labels } = useRootContext('useAction');
-  const editor = useEditor();
+  const editor = useEditorSession();
   const copied = useEditorValue<boolean | null>(
     editor,
     e => e.hasCopiedStyle(),
@@ -113,9 +110,14 @@ export function useAction(
     return {
       name,
       label: labels.actions[name],
-      shortcut: bound,
-      shortcutLabel: bound && formatKeys(bound, { platform }),
-      ariaKeyShortcuts: bound && ariaKeys(bound, { platform }),
+      shortcut:
+        bound === undefined
+          ? undefined
+          : {
+              keys: bound,
+              label: formatKeys(bound, { platform }),
+              aria: ariaKeys(bound, { platform }),
+            },
       enabled,
       run: () => {
         if (editor) return editor.perform({ type: name });
@@ -124,11 +126,11 @@ export function useAction(
         if (name === 'undo') return store.undo();
         if (name === 'redo') return store.redo();
         if (name === 'delete') store.run(deleteElements, {});
-        else if (name === 'select-all') store.selectAll();
+        else if (name === 'selectAll') store.selectAll();
         else if (name === 'escape') store.clearSelection();
         else
           store.select(
-            connectedSelection(s.doc, s.selection, name === 'select-reachable'),
+            connectedSelection(s.doc, s.selection, name === 'selectReachable'),
             { entered: s.entered }
           );
         return true;
@@ -140,12 +142,12 @@ export function useAction(
 /**
  * Calls `handler` when a key bound to the host's own action `name` is
  * pressed on the canvas (a binding such as `{ keys: 'Mod+K', action: {
- * type: 'host', name: 'command-palette' } }`). The key is kept from the
+ * type: 'host', name: 'commandPalette' } }`). The key is kept from the
  * browser unless `handler` returns false, and with no handler at all it
  * is left to the browser. The handler may change from render to render.
  */
 export function useKeyAction(name: string, handler: () => unknown): void {
-  const editor = useEditor();
+  const editor = useEditorSession();
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(

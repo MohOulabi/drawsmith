@@ -12,7 +12,7 @@ import { readForest } from './tree';
 /** Rounding to 0.01 can move a point by up to half of that. */
 const SLACK = 0.02;
 
-const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 /** Points along the line the scene draws through `points` for a curved
  *  edge (see `edgePathData` in `svg/scene/edge-path.ts`). */
@@ -104,9 +104,9 @@ export function radialProblems(
   const spans: [Id, number, number][] = [];
   for (const root of forest.roots) {
     const rb = box.get(root) as Rect;
-    const rc = centre(rb);
+    const rc = center(rb);
     const kids = forest.children.get(root) ?? [];
-    const onRight = (id: Id) => centre(box.get(id) as Rect).x > rc.x;
+    const onRight = (id: Id) => center(box.get(id) as Rect).x > rc.x;
     const firstSide = kids.filter(k => onRight(k) !== mirror);
     const secondSide = kids.filter(k => onRight(k) === mirror);
     // Clockwise: down the first side, then up the other.
@@ -176,7 +176,7 @@ export function radialProblems(
     const s = subtree(root);
     spans.push([root, s.x, s.x + s.w]);
     if (
-      Math.abs(rc.y - centre(box.get(forest.roots[0] as Id) as Rect).y) > SLACK
+      Math.abs(rc.y - center(box.get(forest.roots[0] as Id) as Rect).y) > SLACK
     )
       out.push(`the root ${root} is not level with the first root`);
 
@@ -191,9 +191,9 @@ export function radialProblems(
       const right = sideOf.get(child) as boolean;
       const first = path.points[0] as Point;
       const last = path.points[path.points.length - 1] as Point;
-      const pc = centre(box.get(e.from) as Rect);
+      const pc = center(box.get(e.from) as Rect);
       const cb = box.get(child) as Rect;
-      const cc = centre(cb);
+      const cc = center(cb);
       if (right ? first.x < pc.x - SLACK : first.x > pc.x + SLACK)
         out.push(`edge ${e.id} leaves ${e.from} on the far side`);
       if (right ? last.x > cc.x + SLACK : last.x < cc.x - SLACK)

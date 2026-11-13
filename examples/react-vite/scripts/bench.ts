@@ -56,7 +56,7 @@ if (!chromePath) {
 interface Doc {
   nodes: { id: string; group?: string }[];
   edges: { from: string; to: string }[];
-  groups?: { id: string; parent?: string }[];
+  groups?: { id: string; group?: string }[];
 }
 
 /** The first `count` nodes of a document, the groups that hold them and
@@ -70,7 +70,7 @@ function firstNodes(doc: Doc, count: number): Doc {
     let g = n.group;
     while (g !== undefined && !keep.has(g)) {
       keep.add(g);
-      g = groups.get(g)?.parent;
+      g = groups.get(g)?.group;
     }
   }
   return {
@@ -129,7 +129,7 @@ for (const d of DIAGRAMS) {
   if (!existsSync(join(CACHE, view))) {
     const t = performance.now();
     const prepared = await prepareDiagram({ doc });
-    if (prepared.status !== 'ready')
+    if (prepared.status !== 'ok')
       throw new Error(`${d.name} did not draw: ${prepared.status}`);
     writeFileSync(join(CACHE, view), JSON.stringify({ doc, prepared }));
     console.log(
@@ -383,7 +383,7 @@ try {
         await at100();
         await add('pan at 100%', 'pan');
         drawn = await evaluate<string>(
-          "String(document.querySelectorAll('.ds-view svg g[data-kind]').length)"
+          "String(document.querySelectorAll('.drawsmith-view svg g[data-drawsmith-kind]').length)"
         );
         // Fitted, the whole diagram is in view and a pan cannot move it;
         // twice the fitted zoom shows a quarter of it, most of it drawn.
@@ -394,7 +394,7 @@ try {
         );
         await settle();
         drawnOut = await evaluate<string>(
-          "document.querySelectorAll('.ds-view svg g[data-kind]').length + ' at zoom ' + window.bench.handle.getViewport().zoom.toFixed(3)"
+          "document.querySelectorAll('.drawsmith-view svg g[data-drawsmith-kind]').length + ' at zoom ' + window.bench.handle.getViewport().zoom.toFixed(3)"
         );
         await add('pan, 2x fitted', 'pan');
         await at100();

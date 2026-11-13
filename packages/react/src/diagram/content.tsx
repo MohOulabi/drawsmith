@@ -55,9 +55,9 @@ export interface ContentState {
    *  viewer. */
   hovered: boolean;
   /** The diagram's own colours when it has them, else undefined: the
-   *  page's, which its CSS knows. The `--ds-*` variables reach the content
+   *  page's, which its CSS knows. The `--drawsmith-*` variables reach the content
    *  either way. */
-  theme: 'light' | 'dark' | undefined;
+  colorMode: 'light' | 'dark' | undefined;
 }
 
 /**
@@ -109,7 +109,7 @@ export interface ContentInput {
   only?: ReadonlySet<Id> | undefined;
   selection?: readonly Id[];
   hover?: Id | null;
-  theme?: 'light' | 'dark' | undefined;
+  colorMode?: 'light' | 'dark' | undefined;
 }
 
 /** What `resolveContent` gives. */
@@ -131,7 +131,7 @@ interface Kept {
   h: number;
   selected: boolean;
   hovered: boolean;
-  theme: string | undefined;
+  colorMode: string | undefined;
   out: { content: ReactNode; under: ContentUnder } | null;
 }
 
@@ -228,7 +228,7 @@ export function resolveContent(
             height: box.h,
             selected: false,
             hovered: false,
-            theme: m.input.theme,
+            colorMode: m.input.colorMode,
           };
           const out = normal(
             node
@@ -272,7 +272,7 @@ export function resolveContent(
       height: box.h,
       selected: selected.has(id),
       hovered: input.hover === id,
-      theme: input.theme,
+      colorMode: input.colorMode,
     };
     let k = m.kept.get(key);
     if (
@@ -282,7 +282,7 @@ export function resolveContent(
       k.h !== box.h ||
       k.selected !== state.selected ||
       k.hovered !== state.hovered ||
-      k.theme !== state.theme
+      k.colorMode !== state.colorMode
     )
       k = {
         data,
@@ -290,7 +290,7 @@ export function resolveContent(
         h: box.h,
         selected: state.selected,
         hovered: state.hovered,
-        theme: state.theme,
+        colorMode: state.colorMode,
         out: normal(draw(data as never, state)),
       };
     kept.set(key, k);
@@ -354,7 +354,7 @@ function hollow(elements: SceneElement[]): SceneElement[] {
         fill: el.fill === 'none' ? 'none' : 'transparent',
         stroke: 'none',
       });
-    else if (el.type === 'g' && el.className !== 'ds-icon')
+    else if (el.type === 'g' && el.className !== 'drawsmith-icon')
       out.push({ ...el, children: hollow(el.children) });
   return out;
 }
@@ -390,7 +390,7 @@ export function stripItem(item: SceneItem, under: ContentUnder): SceneItem {
           : els.filter(
               el =>
                 el.type !== 'text' &&
-                !(el.type === 'g' && el.className === 'ds-icon')
+                !(el.type === 'g' && el.className === 'drawsmith-icon')
             );
     out = { ...item, elements };
     made.set(under, out);
@@ -410,7 +410,7 @@ export function placeContent(
 /** Marked elements take their own pointer, and their text can be
  *  selected; everything else lets presses through to the drawing. */
 const RULES =
-  '.ds-content [data-ds-interactive]{pointer-events:auto;user-select:text;-webkit-user-select:text}';
+  '.drawsmith-content [data-drawsmith-interactive]{pointer-events:auto;user-select:text;-webkit-user-select:text}';
 
 /** One piece of content on its box. Drawn again when it moves, but the
  *  content is the same element, so the host's components are not. */
@@ -423,16 +423,16 @@ const Slot = memo(function Slot(props: { p: PlacedContent }): ReactElement {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (el.querySelector('[data-ds-interactive]'))
+    if (el.querySelector('[data-drawsmith-interactive]'))
       el.removeAttribute('aria-hidden');
     else el.setAttribute('aria-hidden', 'true');
   }, [p.content]);
   return (
     <div
       ref={ref}
-      data-part={p.part}
-      data-kind={p.part === 'node' ? 'node' : 'edge'}
-      data-id={p.id}
+      data-drawsmith-part={p.part}
+      data-drawsmith-kind={p.part === 'node' ? 'node' : 'edge'}
+      data-drawsmith-id={p.id}
       style={{
         position: 'absolute',
         left: 0,
@@ -468,7 +468,7 @@ export function ContentLayer(props: {
   return (
     <div
       ref={props.ref}
-      className='ds-content'
+      className='drawsmith-content'
       style={{
         position: 'absolute',
         left: 0,

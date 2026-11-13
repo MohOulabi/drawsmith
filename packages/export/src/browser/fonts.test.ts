@@ -4,7 +4,7 @@ import { base64, faceRule, fontFormat, usedFaces } from './fonts';
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40">' +
-  '<g font-family="var(--ds-font)"><text x="0" y="20" font-weight="550">a</text>' +
+  '<g font-family="var(--drawsmith-font)"><text x="0" y="20" font-weight="550">a</text>' +
   '<text x="0" y="30" font-style="italic">b</text></g></svg>';
 
 describe('the faces an SVG drawn as an image needs', () => {

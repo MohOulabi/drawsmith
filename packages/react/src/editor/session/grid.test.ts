@@ -44,7 +44,7 @@ async function undo(store: DiagramStore, editor: EditorSession): Promise<void> {
   s.runFrames();
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -53,7 +53,7 @@ function centre(editor: EditorSession, id: string): Point {
 describe('the grid', () => {
   it('lands a moved node on grid points, and not with Alt held', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     s.drag(editor, c, { x: c.x + 243, y: c.y + 157 });
     expect(at(store, 'a')).toMatchObject({ x: 240, y: 160 });
     await undo(store, editor);
@@ -63,7 +63,7 @@ describe('the grid', () => {
 
   it('lets lining up with a box win where both are in reach', async () => {
     const { store, editor } = await open();
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     // a's top three units below b's, which is on the grid too; a's left
     // two units from b's, which the grid would put four further.
     s.drag(editor, c, { x: c.x + 502, y: c.y + 103 });
@@ -123,7 +123,7 @@ describe('the grid', () => {
 
   it('snaps to nothing but boxes, and nudges by a unit, with no grid', async () => {
     const { store, editor } = await open({ ...DOC, meta: {} });
-    const c = centre(editor, 'a');
+    const c = center(editor, 'a');
     s.drag(editor, c, { x: c.x + 243, y: c.y + 157 });
     expect(at(store, 'a')).toMatchObject({ x: 243, y: 157 });
     store.select(['a']);

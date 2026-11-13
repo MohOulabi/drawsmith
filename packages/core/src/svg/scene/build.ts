@@ -33,7 +33,14 @@ import type { TextBlock } from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
 import { visibility } from '../visibility';
 import { headInset, headPaths, headScale } from './arrows';
-import { BACKGROUND, type Colors, colors, EDGE, INK, MUTED } from './colors';
+import {
+  BACKGROUND,
+  type ColorResolver,
+  colors,
+  EDGE,
+  INK,
+  MUTED,
+} from './colors';
 import {
   along,
   cleanPoints,
@@ -46,7 +53,7 @@ import { rectPath } from './rect';
 import type { Scene, SceneElement, SceneItem, SceneText } from './types';
 
 /** What the scene reads besides the document, its sizes and its geometry. */
-export interface SceneOptions {
+export interface BuildSceneOptions {
   /** The shapes the document is drawn with: the same registry it was
    *  measured with. */
   shapes: ShapeRegistry;
@@ -102,9 +109,9 @@ interface Ctx {
   doc: DiagramDoc;
   theme: Theme;
   shapes: ShapeRegistry;
-  node: Colors;
-  edge: Colors;
-  frame: Colors;
+  node: ColorResolver;
+  edge: ColorResolver;
+  frame: ColorResolver;
   fonts: Theme['fonts'];
   /** Frames as drawn, innermost last for each point, with their fill. */
   frames: { rect: Rect; depth: number; fill: string }[];
@@ -187,7 +194,7 @@ function branchColors(doc: DiagramDoc): Map<Id, Color> {
 function fontFamily(family: string | undefined): string | undefined {
   if (family === undefined || family === 'sans') return undefined;
   if (family === 'serif' || family === 'mono' || family === 'rounded')
-    return `var(--ds-font-${family})`;
+    return `var(--drawsmith-font-${family})`;
   return family;
 }
 
@@ -870,7 +877,7 @@ function glyphElement(
       stroke: 'none',
     };
   });
-  return { type: 'g', className: 'ds-icon', children };
+  return { type: 'g', className: 'drawsmith-icon', children };
 }
 
 /** Text with a backing in whatever is behind it, so a stem or a rule
@@ -1051,7 +1058,7 @@ export function buildScene(
   doc: DiagramDoc,
   measured: Measured,
   geometry: Geometry,
-  options: SceneOptions
+  options: BuildSceneOptions
 ): Scene {
   return draw(doc, measured, geometry, options, undefined);
 }
@@ -1069,7 +1076,7 @@ export function buildSceneItems(
   measured: Measured,
   geometry: Geometry,
   ids: ReadonlySet<Id>,
-  options: SceneOptions
+  options: BuildSceneOptions
 ): SceneItem[] {
   return draw(doc, measured, geometry, options, ids).items.filter(
     item => item.id !== undefined && ids.has(item.id)
@@ -1080,7 +1087,7 @@ function draw(
   doc: DiagramDoc,
   measured: Measured,
   geometry: Geometry,
-  options: SceneOptions,
+  options: BuildSceneOptions,
   want: ReadonlySet<Id> | undefined
 ): Scene {
   const theme = options.theme ?? DEFAULT_THEME;

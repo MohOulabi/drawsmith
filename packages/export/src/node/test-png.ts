@@ -78,10 +78,10 @@ export function decodePng(bytes: Uint8Array): Image {
   const data = new Uint8Array(width * height * 4);
   for (let i = 0; i < width * height; i++) {
     const s = i * channels;
-    const grey = channels <= 2;
+    const gray = channels <= 2;
     data[i * 4] = rows[s] as number;
-    data[i * 4 + 1] = rows[grey ? s : s + 1] as number;
-    data[i * 4 + 2] = rows[grey ? s : s + 2] as number;
+    data[i * 4 + 1] = rows[gray ? s : s + 1] as number;
+    data[i * 4 + 2] = rows[gray ? s : s + 2] as number;
     data[i * 4 + 3] =
       channels === 4
         ? (rows[s + 3] as number)

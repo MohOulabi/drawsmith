@@ -17,7 +17,7 @@ export type {
   BuiltinIcon,
   HostIconSet,
   IconGlyph,
+  IconLibraryName,
   IconPath,
   IconSet,
-  IconSource,
 } from './types';

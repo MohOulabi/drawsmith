@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `loadbalancer`: Lucide's `split`. */
 export const loadbalancerIcon: BuiltinIcon = {
   name: 'loadbalancer',
-  source: 'lucide',
+  library: 'lucide',
   original: 'split',
   viewBox: [0, 0, 24, 24],
   paths: [

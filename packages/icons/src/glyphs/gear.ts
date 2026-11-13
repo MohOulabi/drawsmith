@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `gear`: Lucide's `settings`. */
 export const gearIcon: BuiltinIcon = {
   name: 'gear',
-  source: 'lucide',
+  library: 'lucide',
   original: 'settings',
   viewBox: [0, 0, 24, 24],
   paths: [

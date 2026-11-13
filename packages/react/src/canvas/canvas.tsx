@@ -5,7 +5,7 @@
 
 import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import type { IconSet, Scene } from '@drawsmith/core/svg';
+import type { Colors, IconSet, Scene } from '@drawsmith/core/svg';
 import {
   CULL_ABOVE,
   FAR_STYLE,
@@ -16,6 +16,8 @@ import {
   farLevel,
   farNear,
   farSizes,
+  type RenderEdgeLabel,
+  type RenderNode,
   SCENE_STYLE,
   SceneItems,
   useFarDrawing,
@@ -24,10 +26,8 @@ import {
   ContentLayer,
   type ContentOutput,
   placeContent,
-  type RenderEdgeLabel,
-  type RenderNode,
   resolveContent,
-} from '@drawsmith/react/content';
+} from '@drawsmith/react/internal/content';
 import {
   type CSSProperties,
   type ReactElement,
@@ -42,8 +42,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { DiagramTheme } from '../diagram/theme';
-import { useThemeAttribute } from '../diagram/theme';
+import { useColorModeAttribute } from '../diagram/theme';
 import type { ClipboardResult } from '../editor/clipboard';
 import {
   DEFAULT_LABELS,
@@ -56,8 +55,8 @@ import {
   type EditorAction,
   type EditorSession,
   type KeyInput,
-  type Keymap,
 } from '../editor/session';
+import type { SessionKeymap } from '../editor/session/keymap';
 import type { Viewport } from '../editor/viewport';
 import { RootContext } from '../hooks/context';
 import { startGlide } from './glide';
@@ -76,7 +75,7 @@ export interface CanvasHandle {
   zoomTo(zoom: number): void;
   /** The editing session, for hosts that drive it directly; null before
    *  the canvas is in the page. */
-  getEditor(): EditorSession | null;
+  getSession(): EditorSession | null;
   /** Gives the canvas keyboard focus. */
   focus(): void;
 }
@@ -84,11 +83,11 @@ export interface CanvasHandle {
 /** Props of `Canvas`. */
 export interface CanvasProps {
   /** The document to edit, with its selection and history. Absent: the
-   *  store of the `Root` the canvas is inside. */
+   *  store of the `EditorRoot` the canvas is inside. */
   store?: DiagramStore;
-  /** The canvas's own colours: `light`, `dark` or `auto`. Absent: the
-   *  page's, from `theme.css`. */
-  theme?: DiagramTheme;
+  /** The canvas's colours: `light`, `dark`, `system` (the reader's system
+   *  setting) or `page` (the page's, from `theme.css`). Absent: `page`. */
+  colors?: Colors;
   /** The icons nodes are drawn with, such as a set from
    *  `@drawsmith/icons`. */
   icons?: IconSet;
@@ -97,7 +96,7 @@ export interface CanvasProps {
   style?: CSSProperties;
   /** The accessible name. Default: the `canvas` label, `Diagram
    *  editor`. */
-  title?: string;
+  label?: string;
   /** Told what each copy, cut and paste did (`3 nodes pasted`, a Mermaid
    *  type that cannot be drawn), for the host to say so. */
   onClipboard?: (result: ClipboardResult) => void;
@@ -109,15 +108,15 @@ export interface CanvasProps {
    *  key or Shift+F10. While it is given (or `useContextMenu` is in use)
    *  the browser's own menu stays shut over the canvas. */
   onContextMenu?: (request: ContextMenuRequest) => void;
-  /** What the editor says, over the `Root`'s labels (or the English
-   *  defaults outside a `Root`): any part of the dictionary. */
+  /** What the editor says, over the `EditorRoot`'s labels (or the English
+   *  defaults outside an `EditorRoot`): any part of the dictionary. */
   labels?: LabelsInput;
-  /** The shapes nodes are drawn with. Absent: the `Root`'s, else the
+  /** The shapes nodes are drawn with. Absent: the `EditorRoot`'s, else the
    *  default registry. */
   shapes?: ShapeRegistry;
   /** Draws nodes with the host's own React content, as `Diagram` does,
    *  told whether each is selected or hovered. A press on content selects
-   *  and drags its node; elements marked `data-ds-interactive` take their
+   *  and drags its node; elements marked `data-drawsmith-interactive` take their
    *  own pointer and keys instead. A node whose label the content replaces
    *  has no text field: a double click, Enter, F2 or typing leaves it
    *  alone (return `{ content, under: 'all' }` to keep the label drawn and
@@ -134,7 +133,8 @@ export interface CanvasProps {
 
 const ZOOM_STEP = 1.25;
 /** Leaves the scene's background out of a canvas showing the grid. */
-const GRID_STYLE = '.ds-diagram[data-grid] .ds-background{display:none}';
+const GRID_STYLE =
+  '.drawsmith-diagram[data-grid] .drawsmith-background{display:none}';
 
 const HIDDEN: CSSProperties = {
   position: 'absolute',
@@ -158,14 +158,14 @@ function backgroundOf(scene: Scene | null): string | undefined {
     : undefined;
 }
 
-/** Where the canvas gets its store: its own prop, else the `Root` it is
+/** Where the canvas gets its store: its own prop, else the `EditorRoot` it is
  *  inside. */
 function useCanvasStore(props: CanvasProps): DiagramStore {
   const root = useContext(RootContext);
   const store = props.store ?? root?.store;
   if (!store)
     throw new Error(
-      'Canvas needs a store: put it inside <Root>, or pass it one as `store`.'
+      'Canvas needs a store: put it inside <EditorRoot>, or pass it one as `store`.'
     );
   return store;
 }
@@ -180,9 +180,9 @@ const NONE: ReadonlySet<string> = new Set();
  * pan and zoom. The store is the source of truth; the canvas shows it and
  * turns the pointer and keys into store calls (see `createEditor`).
  *
- *   <Root defaultDoc={doc}>
+ *   <EditorRoot defaultDoc={doc}>
  *     <Canvas style={{ height: 600 }} />
- *   </Root>
+ *   </EditorRoot>
  *
  * or, with a store of the host's own, `<Canvas store={store} />`.
  *
@@ -192,7 +192,7 @@ const NONE: ReadonlySet<string> = new Set();
  * The selection is announced in a polite status region.
  */
 export function Canvas(props: CanvasProps): ReactElement {
-  const { theme, icons, className, style, title, ref } = props;
+  const { colors, icons, className, style, label: title, ref } = props;
   const store = useCanvasStore(props);
   const root = useContext(RootContext);
   const inRoot = root !== null;
@@ -214,7 +214,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   );
   const labelsNow = useRef(labels);
   labelsNow.current = labels;
-  const themeAttr = useThemeAttribute(theme);
+  const colorMode = useColorModeAttribute(colors);
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const itemsRef = useRef<SVGGElement>(null);
@@ -248,10 +248,10 @@ export function Canvas(props: CanvasProps): ReactElement {
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    // Inside a `Root` the keys and commands are the ones it was given. The
+    // Inside an `EditorRoot` the keys and commands are the ones it was given. The
     // session keeps one function for its life, which reads the keymap in
     // force, so a host changing a binding does not start the session again.
-    const keymap: Keymap | undefined = inRoot
+    const keymap: SessionKeymap | undefined = inRoot
       ? Object.assign(
           (e: KeyInput): EditorAction | null => keys.current?.(e) ?? null,
           { find: (e: KeyInput): unknown => keys.current?.find(e) }
@@ -309,7 +309,7 @@ export function Canvas(props: CanvasProps): ReactElement {
         const r = ed.viewport.visibleRect();
         next = planArea(
           areaRef.current,
-          { x: r.x, y: r.y, w: r.width, h: r.height },
+          { x: r.x, y: r.y, w: r.w, h: r.h },
           scene.viewBox
         );
       }
@@ -328,7 +328,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     apply(ed.viewport.get());
     const off = ed.viewport.subscribe(apply);
     const offScene = ed.subscribe(replan);
-    // Inside a `Root`, the hooks reach this session; the canvas that last
+    // Inside an `EditorRoot`, the hooks reach this session; the canvas that last
     // had focus is the one they see.
     const leave = editors?.join(ed);
     const focused = () => editors?.focus(ed);
@@ -396,7 +396,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       zoomIn: () => editor?.viewport.zoomBy(ZOOM_STEP, { animate: true }),
       zoomOut: () => editor?.viewport.zoomBy(1 / ZOOM_STEP, { animate: true }),
       zoomTo: zoom => editor?.viewport.zoomTo(zoom, { animate: true }),
-      getEditor: () => editor,
+      getSession: () => editor,
       focus: () => editor?.focus(),
     }),
     [editor]
@@ -446,7 +446,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     only: farOut ? NONE : big ? only : undefined,
     selection: store.getState().selection,
     hover: overlay?.hover?.id ?? null,
-    theme: themeAttr,
+    colorMode,
   });
   content.current = custom ? shown : null;
   const swap = farOut ? undefined : shown.swap;
@@ -483,22 +483,24 @@ export function Canvas(props: CanvasProps): ReactElement {
 
   return (
     <div
-      className={className ? `ds-canvas ${className}` : 'ds-canvas'}
-      data-theme={themeAttr}
-      data-status={status}
+      className={
+        className ? `drawsmith-canvas ${className}` : 'drawsmith-canvas'
+      }
+      data-theme={colorMode}
+      data-drawsmith-status={status}
       data-busy={busy || undefined}
       style={{
         position: 'relative',
         overflow: 'hidden',
-        background: backdrop ?? 'var(--ds-bg)',
-        color: 'var(--ds-ink)',
+        background: backdrop ?? 'var(--drawsmith-bg)',
+        color: 'var(--drawsmith-ink)',
         ...style,
       }}
     >
       <svg
         ref={svgRef}
         xmlns='http://www.w3.org/2000/svg'
-        className='ds-diagram'
+        className='drawsmith-diagram'
         role='application'
         aria-roledescription={labels.canvasRole}
         aria-label={title ?? labels.canvas}

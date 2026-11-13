@@ -7,9 +7,9 @@
 
 import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
 import { renderSvg, type Scene } from '@drawsmith/core/svg';
+import { selectionScene } from '@drawsmith/core/svg/selection';
 import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
 import { type PngOptions, preparePng, sizedSvg } from '../png/prepare';
-import { selectionScene } from '../png/selection';
 import {
   embeddedFaces,
   type FontFaceSource,
@@ -23,7 +23,6 @@ export {
   MAX_SIDE,
   type PngOptions,
 } from '../png/prepare';
-export { type SelectionOptions, selectionScene } from '../png/selection';
 export type { FontFaceSource } from './fonts';
 
 /** Options for the browser's `renderPng`. */
@@ -89,7 +88,7 @@ export async function svgForPng(
 
 /**
  * Draws an SVG from `renderSvg` or `renderDiagram` as a PNG in the page:
- * flattened for `mode` and `background`, with the faces it uses embedded,
+ * flattened for `colorMode` and `background`, with the faces it uses embedded,
  * drawn into a canvas at `scale` and given back as a PNG `Blob`. Needs a
  * page (`document`); in a worker use `@drawsmith/export/wasm`.
  */
@@ -168,14 +167,14 @@ export async function renderPng(
  *  this package knowing React. */
 export interface PngExportContext {
   readonly doc: DiagramDoc;
-  readonly editor: {
+  readonly session: {
     getScene(): Scene | null;
     getGeometry(): Geometry | null;
     readonly store: {
       getState(): { readonly selection: readonly Id[] };
     };
   } | null;
-  readonly theme: 'light' | 'dark';
+  readonly colorMode: 'light' | 'dark';
 }
 
 /** A PNG format, as the kit's `ExportDialog` takes it in `formats`. */
@@ -202,7 +201,7 @@ export interface PngFormatOptions extends BrowserPngOptions {
   /** Room round a selection, in diagram units. Absent: 24. */
   margin?: number;
   /** What the format says when there is nothing to draw. */
-  nothing?: string;
+  emptyMessage?: string;
 }
 
 /**
@@ -211,37 +210,37 @@ export interface PngFormatOptions extends BrowserPngOptions {
  *   <ExportButton formats={d => [...d, pngFormat({ scale: 2 })]} />
  *
  * It draws the canvas's scene, the selection or the whole diagram, in the
- * theme the canvas draws with unless `mode` says otherwise.
+ * colours the canvas draws with unless `colorMode` says otherwise.
  */
 export function pngFormat(options: PngFormatOptions = {}): PngExportFormat {
-  const { id, label, of, margin, nothing, ...png } = options;
+  const { id, label, of, margin, emptyMessage, ...png } = options;
   return {
     id: id ?? 'png',
     label: label ?? 'PNG picture',
     extension: 'png',
     type: 'image/png',
     async create(context: PngExportContext): Promise<Blob> {
-      const nothingHere = nothing ?? 'There is nothing to draw.';
-      const editor = context.editor;
-      const whole = editor?.getScene();
-      if (!editor || !whole || whole.items.length <= 1)
+      const nothingHere = emptyMessage ?? 'There is nothing to draw.';
+      const session = context.session;
+      const whole = session?.getScene();
+      if (!session || !whole || whole.items.length <= 1)
         throw new Error(nothingHere);
-      const selected = editor.store.getState().selection;
+      const selected = session.store.getState().selection;
       const wantSelection =
         of === 'selection' || (of !== 'diagram' && selected.length > 0);
       let scene: Scene | null = whole;
       if (wantSelection) {
-        const geometry = editor.getGeometry();
+        const geometry = session.getGeometry();
         scene = selectionScene(whole, context.doc, selected, {
           ...(margin !== undefined ? { margin } : {}),
           ...(geometry ? { geometry } : {}),
         });
       }
       if (!scene) throw new Error(nothingHere);
-      const mode = png.mode ?? context.theme;
-      return renderPng(renderSvg(scene, { colors: mode }), {
+      const colorMode = png.colorMode ?? context.colorMode;
+      return renderPng(renderSvg(scene, { colors: colorMode }), {
         ...png,
-        mode,
+        colorMode,
       });
     },
   };

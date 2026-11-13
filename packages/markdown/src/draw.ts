@@ -8,7 +8,7 @@ import {
   type RenderResult,
   renderDiagram,
 } from '@drawsmith/core/render';
-import type { IconSet } from '@drawsmith/core/svg';
+import type { Colors, IconSet } from '@drawsmith/core/svg';
 import type { Element, ElementContent, Properties } from 'hast';
 import { fromFolder, fromMemory, sha256, toFolder, toMemory } from './cache';
 import type { FenceOptions } from './meta';
@@ -17,9 +17,6 @@ import { svgToHast } from './svg-to-hast';
 /** A language this plugin draws: Mermaid, or a Drawsmith document in
  *  JSON. */
 export type DiagramLanguage = 'mermaid' | 'drawsmith';
-
-/** How a diagram's colours are written. */
-export type DiagramTheme = 'auto' | 'light' | 'dark' | 'system';
 
 /** What `onDiagram` is told about each block. */
 export interface DiagramEvent {
@@ -40,15 +37,15 @@ export interface DiagramEvent {
 }
 
 /** Options of `remarkDrawsmith` and `rehypeDrawsmith`. */
-export interface DrawsmithOptions {
+export interface DrawsmithMarkdownOptions {
   /**
-   * How colours are written. `auto` (the default): as CSS variables the
+   * How colours are written. `page` (the default): as CSS variables the
    * page sets with `@drawsmith/core/theme.css`, so one SVG follows the
    * site's `.dark` class or `data-theme`. `light` and `dark`: fixed
    * colours in the SVG. `system`: both sets in the SVG, chosen by the
    * reader's system setting, for a page without the stylesheet.
    */
-  theme?: DiagramTheme;
+  colors?: Colors;
   /** The icons nodes are drawn with, such as a set from `@drawsmith/icons`. */
   icons?: IconSet;
   /** The shapes nodes are drawn with. Absent: the built-in catalogue. */
@@ -87,16 +84,16 @@ export interface DrawsmithOptions {
 
 /** The settings every block of a pipeline shares. */
 export interface Settings {
-  theme: DiagramTheme;
+  colors: Colors;
   languages: ReadonlySet<string>;
   className: string;
   failure: 'note' | 'code' | 'throw';
-  options: DrawsmithOptions;
+  options: DrawsmithMarkdownOptions;
 }
 
-export function settingsOf(options: DrawsmithOptions = {}): Settings {
+export function settingsOf(options: DrawsmithMarkdownOptions = {}): Settings {
   return {
-    theme: options.theme ?? 'auto',
+    colors: options.colors ?? 'page',
     languages: new Set(options.languages ?? ['mermaid', 'drawsmith']),
     className: options.className ?? 'drawsmith',
     failure: options.failure ?? 'note',
@@ -114,13 +111,6 @@ export function languageOf(
     ? (lang as DiagramLanguage)
     : undefined;
 }
-
-const COLORS: Record<DiagramTheme, RenderDiagramOptions['colors']> = {
-  auto: 'none',
-  light: 'light',
-  dark: 'dark',
-  system: 'auto',
-};
 
 /* Objects the key cannot read (an icon set, a shape registry) are told
    apart within a process by identity. */
@@ -186,7 +176,7 @@ export async function drawBlock(
   const { options } = settings;
   const render: RenderDiagramOptions = {
     format: block.language === 'drawsmith' ? 'json' : 'mermaid',
-    colors: COLORS[settings.theme],
+    colors: settings.colors,
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.shapes ? { shapes: options.shapes } : {}),
     ...(options.background === false ? { background: false } : {}),
@@ -197,7 +187,7 @@ export async function drawBlock(
     CACHE_FORMAT,
     block.language,
     block.source,
-    settings.theme,
+    settings.colors,
     options.background !== false,
     block.fence.title ?? null,
     block.fence.direction ?? null,
@@ -205,7 +195,7 @@ export async function drawBlock(
   ]);
   // The id prefix is part of the drawing, so it comes from the key's text
   // without the identities, which differ from process to process.
-  const idPrefix = `ds-${(await sha256(described)).slice(0, 12)}`;
+  const idPrefix = `drawsmith-${(await sha256(described)).slice(0, 12)}`;
   render.idPrefix = idPrefix;
   const key = await sha256(
     `${described}\u0000${identity(options.icons)}\u0000${identity(options.shapes)}`
@@ -292,7 +282,7 @@ export function noteParts(result: Exclude<RenderResult, { status: 'ok' }>): {
       after: '',
     };
   return {
-    before: `This diagram is not drawn: ${result.reason.replace(/\.?$/, '.')}`,
+    before: `This diagram is not drawn: ${result.message.replace(/\.?$/, '.')}`,
     after: '',
   };
 }

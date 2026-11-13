@@ -180,7 +180,7 @@ describe('LayersPanel', () => {
       <Kit
         store={s}
         canvas={false}
-        keymap={d =>
+        bindings={d =>
           rebind(rebind(d, 'setHidden', 'Alt+J'), 'setLocked', 'Alt+K')
         }
       >
@@ -275,7 +275,9 @@ describe('LayersPanel', () => {
     // Rows are 32 pixels tall: Start is the fifth, End the fourth.
     fireEvent.pointerDown(start, { button: 0, clientY: 4 * 32 + 16 });
     fireEvent.pointerMove(window, { clientY: 3 * 32 + 10 });
-    const line = document.querySelector('.ds-ui-layers-drop') as HTMLElement;
+    const line = document.querySelector(
+      '.drawsmith-ui-layers-drop'
+    ) as HTMLElement;
     expect(line).not.toBeNull();
     expect(line.style.insetBlockStart).toBe(`${3 * 32 - 1}px`);
     fireEvent.pointerUp(window, { clientY: 3 * 32 + 10 });
@@ -289,7 +291,7 @@ describe('LayersPanel', () => {
       clientY: 16,
     });
     fireEvent.pointerMove(window, { clientY: 32 + 16 });
-    expect(document.querySelector('.ds-ui-layers-drop')).toBeNull();
+    expect(document.querySelector('.drawsmith-ui-layers-drop')).toBeNull();
     fireEvent.pointerUp(window, { clientY: 32 + 16 });
   });
 

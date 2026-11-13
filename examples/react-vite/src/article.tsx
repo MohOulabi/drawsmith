@@ -1,6 +1,6 @@
 // Diagrams in the flow of a long page, sized by their own content, to show
 // that the page scrolls over them as over an image.
-import { builtinIcons } from '@drawsmith/icons/all';
+import { builtinIconSet } from '@drawsmith/icons/all';
 import { Diagram } from '@drawsmith/react';
 import { SAMPLES } from './samples';
 
@@ -33,7 +33,7 @@ export function Article() {
         requests on its own, and only asks the origin when it has nothing fresh
         to give.
       </p>
-      <Diagram source={SMALL} className='inline' icons={builtinIcons} />
+      <Diagram source={SMALL} className='inline' icons={builtinIconSet} />
       <p>
         The checkout is where the branches multiply. A cart can be empty, a
         customer may or may not be signed in, a card can be declined and tried
@@ -49,7 +49,7 @@ export function Article() {
       <Diagram
         source={text('checkout')}
         className='inline'
-        icons={builtinIcons}
+        icons={builtinIconSet}
       />
       <p>
         Behind the shop runs the platform: a load balancer, a cluster with its
@@ -62,7 +62,7 @@ export function Article() {
         text that a person or a model wrote, laid out when the page opened, and
         drawn with the same fonts its labels were measured with.
       </p>
-      <Diagram source={text('k8s')} className='inline' icons={builtinIcons} />
+      <Diagram source={text('k8s')} className='inline' icons={builtinIconSet} />
       <p>
         Each diagram takes the height its drawing needs at the column's width,
         never more than its natural size, and this page caps that height so a

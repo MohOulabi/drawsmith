@@ -1,11 +1,11 @@
-/* Which editing session the hooks under a `Root` reach. Each `Canvas`
-   inside the `Root` joins when its session starts and leaves when it
+/* Which editing session the hooks under an `EditorRoot` reach. Each `Canvas`
+   inside the `EditorRoot` joins when its session starts and leaves when it
    ends; with more than one, the one that last had focus is the one the
    hooks see. */
 
 import type { EditorSession } from '../editor/session';
 
-/** The sessions of the canvases under one `Root`. */
+/** The sessions of the canvases under one `EditorRoot`. */
 export interface EditorSlot {
   /** The session the hooks see, or null before a canvas is in the page. */
   get(): EditorSession | null;
@@ -17,7 +17,7 @@ export interface EditorSlot {
   subscribe(listener: () => void): () => void;
 }
 
-/** An empty slot, one per `Root`. */
+/** An empty slot, one per `EditorRoot`. */
 export function createEditorSlot(): EditorSlot {
   const joined: EditorSession[] = [];
   const listeners = new Set<() => void>();

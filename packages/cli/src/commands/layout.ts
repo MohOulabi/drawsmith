@@ -74,7 +74,7 @@ export function writePlaces(doc: unknown, places: readonly Place[]): boolean {
 
 /** The groups that hold a node, at any depth. */
 function holdingNodes(doc: DiagramDoc): Set<string> {
-  const parent = new Map((doc.groups ?? []).map(g => [g.id, g.parent]));
+  const parent = new Map((doc.groups ?? []).map(g => [g.id, g.group]));
   const out = new Set<string>();
   for (const n of doc.nodes)
     for (

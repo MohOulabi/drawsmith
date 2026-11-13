@@ -18,12 +18,12 @@ const BOX: CSSProperties = {
   gap: 6,
   padding: 24,
   textAlign: 'center',
-  color: 'var(--ds-muted, #6b7280)',
-  font: '14px/1.45 var(--ds-font, system-ui, sans-serif)',
+  color: 'var(--drawsmith-muted, #6b7280)',
+  font: '14px/1.45 var(--drawsmith-font, system-ui, sans-serif)',
 };
 
 const STRONG: CSSProperties = {
-  color: 'var(--ds-ink, inherit)',
+  color: 'var(--drawsmith-ink, inherit)',
   fontWeight: 500,
 };
 
@@ -128,7 +128,7 @@ export function StateView({
           {slow ? (
             // Said once through the diagram's own status region; shown
             // here, step by step, for sighted readers.
-            <span aria-hidden='true' data-ds-progress=''>
+            <span aria-hidden='true' data-drawsmith-progress=''>
               {progressWords(state.progress)}
             </span>
           ) : null}
@@ -153,8 +153,8 @@ export function StateView({
                   maxHeight: 240,
                   overflow: 'auto',
                   borderRadius: 8,
-                  background: 'var(--ds-surface, transparent)',
-                  font: '12px/1.5 var(--ds-font-mono, ui-monospace, monospace)',
+                  background: 'var(--drawsmith-surface, transparent)',
+                  font: '12px/1.5 var(--drawsmith-font-mono, ui-monospace, monospace)',
                 }}
               >
                 {state.source}
@@ -180,8 +180,8 @@ export function StateView({
           <span style={{ fontSize: 12.5 }}>{state.message}</span>
         </Quiet>
       );
-    case 'ready':
-      // Not reached: a ready state is drawn, not described.
+    case 'ok':
+      // Not reached: a drawn state is drawn, not described.
       return <Quiet>{null}</Quiet>;
   }
 }

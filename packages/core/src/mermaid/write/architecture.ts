@@ -98,7 +98,7 @@ export function writeArchitecture(doc: DiagramDoc, notes: Notes): string {
   const tree = groupTree(groups);
   const writeGroup = (parent: string | undefined): void => {
     for (const g of tree.get(parent) ?? []) {
-      groupFields(g, notes, ['parent', 'label']);
+      groupFields(g, notes, ['group', 'label']);
       if (g.style !== undefined) notes.dropped('A group style', g.id);
       out.line(`group ${name(g.id)}${label(g.label, g.id)}${inGroup(parent)}`);
       writeGroup(g.id);

@@ -105,8 +105,8 @@
         "fontWeight": 600
       }
     },
-    { "id": "dmz", "label": "DMZ", "parent": "vpc" },
-    { "id": "app", "label": "App subnet", "parent": "vpc" },
-    { "id": "data", "label": "Data subnet", "parent": "vpc", "collapsed": true }
+    { "id": "dmz", "label": "DMZ", "group": "vpc" },
+    { "id": "app", "label": "App subnet", "group": "vpc" },
+    { "id": "data", "label": "Data subnet", "group": "vpc", "collapsed": true }
   ]
 }

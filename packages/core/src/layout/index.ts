@@ -1,5 +1,7 @@
 /* @drawsmith/core/layout: a document and the sizes of its parts in,
-   geometry out. ELK is loaded on demand, never bundled here. */
+   geometry out. ELK is loaded on demand, never bundled here. The Elk*
+   types describe ELK's own graph, not for hosts, so they are tagged
+   @internal and left out of the declaration files. */
 
 export type { Geometry, Sizes } from '../geometry';
 export type { Arranged } from './arranged';
@@ -23,8 +25,8 @@ export {
   type EdgeRoutes,
   type LaidOut,
   type LayoutDocOptions,
+  type LayoutDocResult,
   type LayoutMethod,
-  type LayoutOutcome,
   layoutDoc,
   type NotLaidOut,
 } from './layout-doc';

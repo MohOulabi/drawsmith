@@ -27,7 +27,7 @@ Exit codes:
   2  The command was called wrongly, for example with an unknown option.
 
 Examples:
-  drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
+  drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
   drawsmith check 'docs/**/*.drawsmith.json'
 
 Run drawsmith <command> --help for the options of one command.
@@ -48,22 +48,22 @@ Options:
   -o, --out <folder>      Where to write. Default: beside each input. Inputs
                           in different folders keep their folders below it,
                           counted from the folder they all share.
-      --theme <list>      Which colours to draw with, as a comma-separated list.
-                          One file is written per theme: with light,dark,
-                          flow.light.svg and flow.dark.svg; with one theme,
-                          flow.svg. Default: auto.
+      --colors <list>     Which colours to draw with, as a comma-separated list.
+                          One file is written for each: with light,dark,
+                          flow.light.svg and flow.dark.svg; with one,
+                          flow.svg. Default: system.
           light   Fixed light colours. Use this, or dark, for an image in a
                   README or anywhere the page's styles do not reach it.
           dark    Fixed dark colours.
-          auto    Both sets, chosen by the reader's light or dark setting.
-          none    No colours of its own: the page's theme stylesheet
+          system  Both sets, chosen by the reader's light or dark setting.
+          page    No colours of its own: the page's theme stylesheet
                   (@drawsmith/core/theme.css) colours it. For an SVG placed
                   inline in a web page that loads that stylesheet.
       --no-background     Leave the background transparent.
       --direction <dir>   Flow direction instead of the diagram's own: TB, BT,
                           LR or RL.
       --title <text>      The accessible name of each picture.
-      --format <format>   svg (the default) or png.
+      --to <format>       svg (the default) or png.
       --scale <number>    For png: pixels per unit. Default: 1.
       --font <file>       For png: a TrueType, OpenType or WOFF font to draw
                           with after the bundled ones, for Chinese, Japanese
@@ -72,8 +72,8 @@ Options:
                           failure instead of skipping it with a warning.
 
 Examples:
-  drawsmith render 'docs/**/*.mmd' --out docs/img --theme light,dark
-  cat flow.mmd | drawsmith render - --theme light > flow.svg
+  drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
+  cat flow.mmd | drawsmith render - --colors light > flow.svg
 `;
 
 export const CONVERT_HELP: string = `drawsmith convert: turn Mermaid into a document, or a document into Mermaid.

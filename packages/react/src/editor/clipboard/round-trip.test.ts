@@ -29,7 +29,7 @@ function randomDoc(next: () => number): DiagramDoc {
     groups.push({
       id: `g${i}`,
       label: `G${i}`,
-      ...(i > 0 && next() < 0.5 ? { parent: `g${int(i)}` } : {}),
+      ...(i > 0 && next() < 0.5 ? { group: `g${int(i)}` } : {}),
     });
   const nodeCount = 1 + int(10);
   for (let i = 0; i < nodeCount; i++) {

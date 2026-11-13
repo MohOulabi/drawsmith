@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `server`: Lucide's `server`. */
 export const serverIcon: BuiltinIcon = {
   name: 'server',
-  source: 'lucide',
+  library: 'lucide',
   original: 'server',
   viewBox: [0, 0, 24, 24],
   paths: [

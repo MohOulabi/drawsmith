@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `chart`: Lucide's `chart-column`. */
 export const chartIcon: BuiltinIcon = {
   name: 'chart',
-  source: 'lucide',
+  library: 'lucide',
   original: 'chart-column',
   viewBox: [0, 0, 24, 24],
   paths: [

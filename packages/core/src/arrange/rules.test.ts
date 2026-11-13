@@ -25,7 +25,7 @@ function run(input: ArrangeInput, options?: ArrangeOptions): Arrangement {
   return out;
 }
 
-const centreY = (b: { y: number; h: number }) => b.y + b.h / 2;
+const centerY = (b: { y: number; h: number }) => b.y + b.h / 2;
 
 describe('placing a new box', () => {
   it('puts a box between the two it sits between', () => {
@@ -51,8 +51,8 @@ describe('placing a new box', () => {
     });
     const q = boxOf(out, 'queue');
     // Level with the gap between them, and off to one side.
-    expect(centreY(q)).toBeGreaterThan(25);
-    expect(centreY(q)).toBeLessThan(115);
+    expect(centerY(q)).toBeGreaterThan(25);
+    expect(centerY(q)).toBeLessThan(115);
     expect(Math.abs(q.x)).toBeGreaterThanOrEqual(160);
   });
 

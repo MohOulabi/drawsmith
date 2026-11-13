@@ -56,7 +56,7 @@ export interface UiLabels {
   /** The inspector's section headings. */
   readonly sectionText: string;
   readonly sectionShape: string;
-  readonly sectionColour: string;
+  readonly sectionColor: string;
   readonly sectionLine: string;
   readonly sectionPlace: string;
   readonly sectionFrame: string;
@@ -73,7 +73,7 @@ export interface UiLabels {
   readonly fill: string;
   /** The colour of a node's outline or an edge's line. */
   readonly stroke: string;
-  readonly textColour: string;
+  readonly textColor: string;
   readonly strokeWidth: string;
   readonly dashed: string;
   readonly routing: string;
@@ -93,7 +93,7 @@ export interface UiLabels {
   readonly byDefault: string;
   readonly noIcon: string;
   /** The name of a palette key (`teal`). */
-  colourName(key: string): string;
+  colorName(key: string): string;
   /** The name of a font key (`sans`). */
   fontName(key: string): string;
   /** The name of a font weight (400). */
@@ -104,7 +104,7 @@ export interface UiLabels {
   headName(head: string): string;
   /** The name of a flow direction (`TB`). */
   directionName(direction: string): string;
-  /** The name of an alignment (`left`, `centerX`, `middleY`). */
+  /** The name of an alignment (`left`, `center`, `middle`). */
   alignName(edge: string): string;
   /** The name of spacing evenly along an axis (`h` or `v`). */
   distributeName(axis: string): string;
@@ -126,7 +126,7 @@ export interface UiLabels {
   commandsShown(count: number): string;
   /** Commands with an argument, as the palette lists them. */
   readonly alignLeft: string;
-  readonly alignCentre: string;
+  readonly alignCenter: string;
   readonly alignRight: string;
   readonly alignTop: string;
   readonly alignMiddle: string;
@@ -184,7 +184,7 @@ export interface UiLabels {
   /** What was found: how it was written, the type of diagram (from
    *  `diagramKind`) and its counts. */
   importFound(found: {
-    source: 'mermaid' | 'json';
+    format: 'mermaid' | 'json';
     kind: string;
     nodes: number;
     edges: number;
@@ -280,7 +280,7 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   inspector: 'Inspector',
   sectionText: 'Text',
   sectionShape: 'Shape',
-  sectionColour: 'Colour',
+  sectionColor: 'Colour',
   sectionLine: 'Line',
   sectionPlace: 'Size and place',
   sectionFrame: 'Frame',
@@ -295,7 +295,7 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   radius: 'Corner radius',
   fill: 'Fill',
   stroke: 'Outline',
-  textColour: 'Text colour',
+  textColor: 'Text colour',
   strokeWidth: 'Line width',
   dashed: 'Dashed',
   routing: 'Routing',
@@ -311,7 +311,7 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   mixed: 'Mixed',
   byDefault: 'Default',
   noIcon: 'No icon',
-  colourName: capital,
+  colorName: capital,
   fontName: named({ sans: 'Sans serif', mono: 'Monospace' }),
   weightName: named({
     400: 'Regular',
@@ -345,10 +345,10 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   }),
   alignName: named({
     left: 'Align left',
-    centerX: 'Align centres',
+    center: 'Align centres',
     right: 'Align right',
     top: 'Align top',
-    middleY: 'Align middles',
+    middle: 'Align middles',
     bottom: 'Align bottom',
   }),
   distributeName: named({ h: 'Space evenly across', v: 'Space evenly down' }),
@@ -362,7 +362,7 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   noCommands: 'No commands match',
   commandsShown: n => (n === 1 ? '1 command' : `${n} commands`),
   alignLeft: 'Align left edges',
-  alignCentre: 'Align centres across',
+  alignCenter: 'Align centres across',
   alignRight: 'Align right edges',
   alignTop: 'Align top edges',
   alignMiddle: 'Align middles down',
@@ -405,7 +405,7 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   importFound: f => {
     const nodes = f.nodes === 1 ? '1 node' : `${f.nodes} nodes`;
     const edges = f.edges === 1 ? '1 edge' : `${f.edges} edges`;
-    const from = f.source === 'mermaid' ? 'Mermaid' : 'Drawsmith JSON';
+    const from = f.format === 'mermaid' ? 'Mermaid' : 'Drawsmith JSON';
     return `${from}, ${f.kind}: ${nodes} and ${edges}.`;
   },
   diagramKind: kind => KINDS[kind] ?? 'diagram',
@@ -441,7 +441,7 @@ export interface UiLabelsProviderProps {
 }
 
 /** Gives the kit's parts inside it the host's words. The editor's own
- *  words are given to `Root` as `labels`. */
+ *  words are given to `EditorRoot` as `labels`. */
 export function UiLabelsProvider(props: UiLabelsProviderProps): ReactNode {
   const { labels } = props;
   const value = useMemo(

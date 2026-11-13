@@ -23,7 +23,7 @@ export const PIXEL_CASES: readonly PixelCase[] = [
   {
     name: 'flowchart, dark, 2x, transparent',
     mermaid: FLOW,
-    options: { scale: 2, mode: 'dark', background: 'transparent' },
+    options: { scale: 2, colorMode: 'dark', background: false },
   },
   {
     name: 'sequence with Arabic, light, 2x',

@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `api`: Lucide's `code-xml`. */
 export const apiIcon: BuiltinIcon = {
   name: 'api',
-  source: 'lucide',
+  library: 'lucide',
   original: 'code-xml',
   viewBox: [0, 0, 24, 24],
   paths: [

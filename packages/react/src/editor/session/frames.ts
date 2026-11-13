@@ -36,7 +36,7 @@ export function frameTree(
   };
   const bounded = new Set<Id>();
   for (const g of doc.groups ?? []) {
-    add(g.parent, g.id);
+    add(g.group, g.id);
     if (
       g.x !== undefined &&
       g.y !== undefined &&

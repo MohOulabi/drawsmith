@@ -15,9 +15,9 @@ becomes
 
 ```html
 <figure class="drawsmith">
-  <svg role="img" aria-labelledby="ds-…-title ds-…-desc" viewBox="…">
-    <title id="ds-…-title">Checkout flow</title>
-    <desc id="ds-…-desc">Flowchart, left to right, with 4 steps and 3 connections. …</desc>
+  <svg role="img" aria-labelledby="drawsmith-…-title drawsmith-…-desc" viewBox="…">
+    <title id="drawsmith-…-title">Checkout flow</title>
+    <desc id="drawsmith-…-desc">Flowchart, left to right, with 4 steps and 3 connections. …</desc>
     …
   </svg>
 </figure>
@@ -40,7 +40,7 @@ import { remarkDrawsmith, rehypeDrawsmith } from '@drawsmith/markdown';
 remarkPlugins: [remarkDrawsmith];
 
 // Or at the HTML stage, for <pre><code class="language-mermaid">:
-rehypePlugins: [[rehypeDrawsmith, { theme: 'auto' }]];
+rehypePlugins: [[rehypeDrawsmith, { colors: 'page' }]];
 ```
 
 - `remarkDrawsmith` replaces the fenced code block in the Markdown tree. The figure travels as hast on the node (`data.hName`, `data.hProperties`, `data.hChildren`), which remark-rehype and MDX turn into elements, so it needs no raw HTML.
@@ -50,17 +50,17 @@ rehypePlugins: [[rehypeDrawsmith, { theme: 'auto' }]];
 
 ## What a site must include
 
-With `theme: 'auto'`, the default, the SVG holds no colours of its own: every fill and stroke is a CSS variable (`var(--ds-ink)`, `var(--ds-bg)`, …). One SVG then serves light and dark, and switches with the rest of the page. For that, the page must load:
+With `colors: 'page'`, the default, the SVG holds no colours of its own: every fill and stroke is a CSS variable (`var(--drawsmith-ink)`, `var(--drawsmith-bg)`, …). One SVG then serves light and dark, and switches with the rest of the page. For that, the page must load:
 
 1. **`@drawsmith/core/theme.css`**, which defines the variables: light on `:root`, `.light` and `[data-theme="light"]`, dark on `.dark` and `[data-theme="dark"]`, on any ancestor of the diagram. A site that marks dark mode with a `dark` class or a `data-theme` attribute needs nothing more. Without this stylesheet the variables are undefined and the diagrams draw black.
-2. **`@drawsmith/core/fonts.css`**, which declares the bundled font, "Inter Arabic" (Inter with Noto Sans Arabic, SIL Open Font License), from WOFF2 files beside it. Labels were measured with this font's metrics when the page was built, so this is the font that fits the boxes. Without the stylesheet, the SVG asks for `'Inter Arabic', Inter, system-ui, …` in that order: a site that already loads Inter gets nearly the same widths; any other font may make labels a little wider or narrower than their boxes. Setting `--ds-font` to the site's own font changes the font drawn but not the font measured, with the same effect.
+2. **`@drawsmith/core/fonts.css`**, which declares the bundled font, "Inter Arabic" (Inter with Noto Sans Arabic, SIL Open Font License), from WOFF2 files beside it. Labels were measured with this font's metrics when the page was built, so this is the font that fits the boxes. Without the stylesheet, the SVG asks for `'Inter Arabic', Inter, system-ui, …` in that order: a site that already loads Inter gets nearly the same widths; any other font may make labels a little wider or narrower than their boxes. Setting `--drawsmith-font` to the site's own font changes the font drawn but not the font measured, with the same effect.
 
 ```css
 @import '@drawsmith/core/theme.css';
 @import '@drawsmith/core/fonts.css';
 ```
 
-With `theme: 'light'`, `'dark'` or `'system'`, each SVG carries its own colours and font stack in a `<style>` scoped to its id, and needs neither stylesheet for its colours (the font advice above still holds).
+With `colors: 'light'`, `'dark'` or `'system'`, each SVG carries its own colours and font stack in a `<style>` scoped to its id, and needs neither stylesheet for its colours (the font advice above still holds).
 
 ## What it writes
 
@@ -85,7 +85,7 @@ Words the plugin does not know are left alone for other plugins.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `theme` | `'auto'` | `'auto'`: colours as CSS variables from the page's `theme.css`. `'light'`, `'dark'`: fixed colours in each SVG. `'system'`: both sets in each SVG, chosen by the reader's system setting, for a page without the stylesheet. |
+| `colors` | `'page'` | `'page'`: colours as CSS variables from the page's `theme.css`. `'light'`, `'dark'`: fixed colours in each SVG. `'system'`: both sets in each SVG, chosen by the reader's system setting, for a page without the stylesheet. |
 | `icons` | none | An icon set, such as one from `@drawsmith/icons`. |
 | `shapes` | built-in | A shape registry with shapes of your own. |
 | `languages` | `['mermaid', 'drawsmith']` | The fence languages to draw. `drawsmith` blocks hold a Drawsmith document as JSON. |

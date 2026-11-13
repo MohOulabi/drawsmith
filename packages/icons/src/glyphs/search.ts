@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `search`: Lucide's `search`. */
 export const searchIcon: BuiltinIcon = {
   name: 'search',
-  source: 'lucide',
+  library: 'lucide',
   original: 'search',
   viewBox: [0, 0, 24, 24],
   paths: [

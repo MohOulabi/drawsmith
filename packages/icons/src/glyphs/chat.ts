@@ -4,7 +4,7 @@ import type { BuiltinIcon } from '../types';
 /** `chat`: Lucide's `message-square`. */
 export const chatIcon: BuiltinIcon = {
   name: 'chat',
-  source: 'lucide',
+  library: 'lucide',
   original: 'message-square',
   viewBox: [0, 0, 24, 24],
   paths: [

@@ -21,7 +21,7 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       {
-        find: '@drawsmith/core/geometry',
+        find: '@drawsmith/core/diagram-index',
         replacement: core('geometry/query.ts'),
       },
       {

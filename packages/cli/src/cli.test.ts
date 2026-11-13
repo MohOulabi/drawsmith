@@ -125,7 +125,7 @@ describe('render over the corpus', () => {
             'json/**/*.json',
             '--out',
             out,
-            '--theme',
+            '--colors',
             'light,dark',
             '--json',
           ],
@@ -142,7 +142,7 @@ describe('render over the corpus', () => {
     expect(report.files.map(f => f.file)).toEqual(
       [...report.files.map(f => f.file)].sort()
     );
-    // Every file renderDiagram draws gives an SVG per theme; the rest
+    // Every file renderDiagram draws gives an SVG per colour mode; the rest
     // failed for the reason renderDiagram gives.
     for (const f of report.files) {
       const text = readFileSync(join(CORPUS, f.file), 'utf8');
@@ -269,10 +269,14 @@ describe('the command line', () => {
   it('reads standard input and writes standard output', () => {
     const flow = 'flowchart LR\n  a[Start] --> b[End]\n';
     const outs = RUNTIMES.map(runtime => {
-      const ran = drawsmith(runtime, ['render', '-', '--theme', 'dark', '-q'], {
-        cwd: work,
-        input: flow,
-      });
+      const ran = drawsmith(
+        runtime,
+        ['render', '-', '--colors', 'dark', '-q'],
+        {
+          cwd: work,
+          input: flow,
+        }
+      );
       expect(ran.code).toBe(0);
       expect(ran.stderr).toBe('');
       return ran.stdout;

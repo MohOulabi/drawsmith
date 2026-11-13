@@ -19,11 +19,11 @@ describe('the SVG string', () => {
 
   it('is one standalone svg element with an accessible name', () => {
     expect(
-      svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" id="ds-')
+      svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" id="drawsmith-')
     ).toBe(true);
     expect(svg.endsWith('</svg>')).toBe(true);
     expect(svg).toMatch(
-      /role="img" aria-labelledby="(ds-[0-9a-f]{8})-title \1-desc"/
+      /role="img" aria-labelledby="(drawsmith-[0-9a-f]{8})-title \1-desc"/
     );
     expect(svg).toContain('<title id="');
     expect(svg).toContain('>Flowchart</title>');
@@ -38,7 +38,7 @@ describe('the SVG string', () => {
 
   it('escapes text and ids', () => {
     expect(svg).toContain('>Tom &amp; &quot;Jerry&quot; &lt;3&gt;</text>');
-    expect(svg).toContain('data-id="a&lt;1&gt;"');
+    expect(svg).toContain('data-drawsmith-id="a&lt;1&gt;"');
     expect(svg).toContain('>x &gt; y</text>');
     expect(escapeText('<&>"')).toBe('&lt;&amp;&gt;&quot;');
   });
@@ -54,19 +54,19 @@ describe('the SVG string', () => {
   });
 
   it('embeds the colours, or leaves them to the page', () => {
-    expect(svg).toContain('<style>#ds-');
+    expect(svg).toContain('<style>#drawsmith-');
     expect(svg).toContain('@media (prefers-color-scheme:dark)');
     const light = renderSvg(scene, { colors: 'light' });
     expect(light).not.toContain('@media');
-    const none = renderSvg(scene, { colors: 'none' });
-    expect(none).not.toContain('<style>');
-    expect(none).toContain('var(--ds-teal)');
+    const page = renderSvg(scene, { colors: 'page' });
+    expect(page).not.toContain('<style>');
+    expect(page).toContain('var(--drawsmith-teal)');
   });
 
   it('can leave the background out', () => {
-    expect(svg).toContain('class="ds-background"');
+    expect(svg).toContain('class="drawsmith-background"');
     expect(renderSvg(scene, { background: false })).not.toContain(
-      'class="ds-background"'
+      'class="drawsmith-background"'
     );
   });
 
@@ -99,7 +99,7 @@ describe('the SVG string', () => {
     const item = scene.items.find(i => i.part === 'node') as SceneItem;
     const text = item.elements.find(e => e.type === 'text');
     expect(text && elementToSvg(text)).toMatch(
-      /^<text x="[\d.]+" y="[\d.]+" fill="var\(--ds-ink\)" font-size="15" font-weight="500" text-anchor="middle">/
+      /^<text x="[\d.]+" y="[\d.]+" fill="var\(--drawsmith-ink\)" font-size="15" font-weight="500" text-anchor="middle">/
     );
   });
 });

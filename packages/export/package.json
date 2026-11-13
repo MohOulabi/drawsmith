@@ -31,16 +31,6 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./flatten": {
-      "import": {
-        "types": "./dist/flatten/index.d.ts",
-        "default": "./dist/flatten/index.js"
-      },
-      "require": {
-        "types": "./dist/flatten/index.d.cts",
-        "default": "./dist/flatten/index.cjs"
-      }
-    },
     "./node": {
       "import": {
         "types": "./dist/node/index.d.ts",

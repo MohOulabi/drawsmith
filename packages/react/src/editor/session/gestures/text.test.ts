@@ -91,12 +91,12 @@ async function open(doc: DiagramDoc = DOC): Promise<{
   const store = createDiagramStore({ doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ready'));
+  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
 }
 
-function centre(editor: EditorSession, id: string): Point {
+function center(editor: EditorSession, id: string): Point {
   const b = editor.getGeometry()?.nodes.find(n => n.id === id);
   if (!b) throw new Error(`no box for ${id}`);
   const p = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -262,7 +262,7 @@ describe('the rules', () => {
       top: 40,
       align: 'center' as const,
       block,
-      color: 'var(--ds-ink)',
+      color: 'var(--drawsmith-ink)',
       family: null,
     };
     const base = {
@@ -279,7 +279,7 @@ describe('the rules', () => {
       fontFamily: null,
       italic: false,
       lineHeight: 0,
-      color: 'var(--ds-ink)',
+      color: 'var(--drawsmith-ink)',
       background: null,
     };
     const near = fieldAt(at, 1, base);
@@ -299,7 +299,7 @@ describe('the rules', () => {
     expect(far.y + far.h / 2).toBeCloseTo(50);
     expect(far.lineHeight / far.fontSize).toBeCloseTo(20 / 15);
     expect(far.outline).toBe(5);
-    expect(far.background).toBe('var(--ds-surface)');
+    expect(far.background).toBe('var(--drawsmith-surface)');
   });
 
   it('names the field after the element', () => {
@@ -337,7 +337,7 @@ describe('starting', () => {
   it('opens on a double click on a node a click selects as itself', async () => {
     const { store, editor } = await open();
     store.select(['a']);
-    dblclick(centre(editor, 'a'));
+    dblclick(center(editor, 'a'));
     const f = field(editor);
     expect(f).toMatchObject({
       id: 'a',
@@ -360,11 +360,11 @@ describe('starting', () => {
   it('enters an undrawn group first, and edits its member after', async () => {
     const { store, editor } = await open();
     store.select(['u']);
-    dblclick(centre(editor, 'm'));
+    dblclick(center(editor, 'm'));
     expect(field(editor)).toBeNull();
     expect(store.getState().entered).toBe('u');
     store.select(['m'], { entered: 'u' });
-    dblclick(centre(editor, 'm'));
+    dblclick(center(editor, 'm'));
     expect(field(editor)?.id).toBe('m');
   });
 
@@ -406,7 +406,7 @@ describe('starting', () => {
     store.select(['lock']);
     keyDown('Enter');
     keyDown('x');
-    dblclick(centre(editor, 'lock'));
+    dblclick(center(editor, 'lock'));
     expect(field(editor)).toBeNull();
     expect(nodeOf(store, 'lock')?.label).toBe('Locked');
   });

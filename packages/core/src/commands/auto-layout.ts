@@ -36,7 +36,8 @@ export interface AutoLayoutArgs {
 /** Arguments of `autoLayoutSelection`. */
 export interface AutoLayoutSelectionArgs extends AutoLayoutArgs, TargetArgs {}
 
-/** What to lay out for an auto layout. */
+/** What to lay out for an auto layout.
+ *  @internal */
 export interface AutoLayoutRequest {
   /** The document to lay out, in the direction asked. For the whole
    *  diagram: the document with the positions of the nodes laid out taken
@@ -126,6 +127,7 @@ function withoutBends(e: DiagramEdge): DiagramEdge {
  * (`ids`, else the selection), in `direction` (else the document's).
  * Null when there is nothing to lay out: no node free to move, or fewer
  * than two in a selection.
+ * @internal
  */
 export function autoLayoutRequest(
   ctx: CommandContext,
@@ -178,9 +180,9 @@ export function autoLayoutRequest(
   const groups: DiagramGroup[] = [];
   for (const g of doc.groups ?? []) {
     if (!s.frames.has(g.id)) continue;
-    const { parent: _p, ...rest } = withoutBounds(g);
+    const { group: _p, ...rest } = withoutBounds(g);
     const parent = nearest(g.id);
-    groups.push(parent === undefined ? rest : { ...rest, parent });
+    groups.push(parent === undefined ? rest : { ...rest, group: parent });
   }
   const out: DiagramDoc = {
     version: 1,

@@ -10,7 +10,7 @@ import type { DiagramDoc } from '../../../src/model/types.ts';
 import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
 import { measure } from '../../../src/svg/measure/measure.ts';
 import {
-  type RenderOptions,
+  type RenderSvgOptions,
   renderSvg,
 } from '../../../src/svg/render/render-svg.ts';
 import { buildScene } from '../../../src/svg/scene/build.ts';
@@ -36,7 +36,7 @@ export interface Input {
 const measurer = createTableMeasurer(DEFAULT_FACES);
 
 /** One document drawn as an SVG string. */
-export function draw(input: Input, options: RenderOptions = {}): string {
+export function draw(input: Input, options: RenderSvgOptions = {}): string {
   const shapes = defaultShapeRegistry;
   const measured = measure(input.doc, {
     shapes,
@@ -83,7 +83,7 @@ export function runDeterminism(inputs: Input[]): DeterminismResult {
   let bytes = 0;
   for (const input of inputs) {
     let one = '';
-    for (const colors of ['light', 'dark', 'auto'] as const)
+    for (const colors of ['light', 'dark', 'system'] as const)
       one += draw(input, { colors });
     perDoc.push(hash(one));
     all += one;

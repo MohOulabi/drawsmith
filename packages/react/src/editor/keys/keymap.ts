@@ -56,7 +56,7 @@ export interface KeymapOptions {
 }
 
 /** The function `createKeymap` gives, with what it was made from. */
-export interface KeyHandler {
+export interface Keymap {
   /** What to do for a key, or null to leave it alone. */
   (event: KeyEventFields): KeyResult | null;
   readonly bindings: readonly KeyBinding[];
@@ -110,7 +110,7 @@ function resultOf(b: KeyBinding): KeyResult {
 export function createKeymap(
   bindings: readonly KeyBinding[],
   options: KeymapOptions
-): KeyHandler {
+): Keymap {
   const { platform } = options;
   // The binding in force for each chord: a later one wins.
   const map = new Map<string, KeyBinding>();

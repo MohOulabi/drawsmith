@@ -255,15 +255,15 @@ export function declarations(
 ): string[] {
   if (!style) return [];
   const out: string[] = [];
-  const colour = (name: string, value: string | undefined): void => {
+  const color = (name: string, value: string | undefined): void => {
     if (value === undefined) return;
     const hex = hexOnly(value);
     if (hex) out.push(`${name}:${hex}`);
     else notes.dropped('A palette colour (it follows the theme)', id);
   };
-  if (!edge) colour('fill', style.fill);
-  colour('stroke', style.color);
-  colour('color', style.textColor);
+  if (!edge) color('fill', style.fill);
+  color('stroke', style.color);
+  color('color', style.textColor);
   if (style.strokeWidth !== undefined)
     out.push(
       style.strokeWidth === 0 && !edge
@@ -369,13 +369,13 @@ export function groupTree(
 ): Map<string | undefined, DiagramGroup[]> {
   const byId = new Map(groups.map(g => [g.id, g]));
   const parentOf = (g: DiagramGroup): string | undefined => {
-    const p = g.parent;
+    const p = g.group;
     if (p === undefined || !byId.has(p)) return undefined;
     const seen = new Set<string>([g.id]);
     for (
       let q: string | undefined = p;
       q !== undefined;
-      q = byId.get(q)?.parent
+      q = byId.get(q)?.group
     ) {
       if (seen.has(q)) return undefined;
       seen.add(q);

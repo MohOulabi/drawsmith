@@ -1,15 +1,15 @@
 # @drawsmith/export
 
-PNG pictures of Drawsmith diagrams: on a server, in a worker or edge runtime, and in a web page. Each place has an entry of its own, and all three draw through the SVG flattener, which is an entry of its own too.
+PNG pictures of Drawsmith diagrams: on a server, in a worker or edge runtime, and in a web page. Each place has an entry of its own, and all three draw through the SVG flattener, which is the main entry.
 
 | Entry | Where | Draws with | What you install |
 | --- | --- | --- | --- |
 | `@drawsmith/export/node` | Node and Bun servers, build steps, command-line tools | resvg's native binding | `@drawsmith/export` (it brings `@resvg/resvg-js` and the binary for your platform) |
 | `@drawsmith/export/wasm` | Cloudflare Workers, Vercel Edge, Deno, anywhere without native binaries | resvg compiled to WebAssembly | `@drawsmith/export` and `@resvg/resvg-wasm@2.6.2` |
 | `@drawsmith/export/browser` | a web page | the browser's own canvas | `@drawsmith/export` |
-| `@drawsmith/export/flatten` (and the main entry) | anywhere | nothing: SVG in, SVG out | `@drawsmith/export` |
+| `@drawsmith/export` | anywhere | nothing: SVG in, SVG out | `@drawsmith/export` |
 
-Importing the flattener, or the main entry, never loads resvg or a font. The server entry loads resvg's binding the first time it draws, not when it is imported.
+Importing the flattener, the main entry, never loads resvg or a font. The server entry loads resvg's binding the first time it draws, not when it is imported.
 
 ## PNG on a server
 
@@ -19,15 +19,15 @@ import { writeFile } from 'node:fs/promises';
 
 const result = await renderDiagramPng('flowchart LR\n  A --> B', {
   scale: 2,
-  mode: 'dark',
-  background: 'transparent',
+  colorMode: 'dark',
+  background: false,
 });
 if (result.status === 'ok') await writeFile('diagram.png', result.png);
 ```
 
-`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `colors` and `background`) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `unitsWide` and `unitsHigh` (the size in diagram units), the document, its description and the warnings; or `unsupported`, `empty` or `invalid`. It never throws: a picture over the size limit comes back as `invalid` with the reason.
+`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `colors` and `background`) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `svgWidth` and `svgHeight` (the size in diagram units), the document, its description and the warnings; or `unsupported`, `empty` or `error`. It never throws: a picture over the size limit comes back as `error` with the reason as its `message`.
 
-`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `mode`, `theme` and `variables` change nothing, `transparent` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
+`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `colorMode`, `theme` and `variables` change nothing, `false` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
 
 The same SVG and options give the same PNG bytes on one machine, run after run, in Node and in Bun. Another kind of processor may anti-alias an edge a level differently.
 
@@ -36,12 +36,12 @@ Options:
 | Option | What it does | Default |
 | --- | --- | --- |
 | `scale` | Pixels per diagram unit: 1, 2 or 3 for the usual screens, or any number above 0. | `1` |
-| `mode` | `'light'` or `'dark'`. | `'light'` |
+| `colorMode` | `'light'` or `'dark'`. | `'light'` |
 | `theme`, `variables` | As `flattenSvg` takes them (see below). | the default theme |
-| `background` | `'drawn'` as the diagram paints it, `'transparent'` for a PNG with an alpha channel, or any CSS colour. | `'drawn'` |
+| `background` | `true` as the diagram paints it, `false` for a PNG with an alpha channel, or any CSS colour. | `true` |
 | `maxPixels` | The most pixels the PNG may have. A larger picture is refused before anything is drawn. No side may pass 16,384 pixels, whatever this says. | 40 million (about 6,300 by 6,300) |
 | `fonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. | none |
-| `families` | The family names written into the SVG, as `flattenSvg`'s `fonts` takes them, for a font of your own. | `Inter Arabic`, then `Noto Emoji` |
+| `families` | The family names written into the SVG, as `flattenSvg` takes them, for a font of your own. | `Inter Arabic`, then `Noto Emoji` |
 | `systemFonts` | Also register the fonts installed on the machine, after all the others. Off by default, because the PNG then depends on what the machine has installed. | `false` |
 
 The bundled fonts are files in the package's `dist/fonts`. `bundledFontDir()` and `bundledFontFiles()` give their paths, and they are exported as `@drawsmith/export/fonts/<file>`.
@@ -66,7 +66,7 @@ It draws exactly as the server entry does (the tests hold the two to the same pi
 ```ts
 import { renderPng } from '@drawsmith/export/browser';
 
-const blob = await renderPng(svg, { scale: 2, mode: 'dark', background: 'transparent' });
+const blob = await renderPng(svg, { scale: 2, colorMode: 'dark', background: false });
 ```
 
 In a page the browser already draws the diagram, so this entry has it draw the PNG too: the SVG is flattened, drawn into a canvas through an image at the scale asked for, and given back as a PNG `Blob`. It needs no dependency, and only works where there is a `document`; in a worker use the wasm entry.
@@ -83,14 +83,14 @@ Emoji come from the reader's system in a page, in colour, as the canvas draws th
 import { pngFormat } from '@drawsmith/export/browser';
 import { ExportButton } from '@drawsmith/react/ui';
 
-<ExportButton formats={d => [...d, pngFormat({ scale: 2, background: 'transparent' })]} />;
+<ExportButton formats={d => [...d, pngFormat({ scale: 2, background: false })]} />;
 ```
 
-It draws the canvas's scene in the theme the canvas draws with, unless `mode` says otherwise: the selection when anything is selected, else the whole diagram (`of: 'selection'` or `'diagram'` to choose), with `margin` diagram units round a selection. `label`, `id` and `nothing` (what it says when there is nothing to draw) take your own words.
+It draws the canvas's scene in the colours the canvas draws with, unless `colorMode` says otherwise: the selection when anything is selected, else the whole diagram (`of: 'selection'` or `'diagram'` to choose), with `margin` diagram units round a selection. `label`, `id` and `emptyMessage` (what it says when there is nothing to draw) take your own words.
 
 ## Part of a diagram
 
-`selectionScene(scene, doc, ids, { margin, geometry })`, exported by each PNG entry, gives the scene of just the elements named, with a view box round them and a margin (24 units by default), so `renderSvg` of it is the picture of the selection, drawn exactly as in the whole diagram. A selected frame brings everything inside it. An edge is drawn when both its ends are, or when it is selected itself: a selected edge whose ends are not selected is drawn alone, without the nodes at its ends. Pass the geometry the scene was built from to frame text exactly; without it, text is measured roughly. It gives null when nothing selected is drawn.
+`selectionScene(scene, doc, ids, { margin, geometry })`, from `@drawsmith/core/svg/selection`, gives the scene of just the elements named, with a view box round them and a margin (24 units by default), so `renderSvg` of it is the picture of the selection, drawn exactly as in the whole diagram. A selected frame brings everything inside it. An edge is drawn when both its ends are, or when it is selected itself: a selected edge whose ends are not selected is drawn alone, without the nodes at its ends. Pass the geometry the scene was built from to frame text exactly; without it, text is measured roughly. It gives null when nothing selected is drawn.
 
 ## Emoji, Chinese, Japanese and Korean, and your own font
 
@@ -108,7 +108,7 @@ The SVG that `renderSvg` from `@drawsmith/core/svg` writes is made for web pages
 
 `flattenSvg` writes the same picture as a plain, self-contained SVG that such a renderer draws as a browser does:
 
-- theme variables (`var(--ds-...)`, with fallbacks and chains) and `color-mix()` are worked out to plain colours, for light or dark;
+- theme variables (`var(--drawsmith-...)`, with fallbacks and chains) and `color-mix()` are worked out to plain colours, for light or dark;
 - the embedded `<style>` and every `class` are left out;
 - every text is set in the bundled family, `Inter Arabic`, with `Noto Emoji` listed after it, and every weight is one a face exists for (550 becomes 600, as CSS font matching picks);
 - right-to-left lines get the anchor and the direction a browser gives them;
@@ -118,23 +118,21 @@ It is a string in and a string out, with no DOM, no network and no file system, 
 
 ```ts
 import { renderSvg } from '@drawsmith/core/svg';
-import { flattenSvg } from '@drawsmith/export/flatten';
+import { flattenSvg } from '@drawsmith/export';
 
 const svg = renderSvg(scene); // any colors mode
-const flat = flattenSvg(svg, { mode: 'dark' });
+const flat = flattenSvg(svg, { colorMode: 'dark' });
 ```
-
-`@drawsmith/export` exports the same functions; `@drawsmith/export/flatten` is the flattener alone.
 
 Options, all optional:
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `mode` | `'light'` or `'dark'`: which colours of an SVG drawn with `colors: 'auto'` to use, or which of the theme's colours for one drawn with `colors: 'none'`. An SVG drawn with fixed colours keeps them. | `'light'` |
-| `theme` | The theme you gave `renderSvg`, for an SVG that carries no colours of its own (`colors: 'none'`). | the default theme |
-| `variables` | Your page's own CSS variables, such as `{ '--ds-ink': '#222' }`. They may use `var()` and `color-mix()`. The SVG's own colours win over them, as in a page. | none |
-| `background` | `'drawn'` keeps the SVG's background, `'transparent'` leaves it out so an image keeps its alpha, any other value is a colour to paint instead (it may name a theme variable, such as `'var(--ds-surface)'`). | `'drawn'` |
-| `fonts` | The family names to write: `sans`, `serif`, `mono` and `rounded` (each defaults to `sans`, which defaults to `Inter Arabic`), `emoji` (`Noto Emoji`, or `false` for none), and the `weights` and `italicWeights` your faces ship (400 to 700, and 400 italic). | the bundled family |
+| `colorMode` | `'light'` or `'dark'`: which colours of an SVG drawn with `colors: 'system'` to use, or which of the theme's colours for one drawn with `colors: 'page'`. An SVG drawn with fixed colours keeps them. | `'light'` |
+| `theme` | The theme you gave `renderSvg`, for an SVG that carries no colours of its own (`colors: 'page'`). | the default theme |
+| `variables` | Your page's own CSS variables, such as `{ '--drawsmith-ink': '#222' }`. They may use `var()` and `color-mix()`. The SVG's own colours win over them, as in a page. | none |
+| `background` | `true` keeps the SVG's background, `false` leaves it out so an image keeps its alpha, and a string is a colour to paint instead (it may name a theme variable, such as `'var(--drawsmith-surface)'`). | `true` |
+| `families` | The family names to write: `sans`, `serif`, `mono` and `rounded` (each defaults to `sans`, which defaults to `Inter Arabic`), `emoji` (`Noto Emoji`, or `false` for none), and the `weights` and `italicWeights` your faces ship (400 to 700, and 400 italic). | the bundled family |
 
 A renderer of your own that draws the flat SVG must have the fonts registered under the names written: the five `Inter Arabic` faces and the `Noto Emoji` files in this package's `dist/fonts`. Turn system fonts off, so nothing else is picked up. The PNG entries do all of this for you.
 

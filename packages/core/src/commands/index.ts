@@ -98,6 +98,9 @@ export {
   paste,
 } from './insert';
 export type { Indexed } from './model';
+/* contextFor, SEQUENTIAL_IDS and unitOf, like autoLayoutRequest, are what
+   the editing session reaches through this entry; they are not for hosts,
+   so each is tagged @internal and left out of the declaration files. */
 export {
   ancestors,
   contextFor,

@@ -37,7 +37,7 @@ export type SnapAxis = 'x' | 'y';
 
 /** A line of a box along one axis: on `x` its left edge, centre and right
  *  edge; on `y` its top, middle and bottom. */
-export type SnapSide = 'start' | 'centre' | 'end';
+export type SnapSide = 'start' | 'center' | 'end';
 
 /** What moved a position: lining up with another box, matching a gap
  *  between boxes, or the grid. */

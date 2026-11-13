@@ -27,7 +27,7 @@ describe('svgToHast', () => {
   }, async () => {
     let compared = 0;
     for (const file of listFiles(`${CORPUS}mermaid`, '.mmd'))
-      for (const colors of ['none', 'auto', 'dark'] as const) {
+      for (const colors of ['page', 'system', 'dark'] as const) {
         const result = await renderDiagram(readText(file), { colors });
         if (result.status !== 'ok') continue;
         expect(svgToHast(result.svg), file).toEqual(parsed(result.svg));

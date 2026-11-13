@@ -75,7 +75,7 @@ export function freshFrames(
   notes: LayoutNote[]
 ): FreshFrames {
   const parent = new Map<Id, Id | undefined>();
-  for (const g of doc.groups ?? []) parent.set(g.id, g.parent);
+  for (const g of doc.groups ?? []) parent.set(g.id, g.group);
   const holding = new Set<Id>();
   for (const n of doc.nodes)
     for (

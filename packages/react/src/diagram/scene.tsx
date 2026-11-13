@@ -22,10 +22,11 @@ import { clipEdgeElements } from './clip-line';
 /** The font settings every drawing uses: the theme's font, with the
  *  ligatures and contextual forms the text tables do not measure turned
  *  off, and left-to-right as the base direction (right-to-left lines say
- *  so themselves). The same as the SVG string renderer writes. */
+ *  so themselves). The same as the SVG string renderer writes.
+ *  @internal */
 export const SCENE_STYLE: CSSProperties = {
   fontFamily:
-    "var(--ds-font, 'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif)",
+    "var(--drawsmith-font, 'Inter Arabic', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif)",
   fontFeatureSettings: "'calt' 0, 'liga' 0",
   direction: 'ltr',
 };
@@ -39,7 +40,8 @@ export function isSafeLink(href: string): boolean {
 }
 
 /** One element record drawn as the SVG element it names, with its
- *  children. */
+ *  children.
+ *  @internal */
 export function SceneNode({ el }: { el: SceneElement }): ReactElement {
   switch (el.type) {
     case 'g': {
@@ -148,9 +150,9 @@ const Item = memo(
     };
     return (
       <g
-        className={`ds-${item.part}`}
-        data-kind={item.kind}
-        data-id={item.id}
+        className={`drawsmith-${item.part}`}
+        data-drawsmith-kind={item.kind}
+        data-drawsmith-id={item.id}
         aria-hidden={hidden || undefined}
         {...(target && !safe ? { ...target, role: reach.role } : {})}
         style={
@@ -184,9 +186,9 @@ const Item = memo(
 
 /**
  * The items of a scene, in paint order, for use inside an `<svg>` of the
- * host's own. Each item is a `<g>` carrying `data-kind` and `data-id` (and
- * the `ds-<part>` class), as in the SVG string, so a click handler finds
- * what was clicked with `closest('[data-kind]')`.
+ * host's own. Each item is a `<g>` carrying `data-drawsmith-kind` and `data-drawsmith-id` (and
+ * the `drawsmith-<part>` class), as in the SVG string, so a click handler finds
+ * what was clicked with `closest('[data-drawsmith-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
   const { scene, links, clickable, focus, visible, cut, swap } = props;
@@ -245,7 +247,9 @@ export function SceneSvg(props: SceneSvgProps): ReactElement {
     <svg
       ref={ref}
       xmlns='http://www.w3.org/2000/svg'
-      className={className ? `ds-diagram ${className}` : 'ds-diagram'}
+      className={
+        className ? `drawsmith-diagram ${className}` : 'drawsmith-diagram'
+      }
       viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
       width={vb.w}
       height={vb.h}

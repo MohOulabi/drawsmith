@@ -1,12 +1,16 @@
 'use client';
 
-import { Diagram, type DiagramState } from '@drawsmith/react';
+import { Diagram, type DiagramSceneState } from '@drawsmith/react';
 import { useState } from 'react';
 
 export function Editor({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
-  const [state, setState] = useState<DiagramState | null>(null);
-  const notes = state?.layoutNotes.map(n => n.code).join(' ') ?? '';
+  const [state, setState] = useState<DiagramSceneState | null>(null);
+  const notes =
+    state?.warnings
+      .filter(w => w.from === 'layout')
+      .map(w => w.code)
+      .join(' ') ?? '';
   return (
     <div className='editor'>
       <label htmlFor='mermaid'>Mermaid</label>
@@ -22,7 +26,7 @@ export function Editor({ initial }: { initial: string }) {
         onStateChange={setState}
       />
       <p className='status' data-layout-notes={notes}>
-        {state?.status === 'ready'
+        {state?.status === 'ok'
           ? `${state.doc.nodes.length} nodes`
           : (state?.status ?? 'loading')}
       </p>

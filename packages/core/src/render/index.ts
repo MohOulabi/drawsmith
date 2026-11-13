@@ -6,18 +6,18 @@
    entries. */
 
 export {
-  type PreparedDiagram,
-  type PreparedResult,
+  type PreparedRender,
+  type PrepareRenderResult,
   prepareRender,
   type RenderDiagramOptions,
   type RenderEmpty,
+  type RenderError,
   type RenderInput,
-  type RenderInvalid,
   type RenderOk,
   type RenderResult,
   type RenderUnsupported,
   type RenderWarning,
   renderDiagram,
-  type WriteOptions,
+  type WritePreparedOptions,
   writePrepared,
 } from './render';

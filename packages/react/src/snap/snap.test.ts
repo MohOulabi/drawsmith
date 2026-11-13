@@ -65,9 +65,9 @@ describe('moving', () => {
     const middle = snap.move([box('m', 300, 100, 60, 40)], 0, -93);
     expect(middle.dy).toBe(-95);
     expect(aligns(middle.guides)[0]).toMatchObject({
-      side: 'centre',
+      side: 'center',
       at: 25,
-      boxes: [{ id: 'a', side: 'centre' }],
+      boxes: [{ id: 'a', side: 'center' }],
     });
     // A top meets a top or a bottom.
     const tops = snap.move([box('m', 300, 100, 60, 40)], 0, -98);
@@ -98,10 +98,10 @@ describe('moving', () => {
     const out = snap.move([box('m', 200, 100, 40, 40)], -168, 0);
     expect(out.dx).toBe(-170);
     const [x] = aligns(out.guides);
-    expect(x).toMatchObject({ axis: 'x', at: 50, side: 'centre' });
+    expect(x).toMatchObject({ axis: 'x', at: 50, side: 'center' });
     expect(x?.boxes).toEqual([
-      { id: 'a', side: 'centre' },
-      { id: 'b', side: 'centre' },
+      { id: 'a', side: 'center' },
+      { id: 'b', side: 'center' },
     ]);
     expect([x?.from, x?.to]).toEqual([0, 250]);
   });
@@ -194,7 +194,7 @@ describe('moving', () => {
     expect(out.dx).toBe(200);
     expect(aligns(out.guides).map(g => [g.side, g.at])).toEqual([
       ['start', 700],
-      ['centre', 750],
+      ['center', 750],
       ['end', 800],
     ]);
     expect(aligns(out.guides)[0]).toMatchObject({ from: 300, to: 560 });

@@ -95,7 +95,7 @@
         "packages/core/src/geometry/box-index.ts",
         "flatbush"
       ],
-      "reason": "hit testing, culling and the spatial index are @drawsmith/core/geometry, so a page that only shows a diagram never loads them; the main entry keeps only the geometry records"
+      "reason": "hit testing, culling and the spatial index are @drawsmith/core/diagram-index, so a page that only shows a diagram never loads them; the main entry keeps only the geometry records"
     },
     {
       "entry": "packages/core/src/index.ts",

@@ -7,10 +7,9 @@ export type {
   Shortcut,
   ShortcutLookup,
 } from './context';
-export type { EditorSlot } from './editor-slot';
 export { type ActionValue, useAction, useKeyAction } from './use-action';
 export { useBox, useBoxes } from './use-box';
-export { type ClipboardControls, useClipboard } from './use-clipboard';
+export { type ClipboardValue, useClipboard } from './use-clipboard';
 export {
   type CommandCall,
   type CommandInfo,
@@ -25,9 +24,9 @@ export {
   useRunCommand,
 } from './use-command';
 export {
-  type DiagramValue,
-  useDiagram,
+  type DocValue,
   useDiagramStore,
+  useDoc,
   useEdge,
   useGroup,
   useNode,
@@ -39,7 +38,7 @@ export {
   type ToolValue,
   useBusy,
   useContextMenu,
-  useEditor,
+  useEditorSession,
   useLabels,
   usePlace,
   usePointerType,

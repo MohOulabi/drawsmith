@@ -21,9 +21,9 @@ export interface EncodeOptions {
   /** For PNG: pixels per unit of the SVG. */
   scale: number;
   /** For PNG: the colours to resolve an SVG that carries both light and
-   *  dark, as `--theme auto` writes it. An SVG drawn light or dark keeps
+   *  dark, as `--colors system` writes it. An SVG drawn light or dark keeps
    *  its own. */
-  mode: 'light' | 'dark';
+  colorMode: 'light' | 'dark';
   /** For PNG: fonts to draw with after the bundled ones, as `readFonts`
    *  gives them. */
   fonts?: readonly (string | Uint8Array)[];
@@ -35,13 +35,13 @@ export type Encoder = (
   options: EncodeOptions
 ) => Promise<string | Uint8Array>;
 
-/** What `@drawsmith/export/node` must export for `--format png`: a
+/** What `@drawsmith/export/node` must export for `--to png`: a
  *  function from an SVG string (as renderDiagram writes it) to a PNG. */
 export type RenderPng = (
   svg: string,
   options: {
     scale: number;
-    mode: 'light' | 'dark';
+    colorMode: 'light' | 'dark';
     fonts?: readonly (string | Uint8Array)[];
   }
 ) => Promise<{ png: Uint8Array }>;
@@ -73,12 +73,17 @@ export async function loadEncoder(
   const toPng = mod[PNG_EXPORT_NAME];
   if (typeof toPng !== 'function')
     throw new UsageError(
-      'PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --format svg.'
+      'PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --to svg.'
     );
   const run = toPng as RenderPng;
-  return async (drawn, { scale, mode, fonts }) =>
-    (await run(drawn.svg, { scale, mode, ...(fonts?.length ? { fonts } : {}) }))
-      .png;
+  return async (drawn, { scale, colorMode, fonts }) =>
+    (
+      await run(drawn.svg, {
+        scale,
+        colorMode,
+        ...(fonts?.length ? { fonts } : {}),
+      })
+    ).png;
 }
 
 /** The first four bytes of each kind of font file the PNG renderer reads:

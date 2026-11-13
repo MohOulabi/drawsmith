@@ -21,8 +21,8 @@ async function setup(
 ): Promise<{ store: DiagramStore; svg: SVGSVGElement }> {
   const s = store(doc);
   const { container } = render(<Kit store={s}>{menu}</Kit>);
-  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
-  const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
+  await waitFor(() => expect(seen.editor?.getStatus()).toBe('ok'));
+  const svg = container.querySelector('svg.drawsmith-diagram') as SVGSVGElement;
   return { store: s, svg };
 }
 
@@ -39,7 +39,7 @@ async function openByKey(svg: SVGSVGElement): Promise<HTMLElement> {
 
 function items(menu: HTMLElement): string[] {
   return [...menu.querySelectorAll('[role="menuitem"]')].map(
-    i => i.querySelector('.ds-ui-menuitem-label')?.textContent ?? ''
+    i => i.querySelector('.drawsmith-ui-menuitem-label')?.textContent ?? ''
   );
 }
 
@@ -196,8 +196,8 @@ describe('ContextMenu', () => {
         {request => (
           <>
             <ContextMenu.Item
-              label={`Mine ${request.source}`}
-              onSelect={() => chosen.push(request.source)}
+              label={`Mine ${request.input}`}
+              onSelect={() => chosen.push(request.input)}
             />
             <ContextMenu.Separator />
             <ContextMenu.Item command='duplicate' />

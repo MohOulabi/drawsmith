@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DiagramReady, drawDiagram } from './draw';
+import { type DiagramOk, drawDiagram } from './draw';
 import { type Drawing, itemKey, planTransition } from './transition';
 
 async function draw(source: string, previous?: Drawing): Promise<Drawing> {
@@ -9,7 +9,7 @@ async function draw(source: string, previous?: Drawing): Promise<Drawing> {
       worker: false,
       ...(previous ? { previous: previous.geometry, streaming: true } : {}),
     }
-  )) as DiagramReady;
+  )) as DiagramOk;
   return { scene: r.scene, geometry: r.geometry };
 }
 

@@ -141,7 +141,7 @@ describe('copy', () => {
     });
     expect(s.results.at(-1)).toMatchObject({
       operation: 'copy',
-      status: 'done',
+      status: 'ok',
       nodes: 2,
       edges: 1,
     });
@@ -212,8 +212,8 @@ describe('paste of our own form', () => {
     expect(to.store.getState().selection).toEqual(['g', 'a', 'b']);
     expect(to.results.at(-1)).toMatchObject({
       operation: 'paste',
-      status: 'done',
-      source: 'drawsmith',
+      status: 'ok',
+      format: 'drawsmith',
       nodes: 4,
       edges: 4,
       groups: 1,
@@ -286,7 +286,7 @@ describe('paste of our own form', () => {
 
   it('keeps a paste inside the view, in whole units', () => {
     const s = setup(DOC, {
-      visibleRect: () => ({ x: -50.5, y: -40, width: 300, height: 200 }),
+      visibleRect: () => ({ x: -50.5, y: -40, w: 300, h: 200 }),
     });
     const data = copy(s, ['b']);
     fire(s.el, 'paste', data);
@@ -324,7 +324,7 @@ describe('paste of JSON text', () => {
     expect(doc.nodes.map(n => n.id)).toEqual(['a', 'b', 'c', 'd']);
     expect(doc.edges).toEqual(DOC.edges);
     expect(s.results.at(-1)).toMatchObject({
-      source: 'json',
+      format: 'json',
       nodes: 4,
       warnings: [],
     });
@@ -355,7 +355,7 @@ describe('paste of JSON text', () => {
       edges: [{ id: 'az', from: 'a', to: 'z' }],
     });
     expect(fire(s.el, 'paste', plain(text)).defaultPrevented).toBe(true);
-    expect(await done).toMatchObject({ status: 'done', nodes: 2, edges: 1 });
+    expect(await done).toMatchObject({ status: 'ok', nodes: 2, edges: 1 });
     const added = s.store.getState().doc.nodes.slice(4);
     expect(added.map(n => n.id)).toEqual(['n1', 'z']);
     for (const n of added) expect(n.x).toBeGreaterThanOrEqual(480);
@@ -384,8 +384,8 @@ describe('paste of Mermaid', () => {
     const result = await done;
     expect(result).toMatchObject({
       operation: 'paste',
-      status: 'done',
-      source: 'mermaid',
+      status: 'ok',
+      format: 'mermaid',
       nodes: 3,
       edges: 2,
     });

@@ -54,7 +54,7 @@ export interface SvgText {
 export interface SvgGroup {
   type: 'g';
   className: string;
-  'data-shape': string;
+  'data-drawsmith-shape': string;
   transform: string;
   children: SvgElement[];
 }
@@ -62,7 +62,7 @@ export interface SvgGroup {
 /** Any record in a shape's tree. */
 export type SvgElement = SvgPath | SvgLine | SvgText | SvgGroup;
 
-/** The node's colours, already resolved (usually to `var(--ds-…)`). */
+/** The node's colours, already resolved (usually to `var(--drawsmith-…)`). */
 export interface ShapeStyle {
   fill: string;
   stroke: string;
@@ -128,7 +128,7 @@ function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
           fill: s.stroke,
           fontSize: part.size ?? 12,
           textAnchor: part.anchor ?? 'middle',
-          className: 'ds-shape-text',
+          className: 'drawsmith-shape-text',
           text: String(part.text),
         },
       ];
@@ -172,8 +172,8 @@ export function shapeElements(
   }
   return {
     type: 'g',
-    className: 'ds-shape',
-    'data-shape': definition.name,
+    className: 'drawsmith-shape',
+    'data-drawsmith-shape': definition.name,
     transform: `translate(${num(box.x)} ${num(box.y)})`,
     children,
   };

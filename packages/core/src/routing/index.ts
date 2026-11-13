@@ -2,7 +2,9 @@
    router over boxes already placed. Layout loads it on demand for
    documents whose nodes all have positions, and a host may call it
    directly. The router kept for editing is `@drawsmith/core/routing/edit`,
-   so a read-only page never loads it. */
+   so a read-only page never loads it. The scoring and keepOffFrames are
+   what layout reaches through this entry, not for hosts, so they are
+   tagged @internal and left out of the declaration files. */
 
 export type { RouterOptions } from '../router';
 export {
