@@ -31,8 +31,9 @@ export function readManifest(dir: string): Manifest {
   return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
 }
 
-/* Expands the root `workspaces` globs. Only the `folder/*` form is supported,
-   which is all this repository uses; anything else is an error, not a silent
+/* Expands the root `workspaces` entries. Two forms are supported, which is
+   all this repository uses: `folder/*` for every package in a folder, and a
+   plain `folder` for one package. Anything else is an error, not a silent
    skip. */
 export function listWorkspaces(root: string): Workspace[] {
   const rootManifest = readManifest(root);
@@ -41,6 +42,14 @@ export function listWorkspaces(root: string): Workspace[] {
     : (rootManifest.workspaces?.packages ?? []);
   const found: Workspace[] = [];
   for (const glob of globs) {
+    const one = /^[\w.-]+$/.exec(glob);
+    if (one) {
+      const dir = join(root, glob);
+      if (existsSync(join(dir, 'package.json'))) {
+        found.push({ dir, path: glob, manifest: readManifest(dir) });
+      }
+      continue;
+    }
     const match = /^([\w.-]+)\/\*$/.exec(glob);
     if (!match?.[1]) {
       throw new Error(`unsupported workspace pattern: ${glob}`);

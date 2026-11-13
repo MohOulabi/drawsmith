@@ -1,0 +1,894 @@
+'use client';
+
+import type { PaletteKey } from '@drawsmith/core';
+import * as React from 'react';
+
+/** The groups the shape popover sorts shapes into. */
+export type ShapeGroupName =
+  | 'basic'
+  | 'flowchart'
+  | 'states'
+  | 'uml'
+  | 'general'
+  | 'own';
+
+/** The groups the command palette sorts what it offers into. */
+export type CommandGroupName =
+  | 'edit'
+  | 'select'
+  | 'arrange'
+  | 'layout'
+  | 'lines'
+  | 'tools'
+  | 'view'
+  | 'more';
+
+/** The kinds of element the inspector names. */
+export type ElementKind = 'node' | 'edge' | 'frame' | 'group';
+
+/** The engine's font keys. */
+export type FontKeyName = 'sans' | 'serif' | 'mono' | 'rounded';
+
+/** The font weights the bundled faces have. */
+export type WeightName = '400' | '500' | '600' | '700';
+
+/** How an edge is drawn between its ends. */
+export type RoutingName = 'straight' | 'orthogonal' | 'curved';
+
+/** Which way a diagram flows. */
+export type DirectionName = 'TB' | 'BT' | 'LR' | 'RL';
+
+/** The marks an edge can end in. */
+export type HeadName =
+  | 'none'
+  | 'solid'
+  | 'open'
+  | 'triangle'
+  | 'diamond'
+  | 'diamondFilled'
+  | 'circle'
+  | 'dot'
+  | 'cross'
+  | 'bar'
+  | 'lollipop'
+  | 'one'
+  | 'zeroOrOne'
+  | 'oneOrMany'
+  | 'zeroOrMany';
+
+/** What the import dialog found, for its sentence. */
+export interface ImportFound {
+  readonly format: 'mermaid' | 'json';
+  /** The diagram's type, already in the interface's words. */
+  readonly kind: string;
+  readonly nodes: number;
+  readonly edges: number;
+}
+
+/**
+ * Every word the editor's interface says of its own. The names of
+ * commands, tools, shapes and the session's actions are the engine's
+ * (`useLabels()`); these are the words around them. Every key is
+ * required, so a dictionary for another language that misses one does not
+ * compile. Words with a count are functions of it, so a language with more
+ * plural forms can say each.
+ */
+export interface EditorLabels {
+  /** The editor as a whole, for assistive technology. */
+  readonly editor: string;
+  /** The bar along the top: the document, history, arrange and actions. */
+  readonly documentBar: string;
+  /** The rail on the inline-start side: tools and shapes. */
+  readonly toolRail: string;
+  /** The column beside the rail that holds lists. */
+  readonly lists: string;
+  /** The column on the inline-end side that holds panels. */
+  readonly panels: string;
+  /** The buttons that show and hide those columns. */
+  readonly showLists: string;
+  readonly showPanels: string;
+  /** Groups of the bars, for assistive technology. */
+  readonly groupHistory: string;
+  readonly groupArrange: string;
+  readonly groupTools: string;
+  readonly groupShapes: string;
+  /** Align and distribute, with the edge or axis named. */
+  readonly alignLeft: string;
+  readonly alignCenter: string;
+  readonly alignRight: string;
+  readonly alignTop: string;
+  readonly alignMiddle: string;
+  readonly alignBottom: string;
+  readonly distributeAcross: string;
+  readonly distributeDown: string;
+  /** The grid toggle. */
+  readonly grid: string;
+  /** The switch to the diagram's text. */
+  readonly textView: string;
+  /** The button that opens the command palette. */
+  readonly commands: string;
+  /** The export button. */
+  readonly export: string;
+  /** The button that opens every shape, its search field and what it
+   *  says. */
+  readonly moreShapes: string;
+  readonly searchShapes: string;
+  readonly noShapes: string;
+  shapesFound(count: number): string;
+  readonly shapeGroups: Readonly<Record<ShapeGroupName, string>>;
+  /** The zoom control. */
+  readonly zoom: string;
+  readonly zoomIn: string;
+  readonly zoomOut: string;
+  /** The readout's name, given the zoom as it is shown. */
+  zoomLevel(percent: string): string;
+  /** A zoom as it is shown: `0.75` is `75%`. */
+  percent(zoom: number): string;
+  readonly fit: string;
+  readonly fitSelection: string;
+  readonly zoomActual: string;
+  /** The context menu's name, given how many elements it acts on. */
+  menu(count: number): string;
+  readonly cut: string;
+  readonly copy: string;
+  readonly colour: string;
+  /** The eight pigments, by the engine's palette key. */
+  readonly pigments: Readonly<Record<PaletteKey, string>>;
+  /** The command palette. */
+  readonly palette: string;
+  readonly paletteHint: string;
+  readonly searchCommands: string;
+  readonly noCommands: string;
+  commandsFound(count: number): string;
+  readonly commandGroups: Readonly<Record<CommandGroupName, string>>;
+  /** Commands the palette offers with arguments, by what they do. */
+  readonly flowDown: string;
+  readonly flowUp: string;
+  readonly flowRight: string;
+  readonly flowLeft: string;
+  readonly straightLines: string;
+  readonly squareLines: string;
+  readonly curvedLines: string;
+  readonly autoLayoutDown: string;
+  readonly autoLayoutUp: string;
+  readonly autoLayoutRight: string;
+  readonly autoLayoutLeft: string;
+  /** The key that closes the palette, as it is shown. */
+  readonly escapeKey: string;
+  /** A count as the interface shows it, in the language's digits. */
+  count(n: number): string;
+  /** A value the selected elements do not share. */
+  readonly mixed: string;
+  /** A field left to the theme. */
+  readonly byDefault: string;
+
+  /** The inspector. */
+  readonly inspector: string;
+  /** What is selected, as the line over its name: its kind, and for a
+   *  node its shape. */
+  kindLine(kind: ElementKind, shape?: string): string;
+  /** The inspector's heading for several elements. */
+  selectedCount(count: number): string;
+  /** The line over that heading. */
+  readonly severalKinds: string;
+  /** The inspector's heading and line with nothing selected. */
+  readonly diagram: string;
+  readonly nothingSelected: string;
+  readonly label: string;
+  readonly frameTitle: string;
+  readonly shape: string;
+  readonly otherShapes: string;
+  readonly placeAndSize: string;
+  /** The four place fields: their names, and the letters drawn inside
+   *  them. */
+  readonly placeX: string;
+  readonly placeY: string;
+  readonly width: string;
+  readonly height: string;
+  readonly axisX: string;
+  readonly axisY: string;
+  readonly axisW: string;
+  readonly axisH: string;
+  /** The colour fields; `colour` above names the outline or line. */
+  readonly fill: string;
+  readonly textColour: string;
+  /** Opens the fill and text colours. */
+  readonly moreColours: string;
+  /** A colour of the document's own, not one of the pigments. */
+  readonly ownColour: string;
+  /** Clears a colour back to the theme's. */
+  readonly clearColour: string;
+  readonly text: string;
+  readonly font: string;
+  readonly fontKeys: Readonly<Record<FontKeyName, string>>;
+  readonly fontSize: string;
+  readonly fontWeight: string;
+  readonly fontWeights: Readonly<Record<WeightName, string>>;
+  readonly textAlign: string;
+  readonly textAligns: Readonly<Record<'left' | 'center' | 'right', string>>;
+  readonly line: string;
+  readonly lineWeight: string;
+  readonly routing: string;
+  readonly routings: Readonly<Record<RoutingName, string>>;
+  readonly dashed: string;
+  readonly startHead: string;
+  readonly endHead: string;
+  readonly heads: Readonly<Record<HeadName, string>>;
+  readonly cornerRadius: string;
+  /** The icon field, and its choice of none. */
+  readonly icon: string;
+  readonly noIcon: string;
+  readonly frame: string;
+  readonly collapsed: string;
+  readonly link: string;
+  /** What a link field says when its text cannot be a link. */
+  readonly linkUnusable: string;
+  readonly hide: string;
+  readonly show: string;
+  readonly lock: string;
+  readonly unlock: string;
+  readonly direction: string;
+  readonly directions: Readonly<Record<DirectionName, string>>;
+  readonly background: string;
+  readonly gridStyle: string;
+  readonly gridStyles: Readonly<Record<'none' | 'dots' | 'lines', string>>;
+  readonly gridSize: string;
+
+  /** The element list. */
+  readonly layers: string;
+  readonly hidden: string;
+  readonly locked: string;
+  /** The rename field's name, given the row's name. */
+  rename(name: string): string;
+  readonly noLayers: string;
+
+  /** The history list. */
+  readonly history: string;
+  readonly newestFirst: string;
+  readonly historyRedoable: string;
+  readonly historyRedoableNote: string;
+  readonly historyNow: string;
+  readonly historyNowNote: string;
+  readonly historyUndoable: string;
+  readonly historyUndoableNote: string;
+  readonly historyStart: string;
+  readonly historyStartNote: string;
+
+  /** The minimap. */
+  readonly minimap: string;
+  readonly minimapRole: string;
+  readonly minimapHint: string;
+  readonly hideMinimap: string;
+  readonly showMinimap: string;
+
+  /** The export dialog. */
+  readonly exportTitle: string;
+  readonly exportDescription: string;
+  readonly exportFormat: string;
+  readonly formatJson: string;
+  readonly formatMermaid: string;
+  readonly formatSvg: string;
+  readonly exportScope: string;
+  readonly scopeDiagram: string;
+  scopeSelection(count: number): string;
+  readonly fileName: string;
+  readonly exportText: string;
+  readonly exportFile: string;
+  readonly exportBusy: string;
+  exportFailed(reason: string): string;
+  readonly exportWarnings: string;
+  readonly exportNothing: string;
+  readonly download: string;
+  readonly copyText: string;
+  readonly copied: string;
+  readonly copyFailed: string;
+  readonly close: string;
+
+  /** The import dialog and its button. */
+  readonly import: string;
+  readonly importTitle: string;
+  readonly importDescription: string;
+  readonly importText: string;
+  readonly importFile: string;
+  readonly importDrop: string;
+  importFound(found: ImportFound): string;
+  /** A diagram's type as the importer names it (`flowchart`, `er`, or a
+   *  document's `kind`). */
+  diagramKind(kind: string): string;
+  importUnsupported(keyword: string): string;
+  readonly importInvalid: string;
+  readonly importTooLarge: string;
+  readonly importNothing: string;
+  readonly importWarnings: string;
+  readonly importReplace: string;
+  readonly importBeside: string;
+  readonly importBusy: string;
+  importFailed(reason: string): string;
+}
+
+/** The interface's own English. */
+export const EDITOR_LABELS: EditorLabels = {
+  editor: 'Diagram editor',
+  documentBar: 'Document',
+  toolRail: 'Tools and shapes',
+  lists: 'Lists',
+  panels: 'Panels',
+  showLists: 'Lists',
+  showPanels: 'Panels',
+  groupHistory: 'History',
+  groupArrange: 'Arrange',
+  groupTools: 'Tools',
+  groupShapes: 'Shapes',
+  alignLeft: 'Align left edges',
+  alignCenter: 'Align centres',
+  alignRight: 'Align right edges',
+  alignTop: 'Align top edges',
+  alignMiddle: 'Align middles',
+  alignBottom: 'Align bottom edges',
+  distributeAcross: 'Space evenly across',
+  distributeDown: 'Space evenly down',
+  grid: 'Snap to grid',
+  textView: 'Mermaid',
+  commands: 'Commands',
+  export: 'Export',
+  moreShapes: 'More shapes',
+  searchShapes: 'Search shapes',
+  noShapes: 'No shape has that name.',
+  shapesFound: n =>
+    n === 0 ? 'No shapes found' : n === 1 ? '1 shape' : `${n} shapes`,
+  shapeGroups: {
+    basic: 'Basic',
+    flowchart: 'Flowchart',
+    states: 'States and activities',
+    uml: 'UML',
+    general: 'General',
+    own: 'Your shapes',
+  },
+  zoom: 'Zoom',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomLevel: p => `Zoom ${p}`,
+  percent: z => `${Math.round(z * 100)}%`,
+  fit: 'Fit to view',
+  fitSelection: 'Fit selection',
+  zoomActual: 'Actual size',
+  menu: n =>
+    n === 0
+      ? 'Canvas'
+      : n === 1
+        ? 'Selected element'
+        : `${n} selected elements`,
+  cut: 'Cut',
+  copy: 'Copy',
+  colour: 'Colour',
+  pigments: {
+    slate: 'Graphite',
+    rose: 'Madder',
+    amber: 'Ochre',
+    emerald: 'Terre verte',
+    teal: 'Verdigris',
+    sky: 'Woad',
+    indigo: 'Iron gall',
+    violet: 'Folium',
+  },
+  palette: 'Command palette',
+  paletteHint: 'Search for a command to run.',
+  searchCommands: 'Search commands',
+  noCommands: 'No command has that name.',
+  commandsFound: n =>
+    n === 0 ? 'No commands found' : n === 1 ? '1 command' : `${n} commands`,
+  commandGroups: {
+    edit: 'Edit',
+    select: 'Select',
+    arrange: 'Arrange',
+    layout: 'Layout',
+    lines: 'Lines',
+    tools: 'Tools',
+    view: 'View',
+    more: 'More',
+  },
+  flowDown: 'Flow down',
+  flowUp: 'Flow up',
+  flowRight: 'Flow right',
+  flowLeft: 'Flow left',
+  straightLines: 'Straight lines',
+  squareLines: 'Square lines',
+  curvedLines: 'Curved lines',
+  autoLayoutDown: 'Auto layout downwards',
+  autoLayoutUp: 'Auto layout upwards',
+  autoLayoutRight: 'Auto layout to the right',
+  autoLayoutLeft: 'Auto layout to the left',
+  escapeKey: 'esc',
+  count: n => n.toLocaleString('en'),
+  mixed: 'Mixed',
+  byDefault: 'Default',
+  inspector: 'Inspector',
+  kindLine: (kind, shape) =>
+    `${{ node: 'Node', edge: 'Line', frame: 'Frame', group: 'Group' }[kind]}${shape ? ` · ${shape}` : ''}`,
+  selectedCount: n => (n === 1 ? '1 selected' : `${n} selected`),
+  severalKinds: 'Selection',
+  diagram: 'Diagram',
+  nothingSelected: 'Nothing selected',
+  label: 'Label',
+  frameTitle: 'Title',
+  shape: 'Shape',
+  otherShapes: 'Other shapes',
+  placeAndSize: 'Position and size',
+  placeX: 'X position',
+  placeY: 'Y position',
+  width: 'Width',
+  height: 'Height',
+  axisX: 'X',
+  axisY: 'Y',
+  axisW: 'W',
+  axisH: 'H',
+  fill: 'Fill',
+  textColour: 'Text colour',
+  moreColours: 'Fill and text colour',
+  ownColour: 'Own colour',
+  clearColour: 'Use the default colour',
+  text: 'Text',
+  font: 'Font',
+  fontKeys: { sans: 'Sans', serif: 'Serif', mono: 'Mono', rounded: 'Rounded' },
+  fontSize: 'Size',
+  fontWeight: 'Weight',
+  fontWeights: { 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold' },
+  textAlign: 'Alignment',
+  textAligns: {
+    left: 'Align text left',
+    center: 'Centre text',
+    right: 'Align text right',
+  },
+  line: 'Line',
+  lineWeight: 'Weight',
+  routing: 'Routing',
+  routings: { straight: 'Straight', orthogonal: 'Square', curved: 'Curved' },
+  dashed: 'Dashed',
+  startHead: 'Start',
+  endHead: 'End',
+  heads: {
+    none: 'None',
+    solid: 'Arrow',
+    open: 'Open arrow',
+    triangle: 'Hollow triangle',
+    diamond: 'Hollow diamond',
+    diamondFilled: 'Filled diamond',
+    circle: 'Circle',
+    dot: 'Dot',
+    cross: 'Cross',
+    bar: 'Bar',
+    lollipop: 'Lollipop',
+    one: 'Exactly one',
+    zeroOrOne: 'Zero or one',
+    oneOrMany: 'One or many',
+    zeroOrMany: 'Zero or many',
+  },
+  cornerRadius: 'Corner radius',
+  icon: 'Icon',
+  noIcon: 'None',
+  frame: 'Frame',
+  collapsed: 'Collapsed',
+  link: 'Link',
+  linkUnusable:
+    'This cannot be a link. Start it with https://, mailto: or / for a page in this app, with no spaces.',
+  hide: 'Hide',
+  show: 'Show',
+  lock: 'Lock',
+  unlock: 'Unlock',
+  direction: 'Direction',
+  directions: { TB: 'Down', BT: 'Up', LR: 'Right', RL: 'Left' },
+  background: 'Background',
+  gridStyle: 'Grid',
+  gridStyles: { none: 'None', dots: 'Dots', lines: 'Lines' },
+  gridSize: 'Grid size',
+  layers: 'Elements',
+  hidden: 'Hidden',
+  locked: 'Locked',
+  rename: name => `Rename ${name}`,
+  noLayers: 'Nothing is drawn yet. Add a shape from the tools.',
+  history: 'History',
+  newestFirst: 'newest first',
+  historyRedoable: 'Changes you undid',
+  historyRedoableNote: 'Redo brings them back, newest last',
+  historyNow: 'Now',
+  historyNowNote: 'The diagram as you see it',
+  historyUndoable: 'Earlier changes',
+  historyUndoableNote: 'Undo steps back one change at a time',
+  historyStart: 'As it was opened',
+  historyStartNote: 'Nothing to undo yet',
+  minimap: 'Minimap',
+  minimapRole: 'minimap',
+  minimapHint:
+    'Press or drag to move the view there. The arrow keys pan; with Shift, by half a view.',
+  hideMinimap: 'Hide minimap',
+  showMinimap: 'Show minimap',
+  exportTitle: 'Export',
+  exportDescription:
+    'Choose a format, then download the file or copy its text.',
+  exportFormat: 'Format',
+  formatJson: 'Drawsmith JSON',
+  formatMermaid: 'Mermaid',
+  formatSvg: 'SVG picture',
+  exportScope: 'What to export',
+  scopeDiagram: 'Whole diagram',
+  scopeSelection: n =>
+    n === 1 ? 'Selection, 1 element' : `Selection, ${n} elements`,
+  fileName: 'File name',
+  exportText: 'What will be saved',
+  exportFile:
+    'This format is a file with no text to show. Download it to open it.',
+  exportBusy: 'Making the file…',
+  exportFailed: reason => `It could not be made: ${reason}`,
+  exportWarnings: 'What this format cannot keep',
+  exportNothing: 'There is nothing to export.',
+  download: 'Download',
+  copyText: 'Copy text',
+  copied: 'Copied.',
+  copyFailed: 'It could not be copied. Select the text and copy it yourself.',
+  close: 'Close',
+  import: 'Import',
+  importTitle: 'Import a diagram',
+  importDescription:
+    'Paste Mermaid or Drawsmith JSON, drop a file here, or choose one.',
+  importText: 'Mermaid or JSON',
+  importFile: 'Choose a file',
+  importDrop: 'Drop the file to read it',
+  importFound: f =>
+    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
+  diagramKind: kind =>
+    ({
+      flowchart: 'Flowchart',
+      sequence: 'Sequence diagram',
+      architecture: 'Architecture diagram',
+      class: 'Class diagram',
+      er: 'Entity diagram',
+      state: 'State diagram',
+      mindmap: 'Mind map',
+      orgchart: 'Org chart',
+      network: 'Network diagram',
+      free: 'Diagram',
+    })[kind] ?? 'Diagram',
+  importUnsupported: keyword =>
+    `This is a Mermaid ${keyword} diagram, which cannot be drawn yet.`,
+  importInvalid: 'This starts like JSON but is not JSON.',
+  importTooLarge: 'This is too long to import.',
+  importNothing: 'There is no diagram in this text.',
+  importWarnings: 'What the import changed or left out',
+  importReplace: 'Replace the diagram',
+  importBeside: 'Add beside',
+  importBusy: 'Adding the diagram…',
+  importFailed: reason => `It could not be added: ${reason}`,
+};
+
+/** Arabic counts: one, two, three to ten, eleven to ninety-nine and the
+ *  hundreds each take their own form of the noun, as `Intl.PluralRules`
+ *  tells them apart. `few` is the plural, `many` the singular in the
+ *  accusative and `other` the singular after a hundred. */
+function arabic(
+  n: number,
+  forms: { one: string; two: string; few: string; many: string; other: string }
+): string {
+  const shown = n.toLocaleString('ar');
+  const form = new Intl.PluralRules('ar').select(n);
+  if (form === 'one') return forms.one;
+  if (form === 'two') return forms.two;
+  if (form === 'few') return `${shown} ${forms.few}`;
+  if (form === 'many') return `${shown} ${forms.many}`;
+  return `${shown} ${forms.other}`;
+}
+
+/** The interface's words in Arabic, for a page that passes them as
+ *  `editorLabels`. */
+export const EDITOR_LABELS_AR: EditorLabels = {
+  editor: 'محرّر المخططات',
+  documentBar: 'المستند',
+  toolRail: 'الأدوات والأشكال',
+  lists: 'القوائم',
+  panels: 'اللوحات',
+  showLists: 'القوائم',
+  showPanels: 'اللوحات',
+  groupHistory: 'السجل',
+  groupArrange: 'الترتيب',
+  groupTools: 'الأدوات',
+  groupShapes: 'الأشكال',
+  alignLeft: 'محاذاة الحواف اليسرى',
+  alignCenter: 'محاذاة المراكز',
+  alignRight: 'محاذاة الحواف اليمنى',
+  alignTop: 'محاذاة الحواف العليا',
+  alignMiddle: 'محاذاة المنتصفات',
+  alignBottom: 'محاذاة الحواف السفلى',
+  distributeAcross: 'توزيع متساوٍ أفقيًا',
+  distributeDown: 'توزيع متساوٍ عموديًا',
+  grid: 'الالتقاط إلى الشبكة',
+  textView: 'Mermaid',
+  commands: 'الأوامر',
+  export: 'تصدير',
+  moreShapes: 'أشكال أخرى',
+  searchShapes: 'ابحث عن شكل',
+  noShapes: 'لا يوجد شكل بهذا الاسم.',
+  shapesFound: n =>
+    n === 0
+      ? 'لم يُعثر على أي شكل'
+      : arabic(n, {
+          one: 'شكل واحد',
+          two: 'شكلان',
+          few: 'أشكال',
+          many: 'شكلًا',
+          other: 'شكل',
+        }),
+  shapeGroups: {
+    basic: 'أساسية',
+    flowchart: 'المخطط الانسيابي',
+    states: 'الحالات والأنشطة',
+    uml: 'UML',
+    general: 'عامة',
+    own: 'أشكالك',
+  },
+  zoom: 'التكبير',
+  zoomIn: 'تكبير',
+  zoomOut: 'تصغير',
+  zoomLevel: p => `التكبير ${p}`,
+  percent: z => `${Math.round(z * 100)}%`,
+  fit: 'ملاءمة العرض',
+  fitSelection: 'ملاءمة التحديد',
+  zoomActual: 'الحجم الفعلي',
+  menu: n =>
+    n === 0
+      ? 'اللوحة'
+      : arabic(n, {
+          one: 'العنصر المحدد',
+          two: 'العنصران المحددان',
+          few: 'عناصر محددة',
+          many: 'عنصرًا محددًا',
+          other: 'عنصر محدد',
+        }),
+  cut: 'قص',
+  copy: 'نسخ',
+  colour: 'اللون',
+  pigments: {
+    slate: 'غرافيت',
+    rose: 'فُوّة',
+    amber: 'مَغْرة',
+    emerald: 'أخضر ترابي',
+    teal: 'زنجار',
+    sky: 'نيلة',
+    indigo: 'حبر العفص',
+    violet: 'أرجوان',
+  },
+  palette: 'لوحة الأوامر',
+  paletteHint: 'ابحث عن أمر لتنفيذه.',
+  searchCommands: 'ابحث في الأوامر',
+  noCommands: 'لا يوجد أمر بهذا الاسم.',
+  commandsFound: n =>
+    n === 0
+      ? 'لم يُعثر على أي أمر'
+      : arabic(n, {
+          one: 'أمر واحد',
+          two: 'أمران',
+          few: 'أوامر',
+          many: 'أمرًا',
+          other: 'أمر',
+        }),
+  commandGroups: {
+    edit: 'التحرير',
+    select: 'التحديد',
+    arrange: 'الترتيب',
+    layout: 'التخطيط',
+    lines: 'الخطوط',
+    tools: 'الأدوات',
+    view: 'العرض',
+    more: 'المزيد',
+  },
+  flowDown: 'الاتجاه إلى الأسفل',
+  flowUp: 'الاتجاه إلى الأعلى',
+  flowRight: 'الاتجاه إلى اليمين',
+  flowLeft: 'الاتجاه إلى اليسار',
+  straightLines: 'خطوط مستقيمة',
+  squareLines: 'خطوط بزوايا قائمة',
+  curvedLines: 'خطوط منحنية',
+  autoLayoutDown: 'ترتيب تلقائي إلى الأسفل',
+  autoLayoutUp: 'ترتيب تلقائي إلى الأعلى',
+  autoLayoutRight: 'ترتيب تلقائي إلى اليمين',
+  autoLayoutLeft: 'ترتيب تلقائي إلى اليسار',
+  escapeKey: 'esc',
+  count: n => n.toLocaleString('ar'),
+  mixed: 'مختلطة',
+  byDefault: 'افتراضي',
+  inspector: 'المفتّش',
+  kindLine: (kind, shape) =>
+    `${{ node: 'عقدة', edge: 'وصلة', frame: 'إطار', group: 'مجموعة' }[kind]}${shape ? ` · ${shape}` : ''}`,
+  selectedCount: n =>
+    arabic(n, {
+      one: 'عنصر واحد محدد',
+      two: 'عنصران محددان',
+      few: 'عناصر محددة',
+      many: 'عنصرًا محددًا',
+      other: 'عنصر محدد',
+    }),
+  severalKinds: 'التحديد',
+  diagram: 'المخطط',
+  nothingSelected: 'لا شيء محدد',
+  label: 'التسمية',
+  frameTitle: 'العنوان',
+  shape: 'الشكل',
+  otherShapes: 'أشكال أخرى',
+  placeAndSize: 'الموضع والحجم',
+  placeX: 'الموضع الأفقي',
+  placeY: 'الموضع العمودي',
+  width: 'العرض',
+  height: 'الارتفاع',
+  axisX: 'X',
+  axisY: 'Y',
+  axisW: 'W',
+  axisH: 'H',
+  fill: 'التعبئة',
+  textColour: 'لون النص',
+  moreColours: 'التعبئة ولون النص',
+  ownColour: 'لون خاص',
+  clearColour: 'استخدم اللون الافتراضي',
+  text: 'النص',
+  font: 'الخط',
+  fontKeys: {
+    sans: 'بلا زوائد',
+    serif: 'بزوائد',
+    mono: 'ثابت العرض',
+    rounded: 'مدوّر',
+  },
+  fontSize: 'الحجم',
+  fontWeight: 'السماكة',
+  fontWeights: { 400: 'عادي', 500: 'متوسط', 600: 'شبه عريض', 700: 'عريض' },
+  textAlign: 'المحاذاة',
+  textAligns: {
+    left: 'محاذاة النص لليسار',
+    center: 'توسيط النص',
+    right: 'محاذاة النص لليمين',
+  },
+  line: 'الخط',
+  lineWeight: 'السماكة',
+  routing: 'المسار',
+  routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
+  dashed: 'متقطّع',
+  startHead: 'البداية',
+  endHead: 'النهاية',
+  heads: {
+    none: 'بلا',
+    solid: 'سهم',
+    open: 'سهم مفتوح',
+    triangle: 'مثلث مفرّغ',
+    diamond: 'معيّن مفرّغ',
+    diamondFilled: 'معيّن ممتلئ',
+    circle: 'دائرة',
+    dot: 'نقطة',
+    cross: 'علامة ×',
+    bar: 'شَرطة',
+    lollipop: 'مصّاصة',
+    one: 'واحد بالضبط',
+    zeroOrOne: 'صفر أو واحد',
+    oneOrMany: 'واحد أو أكثر',
+    zeroOrMany: 'صفر أو أكثر',
+  },
+  cornerRadius: 'نصف قطر الزاوية',
+  icon: 'الأيقونة',
+  noIcon: 'بلا',
+  frame: 'الإطار',
+  collapsed: 'مطويّ',
+  link: 'الرابط',
+  linkUnusable:
+    'لا يصلح هذا رابطًا. ابدأه بـ https:// أو mailto: أو بشرطة مائلة / لصفحة داخل هذا التطبيق، ومن غير مسافات.',
+  hide: 'إخفاء',
+  show: 'إظهار',
+  lock: 'قفل',
+  unlock: 'فتح القفل',
+  direction: 'الاتجاه',
+  directions: {
+    TB: 'إلى الأسفل',
+    BT: 'إلى الأعلى',
+    LR: 'إلى اليمين',
+    RL: 'إلى اليسار',
+  },
+  background: 'الخلفية',
+  gridStyle: 'الشبكة',
+  gridStyles: { none: 'بلا', dots: 'نقاط', lines: 'خطوط' },
+  gridSize: 'حجم الشبكة',
+  layers: 'العناصر',
+  hidden: 'مخفي',
+  locked: 'مقفل',
+  rename: name => `إعادة تسمية ${name}`,
+  noLayers: 'لم يُرسم شيء بعد. أضف شكلًا من الأدوات.',
+  history: 'السجل',
+  newestFirst: 'الأحدث أولًا',
+  historyRedoable: 'تغييرات تراجعتَ عنها',
+  historyRedoableNote: 'الإعادة تُرجعها، والأحدث آخرًا',
+  historyNow: 'الآن',
+  historyNowNote: 'المخطط كما تراه',
+  historyUndoable: 'تغييرات سابقة',
+  historyUndoableNote: 'التراجع يعود خطوة بعد خطوة',
+  historyStart: 'كما فُتح',
+  historyStartNote: 'لا شيء للتراجع عنه بعد',
+  minimap: 'الخريطة المصغّرة',
+  minimapRole: 'خريطة مصغّرة',
+  minimapHint:
+    'اضغط أو اسحب لنقل العرض إلى هناك. مفاتيح الأسهم تحرّك العرض، ومع Shift بنصف عرض.',
+  hideMinimap: 'إخفاء الخريطة المصغّرة',
+  showMinimap: 'إظهار الخريطة المصغّرة',
+  exportTitle: 'تصدير',
+  exportDescription: 'اختر صيغة، ثم نزّل الملف أو انسخ نصه.',
+  exportFormat: 'الصيغة',
+  formatJson: 'Drawsmith JSON',
+  formatMermaid: 'Mermaid',
+  formatSvg: 'صورة SVG',
+  exportScope: 'ما الذي يُصدَّر',
+  scopeDiagram: 'المخطط كله',
+  scopeSelection: n =>
+    `التحديد، ${arabic(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', other: 'عنصر' })}`,
+  fileName: 'اسم الملف',
+  exportText: 'ما سيُحفظ',
+  exportFile: 'هذه الصيغة ملف بلا نص يُعرض. نزّله لتفتحه.',
+  exportBusy: 'يُجهَّز الملف…',
+  exportFailed: reason => `تعذّر تجهيزه: ${reason}`,
+  exportWarnings: 'ما لا تحفظه هذه الصيغة',
+  exportNothing: 'لا شيء للتصدير.',
+  download: 'تنزيل',
+  copyText: 'نسخ النص',
+  copied: 'نُسخ.',
+  copyFailed: 'تعذّر النسخ. حدّد النص وانسخه بنفسك.',
+  close: 'إغلاق',
+  import: 'استيراد',
+  importTitle: 'استيراد مخطط',
+  importDescription:
+    'الصق Mermaid أو Drawsmith JSON، أو أفلت ملفًا هنا، أو اختر ملفًا.',
+  importText: 'Mermaid أو JSON',
+  importFile: 'اختر ملفًا',
+  importDrop: 'أفلت الملف لقراءته',
+  importFound: f =>
+    `${f.format === 'json' ? 'Drawsmith JSON' : 'Mermaid'}: ${f.kind} فيه ${arabic(f.nodes, { one: 'عقدة واحدة', two: 'عقدتان', few: 'عقد', many: 'عقدة', other: 'عقدة' })} و${arabic(f.edges, { one: 'وصلة واحدة', two: 'وصلتان', few: 'وصلات', many: 'وصلة', other: 'وصلة' })}.`,
+  diagramKind: kind =>
+    ({
+      flowchart: 'مخطط انسيابي',
+      sequence: 'مخطط تسلسل',
+      architecture: 'مخطط بنية',
+      class: 'مخطط أصناف',
+      er: 'مخطط كيانات',
+      state: 'مخطط حالات',
+      mindmap: 'خريطة ذهنية',
+      orgchart: 'هيكل تنظيمي',
+      network: 'مخطط شبكة',
+      free: 'مخطط',
+    })[kind] ?? 'مخطط',
+  importUnsupported: keyword =>
+    `هذا مخطط Mermaid من نوع ${keyword}، ولا يمكن رسمه بعد.`,
+  importInvalid: 'يبدأ هذا كـ JSON لكنه ليس JSON.',
+  importTooLarge: 'النص أطول من أن يُستورد.',
+  importNothing: 'لا يوجد مخطط في هذا النص.',
+  importWarnings: 'ما غيّره الاستيراد أو تركه',
+  importReplace: 'استبدال المخطط',
+  importBeside: 'إضافة بجانبه',
+  importBusy: 'يُضاف المخطط…',
+  importFailed: reason => `تعذّرت الإضافة: ${reason}`,
+};
+
+const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);
+
+/** Gives the parts inside it the interface's words: `labels` over the
+ *  English, so a host replaces only what it needs. Pass a stable value. */
+export function EditorLabelsProvider({
+  labels,
+  children,
+}: {
+  labels?: Partial<EditorLabels> | undefined;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const value = React.useMemo(
+    () => (labels ? { ...EDITOR_LABELS, ...labels } : EDITOR_LABELS),
+    [labels]
+  );
+  return (
+    <LabelsContext.Provider value={value}>{children}</LabelsContext.Provider>
+  );
+}
+
+/** The interface's words under the nearest `EditorLabelsProvider`, else
+ *  the English. */
+export function useEditorLabels(): EditorLabels {
+  return React.useContext(LabelsContext);
+}

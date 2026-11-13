@@ -3,6 +3,7 @@
 // Shared by the remark and rehype plugins.
 
 import type { ShapeRegistry } from '@drawsmith/core';
+import type { FontSet } from '@drawsmith/core/font-set';
 import {
   type RenderDiagramOptions,
   type RenderResult,
@@ -53,6 +54,11 @@ export interface DrawsmithMarkdownOptions {
    *  `colors` is `page`, where the page's stylesheet decides them. Part of
    *  the cache key by its content. Absent: the default theme. */
   theme?: Theme;
+  /** The host's own fonts, from `createFontSet` in
+   *  `@drawsmith/core/font-set`, as `renderDiagram` takes them. Part of the
+   *  cache key by its `id`. The page needs the set's `@font-face` rules
+   *  (`fontFaceCss`). Absent: none. */
+  fontSet?: FontSet;
   /** The shapes nodes are drawn with. Absent: the built-in catalogue. */
   shapes?: ShapeRegistry;
   /** The fence languages to draw. Absent: both, `mermaid` and `drawsmith`. */
@@ -185,6 +191,7 @@ export async function drawBlock(
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.shapes ? { shapes: options.shapes } : {}),
     ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.fontSet ? { fontSet: options.fontSet } : {}),
     ...(options.background === false ? { background: false } : {}),
     ...(block.fence.title ? { title: block.fence.title } : {}),
     ...(block.fence.direction ? { direction: block.fence.direction } : {}),
@@ -200,6 +207,8 @@ export async function drawBlock(
     options.cacheKey ?? null,
     // Only with a theme, so drawings without one keep their ids.
     ...(options.theme ? [options.theme] : []),
+    // Only with a font set, for the same reason, and by its print.
+    ...(options.fontSet ? [`font-set:${options.fontSet.id}`] : []),
   ]);
   // The id prefix is part of the drawing, so it comes from the key's text
   // without the identities, which differ from process to process.

@@ -137,6 +137,44 @@ describe('remarkDrawsmith', () => {
     expect(again.html).toBe(themed.html);
   });
 
+  it('measures and draws with a font set, and keys the drawing by it', async () => {
+    const { createFontSet } = await import('@drawsmith/core/font-set');
+    const { INTER_ARABIC_400_ITALIC } = await import(
+      '@drawsmith/core/text/faces/400-italic'
+    );
+    // the bundled italic under another name stands in for a host's font
+    const fontSet = createFontSet({
+      faces: [
+        {
+          face: { ...INTER_ARABIC_400_ITALIC, family: 'Second', italic: false },
+        },
+      ],
+    });
+    const doc = JSON.stringify({
+      version: 1,
+      nodes: [
+        {
+          id: 'a',
+          label: 'Payment service and its ledger of record',
+          style: { font: 'Second' },
+        },
+      ],
+      edges: [],
+    });
+    const plain = await viaRemark(fence('drawsmith', doc), { colors: 'light' });
+    const drawn = await viaRemark(fence('drawsmith', doc), {
+      colors: 'light',
+      fontSet,
+    });
+    expect(drawn.html).toContain('font-family="Second"');
+    expect(plain.html).toContain(
+      'font-family="&#x27;Second&#x27;, var(--drawsmith-font)"'
+    );
+    expect(drawn.html.match(/id="(drawsmith-[0-9a-f]+)"/)?.[1]).not.toBe(
+      plain.html.match(/id="(drawsmith-[0-9a-f]+)"/)?.[1]
+    );
+  });
+
   it('names the diagram from the fence title', async () => {
     const { html } = await viaRemark(
       fence('mermaid', FLOW, 'title="Release flow" direction=TB')

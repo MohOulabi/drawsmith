@@ -5,6 +5,7 @@
 
 import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
+import type { FontSet } from '@drawsmith/core/font-set';
 import type {
   Colors,
   IconSet,
@@ -28,6 +29,7 @@ import {
   type RenderNode,
   SCENE_STYLE,
   SceneItems,
+  useColorModeAttribute,
   useFarDrawing,
 } from '@drawsmith/react';
 import {
@@ -50,7 +52,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { useColorModeAttribute } from '../diagram/theme';
 import type { ClipboardResult } from '../editor/clipboard';
 import {
   DEFAULT_LABELS,
@@ -136,6 +137,10 @@ export interface CanvasProps {
    *  the scene again; keep the same one between renders. Absent: the
    *  `EditorRoot`'s. */
   transformScene?: SceneTransform;
+  /** The host's own fonts; see `EditorOptions.fontSet`. Another set
+   *  draws the document again (`EditorSession.setFontSet`). Absent: the
+   *  `EditorRoot`'s. */
+  fontSet?: FontSet;
   /** Draws nodes with the host's own React content, as `Diagram` does,
    *  told whether each is selected or hovered. A press on content selects
    *  and drags its node; elements marked `data-drawsmith-interactive` take their
@@ -158,6 +163,10 @@ export interface CanvasProps {
    *  gives none; see `MeasureOptions.nodeSize`. Read whenever a node is
    *  measured. */
   nodeSize?: (node: DiagramNode) => { w: number; h: number } | undefined;
+  /** Tree layouts only: a parent with more leaf children than this sets
+   *  them in a column under it when the document is laid out; see
+   *  `EditorOptions.stackLeaves`. Read at each layout. */
+  stackLeaves?: number | undefined;
 }
 
 const ZOOM_STEP = 1.25;
@@ -242,7 +251,10 @@ export function Canvas(props: CanvasProps): ReactElement {
   const transform = props.transformScene ?? root?.transformScene;
   const transformNow = useRef(transform);
   transformNow.current = transform;
-  const scope = useThemeScope(theme);
+  const fontSet = props.fontSet ?? root?.fontSet;
+  const fontSetNow = useRef(fontSet);
+  fontSetNow.current = fontSet;
+  const scope = useThemeScope(theme, fontSet);
   const editors = root?.editors;
   const labels = useMemo(
     () => mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
@@ -265,6 +277,8 @@ export function Canvas(props: CanvasProps): ReactElement {
   const overRef = useRef<SVGGElement>(null);
   const nodeSize = useRef(props.nodeSize);
   nodeSize.current = props.nodeSize;
+  const stackLeaves = useRef(props.stackLeaves);
+  stackLeaves.current = props.stackLeaves;
   const contentMemory = useRef<unknown>(null);
   const content = useRef<ContentOutput | null>(null);
   const [editor, setEditor] = useState<EditorSession | null>(null);
@@ -297,6 +311,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     // ones are given to it below, so they never start it again.
     const startTheme = themeNow.current;
     const startTransform = transformNow.current;
+    const startFontSet = fontSetNow.current;
     const ed = createEditor(svg, {
       store,
       labels: labelsNow.current,
@@ -304,10 +319,14 @@ export function Canvas(props: CanvasProps): ReactElement {
       ...(icons ? { icons } : {}),
       ...(startTheme ? { theme: startTheme } : {}),
       ...(startTransform ? { transformScene: startTransform } : {}),
+      ...(startFontSet ? { fontSet: startFontSet } : {}),
       ...(keymap ? { keymap } : {}),
       ...(commands ? { commands } : {}),
       onClipboard: result => onClipboard.current?.(result),
       nodeSize: node => nodeSize.current?.(node),
+      get stackLeaves() {
+        return stackLeaves.current;
+      },
       textEditable: id => content.current?.labelShown(id) !== false,
     });
     // A large diagram keeps only what is near the view in the page: the
@@ -398,6 +417,10 @@ export function Canvas(props: CanvasProps): ReactElement {
   useLayoutEffect(() => {
     editor?.setTheme(theme);
   }, [editor, theme]);
+
+  useLayoutEffect(() => {
+    editor?.setFontSet(fontSet);
+  }, [editor, fontSet]);
 
   useLayoutEffect(() => {
     editor?.setSceneTransform(transform);

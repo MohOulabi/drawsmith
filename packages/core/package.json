@@ -97,6 +97,16 @@
         "default": "./dist/layout/arranged.cjs"
       }
     },
+    "./layout/layered": {
+      "import": {
+        "types": "./dist/layout/layered.d.ts",
+        "default": "./dist/layout/layered.js"
+      },
+      "require": {
+        "types": "./dist/layout/layered.d.cts",
+        "default": "./dist/layout/layered.cjs"
+      }
+    },
     "./layout/sequence": {
       "import": {
         "types": "./dist/layout/sequence/index.d.ts",
@@ -115,6 +125,16 @@
       "require": {
         "types": "./dist/layout/radial/index.d.cts",
         "default": "./dist/layout/radial/index.cjs"
+      }
+    },
+    "./layout/tree": {
+      "import": {
+        "types": "./dist/layout/tree/index.d.ts",
+        "default": "./dist/layout/tree/index.js"
+      },
+      "require": {
+        "types": "./dist/layout/tree/index.d.cts",
+        "default": "./dist/layout/tree/index.cjs"
       }
     },
     "./mermaid": {
@@ -217,6 +237,26 @@
         "default": "./dist/text/index.cjs"
       }
     },
+    "./text/build": {
+      "import": {
+        "types": "./dist/text/build/index.d.ts",
+        "default": "./dist/text/build/index.js"
+      },
+      "require": {
+        "types": "./dist/text/build/index.d.cts",
+        "default": "./dist/text/build/index.cjs"
+      }
+    },
+    "./font-set": {
+      "import": {
+        "types": "./dist/font-set/index.d.ts",
+        "default": "./dist/font-set/index.js"
+      },
+      "require": {
+        "types": "./dist/font-set/index.d.cts",
+        "default": "./dist/font-set/index.cjs"
+      }
+    },
     "./text/faces/*": {
       "import": {
         "types": "./dist/text/faces/*.d.ts",
@@ -256,6 +296,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@fontsource-variable/fustat": "5.3.0",
     "@types/bun": "^1.4.4",
     "bunup": "^0.16.32",
     "harfbuzzjs": "1.6.4",

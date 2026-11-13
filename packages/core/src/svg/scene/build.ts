@@ -1,4 +1,5 @@
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
+import { layoutOf } from '../../model/layout-of';
 import type {
   ArrowHead,
   Color,
@@ -458,7 +459,13 @@ function edgeItems(
   const elements: SceneElement[] = [
     {
       type: 'path',
-      d: edgePathData(line, routing, th.cornerRadius),
+      // A tree's lines to the children of one parent lie on one another
+      // where they are shared, so their corners are square.
+      d: edgePathData(
+        line,
+        routing,
+        layoutOf(ctx.doc) === 'tree' ? 0 : th.cornerRadius
+      ),
       fill: 'none',
       stroke: color,
       strokeWidth: sw,

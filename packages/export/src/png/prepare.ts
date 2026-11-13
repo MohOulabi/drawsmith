@@ -4,7 +4,8 @@
  * refuse a picture too large to draw. Pure, so the server, worker and
  * browser entries share it.
  */
-import type { Theme } from '@drawsmith/core/svg';
+import type { FontSet } from '@drawsmith/core/font-set';
+import { DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
 import { flattenSvg } from '../flatten/flatten';
 import { DEFAULT_FONT_FAMILY, type FlattenFonts } from '../flatten/fonts';
 import {
@@ -55,6 +56,60 @@ export interface PngOptions {
   /** The most pixels the PNG may have; a larger picture is refused with
    *  a `RangeError` before anything is drawn. Absent: 40 million. */
   maxPixels?: number;
+  /** The host's own fonts, the set the SVG was drawn with: text in its
+   *  families keeps them, the theme's stacks for its keys name them first
+   *  (as `renderDiagram` does with it), and each entry draws with its
+   *  faces (files on a server and in wasm, URLs or files in a page). */
+  fontSet?: FontSet;
+}
+
+/** The font files a set gives, bytes or paths, in the set's order. */
+export function fontSetFileList(
+  set: FontSet | undefined
+): (Uint8Array | string)[] {
+  return (set?.families ?? []).flatMap(f =>
+    f.faces.flatMap(x => x.files ?? [])
+  );
+}
+
+/** `options` with what a font set says: its families among those a face
+ *  is available for, its `sans` key as the family the diagram's own text
+ *  is written in, and its keys in the theme's stacks. The theme mapping is
+ *  `fontSetTheme`'s from `@drawsmith/core/fonts`, written out so a PNG
+ *  entry does not load the measurer. */
+export function withFontSet<T extends PngOptions>(options: T): T {
+  const set = options.fontSet;
+  if (!set) return options;
+  const families = options.families ?? {};
+  const keys = Object.entries(set.keys) as [keyof Theme['fonts'], string][];
+  let theme = options.theme;
+  if (keys.length) {
+    const base = theme ?? DEFAULT_THEME;
+    const fonts = { ...base.fonts };
+    for (const [k, family] of keys) {
+      const quoted = family.includes("'")
+        ? `"${family.replace(/"/g, '')}"`
+        : `'${family}'`;
+      // a theme the set was applied to already is kept as it is
+      if (!base.fonts[k].startsWith(quoted))
+        fonts[k] = `${quoted}, ${base.fonts[k]}`;
+    }
+    theme = { ...base, fonts };
+  }
+  return {
+    ...options,
+    ...(theme ? { theme } : {}),
+    families: {
+      ...families,
+      ...(set.keys.sans && families.sans === undefined
+        ? { sans: set.keys.sans }
+        : {}),
+      available: [
+        ...(families.available ?? []),
+        ...set.families.map(f => f.name),
+      ],
+    },
+  };
 }
 
 /** A PNG as bytes, with its size in pixels. */

@@ -1,0 +1,29 @@
+{
+  "name": "@drawsmith/registry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lineweight, Drawsmith's design system, as a shadcn registry: tokens, primitives, icons and a pigment swatch picker for hosts to copy into their own projects.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "build:registry": "bunx shadcn@4.23.0 build --output dist/r"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@fontsource-variable/fustat": "^5.3.0",
+    "@fontsource/cascadia-mono": "^5.3.0",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.5.2",
+    "radix-ui": "^1.8.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -99,6 +99,96 @@ describe('checkGraph: packages', () => {
       'imports "@drawsmith/docs", which is an app',
     ]);
   });
+
+  it('fails an import from the registry, by path or by name', () => {
+    fixture = repo({
+      'package.json': {
+        ...ROOT_MANIFEST,
+        workspaces: ['packages/*', 'registry'],
+      },
+      'registry/package.json': workspacePackage('@drawsmith/registry'),
+      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+        dependencies: { '@drawsmith/registry': 'workspace:*' },
+      }),
+      'packages/react/src/index.ts': [
+        "import '../../../registry/src/components/ui/button';",
+        "import '@drawsmith/registry';",
+      ].join('\n'),
+    });
+    expect(checkGraph(fixture.root).problems.map(p => p.message)).toEqual([
+      'imports "../../../registry/src/components/ui/button", which is inside registry/',
+      'imports "@drawsmith/registry", which is the registry',
+    ]);
+  });
+});
+
+describe('checkGraph: published entries', () => {
+  let fixture: Fixture | undefined;
+  afterEach(() => fixture?.remove());
+
+  const RULES: ModuleBoundaries = {
+    selfContained: [],
+    forbidden: [],
+    published: [{ folder: 'registry/src', reason: 'as a host' }],
+  };
+
+  function repo(files: Record<string, string | object>): Fixture {
+    return makeFixture({
+      'package.json': {
+        ...ROOT_MANIFEST,
+        workspaces: ['packages/*', 'registry'],
+      },
+      'packages/core/package.json': workspacePackage('@drawsmith/core', {
+        exports: {
+          '.': './dist/index.js',
+          './svg': './dist/svg/index.js',
+          './text/faces/*': './dist/text/faces/*.js',
+        },
+      }),
+      'packages/core/src/index.ts': 'export {};\n',
+      'packages/core/src/svg/index.ts': 'export {};\n',
+      'packages/react/package.json': workspacePackage('@drawsmith/react'),
+      'packages/react/src/index.ts': 'export {};\n',
+      'registry/package.json': workspacePackage('@drawsmith/registry', {
+        dependencies: { '@drawsmith/core': 'workspace:*', react: '^19' },
+      }),
+      ...files,
+    });
+  }
+
+  it('passes the entries a package publishes', () => {
+    fixture = repo({
+      'registry/src/theme.ts': [
+        "import '@drawsmith/core';",
+        "import '@drawsmith/core/svg';",
+        "import '@drawsmith/core/text/faces/inter-400';",
+        "import 'react';",
+        "import './local';",
+      ].join('\n'),
+    });
+    const result = checkGraph(fixture.root, RULES);
+    expect(result.problems).toEqual([]);
+    expect(result.applied).toEqual(['registry/src']);
+  });
+
+  it('fails a path into packages/, an entry not published and an undeclared package', () => {
+    fixture = repo({
+      'registry/src/theme.ts': [
+        "import '../../packages/core/src/theme';",
+        "import '@drawsmith/core/src/theme';",
+        "import '@drawsmith/core/text/faces/';",
+        "import '@drawsmith/react';",
+      ].join('\n'),
+    });
+    expect(
+      checkGraph(fixture.root, RULES).problems.map(p => p.message)
+    ).toEqual([
+      'imports "../../packages/core/src/theme", which is inside packages/ (as a host)',
+      'imports "@drawsmith/core/src/theme", which @drawsmith/core does not publish (as a host)',
+      'imports "@drawsmith/core/text/faces/", which @drawsmith/core does not publish (as a host)',
+      'imports "@drawsmith/react" but @drawsmith/react is not declared in its package.json',
+    ]);
+  });
 });
 
 describe('checkGraph: module boundaries', () => {

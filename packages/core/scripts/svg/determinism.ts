@@ -3,7 +3,8 @@
 // scene and the SVG string) draws every sample, every corpus JSON document
 // (those with icons twice, the second time with every built-in icon of
 // @drawsmith/icons), every Mermaid sequence diagram and every mind map,
-// JSON and Mermaid, laid out round its root, in light, dark and
+// JSON and Mermaid, laid out round its root, and every tree document laid
+// out as a tree in three directions, in light, dark and
 // auto, in Node, in Bun and in headless Chrome. Every engine must produce
 // the same bytes, and the hash stored in determinism.expected.json.
 //
@@ -58,12 +59,28 @@ const mindmaps = [
     }),
   ...corpusInputs().filter(i => i.doc.kind === 'mindmap'),
 ].map(i => ({ ...i, name: `radial/${i.name}`, radial: true }));
+/* The tree documents, laid out as trees, in each direction. */
+const trees = corpusInputs()
+  .filter(i => i.doc.layout === 'tree' || i.doc.kind === 'org')
+  .flatMap(i =>
+    (['TB', 'LR', 'RL'] as const).map(direction => ({
+      ...i,
+      doc: {
+        ...i.doc,
+        direction,
+        nodes: i.doc.nodes.map(({ x: _x, y: _y, ...n }) => n),
+      },
+      name: `tree/${direction}/${i.name}`,
+      tree: true,
+    }))
+  );
 const inputs = [
   ...samples(),
   ...corpusInputs(),
   ...sequences,
   ...withIcons,
   ...mindmaps,
+  ...trees,
 ];
 const inputsFile = join(OUT, 'svg-inputs.json');
 writeFileSync(inputsFile, JSON.stringify(inputs));

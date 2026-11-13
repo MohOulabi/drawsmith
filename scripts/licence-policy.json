@@ -38,7 +38,7 @@
       "package": "lightningcss*",
       "licence": "MPL-2.0",
       "scope": "not-shipped",
-      "reason": "CSS compiler used at build time by bunup and by vite (under vitest). Unmodified; never bundled into any package. Covers the platform binaries."
+      "reason": "CSS compiler used at build time by bunup, by vite (under vitest) and by Tailwind in the Lineweight gallery. Unmodified; never bundled into any package. Covers the platform binaries."
     },
     {
       "package": "@img/sharp-libvips-*",

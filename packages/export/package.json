@@ -91,10 +91,12 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@fontsource-variable/fustat": "5.3.0",
     "@fontsource/noto-emoji": "5.3.2",
     "@resvg/resvg-wasm": "2.6.2",
     "@types/node": "^26.6.6",
     "bunup": "^0.16.32",
+    "harfbuzzjs": "1.6.4",
     "publint": "^0.3.25",
     "vitest": "^4.1.10"
   }

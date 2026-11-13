@@ -33,6 +33,11 @@ export interface ModuleBoundaries {
      its imports, followed from file to file: folders or files (relative to
      the root) and packages by name. */
   entries?: { entry: string; mustNotReach: string[]; reason: string }[];
+  /* Folders outside packages/ that reach Drawsmith's packages only as a
+     stranger would: by the entry names a package's `exports` publishes, each
+     package declared in the folder's own package.json, and never by a
+     relative path into packages/. */
+  published?: { folder: string; reason: string }[];
 }
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
@@ -109,14 +114,21 @@ function inside(folder: string, path: string): boolean {
   return path === folder || path.startsWith(folder + sep);
 }
 
+/* Workspaces that sit beside the packages and that no package may import,
+   by path or by name: the apps, and the registry of interface components,
+   which is copied into a host's project and never shipped by a package. */
+const OUTSIDE: { folder: string; is: string }[] = [
+  { folder: 'apps', is: 'an app' },
+  { folder: 'registry', is: 'the registry' },
+];
+
 function checkPackage(
   root: string,
   pkg: Workspace,
-  apps: Set<string>
+  outside: Map<string, string>
 ): GraphProblem[] {
   const name = pkg.manifest.name ?? pkg.path;
   const problems: GraphProblem[] = [];
-  const appsDir = resolve(root, 'apps');
 
   for (const file of sourceFiles(join(pkg.dir, 'src'))) {
     const shown = shownPath(root, file);
@@ -124,20 +136,23 @@ function checkPackage(
     for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
       const target = packageName(specifier);
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
-        if (inside(appsDir, resolve(dirname(file), specifier))) {
+        const path = resolve(dirname(file), specifier);
+        const hit = OUTSIDE.find(o => inside(resolve(root, o.folder), path));
+        if (hit) {
           problems.push({
             pkg: name,
             file: shown,
-            message: `imports "${specifier}", which is inside apps/`,
+            message: `imports "${specifier}", which is inside ${hit.folder}/`,
           });
         }
         continue;
       }
-      if (target && apps.has(target)) {
+      const is = target ? outside.get(target) : undefined;
+      if (is) {
         problems.push({
           pkg: name,
           file: shown,
-          message: `imports "${specifier}", which is an app`,
+          message: `imports "${specifier}", which is ${is}`,
         });
         continue;
       }
@@ -300,6 +315,74 @@ function checkEntry(
   return problems;
 }
 
+/* Whether a package's `exports` publishes the subpath `sub` (`.` for the
+   package itself), with `*` in a key standing for any part of a path. */
+function publishes(manifest: Manifest, sub: string): boolean {
+  const exports = manifest.exports;
+  if (typeof exports !== 'object' || exports === null) return sub === '.';
+  return Object.keys(exports).some(key => {
+    if (!key.includes('*')) return key === sub;
+    const [head, tail] = key.split('*') as [string, string];
+    return (
+      sub.startsWith(head) &&
+      sub.endsWith(tail) &&
+      sub.length > head.length + tail.length
+    );
+  });
+}
+
+function checkPublished(
+  root: string,
+  workspaces: Workspace[],
+  rule: NonNullable<ModuleBoundaries['published']>[number]
+): GraphProblem[] {
+  const dir = resolve(root, rule.folder);
+  const label = `${rule.folder}/`;
+  const home = workspaces.find(w => inside(w.dir, dir));
+  const packagesDir = resolve(root, 'packages');
+  const byName = new Map(
+    workspaces
+      .filter(w => w.path.startsWith('packages/') && w.manifest.name)
+      .map(w => [w.manifest.name ?? '', w])
+  );
+  const problems: GraphProblem[] = [];
+  for (const file of sourceFiles(dir)) {
+    const shown = shownPath(root, file);
+    const allowed = home ? declared(home.manifest, true) : new Set<string>();
+    for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.') || specifier.startsWith('/')) {
+        if (inside(packagesDir, resolve(dirname(file), specifier))) {
+          problems.push({
+            pkg: label,
+            file: shown,
+            message: `imports "${specifier}", which is inside packages/ (${rule.reason})`,
+          });
+        }
+        continue;
+      }
+      const target = packageName(specifier) ?? '';
+      const pkg = byName.get(target);
+      if (!pkg) continue;
+      const sub =
+        specifier === target ? '.' : `.${specifier.slice(target.length)}`;
+      if (!publishes(pkg.manifest, sub)) {
+        problems.push({
+          pkg: label,
+          file: shown,
+          message: `imports "${specifier}", which ${target} does not publish (${rule.reason})`,
+        });
+      } else if (!allowed.has(target)) {
+        problems.push({
+          pkg: label,
+          file: shown,
+          message: `imports "${specifier}" but ${target} is not declared in its package.json`,
+        });
+      }
+    }
+  }
+  return problems;
+}
+
 export function readBoundaries(path: string): ModuleBoundaries {
   const data = JSON.parse(readFileSync(path, 'utf8')) as ModuleBoundaries;
   for (const rule of [...data.selfContained, ...data.forbidden]) {
@@ -317,6 +400,11 @@ export function readBoundaries(path: string): ModuleBoundaries {
       throw new Error(`boundary rule for ${rule.entry} has no reason`);
     }
   }
+  for (const rule of data.published ?? []) {
+    if (!rule.reason?.trim()) {
+      throw new Error(`boundary rule for ${rule.folder} has no reason`);
+    }
+  }
   return data;
 }
 
@@ -325,12 +413,15 @@ export function checkGraph(
   boundaries: ModuleBoundaries = { selfContained: [], forbidden: [] }
 ): GraphResult {
   const packages = listPackages(root);
-  const apps = new Set(
-    listWorkspaces(root)
-      .filter(w => w.path.startsWith('apps/') && w.manifest.name)
-      .map(w => w.manifest.name ?? '')
-  );
-  const problems = packages.flatMap(pkg => checkPackage(root, pkg, apps));
+  const workspaces = listWorkspaces(root);
+  const outside = new Map<string, string>();
+  for (const w of workspaces) {
+    const kind = OUTSIDE.find(
+      o => w.path === o.folder || w.path.startsWith(`${o.folder}/`)
+    );
+    if (kind && w.manifest.name) outside.set(w.manifest.name, kind.is);
+  }
+  const problems = packages.flatMap(pkg => checkPackage(root, pkg, outside));
   const applied: string[] = [];
   const skipped: string[] = [];
   for (const rule of boundaries.selfContained) {
@@ -356,6 +447,14 @@ export function checkGraph(
     }
     applied.push(rule.entry);
     problems.push(...checkEntry(root, rule));
+  }
+  for (const rule of boundaries.published ?? []) {
+    if (!existsSync(resolve(root, rule.folder))) {
+      skipped.push(rule.folder);
+      continue;
+    }
+    applied.push(rule.folder);
+    problems.push(...checkPublished(root, workspaces, rule));
   }
   const files = packages.reduce(
     (count, pkg) => count + sourceFiles(join(pkg.dir, 'src')).length,

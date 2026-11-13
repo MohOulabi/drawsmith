@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "kind": "org",
+  "layout": "tree",
+  "nodes": [
+    { "id": "head", "label": "Head of Engineering", "shape": "rect", "style": { "color": "indigo" } },
+    { "id": "lead_web", "label": "Web lead", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "lead_mobile", "label": "Mobile lead", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "lead_design", "label": "Design lead", "shape": "rect", "style": { "color": "violet" } },
+    { "id": "dev_a", "label": "Web developer", "shape": "rect" },
+    { "id": "dev_b", "label": "Web developer", "shape": "rect" },
+    { "id": "dev_c", "label": "iOS developer", "shape": "rect" },
+    { "id": "dev_d", "label": "Android developer", "shape": "rect" },
+    { "id": "designer", "label": "Product designer\n(web and mobile)", "shape": "rect", "style": { "color": "violet" } }
+  ],
+  "edges": [
+    { "id": "m1", "from": "head", "to": "lead_web", "toHead": "none" },
+    { "id": "m2", "from": "head", "to": "lead_mobile", "toHead": "none" },
+    { "id": "m3", "from": "head", "to": "lead_design", "toHead": "none" },
+    { "id": "m4", "from": "lead_web", "to": "dev_a", "toHead": "none" },
+    { "id": "m5", "from": "lead_web", "to": "dev_b", "toHead": "none" },
+    { "id": "m6", "from": "lead_mobile", "to": "dev_c", "toHead": "none" },
+    { "id": "m7", "from": "lead_mobile", "to": "dev_d", "toHead": "none" },
+    { "id": "m8", "from": "lead_design", "to": "designer", "toHead": "none" },
+    { "id": "m9", "from": "lead_web", "to": "designer", "toHead": "none", "dash": true, "label": "day to day" }
+  ]
+}

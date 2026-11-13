@@ -1,0 +1,351 @@
+'use client';
+
+import type { PaletteKey } from '@drawsmith/core';
+import {
+  ariaKeys,
+  type ContextMenuRequest,
+  formatKeys,
+  MIXED,
+  type SessionActionName,
+  type SessionKeyActionName,
+  useAction,
+  useClipboard,
+  useCommand,
+  useCommands,
+  useContextMenu,
+  useEdge,
+  useEditorSession,
+  useKeymap,
+  useStyle,
+  useViewport,
+} from '@drawsmith/react/edit';
+import { Direction } from 'radix-ui';
+import * as React from 'react';
+import { useEditorLabels } from '@/components/editor/labels';
+import { PIGMENTS } from '@/components/swatch-picker';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { cn } from '@/lib/utils';
+
+/** The menu's width, which a menu opening towards the inline start is
+ *  moved back by. */
+const MENU_WIDTH = 236;
+
+/** A row that runs a command by name: its label, whether it would do
+ *  anything and its keys come from `useCommand`, as the bars' do. A row
+ *  for a command the registry lacks is left out. */
+function CommandRow({
+  command,
+  args,
+  label,
+}: {
+  command: string;
+  args?: unknown;
+  label?: string;
+}): React.JSX.Element {
+  const value = useCommand(command, args);
+  return (
+    <ContextMenuItem
+      data-command={command}
+      disabled={!value.enabled}
+      aria-keyshortcuts={value.shortcut?.aria}
+      onSelect={() => value.run()}
+    >
+      {label ?? value.label}
+      {value.shortcut ? (
+        <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
+      ) : null}
+    </ContextMenuItem>
+  );
+}
+
+/** A row that does one of the session's own actions. */
+function ActionRow({
+  action,
+}: {
+  action: SessionActionName | SessionKeyActionName;
+}): React.JSX.Element {
+  const value = useAction(action);
+  return (
+    <ContextMenuItem
+      data-action={action}
+      disabled={!value.enabled}
+      aria-keyshortcuts={value.shortcut?.aria}
+      onSelect={() => value.run()}
+    >
+      {value.label}
+      {value.shortcut ? (
+        <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
+      ) : null}
+    </ContextMenuItem>
+  );
+}
+
+/** Cut and copy, written through the asynchronous clipboard: the browser
+ *  sends its own copy and cut events only to what has focus, and the menu
+ *  has it. Paste is left out, since the browser hands over the clipboard
+ *  only in its own paste event. */
+function ClipboardRows(): React.JSX.Element {
+  const words = useEditorLabels();
+  const clip = useClipboard();
+  const { platform } = useKeymap();
+  const keys = (k: string) => (
+    <ContextMenuShortcut>{formatKeys(k, { platform })}</ContextMenuShortcut>
+  );
+  return (
+    <>
+      <ContextMenuItem
+        data-action='cut'
+        disabled={!clip.canCut}
+        aria-keyshortcuts={ariaKeys('Mod+X', { platform })}
+        onSelect={() => {
+          void clip.cut();
+        }}
+      >
+        {words.cut}
+        {keys('Mod+X')}
+      </ContextMenuItem>
+      <ContextMenuItem
+        data-action='copy'
+        disabled={!clip.canCopy}
+        aria-keyshortcuts={ariaKeys('Mod+C', { platform })}
+        onSelect={() => {
+          void clip.copy();
+        }}
+      >
+        {words.copy}
+        {keys('Mod+C')}
+      </ContextMenuItem>
+    </>
+  );
+}
+
+/** The colour of the selection, as a submenu of the pigments: each row is
+ *  the pigment's swatch and its name, the one in use marked. */
+function ColourRows(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const style = useStyle();
+  if (!('color' in style.values) || style.count === 0) return null;
+  const now = style.values.color;
+  const value =
+    now === MIXED || now === null || now === undefined ? '' : String(now);
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger data-action='colour'>
+        {words.colour}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className='min-w-44'>
+        <ContextMenuRadioGroup
+          value={value}
+          onValueChange={next => style.setStyle({ color: next as PaletteKey })}
+        >
+          {PIGMENTS.map(key => (
+            <ContextMenuRadioItem key={key} value={key} data-pigment={key}>
+              <span
+                aria-hidden='true'
+                className='size-3.5 shrink-0 rounded-soft border border-rule'
+                style={{ background: `var(--drawsmith-${key})` }}
+              />
+              {words.pigments[key]}
+            </ContextMenuRadioItem>
+          ))}
+        </ContextMenuRadioGroup>
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  );
+}
+
+/** "Reset route", only for an edge that has bends. */
+function RouteRow({ id }: { id: string }): React.JSX.Element | null {
+  const edge = useEdge(id);
+  if (!edge?.waypoints?.length) return null;
+  return <CommandRow command='clearWaypoints' />;
+}
+
+/** What is asked about: nothing (empty canvas), one edge, or elements. */
+function useSubject(
+  request: ContextMenuRequest | null
+): 'canvas' | 'edge' | 'many' {
+  const only =
+    request?.selection.length === 1 ? (request.selection[0] as string) : '';
+  const edge = useEdge(only);
+  if (!request || request.selection.length === 0) return 'canvas';
+  return edge ? 'edge' : 'many';
+}
+
+/** The rows for a request, by what it was asked about. */
+function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
+  const words = useEditorLabels();
+  const view = useViewport();
+  const registered = new Set(useCommands().map(c => c.name));
+  const row = (name: string, args?: unknown) =>
+    registered.has(name) ? (
+      <CommandRow key={name} command={name} args={args} />
+    ) : null;
+  const subject = useSubject(request);
+  if (subject === 'canvas')
+    return (
+      <>
+        <ActionRow action='selectAll' />
+        <ContextMenuItem data-action='fit' onSelect={() => view.fit()}>
+          {words.fit}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        {row('tidy')}
+        {row('autoLayout')}
+        {row('toggleGrid')}
+      </>
+    );
+  if (subject === 'edge') {
+    const only = request.selection[0] as string;
+    return (
+      <>
+        <ClipboardRows />
+        <ContextMenuSeparator />
+        <ColourRows />
+        <RouteRow id={only} />
+        <ActionRow action='copyStyle' />
+        <ActionRow action='pasteStyle' />
+        <ContextMenuSeparator />
+        <ActionRow action='delete' />
+      </>
+    );
+  }
+  return (
+    <>
+      <ClipboardRows />
+      {row('duplicate')}
+      <ContextMenuSeparator />
+      {row('connectSelected')}
+      <ColourRows />
+      {row('bringForward')}
+      {row('sendBackward')}
+      <ContextMenuSeparator />
+      <ActionRow action='copyStyle' />
+      <ActionRow action='pasteStyle' />
+      {row('group')}
+      {row('frameSelection')}
+      {row('setLocked')}
+      <ContextMenuSeparator />
+      <ActionRow action='delete' />
+    </>
+  );
+}
+
+/** Where the menu opens, in client pixels: at the pointer, or for a key
+ *  beside what it acts on (never over it), on the side the page reads
+ *  towards. A right-to-left menu opens towards the left of its point. */
+function pointOf(
+  request: ContextMenuRequest,
+  rtl: boolean
+): { x: number; y: number } {
+  const box = request.input === 'keyboard' ? request.anchor : undefined;
+  if (box)
+    return rtl
+      ? { x: box.x - 8 - MENU_WIDTH, y: box.y }
+      : { x: box.x + box.w + 8, y: box.y };
+  return {
+    x: rtl ? request.client.x - MENU_WIDTH : request.client.x,
+    y: request.client.y,
+  };
+}
+
+/** What `EditorContextMenu` takes. */
+export interface EditorContextMenuProps {
+  /** The rows, as a function of the request: absent, the rows for what
+   *  was asked about. */
+  children?: (request: ContextMenuRequest) => React.ReactNode;
+  className?: string;
+}
+
+/**
+ * The context menu the canvas asks for (a right click, a long press, the
+ * ContextMenu key or Shift+F10), drawn with the registry's context menu at
+ * the pointer, or beside the selection when asked for by key. Its rows
+ * follow what was asked about: an element, several, an edge or empty
+ * canvas; each command row reads its label, state and keys from the same
+ * hooks the bars do, and colour is a submenu of the pigments. Focus goes
+ * into the menu as it opens and back to the canvas when it closes.
+ */
+export function EditorContextMenu({
+  children,
+  className,
+}: EditorContextMenuProps): React.JSX.Element | null {
+  const { request, close } = useContextMenu();
+  const editor = useEditorSession();
+  const words = useEditorLabels();
+  const rtl = Direction.useDirection() === 'rtl';
+  const subject = useSubject(request);
+  const trigger = React.useRef<HTMLSpanElement>(null);
+  // A new request is a new menu, which takes focus again.
+  const count = React.useRef(0);
+  const seen = React.useRef<ContextMenuRequest | null>(null);
+  if (request && request !== seen.current) count.current += 1;
+  seen.current = request;
+
+  // The registry's context menu opens from a `contextmenu` event on its
+  // trigger, so the request is handed to it as one, at the point worked
+  // out above.
+  React.useLayoutEffect(() => {
+    const el = trigger.current;
+    if (!request || !el) return;
+    const at = pointOf(request, rtl);
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: Math.max(0, at.x),
+        clientY: at.y,
+      })
+    );
+  }, [request, rtl]);
+
+  if (!request) return null;
+  return (
+    <ContextMenu
+      key={count.current}
+      modal={false}
+      onOpenChange={open => {
+        if (open) return;
+        close();
+        // Focus goes back to the canvas, unless the press that closed the
+        // menu gave it to something else.
+        requestAnimationFrame(() => {
+          const now = document.activeElement;
+          if (!now || now === document.body || !now.isConnected)
+            editor?.focus();
+        });
+      }}
+    >
+      <ContextMenuTrigger asChild>
+        <span
+          ref={trigger}
+          aria-hidden='true'
+          className='pointer-events-none fixed top-0 size-0'
+        />
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        aria-label={words.menu(request.selection.length)}
+        data-subject={subject}
+        className={cn('w-[236px] min-w-0', className)}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          editor?.focus();
+        }}
+      >
+        {children ? children(request) : <Rows request={request} />}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}

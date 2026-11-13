@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "kind": "free",
+  "layout": "tree",
+  "nodes": [
+    { "id": "w", "label": "1 Website relaunch", "shape": "rect", "style": { "color": "indigo", "fontWeight": 600 } },
+    { "id": "w1", "label": "1.1 Discovery", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "w11", "label": "1.1.1 Stakeholder interviews", "shape": "rect" },
+    { "id": "w12", "label": "1.1.2 Analytics review", "shape": "rect" },
+    { "id": "w13", "label": "1.1.3 Content audit", "shape": "rect" },
+    { "id": "w2", "label": "1.2 Design", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "w21", "label": "1.2.1 Sitemap", "shape": "rect" },
+    { "id": "w22", "label": "1.2.2 Wireframes", "shape": "rect" },
+    { "id": "w23", "label": "1.2.3 Visual design", "shape": "rect" },
+    { "id": "w24", "label": "1.2.4 Design system", "shape": "rect" },
+    { "id": "w3", "label": "1.3 Build", "shape": "rect", "group": "g_build", "style": { "color": "teal" } },
+    { "id": "w31", "label": "1.3.1 Front end", "shape": "rect", "group": "g_build", "style": { "color": "sky" } },
+    { "id": "w311", "label": "1.3.1.1 Page templates", "shape": "rect", "group": "g_build" },
+    { "id": "w312", "label": "1.3.1.2 Components", "shape": "rect", "group": "g_build" },
+    { "id": "w32", "label": "1.3.2 Content migration", "shape": "rect", "group": "g_build", "style": { "color": "sky" } },
+    { "id": "w33", "label": "1.3.3 Search", "shape": "rect", "group": "g_build", "style": { "color": "sky" } },
+    { "id": "w4", "label": "1.4 Launch", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "w41", "label": "1.4.1 Accessibility audit", "shape": "rect" },
+    { "id": "w42", "label": "1.4.2 Redirects", "shape": "rect" },
+    { "id": "w43", "label": "1.4.3 Go-live", "shape": "rect" }
+  ],
+  "edges": [
+    { "id": "l1", "from": "w", "to": "w1", "toHead": "none" },
+    { "id": "l2", "from": "w1", "to": "w11", "toHead": "none" },
+    { "id": "l3", "from": "w1", "to": "w12", "toHead": "none" },
+    { "id": "l4", "from": "w1", "to": "w13", "toHead": "none" },
+    { "id": "l5", "from": "w", "to": "w2", "toHead": "none" },
+    { "id": "l6", "from": "w2", "to": "w21", "toHead": "none" },
+    { "id": "l7", "from": "w2", "to": "w22", "toHead": "none" },
+    { "id": "l8", "from": "w2", "to": "w23", "toHead": "none" },
+    { "id": "l9", "from": "w2", "to": "w24", "toHead": "none" },
+    { "id": "l10", "from": "w", "to": "w3", "toHead": "none" },
+    { "id": "l11", "from": "w3", "to": "w31", "toHead": "none" },
+    { "id": "l12", "from": "w31", "to": "w311", "toHead": "none" },
+    { "id": "l13", "from": "w31", "to": "w312", "toHead": "none" },
+    { "id": "l14", "from": "w3", "to": "w32", "toHead": "none" },
+    { "id": "l15", "from": "w3", "to": "w33", "toHead": "none" },
+    { "id": "l16", "from": "w", "to": "w4", "toHead": "none" },
+    { "id": "l17", "from": "w4", "to": "w41", "toHead": "none" },
+    { "id": "l18", "from": "w4", "to": "w42", "toHead": "none" },
+    { "id": "l19", "from": "w4", "to": "w43", "toHead": "none" }
+  ],
+  "groups": [
+    { "id": "g_build", "label": "Built by the agency" }
+  ]
+}

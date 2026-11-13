@@ -1,5 +1,6 @@
 /* Commands on the document's own fields, and on class and entity rows. */
 
+import { layoutOf } from '../model/layout-of';
 import type {
   Color,
   DiagramDoc,
@@ -67,7 +68,7 @@ export const setLayout: Command<LayoutArgs> = (ctx, args) =>
     ctx.doc.layout,
     'layout',
     args.layout,
-    ctx.doc.kind === 'mindmap' ? 'radial' : 'layered'
+    layoutOf({ ...ctx.doc, layout: undefined })
   );
 
 /** The grid styles the editor draws; `none` is no grid. */

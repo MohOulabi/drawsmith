@@ -35,6 +35,25 @@ describe('drawing on a server', () => {
     expect(html).toContain('Flowchart, left to right, with 3 steps');
   });
 
+  it('tells drawings with leaves stacked from those without', async () => {
+    const doc = {
+      version: 1,
+      kind: 'org',
+      nodes: ['h', 'a', 'b', 'c'].map(id => ({ id, label: id })),
+      edges: ['a', 'b', 'c'].map(id => ({ id: `e${id}`, from: 'h', to: id })),
+    };
+    const p = await prepareDiagram({ doc }, { stackLeaves: 2 });
+    expect(p.key).toBe(inputFingerprint(undefined, doc, undefined, 2));
+    expect(p.key).not.toBe(inputFingerprint(undefined, doc));
+    // Shown at once by a viewer given the same number, not by another.
+    const same = renderToString(
+      <Diagram doc={doc} stackLeaves={2} prepared={p} />
+    );
+    expect(same).toContain('data-drawsmith-status="ok"');
+    const other = renderToString(<Diagram doc={doc} prepared={p} />);
+    expect(other).not.toContain('data-drawsmith-status="ok"');
+  });
+
   it('ignores a drawing prepared from another input', async () => {
     const prepared = await prepareDiagram({ source: FLOW });
     const html = renderToString(

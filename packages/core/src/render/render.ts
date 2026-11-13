@@ -5,6 +5,7 @@
 
 import { coerceDoc } from '../coerce';
 import { type DiagramDescription, describeDoc } from '../describe';
+import { type FontSet, fontSetMeasurer, fontSetTheme } from '../font-set';
 import type { Geometry } from '../geometry';
 import { type EdgeRoutes, layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
@@ -17,6 +18,7 @@ import {
 import {
   buildScene,
   type Colors,
+  DEFAULT_THEME,
   type IconSet,
   type MeasureOptions,
   measure,
@@ -59,11 +61,20 @@ export interface RenderDiagramOptions {
   shapes?: ShapeRegistry;
   /** Measures text. Absent: the tables of the bundled "Inter Arabic", the
    *  font `@drawsmith/core/fonts.css` declares, so sizes are the same on
-   *  every engine. */
+   *  every engine. With `fontSet`, measures what the set does not. */
   measurer?: TextMeasurer;
+  /** The host's own fonts (`createFontSet` in `@drawsmith/core/fonts`):
+   *  text in their families, or in a theme key the set gives, is measured
+   *  from the set's tables, laid over `measurer` (or the bundled faces),
+   *  and the theme's stacks for the set's keys name its families first. */
+  fontSet?: FontSet;
   /** The size of nodes the document gives none, in place of the size of
    *  their text; see `MeasureOptions.nodeSize`. */
   nodeSize?: MeasureOptions['nodeSize'];
+  /** Tree layouts only: a parent with more leaf children than this sets
+   *  them in a column under it; see `LayoutDocOptions.stackLeaves`.
+   *  Absent: leaves stay in their row. */
+  stackLeaves?: number;
   /** The flow direction, in place of the document's own. Absent: the
    *  document's (Mermaid's header for Mermaid). */
   direction?: Direction;
@@ -145,7 +156,13 @@ export interface PreparedRender extends Omit<RenderOk, 'svg'> {
  *  the writing reads. */
 export type WritePreparedOptions = Pick<
   RenderDiagramOptions,
-  'colors' | 'theme' | 'title' | 'description' | 'idPrefix' | 'background'
+  | 'colors'
+  | 'theme'
+  | 'fontSet'
+  | 'title'
+  | 'description'
+  | 'idPrefix'
+  | 'background'
 >;
 
 /** A Mermaid type that is recognised but not drawn yet. */
@@ -198,6 +215,17 @@ let tables: TextMeasurer | undefined;
 function defaultMeasurer(): TextMeasurer {
   tables ??= createTableMeasurer(DEFAULT_FACES);
   return tables;
+}
+
+/** The theme to measure and draw with: the given one, with the font set's
+ *  keys naming its families first. */
+function themeOf(
+  options: Pick<RenderDiagramOptions, 'theme' | 'fontSet'>
+): Theme | undefined {
+  const set = options.fontSet;
+  return set && Object.keys(set.keys).length > 0
+    ? fontSetTheme(set, options.theme ?? DEFAULT_THEME)
+    : options.theme;
 }
 
 function messageOf(error: unknown): string {
@@ -296,15 +324,17 @@ async function prepare(
   if (doc.nodes.length === 0 && (doc.groups ?? []).length === 0)
     return { status: 'empty', reason: 'empty', warnings };
 
+  const theme = themeOf(options);
   // Layout routes to the outlines the scene draws: on the theme's corners.
   const shapes = withCorners(
     options.shapes ?? defaultShapeRegistry,
-    options.theme?.node.radii
+    theme?.node.radii
   );
+  const base = options.measurer ?? defaultMeasurer();
   const measured = measure(doc, {
     shapes,
-    measurer: options.measurer ?? defaultMeasurer(),
-    ...(options.theme ? { theme: options.theme } : {}),
+    measurer: options.fontSet ? fontSetMeasurer(options.fontSet, base) : base,
+    ...(theme ? { theme } : {}),
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
   });
@@ -312,6 +342,9 @@ async function prepare(
     shapes,
     worker: false,
     ...(options.routes ? { routes: options.routes } : {}),
+    ...(options.stackLeaves !== undefined
+      ? { stackLeaves: options.stackLeaves }
+      : {}),
   });
   for (const n of [...measured.notes, ...laid.notes])
     warnings.push({
@@ -331,7 +364,7 @@ async function prepare(
 
   const scene = buildScene(doc, measured, laid.geometry, {
     shapes,
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(theme ? { theme } : {}),
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),
@@ -401,7 +434,7 @@ export function writePrepared(
   return renderSvg(prepared.scene, {
     colors: options.colors ?? 'system',
     description: options.description ?? prepared.description.text,
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(themeOf(options) ? { theme: themeOf(options) } : {}),
     ...(options.title ? { title: options.title } : {}),
     ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
     ...(options.background === false ? { background: false } : {}),

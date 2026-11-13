@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "kind": "free",
+  "layout": "tree",
+  "nodes": [
+    { "id": "top", "label": "Checkout unavailable\nfor more than 5 minutes", "shape": "rect", "style": { "color": "rose", "fontWeight": 600 } },
+    { "id": "g1", "shape": "or", "w": 44, "h": 44 },
+    { "id": "app", "label": "Application tier down", "shape": "rect" },
+    { "id": "db", "label": "Database unreachable", "shape": "rect" },
+    { "id": "net", "label": "Load balancer fails", "shape": "rect" },
+    { "id": "g2", "shape": "summing", "w": 44, "h": 44 },
+    { "id": "pod_a", "label": "Zone A pods crash", "shape": "circle" },
+    { "id": "pod_b", "label": "Zone B pods crash", "shape": "circle" },
+    { "id": "g3", "shape": "or", "w": 44, "h": 44 },
+    { "id": "primary", "label": "Primary fails and\nfailover stalls", "shape": "rect" },
+    { "id": "creds", "label": "Credentials expire", "shape": "circle" },
+    { "id": "pool", "label": "Connection pool\nexhausted", "shape": "circle" },
+    { "id": "g4", "shape": "summing", "w": 44, "h": 44 },
+    { "id": "lb_hw", "label": "Active node fails", "shape": "circle" },
+    { "id": "lb_standby", "label": "Standby not\nin sync", "shape": "triangle" }
+  ],
+  "edges": [
+    { "id": "f1", "from": "top", "to": "g1", "toHead": "none" },
+    { "id": "f2", "from": "g1", "to": "app", "toHead": "none" },
+    { "id": "f3", "from": "g1", "to": "db", "toHead": "none" },
+    { "id": "f4", "from": "g1", "to": "net", "toHead": "none" },
+    { "id": "f5", "from": "app", "to": "g2", "toHead": "none" },
+    { "id": "f6", "from": "g2", "to": "pod_a", "toHead": "none" },
+    { "id": "f7", "from": "g2", "to": "pod_b", "toHead": "none" },
+    { "id": "f8", "from": "db", "to": "g3", "toHead": "none" },
+    { "id": "f9", "from": "g3", "to": "primary", "toHead": "none" },
+    { "id": "f10", "from": "g3", "to": "creds", "toHead": "none" },
+    { "id": "f11", "from": "g3", "to": "pool", "toHead": "none" },
+    { "id": "f12", "from": "net", "to": "g4", "toHead": "none" },
+    { "id": "f13", "from": "g4", "to": "lb_hw", "toHead": "none" },
+    { "id": "f14", "from": "g4", "to": "lb_standby", "toHead": "none" }
+  ]
+}

@@ -19,6 +19,22 @@ describe('renderDiagram', () => {
     expect(result.doc.nodes.map(n => n.id)).toEqual(['A', 'B', 'C']);
   });
 
+  it('lays an org chart out as a tree, stacking leaves when asked', async () => {
+    const doc = {
+      version: 1,
+      kind: 'org',
+      nodes: ['h', 'a', 'b', 'c'].map(id => ({ id, label: id })),
+      edges: ['a', 'b', 'c'].map(id => ({ id: `e${id}`, from: 'h', to: id })),
+    };
+    const row = await prepareRender(doc);
+    const stacked = await prepareRender(doc, { stackLeaves: 2 });
+    if (row.status !== 'ok' || stacked.status !== 'ok') throw new Error('no');
+    const x = (g: typeof row.geometry, id: string) =>
+      g.nodes.find(n => n.id === id)?.x;
+    expect(x(row.geometry, 'a')).not.toBe(x(row.geometry, 'c'));
+    expect(x(stacked.geometry, 'a')).toBe(x(stacked.geometry, 'c'));
+  });
+
   it('gives the same bytes every time', async () => {
     const a = await renderDiagram(FLOW);
     const b = await renderDiagram(FLOW);

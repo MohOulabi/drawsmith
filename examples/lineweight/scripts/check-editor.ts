@@ -1,0 +1,960 @@
+// Builds the gallery, serves it, and drives its editor page (the registry's
+// editor shell round a sample flowchart) in headless Chrome: in each of the
+// four states (Galley and Lampblack, English and Arabic) no console errors,
+// axe clean, contrast, and a ring in the hand on every tab stop; then, in
+// English and in Arabic, every part by pointer and by key: the tools, a
+// shape armed and placed, dragged in and added by keyboard with the node
+// equal in outline to its preview, undo and redo, align from the bar, the
+// zoom control and its menu, the context menu on a node, an edge and empty
+// canvas by right click and by Shift+F10 with focus given back, the command
+// palette by Mod+K, F6 round the regions, the arrow keys mirrored, and the
+// side columns over the canvas in a narrow editor; and nothing moving under
+// reduced motion. Pictures of the four states go to the folder given with
+// --pictures (or a temporary one).
+//
+//   bun scripts/check-editor.ts                      (from examples/lineweight)
+//   bun scripts/check-editor.ts --pictures /some/folder
+
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  CTRL,
+  type Driver,
+  ENGINE_NAME,
+  type Key,
+  META,
+  missing,
+  openBrowser,
+  type Point,
+  SHIFT,
+  serveFolder,
+} from '../../react-vite/scripts/browser.ts';
+import {
+  createChecks,
+  startWatchdog,
+} from '../../react-vite/scripts/checks.ts';
+import {
+  buildExample,
+  WAIT_MS,
+  waitInPage,
+} from '../../react-vite/scripts/chrome.ts';
+import {
+  contrastProblems,
+  focus as focusIn,
+  js,
+  KEYS,
+  press as pressIn,
+  ringOfFocused,
+} from './page-checks.ts';
+
+const HERE = join(import.meta.dir, '..');
+const WIDTH = 1440;
+const HEIGHT = 900;
+const F6: Key = { key: 'F6', code: 'F6', keyCode: 117 };
+
+function argument(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const absent = await missing('chrome');
+if (absent) {
+  console.log(`${absent}: editor check SKIPPED`);
+  process.exit(0);
+}
+
+const pictures =
+  argument('pictures') ?? mkdtempSync(join(tmpdir(), 'lineweight-editor-'));
+mkdirSync(pictures, { recursive: true });
+
+const DIST = buildExample(HERE);
+const server = serveFolder(DIST);
+const browser: Driver = await openBrowser('chrome', {
+  width: WIDTH,
+  height: HEIGHT,
+});
+const stopWatchdog = startWatchdog('lineweight editor check', async () => {
+  await browser.close();
+  server.stop();
+});
+const checks = createChecks('chrome');
+const { check } = checks;
+const until = waitInPage(e => browser.evaluate(e));
+console.log(`${ENGINE_NAME.chrome}: ${browser.version}`);
+
+const AXE = await Bun.file(
+  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
+).text();
+
+const press = (key: Key, modifiers = 0): Promise<void> =>
+  pressIn(browser, key, modifiers);
+const focus = (selector: string): Promise<void> => focusIn(browser, selector);
+const evaluate = <T>(source: string): Promise<T> => browser.evaluate<T>(source);
+
+const NODES = '.drawsmith-diagram [data-drawsmith-kind=node]';
+const MENU = '[data-slot=context-menu-content]';
+const DIALOG = '[data-slot=dialog-content]';
+
+/** The middle of what `selector` finds, in client pixels. */
+function centreOf(selector: string): Promise<Point> {
+  return evaluate<Point>(`(() => {
+    const e = document.querySelector(${js(selector)});
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const r = e.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+}
+
+/** The box a node's outline is drawn in, in client pixels. */
+function nodeBox(
+  id: string
+): Promise<{ left: number; right: number; top: number; bottom: number }> {
+  return evaluate(`(() => {
+    const r = document.querySelector(${js(`${NODES}[data-drawsmith-id="${id}"] .drawsmith-shape`)}).getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  })()`);
+}
+
+async function nodeCentre(id: string): Promise<Point> {
+  const b = await nodeBox(id);
+  return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
+}
+
+/** Where a node's outline starts, in canvas units, from its transform. */
+function nodeX(id: string): Promise<number> {
+  return evaluate<number>(`(() => {
+    const g = document.querySelector(${js(`${NODES}[data-drawsmith-id="${id}"] .drawsmith-shape`)});
+    return Number(/translate\\(([-\\d.]+)/.exec(g.getAttribute('transform'))[1]);
+  })()`);
+}
+
+/** A point on the longest edge's line, away from its ends and from the
+ *  connection points a node near the pointer shows, in client pixels. */
+function edgePoint(): Promise<Point> {
+  return evaluate<Point>(`(() => {
+    const paths = [...document.querySelectorAll('.drawsmith-diagram [data-drawsmith-kind=edge] path')];
+    const path = paths.sort((a, b) => b.getTotalLength() - a.getTotalLength())[0];
+    const p = path.getPointAtLength(path.getTotalLength() * 0.5);
+    const m = path.getScreenCTM();
+    return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
+  })()`);
+}
+
+/** A point on the canvas with nothing drawn and nothing floating there. */
+function emptyPoint(): Promise<Point> {
+  return evaluate<Point>(`(() => {
+    const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect();
+    for (let fy = 0.12; fy < 0.9; fy += 0.07)
+      for (let fx = 0.1; fx < 0.9; fx += 0.07) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        const el = document.elementFromPoint(x, y);
+        if (el && el.closest('.drawsmith-canvas') && !el.closest('[data-drawsmith-kind]')) {
+          let clear = true;
+          for (let dx = -40; dx <= 40 && clear; dx += 20)
+            for (let dy = -40; dy <= 40 && clear; dy += 20) {
+              const near = document.elementFromPoint(x + dx, y + dy);
+              if (!near || !near.closest('.drawsmith-canvas') || near.closest('[data-drawsmith-kind]')) clear = false;
+            }
+          if (clear) return { x, y };
+        }
+      }
+    throw new Error('no empty point on the canvas');
+  })()`);
+}
+
+async function click(at: Point, modifiers = 0): Promise<void> {
+  await browser.mouse('move', at, { modifiers });
+  await browser.mouse('down', at, { clickCount: 1, modifiers });
+  await browser.mouse('up', at, { clickCount: 1, modifiers });
+  await Bun.sleep(60);
+}
+
+async function rightClick(at: Point): Promise<void> {
+  await browser.mouse('move', at);
+  await browser.mouse('down', at, { button: 'right', clickCount: 1 });
+  await browser.mouse('up', at, { button: 'right', clickCount: 1 });
+  await Bun.sleep(80);
+}
+
+async function drag(from: Point, to: Point): Promise<void> {
+  await browser.mouse('move', from);
+  await browser.mouse('down', from, { clickCount: 1 });
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12;
+    await browser.mouse(
+      'move',
+      { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
+      { pressed: true }
+    );
+    await Bun.sleep(16);
+  }
+  await browser.mouse('up', to, { clickCount: 1 });
+  await Bun.sleep(80);
+}
+
+const nodeIds = (): Promise<string[]> =>
+  evaluate<string[]>(
+    `[...document.querySelectorAll(${js(NODES)})].map(n => n.dataset.drawsmithId)`
+  );
+
+/** The node added since `before`, once it is drawn. */
+async function added(before: string[]): Promise<string | undefined> {
+  await until(
+    `document.querySelectorAll(${js(NODES)}).length > ${before.length}`,
+    3000
+  );
+  const now = await nodeIds();
+  return now.find(id => !before.includes(id));
+}
+
+/** The region focus is in: toolbar, rail, lists, canvas or panels. */
+const regionOfFocus = (): Promise<string> =>
+  evaluate<string>(
+    "document.activeElement?.closest('[data-editor-region]')?.dataset.editorRegion ?? (document.activeElement?.tagName ?? 'none')"
+  );
+
+const canvasFocused = (): Promise<boolean> =>
+  evaluate<boolean>(
+    "document.activeElement?.classList.contains('drawsmith-diagram') ?? false"
+  );
+
+const pressed = (selector: string): Promise<string | null> =>
+  evaluate<string | null>(
+    `document.querySelector(${js(selector)})?.getAttribute('aria-pressed') ?? null`
+  );
+
+const disabled = (selector: string): Promise<boolean> =>
+  evaluate<boolean>(
+    `document.querySelector(${js(selector)})?.getAttribute('aria-disabled') === 'true'`
+  );
+
+async function load(query: string): Promise<boolean> {
+  browser.errors.length = 0;
+  await browser.goto(`${server.origin}/editor.html${query}`);
+  const ready = await until(
+    `document.readyState === 'complete' && document.querySelectorAll(${js(NODES)}).length >= 7`,
+    WAIT_MS
+  );
+  await browser.evaluate('document.fonts.ready.then(() => true)');
+  await Bun.sleep(500);
+  return ready;
+}
+
+/** Closes whatever floats and gives the canvas focus with nothing
+ *  selected. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    if (!(await exists(`${MENU}, ${DIALOG}, [data-slot=popover-content]`)))
+      break;
+    await press(KEYS.Escape);
+    await Bun.sleep(150);
+  }
+  await click(await emptyPoint());
+  await press(KEYS.Escape);
+}
+
+const exists = (selector: string): Promise<boolean> =>
+  evaluate<boolean>(`!!document.querySelector(${js(selector)})`);
+
+const STATES = [
+  { name: 'light', query: '', rtl: false },
+  { name: 'dark', query: '?theme=dark', rtl: false },
+  { name: 'ar', query: '?lang=ar', rtl: true },
+  { name: 'dark-ar', query: '?theme=dark&lang=ar', rtl: true },
+];
+
+const mac = await evaluate<boolean>(
+  "navigator.platform.startsWith('Mac') || /Mac OS X/.test(navigator.userAgent)"
+);
+const MOD = mac ? META : CTRL;
+
+try {
+  for (const state of STATES) {
+    console.log(`\n-- ${state.name}`);
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    check(
+      `${state.name}: the page loads and the canvas draws the sample`,
+      await load(state.query)
+    );
+    const root = await evaluate<{ theme: string; dir: string }>(
+      "({ theme: document.documentElement.dataset.theme, dir: document.querySelector('[data-slot=editor]').dir })"
+    );
+    check(
+      `${state.name}: the editor is in its theme and direction`,
+      root.theme === (state.name.startsWith('dark') ? 'dark' : 'light') &&
+        root.dir === (state.rtl ? 'rtl' : 'ltr'),
+      JSON.stringify(root)
+    );
+    writeFileSync(
+      join(pictures, `editor-${state.name}.png`),
+      await browser.screenshot()
+    );
+
+    await browser.evaluate(AXE);
+    const violations = await evaluate<
+      { id: string; nodes: number; help: string; targets: string }[]
+    >(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ') })))"
+    );
+    check(
+      `${state.name}: axe finds no violations`,
+      violations.length === 0,
+      violations
+        .map(v => `${v.id} x${v.nodes} (${v.help}): ${v.targets}`)
+        .join('; ')
+    );
+    const contrast = await contrastProblems(browser);
+    check(
+      `${state.name}: text at 4.5 to 1 (large 3 to 1), control borders at 3 to 1`,
+      contrast.length === 0,
+      contrast.slice(0, 6).join('; ')
+    );
+
+    // Every stop Tab reaches has a ring in the hand.
+    await browser.evaluate(
+      "(() => { const s = document.createElement('span'); s.tabIndex = -1; document.body.prepend(s); s.focus(); s.addEventListener('blur', () => s.remove()); })()"
+    );
+    const rings: string[] = [];
+    const seen = new Set<string>();
+    let stops = 0;
+    for (let i = 0; i < 60; i++) {
+      await press(KEYS.Tab);
+      const at = await evaluate<string>(
+        "(() => { const e = document.activeElement; if (!e || e === document.body) return ''; const r = e.getBoundingClientRect(); return e.tagName + (e.id || '') + ':' + Math.round(r.left) + ',' + Math.round(r.top); })()"
+      );
+      if (!at || seen.has(at)) break;
+      seen.add(at);
+      stops++;
+      const ring = await ringOfFocused(browser);
+      if (!ring.inDiagram && !ring.ok) rings.push(`${ring.name} (${ring.why})`);
+    }
+    check(
+      `${state.name}: every one of ${stops} tab stops has a hand-coloured ring at 3 to 1`,
+      stops >= 6 && rings.length === 0,
+      rings.slice(0, 6).join('; ')
+    );
+    check(
+      `${state.name}: no console errors or warnings`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // With no slot filled, the shell is still a whole editor.
+  console.log('\n-- no slot filled');
+  await browser.setScreen({
+    width: WIDTH,
+    height: HEIGHT,
+    scale: 1,
+    mobile: false,
+  });
+  const bareLoaded = await load('?bare');
+  await browser.evaluate(AXE);
+  const bareAxe = await evaluate<string[]>(
+    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id))"
+  );
+  const bareParts = await evaluate<{ toggles: number; columns: number }>(
+    "({ toggles: document.querySelectorAll('[data-toggle=lists], [data-toggle=panels], [data-toggle=text]').length, columns: document.querySelectorAll('[data-editor-region=lists], [data-editor-region=panels]').length })"
+  );
+  await click(await emptyPoint());
+  await press(KEYS.K, MOD);
+  const barePalette = await until(
+    "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+    3000
+  );
+  await press(KEYS.Escape);
+  writeFileSync(join(pictures, 'editor-bare.png'), await browser.screenshot());
+  check(
+    'with no slot filled the shell draws the bar, the rail and the canvas, with no column or toggle, and works',
+    bareLoaded &&
+      bareAxe.length === 0 &&
+      bareParts.toggles === 0 &&
+      bareParts.columns === 0 &&
+      barePalette &&
+      browser.errors.length === 0,
+    JSON.stringify({
+      bareAxe,
+      bareParts,
+      barePalette,
+      errors: browser.errors.slice(0, 2),
+    })
+  );
+
+  for (const state of [STATES[0], STATES[3]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    const next = state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight;
+    const back = state.rtl ? KEYS.ArrowRight : KEYS.ArrowLeft;
+    console.log(`\n-- driven, ${tag}`);
+    await load(state.query);
+
+    // The tools, by pointer.
+    await click(await centreOf('[data-tool=connect]'));
+    const connectOn = await pressed('[data-tool=connect]');
+    await click(await centreOf('[data-tool=select]'));
+    check(
+      `${tag}: a tool is chosen by pointer and shown pressed`,
+      connectOn === 'true' && (await pressed('[data-tool=select]')) === 'true',
+      `connect ${connectOn}`
+    );
+
+    // The tools, by key: one tab stop, Up and Down through the rail.
+    await focus('[data-tool=select]');
+    for (let i = 0; i < 20; i++) {
+      if (
+        await evaluate<boolean>(
+          "document.activeElement?.dataset.tool === 'connect'"
+        )
+      )
+        break;
+      await press(KEYS.ArrowDown);
+    }
+    await press(KEYS.Enter);
+    const connectByKey = await pressed('[data-tool=connect]');
+    await press(KEYS.ArrowDown);
+    await press(KEYS.Space);
+    const manyByKey = await pressed('[data-tool=connectMany]');
+    await focus('[data-tool=select]');
+    await press(KEYS.Enter);
+    check(
+      `${tag}: each tool is chosen by key in the rail`,
+      connectByKey === 'true' &&
+        manyByKey === 'true' &&
+        (await pressed('[data-tool=select]')) === 'true',
+      `connect ${connectByKey}, many ${manyByKey}`
+    );
+
+    // Arm a shape, place it, and the node is its preview.
+    let before = await nodeIds();
+    await click(await centreOf('[role=toolbar] [data-shape=rect]'));
+    const armed = await pressed('[role=toolbar] [data-shape=rect]');
+    await click(await emptyPoint());
+    const placed = await added(before);
+    const outline = await evaluate<{ preview: string; node: string }>(`({
+      preview: document.querySelector('[role=toolbar] [data-shape=rect] [data-slot=shape-preview] path')?.getAttribute('d'),
+      node: document.querySelector(${js(`${NODES}[data-drawsmith-id="${placed}"] .drawsmith-shape path`)})?.getAttribute('d'),
+    })`);
+    check(
+      `${tag}: a shape is armed (shown pressed), placed by a click, and the node is its preview in outline`,
+      armed === 'true' &&
+        placed !== undefined &&
+        outline.preview === outline.node &&
+        (await pressed('[role=toolbar] [data-shape=rect]')) === 'false',
+      `armed ${armed}, placed ${placed}, ${outline.preview} / ${outline.node}`
+    );
+
+    // Escape lets go of an armed shape.
+    await click(await centreOf('[role=toolbar] [data-shape=round]'));
+    const roundArmed = await pressed('[role=toolbar] [data-shape=round]');
+    await press(KEYS.Escape);
+    check(
+      `${tag}: Escape lets go of an armed shape`,
+      roundArmed === 'true' &&
+        (await pressed('[role=toolbar] [data-shape=round]')) === 'false',
+      `armed ${roundArmed}, focus ${await regionOfFocus()}`
+    );
+
+    // Dragged in.
+    before = await nodeIds();
+    await drag(
+      await centreOf('[role=toolbar] [data-shape=diamond]'),
+      await emptyPoint()
+    );
+    const dragged = await added(before);
+    check(
+      `${tag}: a shape dragged in from the rail is placed where it is let go`,
+      dragged !== undefined &&
+        (await exists(
+          `${NODES}[data-drawsmith-id="${dragged}"] [data-drawsmith-shape=diamond]`
+        )),
+      `added ${dragged}`
+    );
+
+    // Added by keyboard, in the middle of the view, with the canvas
+    // focused so typing names it.
+    before = await nodeIds();
+    await focus('[role=toolbar] [data-shape=ellipse]');
+    await press(KEYS.Enter);
+    const keyed = await added(before);
+    check(
+      `${tag}: Enter on a shape adds one and gives the canvas focus`,
+      keyed !== undefined && (await canvasFocused()),
+      `added ${keyed}, focus ${await regionOfFocus()}`
+    );
+
+    // Every shape, from the popover, searched and added by keyboard.
+    before = await nodeIds();
+    await focus('[data-action=more-shapes]');
+    await press(KEYS.Enter);
+    const popover = await until(
+      "document.activeElement?.dataset.slot === 'shape-search'",
+      3000
+    );
+    const listed = await evaluate<number>(
+      "document.querySelectorAll('[data-slot=popover-content] [role=option]').length"
+    );
+    await browser.insertText('cloud');
+    await until(
+      "document.querySelectorAll('[data-slot=popover-content] [role=option]').length === 1",
+      3000
+    );
+    await press(KEYS.Enter);
+    const cloud = await added(before);
+    await until("!document.querySelector('[data-slot=popover-content]')", 3000);
+    check(
+      `${tag}: More shapes lists every shape, finds one by name and adds it by Enter`,
+      popover &&
+        listed > 40 &&
+        cloud !== undefined &&
+        (await exists(
+          `${NODES}[data-drawsmith-id="${cloud}"] [data-drawsmith-shape=cloud]`
+        )) &&
+        !(await exists('[data-slot=popover-content]')),
+      `open ${popover}, listed ${listed}, added ${cloud}`
+    );
+    await focus('[data-action=more-shapes]');
+    await press(KEYS.Enter);
+    await until(
+      "document.activeElement?.dataset.slot === 'shape-search'",
+      3000
+    );
+    await press(KEYS.Escape);
+    await until("!document.querySelector('[data-slot=popover-content]')", 3000);
+    check(
+      `${tag}: Escape closes More shapes and gives focus back to its button`,
+      await until(
+        "document.activeElement?.dataset.action === 'more-shapes'",
+        2000
+      )
+    );
+
+    // Undo and redo, from the bar.
+    const count = (await nodeIds()).length;
+    await click(await centreOf('[data-action=undo]'));
+    const afterUndo = (await nodeIds()).length;
+    await click(await centreOf('[data-action=redo]'));
+    await until(
+      `document.querySelectorAll(${js(NODES)}).length === ${count}`,
+      2000
+    );
+    check(
+      `${tag}: undo and redo from the bar take a step back and forward`,
+      afterUndo === count - 1 && (await nodeIds()).length === count,
+      `${count} > ${afterUndo} > ${(await nodeIds()).length}`
+    );
+
+    // Align two nodes from the bar: disabled with one, enabled with two.
+    await settle();
+    await click(await nodeCentre('cart'));
+    const alignOne = await disabled('[data-command=align-left]');
+    await click(await nodeCentre('release'), SHIFT);
+    const alignTwo = await disabled('[data-command=align-left]');
+    await click(await centreOf('[data-command=align-left]'));
+    await Bun.sleep(300);
+    const [cartX, releaseX] = [await nodeX('cart'), await nodeX('release')];
+    check(
+      `${tag}: align is disabled for one node, enabled for two, and lines them up from the bar`,
+      alignOne && !alignTwo && cartX === releaseX,
+      `one ${alignOne}, two ${alignTwo}, x ${cartX} / ${releaseX}`
+    );
+    await click(await centreOf('[data-action=undo]'));
+
+    // The zoom control: in, the menu, a preset, and the menu by key.
+    const readout = '[data-slot=zoom-readout]';
+    const zoomBefore = await evaluate<string>(
+      `document.querySelector(${js(readout)}).textContent`
+    );
+    await click(
+      await centreOf('[data-slot=zoom-control] button:nth-of-type(3)')
+    );
+    const zoomIn = await evaluate<string>(
+      `document.querySelector(${js(readout)}).textContent`
+    );
+    await click(await centreOf(readout));
+    await until(
+      '!!document.querySelector("[data-slot=dropdown-menu-content]")',
+      3000
+    );
+    await click(
+      await centreOf('[data-slot=dropdown-menu-radio-item]:nth-of-type(3)')
+    );
+    await until(
+      '!document.querySelector("[data-slot=dropdown-menu-content]")',
+      3000
+    );
+    await until(
+      `/100/.test(document.querySelector(${js(readout)}).textContent)`,
+      2000
+    );
+    const zoomActual = await evaluate<string>(
+      `document.querySelector(${js(readout)}).textContent`
+    );
+    await focus(readout);
+    await press(KEYS.Enter);
+    const zoomMenu = await until(
+      "!!document.activeElement?.closest('[data-slot=dropdown-menu-content]')",
+      3000
+    );
+    await press(KEYS.Escape);
+    check(
+      `${tag}: the zoom control zooms in, sets a zoom from its menu, and its menu opens by key and gives focus back`,
+      zoomIn !== zoomBefore &&
+        /100/.test(zoomActual) &&
+        zoomMenu &&
+        (await until(
+          "document.activeElement?.dataset.slot === 'zoom-readout'",
+          2000
+        )),
+      `${zoomBefore} > ${zoomIn} > ${zoomActual}, menu ${zoomMenu}`
+    );
+    // Panning does not touch the zoom control.
+    const changes = await evaluate<number>(`(() => {
+      window.__zoomChanges = 0;
+      const ob = new MutationObserver(m => { window.__zoomChanges += m.length; });
+      ob.observe(document.querySelector('[data-slot=zoom-readout]'), { subtree: true, childList: true, characterData: true });
+      window.__zoomObserver = ob;
+      return 0;
+    })()`);
+    const at = await emptyPoint();
+    for (let i = 0; i < 10; i++) await browser.wheel(at, 0, 30);
+    await Bun.sleep(300);
+    const panned = await evaluate<number>(
+      '(() => { window.__zoomObserver.disconnect(); return window.__zoomChanges; })()'
+    );
+    // Fit again, so what follows finds the sample where it was.
+    await click(
+      await centreOf('[data-slot=zoom-control] button:nth-of-type(4)')
+    );
+    await Bun.sleep(300);
+    check(
+      `${tag}: panning leaves the zoom control alone`,
+      changes === 0 && panned === 0,
+      `${panned} changes`
+    );
+
+    // The context menu, by right click and by Shift+F10, on a node, an
+    // edge and empty canvas, with focus given back to the canvas.
+    await settle();
+    const subjects: string[] = [];
+    for (const [what, where] of [
+      ['node', () => nodeCentre('checkout')],
+      ['edge', edgePoint],
+      ['canvas', emptyPoint],
+    ] as const) {
+      await rightClick(await where());
+      const open = await until(`!!document.querySelector(${js(MENU)})`, 3000);
+      const subject = await evaluate<string>(
+        `document.querySelector(${js(MENU)})?.dataset.subject ?? ''`
+      );
+      const inside = await until(
+        `!!document.activeElement?.closest(${js(MENU)})`,
+        2000
+      );
+      if (what === 'node') {
+        await press(KEYS.ArrowDown);
+        await picture(`editor-${tag}-menu`);
+      }
+      await press(KEYS.Escape);
+      await until(`!document.querySelector(${js(MENU)})`, 3000);
+      const back = await until(
+        "document.activeElement?.classList.contains('drawsmith-diagram')",
+        2000
+      );
+      check(
+        `${tag}: a right click on ${what} opens its menu, focus inside, Escape gives it back to the canvas`,
+        open && subject === (what === 'node' ? 'many' : what) && inside && back,
+        `open ${open}, subject ${subject}, inside ${inside}, back ${back}`
+      );
+      subjects.push(subject);
+    }
+    for (const [what, select] of [
+      ['node', async () => click(await nodeCentre('checkout'))],
+      ['edge', async () => click(await edgePoint())],
+      ['canvas', async () => settle()],
+    ] as const) {
+      await select();
+      await press(KEYS.F10, SHIFT);
+      const open = await until(`!!document.querySelector(${js(MENU)})`, 3000);
+      const placed = await evaluate<{
+        subject: string;
+        left: number;
+        right: number;
+      }>(`(() => {
+        const m = document.querySelector(${js(MENU)});
+        const r = m.getBoundingClientRect();
+        return { subject: m.dataset.subject, left: r.left, right: r.right };
+      })()`);
+      let beside = true;
+      if (what === 'node') {
+        const box = await nodeBox('checkout');
+        beside = state.rtl
+          ? placed.right <= box.left + 1
+          : placed.left >= box.right - 1;
+      }
+      await press(KEYS.Escape);
+      await until(`!document.querySelector(${js(MENU)})`, 3000);
+      const back = await until(
+        "document.activeElement?.classList.contains('drawsmith-diagram')",
+        2000
+      );
+      check(
+        `${tag}: Shift+F10 with ${what} ${what === 'canvas' ? 'in view' : 'selected'} opens its menu${what === 'node' ? ' beside it' : ''}, and Escape gives focus back`,
+        open &&
+          placed.subject === (what === 'node' ? 'many' : what) &&
+          beside &&
+          back,
+        `open ${open}, ${JSON.stringify(placed)}, back ${back}`
+      );
+    }
+
+    // Colour from the menu's submenu of pigments.
+    await settle();
+    await rightClick(await nodeCentre('cart'));
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await click(await centreOf('[data-action=colour]'));
+    await until(
+      '!!document.querySelector("[data-slot=context-menu-sub-content]")',
+      3000
+    );
+    const subSide = await evaluate<string>(
+      'document.querySelector("[data-slot=context-menu-sub-content]").dataset.side'
+    );
+    await click(await centreOf('[data-pigment=rose]'));
+    await until(`!document.querySelector(${js(MENU)})`, 3000);
+    const stroke = await evaluate<string>(
+      `document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"] .drawsmith-shape path`)}).getAttribute('stroke')`
+    );
+    check(
+      `${tag}: the colour submenu opens ${state.rtl ? 'left' : 'right'} and colours the node in the pigment`,
+      stroke === 'var(--drawsmith-rose)' &&
+        subSide === (state.rtl ? 'left' : 'right'),
+      `stroke ${stroke}, side ${subSide}`
+    );
+    await click(await centreOf('[data-action=undo]'));
+
+    // The command palette by Mod+K: a command found and run.
+    await settle();
+    await click(await nodeCentre('cart'));
+    await click(await nodeCentre('release'), SHIFT);
+    await press(KEYS.K, MOD);
+    const paletteOpen = await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    const query = state.rtl ? 'محاذاة' : 'align';
+    await browser.insertText(query);
+    const found = await until(
+      `(() => { const i = document.querySelector('[data-slot=command-item][data-selected=true]'); return !!i && i.textContent.toLowerCase().includes(${js(query)}) && !!i.querySelector('mark'); })()`,
+      3000
+    );
+    await picture(`editor-${tag}-palette`);
+    await press(KEYS.Enter);
+    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await Bun.sleep(300);
+    const lined = (await nodeX('cart')) === (await nodeX('release'));
+    check(
+      `${tag}: the palette opens by ${mac ? 'Cmd' : 'Ctrl'}+K, finds a command with its letters marked, runs it, and gives focus back`,
+      paletteOpen && found && lined && (await canvasFocused()),
+      `open ${paletteOpen}, found ${found}, ran ${lined}, focus ${await regionOfFocus()}`
+    );
+    await click(await centreOf('[data-action=undo]'));
+    await click(await centreOf('[data-action=commands]'));
+    await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    await press(KEYS.Escape);
+    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    check(
+      `${tag}: the palette opened from its button closes by Escape back to it`,
+      await until("document.activeElement?.dataset.action === 'commands'", 2000)
+    );
+
+    // F6 round the regions, and Shift+F6 back.
+    await settle();
+    const round: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      await press(F6);
+      round.push(await regionOfFocus());
+    }
+    await press(F6, SHIFT);
+    const backOne = await regionOfFocus();
+    check(
+      `${tag}: F6 goes round the regions and Shift+F6 goes back`,
+      round.join() === 'panels,toolbar,rail,lists,canvas' &&
+        backOne === 'lists',
+      `${round.join(' > ')}, back ${backOne}`
+    );
+
+    // The arrow keys follow the page's direction in the bars.
+    for (const [name, first, second] of [
+      ['document bar', '[data-action=undo]', 'redo'],
+      [
+        'zoom control',
+        '[data-slot=zoom-control] button:nth-of-type(1)',
+        'zoom-readout',
+      ],
+    ] as const) {
+      await focus(first);
+      await press(back);
+      const wrong = await evaluate<string>(
+        "document.activeElement?.dataset.action ?? document.activeElement?.dataset.slot ?? ''"
+      );
+      await focus(first);
+      await press(next);
+      const right = await evaluate<string>(
+        "document.activeElement?.dataset.action ?? document.activeElement?.dataset.slot ?? ''"
+      );
+      check(
+        `${tag}: in the ${name}, ${next.key} moves on as read and ${back.key} does not`,
+        right === second && wrong !== second,
+        `next ${right}, back ${wrong}`
+      );
+    }
+
+    // The text view switch.
+    await click(await centreOf('[data-toggle=text]'));
+    const text = await evaluate<string>(
+      "document.querySelector('[data-editor-region=canvas] pre')?.textContent ?? ''"
+    );
+    await click(await centreOf('[data-toggle=text]'));
+    check(
+      `${tag}: the text switch shows the diagram as Mermaid and back`,
+      text.startsWith('flowchart') &&
+        !(await exists('[data-editor-region=canvas] pre')),
+      text.split('\n')[0]
+    );
+
+    // A narrow editor opens its side columns over the canvas.
+    await browser.setScreen({
+      width: 640,
+      height: 800,
+      scale: 1,
+      mobile: false,
+    });
+    const narrow = await until(
+      '!!document.querySelector("[data-slot=editor-frame][data-narrow]")',
+      3000
+    );
+    const hiddenAtFirst = await evaluate<boolean>(
+      "document.querySelector('[data-editor-region=lists]').hidden && document.querySelector('[data-editor-region=panels]').hidden"
+    );
+    await click(await centreOf('[data-toggle=panels]'));
+    const over = await evaluate<{
+      shown: boolean;
+      position: string;
+      overlaps: boolean;
+    }>(`(() => {
+      const p = document.querySelector('[data-editor-region=panels]');
+      const c = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect();
+      const r = p.getBoundingClientRect();
+      return { shown: !p.hidden, position: getComputedStyle(p).position, overlaps: r.left < c.right && r.right > c.left };
+    })()`);
+    await picture(`editor-${tag}-narrow`);
+    await press(KEYS.Escape);
+    const closedByEscape = await evaluate<boolean>(
+      "document.querySelector('[data-editor-region=panels]').hidden"
+    );
+    const focusAfter = await canvasFocused();
+    await click(await centreOf('[data-toggle=lists]'));
+    const listsOpen = await evaluate<boolean>(
+      "!document.querySelector('[data-editor-region=lists]').hidden"
+    );
+    const canvasBox = await evaluate<Point>(`(() => {
+      const c = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect();
+      return { x: ${state.rtl ? 'c.left + 40' : 'c.right - 40'}, y: c.top + c.height * 0.3 };
+    })()`);
+    await click(canvasBox);
+    const closedByPress = await evaluate<boolean>(
+      "document.querySelector('[data-editor-region=lists]').hidden"
+    );
+    check(
+      `${tag}: in a narrow editor the columns are hidden, open over the canvas, and close on Escape and on a press on the canvas`,
+      narrow &&
+        hiddenAtFirst &&
+        over.shown &&
+        over.position === 'absolute' &&
+        over.overlaps &&
+        closedByEscape &&
+        focusAfter &&
+        listsOpen &&
+        closedByPress,
+      JSON.stringify({
+        narrow,
+        hiddenAtFirst,
+        over,
+        closedByEscape,
+        focusAfter,
+        listsOpen,
+        closedByPress,
+      })
+    );
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await Bun.sleep(200);
+    check(
+      `${tag}: no console errors or warnings while driven`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Motion: what floats fades in, except under reduced motion, where
+  // nothing changes over time.
+  for (const reduce of [false, true]) {
+    await browser.emulateMedia({
+      reducedMotion: reduce ? 'reduce' : 'no-preference',
+    });
+    await load('');
+    await rightClick(await nodeCentre('cart'));
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const running = await evaluate<number>(
+      "document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().duration > 0).length"
+    );
+    const transition = await evaluate<string>(
+      "getComputedStyle(document.querySelector('[data-action=undo]')).transitionDuration"
+    );
+    await press(KEYS.Escape);
+    if (reduce)
+      check(
+        'reduced motion: the menu opens with nothing animated and controls change state at once',
+        running === 0 && /^0s(, 0s)*$/.test(transition),
+        `${running} running, ${transition}`
+      );
+    else
+      check(
+        'without reduced motion the menu fades in, so the check above has something to stop',
+        running > 0,
+        `${running} running`
+      );
+  }
+  await browser.emulateMedia({ reducedMotion: null });
+} catch (error) {
+  checks.fail();
+  console.log(`FAIL the check stopped: ${String(error)}`);
+} finally {
+  stopWatchdog();
+  await browser.close();
+  server.stop();
+}
+
+/** A picture of the window as it is now. */
+async function picture(name: string): Promise<void> {
+  await Bun.sleep(250);
+  writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
+}
+
+console.log(`\n${checks.summary()}`);
+console.log(`Pictures: ${pictures}`);
+process.exit(checks.failures() > 0 ? 1 : 0);

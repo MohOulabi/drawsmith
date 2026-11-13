@@ -562,7 +562,11 @@ export interface DiagramDoc {
   /** Flow direction for layout. Absent: `TB`. */
   direction?: Direction;
   /** The layout algorithm to run when positions are missing or the user asks
-   *  for a re-layout. Absent: `radial` for mind maps, `layered` otherwise. */
+   *  for a re-layout: `layered` (a graph in layers), `radial` (a mind map
+   *  round its root) or `tree` (a tidy tree in rows, the lines to the
+   *  children of one parent sharing a trunk). Absent: `radial` for mind
+   *  maps, `tree` for org charts whose every node has at most one parent
+   *  and no cycle, `layered` otherwise. */
   layout?: LayoutName;
   /** Canvas background, drawn in the editor and in exports. Absent: the
    *  theme's background. */

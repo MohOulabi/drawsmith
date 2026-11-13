@@ -16,6 +16,10 @@
      same way every time and read no positions back (a radial layout
      ignores them, and a sequence diagram keeps them only when every
      message has a `y` as well).
+   - `tree`: nothing; a tree is laid out the same way every time, and its
+     lines to the children of a parent share a trunk only when it is laid
+     out, while a document whose every node has a position is drawn as
+     given with its edges routed one by one.
    Positions are whole units, as the editor writes them. A document read
    from JSON keeps its text as it was, byte for byte, except for the
    positions and the bounds taken off (see writeNodePlaces and
@@ -225,11 +229,15 @@ async function layoutOne(
       ...(laid.arranged?.moved ?? []),
     ]);
   else ids = new Set();
-  if (laid.method === 'sequence' || laid.method === 'radial')
+  if (
+    laid.method === 'sequence' ||
+    laid.method === 'radial' ||
+    laid.method === 'tree'
+  )
     problems.push({
       severity: 'info',
       code: 'not-positioned',
-      message: `A ${laid.method === 'sequence' ? 'sequence diagram' : 'mind map'} is laid out the same way every time, so no positions are written.`,
+      message: `A ${laid.method === 'sequence' ? 'sequence diagram' : laid.method === 'tree' ? 'tree' : 'mind map'} is laid out the same way every time, so no positions are written.`,
     });
   const places: Place[] = laid.geometry.nodes
     .filter(b => !ids || ids.has(b.id))

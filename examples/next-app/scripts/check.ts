@@ -400,9 +400,13 @@ try {
   const laidOut = await evaluate<string[]>(
     "performance.getEntriesByType('resource').map(e => e.name).filter(n => /elk|mermaid|faces/.test(n))"
   );
+  /* A file named for ELK (the worker, elkjs's bundle): `elk` starting a
+     word of the path, so a chunk whose hashed name merely holds the three
+     letters is not taken for one. */
+  const engine = laidOut.filter(n => /(^|[^a-z0-9])elk/i.test(n));
   check(
     'the browser lays nothing out again',
-    laidOut.filter(n => /elk/.test(n)).length === 0 && workers.length === 0,
+    engine.length === 0 && workers.length === 0,
     `${laidOut.join(', ') || 'no engine chunk fetched'}; workers started: ${workers.length}`
   );
   check(

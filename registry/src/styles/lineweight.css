@@ -1,0 +1,497 @@
+/*
+ * Lineweight: Drawsmith's design system, as one stylesheet. Import it after
+ * Tailwind, from the stylesheet Tailwind builds:
+ *
+ *   @import 'tailwindcss';
+ *   @import './lineweight.css';
+ *
+ * Every value the system has is a custom property here, by what it does:
+ * ground, rule, ink, generated, hand and the eight named pigments for
+ * colour; stroke, radius, space, type and motion for the rest. Galley is the
+ * light theme and Lampblack the dark one. They are chosen as the engine's
+ * own theme.css chooses its modes: light on the root, `.light` or
+ * `data-theme="light"`; dark on `.dark` or `data-theme="dark"`, on any
+ * ancestor.
+ *
+ * Below the values: the names Tailwind's utilities read, the variables a
+ * stock shadcn component reads, and the engine's `--drawsmith-*` colours, so
+ * a diagram on a Lineweight page is drawn in the system's colours.
+ */
+
+@custom-variant dark (
+  &:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *)
+);
+
+/* ------------------------------------------------------------ Galley */
+:root,
+.light,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* ground: what everything sits on. raised for panels, inputs and the
+     diagram's surface; sunk for toolbars, rails and code; float for what
+     floats over the page (menus, palettes, dialogs). */
+  --lw-ground: #f8f6f6;
+  --lw-ground-raised: #fffefe;
+  --lw-ground-sunk: #f0edec;
+  --lw-ground-float: #fffefe;
+  /* rule: hairlines between panels and rows; strong for control borders. */
+  --lw-rule: #d5d2d1;
+  --lw-rule-strong: #837f7e;
+  /* ink: text and what a person drew; soft for secondary text. */
+  --lw-ink: #191514;
+  --lw-ink-soft: #575150;
+  /* generated: what the engine drew and nobody has touched yet. */
+  --lw-generated: #847f7e;
+  --lw-generated-ink: #5f5958;
+  --lw-generated-fill: #f1eeee;
+  /* hand: what a person is doing (selection, focus, hover, the pressed
+     tool) and what they changed. Never at rest. */
+  --lw-hand: #c8361b;
+  --lw-hand-ink: #b02e15;
+  --lw-hand-wash: #fdeae5;
+  --lw-on-hand: #ffffff;
+  /* What sits between a dialog and the page: the sunk ground, part seen
+     through, never a blur. */
+  --lw-scrim: color-mix(in oklab, var(--lw-ground-sunk) 78%, transparent);
+
+  /* pigment: the eight named colours of diagrams, one per palette key of
+     the engine, all quieter than the hand. */
+  --lw-pigment-graphite: #847f7e;
+  --lw-pigment-madder: #a03e46;
+  --lw-pigment-ochre: #a37734;
+  --lw-pigment-terre-verte: #4c7f5e;
+  --lw-pigment-verdigris: #387e7e;
+  --lw-pigment-woad: #3f6e94;
+  --lw-pigment-iron-gall: #3a4763;
+  --lw-pigment-folium: #7a5283;
+
+  /* The engine's colours. The tints are the engine's own mixes of each
+     pigment into the surface (soft) and the background (faint). */
+  --drawsmith-bg: var(--lw-ground-raised);
+  --drawsmith-surface: var(--lw-ground-raised);
+  --drawsmith-ink: var(--lw-ink);
+  --drawsmith-muted: var(--lw-ink-soft);
+  --drawsmith-edge: var(--lw-generated);
+  --drawsmith-selection: var(--lw-hand);
+  --drawsmith-guide: var(--lw-hand);
+  --drawsmith-slate: var(--lw-pigment-graphite);
+  --drawsmith-slate-soft: #f2f1f0;
+  --drawsmith-slate-faint: #faf9f9;
+  --drawsmith-rose: var(--lw-pigment-madder);
+  --drawsmith-rose-soft: #f7eaea;
+  --drawsmith-rose-faint: #fcf7f7;
+  --drawsmith-amber: var(--lw-pigment-ochre);
+  --drawsmith-amber-soft: #f6f0ea;
+  --drawsmith-amber-faint: #fcf9f7;
+  --drawsmith-emerald: var(--lw-pigment-terre-verte);
+  --drawsmith-emerald-soft: #ecf1ed;
+  --drawsmith-emerald-faint: #f8f9f8;
+  --drawsmith-teal: var(--lw-pigment-verdigris);
+  --drawsmith-teal-soft: #ebf1f1;
+  --drawsmith-teal-faint: #f8f9f9;
+  --drawsmith-sky: var(--lw-pigment-woad);
+  --drawsmith-sky-soft: #ebeff3;
+  --drawsmith-sky-faint: #f8f9fa;
+  --drawsmith-indigo: var(--lw-pigment-iron-gall);
+  --drawsmith-indigo-soft: #e9eaee;
+  --drawsmith-indigo-faint: #f7f7f8;
+  --drawsmith-violet: var(--lw-pigment-folium);
+  --drawsmith-violet-soft: #f1ecf1;
+  --drawsmith-violet-faint: #faf8fa;
+}
+
+/* --------------------------------------------------------- Lampblack */
+.dark,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --lw-ground: #120e0e;
+  --lw-ground-raised: #1d1817;
+  --lw-ground-sunk: #0c0909;
+  --lw-ground-float: #262221;
+  --lw-rule: #342f2e;
+  --lw-rule-strong: #787372;
+  --lw-ink: #ece8e8;
+  --lw-ink-soft: #b5b0af;
+  --lw-generated: #847f7e;
+  --lw-generated-ink: #aea9a8;
+  --lw-generated-fill: #1c1918;
+  --lw-hand: #ff6a4d;
+  --lw-hand-ink: #ff7a5f;
+  --lw-hand-wash: #3b1d16;
+  --lw-on-hand: #120e0e;
+  --lw-scrim: color-mix(in oklab, var(--lw-ground-sunk) 72%, transparent);
+
+  --lw-pigment-graphite: #847f7e;
+  --lw-pigment-madder: #da8184;
+  --lw-pigment-ochre: #d6ac72;
+  --lw-pigment-terre-verte: #88b898;
+  --lw-pigment-verdigris: #79b8b7;
+  --lw-pigment-woad: #86b0d5;
+  --lw-pigment-iron-gall: #95a5c5;
+  --lw-pigment-folium: #bb95c4;
+
+  --drawsmith-bg: var(--lw-ground-raised);
+  --drawsmith-surface: var(--lw-ground-raised);
+  --drawsmith-ink: var(--lw-ink);
+  --drawsmith-muted: var(--lw-ink-soft);
+  --drawsmith-edge: var(--lw-generated);
+  --drawsmith-selection: var(--lw-hand);
+  --drawsmith-guide: var(--lw-hand);
+  --drawsmith-slate: var(--lw-pigment-graphite);
+  --drawsmith-slate-soft: #262120;
+  --drawsmith-slate-faint: #201b1a;
+  --drawsmith-rose: var(--lw-pigment-madder);
+  --drawsmith-rose-soft: #2d2120;
+  --drawsmith-rose-faint: #231b1a;
+  --drawsmith-amber: var(--lw-pigment-ochre);
+  --drawsmith-amber-soft: #2d251f;
+  --drawsmith-amber-faint: #221c1a;
+  --drawsmith-emerald: var(--lw-pigment-terre-verte);
+  --drawsmith-emerald-soft: #272622;
+  --drawsmith-emerald-faint: #201d1b;
+  --drawsmith-teal: var(--lw-pigment-verdigris);
+  --drawsmith-teal-soft: #262624;
+  --drawsmith-teal-faint: #201d1c;
+  --drawsmith-sky: var(--lw-pigment-woad);
+  --drawsmith-sky-soft: #272527;
+  --drawsmith-sky-faint: #201c1c;
+  --drawsmith-indigo: var(--lw-pigment-iron-gall);
+  --drawsmith-indigo-soft: #282426;
+  --drawsmith-indigo-faint: #211c1c;
+  --drawsmith-violet: var(--lw-pigment-folium);
+  --drawsmith-violet-soft: #2a2326;
+  --drawsmith-violet-faint: #221c1c;
+}
+
+/* ------------------------------------------- the same in both themes */
+:root {
+  /* stroke: a line's weight says what it is. hair for structure read past
+     (rules, frames, input borders); line for everything drawn (outlines,
+     edges, icons, the primary button); hand for what a person is doing
+     (selection, focus, a field to fix). */
+  --lw-stroke-hair: 1px;
+  --lw-stroke-line: 1.4px;
+  --lw-stroke-hand: 2px;
+
+  /* radius: one scale for nodes and interface. none for docked panels,
+     tables and title blocks; soft for buttons, inputs, menus, tooltips,
+     floating panels, toggle groups and swatches; round for the rounded
+     rectangle node only; pill for slider tracks. */
+  --lw-radius-none: 0;
+  --lw-radius-soft: 2px;
+  --lw-radius-round: 10px;
+  --lw-radius-pill: 999px;
+
+  /* space: a 4 px base. Panels are dense (8 and 12 inside, 14 at the
+     edge); pages breathe (48 to 96 between sections). */
+  --lw-space-1: 4px;
+  --lw-space-2: 8px;
+  --lw-space-3: 12px;
+  --lw-space-4: 16px;
+  --lw-space-5: 24px;
+  --lw-space-6: 32px;
+  --lw-space-7: 48px;
+  --lw-space-8: 64px;
+  --lw-space-9: 96px;
+
+  /* type: Fustat for the interface and prose, Cascadia Mono for code,
+     keys and measures; fixed role sizes. */
+  --lw-font-text: 'Fustat Variable', 'Fustat', system-ui, sans-serif;
+  --lw-font-code: 'Cascadia Mono', ui-monospace, monospace;
+  --lw-type-key: 0.6875rem;
+  --lw-type-meta: 0.8125rem;
+  --lw-type-ui: 0.875rem;
+  --lw-type-body: 1rem;
+  --lw-type-lead: 1.1875rem;
+  --lw-type-h3: 1.25rem;
+  --lw-type-h2: 1.75rem;
+  --lw-type-h1: 2.5rem;
+
+  /* motion: rare and calm. Short fades and small eased slides. */
+  --lw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lw-duration-in: 140ms;
+  --lw-duration-out: 100ms;
+  --lw-duration-state: 120ms;
+  --lw-slide: 3px;
+}
+
+/* Under reduced motion every change of state is instant: the durations
+   the components' transitions read are zero, and what floats appears in
+   place. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lw-duration-in: 0s;
+    --lw-duration-out: 0s;
+    --lw-duration-state: 0s;
+    --lw-slide: 0px;
+  }
+}
+
+/* The shadcn variables, so a component taken from the registry as it comes
+   already wears the system. They are set again wherever a theme is chosen,
+   because a variable that names another is worked out where it is set.
+   Errors are ink, never a second hue. */
+:root,
+.light,
+[data-theme='light'],
+.dark,
+[data-theme='dark'] {
+  --radius: var(--lw-radius-soft);
+  --background: var(--lw-ground);
+  --foreground: var(--lw-ink);
+  --card: var(--lw-ground-raised);
+  --card-foreground: var(--lw-ink);
+  --popover: var(--lw-ground-float);
+  --popover-foreground: var(--lw-ink);
+  --primary: var(--lw-ink);
+  --primary-foreground: var(--lw-ground);
+  --secondary: var(--lw-ground-sunk);
+  --secondary-foreground: var(--lw-ink);
+  --muted: var(--lw-ground-sunk);
+  --muted-foreground: var(--lw-ink-soft);
+  --accent: var(--lw-hand-wash);
+  --accent-foreground: var(--lw-ink);
+  --destructive: var(--lw-ink);
+  --border: var(--lw-rule);
+  --input: var(--lw-rule-strong);
+  --ring: var(--lw-hand);
+  --chart-1: var(--lw-pigment-verdigris);
+  --chart-2: var(--lw-pigment-ochre);
+  --chart-3: var(--lw-pigment-woad);
+  --chart-4: var(--lw-pigment-madder);
+  --chart-5: var(--lw-pigment-terre-verte);
+  --sidebar: var(--lw-ground-sunk);
+  --sidebar-foreground: var(--lw-ink);
+  --sidebar-primary: var(--lw-ink);
+  --sidebar-primary-foreground: var(--lw-ground);
+  --sidebar-accent: var(--lw-hand-wash);
+  --sidebar-accent-foreground: var(--lw-ink);
+  --sidebar-border: var(--lw-rule);
+  --sidebar-ring: var(--lw-hand);
+}
+
+/* ------------------------------------------------- Tailwind's names */
+@theme inline {
+  --color-ground: var(--lw-ground);
+  --color-ground-raised: var(--lw-ground-raised);
+  --color-ground-sunk: var(--lw-ground-sunk);
+  --color-ground-float: var(--lw-ground-float);
+  --color-rule: var(--lw-rule);
+  --color-rule-strong: var(--lw-rule-strong);
+  --color-ink: var(--lw-ink);
+  --color-ink-soft: var(--lw-ink-soft);
+  --color-generated: var(--lw-generated);
+  --color-generated-ink: var(--lw-generated-ink);
+  --color-generated-fill: var(--lw-generated-fill);
+  --color-hand: var(--lw-hand);
+  --color-hand-ink: var(--lw-hand-ink);
+  --color-hand-wash: var(--lw-hand-wash);
+  --color-on-hand: var(--lw-on-hand);
+  --color-scrim: var(--lw-scrim);
+  --color-pigment-graphite: var(--lw-pigment-graphite);
+  --color-pigment-madder: var(--lw-pigment-madder);
+  --color-pigment-ochre: var(--lw-pigment-ochre);
+  --color-pigment-terre-verte: var(--lw-pigment-terre-verte);
+  --color-pigment-verdigris: var(--lw-pigment-verdigris);
+  --color-pigment-woad: var(--lw-pigment-woad);
+  --color-pigment-iron-gall: var(--lw-pigment-iron-gall);
+  --color-pigment-folium: var(--lw-pigment-folium);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --default-border-width: var(--lw-stroke-hair);
+  --default-outline-width: var(--lw-stroke-hand);
+  --default-ring-width: var(--lw-stroke-hand);
+
+  --radius-soft: var(--lw-radius-soft);
+  --radius-round: var(--lw-radius-round);
+  --radius-xs: var(--lw-radius-soft);
+  --radius-sm: var(--lw-radius-soft);
+  --radius-md: var(--lw-radius-soft);
+  --radius-lg: var(--lw-radius-soft);
+  --radius-xl: var(--lw-radius-soft);
+  --radius-2xl: var(--lw-radius-soft);
+  --radius-3xl: var(--lw-radius-soft);
+  --radius-4xl: var(--lw-radius-soft);
+
+  --font-sans: var(--lw-font-text);
+  --font-mono: var(--lw-font-code);
+
+  --text-key: var(--lw-type-key);
+  --text-key--line-height: 1.4;
+  --text-meta: var(--lw-type-meta);
+  --text-meta--line-height: 1.45;
+  --text-ui: var(--lw-type-ui);
+  --text-ui--line-height: 1.4;
+  --text-body: var(--lw-type-body);
+  --text-body--line-height: 1.6;
+  --text-lead: var(--lw-type-lead);
+  --text-lead--line-height: 1.55;
+  --text-h3: var(--lw-type-h3);
+  --text-h3--line-height: 1.3;
+  --text-h2: var(--lw-type-h2);
+  --text-h2--line-height: 1.2;
+  --text-h1: var(--lw-type-h1);
+  --text-h1--line-height: 1.12;
+
+  --ease-calm: var(--lw-ease);
+}
+
+/* A border at the line weight or the hand's weight; a hair is plain
+   `border`. */
+@utility edge-line {
+  border-width: var(--lw-stroke-line);
+}
+@utility edge-hand {
+  border-width: var(--lw-stroke-hand);
+}
+
+/* The focus ring: the hand's colour at its weight, 2 px off the edge.
+   `focus-ring-inset` draws it inside, for parts joined edge to edge. */
+@utility focus-ring {
+  outline: var(--lw-stroke-hand) solid var(--lw-hand);
+  outline-offset: 2px;
+}
+@utility focus-ring-inset {
+  outline: var(--lw-stroke-hand) solid var(--lw-hand);
+  outline-offset: calc(var(--lw-stroke-hand) * -1);
+}
+
+/* What floats (menus, popovers, tooltips, dialogs) fades in with a small
+   slide away from what it belongs to, and fades out a little faster.
+   Nothing moves under reduced motion. */
+@utility float-motion {
+  --lw-from-x: 0;
+  --lw-from-y: 0;
+  &[data-side='bottom'] {
+    --lw-from-y: calc(var(--lw-slide) * -1);
+  }
+  &[data-side='top'] {
+    --lw-from-y: var(--lw-slide);
+  }
+  &[data-side='right'] {
+    --lw-from-x: calc(var(--lw-slide) * -1);
+  }
+  &[data-side='left'] {
+    --lw-from-x: var(--lw-slide);
+  }
+  &:is(
+      [data-state='open'],
+      [data-state='delayed-open'],
+      [data-state='instant-open']
+    ) {
+    animation: lw-enter var(--lw-duration-in) var(--lw-ease);
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+  &[data-state='closed'] {
+    animation: lw-leave var(--lw-duration-out) var(--lw-ease) forwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+/* A scrim fades and never slides. */
+@utility fade-motion {
+  &[data-state='open'] {
+    animation: lw-fade-in var(--lw-duration-in) var(--lw-ease);
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+  &[data-state='closed'] {
+    animation: lw-fade-out var(--lw-duration-out) var(--lw-ease) forwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes lw-enter {
+  from {
+    opacity: 0;
+    translate: var(--lw-from-x) var(--lw-from-y);
+  }
+}
+@keyframes lw-leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lw-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lw-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------- the page's own surfaces */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--lw-rule);
+  }
+  html {
+    background: var(--lw-ground);
+    color: var(--lw-ink);
+    font-family: var(--lw-font-text);
+    font-kerning: normal;
+    caret-color: var(--lw-hand);
+    scrollbar-color: var(--lw-rule-strong) var(--lw-ground);
+    -webkit-text-size-adjust: 100%;
+  }
+  ::selection {
+    background: var(--lw-hand-wash);
+    color: var(--lw-ink);
+  }
+  :focus-visible {
+    outline: var(--lw-stroke-hand) solid var(--lw-hand);
+    outline-offset: 2px;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--lw-font-code);
+    font-variant-ligatures: none;
+  }
+  /* Light type on a dark ground reads a touch tighter, so Lampblack opens
+     it a little; Arabic is never tracked. */
+  :where(.dark, [data-theme='dark']) {
+    letter-spacing: 0.01em;
+  }
+  :where(:lang(ar)) {
+    letter-spacing: 0;
+  }
+  /* A diagram's text is set by the engine's measures, never by the page's
+     tracking. */
+  svg.drawsmith-diagram {
+    letter-spacing: 0;
+  }
+}

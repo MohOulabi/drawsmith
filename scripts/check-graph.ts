@@ -3,7 +3,8 @@
    Package level:
    - every @drawsmith/* import in a package's source is declared in its
      package.json (test files may use devDependencies);
-   - nothing in packages/* imports from apps/, by path or by name.
+   - nothing in packages/* imports from apps/ or registry/, by path or by
+     name.
 
    Folder level, from scripts/module-boundaries.json:
    - a self-contained module imports nothing from outside its own folder,
@@ -11,7 +12,9 @@
    - a folder never imports the packages its rule forbids (no React in the
      editor, no @drawsmith/react in core);
    - an entry point never reaches, through its imports, what its rule keeps
-     out of it (no editing code and no zod behind core's main entry).
+     out of it (no editing code and no zod behind core's main entry);
+   - a folder outside the packages (the registry) reaches them only by the
+     entry names they publish.
    Rules for folders that do not exist yet are skipped.
 
    The rules live in scripts/lib/graph.ts.

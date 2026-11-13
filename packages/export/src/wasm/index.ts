@@ -8,10 +8,12 @@
 
 import { withFamiliesOf } from '../png/font-names';
 import {
+  fontSetFileList,
   type PngImage,
   type PngOptions,
   type Prepared,
   preparePng,
+  withFontSet,
 } from '../png/prepare';
 import { isWoff, isWoff2 } from '../png/woff';
 
@@ -179,13 +181,21 @@ export async function renderPng(
     throw new Error(
       'renderPng: pass the font files as `fonts`; without them no text is drawn'
     );
+  const fonts = [...options.fonts];
+  for (const file of fontSetFileList(options.fontSet)) {
+    if (typeof file === 'string')
+      throw new Error(
+        `renderPng: a font set's file is a path (${file}), which cannot be read here; give its bytes`
+      );
+    fonts.push(file);
+  }
   const prepared = preparePng(
     svg,
     withFamiliesOf(
-      options,
-      options.fonts.filter(f => !isWoff(f) && !isWoff2(f))
+      withFontSet(options),
+      fonts.filter(f => !isWoff(f) && !isWoff2(f))
     )
   );
   await initPng(options.wasm);
-  return draw(await (started as Promise<ResvgWasm>), prepared, options.fonts);
+  return draw(await (started as Promise<ResvgWasm>), prepared, fonts);
 }

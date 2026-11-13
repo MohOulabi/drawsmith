@@ -1,0 +1,89 @@
+'use client';
+
+import type * as React from 'react';
+import {
+  EditorShell,
+  type EditorShellProps,
+  type ShellPart,
+} from '@/components/editor/editor-shell';
+import { ElementList } from '@/components/editor/element-list';
+import { HistoryList } from '@/components/editor/history-list';
+import {
+  type ColorPickerProps,
+  Inspector,
+} from '@/components/editor/inspector';
+import { Minimap } from '@/components/editor/minimap';
+
+/** What `Editor` takes: everything `EditorShell` takes, with its columns
+ *  and minimap filled unless given, and the parts inside them. */
+export interface EditorProps
+  extends Omit<EditorShellProps, 'lists' | 'panels' | 'minimap'> {
+  /** The lists column: absent for the element list over the history
+   *  list, false for none, or an element in its place. */
+  lists?: ShellPart;
+  /** The element list in the lists column: absent for the registry's,
+   *  false for none, or an element. */
+  elementList?: ShellPart;
+  /** The history list under it, likewise. */
+  historyList?: ShellPart;
+  /** The panels column: absent for the inspector, false for none, or an
+   *  element in its place. */
+  panels?: ShellPart;
+  /** The minimap in the canvas's far corner: absent for the registry's,
+   *  false for none, or an element. */
+  minimap?: ShellPart;
+  /** A host's own colour picker, which the inspector draws after each row
+   *  of swatches. */
+  colorPicker?: React.ComponentType<ColorPickerProps>;
+}
+
+/** The part for a region: the host's, the default, or nothing. */
+function part(given: ShellPart | undefined, made: () => React.ReactNode) {
+  if (given === false || given === null) return undefined;
+  if (given === undefined || given === true) return made();
+  return given;
+}
+
+/**
+ * The whole editor in one element: the shell with every part in place.
+ * The document bar with import and export, the tool rail, the canvas with
+ * its zoom control and minimap, the element list over the history list
+ * beside the rail, and the inspector on the far side. Every region is
+ * still the host's to replace (an element) or leave out (false), and
+ * everything `EditorShell` takes passes through. This is what a host
+ * copies to have the complete editor in one step.
+ */
+export function Editor({
+  lists,
+  elementList,
+  historyList,
+  panels,
+  minimap,
+  colorPicker,
+  ...props
+}: EditorProps): React.JSX.Element {
+  const elements = part(elementList, () => (
+    <ElementList className='min-h-[120px] flex-[3_1_0]' />
+  ));
+  const history = part(historyList, () => (
+    <HistoryList className='min-h-[96px] flex-[2_1_0] border-t border-rule' />
+  ));
+  const column = part(lists, () =>
+    elements === undefined && history === undefined ? undefined : (
+      <>
+        {elements}
+        {history}
+      </>
+    )
+  );
+  return (
+    <EditorShell
+      {...props}
+      lists={column}
+      panels={part(panels, () => (
+        <Inspector {...(colorPicker ? { colorPicker } : {})} />
+      ))}
+      minimap={part(minimap, () => <Minimap />)}
+    />
+  );
+}

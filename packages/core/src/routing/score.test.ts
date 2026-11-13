@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EdgePath, NodeBox } from '../geometry/types';
-import {
-  AUTO_ROUTE_LIMIT,
-  type LayoutDocResult,
-  layoutDoc,
-} from '../layout/layout-doc';
+import { AUTO_ROUTE_LIMIT } from '../layout/layered';
+import { type LayoutDocResult, layoutDoc } from '../layout/layout-doc';
 import { fromMermaid } from '../mermaid/from-mermaid';
 import type { DiagramDoc } from '../model/types';
 import { here, readText } from '../schema/test-files';

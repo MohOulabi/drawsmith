@@ -43,6 +43,7 @@ import {
   useBoxes,
   useCommands,
   useDiagramStore,
+  useFontFamilies,
   useIcons,
   useLabels,
   useSelection,
@@ -151,6 +152,8 @@ function TextSection(props: { id: Id | null }): ReactElement | null {
   const set = useSetStyle();
   const kind = useRead(s => (id ? lookup(s.doc, id)?.kind : undefined));
   const label = useRead(s => (id ? (lookup(s.doc, id)?.el.label ?? '') : ''));
+  // The font set's families after the theme's keys.
+  const families = useFontFamilies().filter(f => !f.bundled);
   if (!kind && !('font' in values)) return null;
   return (
     <InspectorSection label={words.sectionText}>
@@ -173,7 +176,10 @@ function TextSection(props: { id: Id | null }): ReactElement | null {
           label={words.font}
           value={values.font ?? null}
           none={words.byDefault}
-          options={FONT_KEYS.map(k => ({ value: k, label: words.fontName(k) }))}
+          options={[
+            ...FONT_KEYS.map(k => ({ value: k, label: words.fontName(k) })),
+            ...families.map(f => ({ value: f.value, label: f.family })),
+          ]}
           onChange={font => set({ font })}
         />
       ) : null}

@@ -1,0 +1,541 @@
+// Builds the gallery, serves it, and drives it in headless Chrome in its
+// four states (Galley and Lampblack, English and Arabic): no console errors,
+// axe clean, every text and its ground at 4.5 to 1 (3 to 1 for large text)
+// and every control border and focus ring at 3 to 1, each menu, dialog and
+// palette opened and closed by keyboard with focus given back, the arrow
+// keys mirrored in Arabic, nothing moving under reduced motion, and the
+// diagram drawn in the system's colours. Pictures of each state, and of
+// each part opened, go to the folder given with --pictures (or a temporary
+// one), to be looked at beside the design by a person.
+//
+//   bun run check                      (from examples/lineweight)
+//   bun run check --pictures /some/folder
+//
+// It reaches the browser through the Vite example's driver, so both
+// examples drive Chrome the same way.
+
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  CTRL,
+  type Driver,
+  ENGINE_NAME,
+  type Key,
+  missing,
+  openBrowser,
+  SHIFT,
+  serveFolder,
+} from '../../react-vite/scripts/browser.ts';
+import {
+  createChecks,
+  startWatchdog,
+} from '../../react-vite/scripts/checks.ts';
+import {
+  buildExample,
+  WAIT_MS,
+  waitInPage,
+} from '../../react-vite/scripts/chrome.ts';
+import {
+  COLOUR_TOOLS,
+  contrastProblems,
+  focused as focusedIn,
+  focus as focusIn,
+  js,
+  KEYS,
+  press as pressIn,
+  ringOfFocused as ringIn,
+} from './page-checks.ts';
+
+const HERE = join(import.meta.dir, '..');
+const WIDTH = 1440;
+const HEIGHT = 900;
+
+function argument(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const absent = await missing('chrome');
+if (absent) {
+  console.log(`${absent}: gallery check SKIPPED`);
+  process.exit(0);
+}
+
+const pictures =
+  argument('pictures') ?? mkdtempSync(join(tmpdir(), 'lineweight-pictures-'));
+mkdirSync(pictures, { recursive: true });
+
+const DIST = buildExample(HERE);
+const server = serveFolder(DIST);
+const browser: Driver = await openBrowser('chrome', {
+  width: WIDTH,
+  height: HEIGHT,
+});
+const stopWatchdog = startWatchdog('lineweight check', async () => {
+  await browser.close();
+  server.stop();
+});
+const checks = createChecks('chrome');
+const { check } = checks;
+const until = waitInPage(e => browser.evaluate(e));
+console.log(`${ENGINE_NAME.chrome}: ${browser.version}`);
+
+const AXE = await Bun.file(
+  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
+).text();
+
+const press = (key: Key, modifiers = 0): Promise<void> =>
+  pressIn(browser, key, modifiers);
+const focused = (): Promise<string> => focusedIn(browser);
+const focus = (selector: string): Promise<void> => focusIn(browser, selector);
+const ringOfFocused = () => ringIn(browser);
+
+/** Waits for focus to come back to an element, by id: what floats fades
+ *  out before it lets go of focus. */
+function focusBack(id: string): Promise<boolean> {
+  return until(`document.activeElement?.id === ${js(id)}`, 2000);
+}
+
+const exists = (selector: string): Promise<boolean> =>
+  browser.evaluate<boolean>(`!!document.querySelector(${js(selector)})`);
+
+/** A picture of the window as it is now. */
+async function picture(name: string): Promise<void> {
+  await Bun.sleep(250);
+  writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
+}
+
+/** A picture of the whole page, by opening the window to its height. */
+async function pagePicture(name: string): Promise<void> {
+  const height = await browser.evaluate<number>(
+    'document.documentElement.scrollHeight'
+  );
+  await browser.setScreen({ width: WIDTH, height, scale: 1, mobile: false });
+  await Bun.sleep(400);
+  writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
+  await browser.setScreen({
+    width: WIDTH,
+    height: HEIGHT,
+    scale: 1,
+    mobile: false,
+  });
+  await Bun.sleep(200);
+}
+
+const STATES = [
+  { name: 'light', query: '', rtl: false },
+  { name: 'dark', query: '?theme=dark', rtl: false },
+  { name: 'ar', query: '?lang=ar', rtl: true },
+  { name: 'dark-ar', query: '?theme=dark&lang=ar', rtl: true },
+];
+
+try {
+  for (const state of STATES) {
+    console.log(`\n-- ${state.name}`);
+    browser.errors.length = 0;
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await browser.goto(`${server.origin}/${state.query}`);
+    const ready = await until(
+      "document.readyState === 'complete' && !!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=node]')",
+      WAIT_MS
+    );
+    check(`${state.name}: the page loads and draws its diagram`, ready);
+    await browser.evaluate('document.fonts.ready.then(() => true)');
+    await Bun.sleep(300);
+
+    const kept = await browser.evaluate<string>('location.search');
+    check(
+      `${state.name}: the theme and language stay in the address`,
+      kept === state.query,
+      kept
+    );
+    const root = await browser.evaluate<{ theme: string; dir: string }>(
+      '({ theme: document.documentElement.dataset.theme, dir: document.documentElement.dir })'
+    );
+    check(
+      `${state.name}: the page is in its theme and direction`,
+      root.theme === (state.name.startsWith('dark') ? 'dark' : 'light') &&
+        root.dir === (state.rtl ? 'rtl' : 'ltr'),
+      JSON.stringify(root)
+    );
+
+    await pagePicture(state.name);
+
+    // The diagram is drawn in the system's colours: the engine's variables
+    // inside the diagram, scoped there from the theme, equal the
+    // stylesheet's, and its lines are at the line weight.
+    const colours = await browser.evaluate<string[]>(`(() => {
+      ${COLOUR_TOOLS}
+      const svg = document.querySelector('.drawsmith-diagram');
+      const page = getComputedStyle(document.documentElement);
+      const drawn = getComputedStyle(svg);
+      const out = [];
+      const pairs = { slate: 'graphite', rose: 'madder', amber: 'ochre', emerald: 'terre-verte', teal: 'verdigris', sky: 'woad', indigo: 'iron-gall', violet: 'folium' };
+      for (const [key, pigment] of Object.entries(pairs)) {
+        for (const tint of ['', '-soft', '-faint']) {
+          const a = rgba(drawn.getPropertyValue('--drawsmith-' + key + tint));
+          const b = rgba(tint ? page.getPropertyValue('--drawsmith-' + key + tint) : page.getPropertyValue('--lw-pigment-' + pigment));
+          if (a.some((v, i) => Math.abs(v - b[i]) > 1)) out.push(key + tint + ' ' + a + ' / ' + b);
+        }
+      }
+      for (const [name, token] of [['bg', 'ground-raised'], ['ink', 'ink'], ['muted', 'ink-soft'], ['edge', 'generated'], ['selection', 'hand']]) {
+        const a = rgba(drawn.getPropertyValue('--drawsmith-' + name));
+        const b = rgba(page.getPropertyValue('--lw-' + token));
+        if (a.some((v, i) => Math.abs(v - b[i]) > 1)) out.push(name + ' ' + a + ' / ' + b);
+      }
+      const outline = svg.querySelector('[data-drawsmith-kind=node] path');
+      const weight = outline && outline.getAttribute('stroke-width');
+      if (weight !== '1.4') out.push('node outline at ' + weight);
+      return out;
+    })()`);
+    check(
+      `${state.name}: the diagram is drawn in the system's colours and weights`,
+      colours.length === 0,
+      colours.slice(0, 4).join('; ')
+    );
+
+    // Accessibility.
+    await browser.evaluate(AXE);
+    const violations = await browser.evaluate<
+      { id: string; nodes: number; help: string; targets: string }[]
+    >(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ') })))"
+    );
+    check(
+      `${state.name}: axe finds no violations`,
+      violations.length === 0,
+      violations
+        .map(v => `${v.id} x${v.nodes} (${v.help}): ${v.targets}`)
+        .join('; ')
+    );
+
+    const contrast = await contrastProblems(browser);
+    check(
+      `${state.name}: text at 4.5 to 1 (large 3 to 1), control borders at 3 to 1`,
+      contrast.length === 0,
+      contrast.slice(0, 6).join('; ')
+    );
+
+    // Every stop the Tab key reaches shows a ring in the hand's colour at
+    // 3 to 1 against what is behind it.
+    // The walk starts before the first control of the page.
+    await browser.evaluate(
+      "(() => { const s = document.createElement('span'); s.tabIndex = -1; document.body.prepend(s); s.focus(); s.addEventListener('blur', () => s.remove()); })()"
+    );
+    const rings: string[] = [];
+    let stops = 0;
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      await press(KEYS.Tab);
+      const at = await browser.evaluate<string>(
+        "(() => { const e = document.activeElement; if (!e || e === document.body) return ''; if (e.hasAttribute('data-radix-focus-guard')) return 'guard'; const r = e.getBoundingClientRect(); return e.tagName + (e.id || '') + ':' + Math.round(r.left + scrollX) + ',' + Math.round(r.top + scrollY); })()"
+      );
+      if (at === 'guard') continue;
+      if (!at || seen.has(at)) break;
+      seen.add(at);
+      stops++;
+      const ring = await ringOfFocused();
+      if (!ring.inDiagram && !ring.ok) rings.push(`${ring.name} (${ring.why})`);
+    }
+    check(
+      `${state.name}: every one of ${stops} tab stops has a hand-coloured ring at 3 to 1`,
+      stops > 60 && rings.length === 0,
+      rings.slice(0, 6).join('; ')
+    );
+    check(
+      `${state.name}: no console errors or warnings`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Keyboard, in English and in Arabic.
+  for (const state of [STATES[0], STATES[3]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    const next = state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight;
+    const back = state.rtl ? KEYS.ArrowRight : KEYS.ArrowLeft;
+    console.log(`\n-- keyboard, ${tag}`);
+    browser.errors.length = 0;
+    await browser.goto(`${server.origin}/${state.query}`);
+    await until(
+      "!!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=node]')"
+    );
+    await browser.evaluate('document.fonts.ready.then(() => true)');
+
+    // Dropdown menu.
+    await focus('#try-menu');
+    await press(KEYS.Enter);
+    const menuOpen = await until(
+      "document.querySelector('#try-menu').getAttribute('aria-expanded') === 'true' && !!document.activeElement.closest('[role=menu]')",
+      3000
+    );
+    await press(KEYS.ArrowDown);
+    await picture(`${tag}-open-menu`);
+    await press(KEYS.Escape);
+    await until(
+      "document.querySelector('#try-menu').getAttribute('aria-expanded') === 'false'",
+      3000
+    );
+    await focusBack('try-menu');
+    const afterMenu = await focused();
+    check(
+      `${tag}: the dropdown menu opens by Enter, closes by Escape, and gives focus back`,
+      menuOpen && afterMenu === 'try-menu',
+      `open ${menuOpen}, focus ${afterMenu}`
+    );
+
+    // Context menu, by Shift+F10, with its submenu opened by the arrow
+    // that points where it opens.
+    await focus('#try-context');
+    await press(KEYS.F10, SHIFT);
+    const contextOpen = await until(
+      "!!document.querySelector('[data-slot=context-menu-content]')",
+      3000
+    );
+    let onSub = false;
+    for (let i = 0; i < 8 && !onSub; i++) {
+      await press(KEYS.ArrowDown);
+      onSub = await browser.evaluate<boolean>(
+        "document.activeElement?.getAttribute('data-slot') === 'context-menu-sub-trigger'"
+      );
+    }
+    await press(back);
+    const wrongWay = await exists('[data-slot=context-menu-sub-content]');
+    await press(next);
+    const subOpen = await until(
+      "!!document.querySelector('[data-slot=context-menu-sub-content]')",
+      3000
+    );
+    const subSide = await browser.evaluate<string>(
+      "document.querySelector('[data-slot=context-menu-sub-content]')?.dataset.side ?? ''"
+    );
+    await picture(`${tag}-open-context-menu`);
+    check(`${tag}: the context menu opens by Shift+F10`, contextOpen);
+    check(
+      `${tag}: its submenu opens with ${next.key} and not ${back.key}, on the ${state.rtl ? 'left' : 'right'}`,
+      onSub &&
+        !wrongWay &&
+        subOpen &&
+        subSide === (state.rtl ? 'left' : 'right'),
+      `on sub ${onSub}, wrong way ${wrongWay}, side ${subSide}`
+    );
+    await press(KEYS.Escape);
+    await press(KEYS.Escape);
+    await until(
+      "!document.querySelector('[data-slot=context-menu-content]')",
+      3000
+    );
+    await focusBack('try-context');
+    check(
+      `${tag}: Escape closes the context menu and focus goes back to its target`,
+      (await focused()) === 'try-context'
+    );
+
+    // Popover: opens by Enter with focus inside, closes by Escape.
+    await focus('#try-popover');
+    await press(KEYS.Enter);
+    const popoverOpen = await until(
+      "!!document.activeElement.closest('[data-slot=popover-content]')",
+      3000
+    );
+    await picture(`${tag}-open-popover`);
+    await press(KEYS.Escape);
+    await until(
+      "document.querySelector('#try-popover').getAttribute('aria-expanded') === 'false'",
+      3000
+    );
+    await focusBack('try-popover');
+    const afterPopover = await focused();
+    check(
+      `${tag}: the popover opens by Enter, closes by Escape and gives focus back`,
+      popoverOpen && afterPopover === 'try-popover',
+      `open ${popoverOpen}, focus ${afterPopover}`
+    );
+
+    // Dialog.
+    await focus('#try-dialog');
+    await press(KEYS.Enter);
+    const dialogOpen = await until(
+      "!!document.querySelector('[data-slot=dialog-content]') && !!document.activeElement.closest('[data-slot=dialog-content]')",
+      3000
+    );
+    await picture(`${tag}-open-dialog`);
+    await press(KEYS.Escape);
+    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await focusBack('try-dialog');
+    const afterDialog = await focused();
+    check(
+      `${tag}: the dialog opens by Enter, keeps focus, closes by Escape and gives focus back`,
+      dialogOpen && afterDialog === 'try-dialog',
+      `open ${dialogOpen}, focus ${afterDialog}`
+    );
+
+    // Command palette, by Ctrl+K, searched and run by the keyboard.
+    await focus('#try-palette');
+    await press(KEYS.K, CTRL);
+    const paletteOpen = await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    const right = state.rtl ? 'اليمنى' : 'right';
+    await browser.insertText(right);
+    await until(
+      `document.querySelector('[data-slot=dialog-content] [data-slot=command-item][data-selected=true]')?.textContent.includes(${js(right)})`,
+      3000
+    );
+    await picture(`${tag}-open-palette`);
+    await press(KEYS.Enter);
+    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await focusBack('try-palette');
+    const ran = await browser.evaluate<string>(
+      "document.querySelector('#try-last').textContent"
+    );
+    check(
+      `${tag}: the palette opens by Ctrl+K, finds a command, runs it by Enter and gives focus back`,
+      paletteOpen && ran.includes(right) && (await focused()) === 'try-palette',
+      `ran ${JSON.stringify(ran)}, focus ${await focused()}`
+    );
+    await press(KEYS.Enter);
+    await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    await press(KEYS.Escape);
+    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await focusBack('try-palette');
+    check(
+      `${tag}: the palette opened from its button closes by Escape back to it`,
+      (await focused()) === 'try-palette'
+    );
+
+    // Select.
+    await focus('#try-select');
+    await press(KEYS.Enter);
+    const listOpen = await until(
+      "!!document.querySelector('[data-slot=select-content]')",
+      3000
+    );
+    await picture(`${tag}-open-select`);
+    await press(KEYS.ArrowDown);
+    await press(KEYS.Enter);
+    await until("!document.querySelector('[data-slot=select-content]')", 3000);
+    await focusBack('try-select');
+    const chosen = await browser.evaluate<string>(
+      "document.querySelector('#try-select').textContent"
+    );
+    check(
+      `${tag}: the select opens by Enter, chooses by the arrows and Enter, and gives focus back`,
+      listOpen && (await focused()) === 'try-select' && chosen.length > 0,
+      `open ${listOpen}, chose ${chosen}, focus ${await focused()}`
+    );
+
+    // Arrow keys follow the direction of the page.
+    const roving: [string, string, string][] = [
+      ['toolbar', '#try-toolbar [role=toolbar] button', ''],
+      ['toggle group', '#try-toggles [role=radio]', ''],
+      ['tabs', '#try-tabs [role=tab]', ''],
+      ['swatch picker', '#try-swatches [data-state=checked]', ''],
+      ['radio group', '#try-radio [role=radio]', ''],
+    ];
+    for (const [name, selector] of roving) {
+      await focus(selector);
+      const from = await focused();
+      await press(back);
+      const afterBack = await focused();
+      await focus(selector);
+      await press(next);
+      const afterNext = await focused();
+      // The order the controls are read in, which in an Arabic page runs
+      // from the right.
+      const order = await browser.evaluate<string[]>(
+        `[...document.querySelectorAll(${js(selector.replace('[data-state=checked]', '[role=radio]'))})].filter(e => !e.disabled).sort((a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.abs(p.top - q.top) > 4 ? p.top - q.top : ${state.rtl ? 'q.left - p.left' : 'p.left - q.left'}; }).map(e => e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 40))`
+      );
+      const i = order.indexOf(from);
+      check(
+        `${tag}: in the ${name}, ${next.key} moves on to the next control as read and ${back.key} does not`,
+        i >= 0 && afterNext === order[i + 1] && afterBack !== order[i + 1],
+        `from ${from}, next ${afterNext}, back ${afterBack}, order ${order.join(' > ')}`
+      );
+    }
+    await focus('#try-slider [role=slider]');
+    const before = Number(
+      await browser.evaluate<string>(
+        "document.activeElement.getAttribute('aria-valuenow')"
+      )
+    );
+    await press(next);
+    const after = Number(
+      await browser.evaluate<string>(
+        "document.activeElement.getAttribute('aria-valuenow')"
+      )
+    );
+    check(
+      `${tag}: the slider grows with ${next.key}`,
+      after > before,
+      `${before} to ${after}`
+    );
+    check(
+      `${tag}: no console errors or warnings while driven`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Motion: what floats fades in, except under reduced motion, where it
+  // is there at once and nothing changes over time.
+  for (const reduce of [false, true]) {
+    await browser.emulateMedia({
+      reducedMotion: reduce ? 'reduce' : 'no-preference',
+    });
+    await browser.goto(`${server.origin}/`);
+    await until(
+      "!!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=node]')"
+    );
+    await focus('#try-menu');
+    await press(KEYS.Enter);
+    await until(
+      "document.querySelector('#try-menu').getAttribute('aria-expanded') === 'true'",
+      3000
+    );
+    const motion = await browser.evaluate<{
+      running: number;
+      transition: string;
+    }>(`(() => ({
+      running: document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().duration > 0).length,
+      transition: getComputedStyle(document.querySelector('#try-dialog')).transitionDuration,
+    }))()`);
+    await press(KEYS.Escape);
+    if (reduce)
+      check(
+        'reduced motion: the menu opens with nothing animated and controls change state at once',
+        motion.running === 0 && /^0s(, 0s)*$/.test(motion.transition),
+        JSON.stringify(motion)
+      );
+    else
+      check(
+        'without reduced motion the menu fades in, so the check above has something to stop',
+        motion.running > 0,
+        JSON.stringify(motion)
+      );
+  }
+  await browser.emulateMedia({ reducedMotion: null });
+} catch (error) {
+  checks.fail();
+  console.log(`FAIL the check stopped: ${String(error)}`);
+} finally {
+  stopWatchdog();
+  await browser.close();
+  server.stop();
+}
+
+console.log(`\n${checks.summary()}`);
+console.log(`Pictures: ${pictures}`);
+process.exit(checks.failures() > 0 ? 1 : 0);

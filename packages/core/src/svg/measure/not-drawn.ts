@@ -1,9 +1,10 @@
 import type { DiagramDoc, Id } from '../../model/types';
 
-/** A note from sizing: a font no face measured, or a field read but not
- *  drawn. Layout's notes have the same shape. */
+/** A note from sizing: a font no face measured, a weight or style a
+ *  family has no face for, or a field read but not drawn. Layout's notes
+ *  have the same shape. */
 export interface MeasureNote {
-  code: 'font-not-measured' | 'not-drawn';
+  code: 'font-not-measured' | 'font-face-missing' | 'not-drawn';
   message: string;
   id?: Id;
 }

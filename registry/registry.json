@@ -1,0 +1,1039 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "lineweight",
+  "homepage": "https://github.com/MohOulabi/drawsmith",
+  "items": [
+    {
+      "name": "lineweight",
+      "type": "registry:style",
+      "title": "Lineweight",
+      "description": "The tokens of Lineweight, for Galley and Lampblack, wired into Tailwind, the shadcn variables and the engine’s colours. Import the stylesheet after Tailwind.",
+      "dependencies": [
+        "@fontsource-variable/fustat",
+        "@fontsource/cascadia-mono"
+      ],
+      "files": [
+        {
+          "path": "src/styles/lineweight.css",
+          "type": "registry:file",
+          "target": "styles/lineweight.css"
+        }
+      ]
+    },
+    {
+      "name": "utils",
+      "type": "registry:lib",
+      "title": "cn",
+      "description": "Class names joined and merged, with Lineweight’s scales named.",
+      "dependencies": ["cn"],
+      "files": [
+        {
+          "path": "src/lib/utils.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "registryDependencies": ["@lineweight/lineweight"]
+    },
+    {
+      "name": "lineweight-theme",
+      "type": "registry:lib",
+      "title": "Lineweight theme",
+      "description": "The engine theme with the system’s sizes, line weights, corners and colours, for <Diagram theme>.",
+      "dependencies": ["@drawsmith/core"],
+      "files": [
+        {
+          "path": "src/lib/lineweight-theme.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "icons",
+      "type": "registry:component",
+      "title": "Icons",
+      "description": "The icon set, one module per icon, on a 20 unit grid at the line weight.",
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/icons/align-bottom.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/align-center.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/align-left.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/align-middle.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/align-right.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/align-top.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/arrowhead.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/bring-front.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/check.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/chevron-down.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/chevron-up.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/chevron.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/close.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/code.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/connect-many.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/connector.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/copy.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/corner.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/dash.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/delete.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/distribute-across.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/distribute-down.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/export.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/external.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/eye-off.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/eye.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/fit.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/font.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/frame.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/grid.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/history.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/icon.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/import.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/index.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/layers.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/link.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/lock.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/minimap.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/minus.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/moon.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/more.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/note.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/pan.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/panel.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/pigment.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/play.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/plus.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/query.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/redo.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/scripts.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/search.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/select.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/send-back.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/sun.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/text-center.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/text-left.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/text-right.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/text.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/tidy.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/undo.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/unlock.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/weight.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "alert",
+      "type": "registry:ui",
+      "title": "Alert",
+      "description": "A note to the reader, or something to fix, framed in ink.",
+      "dependencies": ["class-variance-authority"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/alert.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "breadcrumb",
+      "type": "registry:ui",
+      "title": "Breadcrumb",
+      "description": "A trail of links parted by slashes.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/icons", "@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/breadcrumb.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Button",
+      "description": "Ink at rest, the hand on hover: primary, plain and ghost.",
+      "dependencies": ["class-variance-authority", "radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/button.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "collapsible",
+      "type": "registry:ui",
+      "title": "Collapsible",
+      "description": "A part that opens and closes.",
+      "dependencies": ["radix-ui"],
+      "files": [
+        {
+          "path": "src/components/ui/collapsible.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "registryDependencies": []
+    },
+    {
+      "name": "command",
+      "type": "registry:ui",
+      "title": "Command",
+      "description": "A searchable command list and the command palette, matches underlined in the hand.",
+      "dependencies": ["cmdk"],
+      "registryDependencies": [
+        "@lineweight/dialog",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/command.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "context-menu",
+      "type": "registry:ui",
+      "title": "Context menu",
+      "description": "A menu at the pointer, or by Shift+F10 and the context menu key.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/icons",
+        "@lineweight/menu-styles",
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/context-menu.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "dialog",
+      "type": "registry:ui",
+      "title": "Dialog",
+      "description": "A window framed in ink over a sunk scrim.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/icons",
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/dialog.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "direction",
+      "type": "registry:ui",
+      "title": "Direction",
+      "description": "Tells the primitives which way the page reads.",
+      "dependencies": ["radix-ui"],
+      "files": [
+        {
+          "path": "src/components/ui/direction.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "registryDependencies": []
+    },
+    {
+      "name": "dropdown-menu",
+      "type": "registry:ui",
+      "title": "Dropdown menu",
+      "description": "A menu from a button, with checks, choices and submenus.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/icons",
+        "@lineweight/menu-styles",
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "input",
+      "type": "registry:ui",
+      "title": "Input",
+      "description": "A field: hairline frame, hand-weight focus, ink when it needs fixing.",
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/input.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "kbd",
+      "type": "registry:ui",
+      "title": "Kbd",
+      "description": "A key in Cascadia Mono.",
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/kbd.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "label",
+      "type": "registry:ui",
+      "title": "Label",
+      "description": "A field’s name, small and soft.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/label.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "menu-styles",
+      "type": "registry:ui",
+      "title": "Menu styles",
+      "description": "The classes the menus share.",
+      "files": [
+        {
+          "path": "src/components/ui/menu-styles.ts",
+          "type": "registry:ui"
+        }
+      ],
+      "registryDependencies": []
+    },
+    {
+      "name": "popover",
+      "type": "registry:ui",
+      "title": "Popover",
+      "description": "A floating panel on the float ground in a hairline frame.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/popover.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "portal-container",
+      "type": "registry:ui",
+      "title": "Portal container",
+      "description": "Where floating parts are put in the document, so they keep an editor root’s theme and direction.",
+      "files": [
+        {
+          "path": "src/components/ui/portal-container.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "radio-group",
+      "type": "registry:ui",
+      "title": "Radio group",
+      "description": "Round choices with an ink dot.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/radio-group.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "scroll-area",
+      "type": "registry:ui",
+      "title": "Scroll area",
+      "description": "A region that scrolls on its own with a thin square thumb.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/scroll-area.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "select",
+      "type": "registry:ui",
+      "title": "Select",
+      "description": "One value from a list that opens as a menu panel.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/icons",
+        "@lineweight/menu-styles",
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/select.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "separator",
+      "type": "registry:ui",
+      "title": "Separator",
+      "description": "A hairline.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/separator.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "slider",
+      "type": "registry:ui",
+      "title": "Slider",
+      "description": "A pill track with a square thumb.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/slider.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "table",
+      "type": "registry:ui",
+      "title": "Table",
+      "description": "A schedule: hairline rows under a head ruled in ink.",
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/table.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "tabs",
+      "type": "registry:ui",
+      "title": "Tabs",
+      "description": "Joined segments, the chosen one in ink.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/tabs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "toggle-group",
+      "type": "registry:ui",
+      "title": "Toggle group",
+      "description": "Joined segments in one hairline frame, the one that is on set in ink.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/toggle-group.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "toggle",
+      "type": "registry:ui",
+      "title": "Toggle",
+      "description": "A control that is on or off, framed in ink while on.",
+      "dependencies": ["class-variance-authority", "radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/toggle.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "toolbar",
+      "type": "registry:ui",
+      "title": "Toolbar",
+      "description": "A toolbar on Radix’s toolbar primitive: one tab stop, arrow keys between its tools.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": ["@lineweight/button", "@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/ui/toolbar.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "tooltip",
+      "type": "registry:ui",
+      "title": "Tooltip",
+      "description": "Ink framed on the ground, with a leader line to what it names.",
+      "dependencies": ["radix-ui"],
+      "registryDependencies": [
+        "@lineweight/portal-container",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "swatch-picker",
+      "type": "registry:component",
+      "title": "Swatch picker",
+      "description": "The inspector’s row of pigment swatches, as a radio group read out by name.",
+      "dependencies": ["@drawsmith/core", "radix-ui"],
+      "registryDependencies": ["@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/swatch-picker.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-labels",
+      "type": "registry:component",
+      "title": "Editor words",
+      "description": "The editor interface’s own words in one dictionary, every key required, in English and Arabic, with a provider a host replaces them through.",
+      "dependencies": ["@drawsmith/core"],
+      "files": [
+        {
+          "path": "src/components/editor/labels.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": []
+    },
+    {
+      "name": "editor-parts",
+      "type": "registry:component",
+      "title": "Editor parts",
+      "description": "What the editor's parts share: a bar button with its tooltip and keys, a shape's preview drawn from the node it adds, an arrowhead's picture, the inspector's fields and sections, and the align, distribute and layout calls named in the editor's words.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/icons",
+        "@lineweight/kbd",
+        "@lineweight/toolbar",
+        "@lineweight/tooltip",
+        "@lineweight/utils"
+      ],
+      "files": [
+        {
+          "path": "src/components/editor/arrange.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/bar-button.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/shape-preview.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/fields.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/head-glyph.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-toolbar",
+      "type": "registry:component",
+      "title": "Document bar",
+      "description": "The editor’s document bar: the name and state, undo and redo, align, distribute, tidy up and the grid, the text switch, commands, export and the host’s main action.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/document-bar.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/kbd",
+        "@lineweight/toolbar",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "tool-rail",
+      "type": "registry:component",
+      "title": "Tool rail",
+      "description": "The tools and the shape palette: the common shapes drawn from their own nodes, every shape grouped and searchable in a popover; click arms, drag brings in, Enter adds.",
+      "dependencies": ["@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/tool-rail.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/popover",
+        "@lineweight/toolbar",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "zoom-control",
+      "type": "registry:component",
+      "title": "Zoom control",
+      "description": "Zoom out, the zoom as a menu of zooms and fit, zoom in and fit, from useViewport.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/zoom-control.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/dropdown-menu",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/toolbar",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "editor-context-menu",
+      "type": "registry:component",
+      "title": "Editor context menu",
+      "description": "The context menu the canvas asks for, at the pointer or beside the selection for a key, with rows by what was asked about and a colour submenu of the pigments.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/context-menu.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/context-menu",
+        "@lineweight/editor-labels",
+        "@lineweight/swatch-picker",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "command-palette",
+      "type": "registry:component",
+      "title": "Command palette",
+      "description": "Every command, action, tool and zoom of the editor in the command dialog, grouped and searchable, opened by Mod+K.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/command-palette.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/command",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/kbd"
+      ]
+    },
+    {
+      "name": "inspector",
+      "type": "registry:component",
+      "title": "Inspector",
+      "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, place and size, colour, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/inspector.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/collapsible",
+        "@lineweight/dropdown-menu",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/select",
+        "@lineweight/swatch-picker",
+        "@lineweight/toggle",
+        "@lineweight/toggle-group",
+        "@lineweight/toolbar",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "element-list",
+      "type": "registry:component",
+      "title": "Element list",
+      "description": "Every element as a tree, front first, with each one's own picture, hide and lock, selection both ways, rename in place, reordering by key and by drag, and only the rows in view drawn.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/element-list.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "history-list",
+      "type": "registry:component",
+      "title": "History list",
+      "description": "Where the diagram is in its history, newest first, with undo and redo; a host's own steps when it keeps them.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/history-list.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/editor-labels",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "minimap",
+      "type": "registry:component",
+      "title": "Minimap",
+      "description": "The whole diagram small, drawn from its geometry in the theme's colours, with the view outlined and moved by press, drag and the arrow keys.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/minimap.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "export-dialog",
+      "type": "registry:component",
+      "title": "Export dialog",
+      "description": "JSON, Mermaid and SVG in the canvas's colours, and any format a host adds, of the whole diagram or the selection, to download or copy.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/export-dialog.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/dialog",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/input",
+        "@lineweight/label",
+        "@lineweight/radio-group",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "import-dialog",
+      "type": "registry:component",
+      "title": "Import dialog",
+      "description": "Pasted, dropped or chosen Mermaid or JSON, read and described, then replacing the diagram or added beside it as one undo step.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/import-dialog.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/dialog",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/label",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "editor",
+      "type": "registry:block",
+      "title": "Editor",
+      "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control, and columns for lists and panels that collapse and open over the canvas when narrow.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/editor-shell.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/command-palette",
+        "@lineweight/direction",
+        "@lineweight/editor-context-menu",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/editor-toolbar",
+        "@lineweight/export-dialog",
+        "@lineweight/icons",
+        "@lineweight/import-dialog",
+        "@lineweight/lineweight-theme",
+        "@lineweight/portal-container",
+        "@lineweight/tool-rail",
+        "@lineweight/tooltip",
+        "@lineweight/utils",
+        "@lineweight/zoom-control"
+      ]
+    },
+    {
+      "name": "whole-editor",
+      "type": "registry:block",
+      "title": "Whole editor",
+      "description": "The complete editor in one block: the shell with the element list and history, the inspector and the minimap in place, every region still the host's to replace or leave out.",
+      "files": [
+        {
+          "path": "src/components/editor/editor.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor",
+        "@lineweight/element-list",
+        "@lineweight/history-list",
+        "@lineweight/inspector",
+        "@lineweight/minimap"
+      ]
+    }
+  ]
+}

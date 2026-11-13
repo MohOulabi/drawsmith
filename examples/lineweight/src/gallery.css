@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import '../../../registry/src/styles/lineweight.css';
+
+/* The registry's source lives outside this app. */
+@source '../../../registry/src';
+
+/* The gallery shows each control in every state side by side, so a state
+   the pointer or keyboard would set can also be set by an attribute:
+   `data-hover`, `data-focus-visible` and `data-active` on a control draw it
+   hovered, focused or pressed. These variants belong to this page only;
+   the registry's components are built with Tailwind's own. */
+@custom-variant hover {
+  &:hover,
+  &[data-hover] {
+    @slot;
+  }
+}
+@custom-variant focus-visible {
+  &:focus-visible,
+  &[data-focus-visible] {
+    @slot;
+  }
+}
+@custom-variant active {
+  &:active,
+  &[data-active] {
+    @slot;
+  }
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font-size: var(--lw-type-body);
+    line-height: 1.6;
+  }
+  html[data-theme='dark'] body {
+    line-height: 1.68;
+  }
+  html[lang='ar'] body {
+    line-height: 1.85;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    text-wrap: balance;
+  }
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+}

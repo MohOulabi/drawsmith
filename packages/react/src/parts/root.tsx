@@ -15,6 +15,7 @@ import {
   type OpsEvent,
   type SelectionEvent,
 } from '@drawsmith/core/edit';
+import type { FontSet } from '@drawsmith/core/font-set';
 import type { SceneTransform, Theme } from '@drawsmith/core/svg';
 import {
   type ReactNode,
@@ -115,6 +116,12 @@ export interface EditorRootProps {
    *  build, and so to the kit's SVG and PNG exports: see `SceneTransform`
    *  in `@drawsmith/core/svg`. Keep the same function between renders. */
   transformScene?: SceneTransform;
+  /** The host's own fonts (`createFontSet` in `@drawsmith/core/font-set`),
+   *  which the canvases inside measure and draw with, the kit's exports
+   *  draw with, and `useFontFamilies` lists. Another set draws each
+   *  canvas's document again, as another theme does. The page needs the
+   *  set's `@font-face` rules (`fontFaceCss`). */
+  fontSet?: FontSet;
 }
 
 const NO_ICONS: readonly IconLibrary[] = [];
@@ -191,6 +198,7 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
     shapes,
     theme,
     transformScene,
+    fontSet,
   } = props;
   const [editors] = useState(createEditorSlot);
   const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
@@ -264,6 +272,7 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       shapes,
       theme,
       transformScene,
+      fontSet,
     }),
     [
       store,
@@ -275,6 +284,7 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       shapes,
       theme,
       transformScene,
+      fontSet,
     ]
   );
   return (

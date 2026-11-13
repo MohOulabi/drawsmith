@@ -1,8 +1,14 @@
-/* CULL_ABOVE, SCENE_STYLE, SceneNode and the far-away drawing's names are
-   here for the editing entry, which reaches them through the package's
-   name; they are not for hosts. Each is tagged @internal, which leaves it
-   out of the declaration files. */
+/* CULL_ABOVE, SCENE_STYLE, SceneNode, the far-away drawing's names, the
+   viewport, the theme's keys and the colour mode attribute are here for the
+   editing entry, which reaches them through the package's name so a page
+   that views and edits loads one copy; they are not for hosts. Each is
+   tagged @internal, which leaves it out of the declaration files. */
 export type { Colors } from '@drawsmith/core/svg';
+export {
+  createViewport,
+  fitView,
+  lowestZoom,
+} from '../editor/viewport';
 export type {
   ContentState,
   ContentUnder,
@@ -42,6 +48,7 @@ export {
   farSizes,
 } from './far';
 export { FarItems, type FarWant, useFarDrawing } from './far-layer';
+export { keyedTheme, themeScope, viewerThemeKey } from './input-key';
 export {
   SCENE_STYLE,
   type SceneFocus,
@@ -51,6 +58,7 @@ export {
   SceneSvg,
   type SceneSvgProps,
 } from './scene';
+export { useColorModeAttribute } from './theme';
 export {
   type DiagramLoading,
   type DiagramSceneOptions,

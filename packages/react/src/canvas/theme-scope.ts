@@ -1,6 +1,7 @@
-import { scopedThemeCss, type Theme } from '@drawsmith/core/svg';
+import type { FontSet } from '@drawsmith/core/font-set';
+import { DEFAULT_THEME, scopedThemeCss, type Theme } from '@drawsmith/core/svg';
+import { keyedTheme, themeScope, viewerThemeKey } from '@drawsmith/react';
 import { useMemo } from 'react';
-import { themeKey, themeScope } from '../diagram/input-key';
 
 /** A host's own theme on an element: the value for its
  *  `data-drawsmith-theme`, and the stylesheet that gives the elements
@@ -16,15 +17,20 @@ export interface ThemeScope {
 /**
  * The variables of `theme` scoped to one element and what it holds, so
  * the colours the theme gives reach the parts drawn inside it (the canvas,
- * the kit's panels) and nothing else on the page. Undefined without a
- * theme. Equal themes give the same scope.
+ * the kit's panels) and nothing else on the page. With a font set that
+ * gives theme keys, its families come first in their stacks. Undefined
+ * without a theme or such keys. Equal themes give the same scope.
  */
 export function useThemeScope(
-  theme: Theme | undefined
+  theme: Theme | undefined,
+  fontSet?: FontSet
 ): ThemeScope | undefined {
+  const keys = fontSet ? JSON.stringify(fontSet.keys) : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a set's keys are read by their content
   return useMemo(() => {
-    if (!theme) return undefined;
-    const key = themeKey(theme);
-    return { key, css: scopedThemeCss(theme, themeScope(key)) };
-  }, [theme]);
+    const key = viewerThemeKey(theme, fontSet);
+    if (!key) return undefined;
+    const own = keyedTheme(theme ?? DEFAULT_THEME, fontSet);
+    return { key, css: scopedThemeCss(own, themeScope(key)) };
+  }, [theme, keys]);
 }

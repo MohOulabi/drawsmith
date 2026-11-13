@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import {
+  compressKerning,
+  tableValues,
+  toVlq,
+} from '../../src/text/build/encode.ts';
 import { DEFAULT_FACES } from '../../src/text/faces/default.ts';
 import { decodeTable, type MetricTable } from '../../src/text/format.ts';
-import { compressKerning, tableValues, toVlq } from './lib/encode.ts';
 
 function sample(): MetricTable {
   const n = 5;

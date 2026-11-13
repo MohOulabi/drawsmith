@@ -236,7 +236,11 @@ export function Diagram(props: DiagramProps): ReactElement {
   } = props;
   const state = useDiagramScene(props);
   const colorMode = useColorModeAttribute(colors);
-  const own = useViewerTheme(props.theme, props.prepared?.themeCss);
+  const own = useViewerTheme(
+    props.theme,
+    props.prepared?.themeCss,
+    props.fontSet
+  );
   const svgRef = useRef<SVGSVGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);

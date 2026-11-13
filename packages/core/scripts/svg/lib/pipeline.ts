@@ -1,11 +1,12 @@
 // The whole drawing pipeline for the SVG scripts, with the grid stand-in for
-// layout (or sequence or radial layout, which are pure and synchronous): measure,
+// layout (or sequence, radial or tree layout, which are pure and synchronous): measure,
 // place, build the scene, write the string. Pure: it is
 // bundled once and run unchanged in Node and Bun by the determinism check.
 
 import { finish } from '../../../src/layout/finish.ts';
 import { prepare } from '../../../src/layout/graph.ts';
 import { layoutRadial } from '../../../src/layout/radial/layout-radial.ts';
+import { placeTree } from '../../../src/layout/tree/layout-tree.ts';
 import type { DiagramDoc } from '../../../src/model/types.ts';
 import { defaultShapeRegistry } from '../../../src/shapes/registry.ts';
 import { measure } from '../../../src/svg/measure/measure.ts';
@@ -28,6 +29,10 @@ export interface Input {
   sequence?: boolean;
   /** Laid out round its root, as `layoutDoc` lays out a mind map. */
   radial?: boolean;
+  /** Laid out as a tree, as `layoutDoc` lays out a tree document, with
+   *  only the tree's own edges drawn (the rest are routed, which is
+   *  checked elsewhere). */
+  tree?: boolean;
   /** The icon set to draw with, by name (see `icon-sets.ts`). Absent:
    *  none. */
   icons?: string;
@@ -54,7 +59,16 @@ export function draw(input: Input, options: RenderSvgOptions = {}): string {
             []
           )
         )
-      : gridLayout(input.doc, measured.sizes, { columns: input.columns });
+      : input.tree
+        ? finish(
+            placeTree(
+              input.doc,
+              prepare(input.doc, measured.sizes, shapes, []),
+              shapes,
+              []
+            )
+          )
+        : gridLayout(input.doc, measured.sizes, { columns: input.columns });
   const scene = buildScene(input.doc, measured, geometry, { shapes });
   return renderSvg(scene, options);
 }

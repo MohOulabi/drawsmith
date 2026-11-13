@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "kind": "org",
+  "nodes": [
+    { "id": "ceo", "label": "Amara Okoye\nChief Executive Officer", "shape": "rect", "style": { "color": "indigo" } },
+    { "id": "cpo", "label": "Rafael Ortiz\nChief Product Officer", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "cfo", "label": "Yuki Tanaka\nChief Financial Officer", "shape": "rect", "style": { "color": "amber" } },
+    { "id": "coo", "label": "Leila Nasser\nChief Operating Officer", "shape": "rect", "style": { "color": "violet" } },
+    { "id": "pm_core", "label": "Ben Carter\nGroup PM, Core", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "pm_growth", "label": "Sara Lind\nGroup PM, Growth", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "design", "label": "Noor Haddad\nHead of Design", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "research", "label": "Tom Fischer\nUser Research Lead", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "pm_billing", "label": "Ana Sousa\nProduct Manager, Billing", "shape": "rect", "style": { "color": "sky" } },
+    { "id": "pm_search", "label": "Ivan Petrov\nProduct Manager, Search", "shape": "rect", "style": { "color": "sky" } },
+    { "id": "pm_onboard", "label": "Grace Kim\nProduct Manager, Onboarding", "shape": "rect", "style": { "color": "sky" } },
+    { "id": "pm_pricing", "label": "Omar Saleh\nProduct Manager, Pricing", "shape": "rect", "style": { "color": "sky" } },
+    { "id": "controller", "label": "Ruth Mbeki\nFinancial Controller", "shape": "rect", "style": { "color": "amber" } },
+    { "id": "fpa", "label": "Dan Weiss\nHead of FP&A", "shape": "rect", "style": { "color": "amber" } },
+    { "id": "support", "label": "Lina Morales\nHead of Support", "shape": "rect", "style": { "color": "violet" } },
+    { "id": "people", "label": "Kofi Asante\nHead of People", "shape": "rect", "style": { "color": "violet" } },
+    { "id": "it", "label": "Mia Novak\nIT Manager", "shape": "rect", "style": { "color": "violet" } }
+  ],
+  "edges": [
+    { "id": "r1", "from": "ceo", "to": "cpo", "toHead": "none" },
+    { "id": "r2", "from": "ceo", "to": "cfo", "toHead": "none" },
+    { "id": "r3", "from": "ceo", "to": "coo", "toHead": "none" },
+    { "id": "r4", "from": "cpo", "to": "pm_core", "toHead": "none" },
+    { "id": "r5", "from": "cpo", "to": "pm_growth", "toHead": "none" },
+    { "id": "r6", "from": "cpo", "to": "design", "toHead": "none" },
+    { "id": "r7", "from": "cpo", "to": "research", "toHead": "none" },
+    { "id": "r8", "from": "pm_core", "to": "pm_billing", "toHead": "none" },
+    { "id": "r9", "from": "pm_core", "to": "pm_search", "toHead": "none" },
+    { "id": "r10", "from": "pm_growth", "to": "pm_onboard", "toHead": "none" },
+    { "id": "r11", "from": "pm_growth", "to": "pm_pricing", "toHead": "none" },
+    { "id": "r12", "from": "cfo", "to": "controller", "toHead": "none" },
+    { "id": "r13", "from": "cfo", "to": "fpa", "toHead": "none" },
+    { "id": "r14", "from": "coo", "to": "support", "toHead": "none" },
+    { "id": "r15", "from": "coo", "to": "people", "toHead": "none" },
+    { "id": "r16", "from": "coo", "to": "it", "toHead": "none" }
+  ]
+}

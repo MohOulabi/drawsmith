@@ -1,6 +1,7 @@
+import type { FontSet } from '@drawsmith/core/font-set';
 import type { ColorMode, Colors, Theme } from '@drawsmith/core/svg';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { themeKey, themeScope } from './input-key';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { keyedTheme, themeScope, viewerThemeKey } from './input-key';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -23,7 +24,7 @@ function prefersDark(): boolean | undefined {
  * whatever the page uses. `page` (or absent) leaves the attribute off, so
  * the page's own variables apply. `system` is unknown on the server and
  * during hydration, so it is left off until the page is live, rather than
- * guessed and then corrected with a mismatch.
+ * guessed and then corrected with a mismatch. @internal
  */
 export function useColorModeAttribute(
   colors: Colors | undefined
@@ -39,35 +40,40 @@ export function useColorModeAttribute(
 }
 
 /**
- * A host's own theme for a viewer: its print, for `data-drawsmith-theme`
- * on the root, and its variables scoped to that attribute, once the
- * drawing code is loaded (the main entry loads none until it draws).
- * `given` is the stylesheet a server made for the same theme, shown from
- * the first render.
+ * A host's own theme for a viewer, with the keys of its font set: its
+ * print, for `data-drawsmith-theme` on the root, and its variables scoped
+ * to that attribute, once the drawing code is loaded (the main entry loads
+ * none until it draws). `given` is the stylesheet a server made for the
+ * same theme, shown from the first render.
  */
 export function useViewerTheme(
   theme: Theme | undefined,
-  given: { scope: string; css: string } | undefined
+  given: { scope: string; css: string } | undefined,
+  fontSet?: FontSet
 ): { key: string; css: string | undefined } | undefined {
-  const key = theme ? themeKey(theme) : undefined;
+  const key = viewerThemeKey(theme, fontSet);
   const [made, setMade] = useState<{ key: string; css: string } | null>(() =>
     key && given?.scope === key ? { key, css: given.css } : null
   );
   const ready = made !== null && made.key === key;
+  const latest = useRef({ theme, fontSet });
+  latest.current = { theme, fontSet };
   useEffect(() => {
-    if (!theme || !key || ready) return;
+    if (!key || ready) return;
     let live = true;
     import('@drawsmith/core/svg').then(
       svg => {
+        const now = latest.current;
+        const own = keyedTheme(now.theme ?? svg.DEFAULT_THEME, now.fontSet);
         if (live)
-          setMade({ key, css: svg.scopedThemeCss(theme, themeScope(key)) });
+          setMade({ key, css: svg.scopedThemeCss(own, themeScope(key)) });
       },
       () => {}
     );
     return () => {
       live = false;
     };
-  }, [theme, key, ready]);
+  }, [key, ready]);
   if (!key) return undefined;
   return { key, css: made !== null && made.key === key ? made.css : undefined };
 }

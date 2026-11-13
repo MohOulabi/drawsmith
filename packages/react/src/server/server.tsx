@@ -8,6 +8,7 @@
 // bundled into the server entry, which never loads the viewport or any
 // other browser code.
 
+import type { FontSet } from '@drawsmith/core/font-set';
 import type {
   Colors,
   IconSet,
@@ -26,7 +27,12 @@ import {
   type DrawDiagramOptions,
   drawDiagram,
 } from '../diagram/draw';
-import { inputFingerprint, themeKey, themeScope } from '../diagram/input-key';
+import {
+  inputFingerprint,
+  keyedTheme,
+  themeScope,
+  viewerThemeKey,
+} from '../diagram/input-key';
 import { SCENE_STYLE, SceneItems } from '../diagram/scene';
 import { HIDDEN, StateView } from '../diagram/states';
 import type { PreparedDiagram } from '../diagram/use-diagram-scene';
@@ -46,10 +52,18 @@ export interface PrepareDiagramOptions {
    *  so the drawing made here has the boxes the content needs. Here the
    *  content itself is not drawn: such nodes show their shape and label. */
   nodeSize?: DrawDiagramOptions['nodeSize'];
+  /** Tree layouts only: stack the leaves of a parent with more than this
+   *  many; see `DrawDiagramOptions.stackLeaves`. Give `Diagram` the same
+   *  number, so it knows the drawing made here as its own. */
+  stackLeaves?: number;
   /** The theme to measure and draw with; see `DrawDiagramOptions.theme`.
    *  Give `Diagram` the same theme, so the drawing made here is the one it
    *  would make. Its colours are sent with the drawing as `themeCss`. */
   theme?: Theme;
+  /** The host's own fonts; see `DrawDiagramOptions.fontSet`. Give
+   *  `Diagram` the same set, so the drawing made here is the one it would
+   *  make; its files stay here. */
+  fontSet?: FontSet;
   /** The host's own drawing, applied to the scene made here: see
    *  `SceneTransform` in `@drawsmith/core/svg`. The browser shows the
    *  drawing as made here; give `Diagram` the same function for the
@@ -84,7 +98,11 @@ export async function prepareDiagram(
     worker: false,
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
+    ...(options.stackLeaves !== undefined
+      ? { stackLeaves: options.stackLeaves }
+      : {}),
     ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.fontSet ? { fontSet: options.fontSet } : {}),
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),
@@ -93,16 +111,24 @@ export async function prepareDiagram(
     message: 'The drawing was cancelled.',
     warnings: [],
   };
-  const { theme } = options;
-  const key = inputFingerprint(input.source, input.doc, theme);
-  const own = theme
-    ? {
-        themeCss: {
-          scope: themeKey(theme),
-          css: scopedThemeCss(theme, themeScope(themeKey(theme))),
-        },
-      }
-    : {};
+  const { fontSet } = options;
+  const key = inputFingerprint(
+    input.source,
+    input.doc,
+    options.theme,
+    options.stackLeaves,
+    fontSet
+  );
+  // the theme drawn with: the host's, with the keys the font set gives
+  const theme =
+    options.theme || fontSet
+      ? keyedTheme(options.theme ?? DEFAULT_THEME, fontSet)
+      : undefined;
+  const scope = viewerThemeKey(options.theme, fontSet);
+  const own =
+    theme && scope
+      ? { themeCss: { scope, css: scopedThemeCss(theme, themeScope(scope)) } }
+      : {};
   if (options.colors !== 'system' || result.status !== 'ok')
     return { ...result, key, ...own };
   const id = scopeId();
@@ -127,6 +153,8 @@ export type ServerDiagramProps = Pick<
   | 'style'
   | 'label'
   | 'theme'
+  | 'stackLeaves'
+  | 'fontSet'
 > & {
   /** The icons to draw with here; not sent to the browser. */
   icons?: IconSet;
@@ -153,7 +181,7 @@ export type ServerDiagramProps = Pick<
 export async function ServerDiagram(
   props: ServerDiagramProps
 ): Promise<ReactElement> {
-  const { icons, nodeSize, transformScene, ...rest } = props;
+  const { icons, nodeSize, transformScene, fontSet, ...rest } = props;
   const input: DiagramInput =
     typeof props.source === 'string'
       ? { source: props.source }
@@ -161,11 +189,35 @@ export async function ServerDiagram(
   const prepared = await prepareDiagram(input, {
     ...(icons ? { icons } : {}),
     ...(nodeSize ? { nodeSize } : {}),
+    ...(props.stackLeaves !== undefined
+      ? { stackLeaves: props.stackLeaves }
+      : {}),
     ...(transformScene ? { transformScene } : {}),
     ...(props.colors ? { colors: props.colors } : {}),
     ...(props.theme ? { theme: props.theme } : {}),
+    ...(fontSet ? { fontSet } : {}),
   });
-  return <Diagram {...rest} prepared={prepared} />;
+  return (
+    <Diagram
+      {...rest}
+      {...(fontSet ? { fontSet: forPage(fontSet) } : {})}
+      prepared={prepared}
+    />
+  );
+}
+
+/** A font set without its files, which stay on the server: the page
+ *  measures and draws from the tables and URLs. As `fontSetForPage` in
+ *  `@drawsmith/core/font-set`, written out so this entry does not load
+ *  the measurer. */
+function forPage(set: FontSet): FontSet {
+  return {
+    ...set,
+    families: set.families.map(f => ({
+      name: f.name,
+      faces: f.faces.map(({ files: _files, ...rest }) => rest),
+    })),
+  };
 }
 
 /** Props of `StaticDiagram`. */
@@ -176,6 +228,9 @@ export interface StaticDiagramProps {
   /** The size of nodes drawn elsewhere with content of the host's own;
    *  see `PrepareDiagramOptions.nodeSize`. Here they show their shape and label. */
   nodeSize?: PrepareDiagramOptions['nodeSize'];
+  /** Tree layouts only: stack the leaves of a parent with more than this
+   *  many; see `PrepareDiagramOptions.stackLeaves`. */
+  stackLeaves?: number;
   /** `light` or `dark` fixes the colours; `system` follows the reader's
    *  setting with CSS of its own; `page` takes the page's `theme.css`, so a
    *  class on the page switches it. Absent: `page`. */
@@ -183,6 +238,9 @@ export interface StaticDiagramProps {
   /** The theme to measure and draw with, whose colours are scoped to this
    *  diagram as `Diagram` scopes them. Absent: the default theme. */
   theme?: Theme;
+  /** The host's own fonts; see `PrepareDiagramOptions.fontSet`. The page
+   *  needs the set's `@font-face` rules (`fontFaceCss`). */
+  fontSet?: FontSet;
   /** The host's own drawing; see `PrepareDiagramOptions.transformScene`. */
   transformScene?: SceneTransform;
   className?: string;
@@ -207,8 +265,12 @@ export async function StaticDiagram(
   const p = await prepareDiagram(input, {
     ...(props.icons ? { icons: props.icons } : {}),
     ...(props.nodeSize ? { nodeSize: props.nodeSize } : {}),
+    ...(props.stackLeaves !== undefined
+      ? { stackLeaves: props.stackLeaves }
+      : {}),
     ...(props.colors ? { colors: props.colors } : {}),
     ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.fontSet ? { fontSet: props.fontSet } : {}),
     ...(props.transformScene ? { transformScene: props.transformScene } : {}),
   });
   const own = p.themeCss;

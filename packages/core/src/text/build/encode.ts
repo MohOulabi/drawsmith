@@ -1,10 +1,6 @@
-// The writing side of the DSM2 format (src/format.ts has the layout and the
-// decoder). Dev only: the runtime never encodes.
-import {
-  FORMAT_VERSION,
-  type Kerning,
-  type MetricTable,
-} from '../../../src/text/format.ts';
+// The writing side of the DSM2 format (format.ts has the layout and the
+// decoder). Only the table builder encodes; measuring never does.
+import { FORMAT_VERSION, type Kerning, type MetricTable } from '../format';
 
 /** Build class-compressed kerning from sparse (left * entities + right) -> value:
  *  entities with identical rows share a left class, identical columns a right

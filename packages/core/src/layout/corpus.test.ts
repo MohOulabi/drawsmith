@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { layoutOf } from '../model/layout-of';
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { defaultShapeRegistry } from '../shapes/registry';
@@ -28,6 +29,12 @@ const FILES = [
       DiagramDoc,
     ]
 );
+
+/** The notes a corpus file is written to give. */
+const NOTED: Record<string, string[]> = {
+  // A designer with a second lead: the tree routes that edge round itself.
+  'json/tree/matrix-team.json': ['tree-not-a-tree'],
+};
 
 const GRAPHS = FILES.filter(([, d]) => !isSequence(d));
 
@@ -59,7 +66,7 @@ describe('the corpus', () => {
       expect(
         geometryProblems(doc, out.geometry, defaultShapeRegistry, sizes)
       ).toEqual([]);
-      expect(out.notes).toEqual([]);
+      expect(out.notes.map(n => n.code)).toEqual(NOTED[_] ?? []);
     },
     60_000
   );
@@ -72,7 +79,8 @@ describe('the corpus', () => {
       const sizes = testSizes(d);
       const out = await layoutDoc(d, sizes);
       if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
-      expect(out.method).toBe('layered');
+      // An org chart that is a forest is drawn as a tree by default.
+      expect(out.method).toBe(layoutOf(d) === 'tree' ? 'tree' : 'layered');
       expect(
         geometryProblems(d, out.geometry, defaultShapeRegistry, sizes)
       ).toEqual([]);

@@ -1,0 +1,651 @@
+'use client';
+
+import {
+  ariaKeys,
+  Canvas,
+  type CanvasHandle,
+  type CanvasProps,
+  EditorRoot,
+  type EditorRootProps,
+  formatKeys,
+  type KeyBinding,
+  useEditorSession,
+  useKeyAction,
+  useKeymap,
+  useLabels,
+  usePlace,
+} from '@drawsmith/react/edit';
+import * as React from 'react';
+import { BarButton } from '@/components/editor/bar-button';
+import {
+  COMMAND_PALETTE_ACTION,
+  CommandPalette,
+} from '@/components/editor/command-palette';
+import { EditorContextMenu } from '@/components/editor/context-menu';
+import { EditorToolbar } from '@/components/editor/document-bar';
+import {
+  ExportDialog,
+  type ExportDialogProps,
+} from '@/components/editor/export-dialog';
+import { ImportDialog } from '@/components/editor/import-dialog';
+import {
+  type EditorLabels,
+  EditorLabelsProvider,
+  useEditorLabels,
+} from '@/components/editor/labels';
+import { ToolRail } from '@/components/editor/tool-rail';
+import { ZoomControl } from '@/components/editor/zoom-control';
+import { PanelIcon } from '@/components/icons/panel';
+import { DirectionProvider } from '@/components/ui/direction';
+import { PortalContainer } from '@/components/ui/portal-container';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
+import { cn } from '@/lib/utils';
+
+/** The host action that moves focus to the next region, bound to F6. */
+export const NEXT_REGION_ACTION = 'nextRegion';
+/** The host action that moves focus to the region before, bound to
+ *  Shift+F6. */
+export const PREVIOUS_REGION_ACTION = 'previousRegion';
+
+/** Below this width of its own box, in pixels, the editor opens its side
+ *  columns over the canvas. The container queries in the classes below
+ *  hold the same number. */
+export const EDITOR_NARROW = 720;
+
+/** A region the shell draws a part of its own in: absent for its part,
+ *  false to leave it out, or an element to draw in its place. */
+export type ShellPart = React.ReactNode | false;
+
+/** What `EditorShell` takes: what `EditorRoot` and `Canvas` take, passed
+ *  through, the words, and the slots. */
+export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
+  /** The colours: `light` (Galley) or `dark` (Lampblack) set on the
+   *  editor's own root, `system` following the reader's setting, or
+   *  `page` (the default) taking them from the page. */
+  colors?: 'light' | 'dark' | 'system' | 'page';
+  /** Which way the editor reads. Its menus, arrow keys and columns follow
+   *  it. Default `ltr`. */
+  dir?: 'ltr' | 'rtl';
+  /** The theme the canvas measures and draws with. Default
+   *  `LINEWEIGHT_THEME`. Pass a stable value. */
+  theme?: EditorRootProps['theme'];
+  /** The interface's own words: any part of the dictionary, over the
+   *  English. The engine's words (commands, tools, shapes) are `labels`,
+   *  as `EditorRoot` takes them. Pass a stable value. */
+  editorLabels?: Partial<EditorLabels>;
+  /** As `Canvas` takes them. */
+  onViewportChange?: CanvasProps['onViewportChange'];
+  onClipboard?: CanvasProps['onClipboard'];
+  icons?: CanvasProps['icons'];
+  renderNode?: CanvasProps['renderNode'];
+  renderEdgeLabel?: CanvasProps['renderEdgeLabel'];
+  renderEndLabel?: CanvasProps['renderEndLabel'];
+  renderFrameTitle?: CanvasProps['renderFrameTitle'];
+  nodeSize?: CanvasProps['nodeSize'];
+  /** What `Canvas` gives through `ref`: fit, zoom, the session, focus. */
+  ref?: React.Ref<CanvasHandle>;
+  /** The host's own header, above everything. */
+  header?: React.ReactNode;
+  /** The document bar along the top. */
+  toolbar?: ShellPart;
+  /** The tool rail and shapes, on the inline-start side. */
+  toolRail?: ShellPart;
+  /** The column beside the rail, for lists (elements, history). Empty, it
+   *  is not drawn. */
+  lists?: React.ReactNode;
+  /** The column on the inline-end side, for panels (the inspector).
+   *  Empty, it is not drawn. */
+  panels?: React.ReactNode;
+  /** The canvas's far corner, for a minimap. */
+  minimap?: React.ReactNode;
+  /** The zoom control, in the canvas's near corner. */
+  zoomControl?: ShellPart;
+  /** The menu a right click, a long press, the ContextMenu key or
+   *  Shift+F10 opens. */
+  contextMenu?: ShellPart;
+  /** The command palette, opened by Mod+K and by its button in the bar. */
+  commandPalette?: ShellPart;
+  /** The diagram as text, shown in the canvas's place while the bar's
+   *  switch is on. Absent, the switch is not shown. */
+  textView?: React.ReactNode;
+  /** Whether the text is shown, for a host that keeps it; absent, the
+   *  shell keeps it. */
+  showText?: boolean;
+  onShowTextChange?: (shown: boolean) => void;
+  /** The host's mark, then the document's name and a few words on its
+   *  state, at the start of the bar. */
+  mark?: React.ReactNode;
+  fileName?: React.ReactNode;
+  fileState?: React.ReactNode;
+  /** Opens the host's own export from the bar's button, in place of the
+   *  shell's export dialog. */
+  onExport?: () => void;
+  /** An export control in place of the bar's button; false for none. */
+  exportButton?: React.ReactNode;
+  /** The formats the shell's export dialog offers: a list in place of
+   *  JSON, Mermaid and SVG, or a function from those to the list. A PNG
+   *  format comes this way, from the host. */
+  exportFormats?: ExportDialogProps['formats'];
+  /** The name an export is saved under, without its extension. Default
+   *  `diagram`. */
+  exportFileName?: string;
+  /** Opens the host's own import from the bar's button, in place of the
+   *  shell's import dialog. */
+  onImport?: () => void;
+  /** An import control in place of the bar's button; false for none. */
+  importButton?: React.ReactNode;
+  /** The host's one main action, at the bar's end. */
+  primaryAction?: React.ReactNode;
+  /** A host's own parts, inside the same `EditorRoot`. */
+  children?: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+/** The part to draw for a region: the host's, the shell's, or nothing. */
+function partOf(given: ShellPart | undefined, made: () => React.ReactNode) {
+  if (given === false || given === null) return null;
+  if (given === undefined || given === true) return made();
+  return given;
+}
+
+/** The host's keys with F6 and Shift+F6 bound to the region actions,
+ *  unless the host bound those actions to keys of its own. */
+function withRegionKeys(
+  bindings: EditorRootProps['bindings']
+): (defaults: readonly KeyBinding[]) => readonly KeyBinding[] {
+  return defaults => {
+    const list =
+      typeof bindings === 'function'
+        ? bindings(defaults)
+        : (bindings ?? defaults);
+    const bound = (name: string) =>
+      list.some(
+        b => 'action' in b && b.action.type === 'host' && b.action.name === name
+      );
+    const add: KeyBinding[] = [];
+    if (!bound(NEXT_REGION_ACTION))
+      add.push({
+        keys: 'F6',
+        action: { type: 'host', name: NEXT_REGION_ACTION },
+      });
+    if (!bound(PREVIOUS_REGION_ACTION))
+      add.push({
+        keys: 'Shift+F6',
+        action: { type: 'host', name: PREVIOUS_REGION_ACTION },
+      });
+    return add.length ? [...list, ...add] : list;
+  };
+}
+
+const DARK = '(prefers-color-scheme: dark)';
+
+function watchScheme(onChange: () => void): () => void {
+  if (typeof matchMedia !== 'function') return () => {};
+  const query = matchMedia(DARK);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+/** The `data-theme` for the editor's root. */
+function useThemeOf(
+  colors: EditorShellProps['colors']
+): 'light' | 'dark' | undefined {
+  const dark = React.useSyncExternalStore(
+    watchScheme,
+    () => typeof matchMedia === 'function' && matchMedia(DARK).matches,
+    () => undefined
+  );
+  if (colors === 'light' || colors === 'dark') return colors;
+  if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
+  return undefined;
+}
+
+/** Whether an element takes typed text, where only a function key may
+ *  move between regions. */
+function typesText(el: Element): boolean {
+  return (
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    (el instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'color', 'range'].includes(el.type)) ||
+    (el instanceof HTMLElement && el.isContentEditable)
+  );
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]';
+
+/** Where focus goes in a region: a bar's current stop, else its first
+ *  element that Tab reaches. */
+function firstFocusable(region: Element): HTMLElement | null {
+  const stop = region.querySelector<HTMLElement>(
+    '[role="toolbar"] [tabindex="0"]'
+  );
+  if (stop) return stop;
+  for (const el of region.querySelectorAll<HTMLElement>(FOCUSABLE))
+    if (el.tabIndex >= 0 && !el.closest('[hidden]')) return el;
+  return null;
+}
+
+/** Which side column is open over the canvas in a narrow editor. */
+type Over = 'lists' | 'panels' | null;
+
+/** The order F6 moves through the regions. */
+const REGION_ORDER = ['toolbar', 'rail', 'lists', 'canvas', 'panels'];
+
+function Frame(props: EditorShellProps): React.JSX.Element {
+  const words = useEditorLabels();
+  const labels = useLabels();
+  const session = useEditorSession();
+  const { keymap, platform } = useKeymap();
+  const place = usePlace();
+  const id = React.useId();
+  const box = React.useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = React.useState(false);
+  const [collapsed, setCollapsed] = React.useState({
+    lists: false,
+    panels: false,
+  });
+  const [over, setOver] = React.useState<Over>(null);
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
+  // The shell's own dialogs, unless the host opens its own or puts its
+  // own control in the bar.
+  const ownExport =
+    props.onExport === undefined && props.exportButton === undefined;
+  const ownImport =
+    props.onImport === undefined && props.importButton === undefined;
+  const [ownText, setOwnText] = React.useState(false);
+  const textShown = props.textView !== undefined && (props.showText ?? ownText);
+  const setText = (shown: boolean) => {
+    setOwnText(shown);
+    props.onShowTextChange?.(shown);
+  };
+
+  // The editor's own width, read before the first paint and whenever it
+  // changes. A box with no width yet (not laid out) counts as wide.
+  React.useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      setNarrow(w > 0 && w < EDITOR_NARROW);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  // Leaving the narrow layout closes what was open over the canvas.
+  React.useEffect(() => {
+    if (!narrow) setOver(null);
+  }, [narrow]);
+
+  const hasLists = props.lists !== undefined && props.lists !== null;
+  const hasPanels = props.panels !== undefined && props.panels !== null;
+  const shown = (side: 'lists' | 'panels') =>
+    narrow ? over === side : !collapsed[side];
+  const listsShown = hasLists && shown('lists');
+  const panelsShown = hasPanels && shown('panels');
+
+  // A column opened over the canvas takes focus, so the keys reach it.
+  React.useEffect(() => {
+    if (!over) return;
+    const region = box.current?.querySelector(`[data-editor-region="${over}"]`);
+    if (region instanceof HTMLElement)
+      (firstFocusable(region) ?? region).focus();
+  }, [over]);
+
+  const toggle = (side: 'lists' | 'panels') => {
+    if (narrow) setOver(was => (was === side ? null : side));
+    else setCollapsed(was => ({ ...was, [side]: !was[side] }));
+  };
+
+  const toCanvas = () => {
+    setOver(null);
+    session?.focus();
+  };
+
+  /** Moves focus to the next region shown, or the one before. */
+  const move = (step: 1 | -1) => {
+    const el = box.current;
+    if (!el) return;
+    const list = REGION_ORDER.flatMap(name => {
+      const region = el.querySelector<HTMLElement>(
+        `[data-editor-region="${name}"]`
+      );
+      return region && !region.closest('[hidden]') ? [region] : [];
+    });
+    if (list.length === 0) return;
+    const now = list.findIndex(r => r.contains(document.activeElement));
+    const at =
+      now < 0
+        ? step > 0
+          ? 0
+          : list.length - 1
+        : (now + step + list.length) % list.length;
+    const region = list[at] as HTMLElement;
+    if (region.dataset.editorRegion === 'canvas' && !textShown)
+      session?.focus();
+    else (firstFocusable(region) ?? region).focus();
+  };
+
+  // On the canvas the keymap binds the moves, so a host can rebind them.
+  useKeyAction(NEXT_REGION_ACTION, () => move(1));
+  useKeyAction(PREVIOUS_REGION_ACTION, () => move(-1));
+
+  // Elsewhere the same bindings are read from the keymap by hand.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented) return;
+    const target = e.target as Element;
+    // The canvas's keys are the session's; dialogs and menus keep theirs.
+    if (
+      target.closest(
+        '.drawsmith-diagram, [role="dialog"], [role="menu"], [data-slot=popover-content]'
+      )
+    )
+      return;
+    const bound = keymap.find(e.nativeEvent);
+    const name =
+      bound && 'action' in bound && bound.action.type === 'host'
+        ? bound.action.name
+        : undefined;
+    if (name === NEXT_REGION_ACTION || name === PREVIOUS_REGION_ACTION) {
+      if (typesText(target) && !/^F\d+$/.test(e.key)) return;
+      e.preventDefault();
+      move(name === NEXT_REGION_ACTION ? 1 : -1);
+    } else if (name === COMMAND_PALETTE_ACTION && !typesText(target)) {
+      e.preventDefault();
+      setPaletteOpen(true);
+    } else if (e.key === 'Escape' && over) {
+      e.preventDefault();
+      toCanvas();
+    }
+  };
+
+  const paletteShortcut = keymap.actionShortcut(COMMAND_PALETTE_ACTION);
+  const commandsShortcut = paletteShortcut
+    ? {
+        label: formatKeys(paletteShortcut, { platform }),
+        aria: ariaKeys(paletteShortcut, { platform }),
+      }
+    : undefined;
+
+  const listsId = `${id}-lists`;
+  const panelsId = `${id}-panels`;
+  const sideToggle = (side: 'lists' | 'panels', place: 'beside' | 'below') => (
+    <BarButton
+      label={side === 'lists' ? words.showLists : words.showPanels}
+      tooltip={place}
+      data-toggle={side}
+      aria-expanded={side === 'lists' ? listsShown : panelsShown}
+      aria-controls={side === 'lists' ? listsId : panelsId}
+      className={place === 'beside' ? 'h-9 w-[38px]' : undefined}
+      icon={
+        side === 'lists' ? (
+          <PanelIcon />
+        ) : (
+          <span className='-scale-x-100'>
+            <PanelIcon />
+          </span>
+        )
+      }
+      onClick={() => toggle(side)}
+    />
+  );
+
+  const rail = partOf(props.toolRail, () => (
+    <ToolRail end={hasLists ? sideToggle('lists', 'beside') : undefined} />
+  ));
+  const palette = partOf(props.commandPalette, () => (
+    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+  ));
+  const toolbar = partOf(props.toolbar, () => (
+    <EditorToolbar
+      start={
+        hasLists && rail === null ? sideToggle('lists', 'below') : undefined
+      }
+      mark={props.mark}
+      fileName={props.fileName}
+      fileState={props.fileState}
+      {...(props.textView !== undefined
+        ? {
+            textView: { pressed: textShown, onPressedChange: setText },
+          }
+        : {})}
+      {...(props.commandPalette === undefined || props.commandPalette === true
+        ? { onCommands: () => setPaletteOpen(true), commandsShortcut }
+        : {})}
+      onExport={ownExport ? () => setExportOpen(true) : props.onExport}
+      exportButton={props.exportButton === false ? null : props.exportButton}
+      onImport={ownImport ? () => setImportOpen(true) : props.onImport}
+      importButton={props.importButton === false ? null : props.importButton}
+      primaryAction={props.primaryAction}
+      end={hasPanels ? sideToggle('panels', 'below') : undefined}
+    />
+  ));
+  const zoom = partOf(props.zoomControl, () => <ZoomControl />);
+
+  return (
+    // Every region's keys bubble here; the regions themselves are the
+    // controls.
+    // biome-ignore lint/a11y/noStaticElementInteractions: see above
+    <div
+      ref={box}
+      data-slot='editor-frame'
+      data-narrow={narrow || undefined}
+      className='@container/editor flex size-full min-h-0 flex-col'
+      onKeyDown={onKeyDown}
+      onKeyDownCapture={e => {
+        // Escape lets go of an armed shape wherever focus is, even when a
+        // tooltip that was open took the key first.
+        if (e.key === 'Escape' && place.placing) place.cancel();
+      }}
+    >
+      {props.header}
+      {toolbar !== null ? (
+        <div data-editor-region='toolbar' className='shrink-0'>
+          {toolbar}
+        </div>
+      ) : null}
+      <div
+        className={cn(
+          'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
+          'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
+        )}
+      >
+        {rail !== null ? (
+          <div
+            data-editor-region='rail'
+            className='flex min-h-0 [grid-area:rail]'
+          >
+            {rail}
+          </div>
+        ) : null}
+        {hasLists ? (
+          <section
+            id={listsId}
+            data-editor-region='lists'
+            aria-label={words.lists}
+            tabIndex={-1}
+            hidden={!listsShown}
+            data-over={(narrow && listsShown) || undefined}
+            className={cn(
+              'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
+              '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
+              rail === null && '@max-[720px]/editor:start-0'
+            )}
+          >
+            {props.lists}
+          </section>
+        ) : null}
+        <div
+          data-editor-region='canvas'
+          className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
+          onPointerDown={() => {
+            if (over) setOver(null);
+          }}
+        >
+          <Canvas
+            ref={props.ref}
+            // The canvas sits on the page's ground, as paper on a desk; the
+            // diagram's own surfaces stay raised.
+            className='size-full bg-ground!'
+            {...(props.icons ? { icons: props.icons } : {})}
+            {...(props.onViewportChange
+              ? { onViewportChange: props.onViewportChange }
+              : {})}
+            {...(props.onClipboard ? { onClipboard: props.onClipboard } : {})}
+            {...(props.renderNode ? { renderNode: props.renderNode } : {})}
+            {...(props.renderEdgeLabel
+              ? { renderEdgeLabel: props.renderEdgeLabel }
+              : {})}
+            {...(props.renderEndLabel
+              ? { renderEndLabel: props.renderEndLabel }
+              : {})}
+            {...(props.renderFrameTitle
+              ? { renderFrameTitle: props.renderFrameTitle }
+              : {})}
+            {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
+          />
+          {zoom !== null ? (
+            <div className='absolute start-4 bottom-4 z-10'>{zoom}</div>
+          ) : null}
+          {props.minimap ? (
+            <div className='absolute end-4 bottom-4 z-10'>{props.minimap}</div>
+          ) : null}
+          {textShown ? (
+            <section
+              aria-label={labels.canvas}
+              className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
+            >
+              {props.textView}
+            </section>
+          ) : null}
+        </div>
+        {hasPanels ? (
+          <section
+            id={panelsId}
+            data-editor-region='panels'
+            aria-label={words.panels}
+            tabIndex={-1}
+            hidden={!panelsShown}
+            data-over={(narrow && panelsShown) || undefined}
+            className={cn(
+              'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
+              '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
+            )}
+          >
+            {props.panels}
+          </section>
+        ) : null}
+      </div>
+      {partOf(props.contextMenu, () => (
+        <EditorContextMenu />
+      ))}
+      {palette}
+      {ownExport ? (
+        <ExportDialog
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          {...(props.exportFormats ? { formats: props.exportFormats } : {})}
+          {...(props.exportFileName ? { fileName: props.exportFileName } : {})}
+        />
+      ) : null}
+      {ownImport ? (
+        <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      ) : null}
+      {props.children}
+    </div>
+  );
+}
+
+/** What the shell passes on to `EditorRoot`, besides the bindings. */
+const ROOT_PROPS = [
+  'doc',
+  'defaultDoc',
+  'store',
+  'onChange',
+  'onOps',
+  'onSelectionChange',
+  'commands',
+  'iconLibraries',
+  'historyLimit',
+  'idFactory',
+  'platform',
+  'labels',
+  'shapes',
+  'transformScene',
+] as const;
+
+function rootPropsOf(props: EditorShellProps): EditorRootProps {
+  const out: Record<string, unknown> = {};
+  for (const key of ROOT_PROPS)
+    if (props[key] !== undefined) out[key] = props[key];
+  return out as EditorRootProps;
+}
+
+/**
+ * The whole editor in the host's box, as Lineweight draws it: a slot for
+ * the host's own header; the document bar (name and state, undo and redo,
+ * arrange, the text switch, the command palette's button, import, export
+ * and the host's main action), whose import and export open the shell's
+ * own dialogs unless the host gives its own; the tool rail with the
+ * shapes on the inline-start side; the canvas, with the zoom control and a
+ * minimap slot in its corners; a column beside the rail for lists and one
+ * on the inline-end side for panels. It wraps `EditorRoot` and `Canvas` and passes through
+ * what they take, draws in `LINEWEIGHT_THEME` unless given another, and
+ * keeps the editor's direction and theme for everything that floats out
+ * of it. Every region can be replaced or left out, and it works with no
+ * slot filled. The side columns collapse from their toggles, and below
+ * `EDITOR_NARROW` of its own width they open over the canvas and close on
+ * Escape or a press on the canvas. F6 and Shift+F6 move between regions.
+ */
+export function EditorShell(props: EditorShellProps): React.JSX.Element {
+  const {
+    bindings,
+    editorLabels,
+    colors,
+    dir = 'ltr',
+    theme = LINEWEIGHT_THEME,
+    className,
+    style,
+  } = props;
+  const keys = React.useMemo(() => withRegionKeys(bindings), [bindings]);
+  const mode = useThemeOf(colors);
+  const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
+  return (
+    <div
+      data-slot='editor'
+      dir={dir}
+      data-theme={mode}
+      className={cn(
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-ground font-sans text-ui text-ink',
+        className
+      )}
+      style={style}
+    >
+      <EditorRoot {...rootPropsOf(props)} theme={theme} bindings={keys}>
+        <EditorLabelsProvider labels={editorLabels}>
+          <DirectionProvider dir={dir}>
+            <PortalContainer container={portal}>
+              <TooltipProvider>
+                <Frame {...props} />
+              </TooltipProvider>
+            </PortalContainer>
+          </DirectionProvider>
+        </EditorLabelsProvider>
+      </EditorRoot>
+      {/* What floats out of the editor (menus, tooltips, the palette) is
+          put here: inside its root, so it keeps the editor's theme and
+          direction, and outside the box measured as a container, which
+          would hold fixed elements to itself. */}
+      <div ref={setPortal} data-slot='editor-portal' />
+    </div>
+  );
+}

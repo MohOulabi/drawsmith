@@ -416,3 +416,28 @@ describe('the strict validator', () => {
       expect(validateDoc(bad).ok).toBe(false);
   });
 });
+
+describe('the tree layout, a value added to the closed list of layouts', () => {
+  const written = {
+    version: 1,
+    kind: 'org',
+    layout: 'tree',
+    nodes: [{ id: 'a' }, { id: 'b' }],
+    edges: [{ id: 'e', from: 'a', to: 'b' }],
+  };
+  const BEFORE_TREE = { forgetValues: { 'doc.layout': ['tree'] } };
+
+  it('is kept under meta by a release from before it, which lays out with its default', () => {
+    const old = asReader(BEFORE_TREE, () => coerceDoc(written));
+    expect(old.doc.layout).toBeUndefined();
+    expect(old.doc.meta).toEqual({ $drawsmith: { layout: 'tree' } });
+    expect(old.notes.map(n => n.path)).toEqual(['layout']);
+  });
+
+  it('is lifted back by this release', () => {
+    const old = asReader(BEFORE_TREE, () => coerceDoc(written));
+    const now = coerceDoc(old.doc);
+    expect(now.doc).toEqual(written);
+    expect(now.notes.map(n => n.code)).toEqual(['lifted-kept-value']);
+  });
+});

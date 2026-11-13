@@ -90,7 +90,7 @@ export function zoomAbout(
  * The lowest zoom the view may take: the configured minimum, or less when
  * showing the whole content needs less. A very large diagram (a hundred
  * thousand units across) needs a zoom far below any sensible fixed floor
- * to be seen whole, and "fit" must still fit it.
+ * to be seen whole, and "fit" must still fit it. @internal
  */
 export function lowestZoom(
   min: number,
@@ -110,7 +110,7 @@ export function lowestZoom(
 /**
  * The viewport that shows `bounds` whole and centred in an element of `size`,
  * with `padding` around it, never zoomed in beyond `fitMax`. Returns null for
- * an element that has no size yet, so nothing divides by zero.
+ * an element that has no size yet, so nothing divides by zero. @internal
  */
 export function fitView(
   bounds: Rect,

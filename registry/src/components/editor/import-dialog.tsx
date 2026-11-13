@@ -1,0 +1,330 @@
+'use client';
+
+import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
+import {
+  MAX_PASTE_CHARS,
+  useImportDoc,
+  useViewport,
+} from '@drawsmith/react/edit';
+import * as React from 'react';
+import { FieldProblem } from '@/components/editor/fields';
+import { useEditorLabels } from '@/components/editor/labels';
+import { ImportIcon } from '@/components/icons/import';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+
+/** What a text was read as. */
+export type ReadImportResult =
+  | {
+      readonly status: 'ok';
+      /** How it was written. */
+      readonly format: 'mermaid' | 'json';
+      /** The diagram's type: the Mermaid type read, or the document's
+       *  `kind` (`free` when it has none). */
+      readonly kind: string;
+      readonly doc: DiagramDoc;
+      /** What the importer changed or left out, in its own words. */
+      readonly warnings: readonly string[];
+    }
+  /** Mermaid of a type that cannot be drawn; `keyword` as written. */
+  | { readonly status: 'unsupported'; readonly keyword: string }
+  /** No diagram in it. */
+  | { readonly status: 'empty' }
+  /** It starts as JSON does but is not JSON. */
+  | { readonly status: 'invalid' }
+  /** Longer than a paste may be. */
+  | { readonly status: 'too-large' };
+
+/**
+ * Reads text as Drawsmith JSON (when it starts with `{`) or as Mermaid,
+ * found inside prose or a fence as a chat reply holds it; Mermaid's
+ * reader for the type in hand is loaded only then. Never throws.
+ */
+export async function readImport(text: string): Promise<ReadImportResult> {
+  if (text.length > MAX_PASTE_CHARS) return { status: 'too-large' };
+  const trimmed = text.trim();
+  if (!trimmed) return { status: 'empty' };
+  if (trimmed.startsWith('{')) {
+    let value: unknown;
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      return { status: 'invalid' };
+    }
+    const { doc, notes } = coerceDoc(value);
+    if (doc.nodes.length + (doc.groups?.length ?? 0) === 0)
+      return { status: 'empty' };
+    return {
+      status: 'ok',
+      format: 'json',
+      kind: doc.kind ?? 'free',
+      doc,
+      warnings: notes.map(n => n.message),
+    };
+  }
+  const { loadMermaid } = await import('@drawsmith/core/mermaid/load');
+  const read = await loadMermaid(text);
+  if (read.status === 'unsupported')
+    return { status: 'unsupported', keyword: read.keyword };
+  if (read.status !== 'ok') return { status: 'empty' };
+  return {
+    status: 'ok',
+    format: 'mermaid',
+    kind: read.type,
+    doc: read.doc,
+    warnings: read.warnings
+      .filter(w => w.severity === 'warning')
+      .map(w => `${w.line}:${w.column} ${w.message}`),
+  };
+}
+
+/** Files the chooser offers. */
+const ACCEPT =
+  '.mmd,.mermaid,.md,.txt,.json,text/plain,text/markdown,application/json';
+
+/** The body of the dialog, made each time it opens. */
+function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
+  const words = useEditorLabels();
+  const bring = useImportDoc();
+  const view = useViewport();
+  const id = React.useId();
+  const [text, setText] = React.useState('');
+  const [reading, setReading] = React.useState<ReadImportResult | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState('');
+  const [over, setOver] = React.useState(false);
+
+  // Read again as the text changes; an older reading never replaces a
+  // newer one.
+  React.useEffect(() => {
+    let live = true;
+    setFailed('');
+    if (!text.trim()) {
+      setReading(null);
+      return;
+    }
+    readImport(text).then(
+      r => {
+        if (live) setReading(r);
+      },
+      () => {
+        if (live) setReading({ status: 'empty' });
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [text]);
+
+  const readFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_PASTE_CHARS * 4) {
+      setReading({ status: 'too-large' });
+      return;
+    }
+    file.text().then(setText, () => setReading({ status: 'empty' }));
+  };
+
+  const found = reading?.status === 'ok' ? reading : null;
+  const go = (how: 'replace' | 'beside') => {
+    if (!found || busy) return;
+    setBusy(true);
+    bring[how](found.doc).then(
+      out => {
+        setBusy(false);
+        if (out.status === 'error') {
+          setFailed(words.importFailed(out.message));
+          return;
+        }
+        onDone();
+        if (how === 'replace') view.fit();
+        else view.fitSelection();
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setFailed(words.importFailed(String(error)));
+      }
+    );
+  };
+
+  let summary = '';
+  let problem = '';
+  if (reading?.status === 'ok')
+    summary = words.importFound({
+      format: reading.format,
+      kind: words.diagramKind(reading.kind),
+      nodes: reading.doc.nodes.length,
+      edges: reading.doc.edges.length,
+    });
+  else if (reading?.status === 'unsupported')
+    problem = words.importUnsupported(reading.keyword);
+  else if (reading?.status === 'invalid') problem = words.importInvalid;
+  else if (reading?.status === 'too-large') problem = words.importTooLarge;
+  else if (reading?.status === 'empty') problem = words.importNothing;
+
+  return (
+    <div className='grid min-w-0 gap-4'>
+      <div className='grid gap-1'>
+        <Label htmlFor={`${id}-text`}>{words.importText}</Label>
+        {/* A file dropped on the field is read into it; the field and the
+            file button are the controls. */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
+        <div
+          className='relative'
+          onDragOver={e => {
+            if (!e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={e => {
+            const file = e.dataTransfer.files[0];
+            setOver(false);
+            if (!file) return;
+            e.preventDefault();
+            readFile(file);
+          }}
+        >
+          <textarea
+            id={`${id}-text`}
+            data-slot='import-text'
+            rows={9}
+            dir='auto'
+            spellCheck={false}
+            value={text}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem || summary ? `${id}-said` : undefined}
+            placeholder={'flowchart LR\n  a --> b'}
+            onChange={e => setText(e.target.value)}
+            className={cn(
+              'w-full min-w-0 resize-none rounded-soft border border-rule-strong bg-ground-raised p-2 font-mono text-[0.75rem] leading-[1.5] text-ink placeholder:text-ink-soft',
+              'outline-none focus-visible:border-hand focus-visible:shadow-[0_0_0_1px_var(--lw-hand)]',
+              'aria-invalid:edge-hand aria-invalid:border-ink'
+            )}
+          />
+          {over ? (
+            <div
+              aria-hidden='true'
+              className='pointer-events-none absolute inset-0 grid place-items-center rounded-soft border border-dashed border-hand bg-hand-wash text-ui text-ink'
+            >
+              {words.importDrop}
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <div>
+        <label
+          className={cn(
+            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-soft border border-rule-strong bg-ground-raised px-2.5 text-ui font-medium text-ink',
+            'hover:text-hand-ink has-[input:focus-visible]:focus-ring'
+          )}
+        >
+          <ImportIcon size={16} />
+          {words.importFile}
+          <input
+            type='file'
+            accept={ACCEPT}
+            data-slot='import-file'
+            className='sr-only'
+            onChange={e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              readFile(file);
+            }}
+          />
+        </label>
+      </div>
+      <div id={`${id}-said`} role='status' className='grid gap-1.5'>
+        {summary ? (
+          <p data-slot='import-summary' className='text-ui text-ink'>
+            {summary}
+          </p>
+        ) : null}
+        {problem ? <FieldProblem id={`${id}-problem`} text={problem} /> : null}
+      </div>
+      {found && found.warnings.length > 0 ? (
+        <div className='grid gap-1' data-slot='import-warnings'>
+          <h3 className='text-meta font-[650] text-ink'>
+            {words.importWarnings}
+          </h3>
+          <ul className='m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0'>
+            {found.warnings.map((w, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: warnings may repeat and never move
+              <li key={i}>
+                <FieldProblem id={`${id}-w-${i}`} text={w} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {failed ? <FieldProblem id={`${id}-failed`} text={failed} /> : null}
+      <DialogFooter>
+        <span
+          role='status'
+          className='me-auto self-center text-meta text-ink-soft'
+        >
+          {busy ? words.importBusy : ''}
+        </span>
+        <Button
+          variant='plain'
+          data-action='import-replace'
+          disabled={!found || busy}
+          onClick={() => go('replace')}
+        >
+          {words.importReplace}
+        </Button>
+        <Button
+          data-action='import-beside'
+          disabled={!found || busy}
+          onClick={() => go('beside')}
+        >
+          {words.importBeside}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+/** What `ImportDialog` takes. */
+export interface ImportDialogProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}
+
+/**
+ * The import dialog: paste Mermaid or Drawsmith JSON, drop a file on the
+ * field, or choose one. It says what it found (the kind of diagram, how
+ * many nodes and edges, and what the importer changed or left out, in
+ * ink), then replaces the diagram or adds the new one beside it, laid out
+ * on its own and clear of what is there; each is one undo step.
+ */
+export function ImportDialog({
+  open,
+  onOpenChange,
+}: ImportDialogProps): React.JSX.Element {
+  const words = useEditorLabels();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        data-dialog='import'
+        closeLabel={words.close}
+        className='max-w-lg'
+      >
+        <DialogHeader>
+          <DialogTitle>{words.importTitle}</DialogTitle>
+          <DialogDescription>{words.importDescription}</DialogDescription>
+        </DialogHeader>
+        {open ? <ImportBody onDone={() => onOpenChange(false)} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "layout": "tree",
+  "direction": "LR",
+  "nodes": [
+    { "id": "q1", "label": "Need it within\nthree months?", "shape": "diamond" },
+    { "id": "q2", "label": "Budget over\n$200k?", "shape": "diamond" },
+    { "id": "q3", "label": "In-house team\navailable?", "shape": "diamond" },
+    { "id": "buy_ent", "label": "Buy the enterprise plan", "shape": "stadium", "style": { "color": "emerald" } },
+    { "id": "buy_std", "label": "Buy the standard plan\nand extend later", "shape": "stadium", "style": { "color": "emerald" } },
+    { "id": "build", "label": "Build in house", "shape": "stadium", "style": { "color": "indigo" } },
+    { "id": "q4", "label": "Open-source option\nmature enough?", "shape": "diamond" },
+    { "id": "oss", "label": "Adopt open source\nwith paid support", "shape": "stadium", "style": { "color": "amber" } },
+    { "id": "wait", "label": "Revisit next quarter", "shape": "stadium", "style": { "color": "slate" } }
+  ],
+  "edges": [
+    { "id": "d1", "from": "q1", "to": "q2", "label": "yes" },
+    { "id": "d2", "from": "q1", "to": "q3", "label": "no" },
+    { "id": "d3", "from": "q2", "to": "buy_ent", "label": "yes (p = 0.6)" },
+    { "id": "d4", "from": "q2", "to": "buy_std", "label": "no (p = 0.4)" },
+    { "id": "d5", "from": "q3", "to": "build", "label": "yes" },
+    { "id": "d6", "from": "q3", "to": "q4", "label": "no" },
+    { "id": "d7", "from": "q4", "to": "oss", "label": "yes" },
+    { "id": "d8", "from": "q4", "to": "wait", "label": "not yet" }
+  ]
+}

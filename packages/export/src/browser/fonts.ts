@@ -15,6 +15,12 @@ export interface FontFaceSource {
   style?: 'normal' | 'italic';
   /** The font: a URL to fetch, or its bytes. */
   src: string | ArrayBuffer | Uint8Array;
+  /** The characters to draw from it, as a CSS `unicode-range`, for a face
+   *  split over several files. Absent: all it has. */
+  unicodeRange?: string;
+  /** Embed it whatever weight the SVG draws in, for a face of the host's
+   *  own the browser snaps the weights to. */
+  always?: boolean;
 }
 
 /** The faces an SVG uses: each family it names with the weights and
@@ -87,7 +93,8 @@ export function faceRule(
   family: string,
   weight: number,
   style: 'normal' | 'italic',
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  unicodeRange?: string
 ): string {
   const format = fontFormat(bytes);
   const mime =
@@ -95,7 +102,9 @@ export function faceRule(
   return (
     `@font-face{font-family:${quoteCss(family)};` +
     `src:url(data:font/${mime};base64,${base64(bytes)}) format('${format}');` +
-    `font-weight:${weight};font-style:${style}}`
+    `font-weight:${weight};font-style:${style}` +
+    (unicodeRange ? `;unicode-range:${unicodeRange}` : '') +
+    '}'
   );
 }
 
@@ -125,10 +134,11 @@ function sourceUrl(src: string): string | undefined {
 
 /**
  * The faces the page declares with `@font-face` for the families and
- * faces `used` names, read from every stylesheet the page can read (a
- * stylesheet from another origin cannot be read and is passed over).
+ * faces `used` names (absent: every face), read from every stylesheet the
+ * page can read (a stylesheet from another origin cannot be read and is
+ * passed over).
  */
-export function pageFaces(used: UsedFaces): FontFaceSource[] {
+export function pageFaces(used?: UsedFaces): FontFaceSource[] {
   const out: FontFaceSource[] = [];
   const seen = new Set<string>();
   const visit = (rules: CSSRuleList, base: string) => {
@@ -141,13 +151,16 @@ export function pageFaces(used: UsedFaces): FontFaceSource[] {
       }
       if (!(rule instanceof CSSFontFaceRule)) continue;
       const family = unquote(rule.style.getPropertyValue('font-family'));
-      if (!used.families.has(family)) continue;
+      if (used && !used.families.has(family)) continue;
       const weight = weightOf(rule.style.getPropertyValue('font-weight'));
       const style =
         rule.style.getPropertyValue('font-style').trim() === 'italic'
           ? 'italic'
           : 'normal';
-      if (weight === undefined || !used.faces.has(faceKey(weight, style)))
+      if (
+        weight === undefined ||
+        (used && !used.faces.has(faceKey(weight, style)))
+      )
         continue;
       const url = sourceUrl(rule.style.getPropertyValue('src'));
       if (!url) continue;
@@ -199,7 +212,8 @@ export async function embeddedFaces(
   const wanted = faces.filter(
     f =>
       used.families.has(f.family) &&
-      used.faces.has(faceKey(f.weight ?? 400, f.style ?? 'normal'))
+      (f.always ||
+        used.faces.has(faceKey(f.weight ?? 400, f.style ?? 'normal')))
   );
   const rules = await Promise.all(
     wanted.map(async f =>
@@ -207,7 +221,8 @@ export async function embeddedFaces(
         f.family,
         f.weight ?? 400,
         f.style ?? 'normal',
-        await faceBytes(f.src)
+        await faceBytes(f.src),
+        f.unicodeRange
       )
     )
   );

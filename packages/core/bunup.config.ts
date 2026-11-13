@@ -117,8 +117,10 @@ const noSourcePaths: BunPlugin = {
 const routingOnDemand: BunPlugin = {
   name: 'routing-on-demand',
   setup(build) {
-    build.onResolve({ filter: /^\.\.\/routing$/ }, args =>
-      args.importer.endsWith('/layout/layout-doc.ts')
+    build.onResolve({ filter: /^(\.\.\/)+routing$/ }, args =>
+      args.importer.endsWith('/layout/layered.ts') ||
+      args.importer.endsWith('/layout/layout-doc.ts') ||
+      args.importer.endsWith('/layout/tree/layout-tree.ts')
         ? { path: '@drawsmith/core/routing', external: true }
         : undefined
     );
@@ -140,24 +142,30 @@ const arrangedOnDemand: BunPlugin = {
   },
 };
 
-/* Layout loads the sequence and radial layouts only for the documents that
-   use them, by a dynamic `import('./sequence')` and `import('./radial')`.
-   Built, those imports name the published entries,
-   `@drawsmith/core/layout/sequence` and `@drawsmith/core/layout/radial`, as
-   routing's does, so a page that draws only flowcharts never loads them. */
+/* Layout loads the sequence, radial, tree and layered layouts only for the
+   documents that use them, by a dynamic `import('./sequence')` and the
+   like. Built, those imports name the published entries,
+   `@drawsmith/core/layout/sequence` and the rest, as routing's does, so a
+   page that draws only flowcharts never loads the sequence layout, and one
+   that draws only documents with positions never loads ELK's glue. */
 const PART_ENTRIES: Record<string, string> = {
+  './layered': '@drawsmith/core/layout/layered',
   './sequence': '@drawsmith/core/layout/sequence',
   './radial': '@drawsmith/core/layout/radial',
+  './tree': '@drawsmith/core/layout/tree',
 };
 const partsOnDemand: BunPlugin = {
   name: 'layout-parts-on-demand',
   setup(build) {
-    build.onResolve({ filter: /^\.\/(sequence|radial)$/ }, args => {
-      const published = PART_ENTRIES[args.path];
-      return published && args.importer.endsWith('/layout/layout-doc.ts')
-        ? { path: published, external: true }
-        : undefined;
-    });
+    build.onResolve(
+      { filter: /^\.\/(layered|sequence|radial|tree)$/ },
+      args => {
+        const published = PART_ENTRIES[args.path];
+        return published && args.importer.endsWith('/layout/layout-doc.ts')
+          ? { path: published, external: true }
+          : undefined;
+      }
+    );
   },
 };
 
@@ -189,6 +197,7 @@ const mermaidReadersOnDemand: BunPlugin = {
 const RENDER_IMPORTS: Record<string, string> = {
   '../coerce': '@drawsmith/core',
   '../describe': '@drawsmith/core',
+  '../font-set': '@drawsmith/core/font-set',
   '../shapes': '@drawsmith/core',
   '../layout': '@drawsmith/core/layout',
   '../mermaid': '@drawsmith/core/mermaid',
@@ -199,12 +208,25 @@ const RENDER_IMPORTS: Record<string, string> = {
 const renderByName: BunPlugin = {
   name: 'render-by-name',
   setup(build) {
-    build.onResolve({ filter: /^\.\.\/[a-z/]+$/ }, args => {
+    build.onResolve({ filter: /^\.\.\/[a-z/-]+$/ }, args => {
       const published = RENDER_IMPORTS[args.path];
       return published && args.importer.endsWith('/render/render.ts')
         ? { path: published, external: true }
         : undefined;
     });
+  },
+};
+
+/* The font set (`./font-set`) measures through the text entry by name, so a
+   page that has loaded `./text` loads its code once. */
+const fontsByName: BunPlugin = {
+  name: 'fonts-by-name',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/text$/ }, args =>
+      args.importer.includes('/src/font-set/')
+        ? { path: '@drawsmith/core/text', external: true }
+        : undefined
+    );
   },
 };
 
@@ -232,8 +254,9 @@ export default defineConfig([
      demand, and the router kept for editing another (`./routing/edit`), so a
      read-only page never loads it. The layout keeper, for documents where
      only some nodes have a place, is another entry layout loads on demand
-     (`./layout/arranged`), and so are the sequence and radial layouts
-     (`./layout/sequence`, `./layout/radial`). Hit testing and culling over a spatial index are
+     (`./layout/arranged`), and so are the layered, sequence, radial and tree
+     layouts (`./layout/layered`, `./layout/sequence`, `./layout/radial`,
+     `./layout/tree`). Hit testing and culling over a spatial index are
      their own entry (`./diagram-index`), so a page that shows a small diagram
      loads them only when it needs them. Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
@@ -246,8 +269,10 @@ export default defineConfig([
       'src/layout/index.ts',
       'src/layout/elk-worker.ts',
       'src/layout/arranged.ts',
+      'src/layout/layered.ts',
       'src/layout/sequence/index.ts',
       'src/layout/radial/index.ts',
+      'src/layout/tree/index.ts',
       'src/mermaid/index.ts',
       'src/mermaid/write/index.ts',
       'src/routing/index.ts',
@@ -302,5 +327,17 @@ export default defineConfig([
     // The core build has already written dist/.
     clean: false,
     plugins: [stripInternal, mermaidReadersOnDemand],
+  },
+  {
+    /* A host's own fonts: the font set (`./font-set`) and the builder of
+       metric tables from a font file (`./text/build`), which the command
+       line's `font add` runs. A build of their own, so adding them never
+       changes how the core entries are split; a page that uses only the
+       bundled font loads neither. */
+    name: 'fonts',
+    entry: ['src/font-set/index.ts', 'src/text/build/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, fontsByName],
   },
 ]);

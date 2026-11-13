@@ -243,6 +243,7 @@ const ROOT_PROPS = [
   'shapes',
   'theme',
   'transformScene',
+  'fontSet',
 ] as const;
 
 function rootPropsOf(props: EditorProps): EditorRootProps {
@@ -266,7 +267,7 @@ function EditorFrame(props: EditorProps): ReactElement {
   const icons = useIcons();
   const touch = usePointerType() === 'touch';
   const colorMode = useColorModeOf(props.colors);
-  const scope = useThemeScope(props.theme);
+  const scope = useThemeScope(props.theme, props.fontSet);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);

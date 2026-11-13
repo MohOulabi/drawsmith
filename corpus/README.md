@@ -1,6 +1,6 @@
 # Test corpus
 
-The shared test input for Drawsmith: 84 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
+The shared test input for Drawsmith: 91 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
 
 Realism and variety matter more than count. The diagrams use real service names, real schemas and real protocols, and they cover the syntax that breaks importers: nested subgraphs, edges between subgraphs, fragments, every relation type, Arabic and mixed-direction text, very long labels, and the messy output models produce.
 
@@ -12,6 +12,7 @@ corpus/
   mermaid/<kind>/*.mmd   hand-written Mermaid (flowchart, sequence, class, er, state, mindmap, architecture)
   mermaid/messy/*.mmd    deliberately messy model-style input
   json/<kind>/*.json     hand-written Drawsmith JSON documents (format version 1)
+  json/tree/*.json       hand-written documents laid out as trees (work breakdown, fault, decision and ancestor trees)
   json/templates/*.json  an opening diagram and starter templates
   stress/*               generated large files (do not edit by hand)
   scripts/generate-stress.ts   deterministic generator for stress/
@@ -151,6 +152,13 @@ Every diagram was written for this corpus by the project's author and is MIT lic
 | json/mindmap/product-launch.json | mindmap | radial layout, icon | own | MIT | valid |
 | json/org/engineering-org.json | org | four-level tree, two-line labels, a dotted-line report | own | MIT | valid |
 | json/org/rtl-municipality-org.json | org | Arabic org chart with saved right-to-left positions and ports | own | MIT | valid |
+| json/org/product-org.json | org | a tree by default: names and titles on two lines | own | MIT | valid |
+| json/org/rtl-ministry-org.json | org | Arabic org chart laid out as a tree right to left, a dotted line | own | MIT | valid |
+| json/tree/website-wbs.json | free | work breakdown structure as a tree, one branch framed | own | MIT | valid |
+| json/tree/server-outage-fault-tree.json | free | fault tree with existing shapes standing in for gates | own | MIT | valid |
+| json/tree/vendor-decision-tree.json | flowchart | decision tree left to right with labelled edges | own | MIT | valid |
+| json/tree/ancestor-chart.json | free | binary ancestor chart, four generations, left to right | own | MIT | valid |
+| json/tree/matrix-team.json | org | a tree with a second parent, which the tree layout routes round it | own | MIT | valid |
 | json/network/branch-office.json | network | icons, VLANs as groups, dual uplinks | own | MIT | valid |
 | json/network/aws-three-tier.json | network | region, VPC and zones as nested groups, an edge from a group | own | MIT | valid |
 | json/templates/sample.json | free | an opening diagram: a small flowchart above a four-participant sequence, with positions | own | MIT | valid |

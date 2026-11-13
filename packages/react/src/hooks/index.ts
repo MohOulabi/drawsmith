@@ -44,6 +44,11 @@ export {
   usePointerType,
   useTool,
 } from './use-editor';
+export {
+  type FontFamilyOption,
+  useDiagramWarnings,
+  useFontFamilies,
+} from './use-fonts';
 export { type HistoryValue, useHistory } from './use-history';
 export { type IconChoices, type IconsValue, useIcons } from './use-icons';
 export { type ImportDocValue, useImportDoc } from './use-import';

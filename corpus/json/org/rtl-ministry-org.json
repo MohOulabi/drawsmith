@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "kind": "org",
+  "direction": "RL",
+  "nodes": [
+    { "id": "minister", "label": "الوزير", "shape": "rect", "style": { "color": "indigo" } },
+    { "id": "deputy_services", "label": "وكيل الوزارة\nللخدمات البلدية", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "deputy_planning", "label": "وكيل الوزارة\nللتخطيط العمراني", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "deputy_support", "label": "وكيل الوزارة\nللخدمات المساندة", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "gd_cleaning", "label": "الإدارة العامة للنظافة", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "gd_parks", "label": "الإدارة العامة للحدائق", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "gd_licensing", "label": "الإدارة العامة للتراخيص", "shape": "round", "style": { "color": "emerald" } },
+    { "id": "gd_master", "label": "الإدارة العامة للمخطط الشامل", "shape": "round", "style": { "color": "sky" } },
+    { "id": "gd_land", "label": "الإدارة العامة لاستخدامات الأراضي", "shape": "round", "style": { "color": "sky" } },
+    { "id": "gd_hr", "label": "الإدارة العامة للموارد البشرية", "shape": "round", "style": { "color": "amber" } },
+    { "id": "gd_finance", "label": "الإدارة العامة للشؤون المالية", "shape": "round", "style": { "color": "amber" } },
+    { "id": "gd_digital", "label": "الإدارة العامة للتحول الرقمي", "shape": "round", "style": { "color": "amber" } },
+    { "id": "office", "label": "مكتب الوزير", "shape": "rect", "style": { "color": "slate" } }
+  ],
+  "edges": [
+    { "id": "e1", "from": "minister", "to": "office", "toHead": "none", "dash": true },
+    { "id": "e2", "from": "minister", "to": "deputy_services", "toHead": "none" },
+    { "id": "e3", "from": "minister", "to": "deputy_planning", "toHead": "none" },
+    { "id": "e4", "from": "minister", "to": "deputy_support", "toHead": "none" },
+    { "id": "e5", "from": "deputy_services", "to": "gd_cleaning", "toHead": "none" },
+    { "id": "e6", "from": "deputy_services", "to": "gd_parks", "toHead": "none" },
+    { "id": "e7", "from": "deputy_services", "to": "gd_licensing", "toHead": "none" },
+    { "id": "e8", "from": "deputy_planning", "to": "gd_master", "toHead": "none" },
+    { "id": "e9", "from": "deputy_planning", "to": "gd_land", "toHead": "none" },
+    { "id": "e10", "from": "deputy_support", "to": "gd_hr", "toHead": "none" },
+    { "id": "e11", "from": "deputy_support", "to": "gd_finance", "toHead": "none" },
+    { "id": "e12", "from": "deputy_support", "to": "gd_digital", "toHead": "none" }
+  ]
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineweight</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cmask id='m'%3E%3Crect width='16' height='16' fill='%23fff'/%3E%3Crect x='3' y='3' width='3' height='10'/%3E%3Cpath d='M6 4H9A3 3 0 0 1 12 7V9A3 3 0 0 1 9 12H9' fill='none' stroke='%23000' stroke-width='2'/%3E%3Cpath d='M6 12L9.5 9.5V14.5Z'/%3E%3C/mask%3E%3Crect width='16' height='16' rx='1.5' fill='%23191514' mask='url(%23m)'/%3E%3C/svg%3E"
+    />
+    <script>
+      // The theme and language come from the address before the first
+      // paint, so the page never flashes the other theme.
+      (() => {
+        var q = new URLSearchParams(location.search);
+        var root = document.documentElement;
+        if (q.get('theme') === 'dark') root.setAttribute('data-theme', 'dark');
+        if (q.get('lang') === 'ar') {
+          root.lang = 'ar';
+          root.dir = 'rtl';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

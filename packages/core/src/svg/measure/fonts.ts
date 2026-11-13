@@ -91,6 +91,9 @@ export function fontMeasurer(
       covers: (text: string, style: TextStyle) =>
         measurer.covers?.(text, styleOf(style)) ?? true,
     }),
+    ...(measurer.missingFace && {
+      missingFace: (style: TextStyle) => measurer.missingFace?.(styleOf(style)),
+    }),
     hasFamily: (name: FontName) =>
       !has || name === 'sans' || familyOf(name) !== undefined,
   };

@@ -1,0 +1,158 @@
+import type { CommandCall } from '@drawsmith/react/edit';
+import type * as React from 'react';
+import type { EditorLabels } from '@/components/editor/labels';
+import { AlignCenterIcon } from '@/components/icons/align-center';
+import { AlignLeftIcon } from '@/components/icons/align-left';
+import { AlignRightIcon } from '@/components/icons/align-right';
+import { DistributeAcrossIcon } from '@/components/icons/distribute-across';
+import { DistributeDownIcon } from '@/components/icons/distribute-down';
+import type { IconProps } from '@/components/icons/icon';
+
+/** The interface's words that are plain strings, by key. */
+export type WordKey = {
+  [K in keyof EditorLabels]: EditorLabels[K] extends string ? K : never;
+}[keyof EditorLabels];
+
+/** A built-in command run with arguments, named in the interface's words
+ *  because the engine names only the command (`Align`). */
+export interface NamedCall extends CommandCall {
+  /** Unique among the calls. */
+  readonly id: string;
+  /** Its name in the interface's words. */
+  readonly word: WordKey;
+  /** Its picture, where it has one. */
+  readonly Icon?: (props: IconProps) => React.JSX.Element;
+}
+
+/** Align and distribute, in the order the bars and menus show them. The
+ *  session they run through gives them the drawn boxes. */
+export const ALIGN_CALLS: readonly NamedCall[] = [
+  {
+    id: 'align-left',
+    word: 'alignLeft',
+    name: 'align',
+    args: { edge: 'left' },
+    Icon: AlignLeftIcon,
+  },
+  {
+    id: 'align-center',
+    word: 'alignCenter',
+    name: 'align',
+    args: { edge: 'center' },
+    Icon: AlignCenterIcon,
+  },
+  {
+    id: 'align-right',
+    word: 'alignRight',
+    name: 'align',
+    args: { edge: 'right' },
+    Icon: AlignRightIcon,
+  },
+  { id: 'align-top', word: 'alignTop', name: 'align', args: { edge: 'top' } },
+  {
+    id: 'align-middle',
+    word: 'alignMiddle',
+    name: 'align',
+    args: { edge: 'middle' },
+  },
+  {
+    id: 'align-bottom',
+    word: 'alignBottom',
+    name: 'align',
+    args: { edge: 'bottom' },
+  },
+  {
+    id: 'distribute-across',
+    word: 'distributeAcross',
+    name: 'distribute',
+    args: { axis: 'h' },
+    Icon: DistributeAcrossIcon,
+  },
+  {
+    id: 'distribute-down',
+    word: 'distributeDown',
+    name: 'distribute',
+    args: { axis: 'v' },
+    Icon: DistributeDownIcon,
+  },
+];
+
+/** The rest of the built-in commands that take an argument, one call for
+ *  each argument a person would look for. */
+export const LAYOUT_CALLS: readonly NamedCall[] = [
+  {
+    id: 'flow-down',
+    word: 'flowDown',
+    name: 'setDirection',
+    args: { direction: 'TB' },
+  },
+  {
+    id: 'flow-up',
+    word: 'flowUp',
+    name: 'setDirection',
+    args: { direction: 'BT' },
+  },
+  {
+    id: 'flow-right',
+    word: 'flowRight',
+    name: 'setDirection',
+    args: { direction: 'LR' },
+  },
+  {
+    id: 'flow-left',
+    word: 'flowLeft',
+    name: 'setDirection',
+    args: { direction: 'RL' },
+  },
+  {
+    id: 'auto-layout-down',
+    word: 'autoLayoutDown',
+    name: 'autoLayout',
+    args: { direction: 'TB' },
+  },
+  {
+    id: 'auto-layout-up',
+    word: 'autoLayoutUp',
+    name: 'autoLayout',
+    args: { direction: 'BT' },
+  },
+  {
+    id: 'auto-layout-right',
+    word: 'autoLayoutRight',
+    name: 'autoLayout',
+    args: { direction: 'LR' },
+  },
+  {
+    id: 'auto-layout-left',
+    word: 'autoLayoutLeft',
+    name: 'autoLayout',
+    args: { direction: 'RL' },
+  },
+];
+
+/** How edges are drawn, for the selection. */
+export const LINE_CALLS: readonly NamedCall[] = [
+  {
+    id: 'lines-straight',
+    word: 'straightLines',
+    name: 'styleSelection',
+    args: { style: { routing: 'straight' } },
+  },
+  {
+    id: 'lines-square',
+    word: 'squareLines',
+    name: 'styleSelection',
+    args: { style: { routing: 'orthogonal' } },
+  },
+  {
+    id: 'lines-curved',
+    word: 'curvedLines',
+    name: 'styleSelection',
+    args: { style: { routing: 'curved' } },
+  },
+];
+
+/** The align and distribute calls the document bar shows. */
+export const BAR_CALLS: readonly NamedCall[] = ALIGN_CALLS.filter(
+  call => call.Icon !== undefined
+);

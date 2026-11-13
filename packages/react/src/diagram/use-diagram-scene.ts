@@ -1,4 +1,5 @@
 import type { Geometry } from '@drawsmith/core';
+import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -51,11 +52,18 @@ export interface DiagramSceneOptions {
    *  Read when an input is drawn, so changing it alone draws nothing
    *  again. */
   nodeSize?: DrawDiagramOptions['nodeSize'];
+  /** Tree layouts only: stack the leaves of a parent with more than this
+   *  many; see `DrawDiagramOptions.stackLeaves`. Another number draws the
+   *  input again. */
+  stackLeaves?: number;
   /** The theme to measure and draw with; see `DrawDiagramOptions.theme`.
    *  A theme with other content draws the input again. `Diagram` also
    *  gives its root the theme's colours, scoped to it, so a page can show
    *  diagrams in several themes. */
   theme?: Theme;
+  /** The host's own fonts; see `DrawDiagramOptions.fontSet`. Another set
+   *  (by its `id`) draws the input again. */
+  fontSet?: FontSet;
   /** The host's own drawing, applied to every scene drawn: see
    *  `SceneTransform` in `@drawsmith/core/svg`. Another function draws the
    *  input again; keep the same function between renders (defined outside
@@ -171,7 +179,9 @@ interface Job {
   worker: LayoutWorkerFactory | false | undefined;
   icons: IconSet | undefined;
   nodeSize: DrawDiagramOptions['nodeSize'];
+  stackLeaves: number | undefined;
   theme: Theme | undefined;
+  fontSet: FontSet | undefined;
   transformScene: SceneTransform | undefined;
   /** The text is still arriving: hold back its last line, grow from the
    *  drawing on screen, and start at most once a frame. */
@@ -211,8 +221,17 @@ function jobOf(
   options: DiagramSceneOptions,
   arriving: boolean
 ): Job {
-  const { source, doc, worker, icons, nodeSize, theme, transformScene } =
-    options;
+  const {
+    source,
+    doc,
+    worker,
+    icons,
+    nodeSize,
+    stackLeaves,
+    theme,
+    fontSet,
+    transformScene,
+  } = options;
   const isSource = typeof source === 'string';
   // A document is always worth keeping in place when it is mostly the
   // same; text only while it arrives, or when the host keeps what grew.
@@ -224,7 +243,9 @@ function jobOf(
     worker,
     icons,
     nodeSize,
+    stackLeaves,
     theme,
+    fontSet,
     transformScene,
     arriving: arriving && isSource,
     keep,
@@ -256,20 +277,28 @@ function jobOf(
 export function useDiagramScene(
   options: DiagramSceneOptions
 ): DiagramSceneState {
-  const { source, doc, icons, theme, transformScene } = options;
+  const { source, doc, icons, theme, fontSet, transformScene, stackLeaves } =
+    options;
+  const fontSetId = fontSet?.id;
   const baseKey = useMemo(
     () =>
       objectKey('i', icons) +
       objectKey('x', transformScene) +
       (theme ? `t${themeKey(theme)}:` : '') +
+      (stackLeaves !== undefined ? `s${stackLeaves}:` : '') +
+      (fontSetId ? `f${fontSetId}:` : '') +
       inputKey(source, doc),
-    [source, doc, icons, theme, transformScene]
+    [source, doc, icons, theme, fontSetId, transformScene, stackLeaves]
   );
   // A prepared drawing of this very input is the first state, here and on
   // the server alike, so hydration finds nothing to change.
   const [state, setState] = useState<Kept>(() => {
     const p = options.prepared;
-    if (!p || p.key !== inputFingerprint(source, doc, theme)) return LOADING;
+    if (
+      !p ||
+      p.key !== inputFingerprint(source, doc, theme, stackLeaves, fontSet)
+    )
+      return LOADING;
     const { key: _, colorsCss: __, themeCss: ___, ...result } = p;
     return { ...result, pending: false, streaming: false };
   });
@@ -340,7 +369,11 @@ export function useDiagramScene(
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
       ...(job.icons ? { icons: job.icons } : {}),
       ...(job.nodeSize ? { nodeSize: job.nodeSize } : {}),
+      ...(job.stackLeaves !== undefined
+        ? { stackLeaves: job.stackLeaves }
+        : {}),
       ...(job.theme ? { theme: job.theme } : {}),
+      ...(job.fontSet ? { fontSet: job.fontSet } : {}),
       ...(job.transformScene ? { transformScene: job.transformScene } : {}),
       ...(job.arriving ? { streaming: true } : {}),
       ...(previous ? { previous } : {}),

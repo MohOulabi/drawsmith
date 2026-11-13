@@ -1,5 +1,5 @@
 {
-  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A self-contained rule with `exact` names import specifiers, not packages, with `/*` for every subpath. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. Give every rule its reason.",
+  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A self-contained rule with `exact` names import specifiers, not packages, with `/*` for every subpath. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports. Give every rule its reason.",
   "selfContained": [
     {
       "folder": "packages/core/src/text",
@@ -50,6 +50,22 @@
       "folder": "packages/core/src",
       "imports": ["@drawsmith/react"],
       "reason": "core never depends on a framework binding"
+    },
+    {
+      "folder": "packages",
+      "imports": [
+        "tailwindcss",
+        "@tailwindcss",
+        "radix-ui",
+        "@radix-ui",
+        "cmdk",
+        "class-variance-authority",
+        "cn",
+        "clsx",
+        "tailwind-merge",
+        "lucide-react"
+      ],
+      "reason": "the engine, the session, the hooks and the commands stay free of Tailwind, Radix and the registry's other interface libraries; those belong to the components a host copies from registry/"
     }
   ],
   "entries": [
@@ -204,25 +220,74 @@
       "entry": "packages/core/src/mermaid/index.ts",
       "mustNotReach": [
         "packages/core/src/layout/sequence",
-        "packages/core/src/layout/radial"
+        "packages/core/src/layout/radial",
+        "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     },
     {
       "entry": "packages/core/src/svg/index.ts",
       "mustNotReach": [
         "packages/core/src/layout/sequence",
-        "packages/core/src/layout/radial"
+        "packages/core/src/layout/radial",
+        "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     },
     {
       "entry": "packages/core/src/routing/index.ts",
       "mustNotReach": [
         "packages/core/src/layout/sequence",
-        "packages/core/src/layout/radial"
+        "packages/core/src/layout/radial",
+        "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence and radial layouts are reached only through @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/layered.ts",
+        "packages/core/src/layout/elk-graph.ts",
+        "packages/core/src/layout/elk-runner.ts",
+        "packages/core/src/layout/cycles.ts"
+      ],
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/mermaid/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/layered.ts",
+        "packages/core/src/layout/elk-graph.ts",
+        "packages/core/src/layout/elk-runner.ts",
+        "packages/core/src/layout/cycles.ts"
+      ],
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/routing/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/layered.ts",
+        "packages/core/src/layout/elk-graph.ts",
+        "packages/core/src/layout/elk-runner.ts",
+        "packages/core/src/layout/cycles.ts"
+      ],
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/routing/edit.ts",
+      "mustNotReach": [
+        "packages/core/src/layout/layered.ts",
+        "packages/core/src/layout/elk-graph.ts",
+        "packages/core/src/layout/elk-runner.ts",
+        "packages/core/src/layout/cycles.ts"
+      ],
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+    }
+  ],
+  "published": [
+    {
+      "folder": "registry/src",
+      "reason": "the registry's components are copied into a host's project, where only the published entries exist, so they reach the engine as a host does"
     }
   ]
 }

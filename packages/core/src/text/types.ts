@@ -38,6 +38,11 @@ export interface TextMeasurer {
    *  this is taken to measure every family in that family, as a measurer
    *  over the page's own fonts does. */
   hasFamily?(family: string): boolean;
+  /** The face a style would be drawn in that its family has no face for,
+   *  in words (`"Brand" 700 italic`), when a browser would make it up by
+   *  thickening or slanting another face; undefined when it has one. A
+   *  measurer without this is taken to have every face it is asked for. */
+  missingFace?(style: TextStyle): string | undefined;
 }
 
 /** A text broken into lines to fit a width, as `wrap` gives it. */
@@ -55,4 +60,8 @@ export interface FaceData {
   weight: number;
   italic: boolean;
   tables: readonly string[];
+  /** For each table, the code points it measures as a CSS `unicode-range`
+   *  value, so a page draws each font file for exactly those (written by
+   *  the table builder for a host's font). */
+  unicodeRange?: readonly string[];
 }

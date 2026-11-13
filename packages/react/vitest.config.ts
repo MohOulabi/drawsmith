@@ -42,6 +42,14 @@ export default defineConfig({
         replacement: core('mermaid/index.ts'),
       },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      {
+        find: '@drawsmith/core/text/build',
+        replacement: core('text/build/index.ts'),
+      },
+      {
+        find: '@drawsmith/core/font-set',
+        replacement: core('font-set/index.ts'),
+      },
       { find: '@drawsmith/core/text', replacement: core('text/index.ts') },
       {
         find: '@drawsmith/core/validate',

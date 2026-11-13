@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "kind": "free",
+  "layout": "tree",
+  "direction": "LR",
+  "nodes": [
+    { "id": "p", "label": "Maya Lindqvist\nb. 1990", "shape": "round", "style": { "color": "sky" } },
+    { "id": "f", "label": "Erik Lindqvist\nb. 1958", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "m", "label": "Hanna Berg\nb. 1961", "shape": "round", "style": { "color": "rose" } },
+    { "id": "ff", "label": "Lars Lindqvist\nb. 1929", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "fm", "label": "Ingrid Holm\nb. 1932", "shape": "round", "style": { "color": "rose" } },
+    { "id": "mf", "label": "Johan Berg\nb. 1930", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "mm", "label": "Astrid Nyberg\nb. 1934", "shape": "round", "style": { "color": "rose" } },
+    { "id": "fff", "label": "Nils Lindqvist\nb. 1901", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "ffm", "label": "Greta Sand\nb. 1904", "shape": "round", "style": { "color": "rose" } },
+    { "id": "fmf", "label": "Olof Holm\nb. 1899", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "fmm", "label": "Elsa Ek\nb. 1903", "shape": "round", "style": { "color": "rose" } },
+    { "id": "mff", "label": "Karl Berg\nb. 1897", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "mfm", "label": "Selma Dahl\nb. 1900", "shape": "round", "style": { "color": "rose" } },
+    { "id": "mmf", "label": "Gustav Nyberg\nb. 1905", "shape": "round", "style": { "color": "indigo" } },
+    { "id": "mmm", "label": "Signe Lund\nb. 1908", "shape": "round", "style": { "color": "rose" } }
+  ],
+  "edges": [
+    { "id": "a_f", "from": "p", "to": "f", "toHead": "none" },
+    { "id": "a_m", "from": "p", "to": "m", "toHead": "none" },
+    { "id": "a_ff", "from": "f", "to": "ff", "toHead": "none" },
+    { "id": "a_fm", "from": "f", "to": "fm", "toHead": "none" },
+    { "id": "a_mf", "from": "m", "to": "mf", "toHead": "none" },
+    { "id": "a_mm", "from": "m", "to": "mm", "toHead": "none" },
+    { "id": "a_fff", "from": "ff", "to": "fff", "toHead": "none" },
+    { "id": "a_ffm", "from": "ff", "to": "ffm", "toHead": "none" },
+    { "id": "a_fmf", "from": "fm", "to": "fmf", "toHead": "none" },
+    { "id": "a_fmm", "from": "fm", "to": "fmm", "toHead": "none" },
+    { "id": "a_mff", "from": "mf", "to": "mff", "toHead": "none" },
+    { "id": "a_mfm", "from": "mf", "to": "mfm", "toHead": "none" },
+    { "id": "a_mmf", "from": "mm", "to": "mmf", "toHead": "none" },
+    { "id": "a_mmm", "from": "mm", "to": "mmm", "toHead": "none" }
+  ]
+}

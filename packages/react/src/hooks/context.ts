@@ -8,6 +8,7 @@ import type {
   DiagramStore,
   StoreState,
 } from '@drawsmith/core/edit';
+import type { FontSet } from '@drawsmith/core/font-set';
 import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
 import {
   type Context,
@@ -80,6 +81,9 @@ export interface RootContextValue {
   readonly theme: Theme | undefined;
   /** The scene transform the canvases draw with, when the host gave one. */
   readonly transformScene: SceneTransform | undefined;
+  /** The font set the canvases measure and draw with, when the host gave
+   *  one. */
+  readonly fontSet: FontSet | undefined;
 }
 
 /** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through

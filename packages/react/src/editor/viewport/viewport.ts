@@ -132,6 +132,9 @@ interface Press {
   moved: boolean;
 }
 
+/** Pan, zoom and fit on `element`, told to the host at most once a frame.
+ *  Exported from the main entry for the editing entry, which reaches it by
+ *  the package's name so a page holds one copy; not for hosts. @internal */
 export function createViewport(
   element: ViewportElement,
   options: ViewportOptions = {}

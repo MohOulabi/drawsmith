@@ -143,6 +143,8 @@ export interface Measured {
   /** One note for each font the document names that the measurer has no
    *  face for, in the order first met, with the first element whose text
    *  names it as `id`, and a sentence naming the font and the elements;
+   *  then one `font-face-missing` note for each weight and style of a
+   *  family the measurer has no face for (see `TextMeasurer.missingFace`);
    *  then one `not-drawn` note for each element that sets a field this
    *  release reads but does not draw (see `NOT_DRAWN`). Layout's notes have
    *  the same shape. */
@@ -857,6 +859,7 @@ function remember(m: FontMeasurer): FontMeasurer {
     ...(m.covers && {
       covers: (text, style) => m.covers?.(text, style) ?? true,
     }),
+    ...(m.missingFace && { missingFace: style => m.missingFace?.(style) }),
   };
 }
 
@@ -1051,9 +1054,16 @@ function fontReport(
   edges: readonly EdgeText[]
 ): Pick<Measured, 'notes' | 'deterministic'> {
   const missing = new Map<string, { key: boolean; ids: Id[] }>();
+  const faceless = new Map<string, Id[]>();
   let deterministic = measurer.deterministic;
   for (const [id, block] of blocksOf(nodes, groups, edges)) {
     const font = block.font;
+    const face = measurer.missingFace?.(textStyle(font));
+    if (face) {
+      const ids = faceless.get(face) ?? [];
+      if (ids[ids.length - 1] !== id) ids.push(id);
+      faceless.set(face, ids);
+    }
     if (font.unmeasured && font.family !== undefined) {
       const key = isFontKey(font.family);
       const name = key ? font.family : firstFamily(font.family);
@@ -1080,6 +1090,12 @@ function fontReport(
         ? `No face was given to measure the ${name} font (${idList(ids)}), so its text is drawn in the default font, as it was measured.`
         : `No face was given to measure "${name}" (${idList(ids)}), so its text was measured with the default font: it is drawn in "${name}" where the reader has that font, and may not fit its box there, and in the default font where not.`,
       ...(ids[0] !== undefined ? { id: ids[0] } : {}),
+    });
+  for (const [face, ids] of faceless)
+    notes.push({
+      code: 'font-face-missing',
+      message: `${face} (${idList(ids)}).`,
+      id: ids[0] as Id,
     });
   return { notes, deterministic };
 }

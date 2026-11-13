@@ -28,8 +28,10 @@ export const DIAGRAM_KINDS = [
  *  diagrams. */
 export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 
-/** Built-in layout algorithms. Hosts add their own as `custom:<name>`. */
-export const LAYOUTS = ['layered', 'radial'] as const;
+/** Built-in layout algorithms. Hosts add their own as `custom:<name>`.
+ *  `tree` came after the first release: a reader from before it keeps the
+ *  value under `meta` and lays the document out with its default. */
+export const LAYOUTS = ['layered', 'radial', 'tree'] as const;
 
 /**
  * The built-in shape catalogue: today's 53 shapes less `frame` (a frame is a

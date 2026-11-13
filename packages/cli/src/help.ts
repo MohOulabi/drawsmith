@@ -10,6 +10,7 @@ Commands:
   convert   Turn Mermaid into a Drawsmith document, or a document into Mermaid.
   check     Check files for problems without writing anything.
   layout    Work out where every node goes and save it in the document.
+  font add  Build a font file into a module a font set imports.
 
 Files may be paths or glob patterns such as 'docs/**/*.mmd'. Quote a
 pattern so it is read the same way on every system. Use - for standard input.
@@ -150,4 +151,39 @@ Options:
 Examples:
   drawsmith layout 'diagrams/**/*.drawsmith.json' --write
   drawsmith layout flow.mmd --out diagrams
+`;
+
+export const FONT_HELP: string = `drawsmith font add: build a font into a module a font set imports.
+
+Usage:
+  drawsmith font add [options] <files...>
+
+Reads a TrueType, OpenType, WOFF or WOFF 2.0 file and builds the metric
+table Drawsmith measures labels with, using the same builder as its own
+fonts. Several files are one face split by script (Latin, then Arabic),
+in the order given. The module is named from the font's own family,
+weight and style, and exports the face for createFontSet in
+@drawsmith/core/font-set. Needs harfbuzzjs: npm install harfbuzzjs.
+
+Options:
+  -o, --out <file>             Where to write. Absent: <family>-<weight>.<format>.
+      --format <ts|js|json>    How to write it. Absent: ts.
+      --family <name>          The family, in place of the font's own.
+      --weight <n>             The weight; for a variable font, the instance built.
+      --italic, --upright      The style, in place of the font's own.
+      --constant <NAME>        The exported name. Absent: from family and weight.
+      --unicode-range <range>  For each file in order: the characters to measure
+                               from it, as CSS unicode-range (U+0000-00FF,U+0131).
+      --instance               Also write a static TrueType instance of each file
+                               beside the module, for PNG export.
+      --allow-restricted       Build a font whose embedding bits forbid embedding.
+  -q, --quiet                  Print nothing when it works.
+  -h, --help                   Show this help.
+
+Exit codes: 0 built, 1 the font forbids embedding, 2 a usage mistake, a file
+that is not a font, or harfbuzzjs missing.
+
+Examples:
+  drawsmith font add BrandSans-Bold.ttf --out src/fonts/brand-700.ts
+  drawsmith font add Fustat.woff2 --weight 700 --instance
 `;

@@ -1,4 +1,5 @@
 import type { Id } from '../model/types';
+import type { NotLaidOut } from './layout-doc';
 
 /** Stable codes for what layout noticed or decided. Tools may branch on
  *  these; messages may change. */
@@ -20,6 +21,15 @@ export const LAYOUT_CODES = [
    *  one whole branch. Its frame was fitted around its members where the
    *  branches put them, so it may cover other nodes. */
   'radial-group-not-subtree',
+  /** A tree document that is not a forest: some edges join a node to a
+   *  second parent, close a cycle, loop back to their node, or end on a
+   *  group. The tree was laid out without them and they were routed round
+   *  it as ordinary edges. */
+  'tree-not-a-tree',
+  /** A group drawn as a frame in a tree document whose members are not one
+   *  whole subtree. Its frame was fitted round its members where the tree
+   *  put them, so it may cover other nodes. */
+  'tree-group-not-subtree',
   /** The document asked for a `custom:<name>` layout that is not in the
    *  layout registry given, or no registry was given. It was laid out
    *  layered instead. */
@@ -56,6 +66,14 @@ export const LAYOUT_CODES = [
    *  box where the reader has it. One note per font, with its first
    *  element as `id`; `measure` gives these, not `layoutDoc`. */
   'font-not-measured',
+  /** Sizing, before layout: text in a family the measurer has faces for,
+   *  in a weight or style it has no face of its own for (a font set with
+   *  400 and 700 and text at 600 italic). The page draws it from the
+   *  nearest face, which is what measured it; where that face is lighter
+   *  than a bold weight, or upright for italic, a browser thickens or
+   *  slants it, which can draw wider than measured. One note per family
+   *  and face, with its first element as `id`; `measure` gives these. */
+  'font-face-missing',
   /** Sizing, before layout: an element sets a field this release reads and
    *  keeps but does not draw yet, so the drawing leaves it out. One note
    *  per element and field, with the element as `id` (none for the
@@ -84,4 +102,16 @@ export function layoutNote(
   id?: Id
 ): LayoutNote {
   return id === undefined ? { code, message } : { code, message, id };
+}
+
+/** Ends a layout that was cancelled. */
+export function aborted(notes: LayoutNote[]): NotLaidOut {
+  notes.push(layoutNote('aborted', 'The layout was cancelled.'));
+  return { ok: false, reason: 'aborted', notes };
+}
+
+/** Ends a layout whose engine failed, saying why. */
+export function failed(notes: LayoutNote[], message: string): NotLaidOut {
+  notes.push(layoutNote('engine-failed', message));
+  return { ok: false, reason: 'failed', notes };
 }

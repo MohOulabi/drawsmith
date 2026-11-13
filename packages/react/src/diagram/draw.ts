@@ -14,6 +14,7 @@ import type {
   DiagramDoc,
   Geometry,
 } from '@drawsmith/core';
+import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid/load';
 import type {
@@ -49,10 +50,22 @@ export interface DrawDiagramOptions {
    *  content (`renderNode`) on nodes without `w` and `h`, since their
    *  label says nothing of the content's size. */
   nodeSize?: MeasureOptions['nodeSize'];
+  /** Tree layouts only: a parent with more leaf children than this sets
+   *  them in a column under it, joined to a trunk, which keeps wide org
+   *  charts narrow; see `LayoutDocOptions.stackLeaves`. Absent: leaves
+   *  stay in their row. */
+  stackLeaves?: number;
   /** The theme to measure and draw with: its sizes, weights and paddings
    *  decide the layout, so a diagram drawn in one theme and shown in
    *  another would not fit its labels. Absent: the default theme. */
   theme?: Theme;
+  /** The host's own fonts, from `createFontSet` in
+   *  `@drawsmith/core/font-set`: text in their families, or in a theme key
+   *  the set gives, is measured from the set's tables (the bundled faces
+   *  measure the rest), and the theme's stacks for its keys name its
+   *  families first. That entry is loaded only when a set is given. The
+   *  page needs the set's `@font-face` rules (`fontFaceCss`). */
+  fontSet?: FontSet;
   /** The host's own drawing, applied to the scene once it is built: see
    *  `SceneTransform` in `@drawsmith/core/svg`. */
   transformScene?: SceneTransform;
@@ -172,6 +185,7 @@ interface Engine {
   buildScene: typeof import('@drawsmith/core/svg').buildScene;
   layoutDoc: typeof import('@drawsmith/core/layout').layoutDoc;
   measurer: import('@drawsmith/core').TextMeasurer;
+  defaultTheme: Theme;
 }
 
 let engine: Promise<Engine> | undefined;
@@ -193,6 +207,7 @@ function loadEngine(): Promise<Engine> {
       buildScene: svg.buildScene,
       layoutDoc: layout.layoutDoc,
       measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
+      defaultTheme: svg.DEFAULT_THEME,
     }));
     // A chunk that failed to load (a dropped connection) is tried again
     // next time rather than failing every later drawing.
@@ -201,6 +216,60 @@ function loadEngine(): Promise<Engine> {
     });
   }
   return engine;
+}
+
+type FontSetModule = typeof import('@drawsmith/core/font-set');
+let fontSets: Promise<FontSetModule> | undefined;
+
+/** The font set's entry, loaded the first time a set is drawn with. */
+function loadFontSets(): Promise<FontSetModule> {
+  if (!fontSets) {
+    fontSets = import('@drawsmith/core/font-set');
+    fontSets.catch(() => {
+      fontSets = undefined;
+    });
+  }
+  return fontSets;
+}
+
+/** One measurer per set and base, so its widths are measured once. */
+const setMeasurers = new WeakMap<
+  import('@drawsmith/core').TextMeasurer,
+  Map<string, import('@drawsmith/core').TextMeasurer>
+>();
+
+/**
+ * What a drawing measures and draws with: the bundled faces and the
+ * theme, or, with a font set, its measurer laid over them and the theme
+ * its keys give. Shared by every drawing, on a page and on a server.
+ */
+export async function drawingFonts(
+  base: import('@drawsmith/core').TextMeasurer,
+  defaultTheme: Theme,
+  theme: Theme | undefined,
+  fontSet: FontSet | undefined
+): Promise<{
+  measurer: import('@drawsmith/core').TextMeasurer;
+  theme: Theme | undefined;
+}> {
+  if (!fontSet) return { measurer: base, theme };
+  const m = await loadFontSets();
+  let byId = setMeasurers.get(base);
+  if (!byId) {
+    byId = new Map();
+    setMeasurers.set(base, byId);
+  }
+  let measurer = byId.get(fontSet.id);
+  if (!measurer) {
+    measurer = m.fontSetMeasurer(fontSet, base);
+    byId.set(fontSet.id, measurer);
+  }
+  return {
+    measurer,
+    theme: Object.keys(fontSet.keys).length
+      ? m.fontSetTheme(fontSet, theme ?? defaultTheme)
+      : theme,
+  };
 }
 
 let mermaid: Promise<typeof import('@drawsmith/core/mermaid/load')> | undefined;
@@ -366,14 +435,21 @@ async function draw(
 
   const counts = { nodes: doc.nodes.length, edges: doc.edges.length };
   onProgress?.({ step: 'measuring', ...counts });
+  const { measurer, theme } = await drawingFonts(
+    e.measurer,
+    e.defaultTheme,
+    options.theme,
+    options.fontSet
+  );
+  if (signal?.aborted) return null;
   // Layout routes to the outlines the scene draws: on the theme's corners.
-  const shapes = e.withCorners(e.shapes, options.theme?.node.radii);
+  const shapes = e.withCorners(e.shapes, theme?.node.radii);
   const measured = e.measure(doc, {
     shapes,
-    measurer: e.measurer,
+    measurer,
     icons: options.icons,
     nodeSize: options.nodeSize,
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(theme ? { theme } : {}),
   });
   const previous =
     options.previous && (options.streaming || sharesMost(doc, options.previous))
@@ -383,6 +459,9 @@ async function draw(
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes,
     ...(previous ? { previous } : {}),
+    ...(options.stackLeaves !== undefined
+      ? { stackLeaves: options.stackLeaves }
+      : {}),
     ...(signal ? { signal } : {}),
     ...(options.worker !== undefined ? { worker: options.worker } : {}),
   });
@@ -408,7 +487,7 @@ async function draw(
   onProgress?.({ step: 'drawing', ...counts });
   const scene = e.buildScene(doc, measured, laid.geometry, {
     shapes,
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(theme ? { theme } : {}),
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),

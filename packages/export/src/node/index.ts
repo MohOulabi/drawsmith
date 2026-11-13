@@ -28,10 +28,12 @@ import {
 } from '@drawsmith/core/render';
 import { withFamiliesOf } from '../png/font-names';
 import {
+  fontSetFileList,
   type PngImage,
   type PngOptions,
   type Prepared,
   preparePng,
+  withFontSet,
 } from '../png/prepare';
 import { isWoff, isWoff2, woffToSfnt } from '../png/woff';
 
@@ -63,7 +65,8 @@ export interface NodePngOptions extends PngOptions {
    * fonts lack (Chinese, Japanese and Korean text) is drawn from the first
    * font that has it, and text whose font names one of their families
    * first is drawn in it (each file's `name` table gives its families;
-   * see `FlattenFonts.available`). Absent: none.
+   * see `FlattenFonts.available`). The files of `fontSet` come after
+   * these. Absent: none.
    */
   fonts?: readonly (string | Uint8Array)[];
   /**
@@ -108,11 +111,17 @@ export function bundledFontFiles(): string[] {
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
 }
 
+/** Every font file to register besides the bundled ones: `fonts`, then
+ *  the font set's. */
+function givenFonts(options: NodePngOptions): (string | Uint8Array)[] {
+  return [...(options.fonts ?? []), ...fontSetFileList(options.fontSet)];
+}
+
 /** The SVG flattened for drawing, keeping each family a font given in
- *  `fonts` names. */
+ *  `fonts` or the font set names. */
 function prepare(svg: string, options: NodePngOptions): Prepared {
   const given: Uint8Array[] = [];
-  for (const font of options.fonts ?? []) {
+  for (const font of givenFonts(options)) {
     let bytes: Uint8Array;
     try {
       bytes = typeof font === 'string' ? readFileSync(font) : font;
@@ -122,7 +131,7 @@ function prepare(svg: string, options: NodePngOptions): Prepared {
     if (isWoff(bytes)) given.push(woffToSfnt(bytes, inflateSync));
     else if (!isWoff2(bytes)) given.push(bytes);
   }
-  return preparePng(svg, withFamiliesOf(options, given));
+  return preparePng(svg, withFamiliesOf(withFontSet(options), given));
 }
 
 /** Font bytes written once to a file of their own, named by their hash,
@@ -183,7 +192,7 @@ async function draw(
   prepared: Prepared,
   options: NodePngOptions
 ): Promise<PngImage> {
-  const extra = (options.fonts ?? []).map(f =>
+  const extra = givenFonts(options).map(f =>
     typeof f === 'string' ? f : fontFile(f)
   );
   const { renderAsync } = await loadResvg();

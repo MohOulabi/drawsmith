@@ -58,13 +58,19 @@ import {
   tidy,
   tidySelection,
 } from '@drawsmith/core/edit';
-import { type LayoutWorkerFactory, layoutDoc } from '@drawsmith/core/layout';
+import type { FontSet } from '@drawsmith/core/font-set';
+import {
+  type LayoutNote,
+  type LayoutWorkerFactory,
+  layoutDoc,
+} from '@drawsmith/core/layout';
 import {
   createEditRouter,
   type EditRouter,
 } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
+  DEFAULT_THEME,
   type IconSet,
   type Measured,
   type MeasureOptions,
@@ -74,6 +80,7 @@ import {
   type Theme,
   visibility,
 } from '@drawsmith/core/svg';
+import { keyedTheme } from '../../diagram/input-key';
 import { attachClipboard, type ClipboardResult } from '../clipboard';
 import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
 import { isEditableTarget } from '../keys/chord';
@@ -134,8 +141,15 @@ export interface EditorOptions {
   /** The shapes nodes are drawn with. Absent: the built-in ones. */
   shapes?: ShapeRegistry;
   /** Measures label text. Absent: the default font tables, loaded on
-   *  first use. */
+   *  first use. With `fontSet`, measures what the set does not. */
   measurer?: TextMeasurer;
+  /** The host's own fonts, from `createFontSet` in
+   *  `@drawsmith/core/font-set` (loaded only when a set is given): text in
+   *  their families, or in a theme key the set gives, is measured from the
+   *  set's tables everywhere the session measures (the text field and
+   *  pasted Mermaid included), and the theme's stacks for its keys name its
+   *  families first. */
+  fontSet?: FontSet;
   /** The icons nodes are drawn with. Absent: none. */
   icons?: IconSet;
   /** The theme the document is measured and drawn with: its sizes and
@@ -174,6 +188,11 @@ export interface EditorOptions {
   /** The size of nodes the host draws itself, for those whose document
    *  gives none; see `MeasureOptions.nodeSize`. */
   nodeSize?: MeasureOptions['nodeSize'];
+  /** Tree layouts only: a parent with more leaf children than this sets
+   *  them in a column under it, when the document is laid out on load and
+   *  by Auto layout; see `LayoutDocOptions.stackLeaves`. Read at each
+   *  layout. Absent: leaves stay in their row. */
+  stackLeaves?: number;
   /** Whether the text of an element may be edited where it is drawn. False
    *  for an element whose label the host's own content replaces: there is
    *  no drawn label to put a field over. Absent: every element's may. */
@@ -241,8 +260,21 @@ export interface EditorSession {
   /** The shapes nodes are drawn with. */
   readonly shapes: ShapeRegistry;
   /** The theme the session measures and draws with, when it was given
-   *  one; exports draw in it too. */
+   *  one or its font set gives theme keys (then with the set's families
+   *  first in their stacks); exports draw in it too. */
   readonly theme?: Theme | undefined;
+  /** The font set the session measures with, if any; exports draw with
+   *  it too. */
+  readonly fontSet?: FontSet | undefined;
+  /** Measures and draws the document again with another font set
+   *  (undefined: none), as `setTheme` does. */
+  setFontSet(fontSet: FontSet | undefined): void;
+  /** What measuring and layout said about the picture shown, as the
+   *  viewer's warnings from layout: fonts no face measured
+   *  (`font-not-measured`), weights and styles a family has no face for
+   *  (`font-face-missing`), and layout's own notes. Listeners are told
+   *  when they change. */
+  getWarnings(): readonly LayoutNote[];
   /** Measures and draws the document again in another theme (undefined:
    *  the default), keeping the selection, the history and the view. A
    *  gesture in progress ends as Escape would end it. */
@@ -336,6 +368,7 @@ const EDITABLE_METHODS: readonly string[] = [
   'layered',
   'arranged',
   'positions',
+  'tree',
 ];
 const NO_ARGS: object = Object.freeze({});
 /** Scenes with more items than this draw what only moved by a transform
@@ -419,6 +452,21 @@ function allPlaced(doc: DiagramDoc): boolean {
 }
 
 let tables: Promise<TextMeasurer> | undefined;
+let fontSets: Promise<typeof import('@drawsmith/core/font-set')> | undefined;
+
+/** The font set's measurer over `base`, its entry loaded on first use. */
+async function setMeasurer(
+  base: TextMeasurer,
+  set: FontSet
+): Promise<TextMeasurer> {
+  if (!fontSets) {
+    fontSets = import('@drawsmith/core/font-set');
+    fontSets.catch(() => {
+      fontSets = undefined;
+    });
+  }
+  return (await fontSets).fontSetMeasurer(set, base);
+}
 
 /** The default measurer: the font tables, loaded once for every session. */
 function defaultMeasurer(): Promise<TextMeasurer> {
@@ -441,6 +489,8 @@ interface Drawn {
   /** Positions to write into the document so it says where every node
    *  is drawn. */
   positions: Op[];
+  /** What measuring and layout said. */
+  notes: LayoutNote[];
 }
 
 /** A live edit as the session keeps it. */
@@ -512,7 +562,24 @@ export function createEditor(
   const commands = options.commands ?? defaultCommandRegistry;
   const budget = options.routeBudget ?? DEFAULT_ROUTE_BUDGET;
   const limit = options.routeLimit ?? DEFAULT_ROUTE_LIMIT;
-  let theme = options.theme;
+  /** The theme the host gave, and the font set. */
+  let givenTheme = options.theme;
+  let fontSet = options.fontSet;
+  /** The theme measured and drawn with: the host's, with the keys the
+   *  font set gives. */
+  const themeOf = (): Theme | undefined =>
+    fontSet && Object.keys(fontSet.keys).length
+      ? keyedTheme(givenTheme ?? DEFAULT_THEME, fontSet)
+      : givenTheme;
+  let theme = themeOf();
+  /** The measurer of the font set in hand, made once per set and base. */
+  let setMeasured: {
+    set: FontSet;
+    base: TextMeasurer;
+    m: TextMeasurer;
+  } | null = null;
+  /** What the last drawing from the document said. */
+  let warnings: readonly LayoutNote[] = [];
   /** The shapes on the theme's corner scale: layout, routing, hit testing
    *  and the scene all read their outlines from this one registry. */
   let shapes = withCorners(givenShapes, theme?.node.radii);
@@ -858,7 +925,14 @@ export function createEditor(
   // Drawing from the document.
 
   async function draw(doc: DiagramDoc): Promise<Drawn | string | null> {
-    const m = options.measurer ?? (await defaultMeasurer());
+    const base = options.measurer ?? (await defaultMeasurer());
+    const set = fontSet;
+    let m = base;
+    if (set) {
+      if (setMeasured?.set !== set || setMeasured.base !== base)
+        setMeasured = { set, base, m: await setMeasurer(base, set) };
+      m = setMeasured.m;
+    }
     if (destroyed) return null;
     measurer = m;
     const measured = measure(doc, measureOptions(m));
@@ -871,9 +945,13 @@ export function createEditor(
         geometry: unrouted(doc, measured),
         editable: true,
         positions: [],
+        notes: measured.notes,
       };
     const laid = await layoutDoc(doc, measured.sizes, {
       shapes,
+      ...(options.stackLeaves !== undefined
+        ? { stackLeaves: options.stackLeaves }
+        : {}),
       signal: layoutAbort.signal,
       ...(options.worker !== undefined ? { worker: options.worker } : {}),
     });
@@ -896,7 +974,13 @@ export function createEditor(
           positions.push({ op: 'update', id: b.id, set: { x, y } });
       }
     }
-    return { measured, geometry: laid.geometry, editable, positions };
+    return {
+      measured,
+      geometry: laid.geometry,
+      editable,
+      positions,
+      notes: [...measured.notes, ...laid.notes],
+    };
   }
 
   function measureOptions(m: TextMeasurer): MeasureOptions {
@@ -1077,6 +1161,7 @@ export function createEditor(
           }
           shown = store.getState().doc;
         }
+        warnings = drawn.notes;
         const next = new Picture(
           shown,
           drawn.measured,
@@ -2294,6 +2379,9 @@ export function createEditor(
           drawn: p.geometry,
           noRoom: whole ? labels.autoLayoutLocked : labels.autoLayoutNoRoom,
           ...(options.worker !== undefined ? { worker: options.worker } : {}),
+          ...(options.stackLeaves !== undefined
+            ? { stackLeaves: options.stackLeaves }
+            : {}),
         }
       );
       if (abort.signal.aborted || destroyed) return;
@@ -2384,7 +2472,10 @@ export function createEditor(
         get shapes() {
           return shapes;
         },
-        ...(options.measurer ? { measurer: options.measurer } : {}),
+        // Read at each paste: the font set's measurer once it is made.
+        get measurer() {
+          return fontSet ? (measurer ?? undefined) : options.measurer;
+        },
         ...(options.icons ? { icons: options.icons } : {}),
         // Read at each paste, so a theme set later measures what is pasted.
         get theme() {
@@ -2395,6 +2486,23 @@ export function createEditor(
         labels: () => labels,
       })
     );
+
+  /** Measures and draws again in the theme and font set in hand,
+   *  keeping the selection, the history and the view. */
+  function retheme(): void {
+    const next = themeOf();
+    theme = next;
+    shapes = withCorners(givenShapes, next?.node.radii);
+    sceneOptions.shapes = shapes;
+    if (next) sceneOptions.theme = next;
+    else delete sceneOptions.theme;
+    // Every size may change: routes kept from the old sizes do not fit.
+    if (current) perform({ type: 'escape' });
+    endPress();
+    fresh = true;
+    memory.clear();
+    redraw();
+  }
 
   return {
     store,
@@ -2467,19 +2575,22 @@ export function createEditor(
     get theme() {
       return theme;
     },
+    get fontSet() {
+      return fontSet;
+    },
+    getWarnings() {
+      return warnings;
+    },
+    setFontSet(next) {
+      if (destroyed || next === fontSet) return;
+      fontSet = next;
+      setMeasured = null;
+      retheme();
+    },
     setTheme(next) {
-      if (destroyed || next === theme) return;
-      theme = next;
-      shapes = withCorners(givenShapes, next?.node.radii);
-      sceneOptions.shapes = shapes;
-      if (next) sceneOptions.theme = next;
-      else delete sceneOptions.theme;
-      // Every size may change: routes kept from the old sizes do not fit.
-      if (current) perform({ type: 'escape' });
-      endPress();
-      fresh = true;
-      memory.clear();
-      redraw();
+      if (destroyed || next === givenTheme) return;
+      givenTheme = next;
+      retheme();
     },
     setSceneTransform(next) {
       if (destroyed || next === sceneOptions.transformScene) return;

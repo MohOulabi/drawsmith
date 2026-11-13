@@ -65,6 +65,8 @@ export interface AutoLayoutOptions {
    *  room: a selection among frames that stay, or the whole diagram round
    *  its locked nodes. Nothing then changes. */
   noRoom?: string;
+  /** Tree layouts only: see `LayoutDocOptions.stackLeaves`. */
+  stackLeaves?: number;
 }
 
 function shifted(g: Geometry, dx: number, dy: number): Geometry {
@@ -132,6 +134,7 @@ export async function layOutAgain(
     shapes: o.shapes,
     signal: o.signal,
     ...(o.worker !== undefined ? { worker: o.worker } : {}),
+    ...(o.stackLeaves !== undefined ? { stackLeaves: o.stackLeaves } : {}),
   };
   const fresh = await layoutDoc(req.doc, sizes, {
     ...options,

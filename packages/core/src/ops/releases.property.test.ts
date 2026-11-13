@@ -151,7 +151,7 @@ function edits(rand: Rand, doc: DiagramDoc): Op[] {
       set: { shape: 'rect' },
     });
   if (all.length) wanted.push({ op: 'remove', id: pick(rand, all).id });
-  const list = rand() < 0.5 ? doc.nodes : doc.edges;
+  const list: readonly { id: string }[] = rand() < 0.5 ? doc.nodes : doc.edges;
   if (list.length > 1)
     wanted.push({ op: 'reorder', id: pick(rand, list).id, to: 0 });
   const done: Op[] = [];

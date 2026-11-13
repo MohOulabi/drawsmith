@@ -8,6 +8,7 @@ import { layoutDoc } from './layout-doc';
 import { mindMap, radialFixtures } from './radial/test-maps';
 import { erdWithTen } from './test-arranged';
 import { testSizes } from './test-sizes';
+import { makeTree, treeFixtures } from './tree/test-trees';
 
 const CORPUS = here('../../../../corpus');
 
@@ -24,6 +25,8 @@ export function determinismFiles(): string[] {
 
 /** One line per document: its path, then its layout outcome as JSON. The
  *  radial fixtures and a made-up 500-node mind map follow the files, then
+ *  the tree fixtures and a made-up tree, with leaves in rows and stacked,
+ *  then
  *  the graph documents of `corpus/json` again with the router's routes in
  *  place of ELK's, and last a laid-out ERD with ten tables added. */
 export async function corpusGeometry(): Promise<string> {
@@ -42,6 +45,19 @@ export async function corpusGeometry(): Promise<string> {
   ]) {
     const out = await layoutDoc(doc, testSizes(doc));
     lines.push(`radial/${name} ${JSON.stringify(out)}`);
+  }
+  for (const [name, doc] of [
+    ...treeFixtures(),
+    ['mixed-400', makeTree({ n: 400, mixed: true, seed: 3 })] as const,
+  ]) {
+    for (const stackLeaves of [undefined, 2]) {
+      const out = await layoutDoc(
+        doc,
+        testSizes(doc),
+        stackLeaves === undefined ? {} : { stackLeaves }
+      );
+      lines.push(`tree/${name}/${stackLeaves} ${JSON.stringify(out)}`);
+    }
   }
   for (const file of listFiles(`${CORPUS}/json`, '.json')) {
     const doc = JSON.parse(readText(file)) as DiagramDoc;

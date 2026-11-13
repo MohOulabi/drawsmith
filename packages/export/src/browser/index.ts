@@ -6,10 +6,16 @@
  */
 
 import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
+import type { FontSet } from '@drawsmith/core/font-set';
 import { renderSvg, type Scene, type Theme } from '@drawsmith/core/svg';
 import { selectionScene } from '@drawsmith/core/svg/selection';
 import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
-import { type PngOptions, preparePng, sizedSvg } from '../png/prepare';
+import {
+  type PngOptions,
+  preparePng,
+  sizedSvg,
+  withFontSet,
+} from '../png/prepare';
 import {
   embeddedFaces,
   type FontFaceSource,
@@ -38,18 +44,62 @@ export interface BrowserPngOptions extends PngOptions {
   fonts?: 'page' | readonly FontFaceSource[] | false;
 }
 
+/** The faces of a font set to embed: each file's bytes where the set
+ *  gives them, else its URL, with the file's `unicode-range`. Paths are a
+ *  server's and are passed over. */
+function setFaces(set: FontSet | undefined): FontFaceSource[] {
+  const out: FontFaceSource[] = [];
+  for (const family of set?.families ?? [])
+    for (const face of family.faces)
+      face.tables.forEach((_, i) => {
+        const file = face.files?.[i];
+        const src = file instanceof Uint8Array ? file : face.urls?.[i];
+        if (src === undefined) return;
+        const range = face.unicodeRange?.[i];
+        out.push({
+          family: family.name,
+          weight: face.weight,
+          style: face.italic ? 'italic' : 'normal',
+          src,
+          always: true,
+          ...(range ? { unicodeRange: range } : {}),
+        });
+      });
+  return out;
+}
+
 /** The flat SVG with its faces inside it, sized to the PNG. */
 async function drawableSvg(
   svg: string,
   options: BrowserPngOptions
 ): Promise<{ svg: string; width: number; height: number; fill?: string }> {
-  const prepared = preparePng(svg, options);
-  let out = sizedSvg(prepared);
   const fonts = options.fonts ?? 'page';
-  if (fonts !== false) {
+  // A family the page or the list gives a face for keeps it, as one the
+  // server is given a file for does.
+  const given = fonts === false ? [] : fonts === 'page' ? pageFaces() : fonts;
+  const named = [...new Set(given.map(f => f.family))];
+  const withSet = withFontSet(options);
+  const families = withSet.families ?? {};
+  const prepared = preparePng(
+    svg,
+    named.length
+      ? {
+          ...withSet,
+          families: {
+            ...families,
+            available: [...(families.available ?? []), ...named],
+          },
+        }
+      : withSet
+  );
+  let out = sizedSvg(prepared);
+  if (fonts !== false || options.fontSet) {
     const used = usedFaces(out);
     const css = await embeddedFaces(
-      fonts === 'page' ? pageFaces(used) : fonts,
+      [
+        ...setFaces(options.fontSet),
+        ...(fonts === false ? [] : fonts === 'page' ? pageFaces(used) : fonts),
+      ],
       used
     );
     if (css) {
@@ -172,6 +222,8 @@ export interface PngExportContext {
     getGeometry(): Geometry | null;
     /** The theme the canvas draws with, when it was given one. */
     readonly theme?: Theme | undefined;
+    /** The font set the canvas measures and draws with, if any. */
+    readonly fontSet?: FontSet | undefined;
     readonly store: {
       getState(): { readonly selection: readonly Id[] };
     };
@@ -241,9 +293,15 @@ export function pngFormat(options: PngFormatOptions = {}): PngExportFormat {
       if (!scene) throw new Error(nothingHere);
       const colorMode = png.colorMode ?? context.colorMode;
       const theme = png.theme ?? session.theme;
+      const fontSet = png.fontSet ?? session.fontSet;
       return renderPng(
         renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) }),
-        { ...png, colorMode, ...(theme ? { theme } : {}) }
+        {
+          ...png,
+          colorMode,
+          ...(theme ? { theme } : {}),
+          ...(fontSet ? { fontSet } : {}),
+        }
       );
     },
   };

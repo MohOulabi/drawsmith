@@ -88,6 +88,10 @@ export async function run(
   const json = argv.includes('--json');
   const command = argv[0] ?? '';
   try {
+    if (command === 'font') {
+      const { font } = await import('./commands/font');
+      return await font(argv.slice(1), io);
+    }
     return await runParsed(parseCommandLine(argv), io, options);
   } catch (error) {
     if (error instanceof UsageError) {
