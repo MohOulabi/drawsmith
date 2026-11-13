@@ -52,6 +52,19 @@ const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
   tidy: 'tidy',
 };
 
+/** Auto layout in each of the four directions, with the arguments it
+ *  runs with (kept, so an item's enabled state is not worked out again on
+ *  every render). */
+const AUTO_LAYOUT: readonly (readonly [
+  'autoLayoutDown' | 'autoLayoutUp' | 'autoLayoutRight' | 'autoLayoutLeft',
+  { direction: string },
+])[] = [
+  ['autoLayoutDown', { direction: 'TB' }],
+  ['autoLayoutUp', { direction: 'BT' }],
+  ['autoLayoutRight', { direction: 'LR' }],
+  ['autoLayoutLeft', { direction: 'RL' }],
+];
+
 /** Props of `ContextMenu.Item`. */
 export interface ContextMenuItemProps {
   /** The registered name of the command it runs; its label, enabled
@@ -174,8 +187,8 @@ function RouteItem(props: { id: string }): ReactElement | null {
 }
 
 /** The items for a request: on elements, the commands on the selection
- *  and copying and pasting a style; on empty canvas, select all, fit and
- *  tidy up. */
+ *  and copying and pasting a style; on empty canvas, select all, fit, tidy
+ *  up and auto layout, in the document's direction or another. */
 function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
   const { request } = props;
   const words = useUiLabels();
@@ -194,6 +207,20 @@ function DefaultItems(props: { request: ContextMenuRequest }): ReactElement {
           onSelect={() => view.fit()}
         />
         {item('tidy')}
+        {has('autoLayout') ? (
+          <>
+            <MenuSeparator />
+            {item('autoLayout')}
+            {AUTO_LAYOUT.map(([word, args]) => (
+              <ContextMenuItem
+                key={word}
+                command='autoLayout'
+                args={args}
+                label={words[word]}
+              />
+            ))}
+          </>
+        ) : null}
       </>
     );
   const only = request.selection.length === 1 ? request.selection[0] : null;

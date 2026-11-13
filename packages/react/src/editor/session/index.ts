@@ -18,6 +18,7 @@ export {
   type PlaceGesture,
 } from './gestures/place';
 export { MIN_FIELD_FONT } from './gestures/text';
+export type { Glide } from './glide';
 export {
   DEFAULT_KEYMAP,
   type EditorAction,
@@ -55,7 +56,6 @@ export {
   type EditorSession,
   type EditorStatus,
 } from './session';
-export type { Glide } from './tidy';
 export {
   LONG_PRESS_MS,
   type PointerKind,

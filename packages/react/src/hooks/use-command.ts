@@ -2,20 +2,24 @@
    button, a menu item or a command palette is built on. With a canvas
    under the `Root`, a command runs through its session, as a key bound to
    it would: the session gives it the boxes it draws, and lays the diagram
-   out first for `tidy` and `tidySelection`. */
+   out first for `autoLayout` and `autoLayoutSelection`. */
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import {
   type ApplyOutcome,
+  type AutoLayoutSelectionArgs,
+  autoLayout,
+  autoLayoutRequest,
+  autoLayoutSelection,
   type Command,
   type CommandEntry,
+  canTidy,
   contextFor,
   type DiagramState,
   type DiagramStore,
   type RunOptions,
-  type TidySelectionArgs,
+  type TargetArgs,
   tidy,
-  tidyRequest,
   tidySelection,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
@@ -54,9 +58,10 @@ export interface CommandInfo {
 /** What `useCommand` returns. */
 export interface CommandValue extends CommandInfo {
   /** True when running the command now, with the arguments the hook was
-   *  given, would change the document. `tidy` and `tidySelection` are
-   *  enabled when there is something to lay out, a canvas to lay it out,
-   *  and no tidy already being laid out. */
+   *  given, would change the document. `autoLayout` and `autoLayoutSelection`
+   *  are enabled when there is something to lay out, a canvas to lay it
+   *  out, and no auto layout already being laid out; `tidy` and
+   *  `tidySelection` when there is something free to move. */
   readonly enabled: boolean;
   /** Runs the command on the current state, with `args` or else the
    *  arguments the hook was given, as one undo step (see `runVia`). */
@@ -128,15 +133,16 @@ function asSessionGives(args: unknown, editor: EditorSession | null): unknown {
   return { ...args, boxes: drawnBoxes(g) };
 }
 
-/** True for `tidy`, false for `tidySelection`, null for any other command:
+/** True for `autoLayout`, false for `autoLayoutSelection`, null for any other command:
  *  those two only lay out through a session, which finds the places
  *  first. */
-function tidyScope(entry: CommandEntry, args: unknown): boolean | null {
-  if (entry.run !== tidy && entry.run !== tidySelection) return null;
+function layoutScope(entry: CommandEntry, args: unknown): boolean | null {
+  if (entry.run !== autoLayout && entry.run !== autoLayoutSelection)
+    return null;
   // Places given: the command writes them as it is.
   if (typeof args === 'object' && args !== null && 'places' in args)
     return null;
-  return entry.run === tidy;
+  return entry.run === autoLayout;
 }
 
 /** Whether running `entry` with `args` now, through `editor` when there
@@ -147,7 +153,20 @@ function enabledNow(
   args: unknown,
   editor: EditorSession | null
 ): boolean {
-  const whole = tidyScope(entry, args);
+  // Working out a tidy is cheap but not free: whether it has anything it
+  // may move is enough for a control, which asks on every change.
+  if (entry.run === tidy || entry.run === tidySelection) {
+    const ctx = contextFor(state.doc, {
+      selection: state.selection,
+      entered: state.entered,
+    });
+    const ids =
+      typeof args === 'object' && args !== null
+        ? (args as TargetArgs).ids
+        : undefined;
+    return canTidy(ctx, entry.run === tidy, ids);
+  }
+  const whole = layoutScope(entry, args);
   if (whole === null)
     return commandEnabled(entry, state, asSessionGives(args, editor));
   if (!editor || editor.isBusy()) return false;
@@ -156,14 +175,16 @@ function enabledNow(
       selection: state.selection,
       entered: state.entered,
     });
-    return tidyRequest(ctx, whole, args as TidySelectionArgs) !== null;
+    return (
+      autoLayoutRequest(ctx, whole, args as AutoLayoutSelectionArgs) !== null
+    );
   } catch {
     return false;
   }
 }
 
 /** What the session's state means for whether commands are enabled: 0
- *  before anything is drawn, 1 once it is, 2 while a tidy is laid out. A
+ *  before anything is drawn, 1 once it is, 2 while an auto layout is laid out. A
  *  hook re-renders on a change of this, not on every change of the
  *  session. */
 function sessionPhase(editor: EditorSession): number {
@@ -173,10 +194,10 @@ function sessionPhase(editor: EditorSession): number {
 /**
  * Runs `entry` with `args`. With a canvas under the `Root` and no
  * `options`, it goes through the session as a key bound to the command
- * would (a run of nudges is ended first, the drawn boxes are added, a tidy
- * is laid out before its places are written), and the outcome says only
- * whether the document changed: `created` and `notes` are empty, and a
- * tidy, laid out in the background, reports no change and lands as its
+ * would (a run of nudges is ended first, the drawn boxes are added, an auto
+ * layout is laid out before its places are written), and the outcome says
+ * only whether the document changed: `created` and `notes` are empty, and
+ * an auto layout, laid out in the background, reports no change and lands as its
  * own undo step a moment later. With no canvas, or with `options`, which
  * the session does not take, it runs on the store.
  */

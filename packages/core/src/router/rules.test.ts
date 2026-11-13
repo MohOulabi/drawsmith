@@ -484,3 +484,47 @@ describe('determinism', () => {
     );
   });
 });
+
+describe('a frame and what it holds', () => {
+  it('joins them from a side with room for both runs', () => {
+    // The member sits 20 from the frame's right border: too little for a
+    // run of 12 and one of 22.
+    const frame: Frame = { id: 'f', x: 0, y: 0, w: 300, h: 300 };
+    const m = box('m', 200, 100);
+    const pts = only({
+      obstacles: [m],
+      frames: [frame],
+      edges: [
+        { id: 'e', from: { id: 'f', run: 12 }, to: { id: 'm', run: 22 } },
+      ],
+    });
+    expect(pts[0]?.x).not.toBe(300);
+    const [r0, r1] = [
+      Math.abs((pts[1] as Point).x - (pts[0] as Point).x) +
+        Math.abs((pts[1] as Point).y - (pts[0] as Point).y),
+      Math.abs((pts.at(-1) as Point).x - (pts.at(-2) as Point).x) +
+        Math.abs((pts.at(-1) as Point).y - (pts.at(-2) as Point).y),
+    ];
+    expect(r0).toBeGreaterThanOrEqual(12);
+    expect(r1).toBeGreaterThanOrEqual(22);
+  });
+
+  it('borderCost keeps a route off a border it would run beside', () => {
+    // b is reached most cheaply down a line 4 outside the frame.
+    const frame: Frame = { id: 'f', x: 100, y: 0, w: 200, h: 200 };
+    const input: RouteInput = {
+      obstacles: [box('a', 0, 20, 80, 40), box('b', 56, 300, 80, 40)],
+      frames: [frame],
+      edges: [edge('e', 'a', 'b')],
+    };
+    const near = (pts: Point[]) =>
+      pts.some(
+        (p, i) =>
+          i > 0 &&
+          p.x === (pts[i - 1] as Point).x &&
+          Math.abs(p.x - 100) < 11.5 &&
+          Math.min(p.y, (pts[i - 1] as Point).y) < 200
+      );
+    expect(near(only(input, { borderCost: 0.1 }))).toBe(false);
+  });
+});

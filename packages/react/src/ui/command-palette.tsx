@@ -4,8 +4,8 @@
    goes back to the canvas. It lists the registry's commands that need no
    arguments, the session's own actions, the built-in commands that do need
    one as one entry per sensible argument, and the kit's own: the tools and
-   the zooms. Commands run through the canvas's session, which lays out a
-   tidy and gives align its boxes. Mod+K on the canvas opens it. */
+   the zooms. Commands run through the canvas's session, which lays out an
+   auto layout and gives align and tidy up their boxes. Mod+K on the canvas opens it. */
 
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import {
@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { composing } from './composing';
 import { closeDialog, HIDDEN, onBackdrop } from './dialog';
 import { type UiLabels, useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
@@ -109,6 +110,8 @@ const ARGUMENT_FREE: readonly string[] = [
   'clearWaypoints',
   'tidy',
   'tidySelection',
+  'autoLayout',
+  'autoLayoutSelection',
   'toggleGrid',
 ];
 
@@ -134,10 +137,10 @@ const WITH_ARGUMENTS: readonly (readonly [
   ['straightLines', 'styleSelection', { style: { routing: 'straight' } }],
   ['squareLines', 'styleSelection', { style: { routing: 'orthogonal' } }],
   ['curvedLines', 'styleSelection', { style: { routing: 'curved' } }],
-  ['tidyDown', 'tidy', { direction: 'TB' }],
-  ['tidyUp', 'tidy', { direction: 'BT' }],
-  ['tidyRight', 'tidy', { direction: 'LR' }],
-  ['tidyLeft', 'tidy', { direction: 'RL' }],
+  ['autoLayoutDown', 'autoLayout', { direction: 'TB' }],
+  ['autoLayoutUp', 'autoLayout', { direction: 'BT' }],
+  ['autoLayoutRight', 'autoLayout', { direction: 'LR' }],
+  ['autoLayoutLeft', 'autoLayout', { direction: 'RL' }],
 ];
 
 /** The calls for `WITH_ARGUMENTS`. Align and distribute are given the
@@ -194,6 +197,17 @@ function useDefaultEntries(): readonly CommandPaletteEntry[] {
     useAction('select-reachable'),
     useAction('copy-style'),
     useAction('paste-style'),
+    useAction('select-next'),
+    useAction('select-previous'),
+    useAction('extend-next'),
+    useAction('extend-previous'),
+    useAction('select-left'),
+    useAction('select-right'),
+    useAction('select-up'),
+    useAction('select-down'),
+    useAction('select-inside'),
+    useAction('select-outside'),
+    useAction('follow-edge'),
   ];
   const actionKey = actions
     .map(a => `${a.enabled}:${a.label}:${a.shortcut}`)
@@ -321,7 +335,7 @@ function PaletteBody(props: {
       setActive(e.key === 'PageDown' ? Math.max(last, 0) : 0);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (e.nativeEvent.isComposing) return;
+      if (composing(e.nativeEvent)) return;
       const entry = shown[at];
       if (entry && entry.enabled !== false) props.onChoose(entry);
     } else if (e.key === 'Escape') {

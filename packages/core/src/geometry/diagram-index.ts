@@ -136,7 +136,10 @@ export interface DiagramIndex {
   readonly items: readonly IndexedItem[];
   /** The topmost part drawn under `point`, or undefined. Nodes count where
    *  their outline is, not their box; lines, outlines and frame borders
-   *  count within the tolerance. */
+   *  count within the tolerance. A part the point is on wins over parts it
+   *  is only near, and among those only near it the nearest wins, so a
+   *  click on a node only a few pixels across seen from far away takes
+   *  that node, not a neighbour drawn above it within the tolerance. */
   hitTest(point: Point, options?: HitOptions): Hit | undefined;
   /** Every part drawn under `point`, topmost first. */
   hitTestAll(point: Point, options?: HitOptions): Hit[];
@@ -597,20 +600,13 @@ export function createDiagramIndex(
   }
 
   /** Positions of entries under `p`, topmost first. */
-  function under(
-    p: Point,
-    o: HitOptions | undefined,
-    first: boolean
-  ): number[] {
+  function under(p: Point, o: HitOptions | undefined): number[] {
     const t = slack(o);
     const found = search(p.x - t, p.y - t, p.x + t, p.y + t).reverse();
     const out: number[] = [];
     for (const i of found) {
       const e = entries[i] as Entry;
-      if (e.shape.distance(p) <= t + e.half) {
-        out.push(i);
-        if (first) break;
-      }
+      if (e.shape.distance(p) <= t + e.half) out.push(i);
     }
     return out;
   }
@@ -623,10 +619,23 @@ export function createDiagramIndex(
   return {
     items: entries.map(({ kind, id, part, box }) => ({ kind, id, part, box })),
     hitTest(point, o) {
-      const [i] = under(point, o, true);
-      return i === undefined ? undefined : hitOf(i);
+      const t = slack(o);
+      const p = point;
+      const found = search(p.x - t, p.y - t, p.x + t, p.y + t).reverse();
+      let near: number | undefined;
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const i of found) {
+        const e = entries[i] as Entry;
+        const d = e.shape.distance(p) - e.half;
+        if (d <= 0) return hitOf(i);
+        if (d < nearest && d <= t) {
+          near = i;
+          nearest = d;
+        }
+      }
+      return near === undefined ? undefined : hitOf(near);
     },
-    hitTestAll: (point, o) => under(point, o, false).map(hitOf),
+    hitTestAll: (point, o) => under(point, o).map(hitOf),
     inRect(rect, o) {
       const inside = o?.mode === 'inside';
       const found = search(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);

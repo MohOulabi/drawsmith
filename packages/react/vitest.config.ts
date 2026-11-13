@@ -34,6 +34,10 @@ export default defineConfig({
         replacement: core('mermaid/write/index.ts'),
       },
       {
+        find: '@drawsmith/core/mermaid/load',
+        replacement: core('mermaid/load.ts'),
+      },
+      {
         find: '@drawsmith/core/mermaid',
         replacement: core('mermaid/index.ts'),
       },

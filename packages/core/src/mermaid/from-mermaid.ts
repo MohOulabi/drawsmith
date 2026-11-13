@@ -9,7 +9,6 @@ import type {
   FlowchartDiagram,
   MermaidType,
   MindmapDiagram,
-  ParseResult,
   SequenceDiagram,
   StateDiagram,
 } from '../mermaid-parser';
@@ -20,10 +19,10 @@ import { classToDoc } from './class';
 import { erToDoc } from './er';
 import { flowchartToDoc } from './flowchart';
 import { mindmapToDoc } from './mindmap';
+import { readParsed } from './reader';
 import { sequenceToDoc } from './sequence';
 import { stateToDoc } from './state';
 import type { MermaidWarning, Warnings } from './warnings';
-import { addWarning, mergeWarnings } from './warnings';
 
 /** Options for `fromMermaid`. */
 export interface FromMermaidOptions {
@@ -133,78 +132,8 @@ export function fromMermaid(
   text: string,
   options: FromMermaidOptions = {}
 ): MermaidImport {
-  const parsed = parseMermaid(text, {
-    streaming: options.streaming === true,
-  });
-  const own: Warnings = { list: [], dropped: 0 };
-  try {
-    return convert(parsed, own, options.streaming === true);
-  } catch (error) {
-    const at = {
-      start: 0,
-      end: 0,
-      line: 1,
-      column: 1,
-      endLine: 1,
-      endColumn: 1,
-    };
-    const failed: Warnings = { list: [], dropped: 0 };
-    addWarning(
-      failed,
-      'internal-error',
-      'warning',
-      `The import failed: ${error instanceof Error ? error.message : String(error)}.`,
-      at
-    );
-    return { status: 'empty', reason: 'not-mermaid', warnings: failed.list };
-  }
-}
-
-function convert(
-  parsed: ParseResult,
-  own: Warnings,
-  streaming: boolean
-): MermaidImport {
-  const r = read(parsed, own, streaming);
-  if (parsed.partial) r.partial = true;
-  return r;
-}
-
-function read(
-  parsed: ParseResult,
-  own: Warnings,
-  streaming: boolean
-): MermaidImport {
-  switch (parsed.type) {
-    case 'flowchart':
-    case 'sequence':
-    case 'architecture':
-    case 'class':
-    case 'er':
-    case 'state':
-    case 'mindmap':
-      return {
-        status: 'ok',
-        type: parsed.type,
-        doc: toDoc(parsed, own, streaming),
-        warnings: mergeWarnings(parsed.warnings, own),
-        tree: parsed,
-      };
-    case 'unsupported':
-      return {
-        status: 'unsupported',
-        type: parsed.mermaidType,
-        keyword: parsed.keyword,
-        source: parsed.source,
-        warnings: mergeWarnings(parsed.warnings, own),
-      };
-    case 'none':
-      return {
-        status: 'empty',
-        reason: parsed.reason,
-        warnings: mergeWarnings(parsed.warnings, own),
-      };
-  }
+  const streaming = options.streaming === true;
+  return readParsed(parseMermaid(text, { streaming }), toDoc, streaming);
 }
 
 function toDoc(

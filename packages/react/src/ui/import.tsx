@@ -73,8 +73,8 @@ export async function readImport(text: string): Promise<ImportReading> {
       warnings: notes.map(n => n.message),
     };
   }
-  const { fromMermaid } = await import('@drawsmith/core/mermaid');
-  const read = fromMermaid(text);
+  const { loadMermaid } = await import('@drawsmith/core/mermaid/load');
+  const read = await loadMermaid(text);
   if (read.status === 'unsupported')
     return { status: 'unsupported', keyword: read.keyword };
   if (read.status !== 'ok') return { status: 'empty' };

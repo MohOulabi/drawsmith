@@ -119,10 +119,16 @@ function streamText(
   return () => window.clearTimeout(timer);
 }
 
-export function App() {
+export function App({
+  start,
+}: {
+  /** The sample to open on, with its text; the first one by default. */
+  start?: { id: string; text: string };
+} = {}) {
   const [theme, setTheme] = useState<PageTheme>('auto');
-  const [sample, setSample] = useState(SAMPLES[0]?.id ?? '');
+  const [sample, setSample] = useState(start?.id ?? SAMPLES[0]?.id ?? '');
   const [text, setText] = useState(() => {
+    if (start) return start.text;
     const first = SAMPLES[0]?.text;
     return typeof first === 'string' ? first : '';
   });

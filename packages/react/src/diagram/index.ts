@@ -16,6 +16,7 @@ export {
   type DiagramEmpty,
   type DiagramError,
   type DiagramInput,
+  type DiagramProgress,
   type DiagramReady,
   type DiagramReport,
   type DiagramResult,
@@ -25,6 +26,26 @@ export {
   preloadDiagram,
   sharesMost,
 } from './draw';
+export {
+  FAR_STYLE,
+  type FarChunk,
+  type FarDrawing,
+  type FarEntry,
+  type FarLevel,
+  type FarLook,
+  type FarMoved,
+  type FarPath,
+  type FarSizes,
+  farLevel,
+  farNear,
+  farSizes,
+} from './far';
+export {
+  FarItems,
+  type FarItemsProps,
+  type FarWant,
+  useFarDrawing,
+} from './far-layer';
 export {
   isSafeLink,
   SCENE_STYLE,

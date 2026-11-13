@@ -6,6 +6,7 @@ import { validateDoc } from '../schema';
 import { readText } from '../schema/test-files';
 import type { MermaidImported } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
+import { loadMermaid } from './load';
 import type { ManifestEntry } from './test-helpers';
 import {
   CORPUS,
@@ -334,9 +335,14 @@ describe('the corpus mind maps', () => {
  * `fromMermaid` imports with the entry's counts, one whose type it does not
  * read yet, or a JSON document that is valid as it stands. The counting
  * rules are the README's: for a sequence diagram, lifelines, messages and
- * boxes; for every other kind, all the nodes, edges and groups.
+ * boxes; for every other kind, all the nodes, edges and groups. Reading
+ * with `loadMermaid`, which loads one type's reader at a time, is held to
+ * the same.
  */
-describe('every manifest entry', () => {
+describe.each([
+  ['fromMermaid', (text: string) => Promise.resolve(fromMermaid(text))],
+  ['loadMermaid', (text: string) => loadMermaid(text)],
+] as const)('every manifest entry, read by %s', (_, read) => {
   const counts = (doc: DiagramDoc, kind: string) =>
     kind === 'sequence'
       ? {
@@ -352,7 +358,7 @@ describe('every manifest entry', () => {
 
   it.each(manifest().map(e => [e.path, e] as const))(
     '%s is what its entry says',
-    (path, e) => {
+    async (path, e) => {
       const text = readText(`${CORPUS}/${path}`);
       let doc: DiagramDoc;
       if (e.format === 'json') {
@@ -361,7 +367,7 @@ describe('every manifest entry', () => {
         expect(validateDoc(doc).ok).toBe(true);
         expect(coerceDoc(doc).notes).toEqual([]);
       } else {
-        const r = fromMermaid(text);
+        const r = await read(text);
         expect(['import', 'unsupported']).toContain(e.expect);
         if (e.expect === 'unsupported') {
           expect(r).toMatchObject({ status: 'unsupported', type: e.kind });

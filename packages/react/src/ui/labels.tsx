@@ -211,11 +211,12 @@ export interface UiLabels {
   /** The name of the button that shows or hides the inspector and the
    *  layers together, beside the canvas. */
   readonly sidePanel: string;
-  /** Command palette entries that tidy the diagram up flowing one way. */
-  readonly tidyDown: string;
-  readonly tidyUp: string;
-  readonly tidyRight: string;
-  readonly tidyLeft: string;
+  /** Command palette and context menu entries that lay the diagram out
+   *  afresh flowing one way. */
+  readonly autoLayoutDown: string;
+  readonly autoLayoutUp: string;
+  readonly autoLayoutRight: string;
+  readonly autoLayoutLeft: string;
   /** The diagram's grid field, its size field, and the name of each way
    *  the grid is drawn (`none`, `dots`, `lines`). */
   readonly grid: string;
@@ -419,10 +420,10 @@ export const DEFAULT_UI_LABELS: UiLabels = {
   importBusy: 'Laying out the diagram.',
   importFailed: reason => `Nothing was added: ${reason}`,
   sidePanel: 'Inspector and layers',
-  tidyDown: 'Tidy up from top to bottom',
-  tidyUp: 'Tidy up from bottom to top',
-  tidyRight: 'Tidy up from left to right',
-  tidyLeft: 'Tidy up from right to left',
+  autoLayoutDown: 'Auto layout from top to bottom',
+  autoLayoutUp: 'Auto layout from bottom to top',
+  autoLayoutRight: 'Auto layout from left to right',
+  autoLayoutLeft: 'Auto layout from right to left',
   grid: 'Grid',
   gridSize: 'Grid size',
   gridName: named({ none: 'Off', dots: 'Dots', lines: 'Lines' }),

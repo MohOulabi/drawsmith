@@ -167,7 +167,7 @@ export function usePointerType(): PointerKind {
 }
 
 /**
- * Whether the session is laying something out (a tidy), for a control to
+ * Whether the session is laying something out (an auto layout), for a control to
  * show it busy and hold back another. False with no canvas. Re-renders
  * only when it changes.
  */

@@ -4,7 +4,7 @@
 
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import type { DiagramProps } from './diagram';
-import type { DiagramResult } from './draw';
+import type { DiagramProgress, DiagramResult } from './draw';
 import type { DiagramLoading } from './use-diagram-scene';
 
 const BOX: CSSProperties = {
@@ -36,6 +36,35 @@ export const HIDDEN: CSSProperties = {
   clip: 'rect(0 0 0 0)',
   whiteSpace: 'nowrap',
 };
+
+/** How long a first drawing stays quiet before it says what it is doing,
+ *  in ms: anything drawn sooner never shows a word, and half a second is
+ *  about when a reader starts to wonder whether anything is happening. */
+export const SAY_PROGRESS_AFTER = 500;
+
+/** The words a diagram says while a slow first drawing runs. The viewer has
+ *  no dictionary of its own; a host says its own words with
+ *  `renderLoading`, which is given the state's `progress`. */
+const PROGRESS_WORDS = {
+  reading: 'Reading the diagram…',
+  measuring: (nodes: string) => `Measuring ${nodes}…`,
+  'laying-out': (nodes: string) => `Laying out ${nodes}…`,
+  drawing: (nodes: string) => `Drawing ${nodes}…`,
+  nodes: (n: number) =>
+    `${n.toLocaleString('en-US')} node${n === 1 ? '' : 's'}`,
+  diagram: 'the diagram',
+} as const;
+
+/** What a diagram says while it is at `progress`. */
+export function progressWords(progress: DiagramProgress | undefined): string {
+  const step = progress?.step ?? 'reading';
+  if (step === 'reading') return PROGRESS_WORDS.reading;
+  const nodes =
+    progress?.nodes === undefined
+      ? PROGRESS_WORDS.diagram
+      : PROGRESS_WORDS.nodes(progress.nodes);
+  return PROGRESS_WORDS[step](nodes);
+}
 
 /** Readable names of the Mermaid types that are recognised but not drawn. */
 const TYPE_NAMES: Record<string, string> = {
@@ -82,17 +111,27 @@ function Quiet({
 export function StateView({
   state,
   props,
+  slow = false,
 }: {
   state: DiagramLoading | DiagramResult;
   props: DiagramProps;
+  /** A first drawing has run long enough to say what it is doing. */
+  slow?: boolean;
 }): ReactNode {
   switch (state.status) {
     case 'loading':
       return props.renderLoading ? (
-        props.renderLoading()
+        props.renderLoading(state, slow)
       ) : (
         <Quiet>
           <span style={HIDDEN}>Drawing the diagram</span>
+          {slow ? (
+            // Said once through the diagram's own status region; shown
+            // here, step by step, for sighted readers.
+            <span aria-hidden='true' data-ds-progress=''>
+              {progressWords(state.progress)}
+            </span>
+          ) : null}
         </Quiet>
       );
     case 'unsupported':

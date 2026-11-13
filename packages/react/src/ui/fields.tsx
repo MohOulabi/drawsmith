@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { composing } from './composing';
 import { useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
 import { useRoving } from './roving';
@@ -94,7 +95,7 @@ function InspectorText(props: InspectorTextProps): ReactElement {
   const mixed = props.value === MIXED;
   const draft = useDraft(props.value, v => v, props.onCommit);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) {
       e.preventDefault();
       draft.commit();
     } else if (e.key === 'Escape') {

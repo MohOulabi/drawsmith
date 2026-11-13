@@ -222,6 +222,11 @@ describe('LayersPanel', () => {
     key(tree, 'F2');
     const field = screen.getByRole('textbox', { name: 'Rename Start' });
     fireEvent.change(field, { target: { value: 'Begin' } });
+    // Safari's Enter that confirms a composition: key code 229, after the
+    // composition has ended. It finishes nothing.
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect(s.getState().doc.nodes[0]?.label).toBe('Start');
+    expect(screen.getByRole('textbox', { name: 'Rename Start' })).toBe(field);
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(s.getState().doc.nodes[0]?.label).toBe('Begin');
     expect(screen.queryByRole('textbox')).toBeNull();

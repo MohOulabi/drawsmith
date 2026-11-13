@@ -398,6 +398,66 @@ export function writeNodePlaces(
   return out;
 }
 
+const BOUNDS = new Set(['x', 'y', 'w', 'h']);
+
+/**
+ * Takes `x`, `y`, `w` and `h` off the named groups in a document's JSON
+ * text and changes nothing else: each key goes with the comma and space
+ * that separate it from its neighbour, so what is left reads as it was
+ * written. Gives the text unchanged when no named group has any of them,
+ * or when the text is not a JSON object with a `groups` array.
+ */
+export function dropGroupBounds(
+  text: string,
+  ids: ReadonlySet<string>
+): string {
+  let root: Located;
+  try {
+    root = read(text);
+  } catch {
+    return text;
+  }
+  const groups = root.keys?.get('groups')?.value.items;
+  if (!groups) return text;
+  const edits: Edit[] = [];
+  for (const group of groups) {
+    const keys = group.keys;
+    const id = keys?.get('id')?.value;
+    if (!keys || !id) continue;
+    let name: unknown;
+    try {
+      name = JSON.parse(text.slice(id.at, id.end));
+    } catch {
+      continue;
+    }
+    if (typeof name !== 'string' || !ids.has(name)) continue;
+    const entries = [...keys].sort((a, b) => a[1].key - b[1].key);
+    // Each run of keys to drop goes up to the key kept after it, or, at
+    // the end, from the key kept before it.
+    for (let i = 0; i < entries.length; ) {
+      if (!BOUNDS.has(entries[i]?.[0] as string)) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < entries.length && BOUNDS.has(entries[j]?.[0] as string)) j++;
+      const first = entries[i]?.[1] as { key: number; value: Located };
+      const last = entries[j - 1]?.[1] as { key: number; value: Located };
+      const after = entries[j]?.[1];
+      const before = entries[i - 1]?.[1];
+      if (after) edits.push({ at: first.key, end: after.key, text: '' });
+      else if (before)
+        edits.push({ at: before.value.end, end: last.value.end, text: '' });
+      i = j;
+    }
+  }
+  if (edits.length === 0) return text;
+  edits.sort((a, b) => b.at - a.at);
+  let out = text;
+  for (const e of edits) out = out.slice(0, e.at) + out.slice(e.end);
+  return out;
+}
+
 function insertion(text: string, node: Located, place: NodePlace): Edit {
   const close = node.end - 1;
   let last: { key: number; value: Located } | undefined;

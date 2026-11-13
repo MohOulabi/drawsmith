@@ -118,6 +118,49 @@ const OutlineShape = memo(function OutlineShape(
   );
 }, sameShape);
 
+/** Room between the selection outline and the focus ring round it, and
+ *  the ring's width, in screen pixels. */
+const RING_GAP = 3;
+const RING = 2;
+
+/** The ring round the element a walk by key reached: a second, heavier
+ *  outline outside the selection's, so the place shows among many
+ *  selected and round a node only a few pixels across from far away; on
+ *  an edge, its line drawn over the selection's band. */
+function FocusRing(props: { outline: Outline; zoom: number }): ReactElement {
+  const { outline, zoom } = props;
+  const paint = {
+    className: 'ds-focus',
+    fill: 'none',
+    stroke: 'var(--ds-selection)',
+    strokeWidth: RING,
+    vectorEffect: 'non-scaling-stroke',
+  } as const;
+  if (outline.kind === 'edge')
+    return (
+      <path
+        {...paint}
+        d={outline.points
+          .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`)
+          .join('')}
+        strokeLinecap='round'
+        strokeLinejoin='round'
+      />
+    );
+  const gap = (GAP + STROKE + RING_GAP) / zoom;
+  const { box } = outline;
+  return (
+    <rect
+      {...paint}
+      x={box.x - gap}
+      y={box.y - gap}
+      width={box.w + 2 * gap}
+      height={box.h + 2 * gap}
+      rx={(RADIUS + RING_GAP) / zoom}
+    />
+  );
+}
+
 /** More selected outlines than this are drawn as one path for boxes and
  *  one for edges, so selecting thousands of elements adds two elements to
  *  the page rather than thousands. */
@@ -261,6 +304,7 @@ export function OverlayLayer(props: {
           />
         ))
       )}
+      {overlay.focus ? <FocusRing outline={overlay.focus} zoom={zoom} /> : null}
       {marquee ? (
         <rect
           className='ds-marquee'

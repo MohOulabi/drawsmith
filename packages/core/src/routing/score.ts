@@ -17,7 +17,13 @@
    4. Middle labels sitting on another edge's line: the text reads as the
       other edge's.
    5. Bends: every corner is a turn the eye must follow.
-   6. Edges that are not one straight segment: a straight edge is read at
+   6. Edges running along a frame's border, closer to it than the
+      router's clearance: the line merges with the border. Counted once
+      for each edge and frame. Both ways are slid off borders where that
+      changes nothing else (`clear-frames.ts`), so what is left is mostly
+      forced by where the layout put an end; a run left there costs less
+      to read than corners added elsewhere.
+   7. Edges that are not one straight segment: a straight edge is read at
       a glance (more straight edges wins).
 
    When every count is the same, ELK's routes are kept: they cost nothing
@@ -26,6 +32,7 @@
 
 import type { EdgePath, NodeBox, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Point } from '../model/types';
+import { besideBorder } from './frames';
 import { routingOf } from './input';
 
 /** What the score counts, worst first. Only orthogonal edges count for
@@ -34,6 +41,9 @@ import { routingOf } from './input';
 export interface RouteScore {
   throughNodes: number;
   labelOverlaps: number;
+  /** Edge and frame pairs where the edge runs along a border of the
+   *  frame, nearer than `FRAME_CLEARANCE`, for more than a unit. */
+  nearFrames: number;
   crossings: number;
   labelsOnLines: number;
   bends: number;
@@ -48,6 +58,7 @@ export const SCORE_ORDER: readonly (keyof RouteScore)[] = [
   'crossings',
   'labelsOnLines',
   'bends',
+  'nearFrames',
   'notStraight',
 ];
 
@@ -58,6 +69,8 @@ const SLACK = 0.02;
 export interface ScoredGeometry {
   nodes: readonly NodeBox[];
   edges: readonly EdgePath[];
+  /** The frames drawn. Absent: none. */
+  groups?: readonly Rect[];
 }
 
 function overlaps(a: Rect, b: Rect): boolean {
@@ -138,6 +151,7 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   const byId = new Map<string, DiagramEdge>(doc.edges.map(e => [e.id, e]));
   const nodeById = new Map(g.nodes.map(n => [n.id, n]));
   let throughNodes = 0;
+  let nearFrames = 0;
   let bends = 0;
   let notStraight = 0;
   for (const p of g.edges) {
@@ -145,6 +159,12 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
     if (!e || routingOf(doc, e) !== 'orthogonal') continue;
     bends += Math.max(0, p.points.length - 2);
     if (p.points.length > 2) notStraight++;
+    for (const f of g.groups ?? [])
+      for (let i = 1; i < p.points.length; i++)
+        if (besideBorder(p.points[i - 1] as Point, p.points[i] as Point, f)) {
+          nearFrames++;
+          break;
+        }
     for (const n of g.nodes) {
       if (n.id === e.from || n.id === e.to) continue;
       for (let i = 1; i < p.points.length; i++)
@@ -182,6 +202,7 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   return {
     throughNodes,
     labelOverlaps,
+    nearFrames,
     crossings: crossings(g.edges),
     labelsOnLines,
     bends,

@@ -221,7 +221,11 @@ describe('Diagram', () => {
     );
     expect(ref.current?.getViewport()).toBeNull();
     await drawn(container);
-    expect(onStateChange.mock.calls.at(-1)?.[0].status).toBe('ready');
+    // The state is reported from an effect that runs after the drawing is
+    // in the page, so it may arrive a moment later.
+    await waitFor(() =>
+      expect(onStateChange.mock.calls.at(-1)?.[0].status).toBe('ready')
+    );
     const before = ref.current?.getViewport()?.zoom ?? 0;
     act(() => ref.current?.zoomTo(before * 2));
     await new Promise(r => setTimeout(r, 300));

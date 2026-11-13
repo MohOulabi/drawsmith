@@ -2,10 +2,11 @@
 // Mermaid text (or a document) -> document -> sizes -> geometry -> scene.
 //
 // Everything heavy is loaded with a dynamic import on first use, so a page
-// pays for it only when it draws: the Mermaid parser only for `source`, and
-// the scene builder, the font tables and layout (which itself loads ELK only
-// for documents without positions) for both. Bundlers split each import into
-// its own chunk.
+// pays for it only when it draws: the Mermaid front end only for `source`
+// (which loads the reader for a type only once a header names it), and the
+// scene builder, the font tables and layout (which itself loads ELK only
+// for documents without positions) for both. Bundlers split each import
+// into its own chunk.
 
 import type {
   CoerceNote,
@@ -14,7 +15,7 @@ import type {
   Geometry,
 } from '@drawsmith/core';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { MermaidWarning } from '@drawsmith/core/mermaid';
+import type { MermaidWarning } from '@drawsmith/core/mermaid/load';
 import type { IconSet, MeasureOptions, Scene } from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
@@ -55,6 +56,23 @@ export interface DrawOptions {
    *  most of its nodes with it (see `sharesMost`), since a document that
    *  is mostly new is better laid out afresh. */
   previous?: Geometry;
+  /** Told as the drawing moves from one step to the next, so a host can
+   *  say what is happening while a large diagram takes a while. */
+  onProgress?: (progress: DiagramProgress) => void;
+}
+
+/** Which step of the chain is running, and the size of the diagram once
+ *  it is known. The layout engine reports nothing while it works, so there
+ *  is no share done. */
+export interface DiagramProgress {
+  /** `reading`: loading the code and reading the text or the document;
+   *  `measuring`: sizing every label; `laying-out`: placing everything,
+   *  off the main thread in a page; `drawing`: building the scene. */
+  step: 'reading' | 'measuring' | 'laying-out' | 'drawing';
+  /** The document's nodes, from `measuring` on. */
+  nodes?: number;
+  /** The document's edges, from `measuring` on. */
+  edges?: number;
 }
 
 /** What was said about the input on its way to a picture. */
@@ -164,11 +182,13 @@ function loadEngine(): Promise<Engine> {
   return engine;
 }
 
-let mermaid: Promise<typeof import('@drawsmith/core/mermaid')> | undefined;
+let mermaid: Promise<typeof import('@drawsmith/core/mermaid/load')> | undefined;
 
-function loadMermaid(): Promise<typeof import('@drawsmith/core/mermaid')> {
+function loadMermaidFront(): Promise<
+  typeof import('@drawsmith/core/mermaid/load')
+> {
   if (!mermaid) {
-    mermaid = import('@drawsmith/core/mermaid');
+    mermaid = import('@drawsmith/core/mermaid/load');
     mermaid.catch(() => {
       mermaid = undefined;
     });
@@ -180,11 +200,12 @@ function loadMermaid(): Promise<typeof import('@drawsmith/core/mermaid')> {
  * Starts loading what drawing needs, without drawing anything: call it
  * where a diagram is likely to appear soon (on hover, on route change), so
  * the first drawing does not wait for the download. `mermaid: true` loads
- * the Mermaid parser too.
+ * the Mermaid front end too; the reader for a type is loaded once a header
+ * names it.
  */
 export function preloadDiagram(options: { mermaid?: boolean } = {}): void {
   loadEngine().catch(() => {});
-  if (options.mermaid) loadMermaid().catch(() => {});
+  if (options.mermaid) loadMermaidFront().catch(() => {});
 }
 
 function messageOf(error: unknown): string {
@@ -240,20 +261,31 @@ async function draw(
   input: DiagramInput,
   options: DrawOptions
 ): Promise<DiagramResult | null> {
-  const { signal } = options;
+  const { signal, onProgress } = options;
   let warnings: MermaidWarning[] = [];
   let given: unknown;
   // Text that may still become a diagram, or more of one.
   let partial: { partial?: true } = {};
 
+  onProgress?.({ step: 'reading' });
   if (typeof input.source === 'string') {
-    // Both loads start at once, so Mermaid does not wait for the engine.
-    const [{ fromMermaid }] = await Promise.all([loadMermaid(), loadEngine()]);
+    // Both start at once, so reading (and loading the reader for the type)
+    // does not wait for the engine.
+    const source = input.source;
+    const streaming = options.streaming === true;
+    const [read] = await Promise.all([
+      loadMermaidFront().then(m => m.loadMermaid(source, { streaming })),
+      loadEngine(),
+    ]);
     if (signal?.aborted) return null;
-    const read = fromMermaid(input.source, {
-      streaming: options.streaming === true,
-    });
     warnings = read.warnings;
+    const notLoaded = warnings.find(w => w.code === 'reader-not-loaded');
+    if (notLoaded)
+      return {
+        status: 'error',
+        message: notLoaded.message,
+        ...report({ warnings }),
+      };
     if (read.partial) partial = { partial: true };
     if (read.status === 'unsupported')
       return {
@@ -299,6 +331,8 @@ async function draw(
       ...report({ warnings, notes }),
     };
 
+  const counts = { nodes: doc.nodes.length, edges: doc.edges.length };
+  onProgress?.({ step: 'measuring', ...counts });
   const measured = e.measure(doc, {
     shapes: e.shapes,
     measurer: e.measurer,
@@ -309,6 +343,7 @@ async function draw(
     options.previous && (options.streaming || sharesMost(doc, options.previous))
       ? options.previous
       : undefined;
+  onProgress?.({ step: 'laying-out', ...counts });
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes: e.shapes,
     ...(previous ? { previous } : {}),
@@ -334,6 +369,7 @@ async function draw(
       ...report({ warnings, notes, layoutNotes }),
     };
   }
+  onProgress?.({ step: 'drawing', ...counts });
   const scene = e.buildScene(doc, measured, laid.geometry, {
     shapes: e.shapes,
   });

@@ -1,8 +1,11 @@
 /* The frame the kit's dialogs share: the browser's own modal <dialog>,
    with a heading that names it and a button that closes it. Escape and a
    press on the backdrop close it too, and the browser gives focus back to
-   whatever had it before. */
+   whatever had it before. Safari does not focus a button a click presses,
+   and the press takes focus from the canvas, so a dialog opened from a
+   button had nothing to give focus back to: then the canvas has it. */
 
+import { useEditor } from '@drawsmith/react/edit';
 import {
   type CSSProperties,
   type MouseEvent,
@@ -18,14 +21,19 @@ import { useUiLabels } from './labels';
 import { classOf, dataOf, type PartClassName } from './parts';
 
 /** Opens `dialog` as a modal while `open` holds and closes it otherwise;
- *  `onClosed` is told when it closes by itself (Escape). */
+ *  `onClosed` is told when it closes by itself (Escape). `refocus` is
+ *  called when, however it closed, the browser left focus on nothing or
+ *  inside the closed dialog. */
 export function useModal(
   dialog: RefObject<HTMLDialogElement | null>,
   open: boolean,
-  onClosed: () => void
+  onClosed: () => void,
+  refocus?: () => void
 ): void {
   const latest = useRef(onClosed);
   latest.current = onClosed;
+  const lost = useRef(refocus);
+  lost.current = refocus;
   const wanted = useRef(open);
   wanted.current = open;
   useLayoutEffect(() => {
@@ -40,6 +48,11 @@ export function useModal(
     const el = dialog.current;
     if (!el) return;
     const closed = () => {
+      const doc = el.ownerDocument;
+      const now = doc.activeElement;
+      // WebKit fires `close` with focus still on the closed dialog's
+      // button, and lets it fall to the page just after.
+      if (!now || now === doc.body || el.contains(now)) lost.current?.();
       if (wanted.current) latest.current();
     };
     el.addEventListener('close', closed);
@@ -91,7 +104,13 @@ export function DialogFrame(props: DialogFrameProps): ReactElement {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { onOpenChange } = props;
-  useModal(ref, props.open, () => onOpenChange(false));
+  const editor = useEditor();
+  useModal(
+    ref,
+    props.open,
+    () => onOpenChange(false),
+    () => editor?.focus()
+  );
   const state: DialogState = { open: props.open };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a press on the backdrop closes it; Escape does the same from the keyboard

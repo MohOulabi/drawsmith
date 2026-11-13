@@ -6,7 +6,20 @@
 import type { DiagramNode, ShapeRegistry } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import type { IconSet, Scene } from '@drawsmith/core/svg';
-import { CULL_ABOVE, SCENE_STYLE, SceneItems } from '@drawsmith/react';
+import {
+  CULL_ABOVE,
+  FAR_STYLE,
+  FarItems,
+  type FarLevel,
+  type FarSizes,
+  type FarWant,
+  farLevel,
+  farNear,
+  farSizes,
+  SCENE_STYLE,
+  SceneItems,
+  useFarDrawing,
+} from '@drawsmith/react';
 import {
   ContentLayer,
   type ContentOutput,
@@ -159,6 +172,9 @@ function useCanvasStore(props: CanvasProps): DiagramStore {
 
 const NOTHING = (): (() => void) => () => {};
 
+/** No elements: what a host's content is drawn for from far away. */
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Edits a document in a store: select, move, delete, undo and redo, with
  * pan and zoom. The store is the source of truth; the canvas shows it and
@@ -219,6 +235,13 @@ export function Canvas(props: CanvasProps): ReactElement {
   /** What part of a large diagram is drawn; null: all of it. */
   const [area, setArea] = useState<DrawnArea>(null);
   const areaRef = useRef<DrawnArea>(null);
+  /** How much is drawn for the zoom (see the viewer's far.ts): set on the
+   *  svg as the view moves, and told to React only when it changes or the
+   *  merged drawing is first wanted or let go. */
+  const [far, setFar] = useState<{ level: FarLevel; want: FarWant }>({
+    level: 0,
+    want: 'off',
+  });
 
   // One session per store and element; StrictMode creates and destroys a
   // first one, which lets go of everything it took.
@@ -248,9 +271,40 @@ export function Canvas(props: CanvasProps): ReactElement {
     // A large diagram keeps only what is near the view in the page: the
     // view is checked as it moves, without rendering, and what is drawn
     // is replaced only when the view nears its edge.
+    let level: FarLevel | null = null;
+    let wanted: FarWant = 'off';
+    let sizes: FarSizes | null = null;
+    let sizedFor: unknown = null;
+    const leveled = (zoom: number): void => {
+      const scene = ed.getScene();
+      const geometry = ed.getGeometry();
+      if (!scene || !geometry) return;
+      // The usual sizes move little while editing: read again when the
+      // number of nodes changes.
+      const count = geometry.nodes.length;
+      if (!sizes || sizedFor !== count) {
+        sizes = farSizes(scene, geometry);
+        sizedFor = count;
+      }
+      const next = farLevel(sizes, zoom, level);
+      const want: FarWant =
+        next === 2 ? 'now' : farNear(sizes, zoom) ? 'ahead' : 'off';
+      if (next === level && want === wanted) return;
+      if (next !== level) {
+        level = next;
+        if (next === 0) svg.removeAttribute('data-far');
+        else svg.setAttribute('data-far', String(next));
+      }
+      wanted = want;
+      setFar({ level: next, want });
+    };
     const replan = (): void => {
       const scene = ed.getScene();
+      leveled(ed.viewport.get().zoom);
       let next: DrawnArea | 'keep' = null;
+      // Merged from far away, the items are not shown: what is drawn of
+      // them stays as it is.
+      if (level === 2) return;
       if (scene && scene.items.length > CULL_ABOVE) {
         const r = ed.viewport.visibleRect();
         next = planArea(
@@ -287,6 +341,8 @@ export function Canvas(props: CanvasProps): ReactElement {
       off();
       offScene();
       ed.destroy();
+      svg.removeAttribute('data-far');
+      setFar({ level: 0, want: 'off' });
       areaRef.current = null;
       setArea(null);
       setEditor(null);
@@ -353,14 +409,18 @@ export function Canvas(props: CanvasProps): ReactElement {
   // near the view.
   const big = scene !== null && scene.items.length > CULL_ABOVE;
   // A tidy's nodes glide to their new places once the new scene is in the
-  // page and before it is painted; a culled scene changes at once.
+  // page and before it is painted; a culled scene changes at once. A host's
+  // content was placed in the same render, at the new places, so it glides
+  // with its node from the same start, or a card would sit where its node
+  // is going while the node is still on its way.
   useLayoutEffect(() => {
     const glide = editor?.getGlide();
     const geometry = editor?.getGeometry();
     if (!glide || glide.id === glided.current || !scene) return;
     glided.current = glide.id;
-    if (!big && itemsRef.current && geometry)
-      startGlide(itemsRef.current, glide, geometry);
+    if (big || !geometry) return;
+    for (const layer of [itemsRef.current, contentRef.current])
+      if (layer) startGlide(layer, glide, geometry);
   }, [editor, scene, big]);
   // With the grid shown the scene's background is left out, so the grid
   // behind it shows, and the canvas takes its colour.
@@ -368,25 +428,30 @@ export function Canvas(props: CanvasProps): ReactElement {
   const backdrop = gridOn ? backgroundOf(scene) : undefined;
   const only = useMemo(() => {
     const g = editor?.getGeometry();
-    if (!big || !area || !g || !scene) return undefined;
+    // Merged from far away the items are not drawn again (see below).
+    if (!big || !area || !g || !scene || far.level === 2) return undefined;
     return inArea(g, area);
-  }, [editor, big, area, scene]);
+  }, [editor, big, area, scene, far.level]);
   const { renderNode, renderEdgeLabel } = props;
   const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
+  // Seen from so far that labels are hidden, a host's content is too, and
+  // its nodes are drawn plain.
+  const farOut = far.level > 0;
   const shown = resolveContent(contentMemory, {
     renderNode,
     renderEdgeLabel,
     doc: editor ? store.getState().doc : undefined,
     geometry: editor?.getGeometry(),
     scene,
-    only: big ? only : undefined,
+    only: farOut ? NONE : big ? only : undefined,
     selection: store.getState().selection,
     hover: overlay?.hover?.id ?? null,
     theme: themeAttr,
   });
   content.current = custom ? shown : null;
-  const swap = shown.swap;
-  const items = useMemo(
+  const swap = farOut ? undefined : shown.swap;
+  const farDrawing = useFarDrawing(scene, far.want);
+  const drawnItems = useMemo(
     () =>
       scene ? (
         big ? (
@@ -397,6 +462,12 @@ export function Canvas(props: CanvasProps): ReactElement {
       ) : null,
     [scene, big, only, swap]
   );
+  // Merged from far away the items are hidden, so they are left as they
+  // were, not drawn again as the scene changes; they catch up, changes
+  // only, when the view comes back in.
+  const keptItems = useRef(drawnItems);
+  if (far.level !== 2 || !keptItems.current) keptItems.current = drawnItems;
+  const items = keptItems.current;
   // The layers follow the view from the start, and from when content is
   // first given.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the layers appear when content is first given
@@ -456,10 +527,13 @@ export function Canvas(props: CanvasProps): ReactElement {
           </>
         ) : null}
         <g ref={groupRef}>
+          {farDrawing ? <FarItems drawing={farDrawing} /> : null}
           {/* The drawing is described by the editor's own announcements;
               its items are not read one by one. */}
           {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in the drawing takes focus; the canvas does */}
           <g ref={itemsRef} aria-hidden='true'>
+            {/* Inside the hidden layer: rules, not words. */}
+            <style>{FAR_STYLE}</style>
             {items}
           </g>
           {custom ? null : over}

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { drawDiagram } from './draw';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type DiagramProgress, drawDiagram } from './draw';
 import { corpusFile, corpusFiles } from './test-files';
 
 // Layout runs in this thread: there is no worker file to start here.
@@ -166,4 +166,66 @@ describe('drawDiagram', () => {
       expect(result?.status).not.toBe('error');
     }
   }, 60_000);
+
+  it('says each step as it starts, with the counts once known', async () => {
+    const steps: DiagramProgress[] = [];
+    const result = await drawDiagram(
+      { source: 'flowchart LR\n  a --> b\n  b --> c' },
+      { ...OPTIONS, onProgress: p => steps.push(p) }
+    );
+    expect(result?.status).toBe('ready');
+    expect(steps).toEqual([
+      { step: 'reading' },
+      { step: 'measuring', nodes: 3, edges: 2 },
+      { step: 'laying-out', nodes: 3, edges: 2 },
+      { step: 'drawing', nodes: 3, edges: 2 },
+    ]);
+  });
+
+  it('says only that it read input with nothing to draw', async () => {
+    const steps: DiagramProgress[] = [];
+    await drawDiagram(
+      { source: 'Just prose.' },
+      { ...OPTIONS, onProgress: p => steps.push(p) }
+    );
+    expect(steps).toEqual([{ step: 'reading' }]);
+  });
+});
+
+describe('drawDiagram, when a Mermaid reader cannot be loaded', () => {
+  afterEach(() => {
+    vi.doUnmock('@drawsmith/core/mermaid/load');
+    vi.resetModules();
+  });
+
+  it('ends as an error with the note, never a throw', async () => {
+    vi.resetModules();
+    vi.doMock('@drawsmith/core/mermaid/load', () => ({
+      loadMermaid: async () => ({
+        status: 'empty',
+        reason: 'not-mermaid',
+        warnings: [
+          {
+            code: 'reader-not-loaded',
+            severity: 'warning',
+            message:
+              'The reader for flowchart diagrams could not be loaded: offline.',
+            start: 0,
+            end: 0,
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 1,
+          },
+        ],
+      }),
+    }));
+    const { drawDiagram: draw } = await import('./draw');
+    const result = await draw({ source: 'flowchart LR\n  a --> b' }, OPTIONS);
+    expect(result).toMatchObject({
+      status: 'error',
+      message:
+        'The reader for flowchart diagrams could not be loaded: offline.',
+    });
+  });
 });

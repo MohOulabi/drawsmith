@@ -133,6 +133,29 @@ describe('connect', () => {
     expect(after.selection).toEqual(['e1']);
   });
 
+  it('gives an ER or a class edge the ends that diagram draws', () => {
+    const er: DiagramDoc = { ...FLOW, kind: 'er' };
+    expect(pure(er, connect, { from: 'a', to: 'c' }).doc.edges.at(-1)).toEqual({
+      id: 'e1',
+      from: 'a',
+      to: 'c',
+      fromHead: 'one',
+      toHead: 'zeroOrMany',
+    });
+    const cls: DiagramDoc = { ...FLOW, kind: 'class' };
+    expect(pure(cls, connect, { from: 'a', to: 'c' }).doc.edges.at(-1)).toEqual(
+      { id: 'e1', from: 'a', to: 'c', toHead: 'open' }
+    );
+    // Ends given are kept as they are.
+    expect(
+      pure(er, connect, {
+        from: 'a',
+        to: 'c',
+        edge: { toHead: 'one' },
+      }).doc.edges.at(-1)
+    ).toEqual({ id: 'e1', from: 'a', to: 'c', toHead: 'one' });
+  });
+
   it('makes a message between lifelines, in time order by y', () => {
     const r = pure(SEQ, connect, {
       from: 'p2',

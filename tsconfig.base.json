@@ -52,6 +52,10 @@
         "./packages/core/src/layout/sequence/index.ts"
       ],
       "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
+      "@drawsmith/core/mermaid/load": ["./packages/core/src/mermaid/load.ts"],
+      "@drawsmith/core/mermaid/read/*": [
+        "./packages/core/src/mermaid/read/*.ts"
+      ],
       "@drawsmith/core/mermaid/write": [
         "./packages/core/src/mermaid/write/index.ts"
       ],

@@ -1,5 +1,5 @@
-// Laying a diagram out again for the session: what `tidy` and
-// `tidySelection` need laid out (core's `tidyRequest`), laid out through
+// Laying a diagram out again for the session: what `autoLayout` and
+// `autoLayoutSelection` need laid out (core's `autoLayoutRequest`), laid out through
 // the layout worker as the first layout is, and the places found.
 //
 // The whole diagram is laid out afresh. When some nodes are pinned (locked,
@@ -7,7 +7,8 @@
 // nodes are, on average, where they are; then the layout keeper puts them
 // back exactly and moves the others only as far as it must to make room.
 // A selection is laid out on its own and put back where it was, centred
-// on the same point, so nothing else moves.
+// on the same point, so nothing else moves. When what is pinned leaves a
+// frame no room but over something it does not hold, nothing changes.
 
 import type {
   DiagramDoc,
@@ -19,7 +20,12 @@ import type {
   ShapeRegistry,
   Sizes,
 } from '@drawsmith/core';
-import { contextFor, type TidyArgs, tidyRequest } from '@drawsmith/core/edit';
+import {
+  type AutoLayoutArgs,
+  type AutoLayoutRequest,
+  autoLayoutRequest,
+  contextFor,
+} from '@drawsmith/core/edit';
 import {
   type LayoutSignal,
   type LayoutWorkerFactory,
@@ -27,8 +33,8 @@ import {
 } from '@drawsmith/core/layout';
 import { boundsOf } from './picture';
 
-/** What a tidy found. */
-export interface TidyLayout {
+/** What an auto layout found. */
+export interface AutoLayoutResult {
   /** Where each node laid out goes: the top-left corner of its box. */
   places: Record<Id, Point>;
   /** The whole diagram: where everything is drawn, to show as it is.
@@ -40,7 +46,7 @@ export interface TidyLayout {
 }
 
 /** How to lay out. */
-export interface TidyOptions {
+export interface AutoLayoutOptions {
   shapes: ShapeRegistry;
   worker?: LayoutWorkerFactory | false;
   signal: LayoutSignal;
@@ -49,6 +55,16 @@ export interface TidyOptions {
   routeLimit: number;
   /** Where a node is drawn now. */
   box(id: Id): Rect | undefined;
+  /** The picture as drawn. With it, a selection laid out where it was is
+   *  then moved off what is around it by the layout keeper, as the whole
+   *  diagram is moved round its locked nodes; without it, it lands where
+   *  it was whatever it covers. */
+  drawn?: Geometry;
+  /** What to say when what is laid out cannot be placed without a frame
+   *  covering what it does not hold, because what is pinned leaves no
+   *  room: a selection among frames that stay, or the whole diagram round
+   *  its locked nodes. Nothing then changes. */
+  noRoom?: string;
 }
 
 function shifted(g: Geometry, dx: number, dy: number): Geometry {
@@ -96,21 +112,21 @@ function around(boxes: readonly (Rect | undefined)[]): Rect | null {
 }
 
 /**
- * Lays out what a tidy of `doc` (`whole`, or the selection) needs. Null
+ * Lays out what an auto layout of `doc` (`whole`, or the selection) needs. Null
  * when there is nothing to lay out or the call was cancelled; a string
  * says why layout failed.
  */
-export async function layOutTidy(
+export async function layOutAgain(
   doc: DiagramDoc,
   selection: readonly Id[],
   entered: Id | null,
   whole: boolean,
-  args: TidyArgs,
+  args: AutoLayoutArgs,
   sizes: Sizes,
-  o: TidyOptions
-): Promise<TidyLayout | string | null> {
+  o: AutoLayoutOptions
+): Promise<AutoLayoutResult | string | null> {
   const ctx = contextFor(doc, { selection, entered });
-  const req = tidyRequest(ctx, whole, args);
+  const req = autoLayoutRequest(ctx, whole, args);
   if (!req) return null;
   const options = {
     shapes: o.shapes,
@@ -137,7 +153,16 @@ export async function layOutTidy(
       p.x += dx;
       p.y += dy;
     }
-    return { places };
+    if (!o.drawn) return { places };
+    return clearOfTheRest(
+      doc,
+      req,
+      o.drawn,
+      shifted(fresh.geometry, dx, dy),
+      sizes,
+      options,
+      o.noRoom
+    );
   }
   const nodes = new Map(doc.nodes.map(n => [n.id, n]));
   const freshAt = new Map(fresh.geometry.nodes.map(b => [b.id, b]));
@@ -177,6 +202,9 @@ export async function layOutTidy(
     return kept.reason === 'aborted'
       ? null
       : (kept.notes[0]?.message ?? kept.reason);
+  // Pinned nodes far apart may leave a frame round one no way but over
+  // the other: then nothing changes.
+  if (framesOver(doc, kept.geometry).length > 0) return o.noRoom ?? null;
   let geometry = kept.geometry;
   const unrouted: Id[] = [];
   if (many) {
@@ -200,44 +228,97 @@ export async function layOutTidy(
   return { places: placesOf(geometry, req.nodes), geometry, unrouted };
 }
 
-/** Nodes and frames gliding from where they were to where a tidy put
- *  them, for a binding to animate. */
-export interface Glide {
-  /** Which glide this is: a new one has a new number. */
-  readonly id: number;
-  /** Each node and frame that moved or changed size, with its box
-   *  before. */
-  readonly from: ReadonlyMap<Id, Rect>;
-  /** Edges drawn along a new line, which fade in as the nodes arrive. */
-  readonly redrawn: ReadonlySet<Id>;
+/**
+ * The places of a selection laid out on its own and put back where it
+ * was (`laid`), moved by the layout keeper only as far as it takes to
+ * clear what is around it: everything else keeps its place exactly, the
+ * selection's frames are fitted round it, and frames that hold something
+ * else as well (a locked node, or a node not selected) are fitted round
+ * all they hold and kept clear of the rest. Without this, a selection
+ * that came out larger than it was, or a frame left out of the request
+ * because it holds a locked node, was drawn over frames it is not part
+ * of.
+ */
+async function clearOfTheRest(
+  doc: DiagramDoc,
+  req: AutoLayoutRequest,
+  drawn: Geometry,
+  laid: Geometry,
+  sizes: Sizes,
+  options: {
+    shapes: ShapeRegistry;
+    signal: LayoutSignal;
+    worker?: LayoutWorkerFactory | false;
+  },
+  noRoom: string | undefined
+): Promise<AutoLayoutResult | string | null> {
+  const free = new Set(req.nodes);
+  const refit = new Set((req.doc.groups ?? []).map(g => g.id));
+  const keeper: DiagramDoc = {
+    ...doc,
+    nodes: doc.nodes.map(n => {
+      if (!free.has(n.id)) return n;
+      const { x: _x, y: _y, ...rest } = n;
+      return rest;
+    }),
+    edges: doc.edges.map(e => {
+      if (!e.waypoints || !(free.has(e.from) || free.has(e.to))) return e;
+      const { waypoints: _w, ...rest } = e;
+      return rest;
+    }),
+    ...(doc.groups
+      ? {
+          groups: doc.groups.map(g => {
+            if (!refit.has(g.id)) return g;
+            const { x: _x, y: _y, w: _w, h: _h, ...rest } = g;
+            return rest;
+          }),
+        }
+      : {}),
+  };
+  const at = new Map(laid.nodes.map(b => [b.id, b]));
+  const previous: Geometry = {
+    ...drawn,
+    nodes: drawn.nodes.map(b => at.get(b.id) ?? b),
+  };
+  const kept = await layoutDoc(keeper, sizes, { ...options, previous });
+  if (!kept.ok)
+    return kept.reason === 'aborted'
+      ? null
+      : (kept.notes[0]?.message ?? kept.reason);
+  // The keeper cannot move a frame that holds a locked node, nor what is
+  // not selected: when the selection still covers a frame it is not part
+  // of, nothing changes.
+  const before = new Set(framesOver(doc, drawn));
+  if (framesOver(doc, kept.geometry).some(k => !before.has(k)))
+    return noRoom ?? null;
+  return { places: placesOf(kept.geometry, req.nodes) };
 }
 
-function samePoints(a: readonly Point[], b: readonly Point[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y)
-  );
-}
-
-/** What glides from `before` to `after`; null when nothing moved. */
-export function planGlide(
-  before: Geometry,
-  after: Geometry,
-  id: number
-): Glide | null {
-  const was = new Map<Id, Rect>();
-  for (const b of [...before.nodes, ...before.groups]) was.set(b.id, b);
-  const from = new Map<Id, Rect>();
-  for (const b of [...after.nodes, ...after.groups]) {
-    const w = was.get(b.id);
-    if (w && !(sameBox(w, b) && w.h === b.h)) from.set(b.id, w);
-  }
-  if (from.size === 0) return null;
-  const old = new Map(before.edges.map(e => [e.id, e.points]));
-  const redrawn = new Set<Id>();
-  for (const e of after.edges) {
-    const p = old.get(e.id);
-    if (!p || !samePoints(p, e.points)) redrawn.add(e.id);
-  }
-  return { id, from, redrawn };
+/** Each frame drawn over a frame neither inside nor round it, or over a
+ *  node that is not its member, as `frame node-or-frame`. */
+function framesOver(doc: DiagramDoc, g: Geometry): string[] {
+  const up = new Map<Id, Id | undefined>();
+  for (const x of doc.groups ?? []) up.set(x.id, x.parent);
+  for (const n of doc.nodes) up.set(n.id, n.group);
+  // Whether `a` is inside `b`, at any depth.
+  const within = (a: Id, b: Id) => {
+    for (let p = up.get(a), d = 0; p && d < 1000; p = up.get(p), d++)
+      if (p === b) return true;
+    return false;
+  };
+  const out: string[] = [];
+  for (const f of g.groups)
+    for (const b of [...g.groups, ...g.nodes])
+      if (
+        b.id !== f.id &&
+        !within(f.id, b.id) &&
+        !within(b.id, f.id) &&
+        f.x < b.x + b.w - 0.5 &&
+        b.x < f.x + f.w - 0.5 &&
+        f.y < b.y + b.h - 0.5 &&
+        b.y < f.y + f.h - 0.5
+      )
+        out.push(`${f.id} ${b.id}`);
+  return out;
 }

@@ -34,6 +34,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { composing } from './composing';
 import { isRtl } from './floating';
 import { Icon } from './icons';
 import { type UiLabels, useUiLabels } from './labels';
@@ -286,7 +287,7 @@ function RenameField(props: {
       onPointerDown={e => e.stopPropagation()}
       onKeyDown={e => {
         e.stopPropagation();
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) {
           e.preventDefault();
           finish(e.currentTarget.value);
         } else if (e.key === 'Escape') {

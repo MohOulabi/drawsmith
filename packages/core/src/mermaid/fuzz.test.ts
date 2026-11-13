@@ -371,17 +371,27 @@ describe('adversarial input', { timeout: 60_000 }, () => {
     const large = make(160_000);
     expect(problem(small, false)).toBeNull();
     expect(problem(large, true)).toBeNull();
-    // CPU time, the fastest of up to seven runs of each, the two sizes
-    // taking turns so that a busy spell slows both alike.
-    const [a, b] = fastestOf(
-      [() => fromMermaid(small), () => fromMermaid(large)],
-      { runs: 7, cap: 3_000 }
-    ) as [number, number];
     // Four times the input costs four to six times the time (the larger
     // inputs churn more memory); a quadratic path would cost sixteen.
     // Below 25 ms the two are too close to the timer to compare.
+    const bar = (time: number): number => Math.max(25, time * 10);
+    // This thread's CPU time, the fastest of up to seven runs of each, the
+    // two sizes taking turns so that a busy spell slows both alike. A busy
+    // spell can still land on the larger runs only, and it only ever adds
+    // time, so a pair over the bar is measured again, up to three times,
+    // and the pair furthest under it is kept: a quadratic path is over it
+    // every time.
+    let a = 0;
+    let b = Number.POSITIVE_INFINITY;
+    for (let attempt = 0; attempt < 3 && !(b < bar(a)); attempt++) {
+      const [x, y] = fastestOf(
+        [() => fromMermaid(small), () => fromMermaid(large)],
+        { runs: 7, cap: 3_000, warmUp: attempt === 0 }
+      ) as [number, number];
+      if (y - bar(x) < b - bar(a)) [a, b] = [x, y];
+    }
     expect(b, `${a.toFixed(2)} ms, then ${b.toFixed(2)} ms`).toBeLessThan(
-      Math.max(25, a * 10)
+      bar(a)
     );
     expect(b).toBeLessThan(2_000);
   });

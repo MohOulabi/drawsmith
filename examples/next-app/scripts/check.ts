@@ -119,6 +119,20 @@ const AXE = readFileSync(
   'utf8'
 );
 
+// The check must talk to the server it starts. A server already on the
+// port would answer in its place, with whatever it was built from, and
+// the one started here would fail to bind without anyone noticing.
+const taken = await fetch(ORIGIN, { signal: AbortSignal.timeout(1000) }).then(
+  () => true,
+  () => false
+);
+if (taken) {
+  console.log(
+    `FAIL something is already serving ${ORIGIN}; stop it and run the check again`
+  );
+  process.exit(1);
+}
+
 if (!DEV) {
   const build = Bun.spawnSync(['bunx', 'next', 'build'], {
     cwd: HERE,

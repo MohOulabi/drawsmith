@@ -45,6 +45,8 @@ export interface RenderOptions extends CommonOptions {
   title?: string;
   format: 'svg' | 'png';
   scale?: number;
+  /** For PNG: font files to draw with after the bundled ones, as given. */
+  fonts: string[];
   strict: boolean;
 }
 
@@ -86,6 +88,7 @@ const HELP: Record<Command, string> = {
 type OptionSpec = {
   type: 'string' | 'boolean';
   short?: string;
+  multiple?: boolean;
 };
 
 const COMMON: Record<string, OptionSpec> = {
@@ -106,6 +109,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     title: { type: 'string' },
     format: { type: 'string' },
     scale: { type: 'string' },
+    font: { type: 'string', multiple: true },
     strict: { type: 'boolean' },
   },
   convert: {
@@ -215,7 +219,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
   }
   const command: Command = first;
 
-  let values: Record<string, string | boolean | undefined>;
+  let values: Record<string, string | string[] | boolean | undefined>;
   let positionals: string[];
   try {
     const parsed = parseArgs({
@@ -224,7 +228,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       allowPositionals: true,
       strict: true,
     });
-    values = parsed.values as Record<string, string | boolean | undefined>;
+    values = parsed.values as typeof values;
     positionals = parsed.positionals;
   } catch (error) {
     throw new UsageError(
@@ -258,6 +262,11 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       const scale = parseScale(str('scale'));
       if (scale !== undefined && format !== 'png')
         throw new UsageError('--scale applies only with --format png.');
+      const fonts = (values.font as string[] | undefined) ?? [];
+      if (fonts.length > 0 && format !== 'png')
+        throw new UsageError(
+          '--font applies only with --format png: an SVG names its fonts and whatever shows it draws them with its own.'
+        );
       const direction = str('direction');
       const themes = parseThemes(str('theme'));
       if (format === 'png' && themes.includes('none'))
@@ -287,6 +296,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         ...(title !== undefined ? { title } : {}),
         format,
         ...(scale !== undefined ? { scale } : {}),
+        fonts,
         strict: flag('strict'),
       };
     }

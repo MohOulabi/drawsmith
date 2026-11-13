@@ -29,6 +29,10 @@ import {
   type TextMeasurer,
 } from '@drawsmith/core';
 import {
+  type AutoLayoutArgs,
+  autoLayout,
+  autoLayoutRequest,
+  autoLayoutSelection,
   type Command,
   type CommandRegistry,
   connectedSelection,
@@ -47,7 +51,6 @@ import {
   styleSelection,
   type TidyArgs,
   tidy,
-  tidyRequest,
   tidySelection,
 } from '@drawsmith/core/edit';
 import {
@@ -84,6 +87,7 @@ import {
   type ViewportController,
   type Rect as ViewRect,
 } from '../viewport';
+import { layOutAgain } from './auto-layout';
 import { carryPath, labelled, straightPath, throughPath } from './carry';
 import type { EditorExtension, ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
@@ -99,6 +103,7 @@ import {
 import { createMarquee } from './gestures/marquee';
 import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
 import { edgeRouting } from './gestures/waypoints';
+import { type Glide, planGlide } from './glide';
 import type { EditorAction, Keymap } from './keymap';
 import {
   EMPTY_OVERLAY,
@@ -115,7 +120,6 @@ import {
   pressDown,
   type SelectionChange,
 } from './selection';
-import { type Glide, layOutTidy, planGlide } from './tidy';
 import {
   DOUBLE_TAP_MS,
   DOUBLE_TAP_SLOP,
@@ -124,6 +128,7 @@ import {
   TOUCH_SLOP,
   touchHandleAt,
 } from './touch';
+import { boxesOf, type WalkMove, walkSelection } from './walk';
 
 /** Options of `createEditor`. */
 export interface EditorOptions {
@@ -269,10 +274,10 @@ export interface EditorSession {
    *  nearest `data-theme`, or `dark` or `light` class, else light, as
    *  `theme.css` reads them. */
   getTheme(): 'light' | 'dark';
-  /** True while a tidy is being laid out; the canvas stays live
+  /** True while an auto layout is being laid out; the canvas stays live
    *  meanwhile. */
   isBusy(): boolean;
-  /** The last tidy's movement, for a binding to animate once, before the
+  /** The last movement of Tidy up or Auto layout, for a binding to animate once, before the
    *  browser paints the new scene; null when there is none. */
   getGlide(): Glide | null;
   /** True once `copy-style` has kept a style, which `paste-style` can
@@ -294,6 +299,25 @@ const HOLD_MARK_MS = 600;
 const TOUCH_ECHO_MS = 800;
 /** Arrow presses closer together than this are one undo step. */
 const NUDGE_RUN_MS = 600;
+
+/** How the actions that walk the selection move it. */
+const WALKS: Record<string, [WalkMove, boolean]> = {
+  'select-next': ['next', false],
+  'select-previous': ['previous', false],
+  'extend-next': ['next', true],
+  'extend-previous': ['previous', true],
+  'select-left': ['left', false],
+  'select-right': ['right', false],
+  'select-up': ['up', false],
+  'select-down': ['down', false],
+  'select-inside': ['inside', false],
+  'select-outside': ['outside', false],
+  'follow-edge': ['edge', false],
+};
+
+/** Room kept between an element a walk reaches and the edge of the
+ *  view, in screen pixels. */
+const REVEAL_MARGIN = 48;
 const DEFAULT_ROUTE_BUDGET = 6;
 const DEFAULT_ROUTE_LIMIT = 300;
 const EDITABLE_METHODS: readonly string[] = [
@@ -555,17 +579,24 @@ export function createEditor(
   let frameId = 0;
   let warmId = 0;
 
-  /** A tidy being laid out: cancelled by the next one. */
-  let tidyAbort: AbortController | null = null;
-  /** The picture a tidy started from, while its result is drawn. */
+  /** An auto layout being laid out: cancelled by the next one. */
+  let autoAbort: AbortController | null = null;
+  /** The picture a tidy or an auto layout started from, while its
+   *  result is drawn. */
   let glideFrom: Picture | null = null;
   let glide: Glide | null = null;
   let glideCount = 0;
-  /** Nodes a tidy moved, whose edges are routed once its picture is
+  /** Nodes a tidy or an auto layout moved, whose edges are routed once its picture is
    *  shown in a diagram too large to route while it is edited. */
   let rerouteNext: readonly Id[] | null = null;
   /** The style copied by `copy-style`, kept in the session. */
   let copiedStyle: StylePatch | null = null;
+  /** The element a walk by key reached, which shows a focus ring while it
+   *  is selected, until a pointer goes down. */
+  let walkAt: Id | null = null;
+  /** How many edges each element has been followed along, so the next
+   *  goes along the next edge. */
+  const turns = new Map<Id, number>();
 
   /** The pictures shown, so undo and redo give their routes back. */
   const memory = createRouteMemory();
@@ -601,11 +632,13 @@ export function createEditor(
       const p = g.overlay?.();
       if (p) parts = { ...parts, ...p };
     }
+    const { selection } = store.getState();
+    if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
     const next = overlayOf(
       picture,
-      store.getState().selection,
+      selection,
       hover,
-      parts,
+      { ...parts, focus: walkAt },
       viewport.get().zoom
     );
     if (sameOverlay(next, overlay)) return false;
@@ -622,7 +655,7 @@ export function createEditor(
       if (next !== null) break;
       next = g.cursor?.(press ? null : hoverTarget) ?? null;
     }
-    const c = next ?? (tidyAbort ? 'progress' : '');
+    const c = next ?? (autoAbort ? 'progress' : '');
     if (c === cursor) return;
     cursor = c;
     element.style.cursor = c;
@@ -1518,8 +1551,9 @@ export function createEditor(
       e.pointerType === 'touch' || e.pointerType === 'pen'
         ? e.pointerType
         : 'mouse';
-    if (kind !== pointerType) {
+    if (kind !== pointerType || walkAt !== null) {
       pointerType = kind;
+      walkAt = null;
       refreshOverlay();
       notify();
     }
@@ -1853,6 +1887,11 @@ export function createEditor(
    *  of the view when nothing drawn is selected. */
   function keyMenu(): boolean {
     if (destroyed || menuListeners.size === 0) return false;
+    // A view still gliding (after a walk brought something into view)
+    // stops where it is, so the menu placed beside the selection now is
+    // not closed by the glide moving the view under it. A fitted view is
+    // left fitted.
+    if (!viewport.isFitted()) viewport.set(viewport.get());
     const selection = store.getState().selection;
     const box = boxOf(selection);
     const view = context.view();
@@ -1947,7 +1986,9 @@ export function createEditor(
       // A chord bound to a command is the editor's even when the command
       // has nothing to do now; the others fall through when they do
       // nothing, so an arrow with nothing selected pans.
-      if (perform(action) || action.type === 'command') e.preventDefault();
+      // So is a walk, so Alt with an arrow never goes back a page.
+      if (perform(action) || action.type === 'command' || WALKS[action.type])
+        e.preventDefault();
     } else if (e.repeat && !isEditableTarget(e.target) && keymap.find?.(e))
       e.preventDefault();
   }
@@ -2024,10 +2065,15 @@ export function createEditor(
         commitNudge();
         const args = withBoxes(action.args ?? NO_ARGS);
         if (
-          (entry.run === tidy || entry.run === tidySelection) &&
-          !(args as TidyArgs).places
+          (entry.run === autoLayout || entry.run === autoLayoutSelection) &&
+          !(args as AutoLayoutArgs).places
         )
-          return startTidy(entry.run === tidy, args as TidyArgs);
+          return startAutoLayout(
+            entry.run === autoLayout,
+            args as AutoLayoutArgs
+          );
+        if (entry.run === tidy || entry.run === tidySelection)
+          return runTidy(entry.run as Command<TidyArgs>, args);
         const out = store.run(entry.run as Command<unknown>, args);
         return out.ok && out.changed;
       }
@@ -2063,7 +2109,51 @@ export function createEditor(
         const out = store.run(styleSelection, { style: copiedStyle });
         return out.ok && out.changed;
       }
+      default:
+        return walk(action.type);
     }
+  }
+
+  /** Moves the selection by key (see `walkSelection`), and brings where
+   *  it went into view. */
+  function walk(name: string): boolean {
+    const p = picture;
+    const how = WALKS[name];
+    if (!how || !p || press) return false;
+    const [move, extend] = how;
+    const st = store.getState();
+    const out = walkSelection(st.doc, p, st, walkAt, move, extend, turns);
+    if (!out) return false;
+    commitNudge();
+    walkAt = out.at;
+    store.select(out.selection, { entered: out.entered });
+    if (refreshOverlay()) notify();
+    const box = boxesOf(p)(out.at);
+    if (!box) return true;
+    // Brought into view with room round it when any of it is out of
+    // view, gliding as the viewport glides (a jump for reduced motion).
+    const r = viewport.visibleRect();
+    if (
+      box.x >= r.x &&
+      box.y >= r.y &&
+      box.x + box.w <= r.x + r.width &&
+      box.y + box.h <= r.y + r.height
+    )
+      return true;
+    const z = viewport.get().zoom;
+    const m = Math.min(REVEAL_MARGIN / z, r.width / 4, r.height / 4);
+    const shift = (lo: number, size: number, from: number, span: number) =>
+      size > span - 2 * m
+        ? from + span / 2 - (lo + size / 2)
+        : lo < from + m
+          ? from + m - lo
+          : lo + size > from + span - m
+            ? from + span - m - (lo + size)
+            : 0;
+    const dx = shift(box.x, box.w, r.x, r.width);
+    const dy = shift(box.y, box.h, r.y, r.height);
+    if (dx || dy) viewport.panBy(dx * z, dy * z, { animate: true });
+    return true;
   }
 
   /**
@@ -2088,12 +2178,45 @@ export function createEditor(
   }
 
   /**
-   * Lays the diagram, or the selection, out again (see `tidy.ts`) and
+   * Tidies the diagram or the selection where it is drawn: the boxes and
+   * frame titles as drawn go to the command, which works out the places
+   * at once; the picture is then drawn again from the document as after
+   * any edit, so only the edges at what moved, and those its new boxes
+   * cross, are routed again, and the nodes glide to their places.
+   */
+  function runTidy(run: Command<TidyArgs>, args: unknown): boolean {
+    const p = picture;
+    if (!p?.editable || destroyed) return false;
+    const titles: Record<Id, { w: number; h: number }> = {};
+    for (const t of p.measured.sizes.groupTitles)
+      titles[t.id] = { w: t.w, h: t.h };
+    glideFrom = p;
+    const out = store.run(run as Command<unknown>, {
+      ...(args as object),
+      titles,
+    });
+    if (!out.ok || !out.changed) {
+      glideFrom = null;
+      return false;
+    }
+    // In a diagram too large to route while it is edited, the edges of
+    // what moved are routed once the picture is shown.
+    rerouteNext = p.geometry.nodes
+      .filter(b => {
+        const n = lookup(store.getState().doc, b.id);
+        return n?.kind === 'node' && (n.el.x !== b.x || n.el.y !== b.y);
+      })
+      .map(b => b.id);
+    return true;
+  }
+
+  /**
+   * Lays the diagram, or the selection, out again (see `auto-layout.ts`) and
    * writes the places as one undo step. It runs in the layout worker and
    * the canvas stays live meanwhile; a second request cancels the first.
    * False when there is nothing to lay out.
    */
-  function startTidy(whole: boolean, args: TidyArgs): boolean {
+  function startAutoLayout(whole: boolean, args: AutoLayoutArgs): boolean {
     const p = picture;
     if (!p?.editable || !measurer || destroyed) return false;
     const st = store.getState();
@@ -2101,15 +2224,15 @@ export function createEditor(
       selection: st.selection,
       entered: st.entered,
     });
-    if (!tidyRequest(ctx, whole, args)) return false;
-    tidyAbort?.abort();
+    if (!autoLayoutRequest(ctx, whole, args)) return false;
+    autoAbort?.abort();
     const abort = new AbortController();
-    tidyAbort = abort;
+    autoAbort = abort;
     refreshCursor();
     notify();
-    void runTidy(whole, args, abort).finally(() => {
-      if (tidyAbort !== abort) return;
-      tidyAbort = null;
+    void runAutoLayout(whole, args, abort).finally(() => {
+      if (autoAbort !== abort) return;
+      autoAbort = null;
       if (destroyed) return;
       refreshCursor();
       notify();
@@ -2117,9 +2240,9 @@ export function createEditor(
     return true;
   }
 
-  async function runTidy(
+  async function runAutoLayout(
     whole: boolean,
-    args: TidyArgs,
+    args: AutoLayoutArgs,
     abort: AbortController
   ): Promise<void> {
     for (;;) {
@@ -2129,7 +2252,7 @@ export function createEditor(
       const st = store.getState();
       const measured =
         p.doc === st.doc ? p.measured : measure(st.doc, measureOptions(m));
-      const laid = await layOutTidy(
+      const laid = await layOutAgain(
         st.doc,
         st.selection,
         st.entered,
@@ -2141,6 +2264,8 @@ export function createEditor(
           signal: abort.signal,
           routeLimit: limit,
           box: id => picture?.box(id),
+          drawn: p.geometry,
+          noRoom: whole ? labels.autoLayoutLocked : labels.autoLayoutNoRoom,
           ...(options.worker !== undefined ? { worker: options.worker } : {}),
         }
       );
@@ -2158,7 +2283,7 @@ export function createEditor(
         // the edges at what moved.
         glideFrom = picture;
         rerouteNext = Object.keys(laid.places);
-        const out = store.run(tidySelection, run);
+        const out = store.run(autoLayoutSelection, run);
         if (!out.ok || !out.changed) glideFrom = rerouteNext = null;
         return;
       }
@@ -2166,7 +2291,7 @@ export function createEditor(
       writing = true;
       let out: ReturnType<DiagramStore['run']>;
       try {
-        out = store.run(tidy, run);
+        out = store.run(autoLayout, run);
       } finally {
         writing = false;
       }
@@ -2282,7 +2407,7 @@ export function createEditor(
       touches.clear();
       for (const k of TOUCH_STYLE) element.style.removeProperty(k);
       layoutAbort.abort();
-      tidyAbort?.abort();
+      autoAbort?.abort();
       abort.abort();
       if (frameId) win.cancelAnimationFrame(frameId);
       frameId = 0;
@@ -2350,7 +2475,7 @@ export function createEditor(
           : 'light';
       return near?.classList.contains('dark') ? 'dark' : 'light';
     },
-    isBusy: () => tidyAbort !== null,
+    isBusy: () => autoAbort !== null,
     getGlide: () => glide,
     hasCopiedStyle: () => copiedStyle !== null,
   };

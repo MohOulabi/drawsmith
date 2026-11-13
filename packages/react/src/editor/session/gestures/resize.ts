@@ -363,6 +363,17 @@ export const createResize: GestureFactory = ctx => {
       if (!t) return null;
       const zoom = ctx.zoom();
       const reach = HANDLE_HIT / 2 / zoom;
+      // A box smaller on screen than a handle's reach (a node seen from
+      // far away) would be all handles: a press inside it moves it.
+      const b = t.box;
+      if (
+        Math.min(b.w, b.h) * zoom < HANDLE_HIT &&
+        at.x > b.x &&
+        at.x < b.x + b.w &&
+        at.y > b.y &&
+        at.y < b.y + b.h
+      )
+        return null;
       for (const m of handlesOf(t.box, HANDLE_OFFSET / zoom))
         if (Math.abs(at.x - m.x) <= reach && Math.abs(at.y - m.y) <= reach)
           return { kind: 'handle', id: t.id, handle: m.handle };

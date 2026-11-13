@@ -86,4 +86,23 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   // Copying a style and pasting it onto others, as Figma has it.
   { keys: 'Alt+Mod+C', action: { type: 'copy-style' } },
   { keys: 'Alt+Mod+V', action: { type: 'paste-style' } },
+
+  // Moving the selection from element to element. Tab stays the page's,
+  // so the canvas is one tab stop, and the arrows move what is selected;
+  // with Alt they move the selection instead. Alt with . and , (the keys
+  // printed > and <) steps through reading order, with Shift adding to the
+  // selection; Alt+Enter goes into a frame and Alt+Shift+Enter out of it,
+  // as Enter and Shift+Enter do in Figma (Enter alone edits the text
+  // here); Alt+E follows an edge.
+  { keys: 'Alt+.', action: { type: 'select-next' }, repeat: true },
+  { keys: 'Alt+,', action: { type: 'select-previous' }, repeat: true },
+  { keys: 'Alt+Shift+.', action: { type: 'extend-next' }, repeat: true },
+  { keys: 'Alt+Shift+,', action: { type: 'extend-previous' }, repeat: true },
+  { keys: 'Alt+ArrowLeft', action: { type: 'select-left' }, repeat: true },
+  { keys: 'Alt+ArrowRight', action: { type: 'select-right' }, repeat: true },
+  { keys: 'Alt+ArrowUp', action: { type: 'select-up' }, repeat: true },
+  { keys: 'Alt+ArrowDown', action: { type: 'select-down' }, repeat: true },
+  { keys: 'Alt+Enter', action: { type: 'select-inside' } },
+  { keys: 'Alt+Shift+Enter', action: { type: 'select-outside' } },
+  { keys: 'Alt+E', action: { type: 'follow-edge' }, repeat: true },
 ];

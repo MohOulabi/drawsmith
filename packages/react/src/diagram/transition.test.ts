@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type DiagramReady, drawDiagram } from './draw';
-import { type Drawing, planTransition } from './transition';
+import { type Drawing, itemKey, planTransition } from './transition';
 
 async function draw(source: string, previous?: Drawing): Promise<Drawing> {
   const r = (await drawDiagram(
@@ -50,6 +50,29 @@ describe('planTransition', () => {
     expect(to.y * c.d + c.f).toBeCloseTo(from.y, 6);
     expect(plan.redrawn.size).toBeGreaterThan(0);
     expect(plan.leaving.size).toBe(plan.redrawn.size);
+  });
+
+  it('draws a box that grew round where it was at once, without sliding it', async () => {
+    const head =
+      'sequenceDiagram\n  participant A\n  participant B\n  participant C\n  B->>C: one\n  loop again\n    B->>C: two\n';
+    const before = await draw(head);
+    const next = await draw(`${head}    A->>B: three\n`, before);
+    const from = before.geometry.nodes.find(n => n.id === 'fragment:0');
+    const to = next.geometry.nodes.find(n => n.id === 'fragment:0');
+    if (!from || !to) throw new Error('expected the loop drawn twice');
+    // The loop took a message further left: it grew that way.
+    expect(to.x).toBeLessThan(from.x);
+    expect(to.x + to.w).toBeGreaterThanOrEqual(from.x + from.w);
+    const plan = planTransition(before, next);
+    const keys = plan.scene.items
+      .filter(i => i.id === 'fragment:0')
+      .map(i => itemKey(i));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) {
+      expect(plan.moves.has(key as string)).toBe(false);
+      // Kept, for a box still gliding from an earlier plan to carry on.
+      expect(plan.grew?.get(key as string)?.e).toBeCloseTo(from.x - to.x, 6);
+    }
   });
 
   it('does nothing when the new drawing is the same', async () => {

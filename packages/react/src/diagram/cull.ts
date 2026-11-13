@@ -151,6 +151,10 @@ export interface Culling {
   /** Tells it what part of the diagram is in view, in canvas units. Call
    *  it every frame the view moves; it draws again only when needed. */
   view(box: ViewBox): void;
+  /** While held, the set drawn is kept whatever the view: a view drawn
+   *  merged from far away (see far.ts) shows none of it but the nodes a
+   *  keyboard reaches, so nothing is created as it moves. */
+  hold(on: boolean): void;
 }
 
 /**
@@ -200,6 +204,7 @@ export function useCulling(options: CullingOptions): Culling {
     live,
     drawn,
     last: null as ViewBox | null,
+    held: false,
   });
   state.current.current = current;
   state.current.big = big;
@@ -210,7 +215,7 @@ export function useCulling(options: CullingOptions): Culling {
     const s = state.current;
     s.last = box;
     const p = s.current;
-    if (!p || !s.big || !s.live) return;
+    if (!p || !s.big || !s.live || s.held) return;
     const next = plan(p, s.drawn, box);
     if (next === 'keep') return;
     s.drawn = next;
@@ -240,5 +245,12 @@ export function useCulling(options: CullingOptions): Culling {
     [visible, drawn]
   );
 
-  return { visible, cut, index: current?.index ?? null, view };
+  const hold = useRef((on: boolean): void => {
+    const s = state.current;
+    if (s.held === on) return;
+    s.held = on;
+    if (!on && s.last) view(s.last);
+  }).current;
+
+  return { visible, cut, index: current?.index ?? null, view, hold };
 }

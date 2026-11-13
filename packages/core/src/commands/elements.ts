@@ -50,6 +50,15 @@ export interface ConnectArgs {
   edge?: Omit<EdgeContent, 'from' | 'to'>;
 }
 
+/** The ends a new edge gets in a diagram whose relations always have
+ *  them, as Mermaid writes its commonest: an ER relationship from exactly
+ *  one to zero or more (`||--o{`), a class association with an open
+ *  arrowhead (`-->`). */
+const KIND_ENDS: Record<string, Pick<EdgeContent, 'fromHead' | 'toHead'>> = {
+  er: { fromHead: 'one', toHead: 'zeroOrMany' },
+  class: { toHead: 'open' },
+};
+
 function isLifeline(doc: DiagramDoc, id: Id): boolean {
   const found = lookup(doc, id);
   return found?.kind === 'node' && found.el.shape === 'lifeline';
@@ -57,7 +66,9 @@ function isLifeline(doc: DiagramDoc, id: Id): boolean {
 
 /**
  * Draws an edge and selects it. Between two lifelines it is a sequence
- * message, unless the edge says otherwise. A message with a `y` takes its
+ * message, unless the edge says otherwise. In an ER or a class diagram an
+ * edge that names neither end gets the ends that kind of diagram draws
+ * (see `KIND_ENDS`). A message with a `y` takes its
  * place in time order among the messages that have one: before the first
  * whose `y` is greater. Other edges go at the end.
  */
@@ -66,6 +77,8 @@ export const connect: Command<ConnectArgs> = (ctx, args) => {
   if (!lookup(ctx.doc, from) || !lookup(ctx.doc, to)) return NOTHING;
   const edge: Omit<EdgeContent, 'from' | 'to'> = { ...args.edge };
   edge.id ??= ctx.newId('edge');
+  if (edge.fromHead === undefined && edge.toHead === undefined)
+    Object.assign(edge, KIND_ENDS[ctx.doc.kind ?? '']);
   if (
     edge.variant === undefined &&
     isLifeline(ctx.doc, from) &&

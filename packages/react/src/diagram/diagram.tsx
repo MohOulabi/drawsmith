@@ -31,8 +31,11 @@ import {
 import type { RenderEdgeLabel, RenderNode } from './content';
 import { CULL_ABOVE, useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
+import { FAR_STYLE, type FarLevel, farLevel, farNear, farSizes } from './far';
+import { FarItems, type FarWant, useFarDrawing } from './far-layer';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
-import { HIDDEN, StateView } from './states';
+import { useSlow } from './slow';
+import { HIDDEN, progressWords, StateView } from './states';
 import { type DiagramTheme, useThemeAttribute } from './theme';
 import {
   type Drawing,
@@ -44,6 +47,7 @@ import {
   type TransitionPlan,
 } from './transition';
 import {
+  type DiagramLoading,
   type DiagramSceneOptions,
   type DiagramState,
   useDiagramScene,
@@ -119,8 +123,11 @@ export interface DiagramProps extends DiagramSceneOptions {
   /** Draws edges' middle labels with the host's own React content, as
    *  `renderNode` draws nodes. */
   renderEdgeLabel?: RenderEdgeLabel;
-  /** Replace what is shown before the first drawing is ready. */
-  renderLoading?: () => ReactNode;
+  /** Replace what is shown before the first drawing is ready. The state
+   *  says which step is running (`progress`); `slow` turns true once the
+   *  drawing has taken half a second, when the default view starts saying
+   *  so, and never while text is arriving. */
+  renderLoading?: (state: DiagramLoading, slow: boolean) => ReactNode;
   /** Replace what is shown for a Mermaid type that cannot be drawn yet;
    *  the state carries the type and the cleaned Mermaid source. */
   renderUnsupported?: (state: DiagramUnsupported) => ReactNode;
@@ -132,6 +139,8 @@ export interface DiagramProps extends DiagramSceneOptions {
 }
 
 const ZOOM_STEP = 1.25;
+/** No nodes: what a host's content is drawn for from far away. */
+const NO_IDS: ReadonlySet<Id> = new Set();
 /** Room kept around a node scrolled into view by keyboard, in pixels. */
 const FOCUS_MARGIN = 24;
 /** Room between a focused node and its ring, in canvas units. */
@@ -308,10 +317,29 @@ export function Diagram(props: DiagramProps): ReactElement {
     pinned: [active, current],
   });
 
+  // How much is drawn for the zoom (see far.ts): read from the view every
+  // frame without React, and set on the svg, whose stylesheet hides text
+  // and items; React hears of a change only to keep a merged drawing ready
+  // and to hide a host's content.
+  const geometry = ready?.geometry;
+  const sizes = useMemo(
+    () => (scene && geometry ? farSizes(scene, geometry) : null),
+    [scene, geometry]
+  );
+  const level = useRef<FarLevel | null>(null);
+  const wanted = useRef<FarWant>('off');
+  const [far, setFar] = useState<{ level: FarLevel; want: FarWant }>({
+    level: 0,
+    want: 'off',
+  });
+  const farDrawing = useFarDrawing(live ? scene : null, far.want);
+  const farOut = live && far.level > 0;
+
   const { renderNode, renderEdgeLabel } = props;
   const custom = renderNode !== undefined || renderEdgeLabel !== undefined;
   // Content only once the view is live in a browser: the first render, on
-  // a server and while hydrating, is the plain picture.
+  // a server and while hydrating, is the plain picture. Seen from so far
+  // that labels are hidden, so is content, and its nodes are drawn plain.
   const culled = useMemo(() => {
     if (!custom || !cull.visible || !scene) return undefined;
     const ids = new Set<Id>();
@@ -324,9 +352,9 @@ export function Diagram(props: DiagramProps): ReactElement {
   // A large scene drawn whole, before culling has planned or because the
   // view takes it all in, still mounts content only for what is near the
   // view: none until the view exists.
-  let sight = culled;
+  let sight: ReadonlySet<Id> | undefined = farOut ? NO_IDS : culled;
   if (custom && !sight && scene && scene.items.length > CULL_ABOVE) {
-    sight = new Set();
+    const near = new Set<Id>();
     const r = viewport.current?.visibleRect();
     if (r)
       for (const b of ready?.geometry.nodes ?? [])
@@ -336,7 +364,8 @@ export function Diagram(props: DiagramProps): ReactElement {
           b.y + b.h >= r.y - r.height / 2 &&
           b.y <= r.y + r.height * 1.5
         )
-          sight.add(b.id);
+          near.add(b.id);
+    sight = near;
   }
   const [, seen] = useState(0);
   // The content code is loaded the first time a diagram is given a
@@ -367,8 +396,31 @@ export function Diagram(props: DiagramProps): ReactElement {
     theme: themeAttr,
   });
 
+  /** The level for a zoom, set on the svg at once and told to React when
+   *  it changes, or when the merged drawing is first wanted or let go. */
+  const sizesNow = useRef(sizes);
+  sizesNow.current = sizes;
+  const leveled = (zoom: number): void => {
+    const s = sizesNow.current;
+    if (!s) return;
+    const next = farLevel(s, zoom, level.current);
+    const want: FarWant =
+      next === 2 ? 'now' : farNear(s, zoom) ? 'ahead' : 'off';
+    if (next === level.current && want === wanted.current) return;
+    if (next !== level.current) {
+      level.current = next;
+      const svg = svgRef.current;
+      if (next === 0) svg?.removeAttribute('data-far');
+      else svg?.setAttribute('data-far', String(next));
+      cull.hold(next === 2);
+    }
+    wanted.current = want;
+    setFar({ level: next, want });
+  };
+
   const apply = (v: Viewport): void => {
     groupRef.current?.setAttribute('transform', transformOf(v));
+    leveled(v.zoom);
     contentKit?.placeContent(contentRef.current, v);
     const seen = viewport.current?.visibleRect();
     if (seen)
@@ -395,6 +447,12 @@ export function Diagram(props: DiagramProps): ReactElement {
       off();
       vp.destroy();
       viewport.current = null;
+      // A still picture draws everything.
+      level.current = null;
+      wanted.current = 'off';
+      svg.removeAttribute('data-far');
+      cull.hold(false);
+      setFar({ level: 0, want: 'off' });
     };
   }, [live, mode]);
 
@@ -501,6 +559,25 @@ export function Diagram(props: DiagramProps): ReactElement {
       if (ready) setNews(`Diagram complete. ${ready.description.summary}`);
     }
   }, [state.streaming, state.pending, ready]);
+
+  // A first drawing that takes a while says what it is doing, once, in the
+  // same region; text that is arriving never does, since the growing
+  // diagram is its own progress.
+  const slow = useSlow(state.status === 'loading' && !state.streaming);
+  const loadingSaid = useRef<string | null>(null);
+  useEffect(() => {
+    if (slow && state.status === 'loading' && loadingSaid.current === null) {
+      const words = progressWords(state.progress);
+      loadingSaid.current = words;
+      setNews(words);
+    } else if (!slow && loadingSaid.current !== null) {
+      // Taken back once the wait is over, unless something else has been
+      // said since.
+      const words = loadingSaid.current;
+      loadingSaid.current = null;
+      setNews(now => (now === words ? '' : now));
+    }
+  }, [slow, state]);
 
   useEffect(() => {
     callbacks.current.onStateChange?.(state);
@@ -690,6 +767,19 @@ export function Diagram(props: DiagramProps): ReactElement {
 
   const clickNodes = onNodeClick !== undefined;
   const clickEdges = onEdgeClick !== undefined;
+  // Merged from far away, a large scene drawn whole (a new scene before
+  // its culling has planned) keeps only the nodes a keyboard reaches.
+  const farVisible = useMemo(() => {
+    if (cull.visible || !scene || far.level < 2 || !live) return cull.visible;
+    if (scene.items.length <= CULL_ABOVE) return undefined;
+    const out = new Set<number>();
+    scene.items.forEach((item, i) => {
+      if (item.kind === 'node' && (item.id === active || item.id === current))
+        out.add(i);
+    });
+    return out;
+  }, [cull.visible, scene, far.level, live, active, current]);
+  const swap = farOut ? undefined : content?.swap;
   // The items are drawn again only when what they show changes, not on
   // every render of the view (a host re-rendering as the view moves).
   const items = useMemo(
@@ -703,19 +793,19 @@ export function Diagram(props: DiagramProps): ReactElement {
             ...(clickEdges ? (['edge'] as const) : []),
           ]}
           {...(focus ? { focus } : {})}
-          {...(cull.visible ? { visible: cull.visible } : {})}
+          {...(farVisible ? { visible: farVisible } : {})}
           {...(cull.cut ? { cut: cull.cut } : {})}
-          swap={content?.swap}
+          swap={swap}
         />
       ) : null,
     [
-      content?.swap,
+      swap,
       scene,
       elements.links,
       clickNodes,
       clickEdges,
       focus,
-      cull.visible,
+      farVisible,
       cull.cut,
     ]
   );
@@ -814,7 +904,9 @@ export function Diagram(props: DiagramProps): ReactElement {
           onFocus={onFocus}
           onBlur={onBlur}
         >
+          {live ? <style>{FAR_STYLE}</style> : null}
           <g ref={groupRef}>
+            {farDrawing ? <FarItems drawing={farDrawing} /> : null}
             {leaving?.before ? (
               // What the last drawing had and this one does not, fading
               // out beneath it. Drawn without links or focus targets, so
@@ -852,7 +944,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       </>
     );
   } else {
-    body = <StateView state={state} props={props} />;
+    body = <StateView state={state} props={props} slow={slow} />;
   }
 
   return (

@@ -54,6 +54,9 @@ export interface Overlay {
   touch: boolean;
   /** Where a long press took effect, for a brief mark there. */
   hold: Point | null;
+  /** The element a walk by key reached, while it is selected and until a
+   *  pointer goes down, for a focus ring round it. */
+  focus: Outline | null;
 }
 
 /** A node about to be placed: its box in canvas units and its shape's
@@ -85,6 +88,8 @@ export interface OverlayParts {
   touch?: boolean;
   /** Where a long press took effect. */
   hold?: Point | null;
+  /** The element a walk by key reached. */
+  focus?: Id | null;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -105,6 +110,7 @@ export const EMPTY_OVERLAY: Overlay = {
   bends: NO_BENDS,
   touch: false,
   hold: null,
+  focus: null,
 };
 
 /** The outline of one element as it is drawn now, if it is drawn. */
@@ -176,6 +182,7 @@ export function overlayOf(
     bends: parts.bends ?? NO_BENDS,
     touch: parts.touch ?? false,
     hold: parts.hold ?? null,
+    focus: parts.focus ? outlineOf(picture, parts.focus) : null,
   };
 }
 
@@ -201,6 +208,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
     return false;
   if (a.ghost !== b.ghost || a.touch !== b.touch || a.hold !== b.hold)
     return false;
+  if (!sameOutline(a.focus, b.focus)) return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
 }
 

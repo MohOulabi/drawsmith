@@ -5,7 +5,6 @@
 
 import {
   useAction,
-  useBusy,
   useCommand,
   useCommands,
   useTool,
@@ -29,7 +28,8 @@ export interface ToolbarItemState {
   readonly disabled: boolean;
   /** For a tool, or a button that toggles: whether it is on. */
   readonly active: boolean;
-  /** What it started is still under way, as a tidy being laid out. */
+  /** What it started is still under way, as an auto layout being laid
+   *  out. */
   readonly busy: boolean;
 }
 
@@ -247,13 +247,12 @@ export interface ToolbarTidyProps {
   className?: PartClassName<ToolbarItemState>;
 }
 
-/** Tidy up: lays out the selection when it holds two or more nodes free
- *  to move, else the whole diagram. While the layout runs it is busy and
- *  does nothing. */
+/** Tidy up: straightens the selection where it is when it holds two or
+ *  more nodes free to move, else the whole diagram. It works at once, so
+ *  it is never busy. */
 function ToolbarTidy(props: ToolbarTidyProps): ReactElement {
   const whole = useCommand('tidy');
   const part = useCommand('tidySelection');
-  const busy = useBusy();
   const command = part.enabled ? part : whole;
   const shortcut =
     command.shortcutLabel && command.ariaKeyShortcuts
@@ -263,8 +262,7 @@ function ToolbarTidy(props: ToolbarTidyProps): ReactElement {
     <ToolbarItem
       label={command.label}
       icon={props.icon ?? <Icon name='tidy' />}
-      disabled={busy || !command.enabled}
-      busy={busy}
+      disabled={!command.enabled}
       onClick={() => command.run()}
       {...(shortcut ? { shortcut } : {})}
       {...(props.children === undefined ? {} : { children: props.children })}

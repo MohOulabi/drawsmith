@@ -33,7 +33,6 @@ import type {
   DiagramNode,
   Id,
   Point,
-  Routing,
 } from '../model/types';
 import type {
   EdgeEnd,
@@ -48,6 +47,7 @@ import type {
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
 import { defaultShapeRegistry, type ShapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
+import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
 import {
@@ -60,6 +60,9 @@ import {
 } from './ends';
 import { type LabelPlan, placeLabels } from './labels';
 import { plainEdge } from './plain-route';
+import { routingOf } from './routing-of';
+
+export { routingOf };
 
 /** The boxes of a document's visible parts: a `Geometry`'s nodes and
  *  groups, or boxes made from the document's own positions. */
@@ -82,6 +85,11 @@ export interface RoutingOptions {
   /** Tuning passed to the router. Absent: its defaults, with the corner
    *  radius the scene draws. */
   router?: RouterOptions;
+  /** Slide stretches of the routes that run along a frame's border clear
+   *  of it, where that changes nothing else (`clearOfFrames`). Layout asks
+   *  for it on a fresh layout, whose frames are fitted round their members
+   *  and leave no room for a route between them and the border. */
+  clearFrames?: boolean;
 }
 
 /** The run kept at an end with no head: a corner and a little air, the
@@ -90,12 +98,19 @@ const BARE_RUN = 12;
 /** How far off its outline an end may come back before it is moved. */
 const OUTLINE_SLACK = 0.25;
 
-/** How an edge is drawn when it does not say. */
-export function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
-  if (edge.routing) return edge.routing;
-  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
-    ? 'curved'
-    : 'orthogonal';
+/** A label slot moved with the stretch it lies on, if that was slid. */
+function slidSlot(slot: LabelSlot, slides: readonly Slide[]): LabelSlot {
+  for (const s of slides) {
+    const k = s.horizontal ? 'y' : 'x';
+    const v = s.horizontal ? 'x' : 'y';
+    const on = (p: Point) =>
+      Math.abs(p[k] - s.from) < 0.02 &&
+      p[v] >= s.lo - 0.02 &&
+      p[v] <= s.hi + 0.02;
+    if (on(slot.a) && on(slot.b))
+      return { a: { ...slot.a, [k]: s.to }, b: { ...slot.b, [k]: s.to } };
+  }
+  return slot;
 }
 
 function round(v: number): number {
@@ -178,6 +193,7 @@ export class DocRouting {
   private readonly nodeById: Map<Id, DiagramNode>;
   private readonly outlineOf: OutlineOf;
   private readonly vertical: boolean;
+  private readonly clearFrames: boolean;
 
   constructor(
     doc: DiagramDoc,
@@ -186,6 +202,7 @@ export class DocRouting {
     options: RoutingOptions = {}
   ) {
     this.doc = doc;
+    this.clearFrames = options.clearFrames === true;
     this.shapes = options.shapes ?? defaultShapeRegistry;
     this.options = { cornerRadius: CORNER_RADIUS, ...options.router };
     this.nodeById = new Map(
@@ -426,7 +443,60 @@ export class DocRouting {
       const plain = this.plain(e);
       if (plain) paths.push(plain);
     }
+    if (this.clearFrames) {
+      const groups: GroupBox[] = [];
+      for (const [id, b] of this.boxes)
+        if (!this.nodeById.has(id)) groups.push({ id, ...b });
+      const slid = clearDocOfFrames(
+        this.doc,
+        { nodes: this.nodes, groups: this.frames, edges: paths },
+        groups,
+        (id, p) => {
+          const box = this.boxes.get(id);
+          const polys = box && this.outlineOf(id, box);
+          return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;
+        }
+      );
+      // A label slot on a stretch that was slid goes with it; a route that
+      // lost a step has none left.
+      for (const id of slid.reshaped) slots.delete(id);
+      for (const [id, list] of slid.slides) {
+        const own = slots.get(id);
+        if (own)
+          slots.set(
+            id,
+            own.map(slot => slidSlot(slot, list))
+          );
+      }
+    }
     this.placeLabels(paths, slots);
     return paths;
   }
+}
+
+/**
+ * Routes already drawn over placed boxes, slid off the borders of the
+ * drawn frames where that changes nothing else (`clearOfFrames`), in
+ * place. Layout runs it on ELK's routes of a fresh layout, whose frames
+ * are fitted round their members after ELK drew them. `groups` are the
+ * boxes of every group an edge may end on.
+ */
+export function keepOffFrames(
+  doc: DiagramDoc,
+  g: {
+    nodes: readonly NodeBox[];
+    groups: readonly GroupBox[];
+    edges: EdgePath[];
+  },
+  groups: readonly GroupBox[],
+  shapes: ShapeRegistry = defaultShapeRegistry
+): void {
+  const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
+  const outlineOf = outlinesFor(nodeById, shapes);
+  const boxes = new Map(g.nodes.map(n => [n.id, n]));
+  clearDocOfFrames(doc, g, groups, (id, p) => {
+    const box = boxes.get(id);
+    const polys = box && outlineOf(id, box);
+    return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;
+  });
 }

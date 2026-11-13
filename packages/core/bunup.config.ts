@@ -161,6 +161,26 @@ const partsOnDemand: BunPlugin = {
   },
 };
 
+/* Reading Mermaid one type at a time (`./mermaid/load`) loads the reader
+   for a type, by a dynamic `import('./read/<type>')`, once a header names
+   it. Built, that import names the published entry,
+   `@drawsmith/core/mermaid/read/<type>`, as routing's does, so each reader
+   stays a file of its own and a page that draws only flowcharts never
+   loads the others. */
+const mermaidReadersOnDemand: BunPlugin = {
+  name: 'mermaid-readers-on-demand',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/read\/[a-z]+$/ }, args =>
+      args.importer.endsWith('/mermaid/load.ts')
+        ? {
+            path: `@drawsmith/core/mermaid/${args.path.slice(2)}`,
+            external: true,
+          }
+        : undefined
+    );
+  },
+};
+
 /* The render entry draws through the published entries, by name: built,
    its relative imports of the modules behind them name those entries, so
    it adds only its own code, never changes how the other entries are split
@@ -187,8 +207,20 @@ const renderByName: BunPlugin = {
   },
 };
 
-export default defineConfig({
-  /* The text module is its own entry point, and so is each font face, so a
+/* Each build writes its entries to dist/, keeping their path under src/
+   whatever the set of entry points is, for browsers as well as Node. */
+const shared = {
+  sourceBase: './src',
+  format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
+  /* Bun's `node` target, together with bunup's catch-all resolver, starts
+     every CommonJS file with an unused require("node:module"). */
+  target: 'browser' as const,
+};
+
+export default defineConfig([
+  {
+    name: 'core',
+    /* The text module is its own entry point, and so is each font face, so a
      page that uses one weight loads one table. The main entry never loads a
      table. Strict validation is its own entry point too (`./validate`), so
      the main entry never loads zod, and so is everything that changes a
@@ -205,48 +237,67 @@ export default defineConfig({
      loads them only when it needs them. Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
      together, for servers and build steps, so it is an entry of its own. */
-  entry: [
-    'src/index.ts',
-    'src/edit.ts',
-    'src/schema/index.ts',
-    'src/geometry/query.ts',
-    'src/layout/index.ts',
-    'src/layout/elk-worker.ts',
-    'src/layout/arranged.ts',
-    'src/layout/sequence/index.ts',
-    'src/layout/radial/index.ts',
-    'src/mermaid/index.ts',
-    'src/mermaid/write/index.ts',
-    'src/routing/index.ts',
-    'src/render/index.ts',
-    'src/routing/edit.ts',
-    'src/svg/index.ts',
-    'src/text/index.ts',
-    'src/text/faces/400.ts',
-    'src/text/faces/500.ts',
-    'src/text/faces/600.ts',
-    'src/text/faces/700.ts',
-    'src/text/faces/400-italic.ts',
-    'src/text/faces/default.ts',
-  ],
-  /* Entries keep their path under src/ in dist/, whatever the set of entry
-     points is. Without this the layout follows their common ancestor, which
-     moves when an entry is added. */
-  sourceBase: './src',
-  format: ['esm', 'cjs'],
-  /* For browsers as well as Node. Bun's `node` target, together with bunup's
-     catch-all resolver, starts every CommonJS file with an unused
-     require("node:module"). */
-  target: 'browser',
-  /* bunup's own clean does not wait; see cleanDist. */
-  clean: false,
-  plugins: [
-    cleanDist,
-    noSourcePaths,
-    routingOnDemand,
-    arrangedOnDemand,
-    partsOnDemand,
-    renderByName,
-  ],
-  onSuccess: writeGenerated,
-});
+    entry: [
+      'src/index.ts',
+      'src/edit.ts',
+      'src/schema/index.ts',
+      'src/geometry/query.ts',
+      'src/layout/index.ts',
+      'src/layout/elk-worker.ts',
+      'src/layout/arranged.ts',
+      'src/layout/sequence/index.ts',
+      'src/layout/radial/index.ts',
+      'src/mermaid/index.ts',
+      'src/mermaid/write/index.ts',
+      'src/routing/index.ts',
+      'src/render/index.ts',
+      'src/routing/edit.ts',
+      'src/svg/index.ts',
+      'src/text/index.ts',
+      'src/text/faces/400.ts',
+      'src/text/faces/500.ts',
+      'src/text/faces/600.ts',
+      'src/text/faces/700.ts',
+      'src/text/faces/400-italic.ts',
+      'src/text/faces/default.ts',
+    ],
+    /* Without `sourceBase` the layout of dist/ follows the entries' common
+     ancestor, which moves when an entry is added. */
+    ...shared,
+    /* bunup's own clean does not wait; see cleanDist. */
+    clean: false,
+    plugins: [
+      cleanDist,
+      noSourcePaths,
+      routingOnDemand,
+      arrangedOnDemand,
+      partsOnDemand,
+      renderByName,
+    ],
+    onSuccess: writeGenerated,
+  },
+  {
+    /* Reading Mermaid one type at a time: the front end (`./mermaid/load`)
+       and each type's reader (`./mermaid/read/*`), which it loads on
+       demand. A build of its own, so the readers share files only with
+       each other: built beside `./mermaid`, the files `./mermaid` is made
+       of would be cut along the readers' lines and its parsers and
+       adapters interleaved, which gzips about 1 kB worse. A browser page
+       loads one or the other, never both. */
+    name: 'mermaid-load',
+    entry: [
+      'src/mermaid/load.ts',
+      'src/mermaid/read/architecture.ts',
+      'src/mermaid/read/class.ts',
+      'src/mermaid/read/er.ts',
+      'src/mermaid/read/flowchart.ts',
+      'src/mermaid/read/mindmap.ts',
+      'src/mermaid/read/sequence.ts',
+      'src/mermaid/read/state.ts',
+    ],
+    ...shared,
+    // The core build has already written dist/.
+    clean: false,
+    plugins: [mermaidReadersOnDemand],
+  },
+]);

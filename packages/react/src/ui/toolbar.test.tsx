@@ -8,7 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Kit, seen, store } from './test-kit';
+import { DOC, Kit, seen, store } from './test-kit';
 import { Toolbar } from './toolbar';
 
 afterEach(cleanup);
@@ -46,8 +46,11 @@ describe('Toolbar', () => {
     ).toEqual(['Tools', 'History', 'Arrange']);
   });
 
-  it('tidies up the diagram, or the selection, and is busy meanwhile', async () => {
-    const s = store();
+  it('tidies up the diagram, or the selection, at once', async () => {
+    const s = store({
+      ...DOC,
+      nodes: DOC.nodes.map(n => (n.id === 'b' ? { ...n, y: 5 } : n)),
+    });
     render(
       <Kit store={s}>
         <Toolbar />
@@ -64,10 +67,8 @@ describe('Toolbar', () => {
     expect(tidy().getAttribute('aria-label')).toBe('Tidy up');
     const before = JSON.stringify(s.getState().doc.nodes);
     fireEvent.click(tidy());
-    expect(tidy().getAttribute('aria-busy')).toBe('true');
-    expect(tidy().hasAttribute('data-busy')).toBe(true);
-    expect(tidy().getAttribute('aria-disabled')).toBe('true');
-    await waitFor(() => expect(tidy().getAttribute('aria-busy')).toBeNull());
+    // Plain arithmetic: written at once, never busy.
+    expect(tidy().getAttribute('aria-busy')).toBeNull();
     expect(JSON.stringify(s.getState().doc.nodes)).not.toBe(before);
     act(() => {
       s.undo();

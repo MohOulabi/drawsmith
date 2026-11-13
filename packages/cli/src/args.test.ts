@@ -43,6 +43,7 @@ describe('parseCommandLine', () => {
       direction: 'LR',
       title: 'Checkout',
       format: 'svg',
+      fonts: [],
       strict: true,
     });
   });
@@ -74,6 +75,28 @@ describe('parseCommandLine', () => {
     expect(
       usage(['render', 'a.mmd', '--format', 'png', '--theme', 'none'])
     ).toMatch(/^A PNG needs colours of its own/);
+  });
+
+  it('reads fonts for png, one or more, and refuses them for svg', () => {
+    expect(
+      parseCommandLine([
+        'render',
+        'a.mmd',
+        '--format',
+        'png',
+        '--font',
+        'cjk.ttf',
+        '--font',
+        'brand.otf',
+      ])
+    ).toMatchObject({ fonts: ['cjk.ttf', 'brand.otf'] });
+    expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({ fonts: [] });
+    expect(usage(['render', 'a.mmd', '--font', 'cjk.ttf'])).toBe(
+      '--font applies only with --format png: an SVG names its fonts and whatever shows it draws them with its own.'
+    );
+    expect(usage(['render', 'a.mmd', '--format', 'png', '--font'])).toMatch(
+      /^The option --font <value> needs a value/
+    );
   });
 
   it('reads the other commands', () => {

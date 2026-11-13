@@ -209,6 +209,7 @@ class Engine implements Router {
       bendCost: 40,
       crossingCost: 30,
       frameCost: 120,
+      borderCost: 0,
       hysteresis: 0.15,
       ...options,
     };
@@ -217,6 +218,7 @@ class Engine implements Router {
       bend: this.o.bendCost,
       crossing: this.o.crossingCost,
       frame: this.o.frameCost,
+      border: this.o.borderCost,
       hysteresis: 0,
       greed: 1,
     };
@@ -499,6 +501,25 @@ class Engine implements Router {
         const y = this.items[e.ends[1 - end] as number] as Item;
         sides = [facing(x, y, this.rows)];
       }
+    }
+    if (!fix && this.inward(e, end)) {
+      // A frame's edge to what it holds leaves from a side with room for
+      // both ends' runs between the border and the member; from a side
+      // nearer than that, the runs would overlap.
+      const y = this.items[e.ends[1 - end] as number] as Item;
+      const other = end
+        ? (e.req.from.run ?? this.o.margin)
+        : (e.req.to.run ?? this.o.run);
+      const room = [
+        x.x + x.w - (y.x + y.w),
+        x.y + x.h - (y.y + y.h),
+        y.x - x.x,
+        y.y - x.y,
+      ];
+      const roomy = sides.filter(
+        side => (room[side] as number) >= L(side) + other + 2
+      );
+      if (roomy.length > 0) sides = roomy;
     }
     // The side the previous route used, for hysteresis.
     let was = -1;

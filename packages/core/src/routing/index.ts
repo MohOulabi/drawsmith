@@ -5,7 +5,12 @@
    so a read-only page never loads it. */
 
 export type { RouterOptions } from '../router';
-export type { RoutingBoxes, RoutingOptions, RoutingSizes } from './input';
+export {
+  keepOffFrames,
+  type RoutingBoxes,
+  type RoutingOptions,
+  type RoutingSizes,
+} from './input';
 export { routeDoc } from './route-doc';
 export {
   chooseRoutes,

@@ -10,5 +10,6 @@ export {
   type SessionActionName,
   type SessionKeyActionName,
   type ToolName,
+  type WalkActionName,
   wordsOf,
 } from './labels';

@@ -53,23 +53,27 @@ export function placeKept(
   earlier: ReadonlyMap<Id, Rect>,
   notes: LayoutNote[]
 ): PlacedBoxes & Arranged & { doc: DiagramDoc } {
-  const boxes: ArrangeBox[] = p.nodes.map(n => {
-    const s = p.nodeSize.get(n.id) as { w: number; h: number };
-    const frame = p.nodeGroup.get(n.id);
-    const box: ArrangeBox = { id: n.id, w: s.w, h: s.h };
-    if (frame !== undefined) box.frame = frame;
-    const was = earlier.get(n.id);
-    if (n.x !== undefined && n.y !== undefined) {
-      box.x = n.x;
-      box.y = n.y;
-      box.pinned = true;
-    } else if (was) {
-      box.x = was.x;
-      box.y = was.y;
-      box.was = { w: was.w, h: was.h };
-    }
-    return box;
-  });
+  const filled = filledIn(p, earlier);
+  /* `self`: a box filled in moves itself and the others hold still. */
+  const boxesFor = (self: boolean): ArrangeBox[] =>
+    p.nodes.map(n => {
+      const s = p.nodeSize.get(n.id) as { w: number; h: number };
+      const frame = p.nodeGroup.get(n.id);
+      const box: ArrangeBox = { id: n.id, w: s.w, h: s.h };
+      if (frame !== undefined) box.frame = frame;
+      const was = earlier.get(n.id);
+      if (n.x !== undefined && n.y !== undefined) {
+        box.x = n.x;
+        box.y = n.y;
+        box.pinned = true;
+      } else if (was) {
+        box.x = was.x;
+        box.y = was.y;
+        if (!self) box.was = { w: was.w, h: was.h };
+        else if (!filled.has(n.id)) box.pinned = true;
+      }
+      return box;
+    });
   const frames: ArrangeFrame[] = p.groups.map(g => {
     const title = p.titles.get(g.id);
     const f: ArrangeFrame = {
@@ -90,15 +94,20 @@ export function placeKept(
     }
     return f;
   });
-  const out = arrange(
-    {
-      boxes,
-      frames,
-      links: p.edges.map(e => ({ from: e.from, to: e.to })),
-      flow: doc.direction ?? 'TB',
-    },
-    { gap: GAP, rankGap: RANK_GAP }
-  );
+  const run = (self: boolean) =>
+    arrange(
+      {
+        boxes: boxesFor(self),
+        frames,
+        links: p.edges.map(e => ({ from: e.from, to: e.to })),
+        flow: doc.direction ?? 'TB',
+      },
+      { gap: GAP, rankGap: RANK_GAP }
+    );
+  /* A box filled in that would have to jump past another to fit makes
+     room as any box that grew does. */
+  let out = filled.size > 0 ? run(true) : undefined;
+  if (!out || jumped(out.boxes, filled, earlier)) out = run(false);
 
   const nodes: NodeBox[] = out.boxes.map(({ id, x, y, w, h }) => ({
     id,
@@ -156,6 +165,54 @@ export function placeKept(
       )
     );
   return result;
+}
+
+/**
+ * The class and entity boxes drawn before without rows that have them now:
+ * boxes named in a relation first and filled in later, as text arrives.
+ * While one is filled in, the boxes drawn before hold still and it moves
+ * itself, by as little as it can, to where it fits; otherwise every box
+ * beyond it would be pushed again each time one more is filled in.
+ */
+function filledIn(p: Prepared, earlier: ReadonlyMap<Id, Rect>): Set<Id> {
+  const out = new Set<Id>();
+  for (const n of p.nodes) {
+    const was = earlier.get(n.id);
+    const s = p.nodeSize.get(n.id) as { w: number; h: number };
+    if (
+      was &&
+      n.compartments &&
+      n.x === undefined &&
+      (s.w > was.w || s.h > was.h)
+    )
+      out.add(n.id);
+  }
+  return out;
+}
+
+/** Whether a box in `filled` went from one side of a box drawn before to
+ *  the other, along either axis. */
+function jumped(
+  boxes: ReadonlyArray<Rect & { id: Id }>,
+  filled: Set<Id>,
+  earlier: ReadonlyMap<Id, Rect>
+): boolean {
+  const side = (a: number, aw: number, b: number, bw: number) =>
+    a + aw <= b ? -1 : b + bw <= a ? 1 : 0;
+  for (const f of boxes) {
+    const was = filled.has(f.id) ? earlier.get(f.id) : undefined;
+    if (!was) continue;
+    for (const o of boxes) {
+      const before = o.id === f.id ? undefined : earlier.get(o.id);
+      if (!before) continue;
+      if (
+        side(was.x, was.w, before.x, before.w) * side(f.x, f.w, o.x, o.w) < 0 ||
+        side(was.y, was.h, before.y, before.h) * side(f.y, f.h, o.y, o.h) < 0
+      )
+        return true;
+    }
+  }
+  return false;
 }
 
 function count(n: number): string {

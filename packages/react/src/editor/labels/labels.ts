@@ -25,6 +25,8 @@ export type BuiltinCommandName =
   | 'addRow'
   | 'addWaypoint'
   | 'align'
+  | 'autoLayout'
+  | 'autoLayoutSelection'
   | 'bringForward'
   | 'bringToFront'
   | 'clearWaypoints'
@@ -79,13 +81,29 @@ export type SessionActionName =
   | 'escape';
 
 /** The session's own actions that only keys and `EditorSession.perform` reach:
- *  growing the selection along its edges, and copying the style of one
- *  element and pasting it onto others. */
+ *  growing the selection along its edges, copying the style of one
+ *  element and pasting it onto others, and moving the selection from
+ *  element to element. */
 export type SessionKeyActionName =
   | 'select-connected'
   | 'select-reachable'
   | 'copy-style'
-  | 'paste-style';
+  | 'paste-style'
+  | WalkActionName;
+
+/** The actions that move the selection from element to element. */
+export type WalkActionName =
+  | 'select-next'
+  | 'select-previous'
+  | 'extend-next'
+  | 'extend-previous'
+  | 'select-left'
+  | 'select-right'
+  | 'select-up'
+  | 'select-down'
+  | 'select-inside'
+  | 'select-outside'
+  | 'follow-edge';
 
 /** The tools the session reads a press with. */
 export type ToolName = 'select' | 'connect' | 'connect-many' | 'place';
@@ -145,6 +163,13 @@ export interface Labels {
    *  from (the selection is not one element). */
   readonly styleCopied: string;
   readonly styleNotCopied: string;
+  /** Said when a selection cannot be laid out where it is without
+   *  covering groups it is not part of, so nothing changed. */
+  readonly autoLayoutNoRoom: string;
+  /** Said when the whole diagram cannot be laid out round its locked
+   *  nodes without a group covering what it does not hold, so nothing
+   *  changed. */
+  readonly autoLayoutLocked: string;
 }
 
 /** A part of a dictionary, as `Root` and `Canvas` take it. */
@@ -232,6 +257,8 @@ export const DEFAULT_LABELS: Labels = {
     addRow: 'Add row',
     addWaypoint: 'Add bend',
     align: 'Align',
+    autoLayout: 'Auto layout',
+    autoLayoutSelection: 'Auto layout selection',
     bringForward: 'Bring forward',
     bringToFront: 'Bring to front',
     clearWaypoints: 'Reset route',
@@ -286,10 +313,24 @@ export const DEFAULT_LABELS: Labels = {
     'select-reachable': 'Select all connected',
     'copy-style': 'Copy style',
     'paste-style': 'Paste style',
+    'select-next': 'Select next',
+    'select-previous': 'Select previous',
+    'extend-next': 'Add next to selection',
+    'extend-previous': 'Add previous to selection',
+    'select-left': 'Select to the left',
+    'select-right': 'Select to the right',
+    'select-up': 'Select above',
+    'select-down': 'Select below',
+    'select-inside': 'Select inside',
+    'select-outside': 'Select outside',
+    'follow-edge': 'Follow edge',
   },
   lineName: (from, to) => `${from} to ${to}`,
   styleCopied: 'Style copied.',
   styleNotCopied: 'Select one element to copy its style.',
+  autoLayoutNoRoom: 'No room to lay the selection out here.',
+  autoLayoutLocked:
+    'No room to lay the diagram out round its locked nodes without one group covering another.',
 };
 
 /** A part of a dictionary over another, the defaults unless given. */

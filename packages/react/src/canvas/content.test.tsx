@@ -328,4 +328,54 @@ describe('Canvas with content', () => {
         ?.textContent
     ).toBe('Orders');
   });
+  it('glides each card with its node when the diagram is tidied', async () => {
+    // The glide runs only where motion is allowed and elements animate.
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList
+    );
+    const started: { el: Element; frames: Keyframe[] }[] = [];
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value(this: Element, frames: Keyframe[]) {
+        started.push({ el: this, frames });
+        return { cancel() {}, playState: 'running' } as unknown as Animation;
+      },
+    });
+    try {
+      const { container, editor } = await open(cards().renderNode);
+      const before = editor.getGeometry()?.nodes.find(n => n.id === 'a');
+      act(() => {
+        editor.perform({
+          type: 'command',
+          name: 'autoLayout',
+          args: { direction: 'TB' },
+        });
+      });
+      await waitFor(() => expect(editor.isBusy()).toBe(false));
+      await waitFor(() => expect(editor.getGlide()).not.toBeNull());
+      const after = editor.getGeometry()?.nodes.find(n => n.id === 'a');
+      expect(after?.x !== before?.x || after?.y !== before?.y).toBe(true);
+      const glide = (id: string, selector: string): string | undefined => {
+        const el = container.querySelector(`${selector}[data-id="${id}"]`);
+        const run = started.find(s => s.el === el);
+        return run ? JSON.stringify(run.frames) : undefined;
+      };
+      for (const id of ['a', 'b']) {
+        const node = glide(id, 'svg [data-kind="node"]');
+        expect(node).toBeDefined();
+        // The card starts from where its node starts, at the same moment.
+        expect(glide(id, '.ds-content > [data-part="node"]')).toBe(node);
+      }
+    } finally {
+      delete (Element.prototype as unknown as Record<string, unknown>).animate;
+      vi.unstubAllGlobals();
+    }
+  });
 });

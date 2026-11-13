@@ -1,149 +1,201 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DiagramDoc } from '../model/types';
+import type { DiagramDoc, DiagramNode } from '../model/types';
 import { contextFor } from './model';
 import { doc, pure, undoable } from './test-commands';
-import { tidy, tidyRequest, tidySelection } from './tidy';
+import { canTidy, tidy, tidySelection } from './tidy';
 
-/* a, b and c in a frame with bounds of its own, d locked, e in a locked
-   frame, h hidden; two edges bent by hand. */
-const DOC: DiagramDoc = doc({
-  direction: 'LR',
-  nodes: [
-    { id: 'a', label: 'A', x: 0, y: 0, group: 'g' },
-    { id: 'b', label: 'B', x: 300, y: 0, group: 'g' },
-    { id: 'c', label: 'C', x: 0, y: 200, group: 'g' },
-    { id: 'd', label: 'D', x: 600, y: 0, locked: true },
-    { id: 'e', label: 'E', x: 600, y: 300, group: 'fixed' },
-    { id: 'h', label: 'H', x: 900, y: 900, hidden: true },
-  ],
-  edges: [
-    { id: 'ab', from: 'a', to: 'b', waypoints: [{ x: 150, y: 80 }] },
-    { id: 'bc', from: 'b', to: 'c' },
-    { id: 'bd', from: 'b', to: 'd' },
-    { id: 'de', from: 'd', to: 'e', waypoints: [{ x: 640, y: 150 }] },
-  ],
-  groups: [
-    { id: 'g', label: 'G', x: -20, y: -40, w: 500, h: 400 },
-    { id: 'fixed', label: 'Fixed', locked: true },
-  ],
-});
-
-const PLACES = {
-  a: { x: 10.4, y: 20.6 },
-  b: { x: 200, y: 20 },
-  c: { x: 400, y: 20 },
-  d: { x: 999, y: 999 },
-  e: { x: 999, y: 999 },
+const at = (d: DiagramDoc, id: string) => {
+  const n = d.nodes.find(x => x.id === id) as DiagramNode;
+  return [n.x, n.y];
 };
 
-describe('tidyRequest', () => {
-  it('lays the whole diagram out round what is pinned', () => {
-    const r = tidyRequest(contextFor(DOC), true, { direction: 'TB' });
-    expect(r?.nodes).toEqual(['a', 'b', 'c']);
-    expect(r?.pinned).toEqual(['d', 'e']);
-    const out = r?.doc as DiagramDoc;
-    expect(out.direction).toBe('TB');
-    expect(out.nodes.find(n => n.id === 'a')?.x).toBeUndefined();
-    expect(out.nodes.find(n => n.id === 'd')).toMatchObject({ x: 600, y: 0 });
-    expect(out.nodes.find(n => n.id === 'h')).toMatchObject({ x: 900 });
-    // The bends at what is laid out go; those between pinned nodes stay.
-    expect(out.edges.find(e => e.id === 'ab')?.waypoints).toBeUndefined();
-    expect(out.edges.find(e => e.id === 'de')?.waypoints).toHaveLength(1);
-    expect(out.groups?.find(g => g.id === 'g')?.x).toBeUndefined();
-    // The document itself is left as it was.
-    expect(DOC.nodes[0]?.x).toBe(0);
-  });
-
-  it('lays a selection out on its own, with the frames that hold only it', () => {
-    const ctx = contextFor(DOC, { selection: ['g', 'd'] });
-    const r = tidyRequest(ctx, false);
-    expect(r?.nodes).toEqual(['a', 'b', 'c']);
-    expect(r?.pinned).toEqual([]);
-    expect(r?.doc).toEqual({
-      version: 1,
-      direction: 'LR',
-      nodes: [
-        { id: 'a', label: 'A', group: 'g' },
-        { id: 'b', label: 'B', group: 'g' },
-        { id: 'c', label: 'C', group: 'g' },
-      ],
-      edges: [
-        { id: 'ab', from: 'a', to: 'b' },
-        { id: 'bc', from: 'b', to: 'c' },
-      ],
-      groups: [{ id: 'g', label: 'G' }],
-    });
-    // Two members of the frame: the frame does not come along.
-    const two = tidyRequest(contextFor(DOC, { selection: ['a', 'b'] }), false);
-    expect(two?.doc.groups).toBeUndefined();
-    expect(two?.doc.nodes.map(n => n.group)).toEqual([undefined, undefined]);
-  });
-
-  it('has nothing to lay out without two free nodes in a selection', () => {
-    expect(
-      tidyRequest(contextFor(DOC, { selection: ['a', 'd'] }), false)
-    ).toBeNull();
-    expect(
-      tidyRequest(contextFor(DOC, { selection: ['d', 'e'] }), false)
-    ).toBeNull();
-    const pinned = doc({ nodes: [{ id: 'p', x: 0, y: 0, locked: true }] });
-    expect(tidyRequest(contextFor(pinned), true)).toBeNull();
-  });
+/* Three nodes in a crooked row, a fourth below the middle one. */
+const ROW: DiagramDoc = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+    { id: 'b', x: 160, y: 6, w: 100, h: 40 },
+    { id: 'c', x: 330, y: -3, w: 100, h: 40 },
+    { id: 'd', x: 158, y: 120, w: 100, h: 40 },
+  ],
+  edges: [{ id: 'bd', from: 'b', to: 'd' }],
 });
 
 describe('tidy', () => {
-  it('writes whole-unit places, frees bends and frames, as one step', () => {
-    const r = pure(DOC, tidy, { places: PLACES });
-    const at = (id: string) => r.doc.nodes.find(n => n.id === id);
-    expect(at('a')).toMatchObject({ x: 10, y: 21 });
-    expect(at('c')).toMatchObject({ x: 400, y: 20 });
-    // Pinned nodes keep their places whatever layout said.
-    expect(at('d')).toMatchObject({ x: 600, y: 0 });
-    expect(at('e')).toMatchObject({ x: 600, y: 300 });
-    expect(r.doc.edges.find(e => e.id === 'ab')?.waypoints).toBeUndefined();
-    expect(r.doc.edges.find(e => e.id === 'de')?.waypoints).toHaveLength(1);
-    expect(r.doc.groups?.[0]).toEqual({ id: 'g', label: 'G' });
-    expect(r.doc.direction).toBe('LR');
-    undoable(DOC, tidy, { places: PLACES });
+  it('levels a crooked row, evens its gaps and lines up a column, as one undo step', () => {
+    const { doc: out } = undoable(ROW, tidy, {});
+    // The row lines up where most of it is (a's level, the lower of the
+    // middle two), the ends keep their places and b, nearly in line with
+    // d, lines up with it rather than taking the even gap exactly.
+    expect(at(out, 'a')).toEqual([0, 0]);
+    expect(at(out, 'b')).toEqual([158, 0]);
+    expect(at(out, 'c')).toEqual([330, 0]);
+    expect(at(out, 'd')).toEqual([158, 120]);
   });
 
-  it('sets the direction it was laid out in', () => {
-    expect(
-      pure(DOC, tidy, { places: PLACES, direction: 'BT' }).doc
-    ).toMatchObject({ direction: 'BT' });
-    expect(
-      pure(DOC, tidy, { places: PLACES, direction: 'TB' }).doc.direction
-    ).toBeUndefined();
+  it('evens nearly equal gaps between the outer two', () => {
+    const three = doc({
+      nodes: ROW.nodes.filter(n => n.id !== 'd'),
+    });
+    const out = pure(three, tidy, {}).doc;
+    expect(at(out, 'b')).toEqual([165, 0]);
   });
 
-  it('does nothing without places', () => {
-    expect(pure(DOC, tidy, {}).ops).toEqual([]);
-    expect(pure(DOC, tidy, { direction: 'TB' }).ops).toEqual([]);
+  it('changes nothing in a diagram that is already tidy', () => {
+    const once = pure(ROW, tidy, {}).doc;
+    expect(pure(once, tidy, {}).ops).toEqual([]);
+  });
+
+  it('keeps a locked node where it is and lines its row up on it', () => {
+    const locked: DiagramDoc = {
+      ...ROW,
+      nodes: ROW.nodes.map(n => (n.id === 'c' ? { ...n, locked: true } : n)),
+    };
+    const out = pure(locked, tidy, {}).doc;
+    expect(at(out, 'c')).toEqual([330, -3]);
+    expect(at(out, 'a')?.[1]).toBe(-3);
+    expect(at(out, 'b')?.[1]).toBe(-3);
+  });
+
+  it('parts nodes dropped on one another along the shorter way', () => {
+    const piled = doc({
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+        { id: 'b', x: 70, y: 2, w: 100, h: 40 },
+      ],
+    });
+    const out = pure(piled, tidy, {}).doc;
+    const [ax, ay] = at(out, 'a') as [number, number];
+    const [bx, by] = at(out, 'b') as [number, number];
+    // Apart along x, a still left of b, and level once parted.
+    expect(bx - (ax + 100)).toBeGreaterThanOrEqual(8);
+    expect(ay).toBe(by);
+  });
+
+  it('keeps a node dragged out of its frame outside it, and fits the frame', () => {
+    const framed = doc({
+      nodes: [
+        { id: 'a', x: 20, y: 50, w: 100, h: 40, group: 'g' },
+        { id: 'b', x: 140, y: 52, w: 100, h: 40, group: 'g' },
+        { id: 'out', x: 250, y: 60, w: 100, h: 40 },
+      ],
+      groups: [{ id: 'g', label: 'G', x: 0, y: 0, w: 260, h: 110 }],
+    });
+    const out = pure(framed, tidy, {
+      titles: { g: { w: 20, h: 17 } },
+    }).doc;
+    const g = out.groups?.[0];
+    const [ox] = at(out, 'out') as [number, number];
+    // Still not a member, and no longer on the frame.
+    expect(out.nodes.find(n => n.id === 'out')?.group).toBeUndefined();
+    expect(ox).toBeGreaterThanOrEqual((g?.x ?? 0) + (g?.w ?? 0));
+    expect(at(out, 'a')?.[1]).toBe(at(out, 'b')?.[1]);
+  });
+
+  it('carries the bends of an edge whose ends moved together and drops the others', () => {
+    // e lies over the right of frame g: they part sideways, the frame
+    // (carrying three) moving a quarter of the way and e the rest.
+    const bent = doc({
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 100, h: 40, group: 'g' },
+        { id: 'b', x: 0, y: 100, w: 100, h: 40, group: 'g' },
+        { id: 'e', x: 76, y: 20, w: 100, h: 40 },
+      ],
+      edges: [
+        { id: 'ab', from: 'a', to: 'b', waypoints: [{ x: -40, y: 70 }] },
+        { id: 'be', from: 'b', to: 'e', waypoints: [{ x: 150, y: 120 }] },
+      ],
+      groups: [{ id: 'g', label: 'G' }],
+    });
+    const boxes = {
+      a: { x: 0, y: 0, w: 100, h: 40 },
+      b: { x: 0, y: 100, w: 100, h: 40 },
+      e: { x: 76, y: 20, w: 100, h: 40 },
+      g: { x: -16, y: -47, w: 132, h: 203 },
+    };
+    const r = undoable(bent, tidy, {
+      boxes,
+      titles: { g: { w: 10, h: 17 } },
+    });
+    const [ax, ay] = at(r.doc, 'a') as [number, number];
+    const [ex] = at(r.doc, 'e') as [number, number];
+    expect(ax).toBe(-12);
+    expect(ex).toBe(112);
+    expect(at(r.doc, 'b')).toEqual([ax, ay + 100]);
+    const edge = (id: string) => r.doc.edges.find(e => e.id === id);
+    expect(edge('ab')?.waypoints).toEqual([{ x: -52, y: 70 }]);
+    expect(edge('be')?.waypoints).toBeUndefined();
+  });
+
+  it('puts what moves on the grid when the grid is on', () => {
+    const gridded = {
+      ...ROW,
+      meta: { editor: { grid: 'dots', gridSize: 20 } },
+    };
+    const out = pure(gridded, tidy, {}).doc;
+    for (const n of out.nodes) {
+      expect((n.x ?? 0) % 20).toBe(0);
+      expect((n.y ?? 0) % 20).toBe(0);
+    }
+  });
+
+  it('places nodes laid out by layout from their drawn boxes', () => {
+    const loose = doc({
+      nodes: [{ id: 'a' }, { id: 'b' }],
+    });
+    const boxes = {
+      a: { x: 0, y: 0, w: 100, h: 40 },
+      b: { x: 50, y: 10, w: 100, h: 40 },
+    };
+    const out = pure(loose, tidy, { boxes }).doc;
+    expect(out.nodes.every(n => n.x !== undefined && n.y !== undefined)).toBe(
+      true
+    );
+    // Without the boxes nothing is known of where they are.
+    expect(pure(loose, tidy, {}).ops).toEqual([]);
+  });
+
+  it('does nothing to sequence diagrams and mind maps', () => {
+    const seq = doc({ kind: 'sequence', nodes: ROW.nodes });
+    const map = doc({ kind: 'mindmap', nodes: ROW.nodes });
+    expect(pure(seq, tidy, {}).ops).toEqual([]);
+    expect(pure(map, tidy, {}).ops).toEqual([]);
+    expect(canTidy(contextFor(seq), true)).toBe(false);
   });
 });
 
 describe('tidySelection', () => {
-  it('moves only the selection, and leaves the direction', () => {
-    const r = pure(
-      DOC,
-      tidySelection,
-      { places: PLACES, direction: 'TB' },
-      { selection: ['a', 'b'] }
-    );
-    const at = (id: string) => r.doc.nodes.find(n => n.id === id);
-    expect(at('a')).toMatchObject({ x: 10, y: 21 });
-    expect(at('b')).toMatchObject({ x: 200, y: 20 });
-    expect(at('c')).toMatchObject({ x: 0, y: 200 });
-    expect(r.doc.direction).toBe('LR');
-    // The frame holds c as well, so it keeps its bounds.
-    expect(r.doc.groups?.[0]).toMatchObject({ x: -20 });
-    undoable(DOC, tidySelection, { places: PLACES }, ['a', 'b']);
+  it('straightens only the selection and keeps it off what is not selected', () => {
+    const r = undoable(ROW, tidySelection, {}, ['a', 'b']);
+    expect(at(r.doc, 'c')).toEqual([330, -3]);
+    expect(at(r.doc, 'd')).toEqual([158, 120]);
+    expect(at(r.doc, 'a')?.[1]).toBe(at(r.doc, 'b')?.[1]);
   });
 
-  it('takes the elements to lay out by id', () => {
-    const r = pure(DOC, tidySelection, { places: PLACES, ids: ['g'] });
-    expect(r.doc.nodes.find(n => n.id === 'c')).toMatchObject({ x: 400 });
-    expect(r.doc.groups?.[0]).toEqual({ id: 'g', label: 'G' });
+  it('keeps the members of a frame that is not selected inside it', () => {
+    const framed = doc({
+      nodes: [
+        { id: 'a', x: 20, y: 50, w: 100, h: 40, group: 'g' },
+        { id: 'b', x: 60, y: 60, w: 100, h: 40, group: 'g' },
+        { id: 'n', x: 300, y: 0, w: 100, h: 40 },
+      ],
+      groups: [{ id: 'g', label: 'G', x: 0, y: 0, w: 200, h: 200 }],
+    });
+    const out = pure(framed, tidySelection, {}, { selection: ['a', 'b'] }).doc;
+    expect(out.groups?.[0]).toMatchObject({ x: 0, y: 0, w: 200, h: 200 });
+    for (const id of ['a', 'b']) {
+      const [x, y] = at(out, id) as [number, number];
+      expect(x).toBeGreaterThanOrEqual(16);
+      expect(x + 100).toBeLessThanOrEqual(184);
+      expect(y + 40).toBeLessThanOrEqual(184);
+    }
+  });
+
+  it('needs two nodes free to move', () => {
+    expect(canTidy(contextFor(ROW, { selection: ['a'] }), false)).toBe(false);
+    expect(pure(ROW, tidySelection, {}, { selection: ['a'] }).ops).toEqual([]);
+    expect(canTidy(contextFor(ROW, { selection: ['a', 'b'] }), false)).toBe(
+      true
+    );
   });
 });

@@ -51,7 +51,7 @@ export interface DirectionArgs {
 }
 
 /** Sets the flow direction. Laying the diagram out again is separate work:
- *  `tidy` with a direction does both in one step. */
+ *  `autoLayout` with a direction does both in one step. */
 export const setDirection: Command<DirectionArgs> = (ctx, args) =>
   field(ctx.doc.direction, 'direction', args.direction, 'TB');
 

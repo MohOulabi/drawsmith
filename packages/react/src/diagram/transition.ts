@@ -38,6 +38,10 @@ export interface TransitionPlan {
   before: Scene | null;
   /** Items that moved, by key, with the shift back to their old place. */
   moves: Map<string, Shift>;
+  /** Items that grew round where they were, by key, with the shift back
+   *  to their old place: drawn at once where they are, unless still moving
+   *  from an earlier plan, when they carry on from where they are. */
+  grew?: Map<string, Shift>;
   /** Items that are new, by key: they fade in. */
   fresh: Set<string>;
   /** Lines and labels drawn anew in a large rearrangement, by key: they
@@ -101,6 +105,16 @@ function shiftOf(from: Box, to: Box, scale: boolean): Shift {
   const a = scale && to.w > 0 ? from.w / to.w : 1;
   const d = scale && to.h > 0 ? from.h / to.h : 1;
   return { a, d, e: from.x - to.x * a, f: from.y - to.y * d };
+}
+
+/** Whether `outer` holds all of `inner`. */
+function holds(outer: Box, inner: Box): boolean {
+  return (
+    outer.x <= inner.x &&
+    outer.y <= inner.y &&
+    outer.x + outer.w >= inner.x + inner.w &&
+    outer.y + outer.h >= inner.y + inner.h
+  );
 }
 
 function isStill(s: Shift): boolean {
@@ -194,7 +208,19 @@ export function planTransition(
     } else if (item.kind === 'node' || item.part === 'collapsed') {
       const from = oldNodes.get(id) ?? oldGroups.get(id);
       const to = newNodes.get(id) ?? newGroups.get(id);
-      if (from && to) shift = shiftOf(from, to, false);
+      // A box that grew round where it was (a fragment taking a message
+      // further left, an entity given its rows) is drawn at once where it
+      // is: carried from its old corner it would slide into place.
+      if (from && to) {
+        shift = shiftOf(from, to, false);
+        if (holds(to, from)) {
+          if (!isStill(shift)) {
+            plan.grew ??= new Map();
+            plan.grew.set(key, shift);
+          }
+          shift = null;
+        }
+      }
     } else if (item.kind === 'edge') changedLines.push([key, was.at]);
     if (shift && !isStill(shift)) {
       plan.moves.set(key, shift);
@@ -302,7 +328,8 @@ export function startTransition(
     if (running && running.playState === 'running') {
       const now = currentShift(el);
       running.cancel();
-      if (now) shift = shift ? compose(now, shift) : now;
+      const step = shift ?? plan.grew?.get(key) ?? null;
+      if (now) shift = step ? compose(now, step) : now;
     }
     if (shift && !isStill(shift)) {
       // One carried on from an earlier plan may have further to go.

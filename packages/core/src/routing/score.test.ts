@@ -45,6 +45,7 @@ const ZERO: RouteScore = {
   throughNodes: 0,
   labelOverlaps: 0,
   crossings: 0,
+  nearFrames: 0,
   labelsOnLines: 0,
   bends: 0,
   notStraight: 0,
@@ -59,6 +60,7 @@ describe('choosing between ELK and router routes', { timeout: 60_000 }, () => {
       'crossings',
       'labelsOnLines',
       'bends',
+      'nearFrames',
       'notStraight',
     ]);
     // One crossing outweighs any number of bends.
@@ -72,6 +74,14 @@ describe('choosing between ELK and router routes', { timeout: 60_000 }, () => {
     expect(
       compareScores({ ...ZERO, labelsOnLines: 5 }, { ...ZERO, crossings: 1 })
     ).toBeLessThan(0);
+    // A bend outweighs an edge along a frame's border, which outweighs
+    // edges that are not straight.
+    expect(
+      compareScores({ ...ZERO, bends: 1 }, { ...ZERO, nearFrames: 9 })
+    ).toBeGreaterThan(0);
+    expect(
+      compareScores({ ...ZERO, nearFrames: 1 }, { ...ZERO, notStraight: 9 })
+    ).toBeGreaterThan(0);
     expect(compareScores(ZERO, ZERO)).toBe(0);
   });
 
@@ -134,9 +144,78 @@ describe('choosing between ELK and router routes', { timeout: 60_000 }, () => {
       throughNodes: 1,
       labelOverlaps: 0,
       crossings: 1,
+      nearFrames: 0,
       labelsOnLines: 0,
       bends: 1,
       notStraight: 1,
+    });
+  });
+
+  it('counts an edge running beside a frame border once per frame', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [
+        { id: 'near', from: 'a', to: 'b' },
+        { id: 'clear', from: 'a', to: 'b' },
+        { id: 'across', from: 'a', to: 'b' },
+      ],
+    };
+    const frame = { x: 0, y: 0, w: 200, h: 100 };
+    const line = (id: string, points: [number, number][]): EdgePath => ({
+      id,
+      points: points.map(([x, y]) => ({ x, y })),
+    });
+    const score = scoreRoutes(doc, {
+      nodes: [],
+      groups: [frame],
+      edges: [
+        // Inside, 6 from the bottom border, then 4 outside the right one.
+        line('near', [
+          [20, 94],
+          [204, 94],
+          [204, 40],
+        ]),
+        // 12 outside the top border: the clearance, so not near.
+        line('clear', [
+          [0, -12],
+          [200, -12],
+        ]),
+        // Straight through both side borders.
+        line('across', [
+          [-50, 50],
+          [250, 50],
+        ]),
+      ],
+    });
+    expect(score.nearFrames).toBe(1);
+  });
+
+  it('keeps the edges of the cluster sample off its frame borders', async () => {
+    const doc = mermaid('flowchart/k8s-cluster.mmd');
+    for (const routes of ['auto', 'elk', 'router'] as const) {
+      const out = await laid(doc, routes);
+      if (!out.ok) throw new Error(out.reason);
+      // The edge from the cluster's frame to Loki leaves it square and
+      // does not run along it.
+      const logs = out.geometry.edges.find(e => e.id === 'link:17');
+      const eks = out.geometry.groups.find(g => g.id === 'eks');
+      if (!logs || !eks) throw new Error('missing');
+      const [a, b] = logs.points as [
+        EdgePath['points'][0],
+        EdgePath['points'][0],
+      ];
+      const onSide = a.x === eks.x || a.x === eks.x + eks.w;
+      expect(onSide ? a.y === b.y : a.x === b.x).toBe(true);
+      expect(
+        scoreRoutes(doc, { ...out.geometry, edges: [logs] }).nearFrames
+      ).toBe(0);
+    }
+    const auto = await laid(doc, 'auto');
+    if (!auto.ok) throw new Error(auto.reason);
+    expect(scoreRoutes(doc, auto.geometry)).toMatchObject({
+      crossings: 1,
+      nearFrames: 2,
     });
   });
 

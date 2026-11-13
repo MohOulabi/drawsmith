@@ -3,13 +3,26 @@ import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce';
 import type { DiagramDoc } from '../model/types';
 import { validateDoc } from '../schema';
-import type { MermaidImport } from './from-mermaid';
+import type { FromMermaidOptions, MermaidImport } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
+import { loadMermaid } from './load';
 import { meanings, mermaidFiles, stressFiles } from './test-helpers';
 
 /* What a stream looks like: every prefix of every corpus file, character by
    character. Each must give a valid document or a clean outcome, and in
-   streaming mode everything already given an id must keep it. */
+   streaming mode everything already given an id must keep it. Both ways of
+   reading are held to it: `fromMermaid`, and `loadMermaid`, which loads
+   the reader for a type when its header is seen. */
+
+type Read = (
+  text: string,
+  options?: FromMermaidOptions
+) => MermaidImport | Promise<MermaidImport>;
+
+const READS: [string, Read][] = [
+  ['fromMermaid', fromMermaid],
+  ['loadMermaid', loadMermaid],
+];
 
 const FILES = [
   ...mermaidFiles('flowchart'),
@@ -53,43 +66,55 @@ function broken(before: DiagramDoc, after: DiagramDoc): string[] {
   return out;
 }
 
-describe('every prefix of every corpus file', { timeout: 60_000 }, () => {
-  it('has files to check', () => {
-    expect(FILES.length).toBeGreaterThanOrEqual(48);
-  });
+describe.each(READS)(
+  'every prefix of every corpus file, read by %s',
+  {
+    timeout: 60_000,
+  },
+  (_, read) => {
+    it('has files to check', () => {
+      expect(FILES.length).toBeGreaterThanOrEqual(48);
+    });
 
-  it.each(FILES)('%s gives a valid result at every prefix', (_, text) => {
-    const failures: string[] = [];
-    for (let k = 0; k <= text.length; k++) {
-      const prefix = text.slice(0, k);
-      for (const streaming of [false, true]) {
-        const p = problem(fromMermaid(prefix, { streaming }), k % 7 === 0);
-        if (p) failures.push(`${k} ${streaming ? 'streaming' : ''}: ${p}`);
+    it.each(FILES)(
+      '%s gives a valid result at every prefix',
+      async (_, text) => {
+        const failures: string[] = [];
+        for (let k = 0; k <= text.length; k++) {
+          const prefix = text.slice(0, k);
+          for (const streaming of [false, true]) {
+            const p = problem(await read(prefix, { streaming }), k % 7 === 0);
+            if (p) failures.push(`${k} ${streaming ? 'streaming' : ''}: ${p}`);
+          }
+        }
+        expect(failures.slice(0, 5)).toEqual([]);
       }
-    }
-    expect(failures.slice(0, 5)).toEqual([]);
-  });
+    );
 
-  it.each(FILES)('%s keeps every id once seen, while streaming', (_, text) => {
-    const failures: string[] = [];
-    let last: DiagramDoc | undefined;
-    for (let k = 0; k <= text.length; k++) {
-      const r = fromMermaid(text.slice(0, k), { streaming: true });
-      if (r.status !== 'ok') {
-        if (last) failures.push(`${k}: ${r.status} after a document`);
-        continue;
+    it.each(FILES)(
+      '%s keeps every id once seen, while streaming',
+      async (_, text) => {
+        const failures: string[] = [];
+        let last: DiagramDoc | undefined;
+        for (let k = 0; k <= text.length; k++) {
+          const r = await read(text.slice(0, k), { streaming: true });
+          if (r.status !== 'ok') {
+            if (last) failures.push(`${k}: ${r.status} after a document`);
+            continue;
+          }
+          if (last)
+            for (const b of broken(last, r.doc)) failures.push(`${k}: ${b}`);
+          last = r.doc;
+        }
+        // The finished text, read whole, keeps every id the stream showed.
+        const whole = await read(text);
+        if (last && whole.status === 'ok')
+          for (const b of broken(last, whole.doc)) failures.push(`whole: ${b}`);
+        expect(failures.slice(0, 5)).toEqual([]);
       }
-      if (last)
-        for (const b of broken(last, r.doc)) failures.push(`${k}: ${b}`);
-      last = r.doc;
-    }
-    // The finished text, read whole, keeps every id the stream showed.
-    const whole = fromMermaid(text);
-    if (last && whole.status === 'ok')
-      for (const b of broken(last, whole.doc)) failures.push(`whole: ${b}`);
-    expect(failures.slice(0, 5)).toEqual([]);
-  });
-});
+    );
+  }
+);
 
 /** How many statements in `text` give `id` rows: each `{ }` block that
  *  opens on a line starting with the id (or `class <id>`), and each
@@ -150,33 +175,37 @@ describe('boxes whose rows arrive in a block, while streaming', {
   });
 });
 
-describe('every line prefix of the generated flowcharts', {
-  timeout: 60_000,
-}, () => {
-  /* The stress files are too large to try at every character; every line
+describe.each(READS)(
+  'every line prefix of the generated flowcharts, read by %s',
+  {
+    timeout: 60_000,
+  },
+  (_, read) => {
+    /* The stress files are too large to try at every character; every line
      end, and a cut in the middle of every line, cover the same states. */
-  it.each(stressFiles())('%s', (_, text) => {
-    const ends: number[] = [];
-    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1))
-      ends.push(i);
-    const samples = text.length > 100_000 ? 40 : 300;
-    const step = Math.max(1, Math.floor(ends.length / samples));
-    const failures: string[] = [];
-    let last: DiagramDoc | undefined;
-    let previous = 0;
-    for (let n = 0; n < ends.length; n += step) {
-      const end = ends[n] as number;
-      for (const k of [Math.floor((previous + end) / 2), end + 1]) {
-        const r = fromMermaid(text.slice(0, k), { streaming: true });
-        const p = problem(r, false);
-        if (p) failures.push(`${k}: ${p}`);
-        if (r.status !== 'ok') continue;
-        if (last)
-          for (const b of broken(last, r.doc)) failures.push(`${k}: ${b}`);
-        last = r.doc;
+    it.each(stressFiles())('%s', async (_, text) => {
+      const ends: number[] = [];
+      for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1))
+        ends.push(i);
+      const samples = text.length > 100_000 ? 40 : 300;
+      const step = Math.max(1, Math.floor(ends.length / samples));
+      const failures: string[] = [];
+      let last: DiagramDoc | undefined;
+      let previous = 0;
+      for (let n = 0; n < ends.length; n += step) {
+        const end = ends[n] as number;
+        for (const k of [Math.floor((previous + end) / 2), end + 1]) {
+          const r = await read(text.slice(0, k), { streaming: true });
+          const p = problem(r, false);
+          if (p) failures.push(`${k}: ${p}`);
+          if (r.status !== 'ok') continue;
+          if (last)
+            for (const b of broken(last, r.doc)) failures.push(`${k}: ${b}`);
+          last = r.doc;
+        }
+        previous = end;
       }
-      previous = end;
-    }
-    expect(failures.slice(0, 5)).toEqual([]);
-  });
-});
+      expect(failures.slice(0, 5)).toEqual([]);
+    });
+  }
+);

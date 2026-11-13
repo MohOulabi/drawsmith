@@ -10,17 +10,34 @@
 //   bun run check            (from examples/react-vite)
 //   bun run check --shots /some/folder
 
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
-import { Cdp, findChrome } from './chrome.ts';
+import { join } from 'node:path';
+import {
+  FAR_BLOCK_PX,
+  FAR_SLACK,
+  FAR_TEXT_PX,
+} from '../../../packages/react/src/diagram/far.ts';
+import {
+  CTRL,
+  type Driver,
+  ENGINE_NAME,
+  engineArgument,
+  type Key,
+  missing,
+  openBrowser,
+  serveFolder,
+} from './browser.ts';
+import { createChecks, startWatchdog } from './checks.ts';
+import { buildExample, WAIT_MS, waitInPage } from './chrome.ts';
+import {
+  createPace,
+  FRAME_START,
+  frameInterval,
+  holdFrames,
+  percentile,
+} from './timing.ts';
 
 const HERE = join(import.meta.dir, '..');
 
@@ -29,9 +46,10 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const chromePath = findChrome();
-if (!chromePath) {
-  console.log('Chrome not found (set CHROME_PATH): example check SKIPPED');
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
+if (absent) {
+  console.log(`${absent}: example check SKIPPED`);
   process.exit(0);
 }
 
@@ -52,37 +70,9 @@ const devServer = DEV
   : undefined;
 
 // Build and serve the production bundle, as a user's app would ship it.
-const build = Bun.spawnSync(['bunx', 'vite', 'build', '--logLevel', 'error'], {
-  cwd: HERE,
-  stdout: 'inherit',
-  stderr: 'inherit',
-});
-if (build.exitCode !== 0) throw new Error('vite build failed');
-const DIST = join(HERE, 'dist');
-const TYPES: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-};
-const server = Bun.serve({
-  port: 0,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
-    const file = join(DIST, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(DIST) || !existsSync(file))
-      return new Response('not found', { status: 404 });
-    return new Response(Bun.file(file), {
-      headers: {
-        'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      },
-    });
-  },
-});
-const ORIGIN = DEV
-  ? `http://localhost:${DEV_PORT}`
-  : `http://127.0.0.1:${server.port}`;
+const DIST = buildExample(HERE);
+const server = serveFolder(DIST);
+const ORIGIN = DEV ? `http://localhost:${DEV_PORT}` : server.origin;
 if (DEV)
   for (let i = 0; i < 100; i++) {
     try {
@@ -91,41 +81,8 @@ if (DEV)
     await Bun.sleep(100);
   }
 
-const profile = mkdtempSync(join(tmpdir(), 'drawsmith-chrome-'));
-const chrome = Bun.spawn(
-  [
-    chromePath,
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--hide-scrollbars',
-    '--window-size=1400,900',
-    'about:blank',
-  ],
-  { stdout: 'ignore', stderr: 'ignore' }
-);
-
-let failures = 0;
-function check(name: string, ok: boolean, detail = ''): void {
-  if (!ok) failures++;
-  console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`
-  );
-}
-
-async function devtoolsPort(): Promise<number> {
-  const file = join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100; i++) {
-    if (existsSync(file)) {
-      const port = Number(readFileSync(file, 'utf8').split('\n')[0]);
-      if (port > 0) return port;
-    }
-    await Bun.sleep(100);
-  }
-  throw new Error('Chrome did not open its DevTools port');
-}
+const checks = createChecks(ENGINE);
+const { check } = checks;
 
 /** A flowchart of `n` nodes in rows of three, each feeding the next row. */
 function flowchart(n: number, run: number): string {
@@ -141,79 +98,120 @@ function flowchart(n: number, run: number): string {
   return lines.join('\n');
 }
 
-try {
-  const port = await devtoolsPort();
-  const targets = (await (
-    await fetch(`http://127.0.0.1:${port}/json/list`)
-  ).json()) as { type: string; webSocketDebuggerUrl: string }[];
-  const target = targets.find(t => t.type === 'page');
-  if (!target) throw new Error('no page target');
-  const cdp = await Cdp.open(target.webSocketDebuggerUrl);
-  console.log(
-    ((await cdp.send('Browser.getVersion')) as { product: string }).product
-  );
+/**
+ * Run in every page before its own scripts; in a page opened with
+ * `?first-paint` it reads, after each frame is drawn, where each diagram's
+ * first nodes sit within its svg and the svg's size, for four seconds from
+ * the start, into `window.__firstPaint`. A message posted from an animation
+ * frame callback arrives after that frame is drawn, so what it reads is
+ * what was painted.
+ */
+const FIRST_PAINT = `(() => {
+  if (!location.search.includes('first-paint')) return;
+  const frames = [];
+  window.__firstPaint = frames;
+  const t0 = performance.now();
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => {
+    const views = [];
+    for (const root of document.querySelectorAll('.ds-view')) {
+      const svg = root.querySelector('svg');
+      const nodes = svg ? svg.querySelectorAll('[data-kind="node"]') : [];
+      if (!svg || nodes.length === 0) { views.push(null); continue; }
+      const s = svg.getBoundingClientRect();
+      const places = {};
+      for (const n of [...nodes].slice(0, 12)) {
+        const r = n.getBoundingClientRect();
+        places[n.getAttribute('data-id')] = [r.left - s.left, r.top - s.top, r.width, r.height];
+      }
+      views.push({ size: [s.width, s.height], places });
+    }
+    const t = performance.now() - t0;
+    frames.push({ t, views });
+    if (t < 4000) requestAnimationFrame(tick);
+  };
+  const tick = () => ch.port2.postMessage(0);
+  requestAnimationFrame(tick);
+})()`;
 
-  const errors: string[] = [];
-  cdp.on('Runtime.exceptionThrown', p => {
-    const d = p.exceptionDetails as {
-      text: string;
-      exception?: { description?: string };
-    };
-    errors.push(d.exception?.description ?? d.text);
-  });
-  cdp.on('Runtime.consoleAPICalled', p => {
-    if (p.type === 'error' || p.type === 'warning')
-      errors.push(
-        `console.${p.type}: ${(
-          p.args as { value?: unknown; description?: string }[]
-        )
-          .map(a => String(a.value ?? a.description))
-          .join(' ')}`
-      );
-  });
-  cdp.on('Log.entryAdded', p => {
-    const e = p.entry as { level: string; text: string; url?: string };
-    if (e.level === 'error') errors.push(`${e.text} ${e.url ?? ''}`);
-  });
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Log.enable');
+/** One drawn line's text and the width the engine measured it at, in the
+ *  scene's units, for each element by kind and id. */
+type Measures = Record<string, { text: string; width: number }[]>;
 
-  async function evaluate<T>(expression: string): Promise<T> {
-    const r = (await cdp.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })) as { result: { value: T }; exceptionDetails?: unknown };
-    if (r.exceptionDetails)
-      throw new Error(`page error: ${JSON.stringify(r.exceptionDetails)}`);
-    return r.result.value;
+/** The width the engine gives every line it draws for `source`, measured
+ *  here with the same font tables the page measures with. */
+async function measuredLines(source: string): Promise<Measures> {
+  const core = '../../../packages/core/src';
+  const [{ fromMermaid }, { measure }, { createTableMeasurer }, faces, shapes] =
+    await Promise.all([
+      import(`${core}/mermaid/index.ts`),
+      import(`${core}/svg/index.ts`),
+      import(`${core}/text/index.ts`),
+      import(`${core}/text/faces/default.ts`),
+      import(`${core}/shapes/index.ts`),
+    ]);
+  const read = fromMermaid(source);
+  if (read.status !== 'ok') return {};
+  const m = measure(read.doc, {
+    shapes: shapes.defaultShapeRegistry,
+    measurer: createTableMeasurer(faces.DEFAULT_FACES),
+  }) as import('../../../packages/core/src/svg/index.ts').Measured;
+  type Block = { lines: string[]; widths: number[] } | undefined;
+  const out: Measures = {};
+  const add = (key: string, ...blocks: Block[]) => {
+    out[key] ??= [];
+    const list = out[key];
+    for (const b of blocks)
+      b?.lines.forEach((text, i) => {
+        list.push({ text, width: b.widths[i] ?? 0 });
+      });
+  };
+  for (const n of m.nodes) {
+    add(`node:${n.id}`, n.label, n.stereotype, n.guard, ...(n.branches ?? []));
+    for (const c of n.compartments ?? [])
+      for (const row of c.rows)
+        for (const cell of row) add(`node:${n.id}`, cell);
   }
+  for (const e of m.edges) add(`edge:${e.id}`, e.label, e.fromLabel, e.toLabel);
+  for (const g of m.groups) {
+    add(`group:${g.id}`, g.title);
+    for (const cut of g.cuts ?? [])
+      out[`group:${g.id}`]?.push({ text: cut.text, width: cut.w });
+  }
+  return out;
+}
+
+let driver: Driver | undefined;
+const stopWatchdog = startWatchdog('check.ts', async () => {
+  await driver?.close();
+  server.stop();
+  devServer?.kill();
+  rmSync(DIST, { recursive: true, force: true });
+});
+try {
+  driver = await openBrowser(ENGINE, { width: 1400, height: 900 });
+  const browser = driver;
+  console.log(browser.version);
+  const errors = browser.errors;
+  await browser.addInitScript(FRAME_START);
+  await browser.addInitScript(FIRST_PAINT);
+
+  const evaluate = <T>(expression: string): Promise<T> =>
+    browser.evaluate<T>(expression);
 
   const settle = () =>
     evaluate(
       'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
     );
 
-  async function until(expression: string, ms = 10_000): Promise<boolean> {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await evaluate<boolean>(expression)) return true;
-      await Bun.sleep(25);
-    }
-    return false;
-  }
+  const until = waitInPage(evaluate);
 
   async function shot(
     name: string,
     clip?: { x: number; y: number; width: number; height: number }
   ) {
     await settle();
-    const r = (await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-      ...(clip ? { clip: { ...clip, scale: 2 } } : {}),
-    })) as { data: string };
-    await Bun.write(join(shots, `${name}.png`), Buffer.from(r.data, 'base64'));
+    await Bun.write(join(shots, `${name}.png`), await browser.screenshot(clip));
   }
 
   const PLAY = '.canvas .ds-view';
@@ -223,9 +221,13 @@ try {
     );
 
   /** The view of a diagram, read back from its transform. */
-  async function view(
-    sel: string
-  ): Promise<{ x: number; y: number; zoom: number; scrollY: number }> {
+  interface View {
+    x: number;
+    y: number;
+    zoom: number;
+    scrollY: number;
+  }
+  async function view(sel: string): Promise<View> {
     await settle();
     return evaluate(`(() => {
       const g = document.querySelector('${sel} svg > g');
@@ -240,14 +242,13 @@ try {
     );
   }
 
-  const wheel = (x: number, y: number, deltaX: number, deltaY: number) =>
-    cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseWheel',
-      x,
-      y,
-      deltaX,
-      deltaY,
-    });
+  const wheel = (
+    x: number,
+    y: number,
+    deltaX: number,
+    deltaY: number,
+    modifiers?: number
+  ) => browser.wheel({ x, y }, deltaX, deltaY, modifiers);
   const newGesture = () => Bun.sleep(350);
 
   /** Labels drawn outside their node's box, by node id. */
@@ -263,6 +264,8 @@ try {
         // pixel of slack for antialiasing.
         const box = path.getBoundingClientRect();
         for (const t of g.querySelectorAll('text')) {
+          // Text too small to read is not drawn, so cannot overflow.
+          if (getComputedStyle(t).display === 'none') continue;
           const b = t.getBoundingClientRect();
           if (b.left < box.left - 1 || b.right > box.right + 1)
             out.push(g.dataset.id + ': ' + t.textContent + ' (' + b.width.toFixed(1) + ' in ' + box.width.toFixed(1) + ')');
@@ -276,7 +279,42 @@ try {
     await evaluate(
       `(() => { const t = document.querySelector('textarea'); t.focus(); t.select(); })()`
     );
-    await cdp.send('Input.insertText', { text });
+    await browser.insertText(text);
+  }
+
+  /** The picture in a view as text, each element's attributes in name
+   *  order: an element kept from the drawing before lists an attribute it
+   *  gained last, which changes nothing a reader sees. */
+  const pictureOf = (sel: string) =>
+    `(() => { const g = document.querySelector('${sel} svg > g'); const write = el => '<' + el.tagName + [...el.attributes].map(a => ' ' + a.name + '="' + a.value + '"').sort().join('') + '>' + [...el.childNodes].map(n => n.nodeType === 1 ? write(n) : n.textContent).join('') + '</' + el.tagName + '>'; return g.getAttribute('transform') + '\\n' + [...g.children].map(write).join(''); })()`;
+
+  /** Where two texts first differ, with a little of each. */
+  const difference = (a: string, b: string): string => {
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return `at ${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 60))} vs ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 60))}`;
+  };
+
+  /**
+   * Shows another sample (or, with no label, the text typed by `change`)
+   * and waits until it is drawn: until the picture is not the one before
+   * and nothing is busy. Waiting for the busy mark alone could read the
+   * page before it was set.
+   */
+  async function showSample(
+    label: string | null,
+    change?: () => Promise<void>
+  ) {
+    await evaluate(`(() => { window.__shown = ${pictureOf(PLAY)}; })()`);
+    if (label)
+      await evaluate(
+        `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
+      );
+    await change?.();
+    await until(
+      `!document.querySelector('${PLAY}').hasAttribute('aria-busy') && ${pictureOf(PLAY)} !== window.__shown`
+    );
+    await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
   }
 
   // Load.
@@ -285,14 +323,14 @@ try {
     // On its first visit Vite's dev server may find dependencies to
     // optimise and reload the page halfway; let that happen before
     // anything is checked.
-    await cdp.send('Page.navigate', { url: ORIGIN });
+    await browser.goto(ORIGIN);
     await until(
       `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
     );
     await Bun.sleep(1500);
     errors.length = 0;
   }
-  await cdp.send('Page.navigate', { url: ORIGIN });
+  await browser.goto(ORIGIN);
   const loaded = await until(
     `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
   );
@@ -350,6 +388,105 @@ try {
   );
   const over = await overflowing(PLAY);
   check('no label overflows its node', over.length === 0, over.join('; '));
+  const loadedPicture = await evaluate<string>(pictureOf(PLAY));
+
+  // The first paint: the diagrams appear where they stay. Their first
+  // render is a still picture fitted by its viewBox, and the viewport takes
+  // over from it; every frame from the first with nodes is read after it
+  // was drawn, and nothing may move within its svg, nor the svg change size.
+  console.log('\nfirst paint');
+  await browser.goto(`${ORIGIN}/?first-paint`);
+  await until(
+    'window.__firstPaint?.length > 0 && window.__firstPaint.at(-1).t >= 4000',
+    WAIT_MS
+  );
+  const painted = await evaluate<
+    {
+      t: number;
+      views: ({
+        size: [number, number];
+        places: Record<string, number[]>;
+      } | null)[];
+    }[]
+  >('window.__firstPaint');
+  const viewCount = Math.max(0, ...painted.map(f => f.views.length));
+  const firstPaint: string[] = [];
+  let paintedOk = viewCount === 4;
+  for (let v = 0; v < viewCount; v++) {
+    const seen = painted
+      .map(f => ({ t: f.t, view: f.views[v] }))
+      .filter(f => f.view);
+    const start = seen[0];
+    if (!start?.view) {
+      paintedOk = false;
+      firstPaint.push(`view ${v}: never drawn`);
+      continue;
+    }
+    let moved = 0;
+    let resized = 0;
+    for (const f of seen) {
+      const view = f.view as NonNullable<typeof f.view>;
+      resized = Math.max(
+        resized,
+        Math.abs(view.size[0] - start.view.size[0]),
+        Math.abs(view.size[1] - start.view.size[1])
+      );
+      for (const [id, p] of Object.entries(start.view.places)) {
+        const q = view.places[id];
+        if (!q) continue;
+        moved = Math.max(moved, ...p.map((x, i) => Math.abs(x - (q[i] ?? x))));
+      }
+    }
+    if (moved > 0.5 || resized > 0.5) paintedOk = false;
+    firstPaint.push(
+      `view ${v}: first drawn at ${start.t.toFixed(0)} ms, ${seen.length} frames after, nodes moved ${moved.toFixed(2)} px, svg resized ${resized.toFixed(2)} px`
+    );
+  }
+  check(
+    'the first paint of each diagram is where it stays: the viewport takes over without a jump',
+    paintedOk,
+    `${painted.length} frames read; ${firstPaint.join('; ')}`
+  );
+
+  // The page's fonts: the engine measures labels with its own font tables,
+  // so nothing about the drawing may wait for or change with the page's
+  // fonts. With every font file held back, the diagram is drawn before the
+  // fonts arrive, and it is the same picture as with fonts, before and
+  // after they load.
+  if (!DEV) {
+    console.log('\nfonts');
+    server.delayFonts(4000);
+    await browser.goto(`${ORIGIN}/?fonts-late`);
+    await until(
+      `document.querySelector('${PLAY}')?.dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+    );
+    await settle();
+    const early = await evaluate<{ picture: string; loaded: boolean }>(
+      `({ picture: ${pictureOf(PLAY)}, loaded: [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Inter Arabic' && f.status === 'loaded') })`
+    );
+    await evaluate('document.fonts.ready.then(() => true)');
+    await settle();
+    const late = await evaluate<string>(pictureOf(PLAY));
+    server.delayFonts(0);
+    check(
+      'the diagram is drawn before the page fonts arrive, and they change nothing',
+      !early.loaded &&
+        early.picture === loadedPicture &&
+        late === loadedPicture,
+      early.loaded
+        ? 'the fonts had arrived before the drawing'
+        : early.picture !== loadedPicture
+          ? `before the fonts: ${difference(early.picture, loadedPicture)}`
+          : late !== loadedPicture
+            ? `after the fonts: ${difference(late, loadedPicture)}`
+            : ''
+    );
+    await browser.goto(ORIGIN);
+    await until(
+      `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
+    );
+    await evaluate('document.fonts.ready.then(() => true)');
+  }
 
   // Pan and zoom in the playground, which the host gives a height.
   console.log('\npan and zoom');
@@ -358,18 +495,26 @@ try {
   const cy = box.y + box.height / 2;
   let a = await view(PLAY);
   const first = a;
-  await cdp.send('Input.synthesizePinchGesture', {
-    x: cx,
-    y: cy,
-    scaleFactor: 4,
-    gestureSourceType: 'mouse',
-  });
+  // Chrome reports a trackpad pinch as a wheel with Ctrl held, which its
+  // protocol can make; Safari reports one as gesture events, which no
+  // driver of WebKit can make from a trackpad. Without a pinch, the swipe
+  // below is tried on a diagram zoomed by Ctrl and the wheel instead.
+  if (browser.pinch) {
+    await browser.pinch({ x: cx, y: cy }, 4);
+    const pinched = await view(PLAY);
+    check(
+      'a pinch zooms the diagram',
+      pinched.zoom > a.zoom * 1.8 && pinched.scrollY === a.scrollY,
+      `zoom ${a.zoom.toFixed(3)} -> ${pinched.zoom.toFixed(3)}`
+    );
+  } else {
+    checks.notDriven(
+      'a pinch zooms the diagram',
+      'Playwright makes no trackpad pinch; the Ctrl wheel and the gesture events below stand in'
+    );
+    for (let i = 0; i < 6; i++) await wheel(cx, cy, 0, -25, CTRL);
+  }
   let b = await view(PLAY);
-  check(
-    'a pinch zooms the diagram',
-    b.zoom > a.zoom * 1.8 && b.scrollY === a.scrollY,
-    `zoom ${a.zoom.toFixed(3)} -> ${b.zoom.toFixed(3)}`
-  );
   await newGesture();
   a = b;
   await wheel(cx, cy, 40, 60);
@@ -390,6 +535,63 @@ try {
     Math.abs(fitted.zoom - first.zoom) < 0.01,
     `zoom ${fitted.zoom.toFixed(3)}`
   );
+
+  // Ctrl with the wheel zooms about the pointer: a mouse wheel with Ctrl
+  // held, and a trackpad pinch in Chrome and Firefox. Safari reports a
+  // trackpad pinch as gesturestart, gesturechange and gestureend instead,
+  // with the scale since the start, and the viewport reads those too. No
+  // driver makes those from a trackpad, so the page makes them here: that
+  // holds the viewport's handling of them, not Safari's delivery.
+  console.log('\nwheel and pinch');
+  const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.4 };
+  /** How far the content point under `at` moved on screen from one view
+   *  to the next, in pixels. */
+  const drift = (p: View, q: View): number => {
+    const lx = at.x - box.x;
+    const ly = at.y - box.y;
+    const ux = (lx - p.x) / p.zoom;
+    const uy = (ly - p.y) / p.zoom;
+    return Math.hypot(ux * q.zoom + q.x - lx, uy * q.zoom + q.y - ly);
+  };
+  await newGesture();
+  let v0 = await view(PLAY);
+  for (let i = 0; i < 4; i++) await wheel(at.x, at.y, 0, -25, CTRL);
+  let v1 = await view(PLAY);
+  check(
+    'Ctrl with the wheel zooms in about the pointer',
+    v1.zoom > v0.zoom * 2 && drift(v0, v1) < 1 && v1.scrollY === v0.scrollY,
+    `zoom ${v0.zoom.toFixed(3)} -> ${v1.zoom.toFixed(3)}, the point under the pointer moved ${drift(v0, v1).toFixed(2)} px`
+  );
+  await evaluate(`document.querySelector('.zoom .fit').click()`);
+  await Bun.sleep(300);
+  await newGesture();
+  v0 = await view(PLAY);
+  await evaluate(`(() => {
+    const svg = document.querySelector('${PLAY} svg');
+    const make = (type, scale) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(e, {
+        scale: { value: scale },
+        clientX: { value: ${at.x} },
+        clientY: { value: ${at.y} },
+      });
+      return e;
+    };
+    svg.dispatchEvent(make('gesturestart', 1));
+    svg.dispatchEvent(make('gesturechange', 1.5));
+    // Safari may send a wheel with Ctrl alongside; it must not count twice.
+    svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -25, ctrlKey: true, clientX: ${at.x}, clientY: ${at.y}, bubbles: true, cancelable: true }));
+    svg.dispatchEvent(make('gesturechange', 2.5));
+    svg.dispatchEvent(make('gestureend', 2.5));
+  })()`);
+  v1 = await view(PLAY);
+  check(
+    "Safari's pinch, as gesture events, zooms about the pointer and ignores a wheel mixed in",
+    Math.abs(v1.zoom / v0.zoom - 2.5) < 0.01 && drift(v0, v1) < 1,
+    `zoom ${v0.zoom.toFixed(3)} -> ${v1.zoom.toFixed(3)} (${(v1.zoom / v0.zoom).toFixed(3)} times), the point under the pointer moved ${drift(v0, v1).toFixed(2)} px`
+  );
+  await evaluate(`document.querySelector('.zoom .fit').click()`);
+  await Bun.sleep(300);
 
   // Theme.
   console.log('\ntheme');
@@ -430,10 +632,7 @@ try {
     ['05-nested', 'Nested subgraphs'],
     ['12-icons', 'Architecture with icons'],
   ] as const) {
-    await evaluate(
-      `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(id)}).click()`
-    );
-    await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+    await showSample(id);
     await evaluate('document.fonts.ready.then(() => true)');
     const o = await overflowing(PLAY);
     check(`${id}: no label overflows its node`, o.length === 0, o.join('; '));
@@ -450,23 +649,13 @@ try {
     await shot(name);
   }
   // A close look at Arabic labels, at the natural size.
-  await evaluate(
-    `[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Arabic and English').click()`
-  );
-  await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+  await showSample('Arabic and English');
   await evaluate(`document.querySelector('.zoom .percent').click()`);
   await Bun.sleep(300);
   await shot('06-arabic-actual-size', await rect(`${PLAY}`));
   await evaluate(
     `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === 'Light').click()`
   );
-
-  /** Where two texts first differ, with a little of each. */
-  const difference = (a: string, b: string): string => {
-    let i = 0;
-    while (i < a.length && a[i] === b[i]) i++;
-    return `at ${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 60))} vs ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 60))}`;
-  };
 
   // Streaming: "Stream it" feeds the sample to the diagram a few characters
   // at a time, at 60 tokens a second, as a model's reply arrives. Every
@@ -477,10 +666,7 @@ try {
   // of its own, so every type is drawn once in the built page.
   console.log('\nevery diagram type');
   for (const label of ['Sequence: OAuth', 'Class', 'ER', 'State', 'Mind map']) {
-    await evaluate(
-      `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
-    );
-    await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+    await showSample(label);
     const drawn = await evaluate<{ status: string; nodes: number }>(
       `({ status: document.querySelector('${PLAY}').dataset.status, nodes: document.querySelectorAll('${PLAY} [data-kind="node"]').length })`
     );
@@ -491,86 +677,224 @@ try {
     );
   }
 
+  // Text fits: the engine measures every line with its own font tables,
+  // and the browser sets the same line with the page's fonts. Each drawn
+  // line may be no wider than the engine measured it, by more than a pixel
+  // and a half at 100%, and a node's lines sit inside its shape. Long and
+  // right-to-left labels, mixed scripts, digits and ligatures are where a
+  // browser's text layout would show.
+  console.log('\ntext fits');
+  const LONG_AND_RTL = [
+    'flowchart LR',
+    '  a[A deliberately long label that wraps onto several lines inside its box, with WWW and mmm and iii]',
+    '  b[تسجيل الدخول إلى الحساب ثم التحقق من الهوية برسالة نصية قصيرة]',
+    '  c[Mixed: العربية and English in one label, with digits 2026 and ١٢٣]',
+    '  d{هل البيانات صحيحة؟}',
+    '  e([Office ligatures and kerning: affine, efficient, AVATAR, Wolf, Type])',
+    '  a --> b --> c --> d',
+    '  d -->|نعم، تابع إلى الخطوة التالية| e',
+    '  d -->|No, go back and fix the long input| a',
+  ].join('\n');
+  for (const [name, chip] of [
+    ['Arabic and English', 'Arabic and English'],
+    ['Checkout flow', 'Checkout flow'],
+    ['Sequence: OAuth', 'Sequence: OAuth'],
+    ['long and right-to-left labels', null],
+  ] as const) {
+    await showSample(chip, chip ? undefined : () => type(LONG_AND_RTL));
+    await evaluate(`document.querySelector('.zoom .percent').click()`);
+    await Bun.sleep(400);
+    await settle();
+    const source = await evaluate<string>(
+      "document.querySelector('textarea').value"
+    );
+    const measured = await measuredLines(source);
+    const drawn = await evaluate<
+      {
+        key: string;
+        text: string;
+        width: number;
+        zoom: number;
+        outside: number;
+      }[]
+    >(`(() => {
+      const g = document.querySelector('${PLAY} svg > g');
+      const zoom = +/scale\\(([-\\d.e]+)\\)/.exec(g.getAttribute('transform'))[1];
+      const out = [];
+      const span = document.createElement('span');
+      span.style.cssText = 'position: absolute; left: 0; top: 0; white-space: pre; visibility: hidden; unicode-bidi: plaintext';
+      document.body.append(span);
+      for (const t of g.querySelectorAll('text')) {
+        const item = t.closest('[data-kind]');
+        if (!item || !t.textContent) continue;
+        const kind = item.getAttribute('data-kind');
+        // How far the line's box reaches outside its node's shape, on
+        // screen; zero inside.
+        let outside = 0;
+        const shape = kind === 'node' ? item.querySelector('.ds-shape path') : null;
+        if (shape) {
+          const s = shape.getBoundingClientRect();
+          const b = t.getBoundingClientRect();
+          outside = Math.max(0, s.left - b.left, b.right - s.right, s.top - b.top, b.bottom - s.bottom);
+        }
+        // The width the browser sets the line at: the same text in the
+        // same font, laid out as HTML. WebKit's SVG text metrics are no
+        // use here, though it draws SVG text as it sets HTML: its
+        // getComputedTextLength and getBBox give the advances before
+        // kerning, and its glyph extents overlap where Arabic letters join.
+        const style = getComputedStyle(t);
+        span.style.fontFamily = style.fontFamily;
+        span.style.fontSize = style.fontSize;
+        span.style.fontWeight = style.fontWeight;
+        span.style.fontStyle = style.fontStyle;
+        span.style.letterSpacing = style.letterSpacing;
+        span.textContent = t.textContent;
+        const width = span.getBoundingClientRect().width;
+        out.push({ key: kind + ':' + item.getAttribute('data-id'), text: t.textContent, width, zoom, outside });
+      }
+      span.remove();
+      return out;
+    })()`);
+    let wider = 0;
+    let narrower = 0;
+    let outside = 0;
+    const problems: string[] = [];
+    for (const line of drawn) {
+      const known = measured[line.key]?.find(m => m.text === line.text);
+      if (!known) {
+        problems.push(`${line.key} "${line.text}" was not measured`);
+        continue;
+      }
+      // On screen, in pixels.
+      const over = (line.width - known.width) * line.zoom;
+      wider = Math.max(wider, over);
+      narrower = Math.max(narrower, -over);
+      outside = Math.max(outside, line.outside);
+      if (over > 1.5)
+        problems.push(
+          `${line.key} "${line.text}" drawn ${over.toFixed(2)} px wider than measured`
+        );
+      if (line.outside > 1)
+        problems.push(
+          `${line.key} "${line.text}" reaches ${line.outside.toFixed(2)} px outside its node`
+        );
+    }
+    check(
+      `${name}: every line is drawn no wider than measured, inside its node`,
+      drawn.length > 0 && problems.length === 0,
+      `${drawn.length} lines; widest over ${wider.toFixed(2)} px, narrowest under ${narrower.toFixed(2)} px, furthest outside ${outside.toFixed(2)} px${problems.length ? `; ${problems.slice(0, 4).join('; ')}` : ''}`
+    );
+    if (!chip) await shot('16-long-and-rtl');
+  }
+
   console.log('\nstreaming');
+  interface Streamed {
+    frames: number[];
+    /** The largest move of a node between two frames, in pixels, and
+     *  whose: the smaller of its move on screen and its move in the
+     *  diagram at the view's zoom. */
+    jump: number;
+    at: string;
+    /** The same on screen, the view following the bounds included. */
+    screen: number;
+    screenAt: string;
+    drawn: number;
+    animations: number;
+  }
+  /** Presses "Stream it" and reads every node's place every frame until
+   *  the drawing has rested for two and a half seconds. */
+  const STREAM = `new Promise(resolve => {
+    const root = document.querySelector('${PLAY}');
+    const button = document.querySelector('[data-testid=stream]');
+    // A node's place is its top left corner. A box that grows round where
+    // it was as text arrives (a fragment taking another message, maybe
+    // further left) is drawn at once where it is and has not jumped.
+    // Each place is read twice: on screen, and in the diagram (its
+    // drawing's box carried by any glide on it) at the view's zoom, which
+    // leaves out the view following the growing bounds.
+    const places = () => {
+      const out = new Map();
+      const view = root.querySelector('svg > g');
+      const zoom = view ? +(/scale(([-d.e]+))/.exec(view.getAttribute('transform') ?? '')?.[1] ?? 1) : 1;
+      for (const g of root.querySelectorAll('[data-kind="node"]')) {
+        const r = g.getBoundingClientRect();
+        const bb = g.getBBox();
+        const t = getComputedStyle(g).transform;
+        const m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
+        out.set(g.dataset.id + ' ' + g.getAttribute('class'), [r.left, r.top, r.right, r.bottom, (bb.x * m.a + m.e) * zoom, (bb.y * m.d + m.f) * zoom]);
+      }
+      return out;
+    };
+    const frames = [];
+    let last = 0;
+    let before = places();
+    let jump = 0;
+    let at = '';
+    let screen = 0;
+    let screenAt = '';
+    let quietSince = 0;
+    let drawn = 0;
+    // Animations running at once, at most: a glide is one per item.
+    let animations = 0;
+    const tick = now => {
+      if (last) frames.push(now - last);
+      last = now;
+      const here = places();
+      // A frame the browser dropped carries two frames' movement; count
+      // the movement per sixtieth of a second.
+      const per = Math.max(1, (frames.at(-1) ?? 16.7) / 16.7);
+      const when = ' at frame ' + frames.length + ', ' + (frames.at(-1) ?? 0).toFixed(0) + ' ms after the one before';
+      for (const [id, [x, y, x1, y1, cx, cy]] of here) {
+        const p = before.get(id);
+        if (!p) continue;
+        if (x <= p[0] + 0.5 && y <= p[1] + 0.5 && x1 >= p[2] - 0.5 && y1 >= p[3] - 0.5 && (x1 - x > p[2] - p[0] + 0.5 || y1 - y > p[3] - p[1] + 0.5)) continue;
+        const s = Math.hypot(x - p[0], y - p[1]) / per;
+        if (s > screen) { screen = s; screenAt = id + when; }
+        // A jump is a move both on screen and in the drawing: a node the
+        // view keeps still has not jumped, nor has one carried only by
+        // the view.
+        const d = Math.min(s, Math.hypot(cx - p[4], cy - p[5]) / per);
+        if (d > jump) { jump = d; at = id + when; }
+      }
+      drawn = Math.max(drawn, here.size);
+      animations = Math.max(animations, document.getAnimations().length);
+      before = here;
+      const done = button.textContent === 'Stream it' && !root.hasAttribute('aria-busy');
+      if (!done) quietSince = 0;
+      else if (!quietSince) quietSince = now;
+      // The last drawing's movement, and the view's, last under two
+      // seconds.
+      if (quietSince && now - quietSince > 2500) return resolve({ frames, jump, at, screen, screenAt, drawn, animations });
+      requestAnimationFrame(tick);
+    };
+    button.click();
+    requestAnimationFrame(tick);
+  })`;
   const streamFrames: number[] = [];
+  let streamAnimations = 0;
   for (const [id, label] of [
     ['architecture', 'Architecture'],
     ['checkout', 'Checkout flow'],
     ['payment', 'Sequence: payment'],
   ] as const) {
-    await evaluate(
-      `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
-    );
-    await until(
-      `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
-    );
+    await showSample(label);
     await evaluate(`document.querySelector('.zoom .fit').click()`);
     await Bun.sleep(500);
     await settle();
-    // The picture as text, each element's attributes in name order: an
-    // element kept from the drawing before lists an attribute it gained
-    // last, which changes nothing a reader sees.
-    const picture = `(() => { const g = document.querySelector('${PLAY} svg > g'); const write = el => '<' + el.tagName + [...el.attributes].map(a => ' ' + a.name + '="' + a.value + '"').sort().join('') + '>' + [...el.childNodes].map(n => n.nodeType === 1 ? write(n) : n.textContent).join('') + '</' + el.tagName + '>'; return g.getAttribute('transform') + '\\n' + [...g.children].map(write).join(''); })()`;
+    const picture = pictureOf(PLAY);
     const whole = await evaluate<string>(picture);
-    const run = await evaluate<{
-      frames: number[];
-      jump: number;
-      at: string;
-      drawn: number;
-    }>(`new Promise(resolve => {
-      const root = document.querySelector('${PLAY}');
-      const button = document.querySelector('[data-testid=stream]');
-      // A node's place is its top left corner: a box that grows as text
-      // arrives (a fragment taking another message) grows from there.
-      const places = () => {
-        const out = new Map();
-        for (const g of root.querySelectorAll('[data-kind="node"]')) {
-          const r = g.getBoundingClientRect();
-          out.set(g.dataset.id, [r.left, r.top]);
-        }
-        return out;
-      };
-      const frames = [];
-      let last = 0;
-      let before = places();
-      let jump = 0;
-      let at = '';
-      let quietSince = 0;
-      let drawn = 0;
-      const tick = now => {
-        if (last) frames.push(now - last);
-        last = now;
-        const here = places();
-        // A frame the browser dropped carries two frames' movement; count
-        // the movement per sixtieth of a second.
-        const per = Math.max(1, (frames.at(-1) ?? 16.7) / 16.7);
-        for (const [id, [x, y]] of here) {
-          const p = before.get(id);
-          if (!p) continue;
-          const d = Math.hypot(x - p[0], y - p[1]) / per;
-          if (d > jump) { jump = d; at = id + ' at frame ' + frames.length + ', ' + (frames.at(-1) ?? 0).toFixed(0) + ' ms after the one before'; }
-        }
-        drawn = Math.max(drawn, here.size);
-        before = here;
-        const done = button.textContent === 'Stream it' && !root.hasAttribute('aria-busy');
-        if (!done) quietSince = 0;
-        else if (!quietSince) quietSince = now;
-        // The last drawing's movement, and the view's, last under two
-        // seconds.
-        if (quietSince && now - quietSince > 2500) return resolve({ frames, jump, at, drawn });
-        requestAnimationFrame(tick);
-      };
-      button.click();
-      requestAnimationFrame(tick);
-    })`);
+    const run = await evaluate<Streamed>(STREAM);
     streamFrames.push(...run.frames);
+    streamAnimations = Math.max(streamAnimations, run.animations);
     // A node that glides moves at most about 14 pixels a frame (see
-    // transition.ts), and the view following the diagram adds a little;
-    // twenty-four is a jump.
+    // transition.ts); twenty-four is a jump. The view following the
+    // growing bounds on its spring moves everything on screen as well,
+    // furthest at the far edge, and may hold still on screen what moved
+    // in the drawing; the move on screen alone is reported.
     check(
       `${id}: no node jumps while it streams`,
       run.jump <= 24,
-      `largest move between two frames ${run.jump.toFixed(1)} px (${run.at}), ${run.frames.length} frames`
+      `largest move between two frames ${run.jump.toFixed(1)} px (${run.at}); on screen, with the view following, ${run.screen.toFixed(1)} px (${run.screenAt}); ${run.frames.length} frames`
     );
     const after = await evaluate<string>(picture);
     check(
@@ -584,6 +908,225 @@ try {
     `     frames while streaming: median ${(streamFrames[Math.floor(streamFrames.length / 2)] ?? 0).toFixed(1)} ms, p95 ${(streamFrames[Math.ceil(streamFrames.length * 0.95) - 1] ?? 0).toFixed(1)} ms, worst ${(streamFrames.at(-1) ?? 0).toFixed(1)} ms over ${streamFrames.length} frames`
   );
   await shot('14-streamed');
+  // The reading below for reduced motion counts animations; here, with
+  // motion allowed, the same reading must see the glides.
+  check(
+    'with motion allowed, streamed nodes glide',
+    streamAnimations > 0,
+    `at most ${streamAnimations} animations running at once`
+  );
+
+  console.log('\nstreaming in place');
+  interface InPlace {
+    /** Moves of each node that moved while the text arrived. */
+    moves: Record<string, number>;
+    /** Each move's box before and after, by node. */
+    trail: Record<string, string[]>;
+    /** The longest of those moves, in canvas units, and whose. */
+    farthest: number;
+    farthestAt: string;
+    /** Pairs of nodes that passed each other while the text arrived. */
+    swaps: string[];
+    /** The furthest a node went from where the text ended to where it
+     *  rested, in canvas units: the fresh layout at the end. */
+    settled: number;
+    nodes: number;
+    /** What it was still waiting for when it gave up, if it did. */
+    stuck?: string;
+  }
+  /** Presses "Stream it" and reads every node's box every frame in the
+   *  diagram's own units, until the drawing has rested for two
+   *  and a half seconds. A move is a run of frames in which a node's box
+   *  goes somewhere that does not hold where it was; a box that only grows
+   *  (a fragment taking another message) has not moved. Gives up after
+   *  a minute and a half, or when reading the page throws, and says what
+   *  it was waiting for, so a stream that never rests fails its checks
+   *  rather than holding the run. */
+  const IN_PLACE = `new Promise(resolve => {
+    const root = document.querySelector('${PLAY}');
+    const button = document.querySelector('[data-testid=stream]');
+    // A node's box in the diagram's own units: its drawing's box, carried
+    // by the transform a glide animates on it. The view's own transform is
+    // not in it, so following the growing bounds moves nothing.
+    const boxes = () => {
+      const out = new Map();
+      for (const g of root.querySelectorAll('g.ds-node[data-kind="node"]')) {
+        const bb = g.getBBox();
+        const t = getComputedStyle(g).transform;
+        const m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
+        out.set(g.dataset.id, { x: bb.x * m.a + m.e, y: bb.y * m.d + m.f, w: bb.width * m.a, h: bb.height * m.d });
+      }
+      return out;
+    };
+    const E = 0.5;
+    const holds = (o, p) => o.x <= p.x + E && o.y <= p.y + E && o.x + o.w >= p.x + p.w - E && o.y + o.h >= p.y + p.h - E;
+    const side = (a, aw, b, bw) => a + aw <= b - E ? -1 : b + bw <= a - E ? 1 : 0;
+    const moves = {};
+    // Where each move began, as the box before and the box after it.
+    const trail = {};
+    const moving = new Set();
+    const from = new Map();
+    const order = new Map();
+    const swaps = new Set();
+    let farthest = 0;
+    let farthestAt = '';
+    let before = boxes();
+    let atEnd = null;
+    let ended = false;
+    let quietSince = 0;
+    let nodes = 0;
+    let over = false;
+    const finish = (here, stuck) => {
+      if (over) return;
+      over = true;
+      let settled = 0;
+      for (const [id, b] of here) {
+        const p = atEnd?.get(id);
+        if (p) settled = Math.max(settled, Math.abs(p.x - b.x) + Math.abs(p.y - b.y));
+      }
+      resolve({ moves, trail, farthest, farthestAt, swaps: [...swaps], settled, nodes, ...(stuck ? { stuck } : {}) });
+    };
+    setTimeout(() => finish(before, cleared ? 'the streamed drawing to rest for 2.5 s, which it had not done 90 s after Stream it was pressed (button says ' + JSON.stringify(button.textContent) + ', busy ' + root.hasAttribute('aria-busy') + ')' : 'the sample drawn before to be cleared when the stream began, which it had not been 90 s after Stream it was pressed'), 90000);
+    const tick = now => {
+      if (over) return;
+      try { step(now); } catch (error) { finish(before, 'reading node places every frame, which threw: ' + error); }
+    };
+    // The sample drawn before is on screen until the emptied text clears
+    // it; places are read from the first drawing of the stream on.
+    let cleared = false;
+    const step = now => {
+      const here = boxes();
+      if (!cleared) {
+        cleared = here.size === 0;
+        before = here;
+        if (!cleared) return requestAnimationFrame(tick);
+      }
+      nodes = Math.max(nodes, here.size);
+      const done = button.textContent === 'Stream it';
+      if (done && !ended) { ended = true; atEnd = here; }
+      if (!ended) {
+        for (const [id, b] of here) {
+          const p = before.get(id);
+          if (!p) continue;
+          const still = holds(b, p);
+          if (!still && !moving.has(id)) {
+            moving.add(id);
+            from.set(id, p);
+            moves[id] = (moves[id] ?? 0) + 1;
+            const r = q => [q.x, q.y, q.w, q.h].map(v => Math.round(v)).join(' ');
+            (trail[id] ??= []).push(r(p) + ' to ' + r(b));
+          } else if (still && moving.has(id)) {
+            moving.delete(id);
+            const f = from.get(id);
+            const d = Math.abs(p.x - f.x) + Math.abs(p.y - f.y);
+            if (d > farthest) { farthest = d; farthestAt = id; }
+          }
+        }
+        const ids = [...here.keys()];
+        for (let i = 0; i < ids.length; i++)
+          for (let j = i + 1; j < ids.length; j++) {
+            const p = here.get(ids[i]);
+            const q = here.get(ids[j]);
+            for (const [axis, s] of [['x', side(p.x, p.w, q.x, q.w)], ['y', side(p.y, p.h, q.y, q.h)]]) {
+              if (s === 0) continue;
+              const key = ids[i] + ' ' + ids[j] + ' ' + axis;
+              const was = order.get(key);
+              if (was !== undefined && was !== s) swaps.add(key);
+              order.set(key, s);
+            }
+          }
+      }
+      before = here;
+      const resting = done && !root.hasAttribute('aria-busy');
+      if (!resting) quietSince = 0;
+      else if (!quietSince) quietSince = now;
+      if (quietSince && now - quietSince > 2500) return finish(here);
+      requestAnimationFrame(tick);
+    };
+    button.click();
+    requestAnimationFrame(tick);
+  })`;
+  // How far a node may go in one move while the text arrives, in canvas
+  // units. A lifeline moves aside only by what a message label needs
+  // beyond the room it was given and the gaps after it could give back,
+  // a little in these samples; a mind map node moves only to clear a
+  // taller first child, part of a row.
+  // The block before ends on the payment sample, so the mind map goes
+  // first: showing a sample waits for the picture to change.
+  for (const [id, label, reach] of [
+    ['launch', 'Mind map', 24],
+    ['payment', 'Sequence: payment', 48],
+  ] as const) {
+    await showSample(label);
+    await evaluate(`document.querySelector('.zoom .fit').click()`);
+    await Bun.sleep(500);
+    await settle();
+    const picture = pictureOf(PLAY);
+    const whole = await evaluate<string>(picture);
+    const run = await evaluate<InPlace>(IN_PLACE);
+    check(
+      `${id}: streams and comes to rest`,
+      run.stuck === undefined && run.nodes > 0,
+      run.stuck ? `gave up waiting for ${run.stuck}` : `${run.nodes} nodes`
+    );
+    if (run.stuck !== undefined) continue;
+    const twice = Object.entries(run.moves).filter(([, n]) => n > 1);
+    const moved = Object.keys(run.moves).length;
+    check(
+      `${id}: no drawn node moves more than once while it streams`,
+      twice.length === 0,
+      `${moved} of ${run.nodes} nodes moved${twice.length ? `; more than once: ${twice.map(([n, k]) => `${n} x${k} (${run.trail[n]?.slice(0, 8).join('; ')})`).join(', ')}` : ''}`
+    );
+    check(
+      `${id}: no drawn node moves further than ${reach} while it streams`,
+      run.farthest <= reach,
+      `farthest ${run.farthest.toFixed(1)}${run.farthestAt ? ` (${run.farthestAt})` : ''}; to the fresh layout at the end ${run.settled.toFixed(1)}`
+    );
+    check(
+      `${id}: no two drawn nodes pass each other while it streams`,
+      run.swaps.length === 0,
+      run.swaps.slice(0, 6).join(', ')
+    );
+    const after = await evaluate<string>(picture);
+    check(
+      `${id}: the streamed picture ends as the whole text drawn at once`,
+      after === whole,
+      after === whole ? '' : difference(after, whole)
+    );
+  }
+
+  // A reader who prefers reduced motion sees nothing glide: no animation
+  // runs while a sample streams, and a zoom key lands in one frame.
+  console.log('\nreduced motion');
+  await browser.emulateMedia({ reducedMotion: 'reduce' });
+  await showSample('Architecture');
+  await evaluate(`document.querySelector('.zoom .fit').click()`);
+  await Bun.sleep(500);
+  await settle();
+  const still = await evaluate<Streamed>(STREAM);
+  check(
+    'with reduced motion, nothing glides while a sample streams',
+    still.animations === 0 && still.drawn > 0,
+    `at most ${still.animations} animations running at once over ${still.frames.length} frames`
+  );
+  await evaluate(
+    `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
+  );
+  const zoomKey: Key = { key: '+', code: 'Equal', keyCode: 187 };
+  const transformNow = `document.querySelector('${PLAY} svg > g').getAttribute('transform')`;
+  const before0 = await evaluate<string>(transformNow);
+  await browser.key('down', zoomKey);
+  await browser.key('up', zoomKey);
+  await settle();
+  const next = await evaluate<string>(transformNow);
+  await Bun.sleep(400);
+  const rested = await evaluate<string>(transformNow);
+  check(
+    'with reduced motion, a zoom key lands in one frame',
+    next !== before0 && next === rested,
+    `${before0} -> ${next} -> ${rested}`
+  );
+  await browser.emulateMedia({ reducedMotion: null });
 
   // Bad input.
   console.log('\nbad input');
@@ -599,6 +1142,11 @@ try {
   check('an unsupported type shows its state', unsupported);
   await shot('07-unsupported');
   await type('flowchart TD\n  a[Start --> b{{');
+  // Wait for the drawing the text starts, then for it to end: read at
+  // once, the page may not have taken the text in yet.
+  await until(
+    `document.querySelector('${PLAY}').hasAttribute('aria-busy') || document.querySelector('${PLAY}').dataset.status !== 'unsupported'`
+  );
   await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
   const status = await evaluate<string>(
     `document.querySelector('${PLAY}').dataset.status`
@@ -645,7 +1193,19 @@ try {
       `     ${n} nodes: ${times.map(t => `${Math.round(t)} ms`).join(', ')} (median ${Math.round(times[2] ?? 0)} ms)`
     );
     if (n === 200) {
+      // Fitted, 200 nodes are too small for their labels to be drawn;
+      // drawn anyway, at this size, they still fit.
+      const far = await evaluate<string | null>(
+        `document.querySelector('${PLAY} svg').getAttribute('data-far')`
+      );
+      await evaluate(
+        `document.querySelector('${PLAY} svg').removeAttribute('data-far')`
+      );
       const o = await overflowing(PLAY);
+      if (far)
+        await evaluate(
+          `document.querySelector('${PLAY} svg').setAttribute('data-far', '${far}')`
+        );
       check(
         '200 nodes: no label overflows',
         o.length === 0,
@@ -725,9 +1285,9 @@ try {
 
   // A large diagram: 2,000 services, laid out in the worker. At 100% only
   // what is near the view is kept in the page, and a pan holds 60 frames a
-  // second. The bar is loose (a median frame
-  // of 17.5 ms and one frame in twenty dropped), since headless Chrome on a
-  // busy machine is noisy; scripts/bench.ts measures it properly.
+  // second: each frame's work within the frame bar, and no more than one
+  // frame in twenty dropped at the display's rate. scripts/bench.ts
+  // measures it more closely.
   console.log('\nlarge diagram');
   await evaluate(
     `[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Large: 2,000 services').click()`
@@ -744,13 +1304,8 @@ try {
     await evaluate(
       `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
     );
-    for (const type of ['rawKeyDown', 'keyUp'])
-      await cdp.send('Input.dispatchKeyEvent', {
-        type,
-        key: '1',
-        code: 'Digit1',
-        windowsVirtualKeyCode: 49,
-      });
+    for (const type of ['down', 'up'] as const)
+      await browser.key(type, { key: '1', code: 'Digit1', keyCode: 49 });
     await Bun.sleep(600);
     await settle();
     const nearNodes = await nodeCount(PLAY);
@@ -759,72 +1314,313 @@ try {
       nearNodes > 0 && nearNodes < 500,
       `${nearNodes} of 2000`
     );
-    const frames = await evaluate<number[]>(`new Promise(resolve => {
-      const svg = document.querySelector('${PLAY} svg');
-      const r = svg.getBoundingClientRect();
-      const times = [];
-      let last = 0;
-      let i = 0;
-      const tick = now => {
-        if (last) times.push(now - last);
-        last = now;
-        if (i >= 240) return resolve(times);
-        const t = (i++ / 240) * 2 * Math.PI;
-        svg.dispatchEvent(new WheelEvent('wheel', {
-          deltaX: Math.cos(t) * 30, deltaY: Math.sin(t) * 30,
-          clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
-          bubbles: true, cancelable: true,
-        }));
+    // The work of each frame (from its start until the page is ready for
+    // the next task) is held to the frame bar, and the gaps between frames
+    // to the display's own rate, measured first: a browser driven at 30
+    // frames a second has 33 ms between frames however quick each is.
+    const pace = createPace(evaluate);
+    await pace.sample(30);
+    const interval = await frameInterval(evaluate);
+    let gaps: number[] = [];
+    const pan = await holdFrames(pace, async () => {
+      const run = await evaluate<{
+        gaps: number[];
+        busy: number[];
+      }>(`new Promise(resolve => {
+        const svg = document.querySelector('${PLAY} svg');
+        const r = svg.getBoundingClientRect();
+        const gaps = [];
+        const busy = [];
+        let last = 0;
+        let i = 0;
+        const tick = now => {
+          if (last) gaps.push(now - last);
+          last = now;
+          if (i >= 240) return resolve({ gaps, busy });
+          // From the start of the frame's first callback (see timing.ts).
+          const start = window.__frameStart || performance.now();
+          const ch = new MessageChannel();
+          ch.port1.onmessage = () => busy.push(performance.now() - start);
+          ch.port2.postMessage(0);
+          // Asked for before the wheel, so the next frame runs this first
+          // and the view's own work in that frame is timed with it.
+          requestAnimationFrame(tick);
+          // Round a circle, back to where it started.
+          const t = (i++ / 240) * 2 * Math.PI;
+          svg.dispatchEvent(new WheelEvent('wheel', {
+            deltaX: Math.cos(t) * 30, deltaY: Math.sin(t) * 30,
+            clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+            bubbles: true, cancelable: true,
+          }));
+        };
         requestAnimationFrame(tick);
+      })`);
+      gaps = run.gaps;
+      // At most one frame in twenty dropped, at the display's rate.
+      return {
+        busy: run.busy,
+        ok:
+          percentile(gaps, 50) <= interval * 1.05 &&
+          percentile(gaps, 95) <= interval * 2.05,
       };
-      requestAnimationFrame(tick);
-    })`);
-    frames.sort((x, y) => x - y);
-    const median = frames[Math.floor(frames.length / 2)] ?? 0;
-    const p95 = frames[Math.ceil(frames.length * 0.95) - 1] ?? 0;
+    });
     check(
       'panning 2,000 nodes at 100% holds 60 frames a second',
-      median <= 17.5 && p95 <= 34,
-      `median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, worst ${(frames.at(-1) ?? 0).toFixed(1)} ms over ${frames.length} frames`
+      pan.ok,
+      `work ${pan.detail}; gaps between frames median ${percentile(gaps, 50).toFixed(1)} ms, p95 ${percentile(gaps, 95).toFixed(1)} ms at a display interval of ${interval.toFixed(1)} ms`,
+      { timing: true }
     );
     await shot('13-large-at-100');
-    // Fit shows all of it, at a zoom far below the usual lowest: every
-    // item is in view, so nothing is culled. Time a slow pan there.
+    // Seen from far away the diagram draws less (see far.ts in the React
+    // package): labels go below 2.5 px on screen, and below 5 px nodes are
+    // merged with the edge lines into a few paths, only the node in the
+    // tab order kept as an element. The services' labels are 15 units and
+    // their nodes 56 tall, so labels go at a zoom of 1/6 and nodes merge at
+    // about 0.09, each with 8% of slack either way.
+    console.log('\nlarge diagram from far away');
+    const TEXT_AT = FAR_TEXT_PX / 15;
+    const BLOCK_AT = FAR_BLOCK_PX / 56;
+    const level = () =>
+      evaluate<string>(
+        `document.querySelector('${PLAY} svg').getAttribute('data-far') ?? '0'`
+      );
+    /** Zooms about the middle of the view with the wheel, a step a frame,
+     *  until the zoom is `z`, passing through every zoom between. */
+    const zoomAbout = (z: number) =>
+      evaluate(`new Promise(done => {
+        const svg = document.querySelector('${PLAY} svg');
+        const g = svg.querySelector(':scope > g');
+        const r = svg.getBoundingClientRect();
+        const step = () => {
+          const now = +/scale\\(([-\\d.e]+)\\)/.exec(g.getAttribute('transform'))[1];
+          const k = ${z} / now;
+          if (Math.abs(k - 1) < 1e-9) return done();
+          svg.dispatchEvent(new WheelEvent('wheel', {
+            deltaY: Math.max(-20, Math.min(20, -Math.log(k) * 100)), ctrlKey: true,
+            clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+            bubbles: true, cancelable: true,
+          }));
+          requestAnimationFrame(step);
+        };
+        step();
+      })`);
+    await zoomAbout(0.5);
+    await settle();
+    /** What is shown in the view: each item on screen and drawn, with
+     *  whether its text is, and the level. */
+    const shown = () =>
+      evaluate<string>(`(() => {
+        const svg = document.querySelector('${PLAY} svg');
+        const v = svg.getBoundingClientRect();
+        const out = [];
+        for (const g of svg.querySelectorAll('[data-kind]')) {
+          if (getComputedStyle(g).display === 'none') continue;
+          const r = g.getBoundingClientRect();
+          if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) continue;
+          const text = [...g.querySelectorAll('text')].some(t => getComputedStyle(t).display !== 'none');
+          out.push(g.getAttribute('class') + ':' + g.dataset.id + (text ? ':text' : ''));
+        }
+        const far = svg.querySelector('.ds-far');
+        const merged = far && getComputedStyle(far).display !== 'none';
+        return (svg.getAttribute('data-far') ?? '0') + (merged ? ' merged' : '') + '\\n' + out.sort().join('\\n');
+      })()`);
+    // Zooming out past every threshold and back gives the same picture,
+    // and no frame on the way is long: the merged drawing is made ahead,
+    // between frames, and a change of level only flips the stylesheet.
+    await zoomAbout(0.5);
+    await settle();
+    const before = await shown();
+    const sweep = await holdFrames(
+      pace,
+      async () => {
+        const run = await evaluate<{
+          busy: number[];
+          levels: string[];
+        }>(`new Promise(resolve => {
+          const svg = document.querySelector('${PLAY} svg');
+          const r = svg.getBoundingClientRect();
+          const busy = [];
+          const levels = [];
+          let i = 0;
+          const tick = () => {
+            if (i >= 180) return resolve({ busy, levels });
+            const start = window.__frameStart || performance.now();
+            const ch = new MessageChannel();
+            ch.port1.onmessage = () => {
+              busy.push(performance.now() - start);
+              levels.push(svg.getAttribute('data-far') ?? '0');
+            };
+            ch.port2.postMessage(0);
+            requestAnimationFrame(tick);
+            // 50% to 1% in 90 frames, and back.
+            svg.dispatchEvent(new WheelEvent('wheel', {
+              deltaY: (i++ < 90 ? 1 : -1) * ${(Math.log(50) / 90) * 100}, ctrlKey: true,
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+              bubbles: true, cancelable: true,
+            }));
+          };
+          requestAnimationFrame(tick);
+        })`);
+        await zoomAbout(0.5);
+        await settle();
+        return {
+          busy: run.busy,
+          ok: ['0', '1', '2'].every(l => run.levels.includes(l)),
+        };
+      },
+      { at: 100 }
+    );
+    const after = await shown();
+    check(
+      'a zoom out past every threshold and back gives the same picture',
+      after === before,
+      after === before
+        ? `${before.split('\n').length - 1} items in view`
+        : difference(before, after)
+    );
+    check(
+      'zooming from 50% to 1% and back crosses every level with no long frame (longest at or under 16.7 ms)',
+      sweep.ok,
+      sweep.detail.replace('p100', 'longest'),
+      { timing: true }
+    );
+
+    const stops: [number, string][] = [
+      [TEXT_AT * (1 - FAR_SLACK) * 1.03, '0'],
+      [TEXT_AT * (1 - FAR_SLACK) * 0.97, '1'],
+      [BLOCK_AT * (1 - FAR_SLACK) * 1.03, '1'],
+      [BLOCK_AT * (1 - FAR_SLACK) * 0.97, '2'],
+      [BLOCK_AT * (1 + FAR_SLACK) * 0.97, '2'],
+      [BLOCK_AT * (1 + FAR_SLACK) * 1.03, '1'],
+      [TEXT_AT * (1 + FAR_SLACK) * 0.97, '1'],
+      [TEXT_AT * (1 + FAR_SLACK) * 1.03, '0'],
+    ];
+    const levels: string[] = [];
+    for (const [z] of stops) {
+      await zoomAbout(z);
+      await settle();
+      levels.push(await level());
+    }
+    check(
+      'zooming out and back in, the level changes where the thresholds and their slack say',
+      levels.join(' ') === stops.map(([, l]) => l).join(' '),
+      stops.map(([z], i) => `${z.toFixed(4)}: ${levels[i]}`).join(', ')
+    );
+
+    // Fit shows all of it, at a zoom far below the usual lowest: merged.
     await evaluate(`document.querySelector('.zoom .fit').click()`);
     await Bun.sleep(600);
     await settle();
-    const all = await nodeCount(PLAY);
     const fit = await view(PLAY);
+    const merged = await evaluate<{
+      level: string | null;
+      nodes: number;
+      elements: number;
+      alone: number;
+      where: string;
+    }>(`(() => {
+      const svg = document.querySelector('${PLAY} svg');
+      let nodes = 0;
+      for (const p of svg.querySelectorAll('.ds-far [data-part="node"] path'))
+        if (p.getAttribute('fill') !== 'none') nodes += (p.getAttribute('d').match(/M/g) || []).length;
+      const alone = [...svg.querySelectorAll('[data-kind]')].filter(g => getComputedStyle(g).display !== 'none').length;
+      // Items kept in the page but not shown cost nothing to draw.
+      const shown = [...svg.querySelectorAll('*')].filter(e => {
+        const item = e.closest('[data-kind]');
+        return !item || getComputedStyle(item).display !== 'none';
+      });
+      const where = {};
+      for (const c of svg.querySelector('.ds-far')?.children ?? []) {
+        const k = (c.getAttribute('class') || '') + (c.dataset.part ? ':' + c.dataset.part : '') + (c.getAttribute('transform') ? ':moved' : '');
+        where[k] = (where[k] || 0) + 1;
+      }
+      return { level: svg.getAttribute('data-far'), nodes, elements: shown.length, alone, where: JSON.stringify(where) };
+    })()`);
     check(
-      'Fit shows all 2,000 services',
-      all === 2000 && fit.zoom < 0.1,
-      `${all} nodes drawn at zoom ${fit.zoom.toFixed(4)}`
+      'Fit shows all 2,000 services, merged into under 1,500 elements',
+      merged.level === '2' &&
+        merged.nodes >= 2000 &&
+        merged.elements < 1500 &&
+        fit.zoom < 0.1,
+      `level ${merged.level}, ${merged.nodes} node outlines in ${merged.elements} elements shown at zoom ${fit.zoom.toFixed(4)}, ${merged.alone} items drawn alone; ${merged.where}`
     );
     await shot('15-large-fitted');
-    const whole = await evaluate<number[]>(`new Promise(resolve => {
-      const svg = document.querySelector('${PLAY} svg');
-      const r = svg.getBoundingClientRect();
-      const times = [];
-      let last = 0;
-      let i = 0;
-      const tick = now => {
-        if (last) times.push(now - last);
-        last = now;
-        if (i >= 120) return resolve(times);
-        const t = (i++ / 120) * 2 * Math.PI;
-        svg.dispatchEvent(new WheelEvent('wheel', {
-          deltaX: Math.cos(t) * 4, deltaY: Math.sin(t) * 4,
-          clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
-          bubbles: true, cancelable: true,
-        }));
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    })`);
-    whole.sort((x, y) => x - y);
-    console.log(
-      `     panning all 2,000 services, fitted: median ${(whole[Math.floor(whole.length / 2)] ?? 0).toFixed(1)} ms, p95 ${(whole[Math.ceil(whole.length * 0.95) - 1] ?? 0).toFixed(1)} ms, worst ${(whole.at(-1) ?? 0).toFixed(1)} ms over ${whole.length} frames`
+
+    // The keyboard still walks the nodes: the one with focus is drawn as
+    // itself over the merged drawing, with its ring.
+    await evaluate(
+      `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
     );
+    const farWalk: string[] = [];
+    let farShown = true;
+    for (let i = 0; i < 4; i++) {
+      await browser.key('down', {
+        key: 'ArrowDown',
+        code: 'ArrowDown',
+        keyCode: 40,
+      });
+      await browser.key('up', {
+        key: 'ArrowDown',
+        code: 'ArrowDown',
+        keyCode: 40,
+      });
+      await settle();
+      const at = await evaluate<{ id: string | null; shown: boolean }>(`(() => {
+        const el = document.activeElement;
+        const item = el?.closest('[data-kind="node"]');
+        return { id: el?.getAttribute('data-focus') ?? null, shown: !!item && getComputedStyle(item).display !== 'none' && item.getBoundingClientRect().width > 0 && !!document.querySelector('${PLAY} .ds-focus-ring') };
+      })()`);
+      farWalk.push(at.id ?? '-');
+      farShown &&= at.shown;
+    }
+    check(
+      'at the far level the keyboard walks the nodes, each shown as itself with its ring',
+      farShown &&
+        (await level()) === '2' &&
+        new Set(farWalk).size === 4 &&
+        !farWalk.includes('-'),
+      farWalk.join(' ')
+    );
+    await evaluate('document.activeElement?.blur()');
+
+    // Panning and zooming the whole diagram, fitted, at 60 frames a second.
+    for (const kind of ['pan', 'zoom'] as const) {
+      const held = await holdFrames(pace, async () => {
+        const busy = await evaluate<number[]>(`new Promise(resolve => {
+          const svg = document.querySelector('${PLAY} svg');
+          const r = svg.getBoundingClientRect();
+          const busy = [];
+          let i = 0;
+          const tick = () => {
+            if (i >= 180) return resolve(busy.slice(2));
+            const start = window.__frameStart || performance.now();
+            const ch = new MessageChannel();
+            ch.port1.onmessage = () => busy.push(performance.now() - start);
+            ch.port2.postMessage(0);
+            requestAnimationFrame(tick);
+            const t = (i / 180) * 2 * Math.PI;
+            const k = i++;
+            // Round a circle, or in and back out (fitted is the lowest zoom).
+            svg.dispatchEvent(new WheelEvent('wheel', ${
+              kind === 'pan'
+                ? '{ deltaX: Math.cos(t) * 30, deltaY: Math.sin(t) * 30'
+                : '{ deltaY: k < 90 ? -6 : 6, ctrlKey: true'
+            },
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+              bubbles: true, cancelable: true,
+            }));
+          };
+          requestAnimationFrame(tick);
+        })`);
+        return { busy };
+      });
+      check(
+        `${kind === 'pan' ? 'panning' : 'zooming'} all 2,000 services, fitted, holds 60 frames a second`,
+        held.ok,
+        held.detail,
+        { timing: true }
+      );
+    }
   }
 
   // The article: the page scrolls over fitted diagrams.
@@ -910,14 +1706,14 @@ try {
   // Accessibility: the keyboard walk over the architecture sample, and axe
   // over the whole page (the playground and the article) in both themes.
   console.log('\naccessibility');
-  await cdp.send('Page.reload');
+  await browser.reload();
   await until(
     `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
   );
   const press = async (k: string, keyCode: number) => {
-    const base = { key: k, code: k, windowsVirtualKeyCode: keyCode };
-    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
-    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    const base: Key = { key: k, code: k, keyCode };
+    await browser.key('down', base);
+    await browser.key('up', base);
     await settle();
   };
   const focusedNode = () =>
@@ -985,37 +1781,207 @@ try {
   }
 
   // A narrow screen.
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-  });
-  await cdp.send('Page.reload');
+  await browser.setScreen({ width: 390, height: 844, scale: 2, mobile: true });
+  await browser.reload();
   await until(
     `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0`
   );
   await evaluate('window.scrollTo(0, 0)');
   await shot('11-phone');
-  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await browser.setScreen(null);
+
+  // Mermaid readers and the words a slow first drawing says. The page
+  // loads the Mermaid front end and, for each type it is given, that
+  // type's reader once; which file holds which reader is read from the
+  // built front end, which names each one beside its type. A first drawing
+  // that takes a while says what it is doing after half a second; a small
+  // one is drawn before that and says nothing.
+  console.log('\nmermaid readers and progress');
+  {
+    // The delay the viewer waits before it says anything.
+    const SAY_AFTER = 500;
+    const TYPES = [
+      'flowchart',
+      'sequence',
+      'class',
+      'er',
+      'state',
+      'mindmap',
+      'architecture',
+    ];
+    const readers: Record<string, string> = {};
+    for (const file of new Bun.Glob('*.js').scanSync(join(DIST, 'assets')))
+      for (const m of readFileSync(join(DIST, 'assets', file), 'utf8').matchAll(
+        /(\w+):\(\)=>\w+\(\(\)=>import\([`"']\.\/([^`"']+)[`"']\)/g
+      ))
+        if (TYPES.includes(m[1] as string))
+          readers[m[1] as string] = m[2] as string;
+    check(
+      'the built front end names a reader for each type',
+      TYPES.every(t => readers[t]),
+      JSON.stringify(readers)
+    );
+    const requested = () =>
+      evaluate<string[]>(
+        "performance.getEntriesByType('resource').map(e => e.name.split('/').pop())"
+      );
+    const readersIn = (files: string[]) =>
+      Object.entries(readers)
+        .map(
+          ([type, file]) =>
+            [type, files.filter(f => f === file).length] as const
+        )
+        .filter(([, n]) => n > 0);
+    await browser.goto(ORIGIN);
+    await until(
+      `document.querySelectorAll('${PLAY} [data-kind="node"]').length > 0 && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+    );
+    const atFirst = readersIn(await requested());
+    check(
+      'a page of flowcharts loads the flowchart reader and no other',
+      atFirst.length === 1 &&
+        atFirst[0]?.[0] === 'flowchart' &&
+        atFirst[0]?.[1] === 1,
+      atFirst.map(([t, n]) => `${t} x${n}`).join(', ') || 'none'
+    );
+    await showSample('Sequence: OAuth');
+    await showSample('Sequence: payment');
+    await showSample('Checkout flow');
+    await showSample('Sequence: OAuth');
+    const afterSequence = readersIn(await requested());
+    check(
+      'switching to sequence diagrams loads their reader once',
+      afterSequence.map(([t, n]) => `${t} x${n}`).join(', ') ===
+        'flowchart x1, sequence x1',
+      afterSequence.map(([t, n]) => `${t} x${n}`).join(', ')
+    );
+
+    // What the diagram shows and says, every time either changes, with the
+    // time since the page started, in a page opened with `?sample=`.
+    await browser.addInitScript(`(() => {
+      if (!location.search.includes('sample=')) return;
+      const seen = [];
+      window.__progress = seen;
+      let shown = null;
+      let said = null;
+      let status = null;
+      new MutationObserver(() => {
+        const root = document.querySelector('${PLAY}');
+        if (!root) return;
+        const words = root.querySelector('[data-ds-progress]')?.textContent ?? null;
+        const region = root.lastElementChild?.getAttribute('role') === 'status' ? root.lastElementChild.textContent : null;
+        const now = root.dataset.status;
+        if (words !== shown) seen.push({ t: performance.now(), shown: words });
+        if (region !== said) seen.push({ t: performance.now(), said: region });
+        if (now !== status) seen.push({ t: performance.now(), status: now });
+        shown = words;
+        said = region;
+        status = now;
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    })()`);
+    type Seen = {
+      t: number;
+      shown?: string | null;
+      said?: string | null;
+      status?: string;
+    };
+    const progressOf = () => evaluate<Seen[]>('window.__progress ?? []');
+
+    await browser.goto(`${ORIGIN}/?sample=checkout`);
+    await until(
+      `document.querySelector('${PLAY}')?.dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+    );
+    await Bun.sleep(SAY_AFTER + 200);
+    const small = await progressOf();
+    check(
+      'a small diagram is drawn without a word about it',
+      small.every(s => !s.shown && !s.said),
+      JSON.stringify(small.filter(s => s.shown || s.said))
+    );
+
+    const loadShots = argument('load-shots') ?? shots;
+    mkdirSync(loadShots, { recursive: true });
+    for (const theme of ['Light', 'Dark']) {
+      await browser.goto(`${ORIGIN}/?sample=large`);
+      await until("document.querySelectorAll('.segmented label').length > 0");
+      await evaluate(
+        `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === ${JSON.stringify(theme)}).click()`
+      );
+      const shown = await until(
+        `!!document.querySelector('${PLAY} [data-ds-progress]')`,
+        60_000
+      );
+      if (shown)
+        await Bun.write(
+          join(loadShots, `progress-${theme.toLowerCase()}.png`),
+          await browser.screenshot(await rect('.playground'))
+        );
+      const drawn = await until(
+        `document.querySelector('${PLAY}').dataset.status === 'ready' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`,
+        120_000
+      );
+      const seen = await progressOf();
+      const words = seen.flatMap(s => (s.shown ? [s.shown] : []));
+      const said = seen.flatMap(s => (s.said ? [s.said] : []));
+      const start = seen.find(s => s.shown)?.t ?? 0;
+      const ready = seen.find(s => s.status === 'ready')?.t ?? 0;
+      console.log(
+        `     ${theme.toLowerCase()}: ${seen
+          .filter(s => s.shown || s.status)
+          .map(s => `${Math.round(s.t)} ms ${s.shown ?? s.status}`)
+          .join(', ')}`
+      );
+      if (theme === 'Light') {
+        check(
+          'the large sample says what it is doing, step by step',
+          shown &&
+            drawn &&
+            words.length > 0 &&
+            words.every(w =>
+              /^(Reading the diagram|(Measuring|Laying out|Drawing) 2,000 nodes)…$/.test(
+                w
+              )
+            ) &&
+            words.includes('Laying out 2,000 nodes…'),
+          words.join(' | ')
+        );
+        check(
+          'a screen reader is told once',
+          said.length === 1 && said[0] === words[0],
+          said.join(' | ')
+        );
+        check(
+          'the words go once the diagram is drawn',
+          ready > start &&
+            (await evaluate<boolean>(
+              `!document.querySelector('${PLAY} [data-ds-progress]') && document.querySelector('${PLAY}').lastElementChild.textContent === ''`
+            )),
+          `words at ${Math.round(start)} ms, drawn at ${Math.round(ready)} ms`
+        );
+      }
+    }
+    await evaluate(
+      `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === 'Light').click()`
+    );
+  }
 
   check(
     'no console errors',
     errors.length === 0,
     errors.slice(0, 5).join(' | ')
   );
-  cdp.close();
 } catch (error) {
-  failures++;
+  checks.fail();
   console.error(error);
 } finally {
-  chrome.kill();
-  await chrome.exited;
-  server.stop(true);
+  stopWatchdog();
+  await driver?.close();
+  server.stop();
   devServer?.kill();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(DIST, { recursive: true, force: true });
 }
 
 console.log(`\nscreenshots: ${shots}`);
-console.log(failures ? `${failures} failed` : 'all passed');
-process.exit(failures ? 1 : 0);
+console.log(`${ENGINE_NAME[ENGINE]}: ${checks.summary()}`);
+console.log(checks.failures() ? `${checks.failures()} failed` : 'all passed');
+process.exit(checks.failures() ? 1 : 0);

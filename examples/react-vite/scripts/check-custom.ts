@@ -16,18 +16,24 @@
 //   bun scripts/check-custom.ts            (from examples/react-vite)
 //   bun scripts/check-custom.ts --shots /some/folder
 
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Point } from '@drawsmith/core';
-import { Cdp, findChrome } from './chrome.ts';
+import {
+  type Driver,
+  ENGINE_NAME,
+  engineArgument,
+  type Key,
+  type MouseOptions,
+  missing,
+  openBrowser,
+  serveFolder,
+} from './browser.ts';
+import { createChecks, startWatchdog } from './checks.ts';
+import { buildExample, waitInPage } from './chrome.ts';
+import { createPace, FRAME_START, holdFrames, percentile } from './timing.ts';
 
 const HERE = join(import.meta.dir, '..');
 
@@ -36,11 +42,10 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const chromePath = findChrome();
-if (!chromePath) {
-  console.log(
-    'Chrome not found (set CHROME_PATH): custom content check SKIPPED'
-  );
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
+if (absent) {
+  console.log(`${absent}: custom content check SKIPPED`);
   process.exit(0);
 }
 
@@ -48,77 +53,12 @@ const shots =
   argument('shots') ?? mkdtempSync(join(tmpdir(), 'drawsmith-custom-shots-'));
 mkdirSync(shots, { recursive: true });
 
-const build = Bun.spawnSync(['bunx', 'vite', 'build', '--logLevel', 'error'], {
-  cwd: HERE,
-  stdout: 'inherit',
-  stderr: 'inherit',
-});
-if (build.exitCode !== 0) throw new Error('vite build failed');
-const DIST = join(HERE, 'dist');
-const TYPES: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-};
-const server = Bun.serve({
-  port: 0,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
-    const file = join(DIST, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(DIST) || !existsSync(file))
-      return new Response('not found', { status: 404 });
-    return new Response(Bun.file(file), {
-      headers: {
-        'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      },
-    });
-  },
-});
-const ORIGIN = `http://127.0.0.1:${server.port}`;
+const DIST = buildExample(HERE);
+const server = serveFolder(DIST);
+const ORIGIN = server.origin;
 
-const profile = mkdtempSync(join(tmpdir(), 'drawsmith-chrome-'));
-const chrome = Bun.spawn(
-  [
-    chromePath,
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--hide-scrollbars',
-    '--window-size=1400,1000',
-    'about:blank',
-  ],
-  { stdout: 'ignore', stderr: 'ignore' }
-);
-
-let failures = 0;
-function check(name: string, ok: boolean, detail = ''): void {
-  if (!ok) failures++;
-  console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`
-  );
-}
-
-async function devtoolsPort(): Promise<number> {
-  const file = join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100; i++) {
-    if (existsSync(file)) {
-      const port = Number(readFileSync(file, 'utf8').split('\n')[0]);
-      if (port > 0) return port;
-    }
-    await Bun.sleep(100);
-  }
-  throw new Error('Chrome did not open its DevTools port');
-}
-
-function percentile(xs: number[], p: number): number {
-  const s = xs.slice().sort((a, b) => a - b);
-  if (s.length === 0) return Number.NaN;
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] as number;
-}
+const checks = createChecks(ENGINE);
+const { check } = checks;
 
 interface Box {
   x: number;
@@ -153,85 +93,44 @@ function worst(
 
 const CARDS = ['orders', 'payments', 'stock', 'shipping', 'counter'];
 
+let driver: Driver | undefined;
+const stopWatchdog = startWatchdog('check-custom.ts', async () => {
+  await driver?.close();
+  server.stop();
+  rmSync(DIST, { recursive: true, force: true });
+});
 try {
-  const port = await devtoolsPort();
-  const targets = (await (
-    await fetch(`http://127.0.0.1:${port}/json/list`)
-  ).json()) as { type: string; webSocketDebuggerUrl: string }[];
-  const target = targets.find(t => t.type === 'page');
-  if (!target) throw new Error('no page target');
-  const cdp = await Cdp.open(target.webSocketDebuggerUrl);
-  console.log(
-    ((await cdp.send('Browser.getVersion')) as { product: string }).product
-  );
-
-  const errors: string[] = [];
-  cdp.on('Runtime.exceptionThrown', p => {
-    const d = p.exceptionDetails as {
-      text: string;
-      exception?: { description?: string };
-    };
-    errors.push(d.exception?.description ?? d.text);
-  });
-  cdp.on('Runtime.consoleAPICalled', p => {
-    if (p.type === 'error' || p.type === 'warning')
-      errors.push(
-        `console.${p.type}: ${(
-          p.args as { value?: unknown; description?: string }[]
-        )
-          .map(a => String(a.value ?? a.description))
-          .join(' ')}`
-      );
-  });
-  cdp.on('Log.entryAdded', p => {
-    const e = p.entry as { level: string; text: string; url?: string };
-    if (e.level === 'error') errors.push(`${e.text} ${e.url ?? ''}`);
-  });
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Log.enable');
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: 'light' }],
-  });
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
+  driver = await openBrowser(ENGINE, {
     width: 1400,
     height: 1000,
-    deviceScaleFactor: 1,
+    userGesture: true,
+  });
+  const browser = driver;
+  console.log(browser.version);
+
+  const errors = browser.errors;
+  await browser.addInitScript(FRAME_START);
+  await browser.emulateMedia({ colorScheme: 'light' });
+  await browser.setScreen({
+    width: 1400,
+    height: 1000,
+    scale: 1,
     mobile: false,
   });
 
-  async function evaluate<T>(expression: string): Promise<T> {
-    const r = (await cdp.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    })) as { result: { value: T }; exceptionDetails?: unknown };
-    if (r.exceptionDetails)
-      throw new Error(`page error: ${JSON.stringify(r.exceptionDetails)}`);
-    return r.result.value;
-  }
+  const evaluate = <T>(expression: string): Promise<T> =>
+    browser.evaluate<T>(expression);
 
   const settle = () =>
     evaluate(
       'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
     );
 
-  async function until(expression: string, ms = 20_000): Promise<boolean> {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await evaluate<boolean>(expression)) return true;
-      await Bun.sleep(25);
-    }
-    return false;
-  }
+  const until = waitInPage(evaluate);
 
   async function shot(name: string): Promise<void> {
     await settle();
-    const r = (await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-    })) as { data: string };
-    await Bun.write(join(shots, `${name}.png`), Buffer.from(r.data, 'base64'));
+    await Bun.write(join(shots, `${name}.png`), await browser.screenshot());
   }
 
   const PAGE = 'window.customPage';
@@ -239,20 +138,16 @@ try {
   const STORE = `${PAGE}.store`;
   const VIEWER = `${PAGE}.diagram.current`;
 
+  const MOUSE = {
+    mouseMoved: 'move',
+    mousePressed: 'down',
+    mouseReleased: 'up',
+  } as const;
   const mouse = (
     type: 'mousePressed' | 'mouseMoved' | 'mouseReleased',
     at: Point,
-    options: { pressed?: boolean; clickCount?: number } = {}
-  ) =>
-    cdp.send('Input.dispatchMouseEvent', {
-      type,
-      x: at.x,
-      y: at.y,
-      button: type === 'mouseMoved' && !options.pressed ? 'none' : 'left',
-      buttons: options.pressed || type === 'mousePressed' ? 1 : 0,
-      clickCount: type === 'mouseMoved' ? 0 : (options.clickCount ?? 1),
-      pointerType: 'mouse',
-    });
+    options: MouseOptions = {}
+  ) => browser.mouse(MOUSE[type], at, options);
 
   async function click(at: Point, clickCount = 1): Promise<void> {
     await mouse('mouseMoved', at);
@@ -271,13 +166,9 @@ try {
   }
 
   async function key(k: string, code: string, vk: number): Promise<void> {
-    for (const type of ['rawKeyDown', 'keyUp'] as const)
-      await cdp.send('Input.dispatchKeyEvent', {
-        type,
-        key: k,
-        code,
-        windowsVirtualKeyCode: vk,
-      });
+    const pressed: Key = { key: k, code, keyCode: vk };
+    for (const type of ['down', 'up'] as const)
+      await browser.key(type, pressed);
     await settle();
   }
 
@@ -305,6 +196,24 @@ try {
       }
       return out;
     })()`);
+  /** How far a card in the editor is off its node's box in the editor's
+   *  geometry, worst of `ids`, both read in one call so in one frame. */
+  const editorOff = (ids: string[]) =>
+    evaluate<number>(`(() => {
+      const ed = ${ED};
+      const z = ed.viewport.get().zoom;
+      const want = ${JSON.stringify(ids)};
+      let off = 0;
+      for (const b of ed.getGeometry().nodes) {
+        if (!want.includes(b.id)) continue;
+        const el = document.querySelector('.custom-editor .ds-content > [data-part="node"][data-id="' + b.id + '"]');
+        if (!el) return 99;
+        const r = el.getBoundingClientRect();
+        const p = ed.viewport.toClient(b.x, b.y);
+        off = Math.max(off, Math.abs(p.x - r.left), Math.abs(p.y - r.top), Math.abs(b.w * z - r.width), Math.abs(b.h * z - r.height));
+      }
+      return off;
+    })()`);
   /** The client boxes of the viewer's drawn node shapes, by node id. */
   const viewerShapes = () =>
     evaluate<Record<string, Box>>(`(() => {
@@ -316,12 +225,84 @@ try {
       }
       return out;
     })()`);
+  /**
+   * Watches a view for `ms` from the moment `start` runs in the page, and
+   * reads every node's drawn shape and every card together: at every
+   * animation frame and after every change to the view's elements, so a
+   * single frame with a card off its node, a card with no node, or a
+   * node that lost its card is caught. `mover` names a node whose movement
+   * is counted.
+   */
+  const watchCards = (view: string, ms: number, start: string, mover: string) =>
+    evaluate<{
+      frames: number;
+      moving: number;
+      off: number;
+      bad: string[];
+      animations: number;
+    }>(
+      `new Promise(done => {
+        const root = document.querySelector('${view}');
+        const out = { frames: 0, moving: 0, off: 0, bad: [], animations: 0 };
+        const carded = new Set();
+        let last = '';
+        const look = when => {
+          const shapes = {};
+          for (const g of root.querySelectorAll('svg.ds-diagram [data-kind="node"][data-id]')) {
+            const r = (g.querySelector('.ds-shape') ?? g).getBoundingClientRect();
+            shapes[g.getAttribute('data-id')] = r;
+          }
+          const cards = {};
+          for (const el of root.querySelectorAll('.ds-content > [data-part="node"]')) {
+            cards[el.getAttribute('data-id')] = el.getBoundingClientRect();
+          }
+          for (const [id, c] of Object.entries(cards)) {
+            carded.add(id);
+            const p = shapes[id];
+            if (!p) {
+              out.bad.push(when + ': card ' + id + ' with no node');
+              continue;
+            }
+            const d = Math.max(
+              Math.abs(p.left - c.left), Math.abs(p.top - c.top),
+              Math.abs(p.width - c.width), Math.abs(p.height - c.height));
+            if (d > out.off) out.off = d;
+          }
+          for (const id of carded)
+            if (shapes[id] && !cards[id]) out.bad.push(when + ': node ' + id + ' with no card');
+          const now = JSON.stringify(shapes['${mover}']);
+          // Movement is counted from before the start, so a change drawn
+          // in the first frame counts too.
+          if (when === 'before') last = now;
+          if (when === 'frame') {
+            out.animations = Math.max(out.animations, document.getAnimations().length);
+            if (last && now !== last) out.moving++;
+            last = now;
+            out.frames++;
+          }
+        };
+        const watch = new MutationObserver(() => look('change'));
+        watch.observe(root, { subtree: true, childList: true, attributes: true });
+        look('before');
+        ${start};
+        const end = performance.now() + ${ms};
+        const tick = () => {
+          look('frame');
+          if (performance.now() < end) requestAnimationFrame(tick);
+          else {
+            watch.disconnect();
+            done(out);
+          }
+        };
+        requestAnimationFrame(tick);
+      })`
+    );
   const renders = () =>
     evaluate<Record<string, number>>(`({ ...${PAGE}.renders })`);
   const total = (r: Record<string, number>) =>
     Object.values(r).reduce((a, b) => a + b, 0);
 
-  await cdp.send('Page.navigate', { url: `${ORIGIN}/custom.html` });
+  await browser.goto(`${ORIGIN}/custom.html`);
   const editorReady = () =>
     until(
       `!!${PAGE}?.canvas.current?.getEditor() && ${ED}.getStatus() === 'ready' && !!${ED}.getGeometry()`
@@ -434,36 +415,26 @@ try {
   }
 
   // A diagram that grows moves its nodes to their new places; the cards
-  // ride along in every frame.
+  // ride along in every frame. Shapes and cards are read together in the
+  // page, at every frame and after every change to the view's elements, so
+  // no reading can fall between a drawing and the next.
   {
     await evaluate(`${VIEWER}.fit()`);
     await Bun.sleep(700);
-    await evaluate(`${PAGE}.grow()`);
-    let off = 0;
-    let frames = 0;
-    let moving = 0;
-    const end = Date.now() + 1500;
-    let last = '';
-    while (Date.now() < end) {
-      await settle();
-      const shapes = await viewerShapes();
-      const cards = await cardBoxes('.custom-viewer');
-      const ids = Object.keys(cards);
-      const o = worst(
-        Object.fromEntries(ids.map(id => [id, shapes[id] as Box])),
-        cards
-      );
-      off = Math.max(off, o.off + (o.missing.length ? 99 : 0));
-      if (o.missing.length) console.log(`     missing ${o.missing}`);
-      const now = JSON.stringify(shapes.payments);
-      if (last && now !== last) moving++;
-      last = now;
-      frames++;
-    }
+    const seen = await watchCards(
+      '.custom-viewer',
+      1500,
+      `${PAGE}.grow()`,
+      'payments'
+    );
+    // Read in every frame: at 60 frames a second, 1.5 s is 90 frames.
     check(
       'cards ride along as a growing diagram glides to its new layout',
-      off <= 1 && moving > 3,
-      `${frames} frames, ${moving} with movement, worst ${off.toFixed(2)} px off`
+      seen.off <= 1 &&
+        seen.bad.length === 0 &&
+        seen.moving > 3 &&
+        seen.frames >= 60,
+      `${seen.frames} frames, ${seen.moving} with movement, worst ${seen.off.toFixed(2)} px off${seen.bad.length ? `; ${seen.bad.slice(0, 3).join('; ')}` : ''}`
     );
     check(
       'and the new card is drawn',
@@ -471,6 +442,41 @@ try {
         '!!document.querySelector(\'.custom-viewer [data-card="audit"]\')'
       )
     );
+  }
+
+  // Laying the editor's diagram out again glides its nodes to their new
+  // places, with each card on its node in every frame; undoing it puts
+  // them back.
+  {
+    await evaluate(`${ED}.viewport.fit()`);
+    await Bun.sleep(700);
+    const doc0 = await evaluate<string>(
+      `JSON.stringify(${STORE}.getState().doc)`
+    );
+    const seen = await watchCards(
+      '.custom-editor',
+      900,
+      `${ED}.perform({ type: 'command', name: 'autoLayout', args: { direction: 'TB' } })`,
+      'payments'
+    );
+    check(
+      'cards glide with their nodes when the editor lays them out again',
+      seen.off <= 1 &&
+        seen.bad.length === 0 &&
+        seen.moving > 3 &&
+        seen.frames >= 36,
+      `${seen.frames} frames, ${seen.moving} with movement, worst ${seen.off.toFixed(2)} px off${seen.bad.length ? `; ${seen.bad.slice(0, 3).join('; ')}` : ''}`
+    );
+    await evaluate(`${STORE}.undo()`);
+    await until(`!${ED}.isBusy()`, 5000);
+    await Bun.sleep(600);
+    check(
+      'and undoing the auto layout puts the diagram back',
+      (await evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`)) ===
+        doc0
+    );
+    await evaluate(`${ED}.viewport.zoomTo(1)`);
+    await Bun.sleep(700);
   }
 
   // Dragging a card drags its node, with the card on it in every frame.
@@ -490,10 +496,7 @@ try {
         { pressed: true }
       );
       await settle();
-      const geo = await editorBoxes(['orders']);
-      const card = await cardBoxes('.custom-editor');
-      const o = worst(geo, { orders: card.orders as Box });
-      off = Math.max(off, o.off);
+      off = Math.max(off, await editorOff(['orders']));
       frames++;
     }
     await mouse('mouseReleased', { x: from.x + 144, y: from.y + 96 });
@@ -675,19 +678,15 @@ try {
       `document.querySelector('.custom-editor .ds-content [data-id="orders"]').getAttribute('aria-hidden') === 'true' && !document.querySelector('.custom-editor .ds-content [data-id="counter"]').hasAttribute('aria-hidden')`
     )
   );
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: 'dark' }],
-  });
+  await browser.emulateMedia({ colorScheme: 'dark' });
   await settle();
   await shot('04-custom-dark');
   await axe('dark');
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: 'light' }],
-  });
+  await browser.emulateMedia({ colorScheme: 'light' });
 
   // 200 nodes, every one a card: dragging one stays at 60 frames a second.
   {
-    await cdp.send('Page.navigate', { url: `${ORIGIN}/custom.html?n=200` });
+    await browser.goto(`${ORIGIN}/custom.html?n=200`);
     check('the page with 200 cards draws', await editorReady());
     check(
       'and draws a card for each node in sight',
@@ -705,7 +704,8 @@ try {
         t.off = ed.subscribe(() => { t.drew = true; });
         const loop = () => {
           if (!t.run) return;
-          const start = performance.now();
+          // From the start of the frame's first callback (see timing.ts).
+          const start = window.__frameStart || performance.now();
           const ch = new MessageChannel();
           ch.port1.onmessage = () => {
             if (t.drew) t.busy.push(performance.now() - start);
@@ -723,7 +723,7 @@ try {
     async function timeDrag(
       id: string,
       all: boolean
-    ): Promise<{ p95: number; off: number }> {
+    ): Promise<{ busy: number[]; off: number }> {
       if (all)
         await evaluate(
           `${STORE}.select(${STORE}.getState().doc.nodes.map(n => n.id))`
@@ -749,23 +749,19 @@ try {
         if (i % 20 === 10) {
           const now = (await editorBoxes([id]))[id] as Box;
           if (now.x !== b.x || now.y !== b.y) moved = true;
-          const o = worst(await editorBoxes([id]), {
-            [id]: (await cardBoxes('.custom-editor'))[id] as Box,
-          });
-          off = Math.max(off, o.off);
+          off = Math.max(off, await editorOff([id]));
         }
       }
       const busy = (await stopTiming()).slice(1);
       await mouse('mouseReleased', c);
       await settle();
       if (!moved) off = Number.POSITIVE_INFINITY;
-      const p95 = percentile(busy, 95);
       console.log(
-        `     ${all ? 'all 200' : 'one'}: ${busy.length} frames; median ${percentile(busy, 50).toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${Math.max(...busy).toFixed(1)} ms`
+        `     ${all ? 'all 200' : 'one'}: ${busy.length} frames; median ${percentile(busy, 50).toFixed(1)} ms, p95 ${percentile(busy, 95).toFixed(1)} ms, max ${Math.max(...busy).toFixed(1)} ms`
       );
       await evaluate(`${STORE}.undo()`);
       await settle();
-      return { p95, off };
+      return { busy, off };
     }
     // The card nearest the middle of the view.
     const middle = await evaluate<string>(`(() => {
@@ -780,18 +776,25 @@ try {
       }
       return best;
     })()`);
+    const pace = createPace(evaluate);
+    await pace.sample(30);
     const before = await renders();
-    let one = await timeDrag(middle, false);
-    if (one.p95 > 16.7) one = await timeDrag(middle, false);
+    let offOne = 0;
+    const one = await holdFrames(pace, async () => {
+      const t = await timeDrag(middle, false);
+      offOne = Math.max(offOne, t.off);
+      return { busy: t.busy };
+    });
     check(
       '60 frames a second dragging one card at 200 cards (p95 at or under 16.7 ms)',
-      one.p95 <= 16.7,
-      `p95 ${one.p95.toFixed(1)} ms`
+      one.ok,
+      one.detail,
+      { timing: true }
     );
     check(
       'with the card on its node while it is dragged',
-      one.off <= 1,
-      `${one.off.toFixed(2)} px off`
+      offOne <= 1,
+      `${offOne.toFixed(2)} px off`
     );
     const after = await renders();
     // Its own card is rendered again once, for being selected.
@@ -804,12 +807,14 @@ try {
       again.slice(0, 5).join(', ')
     );
     await evaluate(`${STORE}.select([])`);
-    let many = await timeDrag(middle, true);
-    if (many.p95 > 16.7) many = await timeDrag(middle, true);
+    const many = await holdFrames(pace, async () => ({
+      busy: (await timeDrag(middle, true)).busy,
+    }));
     check(
       '60 frames a second dragging all 200 cards (p95 at or under 16.7 ms)',
-      many.p95 <= 16.7,
-      `p95 ${many.p95.toFixed(1)} ms`
+      many.ok,
+      many.detail,
+      { timing: true }
     );
     const p0 = await renders();
     for (let i = 0; i < 30; i++) {
@@ -828,7 +833,7 @@ try {
   // Above the culling threshold: only cards near the view are mounted, and
   // a dragged card, drawn by a transform, stays on its node.
   {
-    await cdp.send('Page.navigate', { url: `${ORIGIN}/custom.html?n=1000` });
+    await browser.goto(`${ORIGIN}/custom.html?n=1000`);
     check('the page with 1,000 cards draws', await editorReady());
     await evaluate(`${ED}.viewport.zoomTo(1)`);
     await settle();
@@ -866,12 +871,11 @@ try {
       );
       await settle();
       // Where the drawing shows the node, which may be its item moved by
-      // a transform.
-      const drawn = await evaluate<Box>(
-        `(() => { const g = document.querySelector('.custom-editor svg [data-kind="node"][data-id="${id}"] .ds-shape'); const r = g.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+      // a transform. Both are read in one call, so in one frame.
+      const both = await evaluate<{ drawn: Box; card: Box }>(
+        `(() => { const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { drawn: box(document.querySelector('.custom-editor svg [data-kind="node"][data-id="${id}"] .ds-shape')), card: box(document.querySelector('.custom-editor .ds-content > [data-part="node"][data-id="${id}"]')) }; })()`
       );
-      const card = (await cardBoxes('.custom-editor'))[id] as Box;
-      off = Math.max(off, worst({ [id]: drawn }, { [id]: card }).off);
+      off = Math.max(off, worst({ [id]: both.drawn }, { [id]: both.card }).off);
     }
     await mouse('mouseReleased', { x: c.x + 144, y: c.y + 80 });
     await settle();
@@ -901,23 +905,69 @@ try {
     );
   }
 
+  // A reader who prefers reduced motion: the growing diagram and the tidy
+  // land in one step, no animation runs, and every card is on its node in
+  // every frame.
+  {
+    console.log('\nreduced motion');
+    await browser.emulateMedia({ reducedMotion: 'reduce' });
+    await browser.goto(`${ORIGIN}/custom.html`);
+    check('the page draws again with reduced motion', await editorReady());
+    await until(
+      `document.querySelectorAll('.custom-viewer [data-card]').length === 5`
+    );
+    await Bun.sleep(300);
+    await evaluate(`${ED}.viewport.fit()`);
+    await settle();
+    const tidied = await watchCards(
+      '.custom-editor',
+      1500,
+      `${ED}.perform({ type: 'command', name: 'autoLayout', args: { direction: 'TB' } })`,
+      'payments'
+    );
+    check(
+      'with reduced motion, an auto layout moves its cards without a glide',
+      tidied.animations === 0 &&
+        tidied.off <= 1 &&
+        tidied.bad.length === 0 &&
+        tidied.moving >= 1 &&
+        tidied.moving <= 3,
+      `${tidied.frames} frames, ${tidied.moving} with movement, ${tidied.animations} animations, worst ${tidied.off.toFixed(2)} px off${tidied.bad.length ? `; ${tidied.bad.slice(0, 3).join('; ')}` : ''}`
+    );
+    const grown = await watchCards(
+      '.custom-viewer',
+      1500,
+      `${PAGE}.grow()`,
+      'payments'
+    );
+    check(
+      'with reduced motion, a growing diagram moves its cards without a glide',
+      grown.animations === 0 &&
+        grown.off <= 1 &&
+        grown.bad.length === 0 &&
+        grown.moving >= 1 &&
+        grown.moving <= 3,
+      `${grown.frames} frames, ${grown.moving} with movement, ${grown.animations} animations, worst ${grown.off.toFixed(2)} px off${grown.bad.length ? `; ${grown.bad.slice(0, 3).join('; ')}` : ''}`
+    );
+    await browser.emulateMedia({ reducedMotion: null });
+  }
+
   check(
     'no console errors',
     errors.length === 0,
     errors.slice(0, 5).join(' | ')
   );
-
-  cdp.close();
 } catch (error) {
-  failures++;
+  checks.fail();
   console.error(error);
 } finally {
-  chrome.kill();
-  await chrome.exited;
-  server.stop(true);
-  rmSync(profile, { recursive: true, force: true });
+  stopWatchdog();
+  await driver?.close();
+  server.stop();
+  rmSync(DIST, { recursive: true, force: true });
 }
 
 console.log(`\nscreenshots: ${shots}`);
-console.log(failures ? `${failures} failed` : 'all passed');
-process.exit(failures ? 1 : 0);
+console.log(`${ENGINE_NAME[ENGINE]}: ${checks.summary()}`);
+console.log(checks.failures() ? `${checks.failures()} failed` : 'all passed');
+process.exit(checks.failures() ? 1 : 0);

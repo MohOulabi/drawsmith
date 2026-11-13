@@ -16,6 +16,12 @@
     },
     {
       "path": "./scripts/arrange"
+    },
+    {
+      "path": "./scripts/tidy"
+    },
+    {
+      "path": "./scripts/layout"
     }
   ]
 }

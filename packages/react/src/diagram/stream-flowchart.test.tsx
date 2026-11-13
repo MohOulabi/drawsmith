@@ -24,6 +24,8 @@ describe('flowcharts arriving a few characters at a time', () => {
     // Today 10 of 245 nodes move, once each, by at most 97: nodes that a
     // subgraph closes round after they were drawn.
     expect(t?.moved).toBeLessThanOrEqual(16);
+    // Nothing drawn passes another.
+    expect(t?.swaps).toEqual([]);
     // No edge label is drawn over a node other than its own ends.
     expect(t?.covered).toEqual([]);
   }, 300_000);

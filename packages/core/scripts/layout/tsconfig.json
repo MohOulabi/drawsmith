@@ -1,0 +1,13 @@
+{
+  /* A fresh layout held against a drawing from the places it gives. Runs
+     under Bun and is never part of the package. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "allowImportingTsExtensions": true,
+    "isolatedDeclarations": false,
+    "rootDir": "../.."
+  },
+  "include": [".", "../../src"]
+}

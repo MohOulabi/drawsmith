@@ -272,7 +272,8 @@ describe('useRunCommand', () => {
   });
 });
 
-/* A chain piled up where a person dropped it, for a tidy to lay out. */
+/* A chain piled up where a person dropped it, for a tidy or an auto
+   layout. */
 const PILED: DiagramDoc = {
   version: 1,
   nodes: [
@@ -288,19 +289,28 @@ const PILED: DiagramDoc = {
 
 const got: {
   editor: EditorSession | null;
+  auto: CommandValue | null;
   tidy: CommandValue | null;
   values: readonly CommandValue[];
   busy: boolean;
   runner: RunCommandValue | null;
-} = { editor: null, tidy: null, values: [], busy: false, runner: null };
+} = {
+  editor: null,
+  auto: null,
+  tidy: null,
+  values: [],
+  busy: false,
+  runner: null,
+};
 
 const LINE_UP: readonly CommandCall[] = [
   { name: 'align', args: { edge: 'left' } },
-  { name: 'tidySelection' },
+  { name: 'autoLayoutSelection' },
 ];
 
 function Probe(): null {
   got.editor = useEditor();
+  got.auto = useCommand('autoLayout');
   got.tidy = useCommand('tidy');
   got.values = useCommandValues(LINE_UP);
   got.busy = useBusy();
@@ -322,26 +332,50 @@ describe('a command run from a control, with a canvas', () => {
       </Root>
     );
     await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
-    await waitFor(() => expect(got.tidy?.enabled).toBe(true));
+    await waitFor(() => expect(got.auto?.enabled).toBe(true));
     const before = places(store);
     let outcome: ApplyOutcome | undefined;
     act(() => {
-      outcome = got.tidy?.run();
+      outcome = got.auto?.run();
     });
     // Laid out in the background: nothing has changed yet.
     expect(outcome).toMatchObject({ ok: true, changed: false });
     expect(got.busy).toBe(true);
-    expect(got.tidy?.enabled).toBe(false);
+    expect(got.auto?.enabled).toBe(false);
     await waitFor(() => expect(got.busy).toBe(false));
     expect(places(store)).not.toBe(before);
-    expect(got.tidy?.enabled).toBe(true);
+    expect(got.auto?.enabled).toBe(true);
     act(() => {
       store.undo();
     });
     expect(places(store)).toBe(before);
   });
 
-  it('gives align the boxes the canvas draws, and tidies a selection by name', async () => {
+  it('tidies the diagram up through the session at once, as one undo step', async () => {
+    const store = createDiagramStore({ doc: PILED });
+    render(
+      <Root store={store} platform='other'>
+        <Probe />
+        <Canvas />
+      </Root>
+    );
+    await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
+    await waitFor(() => expect(got.tidy?.enabled).toBe(true));
+    const before = places(store);
+    let outcome: ApplyOutcome | undefined;
+    act(() => {
+      outcome = got.tidy?.run();
+    });
+    expect(outcome).toMatchObject({ ok: true, changed: true });
+    expect(got.busy).toBe(false);
+    expect(places(store)).not.toBe(before);
+    act(() => {
+      store.undo();
+    });
+    expect(places(store)).toBe(before);
+  });
+
+  it('gives align the boxes the canvas draws, and lays a selection out by name', async () => {
     // No sizes in the document: only the drawn boxes say where edges are.
     const store = createDiagramStore({ doc: PILED });
     render(
@@ -351,7 +385,7 @@ describe('a command run from a control, with a canvas', () => {
       </Root>
     );
     await waitFor(() => expect(got.editor?.getStatus()).toBe('ready'));
-    const [align, tidySel] = got.values;
+    const [align, autoSel] = got.values;
     expect(align?.enabled).toBe(false);
     act(() => store.select(['a', 'b']));
     await waitFor(() => expect(got.values[0]?.enabled).toBe(true));
@@ -360,20 +394,20 @@ describe('a command run from a control, with a canvas', () => {
     });
     const nodes = store.getState().doc.nodes;
     expect(nodes[0]?.x).toBe(nodes[1]?.x);
-    expect(tidySel?.name).toBe('tidySelection');
+    expect(autoSel?.name).toBe('autoLayoutSelection');
     expect(got.values[1]?.enabled).toBe(true);
     const version = store.getState().version;
     act(() => {
-      got.runner?.run('tidySelection');
+      got.runner?.run('autoLayoutSelection');
     });
     expect(got.busy).toBe(true);
     await waitFor(() => expect(got.busy).toBe(false));
     expect(store.getState().version).toBeGreaterThan(version);
   });
 
-  it('falls back to the store with no canvas, where a tidy has nothing to do', () => {
+  it('falls back to the store with no canvas, where an auto layout has nothing to do', () => {
     const { store, wrapper } = withStore(PILED);
-    const tidy = renderHook(() => useCommand('tidy'), { wrapper });
+    const tidy = renderHook(() => useCommand('autoLayout'), { wrapper });
     const busy = renderHook(() => useBusy(), { wrapper });
     expect(tidy.result.current.enabled).toBe(false);
     expect(busy.result.current).toBe(false);

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { DiagramDoc } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import {
   act,
@@ -10,14 +11,15 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ContextMenu } from './context-menu';
-import { Kit, seen, store } from './test-kit';
+import { DOC, Kit, seen, store } from './test-kit';
 
 afterEach(cleanup);
 
 async function setup(
-  menu = <ContextMenu />
+  menu = <ContextMenu />,
+  doc: DiagramDoc = DOC
 ): Promise<{ store: DiagramStore; svg: SVGSVGElement }> {
-  const s = store();
+  const s = store(doc);
   const { container } = render(<Kit store={s}>{menu}</Kit>);
   await waitFor(() => expect(seen.editor?.getStatus()).toBe('ready'));
   const svg = container.querySelector('svg.ds-diagram') as SVGSVGElement;
@@ -97,13 +99,28 @@ describe('ContextMenu', () => {
     expect(s.getState().doc.nodes[1]?.style?.fill).toBe('teal');
   });
 
-  it('tidies the diagram up from empty canvas', async () => {
+  it('tidies the diagram up from empty canvas, at once', async () => {
+    const { store: s, svg } = await setup(<ContextMenu />, {
+      ...DOC,
+      nodes: DOC.nodes.map(n => (n.id === 'b' ? { ...n, y: 5 } : n)),
+    });
+    await openByKey(svg);
+    const version = s.getState().version;
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Tidy up/ }));
+    expect(s.getState().version).toBeGreaterThan(version);
+    expect(s.getState().doc.nodes.map(n => n.y)).toEqual([0, 0]);
+  });
+
+  it('lays the diagram out afresh, in a direction, from empty canvas', async () => {
     const { store: s, svg } = await setup();
     await openByKey(svg);
     const version = s.getState().version;
-    fireEvent.click(screen.getByRole('menuitem', { name: /Tidy up/ }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: /Auto layout from top to bottom/ })
+    );
     await waitFor(() => expect(seen.editor?.isBusy()).toBe(false));
     await waitFor(() => expect(s.getState().version).toBeGreaterThan(version));
+    expect(s.getState().doc.direction ?? 'TB').toBe('TB');
   });
 
   it('offers Reset route for one edge with bends', async () => {
@@ -115,11 +132,20 @@ describe('ContextMenu', () => {
     expect(s.getState().doc.edges[0]?.waypoints).toBeUndefined();
   });
 
-  it('offers select all, fit and tidy up on empty canvas', async () => {
+  it('offers select all, fit, tidy up and auto layout on empty canvas', async () => {
     const { store: s, svg } = await setup();
     const menu = await openByKey(svg);
     expect(menu.getAttribute('aria-label')).toBe('Canvas');
-    expect(items(menu)).toEqual(['Select all', 'Fit', 'Tidy up']);
+    expect(items(menu)).toEqual([
+      'Select all',
+      'Fit',
+      'Tidy up',
+      'Auto layout',
+      'Auto layout from top to bottom',
+      'Auto layout from bottom to top',
+      'Auto layout from left to right',
+      'Auto layout from right to left',
+    ]);
     const all = screen.getByRole('menuitem', { name: /Select all/ });
     expect(all.getAttribute('aria-keyshortcuts')).toBe('Control+A');
     fireEvent.click(all);

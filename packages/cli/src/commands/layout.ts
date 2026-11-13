@@ -2,7 +2,12 @@
    renderDiagram measures, and the nodes' positions written into it.
 
    What is written follows how layoutDoc chose to lay the document out:
-   - `layered` (no node had a position, or --fresh): every visible node.
+   - `layered` (no node had a position, or --fresh): every visible node,
+     and the bounds of every group that holds a node are taken off, so its
+     frame is fitted round where its members now are, as the editor's Auto
+     layout does; a fresh layout fits it so, and the document drawn again
+     shows the same frame. A group holding no node keeps its bounds, which
+     a fresh layout draws it at.
    - `arranged` (some nodes had positions): only the nodes the layout keeper
      placed; nodes with positions never move.
    - `positions` (every visible node had one): nothing; it is laid out
@@ -13,12 +18,13 @@
      message has a `y` as well).
    Positions are whole units, as the editor writes them. A document read
    from JSON keeps its text as it was, byte for byte, except for the
-   positions (see writeNodePlaces), so the difference shows only those. */
+   positions and the bounds taken off (see writeNodePlaces and
+   dropGroupBounds), so the difference shows only those. */
 
 import type { DiagramDoc } from '@drawsmith/core';
 import type { LayoutOptions } from '../args';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
-import { writeNodePlaces } from '../json-position';
+import { dropGroupBounds, writeNodePlaces } from '../json-position';
 import type { FileReport, Problem } from '../report';
 import {
   atPath,
@@ -64,6 +70,30 @@ export function writePlaces(doc: unknown, places: readonly Place[]): boolean {
     }
   }
   return changed;
+}
+
+/** The groups that hold a node, at any depth. */
+function holdingNodes(doc: DiagramDoc): Set<string> {
+  const parent = new Map((doc.groups ?? []).map(g => [g.id, g.parent]));
+  const out = new Set<string>();
+  for (const n of doc.nodes)
+    for (
+      let at = n.group, d = 0;
+      at !== undefined && !out.has(at) && d < 1000;
+      at = parent.get(at), d++
+    )
+      out.add(at);
+  return out;
+}
+
+/** Takes the bounds off the named groups of a document. */
+function dropBounds(doc: DiagramDoc, ids: ReadonlySet<string>): void {
+  if (!doc.groups) return;
+  doc.groups = doc.groups.map(g => {
+    if (!ids.has(g.id)) return g;
+    const { x: _x, y: _y, w: _w, h: _h, ...rest } = g;
+    return rest;
+  });
 }
 
 export async function layout(
@@ -204,12 +234,16 @@ async function layoutOne(
   const places: Place[] = laid.geometry.nodes
     .filter(b => !ids || ids.has(b.id))
     .map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) }));
+  const unbound =
+    laid.method === 'layered' ? holdingNodes(doc) : new Set<string>();
   // A document read from JSON keeps its own text, so the change is only the
-  // positions; one read from Mermaid is written out whole.
+  // positions and bounds; one read from Mermaid is written out whole.
   let text: string;
-  if (source.kind === 'json') text = writeNodePlaces(source.text, places);
+  if (source.kind === 'json')
+    text = dropGroupBounds(writeNodePlaces(source.text, places), unbound);
   else {
     writePlaces(doc, places);
+    dropBounds(doc, unbound);
     text = stableJson(doc);
   }
   const changed = text !== source.text;

@@ -481,6 +481,22 @@ describe('resizing', () => {
     expect(store.getState().canUndo).toBe(false);
   });
 
+  it('moves a node too small on screen for its handles when pressed inside', async () => {
+    const { store, editor } = await open();
+    editor.viewport.set({ x: 0, y: 0, zoom: 0.05 });
+    store.select(['a']);
+    expect(editor.getOverlay().handles).toHaveLength(8);
+    const before = sizeOf(store, 'a');
+    // 20 by 10 pixels on screen.
+    const c = centre(editor, 'a');
+    drag(editor, c, { x: c.x + 400, y: c.y + 200 }, { alt: true });
+    const after = sizeOf(store, 'a');
+    expect(after.w).toBe(before.w);
+    expect(after.h).toBe(before.h);
+    expect(after.x).toBe((before.x ?? 0) + 400);
+    expect(after.y).toBe((before.y ?? 0) + 200);
+  });
+
   it('takes the resize back on Escape', async () => {
     const { store, editor } = await open();
     store.select(['a']);

@@ -239,6 +239,10 @@ describe('Inspector', () => {
     expect(s.getState().canUndo).toBe(false);
 
     fireEvent.change(label, { target: { value: 'Begin' } });
+    // Safari's Enter that confirms a composition: key code 229, after the
+    // composition has ended. It sets nothing.
+    fireEvent.keyDown(label, { key: 'Enter', keyCode: 229 });
+    expect(s.getState().doc.nodes[0]?.label).toBe('Start');
     fireEvent.keyDown(label, { key: 'Enter' });
     expect(s.getState().doc.nodes[0]?.label).toBe('Begin');
     act(() => {

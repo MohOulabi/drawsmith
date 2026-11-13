@@ -1,6 +1,7 @@
 // Builds the example, serves it, and drives the page with the UI kit
-// (kit.html) in a real, headless Chrome over the DevTools protocol, with
-// real pointer and key events: a toolbar button runs its command and undo
+// (kit.html) in a real, headless browser through the driver in browser.ts
+// (Chrome by default, Playwright's WebKit build with `--engine webkit`),
+// with real pointer and key events: a toolbar button runs its command and undo
 // puts it back; the palette places a node by a click and by a drag; the
 // zoom menu sets 100%; a right click opens the context menu at the
 // pointer and Shift+F10 beside the selection, and Escape gives focus back
@@ -8,27 +9,36 @@
 // either dictionary; axe finds nothing in light and dark, both ways; and
 // nothing is logged as an error.
 //
-// Chrome is found at CHROME_PATH or the standard paths; without it the
-// check skips and says so. Screenshots go to the folder given with
-// --shots (or a temporary one), to be looked at by a person.
+// Chrome is found at CHROME_PATH or the standard paths; without the engine
+// asked for the check skips and says so. Screenshots go to the folder given
+// with --shots (or a temporary one), to be looked at by a person.
 //
 //   bun scripts/check-kit.ts            (from examples/react-vite)
+//   bun scripts/check-kit.ts --engine webkit
 //   bun scripts/check-kit.ts --shots /some/folder
 
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { defaultShapeRegistry, type Point } from '@drawsmith/core';
 import { DEFAULT_LABELS } from '@drawsmith/react/edit';
 import { DEFAULT_UI_LABELS } from '@drawsmith/react/ui';
-import { Cdp, findChrome } from './chrome.ts';
+import {
+  ALT,
+  type Driver,
+  ENGINE_NAME,
+  engineArgument,
+  type Key,
+  type KeyOptions,
+  missing,
+  openBrowser,
+  SHIFT,
+  serveFolder,
+} from './browser.ts';
+import { createChecks, startWatchdog } from './checks.ts';
+import { buildExample, waitInPage } from './chrome.ts';
+import { safariComposition } from './events.ts';
 
 const HERE = join(import.meta.dir, '..');
 
@@ -37,9 +47,10 @@ function argument(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const chromePath = findChrome();
-if (!chromePath) {
-  console.log('Chrome not found (set CHROME_PATH): kit check SKIPPED');
+const ENGINE = engineArgument();
+const absent = await missing(ENGINE);
+if (absent) {
+  console.log(`${absent}: kit check SKIPPED`);
   process.exit(0);
 }
 
@@ -77,73 +88,16 @@ function englishWords(): string[] {
 }
 const ENGLISH = englishWords();
 
-const build = Bun.spawnSync(['bunx', 'vite', 'build', '--logLevel', 'error'], {
-  cwd: HERE,
-  stdout: 'inherit',
-  stderr: 'inherit',
-});
-if (build.exitCode !== 0) throw new Error('vite build failed');
-const DIST = join(HERE, 'dist');
-const TYPES: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-};
-const server = Bun.serve({
-  port: 0,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
-    const file = join(DIST, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(DIST) || !existsSync(file))
-      return new Response('not found', { status: 404 });
-    return new Response(Bun.file(file), {
-      headers: {
-        'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      },
-    });
-  },
-});
-const ORIGIN = `http://127.0.0.1:${server.port}`;
+// Pictures for comparing the engines by eye, named `<name>.<engine>.png`.
+const pictures = argument('pictures');
+if (pictures) mkdirSync(pictures, { recursive: true });
 
-const profile = mkdtempSync(join(tmpdir(), 'drawsmith-chrome-'));
-const chrome = Bun.spawn(
-  [
-    chromePath,
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--hide-scrollbars',
-    '--window-size=1400,900',
-    'about:blank',
-  ],
-  { stdout: 'ignore', stderr: 'ignore' }
-);
+const DIST = buildExample(HERE);
+const server = serveFolder(DIST);
+const ORIGIN = server.origin;
 
-let failures = 0;
-function check(name: string, ok: boolean, detail = ''): void {
-  if (!ok) failures++;
-  console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`
-  );
-}
-
-async function devtoolsPort(): Promise<number> {
-  const file = join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100; i++) {
-    if (existsSync(file)) {
-      const port = Number(readFileSync(file, 'utf8').split('\n')[0]);
-      if (port > 0) return port;
-    }
-    await Bun.sleep(100);
-  }
-  throw new Error('Chrome did not open its DevTools port');
-}
-
-const SHIFT = 8;
+const checks = createChecks(ENGINE);
+const { check } = checks;
 
 interface Box {
   x: number;
@@ -152,92 +106,55 @@ interface Box {
   h: number;
 }
 
+let driver: Driver | undefined;
+const stopWatchdog = startWatchdog('check-kit.ts', async () => {
+  await driver?.close();
+  server.stop();
+  rmSync(DIST, { recursive: true, force: true });
+});
 try {
-  const port = await devtoolsPort();
-  const targets = (await (
-    await fetch(`http://127.0.0.1:${port}/json/list`)
-  ).json()) as { type: string; webSocketDebuggerUrl: string }[];
-  const target = targets.find(t => t.type === 'page');
-  if (!target) throw new Error('no page target');
-  const cdp = await Cdp.open(target.webSocketDebuggerUrl);
-  console.log(
-    ((await cdp.send('Browser.getVersion')) as { product: string }).product
-  );
-
-  const errors: string[] = [];
-  cdp.on('Runtime.exceptionThrown', p => {
-    const d = p.exceptionDetails as {
-      text: string;
-      exception?: { description?: string };
-    };
-    errors.push(d.exception?.description ?? d.text);
-  });
-  cdp.on('Runtime.consoleAPICalled', p => {
-    if (p.type === 'error' || p.type === 'warning')
-      errors.push(
-        `console.${p.type}: ${(
-          p.args as { value?: unknown; description?: string }[]
-        )
-          .map(a => String(a.value ?? a.description))
-          .join(' ')}`
-      );
-  });
-  cdp.on('Log.entryAdded', p => {
-    const e = p.entry as { level: string; text: string; url?: string };
-    if (e.level === 'error') errors.push(`${e.text} ${e.url ?? ''}`);
-  });
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Log.enable');
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: 'light' }],
-  });
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
+  driver = await openBrowser(ENGINE, {
     width: 1400,
     height: 900,
-    deviceScaleFactor: 1,
+    userGesture: true,
+  });
+  const browser = driver;
+  console.log(browser.version);
+
+  const errors = browser.errors;
+  await browser.emulateMedia({ colorScheme: 'light' });
+  await browser.setScreen({
+    width: 1400,
+    height: 900,
+    scale: 1,
     mobile: false,
   });
   // The menu's copy writes through the asynchronous clipboard.
-  await cdp
-    .send('Browser.grantPermissions', {
-      origin: ORIGIN,
-      permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
-    })
-    .catch(() => {});
+  await browser.grantClipboard?.();
 
-  async function evaluate<T>(expression: string): Promise<T> {
-    const r = (await cdp.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    })) as { result: { value: T }; exceptionDetails?: unknown };
-    if (r.exceptionDetails)
-      throw new Error(`page error: ${JSON.stringify(r.exceptionDetails)}`);
-    return r.result.value;
-  }
+  const evaluate = <T>(expression: string): Promise<T> =>
+    browser.evaluate<T>(expression);
 
   const settle = () =>
     evaluate(
       'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
     );
 
-  async function until(expression: string, ms = 15_000): Promise<boolean> {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await evaluate<boolean>(expression)) return true;
-      await Bun.sleep(25);
-    }
-    return false;
-  }
+  const until = waitInPage(evaluate);
 
   async function shot(name: string): Promise<void> {
     await settle();
-    const r = (await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-    })) as { data: string };
-    await Bun.write(join(shots, `${name}.png`), Buffer.from(r.data, 'base64'));
+    await Bun.write(join(shots, `${name}.png`), await browser.screenshot());
+  }
+
+  /** A picture to set beside the other engine's, when --pictures is given. */
+  async function shotPair(name: string): Promise<void> {
+    if (!pictures) return;
+    await settle();
+    await Bun.write(
+      join(pictures, `${name}.${ENGINE}.png`),
+      await browser.screenshot()
+    );
   }
 
   const ED = 'window.kitPage.canvas.current.getEditor()';
@@ -280,31 +197,26 @@ try {
     })()`);
   }
 
+  const MOUSE = {
+    mouseMoved: 'move',
+    mousePressed: 'down',
+    mouseReleased: 'up',
+  } as const;
   const mouse = (
     type: 'mousePressed' | 'mouseMoved' | 'mouseReleased',
     at: Point,
-    options: { modifiers?: number; pressed?: boolean; button?: string } = {}
-  ) =>
-    cdp.send('Input.dispatchMouseEvent', {
-      type,
-      x: at.x,
-      y: at.y,
-      modifiers: options.modifiers ?? 0,
-      button:
-        type === 'mouseMoved' && !options.pressed
-          ? 'none'
-          : (options.button ?? 'left'),
-      buttons:
-        options.pressed || type === 'mousePressed'
-          ? options.button === 'right'
-            ? 2
-            : 1
-          : 0,
-      clickCount: type === 'mouseMoved' ? 0 : 1,
-      pointerType: 'mouse',
-    });
+    options: {
+      modifiers?: number;
+      pressed?: boolean;
+      button?: 'left' | 'right';
+      clickCount?: number;
+    } = {}
+  ) => browser.mouse(MOUSE[type], at, options);
 
-  async function click(at: Point, button = 'left'): Promise<void> {
+  async function click(
+    at: Point,
+    button: 'left' | 'right' = 'left'
+  ): Promise<void> {
     await mouse('mouseMoved', at);
     await mouse('mousePressed', at, { button });
     await mouse('mouseReleased', at, { button });
@@ -331,16 +243,12 @@ try {
     k: string,
     code: string,
     vk: number,
-    modifiers = 0
+    modifiers = 0,
+    options: KeyOptions = {}
   ): Promise<void> {
-    for (const type of ['rawKeyDown', 'keyUp'] as const)
-      await cdp.send('Input.dispatchKeyEvent', {
-        type,
-        key: k,
-        code,
-        windowsVirtualKeyCode: vk,
-        modifiers,
-      });
+    const pressed: Key = { key: k, code, keyCode: vk };
+    await browser.key('down', pressed, modifiers, options);
+    await browser.key('up', pressed, modifiers);
     await settle();
   }
 
@@ -358,7 +266,7 @@ try {
       "document.activeElement === document.querySelector('.ds-ui-editor-stage svg.ds-diagram')"
     );
 
-  await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
+  await browser.goto(`${ORIGIN}/kit.html`);
   check('the kit page draws its sample', await ready());
   await settle();
   await shot('01-kit-light');
@@ -470,6 +378,7 @@ try {
     )
   );
   await shot('04-menu-pointer');
+  await shotPair('kit-context-menu');
   await key('Escape', 'Escape', 27);
   check(
     'Escape closes it and gives focus back to the canvas',
@@ -506,10 +415,20 @@ try {
   // Copy and cut from the menu reach the system clipboard, and a paste
   // on the canvas reads them back.
   async function chooseInMenu(label: string): Promise<void> {
+    // The menu is drawn a moment after the key or the press that asks for
+    // it, so its item is waited for and not read at once.
+    await until(
+      `[...document.querySelectorAll('.ds-ui-menuitem-label')].some(l => l.textContent === ${JSON.stringify(label)})`
+    );
     const item = await evaluate<Box | null>(
       `(() => { const i = [...document.querySelectorAll('.ds-ui-menuitem')].find(i => i.querySelector('.ds-ui-menuitem-label')?.textContent === ${JSON.stringify(label)}); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
     );
-    if (!item) throw new Error(`no menu item ${label}`);
+    if (!item) {
+      const seen = await evaluate<string>(
+        `JSON.stringify({ items: [...document.querySelectorAll('.ds-ui-menuitem-label')].map(l => l.textContent), menu: !!document.querySelector('.ds-ui-menu'), selection: ${STORE}.getState().selection, focus: document.activeElement?.tagName + '.' + (document.activeElement?.getAttribute('class') ?? '') })`
+      );
+      throw new Error(`no menu item ${label}: ${seen}`);
+    }
     await click(middle(item));
   }
   const clipboardText = () =>
@@ -519,52 +438,49 @@ try {
       "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
     );
     const mod = process.platform === 'darwin' ? 4 : 2;
-    await cdp.send('Input.dispatchKeyEvent', {
-      type: 'rawKeyDown',
-      key: 'v',
-      code: 'KeyV',
-      windowsVirtualKeyCode: 86,
-      modifiers: mod,
-      commands: ['paste'],
-    });
-    await cdp.send('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'v',
-      code: 'KeyV',
-      windowsVirtualKeyCode: 86,
-      modifiers: mod,
-    });
-    await settle();
+    await key('v', 'KeyV', 86, mod, { commands: ['paste'] });
   }
-  const count = (await nodes()).length;
-  await click(await centreOf(first));
-  await key('F10', 'F10', 121, SHIFT);
-  await chooseInMenu('Copy');
-  const copied = await clipboardText();
-  check(
-    'Copy in the menu writes the selection to the clipboard',
-    copied.includes('"drawsmith":"fragment"') && copied.includes(first),
-    copied.slice(0, 60)
-  );
-  await pasteOnCanvas();
-  check(
-    'and a paste on the canvas adds it',
-    await until(`${STORE}.getState().doc.nodes.length === ${count + 1}`),
-    `${count} -> ${(await nodes()).length}`
-  );
-  await evaluate(`${STORE}.undo()`);
-  await settle();
-  await click(await centreOf(first));
-  await key('F10', 'F10', 121, SHIFT);
-  await chooseInMenu('Cut');
-  check(
-    'Cut in the menu takes the selection out once the clipboard has it',
-    await until(`${STORE}.getState().doc.nodes.length === ${count - 1}`),
-    `${count} -> ${(await nodes()).length}`
-  );
-  check('with focus back on the canvas', await focusIsCanvas());
-  await evaluate(`${STORE}.undo()`);
-  await settle();
+  if (browser.grantClipboard) {
+    const count = (await nodes()).length;
+    await click(await centreOf(first));
+    await key('F10', 'F10', 121, SHIFT);
+    await chooseInMenu('Copy');
+    const copied = await clipboardText();
+    check(
+      'Copy in the menu writes the selection to the clipboard',
+      copied.includes('"drawsmith":"fragment"') && copied.includes(first),
+      copied.slice(0, 60)
+    );
+    await pasteOnCanvas();
+    check(
+      'and a paste on the canvas adds it',
+      await until(`${STORE}.getState().doc.nodes.length === ${count + 1}`),
+      `${count} -> ${(await nodes()).length}`
+    );
+    await evaluate(`${STORE}.undo()`);
+    await settle();
+    await click(await centreOf(first));
+    await key('F10', 'F10', 121, SHIFT);
+    await chooseInMenu('Cut');
+    check(
+      'Cut in the menu takes the selection out once the clipboard has it',
+      await until(`${STORE}.getState().doc.nodes.length === ${count - 1}`),
+      `${count} -> ${(await nodes()).length}`
+    );
+    check('with focus back on the canvas', await focusIsCanvas());
+    await evaluate(`${STORE}.undo()`);
+    await settle();
+  } else
+    for (const name of [
+      'Copy in the menu writes the selection to the clipboard',
+      'and a paste on the canvas adds it',
+      'Cut in the menu takes the selection out once the clipboard has it',
+      'with focus back on the canvas',
+    ])
+      checks.notDriven(
+        name,
+        "Playwright's WebKit on a Mac shares the system pasteboard, which a check must not overwrite"
+      );
 
   // axe, light and dark, left to right.
   const AXE = readFileSync(
@@ -676,7 +592,7 @@ try {
   await key('Escape', 'Escape', 27);
   const search = await boxOf('.ds-ui-search-field');
   if (search) await click(middle(search));
-  for (const ch of 'zzz') await cdp.send('Input.insertText', { text: ch });
+  for (const ch of 'zzz') await browser.insertText(ch);
   await settle();
   seenWords = [...seenWords, ...(await shown())];
   check(
@@ -729,7 +645,7 @@ try {
     }
     async function type(expr: string, text: string): Promise<void> {
       await evaluate(`(() => { const e = ${expr}; e.focus(); e.select(); })()`);
-      await cdp.send('Input.insertText', { text });
+      await browser.insertText(text);
       await key('Enter', 'Enter', 13);
     }
     const row = (name: string) =>
@@ -774,6 +690,26 @@ try {
         `${nodeOf(a)}.label === ${js(labelA)} && ${drawn(a)}?.textContent.includes(${js(labelA)})`
       )
     );
+    // Safari's order of composition events, made by the page: the Enter
+    // that confirms the text arrives after the composition has ended.
+    await evaluate(
+      `(() => { const e = ${labelField}; e.focus(); e.select(); })()`
+    );
+    await evaluate(safariComposition('名前'));
+    await settle();
+    check(
+      "in Safari's order of composition events, the Enter that confirms text in the inspector's label does not set it",
+      (await evaluate<string>(`${nodeOf(a)}.label`)) === labelA &&
+        (await evaluate<boolean>(
+          `document.activeElement === ${labelField} && ${labelField}.value === '名前'`
+        )),
+      js(await evaluate(`${nodeOf(a)}.label`))
+    );
+    await key('Escape', 'Escape', 27);
+    check(
+      'and Escape then puts the field back',
+      await until(`${labelField}?.value === ${js(labelA)}`)
+    );
 
     // A swatch sets a palette key, and the picture follows.
     await click(await centreOf(a));
@@ -785,6 +721,7 @@ try {
       )
     );
     await shot('06-inspector-light');
+    await shotPair('kit-inspector');
 
     // The page's own picker in the slot sets any colour.
     await evaluate(
@@ -843,28 +780,26 @@ try {
     if (!rowBox) throw new Error('no row to rename');
     await mouse('mouseMoved', middle(rowBox));
     for (const clickCount of [1, 2]) {
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: middle(rowBox).x,
-        y: middle(rowBox).y,
-        button: 'left',
-        buttons: 1,
-        clickCount,
-      });
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: middle(rowBox).x,
-        y: middle(rowBox).y,
-        button: 'left',
-        buttons: 0,
-        clickCount,
-      });
+      await mouse('mousePressed', middle(rowBox), { clickCount });
+      await mouse('mouseReleased', middle(rowBox), { clickCount });
     }
     await settle();
     const renameField = `document.querySelector('${side} .ds-ui-layer-rename')`;
     check(
       'a double click on a row opens its name to edit',
       await until(`!!${renameField}`)
+    );
+    await evaluate(
+      `(() => { const e = ${renameField}; e.focus(); e.select(); })()`
+    );
+    await evaluate(safariComposition('名前'));
+    await settle();
+    check(
+      "in Safari's order of composition events, the Enter that confirms text in a layer's name does not finish the rename",
+      await evaluate<boolean>(
+        `!!${renameField} && ${renameField}.value === '名前' && ${nodeOf(a)}.label === ${js(labelA)}`
+      ),
+      js(await evaluate(`${nodeOf(a)}.label`))
     );
     await type(renameField, 'From the tree');
     check(
@@ -881,7 +816,6 @@ try {
     await evaluate(`${STORE}.select(${js([a])})`);
     await settle();
     await evaluate(`document.querySelector('${side} [role="tree"]').focus()`);
-    const ALT = 1;
     await key('ArrowUp', 'ArrowUp', 38, ALT);
     const docOrder = await doc<string[]>('d.nodes.map(n => n.id)');
     const atA = docOrder.indexOf(a);
@@ -1021,12 +955,7 @@ try {
       await settle();
     };
     const resize = async (width: number, height: number) => {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width,
-        height,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
+      await browser.setScreen({ width, height, scale: 1, mobile: false });
       await settle();
       await Bun.sleep(100);
     };
@@ -1164,6 +1093,7 @@ try {
       js({ start, end, stage, corner })
     );
     await shot('07-editor-arabic');
+    await shotPair('kit-arabic');
     await axe('the editor, wide, light, right to left');
     await theme('dark');
     await axe('the editor, wide, dark, right to left');
@@ -1198,6 +1128,7 @@ try {
       js({ over, under })
     );
     await shot('07-editor-narrow');
+    await shotPair('kit-narrow');
     await axe('the editor, narrow, light, left to right, with the shapes open');
     await key('Escape', 'Escape', 27);
     check(
@@ -1287,20 +1218,20 @@ try {
     }
     async function runInPalette(text: string): Promise<string> {
       await openPalette();
-      await cdp.send('Input.insertText', { text });
+      await browser.insertText(text);
       await settle();
       const firstOption = (await optionLabels())[0] ?? '';
       await key('Enter', 'Enter', 13);
       return firstOption;
     }
-    /** Moves two nodes far from where layout put them, as a person
-     *  dragging them about would, so a tidy has something to do. */
+    /** Nudges two nodes a few units out of line, as a hand dragging them
+     *  about would, so a tidy has something to straighten. */
     async function muddle(ids: string[]): Promise<void> {
       await evaluate(`(() => {
         const s = ${STORE};
         const ops = ${js(ids)}.map((id, i) => {
           const n = s.getState().doc.nodes.find(x => x.id === id);
-          return { op: 'update', id, set: { x: (n.x ?? 0) + 420 + i * 60, y: (n.y ?? 0) + 260 } };
+          return { op: 'update', id, set: { x: (n.x ?? 0) + 5 - i * 9, y: (n.y ?? 0) + 6 - i * 11 } };
         });
         s.apply(ops, { source: 'user' });
       })()`);
@@ -1309,7 +1240,7 @@ try {
     }
 
     // A fresh page, in English and light, with the inspector shown.
-    await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
+    await browser.goto(`${ORIGIN}/kit.html`);
     check('the kit page draws its sample for tidying', await ready());
     await evaluate(`(0, eval)(${js(AXE)})`);
     if (await evaluate<boolean>("document.documentElement.lang === 'ar'")) {
@@ -1331,8 +1262,8 @@ try {
     );
     if (!a || !b) throw new Error('no nodes to tidy');
 
-    // The toolbar's Tidy up lays the diagram out again, busy meanwhile,
-    // and one undo gives back the picture from before.
+    // The toolbar's Tidy up straightens the diagram where it is, at once
+    // and never busy, and one undo gives back the picture from before.
     await muddle([a, b]);
     await evaluate(`${ED}.viewport.fit()`);
     await settle();
@@ -1347,15 +1278,15 @@ try {
     })()`);
     await pressButton('Tidy up');
     check(
-      'the toolbar’s Tidy up lays the diagram out again',
-      (await until(
-        `!${ED}.isBusy() && ${STORE}.getState().version > ${versionBefore}`
-      )) && (await places()) !== placesBefore,
+      'the toolbar’s Tidy up straightens the diagram',
+      (await until(`${STORE}.getState().version > ${versionBefore}`)) &&
+        (await places()) !== placesBefore,
       `version ${versionBefore} -> ${await version()}`
     );
     check(
-      'and shows itself busy while it runs',
-      await evaluate<boolean>('window.__tidyBusy.includes(true)'),
+      'at once, never showing itself busy',
+      !(await evaluate<boolean>('window.__tidyBusy.includes(true)')) &&
+        !(await evaluate<boolean>(`${ED}.isBusy()`)),
       await evaluate<string>('JSON.stringify(window.__tidyBusy)')
     );
     await drawnAsKept();
@@ -1379,11 +1310,9 @@ try {
     const versionPalette = await version();
     const chosen = await runInPalette('Tidy up');
     check(
-      'the palette’s Tidy up lays the diagram out again',
+      'the palette’s Tidy up straightens the diagram too',
       chosen === 'Tidy up' &&
-        (await until(
-          `!${ED}.isBusy() && ${STORE}.getState().version > ${versionPalette}`
-        )) &&
+        (await until(`${STORE}.getState().version > ${versionPalette}`)) &&
         (await places()) !== placesBefore,
       `first option ${chosen}`
     );
@@ -1398,6 +1327,60 @@ try {
           `(() => { const g = ${ED}.getGeometry(); return JSON.stringify([g.nodes.map(n => [n.id, n.x, n.y, n.w, n.h]), g.edges.map(e => [e.id, e.points])]); })() === ${js(pictureBefore)}`
         ))
     );
+
+    // Auto layout is in the palette, laying the diagram out afresh while
+    // the canvas shows itself busy, and in the canvas's menu with the four
+    // directions.
+    const versionAuto = await version();
+    const autoChosen = await runInPalette('Auto layout');
+    check(
+      'the palette’s Auto layout lays the diagram out afresh',
+      autoChosen === 'Auto layout' &&
+        (await until(
+          `!${ED}.isBusy() && ${STORE}.getState().version > ${versionAuto}`
+        )),
+      `first option ${autoChosen}`
+    );
+    await drawnAsKept();
+    await evaluate(`${STORE}.undo()`);
+    await drawnAsKept();
+    await click(await emptyPoint());
+    await key('F10', 'F10', 121, SHIFT);
+    const menuLabels = await evaluate<string[]>(
+      `[...document.querySelectorAll('.ds-ui-menuitem .ds-ui-menuitem-label')].map(e => e.textContent)`
+    );
+    check(
+      'the canvas’s menu offers Tidy up, and Auto layout in each direction',
+      [
+        'Tidy up',
+        'Auto layout',
+        'Auto layout from top to bottom',
+        'Auto layout from bottom to top',
+        'Auto layout from left to right',
+        'Auto layout from right to left',
+      ].every(l => menuLabels.includes(l)),
+      menuLabels.join(' | ')
+    );
+    await shot('17b-auto-layout-menu');
+    const versionMenu = await version();
+    const flowBefore = await evaluate<string>(
+      `${STORE}.getState().doc.direction ?? 'TB'`
+    );
+    const flowTo = flowBefore === 'LR' ? 'TB' : 'LR';
+    await chooseInMenu(
+      flowTo === 'LR'
+        ? 'Auto layout from left to right'
+        : 'Auto layout from top to bottom'
+    );
+    check(
+      'and its Auto layout in a direction lays the diagram out that way',
+      await until(
+        `!${ED}.isBusy() && ${STORE}.getState().version > ${versionMenu} && (${STORE}.getState().doc.direction ?? 'TB') === ${js(flowTo)}`
+      )
+    );
+    await drawnAsKept();
+    await evaluate(`${STORE}.undo()`);
+    await drawnAsKept();
 
     // The align entries of the palette still move nodes, with the boxes
     // the canvas draws.
@@ -1417,6 +1400,44 @@ try {
     );
     await evaluate(`${STORE}.undo(); ${STORE}.clearSelection()`);
     await drawnAsKept();
+
+    // The palette lists each move of the selection by key with its keys,
+    // and Select next from nothing selects the first element.
+    await openPalette();
+    const walks = await evaluate<[string, string][]>(
+      `[...document.querySelectorAll('.ds-ui-command-item')].map(e => [e.querySelector('.ds-ui-command-label')?.textContent ?? '', e.querySelector('.ds-ui-command-keys')?.textContent ?? ''])`
+    );
+    const walkTitles = [
+      'Select next',
+      'Select previous',
+      'Add next to selection',
+      'Add previous to selection',
+      'Select to the left',
+      'Select to the right',
+      'Select above',
+      'Select below',
+      'Select inside',
+      'Select outside',
+      'Follow edge',
+    ];
+    const missingWalks = walkTitles.filter(
+      t => !walks.some(([label, keys]) => label === t && keys !== '')
+    );
+    check(
+      'the command palette lists every move of the selection with its keys',
+      missingWalks.length === 0,
+      missingWalks.join(', ')
+    );
+    await key('Escape', 'Escape', 27);
+    await evaluate(`${STORE}.clearSelection()`);
+    const nextChosen = await runInPalette('Select next');
+    check(
+      'and its Select next selects the first element from nothing',
+      nextChosen === 'Select next' &&
+        (await until(`${STORE}.getState().selection.length === 1`)),
+      `${nextChosen}: ${await evaluate<string>(`${STORE}.getState().selection.join(' ')`)}`
+    );
+    await evaluate(`${STORE}.clearSelection()`);
 
     // The inspector shows the grid, and its size changes the spacing.
     const gridSelect = field('select', 'Grid');
@@ -1438,7 +1459,7 @@ try {
     await evaluate(
       `(() => { const e = ${sizeField}; e.focus(); e.select(); })()`
     );
-    await cdp.send('Input.insertText', { text: '40' });
+    await browser.insertText('40');
     await key('Enter', 'Enter', 13);
     check(
       'and its size field changes the spacing',
@@ -1458,13 +1479,87 @@ try {
     );
     await shot('18-grid-lines');
 
+    // A menu asked for by key stays open when a modifier is pressed while
+    // it is open, and when it is asked for while a walk is still gliding
+    // the view.
+    const menuOpen = `!!document.querySelector('.ds-ui-menu')`;
+    await click(await centreOf(a));
+    await until(`${STORE}.getState().selection.join() === ${js(a)}`);
+    await key('F10', 'F10', 121, SHIFT);
+    await until(menuOpen);
+    await key('Shift', 'ShiftLeft', 16, SHIFT);
+    await key('Alt', 'AltLeft', 18, ALT);
+    await Bun.sleep(400);
+    check(
+      'Shift and Alt pressed while a menu asked for by key is open leave it open',
+      await evaluate<boolean>(menuOpen)
+    );
+    await key('Escape', 'Escape', 27);
+    await until(`!${menuOpen}`);
+    const centre = await evaluate<Point>(
+      `(() => { const b = ${ED}.getGeometry().nodes.find(n => n.id === ${js(a)}); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; })()`
+    );
+    await evaluate(
+      `(() => { const r = document.querySelector(${js(svg)}).getBoundingClientRect(); ${ED}.viewport.set({ x: r.width / 2 - ${centre.x} * 8, y: r.height / 2 - ${centre.y} * 8, zoom: 8 }); })()`
+    );
+    await evaluate(`document.querySelector(${js(svg)}).focus()`);
+    await settle();
+    const seenBefore = await evaluate<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>(`${ED}.viewport.visibleRect()`);
+    let walkedTo: string[] = [];
+    for (const [k, code, vk] of [
+      ['ArrowRight', 'ArrowRight', 39],
+      ['ArrowDown', 'ArrowDown', 40],
+      ['ArrowLeft', 'ArrowLeft', 37],
+      ['ArrowUp', 'ArrowUp', 38],
+    ] as const) {
+      await browser.key('down', { key: k, code, keyCode: vk }, ALT);
+      await browser.key('up', { key: k, code, keyCode: vk }, ALT);
+      walkedTo = await evaluate<string[]>(`${STORE}.getState().selection`);
+      if (walkedTo.join() !== a) break;
+    }
+    // At once, while the view glides to what the walk reached.
+    await browser.key('down', { key: 'F10', code: 'F10', keyCode: 121 }, SHIFT);
+    await browser.key('up', { key: 'F10', code: 'F10', keyCode: 121 }, SHIFT);
+    await Bun.sleep(400);
+    // What the walk reached was partly out of view, so the view set off
+    // towards it.
+    const reached = await evaluate<Box | null>(
+      `(() => { const g = ${ED}.getGeometry(); const b = [...g.nodes, ...g.groups].find(n => n.id === ${js(walkedTo[0] ?? '')}); return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null; })()`
+    );
+    const glided =
+      !!reached &&
+      (reached.x < seenBefore.x ||
+        reached.y < seenBefore.y ||
+        reached.x + reached.w > seenBefore.x + seenBefore.width ||
+        reached.y + reached.h > seenBefore.y + seenBefore.height);
+    check(
+      'and a menu asked for while a walk glides the view stays open',
+      glided && (await evaluate<boolean>(menuOpen)),
+      `walked to ${walkedTo.join(' ')}, ${glided ? 'out of view' : 'in view'}`
+    );
+    await key('Escape', 'Escape', 27);
+    await evaluate(`${STORE}.clearSelection(); ${ED}.viewport.fit()`);
+    await settle();
+
     // Copy style and Paste style from the context menu carry a fill.
     await evaluate(
       `${STORE}.apply([{ op: 'update', id: ${js(a)}, set: { style: { fill: 'violet' } } }])`
     );
     await click(await centreOf(a));
+    // The menu a key asks for is the selection's, so the click has to have
+    // selected the node first.
+    await until(`${STORE}.getState().selection.join() === ${js(a)}`);
     await key('F10', 'F10', 121, SHIFT);
     await chooseInMenu('Copy style');
+    // Fitted, the selected node's connection point below it lies a few
+    // pixels from the middle of the next node, and an engine that takes
+    // the pointer at whole pixels (WebKit) lands on it and starts an edge.
+    await evaluate(`${STORE}.clearSelection()`);
     await click(await centreOf(b));
     await key('F10', 'F10', 121, SHIFT);
     await chooseInMenu('Paste style');
@@ -1496,15 +1591,17 @@ try {
     const added = [
       DEFAULT_LABELS.commands.tidy,
       DEFAULT_LABELS.commands.tidySelection,
+      DEFAULT_LABELS.commands.autoLayout,
+      DEFAULT_LABELS.commands.autoLayoutSelection,
       DEFAULT_LABELS.commands.toggleGrid,
       DEFAULT_LABELS.actions['select-connected'],
       DEFAULT_LABELS.actions['select-reachable'],
       DEFAULT_LABELS.actions['copy-style'],
       DEFAULT_LABELS.actions['paste-style'],
-      DEFAULT_UI_LABELS.tidyDown,
-      DEFAULT_UI_LABELS.tidyUp,
-      DEFAULT_UI_LABELS.tidyRight,
-      DEFAULT_UI_LABELS.tidyLeft,
+      DEFAULT_UI_LABELS.autoLayoutDown,
+      DEFAULT_UI_LABELS.autoLayoutUp,
+      DEFAULT_UI_LABELS.autoLayoutRight,
+      DEFAULT_UI_LABELS.autoLayoutLeft,
       DEFAULT_UI_LABELS.grid,
       DEFAULT_UI_LABELS.gridSize,
       ...['none', 'dots', 'lines'].map(g => DEFAULT_UI_LABELS.gridName(g)),
@@ -1530,7 +1627,8 @@ try {
     check(
       'in Arabic, none of the new words show in English',
       leaks.length === 0 &&
-        words.includes('ترتيب تلقائي') &&
+        words.includes('تخطيط تلقائي') &&
+        words.includes('ترتيب') &&
         words.includes('حجم الشبكة') &&
         words.includes('نسخ التنسيق'),
       `${words.length} strings; English: ${leaks.slice(0, 8).join(' | ')}`
@@ -1569,7 +1667,7 @@ try {
     const CHANNEL = 128;
     const SHARE = 0.5;
 
-    await cdp.send('Page.navigate', { url: `${ORIGIN}/kit.html` });
+    await browser.goto(`${ORIGIN}/kit.html`);
     check('the kit page draws its sample for a PNG', await ready());
     if (await evaluate<boolean>("document.documentElement.lang === 'ar'")) {
       const lang = await boxOf('.kit-language');
@@ -1639,6 +1737,27 @@ try {
     }
     const caught = await until('window.kitPng !== null', 30_000);
     check('Download gives a PNG file', caught);
+    // The faces inside the image load with the first PNG; a second drawn
+    // from the same dialog finds them loaded. The two are the same only if
+    // the first waited for them (Safari draws no text until then).
+    if (caught && ready2) {
+      await evaluate(
+        'window.kitPngFirst = window.kitPng; window.kitPng = null'
+      );
+      const b = await boxOf(download);
+      if (b) await click(middle(b));
+      const again = await until('window.kitPng !== null', 30_000);
+      const same = again
+        ? await evaluate<boolean>(`(async () => {
+            const [a, b] = await Promise.all([window.kitPngFirst, window.kitPng].map(p => p.arrayBuffer().then(x => new Uint8Array(x))));
+            return a.length === b.length && a.every((v, i) => v === b[i]);
+          })()`)
+        : false;
+      check(
+        'a second PNG from the dialog is the same, byte for byte, as the first: the first was drawn with its faces loaded',
+        same
+      );
+    }
     await key('Escape', 'Escape', 27);
     await until("!document.querySelector('dialog[open]')");
 
@@ -1703,20 +1822,25 @@ try {
     };
     await evaluate(`${STORE}.clearSelection()`);
     await mouse('mouseMoved', { x: 2, y: 2 });
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1400,
-      height: 900,
-      deviceScaleFactor: 2,
-      mobile: false,
-    });
+    // Twice the pixels: Chrome draws the page at a device scale of 2. A
+    // WebKit page keeps the scale it opened with, so there the canvas is
+    // zoomed to 2 instead, which draws the same picture at the same size.
+    const zoom = browser.engine === 'chrome' ? 1 : 2;
+    if (zoom === 1)
+      await browser.setScreen({
+        width: 1400,
+        height: 900,
+        scale: 2,
+        mobile: false,
+      });
     await settle();
     const stage = await boxOf('.ds-ui-editor-stage .ds-canvas');
     if (!stage) throw new Error('no canvas');
     await evaluate(`(() => {
       const ed = ${ED};
-      ed.viewport.set({ x: 0, y: 0, zoom: 1 });
+      ed.viewport.set({ x: 0, y: 0, zoom: ${zoom} });
       const at = ed.viewport.toClient(${box.x}, ${box.y});
-      const want = { x: Math.round(${stage.x + stage.w / 2 - box.w / 2}), y: Math.round(${stage.y + stage.h / 2 - box.h / 2}) };
+      const want = { x: Math.round(${stage.x + stage.w / 2 - (box.w * zoom) / 2}), y: Math.round(${stage.y + stage.h / 2 - (box.h * zoom) / 2}) };
       ed.viewport.panBy(want.x - at.x, want.y - at.y);
     })()`);
     await settle();
@@ -1725,18 +1849,16 @@ try {
     const at = await evaluate<Point>(
       `(() => { const p = ${ED}.viewport.toClient(${box.x}, ${box.y}); return { x: p.x, y: p.y }; })()`
     );
-    const shotOf = (await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-      clip: { x: at.x, y: at.y, width: box.w, height: box.h, scale: 1 },
-    })) as { data: string };
-    await Bun.write(
-      join(shots, '23-png-canvas.png'),
-      Buffer.from(shotOf.data, 'base64')
+    const canvasShot = await browser.screenshot(
+      { x: at.x, y: at.y, width: box.w * zoom, height: box.h * zoom },
+      1
     );
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
+    const shotData = Buffer.from(canvasShot).toString('base64');
+    await Bun.write(join(shots, '23-png-canvas.png'), canvasShot);
+    await browser.setScreen({
       width: 1400,
       height: 900,
-      deviceScaleFactor: 1,
+      scale: 1,
       mobile: false,
     });
     await evaluate(
@@ -1749,6 +1871,11 @@ try {
       join(shots, '24-png-export.png'),
       Buffer.from(pngBase64, 'base64')
     );
+    if (pictures)
+      await Bun.write(
+        join(pictures, `exported.${ENGINE}.png`),
+        Buffer.from(pngBase64, 'base64')
+      );
 
     // Every pixel the PNG draws, over the canvas's own background, against
     // the screenshot, with the PNG laid where it fits best. Where the PNG
@@ -1761,7 +1888,7 @@ try {
       drawn: number;
       mean: number;
     }>(`(async () => {
-      const bytes = Uint8Array.from(atob(${js(shotOf.data)}), c => c.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(${js(shotData)}), c => c.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const c = new OffscreenCanvas(bitmap.width, bitmap.height);
       const g = c.getContext('2d');
@@ -1834,7 +1961,7 @@ try {
       await click(middle(b));
     };
     const typeText = async (text: string) => {
-      await cdp.send('Input.insertText', { text });
+      await browser.insertText(text);
       await settle();
     };
     const optionLabels = () =>
@@ -1866,7 +1993,7 @@ try {
     };
     /** Opens the page afresh, with axe loaded into it again. */
     const load = async (url: string): Promise<boolean> => {
-      await cdp.send('Page.navigate', { url });
+      await browser.goto(url);
       const drawn = await ready();
       await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
       await settle();
@@ -1896,6 +2023,7 @@ try {
     );
     const allOptions = (await optionLabels()).length;
     await shot('07-palette-light');
+    await shotPair('command-palette');
     await axeAtRest('light, left to right, with the command palette open');
     await typeText('select all');
     const filtered = await optionLabels();
@@ -1924,6 +2052,32 @@ try {
       (await evaluate<boolean>(`${palette}?.open === false`)) &&
         (await focusIsCanvas())
     );
+    // An input method that writes Latin letters (Pinyin, say) confirms
+    // them with Enter; in Safari's order that Enter arrives after the
+    // composition has ended, and must not run a command.
+    await evaluate(
+      "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+    );
+    await key('k', 'KeyK', 75, MOD);
+    await until(`${palette}?.open === true`);
+    const versionBefore = await evaluate<number>(`${STORE}.getState().version`);
+    await evaluate(safariComposition('select'));
+    await settle();
+    check(
+      "in Safari's order of composition events, the Enter that confirms text in the command palette runs nothing",
+      (await evaluate<boolean>(
+        `${palette}?.open === true && document.activeElement?.value === 'select'`
+      )) &&
+        (await evaluate<number>(`${STORE}.getState().version`)) ===
+          versionBefore,
+      JSON.stringify(
+        await evaluate(
+          `({ open: ${palette}?.open, value: document.activeElement?.value })`
+        )
+      )
+    );
+    await key('Escape', 'Escape', 27);
+    await until(`${palette}?.open === false`);
 
     // Select all from the menu on empty canvas.
     await evaluate(`${STORE}.clearSelection()`);
@@ -2015,6 +2169,49 @@ try {
       'Escape closes it',
       await until(`!${openDialog('Export the diagram')}`)
     );
+    // Focus inside each dialog while open and back where it was after.
+    const js = (v: unknown) => JSON.stringify(v);
+    for (const [opener, title] of [
+      ['.ds-ui-editor-export', 'Export the diagram'],
+      ['.ds-ui-editor-import', 'Import a diagram'],
+    ] as const) {
+      const what = title.split(' ')[0]?.toLowerCase();
+      await evaluate(
+        "document.querySelector('.ds-ui-editor-stage svg.ds-diagram').focus()"
+      );
+      await pressIn(opener);
+      await until(`!!${openDialog(title)}`);
+      const inside = await evaluate<boolean>(
+        `${openDialog(title)}?.contains(document.activeElement) === true`
+      );
+      await key('Escape', 'Escape', 27);
+      await until(`!${openDialog(title)}`);
+      const back = await evaluate<string>(
+        `(() => { const a = document.activeElement; if (a === document.querySelector(${js(opener)})) return 'button'; if (a === document.querySelector('.ds-ui-editor-stage svg.ds-diagram')) return 'canvas'; return a?.tagName ?? 'none'; })()`
+      );
+      check(
+        `opened by a click, the ${what} dialog has focus inside it, and Escape gives focus back to its button or the canvas`,
+        inside && (back === 'button' || back === 'canvas'),
+        `inside ${inside}, back on ${back}`
+      );
+      await evaluate(`document.querySelector(${js(opener)}).focus()`);
+      // With its text, so the browser activates the button.
+      await key('Enter', 'Enter', 13, 0, { text: '\r' });
+      await until(`!!${openDialog(title)}`);
+      const insideByKey = await evaluate<boolean>(
+        `${openDialog(title)}?.contains(document.activeElement) === true`
+      );
+      await key('Escape', 'Escape', 27);
+      await until(`!${openDialog(title)}`);
+      check(
+        `opened from the keyboard, the ${what} dialog has focus inside it, and Escape gives focus back to its button`,
+        insideByKey &&
+          (await evaluate<boolean>(
+            `document.activeElement === document.querySelector(${js(opener)})`
+          )),
+        `inside ${insideByKey}`
+      );
+    }
 
     // Import beside the diagram, and one undo.
     const countBefore = (await nodes()).length;
@@ -2155,15 +2352,11 @@ try {
     check(
       'a minimap redraw at 2,000 nodes takes under 8 ms',
       draws.length >= 3 && median < 8,
-      `${draws.length} redraws`
+      `${draws.length} redraws`,
+      { timing: draws.length >= 3 }
     );
     async function panCost(): Promise<{ task: number; draws: number }> {
-      const metric = async () => {
-        const m = (await cdp.send('Performance.getMetrics')) as {
-          metrics: { name: string; value: number }[];
-        };
-        return m.metrics.find(x => x.name === 'TaskDuration')?.value ?? 0;
-      };
+      const metric = async () => (await browser.taskDuration?.()) ?? Number.NaN;
       const drawsBefore = await evaluate<number>(
         'window.kitMinimapDraws.length'
       );
@@ -2185,13 +2378,14 @@ try {
         draws: drawsAfter - drawsBefore,
       };
     }
-    await cdp.send('Performance.enable');
     const withMap = await panCost();
     await pressIn('.ds-ui-minimap-toggle');
     const without = await panCost();
     await pressIn('.ds-ui-minimap-toggle');
     console.log(
-      `     each frame while panning at 2,000 nodes: ${withMap.task.toFixed(2)} ms of work with the minimap, ${without.task.toFixed(2)} ms without`
+      browser.taskDuration
+        ? `     each frame while panning at 2,000 nodes: ${withMap.task.toFixed(2)} ms of work with the minimap, ${without.task.toFixed(2)} ms without`
+        : '     the work of each frame while panning is not counted: only Chrome gives its task time'
     );
     check(
       'panning at 2,000 nodes never redraws the minimap',
@@ -2205,18 +2399,17 @@ try {
     errors.length === 0,
     errors.slice(0, 5).join(' | ')
   );
-
-  cdp.close();
 } catch (error) {
-  failures++;
+  checks.fail();
   console.error(error);
 } finally {
-  chrome.kill();
-  await chrome.exited;
-  server.stop(true);
-  rmSync(profile, { recursive: true, force: true });
+  stopWatchdog();
+  await driver?.close();
+  server.stop();
+  rmSync(DIST, { recursive: true, force: true });
 }
 
 console.log(`\nscreenshots: ${shots}`);
-console.log(failures ? `${failures} failed` : 'all passed');
-process.exit(failures ? 1 : 0);
+console.log(`${ENGINE_NAME[ENGINE]}: ${checks.summary()}`);
+console.log(checks.failures() ? `${checks.failures()} failed` : 'all passed');
+process.exit(checks.failures() ? 1 : 0);

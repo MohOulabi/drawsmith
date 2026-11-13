@@ -20,6 +20,9 @@ const frame = () =>
 
 async function setup(): Promise<{ renders: () => number }> {
   let count = 0;
+  // The editor of the test before is still recorded until this one's
+  // canvas starts; forget it, so the wait below is for this one.
+  seen.editor = null;
   render(
     <Kit store={store()}>
       <Profiler id='minimap' onRender={() => count++}>

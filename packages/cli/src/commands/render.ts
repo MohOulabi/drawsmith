@@ -3,7 +3,7 @@
 
 import type { PreparedDiagram, RenderResult } from '@drawsmith/core/render';
 import type { RenderOptions } from '../args';
-import { type Encoder, loadEncoder } from '../encode';
+import { type Encoder, loadEncoder, readFonts } from '../encode';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
 import type { FileReport, Problem } from '../report';
 import {
@@ -34,6 +34,7 @@ export async function render(
   ctx: Context
 ): Promise<FileReport[]> {
   const encode = await loadEncoder(options.format);
+  const fonts = await readFonts(options.fonts, ctx.io.cwd);
   // Loaded here, not at the top, so commands that draw nothing start fast.
   const { prepareRender, writePrepared } = await import(
     '@drawsmith/core/render'
@@ -46,7 +47,7 @@ export async function render(
       input,
       options,
       ctx,
-      { encode, prepareRender, writePrepared },
+      { encode, fonts, prepareRender, writePrepared },
       plan,
       base
     );
@@ -58,6 +59,7 @@ export async function render(
 
 interface Tools {
   encode: Encoder;
+  fonts: (string | Uint8Array)[];
   prepareRender: typeof import('@drawsmith/core/render').prepareRender;
   writePrepared: typeof import('@drawsmith/core/render').writePrepared;
 }
@@ -66,7 +68,7 @@ async function renderOne(
   input: Input,
   options: RenderOptions,
   ctx: Context,
-  { encode, prepareRender, writePrepared }: Tools,
+  { encode, fonts, prepareRender, writePrepared }: Tools,
   plan: OutputPlan,
   base: string | undefined
 ): Promise<FileReport> {
@@ -171,6 +173,7 @@ async function renderOne(
         format: options.format,
         scale: options.scale ?? 1,
         mode: theme === 'dark' ? 'dark' : 'light',
+        fonts,
       });
     } catch (error) {
       problems.push({

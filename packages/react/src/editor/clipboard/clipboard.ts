@@ -4,7 +4,7 @@
 // menu, so no key handling and no clipboard permission is needed.
 //
 // Pasted text is untrusted: it only ever goes through `coerceDoc` (inside
-// `readElements`) or `fromMermaid`, and never into the page.
+// `readElements`) or `loadMermaid`, and never into the page.
 
 import { coerceDoc, type DiagramDoc, type Point } from '@drawsmith/core';
 import {
@@ -245,32 +245,26 @@ export function attachClipboard(
       report(result('paste', 'unsupported', 'mermaid', undefined, [], kind));
     if (kind !== true) return;
     event.preventDefault();
-    later(
-      import('@drawsmith/core/mermaid').then(({ fromMermaid }) => {
-        const read = fromMermaid(plain);
-        if (read.status === 'ok')
-          return beside(read.doc, 'mermaid', read.warnings);
-        report(
-          read.status === 'unsupported'
-            ? result(
-                'paste',
-                'unsupported',
-                'mermaid',
-                undefined,
-                [],
-                read.keyword
-              )
-            : result(
-                'paste',
-                'failed',
-                'mermaid',
-                undefined,
-                [],
-                (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
-              )
-        );
-      }),
-      'mermaid'
+    later(pasteMermaid(plain), 'mermaid');
+  }
+
+  /** Reads pasted Mermaid, loading the reader for its type, and adds it
+   *  beside the diagram. */
+  async function pasteMermaid(text: string): Promise<void> {
+    const mermaid = await import('@drawsmith/core/mermaid/load');
+    const read = await mermaid.loadMermaid(text);
+    if (read.status === 'ok') return beside(read.doc, 'mermaid', read.warnings);
+    report(
+      read.status === 'unsupported'
+        ? result('paste', 'unsupported', 'mermaid', undefined, [], read.keyword)
+        : result(
+            'paste',
+            'failed',
+            'mermaid',
+            undefined,
+            [],
+            (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
+          )
     );
   }
 

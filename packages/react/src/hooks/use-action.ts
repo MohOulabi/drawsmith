@@ -1,5 +1,6 @@
 /* The session's own actions (undo, redo, delete, select all, escape,
-   growing the selection along its edges, copying and pasting a style) as
+   growing the selection along its edges, copying and pasting a style,
+   walking the selection from element to element) as
    a control offers them, in the same shape `useCommand` gives a command;
    and keys bound to actions of the host's own. */
 
@@ -22,8 +23,8 @@ type AnyActionName = SessionActionName | SessionKeyActionName;
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
   /** The action: `undo`, `redo`, `delete`, `select-all`, `escape`,
-   *  `select-connected`, `select-reachable`, `copy-style` or
-   *  `paste-style`. */
+   *  `select-connected`, `select-reachable`, `copy-style`, `paste-style`,
+   *  or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
   /** Its name in the editor's words (`actions` in the labels). */
   readonly label: string;
@@ -76,6 +77,10 @@ function enabledFor(
     }
     case 'paste-style':
       return copied === true && s.selection.length > 0;
+    default:
+      // Walking the selection reads where things are drawn, so it needs
+      // a canvas.
+      return copied !== null && s.doc.nodes.length + s.doc.edges.length > 0;
   }
 }
 

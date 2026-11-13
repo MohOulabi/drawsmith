@@ -50,7 +50,8 @@ export function Example({ doc, save }) {
 }
 ```
 
-- Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up, a grid, copy, cut and paste (Mermaid text too), and undo for all of it.
+- Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up that straightens what you arranged without reordering it, auto layout that starts again, a grid, copy, cut and paste (Mermaid text too), and undo for all of it.
+- Everything can be reached from the keyboard: Alt+. and Alt+, step through the elements, Alt with an arrow goes to the nearest one that way, Alt+Enter goes into a group and Alt+Shift+Enter out of it, Alt+E follows a line, and Tab leaves the canvas. The keys are a default you can rebind.
 - An edit changes only the lines it has to: every other edge keeps the route it had, and undo gives back the picture you had.
 - Everything the editor can do is a command or a hook. `Root` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
 - The kit in `@drawsmith/react/ui` is optional and built only from those hooks: `Editor`, or its toolbar, shape palette, inspector, layers panel, context menu, minimap, zoom controls, command palette, and import and export, each usable alone, restyled through CSS variables, or replaced.
@@ -83,7 +84,7 @@ drawsmith check "docs/**/*.drawsmith.json"
 - `@drawsmith/export`: PNG without a browser on a server (through resvg), in a worker (its wasm build) and in a page (the canvas), at any scale, light or dark, with a transparent background if asked, for the whole diagram or the selection.
 - `renderDiagram` in `@drawsmith/core/render`: Mermaid text or a document to an SVG string in one call.
 
-Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply. The command line's GitHub Actions workflow has not been run on GitHub yet.
+Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply: `drawsmith render flow.mmd --format png --font NotoSansCJK.ttc` (`--font` is for PNG only, takes TrueType, OpenType or WOFF files, and can be given more than once). The command line's GitHub Actions workflow has not been run on GitHub yet.
 
 ## Where it is going
 
@@ -122,6 +123,8 @@ The checks CI runs after those, each a root script:
 | `bun run check:licences` | Every installed dependency's licence against `scripts/licence-policy.json` |
 | `bun run check:graph` | Declared dependencies between packages, and the boundaries of the modules inside them |
 | `bun run check:build` | That building over an old `dist` gives the same files and bytes as a clean build |
+
+The examples have browser checks of their own, run by hand: `bun run --cwd examples/react-vite check` drives the example pages in headless Chrome, and `bun run --cwd examples/react-vite check:webkit` runs the same checks, the editor's and the kit's included, in Playwright's WebKit build. That is Safari's engine in a test build, not Safari itself, which is still to be tried by hand.
 
 ## Licence
 

@@ -146,6 +146,22 @@ describe('CommandPalette', () => {
     expect(document.activeElement).toBe(svg);
   });
 
+  it("runs nothing on the Enter that confirms a composition in Safari's order", async () => {
+    const { store: s, svg } = await setup();
+    const field = openByKey(svg);
+    const dialog = field.closest('dialog') as HTMLDialogElement;
+    fireEvent.compositionStart(field);
+    fireEvent.change(field, { target: { value: 'select' } });
+    fireEvent.compositionEnd(field);
+    // Safari sends the confirming Enter after compositionend, with key
+    // code 229 and isComposing false.
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect(s.getState().selection).toHaveLength(0);
+    expect(dialog.open).toBe(true);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect([...s.getState().selection].sort()).toEqual(['a', 'b', 'e']);
+  });
+
   it('moves with Up and Down, naming the option it is on', async () => {
     const { svg } = await setup();
     const field = openByKey(svg);
@@ -257,17 +273,19 @@ describe('CommandPalette', () => {
     expect(listed).not.toContain('Shift by');
   });
 
-  it('lists tidying, the grid, selecting along edges and styles', async () => {
+  it('lists tidying, auto layout, the grid, selecting along edges and styles', async () => {
     const { svg } = await setup();
     openByKey(svg);
     const listed = options();
     for (const label of [
       'Tidy up',
       'Tidy up selection',
-      'Tidy up from top to bottom',
-      'Tidy up from bottom to top',
-      'Tidy up from left to right',
-      'Tidy up from right to left',
+      'Auto layout',
+      'Auto layout selection',
+      'Auto layout from top to bottom',
+      'Auto layout from bottom to top',
+      'Auto layout from left to right',
+      'Auto layout from right to left',
       'Show or hide grid',
       'Select connected',
       'Select all connected',
@@ -277,11 +295,11 @@ describe('CommandPalette', () => {
       expect(listed).toContain(label);
   });
 
-  it('tidies the diagram up in a direction, and shows the grid', async () => {
+  it('lays the diagram out in a direction, and shows the grid', async () => {
     const { store: s, svg } = await setup();
     let field = openByKey(svg);
-    fireEvent.change(field, { target: { value: 'tidy left to right' } });
-    expect(options()[0]).toBe('Tidy up from left to right');
+    fireEvent.change(field, { target: { value: 'auto layout left to right' } });
+    expect(options()[0]).toBe('Auto layout from left to right');
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(s.getState().doc.direction).toBe('LR'));
     expect(seen.editor?.isBusy()).toBe(false);

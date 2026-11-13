@@ -18,7 +18,9 @@
    A budget may also name entries the measured entry must never load
    (`mustNotLoad`): the check fails when its bundle shares a file with
    theirs, however small, so core's main entry can never pull in a font
-   table.
+   table. With `mayLoadCommon`, a file every one of those entries loads is
+   allowed: the Mermaid front end shares its files with every type's reader
+   it loads on demand, and may load nothing that only some readers load.
 
    Module budgets cover self-contained modules that have no entry point of
    their own: the module's index.ts is bundled from source the same way. A
@@ -38,6 +40,10 @@ interface Budget {
   /* Entries whose files this entry must never load, as export patterns
      (`@drawsmith/core/text/faces/*`): checked whatever the sizes are. */
   mustNotLoad?: string[];
+  /* With `mustNotLoad`: files that every entry behind a pattern loads (the
+     base they all stand on, such as the front end that loads them on
+     demand) may be loaded too; anything only some of them load may not. */
+  mayLoadCommon?: boolean;
   /* Packages that must never end up in this entry's bundle, by name:
      checked whatever the sizes are. */
   mustNotBundle?: string[];
@@ -363,12 +369,20 @@ async function main(): Promise<number> {
     for (const pattern of budget.mustNotLoad ?? []) {
       const match = entryPattern(pattern);
       const banned = new Map<string, string>();
-      for (const other of rows) {
-        if (other === row || !match.test(other.entry)) continue;
+      const matched = rows.filter(
+        other => other !== row && match.test(other.entry)
+      );
+      for (const other of matched) {
         /* The first entry that loads a file names it: the narrowest one
            (`faces/400` before `faces/default`), as entries sort by name. */
         for (const input of other.inputs) {
           if (!banned.has(input)) banned.set(input, other.entry);
+        }
+      }
+      if (budget.mayLoadCommon && matched.length > 1) {
+        for (const input of [...banned.keys()]) {
+          if (matched.every(other => other.inputs.includes(input)))
+            banned.delete(input);
         }
       }
       for (const input of row?.inputs ?? []) {

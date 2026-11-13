@@ -78,8 +78,9 @@ export interface ViewportController {
   fit(options?: { animate?: boolean }): void;
   zoomTo(zoom: number, options?: ZoomOptions): void;
   zoomBy(factor: number, options?: ZoomOptions): void;
-  /** Moves the content by (dx, dy) element pixels. */
-  panBy(dx: number, dy: number): void;
+  /** Moves the content by (dx, dy) element pixels; with `animate`
+   *  (unless the user prefers reduced motion) it glides there. */
+  panBy(dx: number, dy: number, options?: MoveOptions): void;
   /** New content bounds; a fitted view fits them. With `animate` (unless
    *  the user prefers reduced motion) it glides there, and bounds that
    *  change again on the way, as a diagram growing line by line does, bend
@@ -357,9 +358,9 @@ export function createViewport(
     moveTo(clampView(next, frame()), animate, false);
   }
 
-  function pan(dx: number, dy: number): void {
-    stopAnimation();
-    commit({ ...view, x: view.x + dx, y: view.y + dy });
+  function pan(dx: number, dy: number, o?: MoveOptions): void {
+    const next = { ...view, x: view.x + dx, y: view.y + dy };
+    moveTo(clampView(next, frame()), o?.animate ?? false, false);
   }
 
   // Wheel and trackpad.

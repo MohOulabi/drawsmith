@@ -65,6 +65,9 @@ Options:
       --title <text>      The accessible name of each picture.
       --format <format>   svg (the default) or png.
       --scale <number>    For png: pixels per unit. Default: 1.
+      --font <file>       For png: a TrueType, OpenType or WOFF font to draw
+                          with after the bundled ones, for Chinese, Japanese
+                          or Korean text or a font of your own. Repeatable.
       --strict            Count a Mermaid type that is not drawn yet as a
                           failure instead of skipping it with a warning.
 

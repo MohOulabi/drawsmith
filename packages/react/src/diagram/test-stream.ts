@@ -2,7 +2,7 @@
 // characters at a time, as a model's reply arrives, with the frame clock in
 // the test's hands, and checks what was shown on the way.
 
-import type { Geometry, Id } from '@drawsmith/core';
+import type { Geometry, Id, NodeBox } from '@drawsmith/core';
 import { act, renderHook } from '@testing-library/react';
 import { expect, vi } from 'vitest';
 import { drawDiagram } from './draw';
@@ -13,13 +13,21 @@ import {
   useDiagramScene,
 } from './use-diagram-scene';
 
+/** How many characters arrive at a time: from `least` to `most`. */
+export interface ChunkSize {
+  least: number;
+  most: number;
+}
+
+/** Three to seven characters, about what one token of Mermaid is. */
+export const TOKENS: ChunkSize = { least: 3, most: 7 };
+
 /** A small seeded generator, so every run cuts the text the same way. */
-function chunker(seed: number): () => number {
+function chunker(seed: number, size: ChunkSize): () => number {
   let s = seed >>> 0;
   return () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    // Three to seven characters, about what one token of Mermaid is.
-    return 3 + (s % 5);
+    return size.least + (s % (size.most - size.least + 1));
   };
 }
 
@@ -63,11 +71,27 @@ export interface Replay {
   /** Nodes on screen at the end. */
   nodes: number;
   /** Nodes already drawn that moved at some step, and the most times
-   *  any one moved. */
+   *  any one moved. A box that only grew, holding all of where it was (a
+   *  fragment taking another message, an entity given its rows), has not
+   *  moved. */
   moved: number;
   most: number;
+  /** Every move of a node already drawn, counted once per drawing. */
+  moves: number;
   /** The longest single move, in canvas units (|dx| + |dy|). */
   farthest: number;
+  /** All moves together, in canvas units. */
+  distance: number;
+  /** Pairs of drawn nodes whose order along x or along y turned round
+   *  from one drawing to the next, as `a b x` or `a b y`: one was wholly
+   *  before the other along that axis and is now wholly after it. A box
+   *  that grows over another is not a swap. */
+  swaps: string[];
+  /** How far nodes moved from the last drawing shown while the text
+   *  arrived to the fresh layout at the end: the farthest one, and all of
+   *  them together. */
+  jump: number;
+  jumpTotal: number;
   /** Ready drawings shown while the text arrived. */
   drawings: number;
   /** Nodes that moved more than once, with how often. */
@@ -107,8 +131,12 @@ function labelsOverNodes(state: DiagramState): string[] {
  *  a newer one), and that the end is the whole text drawn at once, byte
  *  for byte. Counts how often nodes already drawn moved on the way. Call
  *  with the frame clock faked. */
-export async function replay(text: string, seed: number): Promise<Replay> {
-  const next = chunker(seed);
+export async function replay(
+  text: string,
+  seed: number,
+  size: ChunkSize = TOKENS
+): Promise<Replay> {
+  const next = chunker(seed, size);
   const shown: DiagramState[] = [];
   const hook = renderHook(
     (options: DiagramSceneOptions) => {
@@ -152,6 +180,8 @@ export async function replay(text: string, seed: number): Promise<Replay> {
   // How often each node already drawn moved while the text arrived.
   const moves = new Map<Id, number>();
   let farthest = 0;
+  let distance = 0;
+  const swaps: string[] = [];
   let last: Geometry | null = null;
   let drawings = 0;
   const covered: string[] = [];
@@ -164,19 +194,31 @@ export async function replay(text: string, seed: number): Promise<Replay> {
       const was = new Map(last.nodes.map(n => [n.id, n]));
       for (const n of s.geometry.nodes) {
         const p = was.get(n.id);
-        if (!p || (p.x === n.x && p.y === n.y)) continue;
+        if (!p || grew(p, n)) continue;
         moves.set(n.id, (moves.get(n.id) ?? 0) + 1);
-        farthest = Math.max(
-          farthest,
-          Math.abs(p.x - n.x) + Math.abs(p.y - n.y)
-        );
+        const d = Math.abs(p.x - n.x) + Math.abs(p.y - n.y);
+        farthest = Math.max(farthest, d);
+        distance += d;
       }
+      swaps.push(...turned(last, s.geometry));
     }
     last = s.geometry;
   }
 
   // The end: the same picture as the whole text drawn at once.
   const end = get();
+  let jump = 0;
+  let jumpTotal = 0;
+  if (last && end.status === 'ready') {
+    const was = new Map(last.nodes.map(n => [n.id, n]));
+    for (const n of end.geometry.nodes) {
+      const p = was.get(n.id);
+      if (!p) continue;
+      const d = Math.abs(p.x - n.x) + Math.abs(p.y - n.y);
+      jump = Math.max(jump, d);
+      jumpTotal += d;
+    }
+  }
   const fresh = await drawDiagram({ source: text }, { worker: false });
   expect(end.status).toBe(fresh?.status);
   expect(end.streaming).toBe(false);
@@ -189,11 +231,51 @@ export async function replay(text: string, seed: number): Promise<Replay> {
     nodes: end.status === 'ready' ? end.geometry.nodes.length : 0,
     moved: moves.size,
     most: Math.max(0, ...moves.values()),
+    moves: [...moves.values()].reduce((a, b) => a + b, 0),
     farthest,
+    distance,
+    swaps,
+    jump,
+    jumpTotal,
     drawings,
     twice: [...moves].filter(([, n]) => n > 1).map(([id, n]) => `${id} x${n}`),
     covered,
   };
+}
+
+/** Whether box `b` holds all of box `a`: the same place, or grown from
+ *  it. */
+function grew(a: NodeBox, b: NodeBox): boolean {
+  return (
+    b.x <= a.x && b.y <= a.y && b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h
+  );
+}
+
+/** -1 when `p` is wholly before `q` along an axis, 1 when wholly after,
+ *  0 when they overlap along it. */
+function order(p: NodeBox, q: NodeBox, axis: 'x' | 'y'): number {
+  const [a, aw, b, bw] =
+    axis === 'x' ? [p.x, p.w, q.x, q.w] : [p.y, p.h, q.y, q.h];
+  return a + aw <= b ? -1 : b + bw <= a ? 1 : 0;
+}
+
+/** The pairs of nodes drawn in both geometries whose order along x or y
+ *  turned round. */
+function turned(a: Geometry, b: Geometry): string[] {
+  const now = new Map(b.nodes.map(n => [n.id, n]));
+  const both = a.nodes.filter(n => now.has(n.id));
+  const out: string[] = [];
+  for (let i = 0; i < both.length; i++)
+    for (let j = i + 1; j < both.length; j++) {
+      const p = both[i] as NodeBox;
+      const q = both[j] as NodeBox;
+      const p2 = now.get(p.id) as NodeBox;
+      const q2 = now.get(q.id) as NodeBox;
+      for (const axis of ['x', 'y'] as const)
+        if (order(p, q, axis) * order(p2, q2, axis) < 0)
+          out.push(`${p.id} ${q.id} ${axis}`);
+    }
+  return out;
 }
 
 /** Totals over many replays, for one kind of diagram. */
@@ -205,7 +287,8 @@ export interface Totals extends Replay {
  *  (given its folder and the kind of document it reads as), and gives the
  *  totals by kind with one line of text each. */
 export async function replayCorpus(
-  pick: (folder: string, kind: string) => boolean
+  pick: (folder: string, kind: string) => boolean,
+  size: ChunkSize = TOKENS
 ): Promise<{ totals: Map<string, Totals>; lines: string[] }> {
   const totals = new Map<string, Totals>();
   let seed = 1;
@@ -216,13 +299,18 @@ export async function replayCorpus(
     if (fresh?.status !== 'ready') continue;
     const kind = folder === 'messy' ? (fresh.doc.kind ?? 'flowchart') : folder;
     if (!pick(folder, kind)) continue;
-    const r = await replay(text, seed);
+    const r = await replay(text, seed, size);
     const t = totals.get(kind) ?? {
       files: 0,
       nodes: 0,
       moved: 0,
       most: 0,
+      moves: 0,
       farthest: 0,
+      distance: 0,
+      swaps: [],
+      jump: 0,
+      jumpTotal: 0,
       drawings: 0,
       twice: [],
       covered: [],
@@ -232,7 +320,12 @@ export async function replayCorpus(
       nodes: t.nodes + r.nodes,
       moved: t.moved + r.moved,
       most: Math.max(t.most, r.most),
+      moves: t.moves + r.moves,
       farthest: Math.max(t.farthest, r.farthest),
+      distance: t.distance + r.distance,
+      swaps: [...t.swaps, ...r.swaps.map(x => `${name}: ${x}`)],
+      jump: Math.max(t.jump, r.jump),
+      jumpTotal: t.jumpTotal + r.jumpTotal,
       drawings: t.drawings + r.drawings,
       twice: [...t.twice, ...r.twice.map(x => `${name}: ${x}`)],
       covered: [...t.covered, ...r.covered.map(x => `${name}: ${x}`)],
@@ -240,7 +333,7 @@ export async function replayCorpus(
   }
   const lines = [...totals].map(
     ([kind, t]) =>
-      `${kind}: ${t.files} files, ${t.drawings} drawings while arriving, ${t.nodes} nodes, ${t.moved} moved, at most ${t.most} times each, farthest ${t.farthest}, ${t.covered.length} labels over nodes`
+      `${kind}: ${t.files} files, ${t.drawings} drawings while arriving, ${t.nodes} nodes, ${t.moved} moved ${t.moves} times, at most ${t.most} times each, farthest ${t.farthest}, ${Math.round(t.distance)} in all, ${t.swaps.length} swaps, final jump at most ${t.jump} and ${Math.round(t.jumpTotal)} in all, ${t.covered.length} labels over nodes`
   );
   return { totals, lines };
 }

@@ -1,6 +1,6 @@
 {"name":"microservices-mesh","source":"corpus/mermaid/flowchart/microservices-mesh.mmd","direction":"LR","options":{"cornerRadius":8}}
 {"frame":"clients","box":[24,24,170,289]}
-{"frame":"edge","box":[264,108,396,121]}
+{"frame":"edge","box":[308,108,352,121]}
 {"frame":"identity","box":[1164,111,170,205]}
 {"frame":"commerce","box":[730,102,364,289]}
 {"frame":"fulfilment","box":[1795,284,377,205]}
@@ -26,8 +26,8 @@
 {"node":"nats","box":[1413,407,138,56],"outline":3}
 {"node":"otel","box":[1413,323,138,56],"outline":0}
 {"node":"vault","box":[1413,239,138,56],"outline":0}
-{"edge":"link:0","from":{"id":"clients","run":12},"to":{"id":"edge","run":22},"current":[194,195,264,195]}
-{"edge":"link:1","from":{"id":"ios","run":12},"to":{"id":"cf","run":22},"current":[178,269,223,269,223,205,302,205,302,199,324,199]}
+{"edge":"link:0","from":{"id":"clients","run":12},"to":{"id":"edge","run":22},"current":[194,195,308,195]}
+{"edge":"link:1","from":{"id":"ios","run":12},"to":{"id":"cf","run":22},"current":[178,269,223,269,223,205,296,205,296,199,324,199]}
 {"edge":"link:2","from":{"id":"android","run":12},"to":{"id":"cf","run":22},"current":[178,185,324,185]}
 {"edge":"link:3","from":{"id":"spa","run":12},"to":{"id":"cf","run":22},"current":[178,101,223,101,223,171,324,171]}
 {"edge":"link:4","from":{"id":"cf","run":12},"to":{"id":"kong","run":22},"current":[462,185,506,185]}

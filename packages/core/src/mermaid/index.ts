@@ -2,6 +2,9 @@
  * `@drawsmith/core/mermaid`: Mermaid text in, a Drawsmith document out.
  * Flowcharts, sequence, architecture, class, ER and state diagrams are
  * read; other types are recognised and reported as not supported yet.
+ * Every type's reader is here, so `fromMermaid` never waits; a browser page
+ * reads through `loadMermaid` in `@drawsmith/core/mermaid/load` instead,
+ * which loads one type's reader at a time.
  */
 export type {
   FromMermaidOptions,

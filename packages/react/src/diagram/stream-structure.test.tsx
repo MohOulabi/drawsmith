@@ -11,7 +11,7 @@ describe('class, ER, state and architecture diagrams arriving', () => {
     vi.useRealTimers();
   });
 
-  it('grow without losing anything and end as a fresh drawing; only boxes that grow move their neighbours twice', async () => {
+  it('grow without losing anything, keep what is drawn in order, and end as a fresh drawing', async () => {
     const kinds = new Set(['class', 'er', 'state', 'architecture']);
     const { totals, lines } = await replayCorpus((_, kind) => kinds.has(kind));
     console.info(`Streamed replay\n  ${lines.join('\n  ')}`);
@@ -19,16 +19,21 @@ describe('class, ER, state and architecture diagrams arriving', () => {
       expect(`${kind}: ${totals.get(kind)?.twice.join(', ')}`).toBe(
         `${kind}: `
       );
-    // An ER diagram that names its entities in relationships first and
-    // fills them in later. Each entity's block is held back until it
-    // closes, so an entity grows once; but the layout keeper holds a grown
-    // box still and pushes its neighbours clear, so a box downstream of
-    // several entities is pushed once by each of them. Today five entities
-    // of saas-billing move more than once, at most 7 times, by at most 356.
-    // Bound here so it gets no worse.
+    // An ER diagram that names its entities in relations first and fills
+    // them in later. Each entity's block is held back until it closes, so
+    // an entity grows once; while it does, the boxes drawn before hold
+    // still and it moves itself to where it fits, unless it would jump
+    // past another box, when it pushes its neighbours clear. Today 6
+    // moves over 24 nodes, one entity twice; the two swaps are boxes
+    // pushed past each other that way.
     const er = totals.get('er');
-    expect(er?.most).toBeLessThanOrEqual(7);
-    expect(er?.twice.every(x => x.includes('saas-billing'))).toBe(true);
+    expect(er?.moves).toBeLessThanOrEqual(6);
+    expect(er?.most).toBeLessThanOrEqual(2);
+    expect(er?.swaps.length).toBeLessThanOrEqual(2);
+    for (const kind of ['class', 'state', 'architecture'])
+      expect(`${kind}: ${totals.get(kind)?.swaps.join(', ')}`).toBe(
+        `${kind}: `
+      );
     // No edge label is drawn over a node other than its own ends.
     for (const kind of kinds)
       expect(`${kind}: ${totals.get(kind)?.covered.join(', ')}`).toBe(

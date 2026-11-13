@@ -9,6 +9,11 @@ export const HEADER_GAP = 40;
 export const LABEL_MARGIN = 14;
 /** Shortest message line, for a message without a label. */
 export const MIN_LINE = 48;
+/** While text arrives, a lifeline new beside one already drawn stands at
+ *  least this far from it, stem to stem: room for a message label as wide
+ *  as most are, so the lifelines after it need not move for each message
+ *  that comes. The fresh layout at the end gives each gap what it needs. */
+export const ARRIVING_GAP = 280;
 
 /** Space between the bottom of one row and the top of what comes next. */
 export const ROW_GAP = 14;

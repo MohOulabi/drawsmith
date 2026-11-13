@@ -16,6 +16,7 @@ import {
   pageFaces,
   usedFaces,
 } from './fonts';
+import { PROBE_SIDE, untilTextDrawn, withoutText } from './settle';
 
 export {
   DEFAULT_MAX_PIXELS,
@@ -101,14 +102,46 @@ export async function renderPng(
       '@drawsmith/export/browser draws in a page; in a worker use @drawsmith/export/wasm'
     );
   const drawable = await drawableSvg(svg, options);
-  const url = URL.createObjectURL(
-    new Blob([drawable.svg], { type: 'image/svg+xml' })
-  );
-  try {
+  const urls: string[] = [];
+  const decoded = async (text: string): Promise<HTMLImageElement> => {
+    const url = URL.createObjectURL(
+      new Blob([text], { type: 'image/svg+xml' })
+    );
+    urls.push(url);
     const image = new Image(drawable.width, drawable.height);
     image.decoding = 'sync';
     image.src = url;
     await image.decode();
+    return image;
+  };
+  try {
+    const image = await decoded(drawable.svg);
+    const bare = withoutText(drawable.svg);
+    if (bare) {
+      // Safari draws an SVG image's text only once its embedded faces
+      // have loaded, which is after decode() (see settle.ts).
+      const k = Math.min(
+        1,
+        PROBE_SIDE / Math.max(drawable.width, drawable.height)
+      );
+      const probe = document.createElement('canvas');
+      probe.width = Math.max(1, Math.round(drawable.width * k));
+      probe.height = Math.max(1, Math.round(drawable.height * k));
+      const g = probe.getContext('2d', { willReadFrequently: true });
+      if (g) {
+        const pixels = (from: HTMLImageElement) => {
+          g.clearRect(0, 0, probe.width, probe.height);
+          g.drawImage(from, 0, 0, probe.width, probe.height);
+          return g.getImageData(0, 0, probe.width, probe.height).data;
+        };
+        const blank = pixels(await decoded(bare));
+        await untilTextDrawn(
+          () => pixels(image),
+          blank,
+          () => new Promise(done => setTimeout(done, 16))
+        );
+      }
+    }
     const canvas = document.createElement('canvas');
     canvas.width = drawable.width;
     canvas.height = drawable.height;
@@ -126,7 +159,7 @@ export async function renderPng(
       )
     );
   } finally {
-    URL.revokeObjectURL(url);
+    for (const url of urls) URL.revokeObjectURL(url);
   }
 }
 

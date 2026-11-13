@@ -6,7 +6,15 @@
    stay where they are and each message's line is at its `y`. Otherwise
    everything is laid out from the order of things, and positions in the
    document are not used. Either way activation bars, fragments, notes and
-   stems are worked out from the messages they span. */
+   stems are worked out from the messages they span.
+
+   Grown from a drawing on screen (`previous`, while text arrives), the
+   lifelines drawn there keep their columns: neighbours start as far apart
+   as they were, a message that needs more room widens only the last gap
+   it spans, and the drawing is placed so that the first lifeline drawn
+   there stays where it was. Rows are added below, so what is drawn above
+   the newest row stays too, and a fragment just opened is drawn once its
+   first message comes. */
 
 import type {
   EdgePath,
@@ -60,16 +68,45 @@ function authorPlaced(m: SequenceModel): boolean {
   );
 }
 
-/** Lays out a sequence document, before rounding. Notes go into `notes`. */
+/** The stems of the lifelines drawn in `previous`, by id, and the box of
+ *  the first of them in drawing order whose header is on the top row, which
+ *  the new drawing is placed by. */
+function keptColumns(
+  m: SequenceModel,
+  previous: Geometry | undefined
+): { stems: Map<Id, number>; anchor?: NodeBox } | undefined {
+  if (!previous) return undefined;
+  const was = new Map(previous.nodes.map(n => [n.id, n]));
+  const stems = new Map<Id, number>();
+  let anchor: NodeBox | undefined;
+  for (const l of m.lifelines) {
+    const box = was.get(l.id);
+    if (!box) continue;
+    stems.set(l.id, box.x + box.w / 2);
+    if (!anchor && l.createAt === undefined) anchor = box;
+  }
+  return stems.size > 0 ? { stems, ...(anchor ? { anchor } : {}) } : undefined;
+}
+
+/** Lays out a sequence document, before rounding. Notes go into `notes`.
+ *  `previous`, the drawing on screen, keeps the columns of the lifelines it
+ *  holds; it is not read when the author placed the diagram. */
 export function layoutSequence(
   doc: DiagramDoc,
   p: Prepared,
   sizes: Sizes,
   shapes: ShapeRegistry,
-  notes: LayoutNote[]
+  notes: LayoutNote[],
+  previous?: Geometry
 ): Draft {
-  const m = readSequence(doc, p, sizes);
-  const placed = authorPlaced(m);
+  const read = readSequence(doc, p, sizes);
+  const placed = authorPlaced(read);
+  /* Grown from the drawing on screen, read again knowing what it holds. */
+  const m =
+    previous && !placed
+      ? readSequence(doc, p, sizes, new Set(previous.nodes.map(n => n.id)))
+      : read;
+  const kept = placed ? undefined : keptColumns(m, previous);
   if (
     !placed &&
     (m.messages.some(msg => msg.edge.y !== undefined) ||
@@ -99,7 +136,7 @@ export function layoutSequence(
     for (const l of m.lifelines)
       stems.set(l.id, (l.x as number) + size(l.id).w / 2);
   else
-    spaceColumns(m).forEach((x, i) => {
+    spaceColumns(m, kept?.stems).forEach((x, i) => {
       stems.set((m.lifelines[i] as DiagramNode).id, x);
     });
   const stem = (id: Id) => stems.get(id) ?? 0;
@@ -282,6 +319,10 @@ export function layoutSequence(
   });
   for (let i = m.fragments.length - 1; i >= 0; i--) {
     const f = m.fragments[i] as SequenceModel['fragments'][number];
+    /* Grown from the drawing on screen, a fragment just opened is drawn
+       once its first message comes, round it, rather than over the
+       message before and then moved: its rows are kept for it. */
+    if (m !== read && !f.node.messageRange) continue;
     let x0 = Number.POSITIVE_INFINITY;
     let x1 = Number.NEGATIVE_INFINITY;
     const take = (a: number, b: number, pad: number) => {
@@ -313,8 +354,8 @@ export function layoutSequence(
       take(box.x, box.x + box.w, FRAG_PAD_X);
     });
     for (const c of nested.get(i) ?? []) {
-      const box = boxes.get((m.fragments[c] as typeof f).node.id) as Rect;
-      take(box.x, box.x + box.w, FRAG_NEST);
+      const box = boxes.get((m.fragments[c] as typeof f).node.id);
+      if (box) take(box.x, box.x + box.w, FRAG_NEST);
     }
     for (const id of touched) take(stem(id), stem(id), FRAG_PAD_X);
     if (x0 === Number.POSITIVE_INFINITY) {
@@ -430,7 +471,12 @@ export function layoutSequence(
     .map(n => boxes.get(n.id))
     .filter((b): b is NodeBox => b !== undefined);
   const draft: Draft = { nodes, groups, edges };
-  return placed ? draft : moveToOrigin(draft);
+  if (placed) return draft;
+  const anchor = kept?.anchor;
+  const now = anchor && boxes.get(anchor.id);
+  return now
+    ? shift(draft, anchor.x - now.x, anchor.y - now.y)
+    : moveToOrigin(draft);
 }
 
 /** Frames around their members. A lifeline counts as its whole column,
@@ -544,9 +590,12 @@ function fitFrames(
 /** The same drawing moved so that its top-left corner is at 0, 0. */
 function moveToOrigin(d: Draft): Draft {
   const b = finish(d).bounds;
-  if (b.x === 0 && b.y === 0) return d;
-  const dx = -b.x;
-  const dy = -b.y;
+  return shift(d, -b.x, -b.y);
+}
+
+/** The same drawing moved by `dx`, `dy`. */
+function shift(d: Draft, dx: number, dy: number): Draft {
+  if (dx === 0 && dy === 0) return d;
   const move = <T extends Rect>(r: T): T => ({
     ...r,
     x: r.x + dx,

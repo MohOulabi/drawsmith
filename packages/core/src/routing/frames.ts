@@ -3,6 +3,7 @@
    frame's title is drawn, so both live here where each can reach them. */
 
 import type { Rect, Size } from '../geometry/types';
+import type { Point } from '../model/types';
 
 /** Space between a frame's edge and its members, on every side but the top
  *  when the frame has a title. */
@@ -35,4 +36,28 @@ export function titleCorners(frame: Rect, title: Size): [Rect, Rect] {
     { x: frame.x, y: frame.y, w, h },
     { x: frame.x + frame.w - w, y: frame.y, w, h },
   ];
+}
+
+/** How near a frame's border an edge may run alongside it: the router's
+ *  own clearance round what it routes past. */
+export const FRAME_CLEARANCE = 12;
+
+/** Whether the segment from a to b runs along a border of f, nearer than
+ *  the clearance, for more than a unit. */
+export function besideBorder(a: Point, b: Point, f: Rect): boolean {
+  const near = FRAME_CLEARANCE - 0.5;
+  for (const [u, v, lo, size] of [
+    ['y', 'x', f.y, f.h],
+    ['x', 'y', f.x, f.w],
+  ] as const) {
+    if (Math.abs(a[u] - b[u]) > 0.02) continue;
+    const from = Math.max(Math.min(a[v], b[v]), f[v]);
+    const to = Math.min(Math.max(a[v], b[v]), f[v] + (v === 'x' ? f.w : f.h));
+    if (
+      to - from > 1 &&
+      (Math.abs(a[u] - lo) < near || Math.abs(a[u] - lo - size) < near)
+    )
+      return true;
+  }
+  return false;
 }

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { UsageError } from './args';
-import { loadEncoder } from './encode';
+import { loadEncoder, readFonts } from './encode';
 
 describe('loadEncoder', () => {
   it('writes SVG as it is', async () => {
@@ -37,5 +40,57 @@ describe('loadEncoder', () => {
     );
     expect([...(bytes as Uint8Array)]).toEqual([1, 2, 3]);
     expect(seen).toEqual([['<svg/>', { scale: 2, mode: 'dark' }]]);
+    await encode(
+      { svg: '<svg/>', width: 10, height: 10 },
+      { format: 'png', scale: 1, mode: 'light', fonts: ['/f/cjk.ttf'] }
+    );
+    expect(seen[1]).toEqual([
+      '<svg/>',
+      { scale: 1, mode: 'light', fonts: ['/f/cjk.ttf'] },
+    ]);
+  });
+});
+
+describe('readFonts', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'drawsmith-fonts-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const file = (name: string, bytes: number[] | string) => {
+    writeFileSync(
+      join(dir, name),
+      typeof bytes === 'string' ? bytes : new Uint8Array(bytes)
+    );
+    return name;
+  };
+
+  it('gives TrueType and OpenType as paths and WOFF as bytes', async () => {
+    const ttf = file('a.ttf', [0, 1, 0, 0, 9, 9]);
+    const otf = file('b.otf', 'OTTO....');
+    const ttc = file('c.ttc', 'ttcf....');
+    const woff = file('d.woff', 'wOFF....');
+    const read = await readFonts([ttf, otf, ttc, woff], dir);
+    expect(read.slice(0, 3)).toEqual([
+      join(dir, 'a.ttf'),
+      join(dir, 'b.otf'),
+      join(dir, 'c.ttc'),
+    ]);
+    expect(read[3]).toBeInstanceOf(Uint8Array);
+  });
+
+  it('names a file it cannot read, or that is not a font it can draw', async () => {
+    const usage = (paths: string[]) =>
+      readFonts(paths, dir).then(
+        () => '',
+        (e: Error) => (e instanceof UsageError ? e.message : 'not usage')
+      );
+    expect(await usage(['missing.ttf'])).toBe(
+      'Cannot read the font missing.ttf.'
+    );
+    expect(await usage([file('notes.ttf', 'just some text')])).toBe(
+      'notes.ttf is not a TrueType, OpenType or WOFF font.'
+    );
+    expect(await usage([file('e.woff2', 'wOF2....')])).toBe(
+      'e.woff2 is a WOFF2 font, which cannot be drawn into a PNG; give its TrueType, OpenType or WOFF file.'
+    );
+    expect(await usage([file('short.ttf', [0, 1])])).toMatch(/is not a/);
   });
 });

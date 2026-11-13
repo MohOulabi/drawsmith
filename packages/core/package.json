@@ -126,6 +126,26 @@
         "default": "./dist/mermaid/index.cjs"
       }
     },
+    "./mermaid/load": {
+      "import": {
+        "types": "./dist/mermaid/load.d.ts",
+        "default": "./dist/mermaid/load.js"
+      },
+      "require": {
+        "types": "./dist/mermaid/load.d.cts",
+        "default": "./dist/mermaid/load.cjs"
+      }
+    },
+    "./mermaid/read/*": {
+      "import": {
+        "types": "./dist/mermaid/read/*.d.ts",
+        "default": "./dist/mermaid/read/*.js"
+      },
+      "require": {
+        "types": "./dist/mermaid/read/*.d.cts",
+        "default": "./dist/mermaid/read/*.cjs"
+      }
+    },
     "./mermaid/write": {
       "import": {
         "types": "./dist/mermaid/write/index.d.ts",

@@ -4,6 +4,8 @@
  * mid-line) and never throws. It imports nothing, so it can be published on
  * its own.
  */
+export type { ScannedText, TypeParser } from './front';
+export { readScanned, scanText } from './front';
 export { parseMermaid } from './parse';
 export type {
   ArchEdge,

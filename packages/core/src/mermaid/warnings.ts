@@ -56,6 +56,10 @@ export const IMPORT_WARNING_CODES = [
    *  diagram that declares its other participants. Mermaid creates it; the
    *  note is there in case the name is a typo. */
   'undeclared-participant',
+  /** The reader for the diagram's type could not be loaded (a dropped
+   *  connection, a missing file), so nothing was read. Only the reading
+   *  that loads one type at a time reports it. */
+  'reader-not-loaded',
 ] as const;
 
 /** A code only the adapter reports. */

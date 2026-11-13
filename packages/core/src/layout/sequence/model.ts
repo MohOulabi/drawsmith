@@ -117,11 +117,17 @@ function holds(outer: Span, inner: Span): boolean {
   return outer.from <= inner.from && inner.to <= outer.to;
 }
 
-/** Reads a sequence document. `p` gives the visible nodes and their sizes. */
+/** Reads a sequence document. `p` gives the visible nodes and their sizes.
+ *  `drawn`, the ids drawn on screen, for a diagram that grows from that
+ *  drawing as text arrives: a fragment with no range yet is one just
+ *  opened, read as empty after the last message, where its first message
+ *  will go (without `drawn` it is drawn below with the other nodes); and a
+ *  note new since, after the last message, was written inside it. */
 export function readSequence(
   doc: DiagramDoc,
   p: Prepared,
-  sizes?: Sizes
+  sizes?: Sizes,
+  drawn?: Set<Id>
 ): SequenceModel {
   const isLifeline = (n: DiagramNode) => n.shape === 'lifeline';
   const lifelines = p.nodes.filter(isLifeline);
@@ -147,11 +153,19 @@ export function readSequence(
   const notes: Note[] = [];
   const marks: DiagramNode[] = [];
   const others: DiagramNode[] = [];
+  /* Whether a fragment with no range yet was drawn before: one opened
+     while text arrives, still waiting for its first message. */
+  const opened = p.nodes.some(
+    n => n.shape === 'fragment' && !n.messageRange && drawn?.has(n.id)
+  );
   for (const n of p.nodes) {
     if (isLifeline(n)) continue;
     const range = n.messageRange;
-    if (n.shape === 'fragment' && range)
-      fragments.push({ node: n, span: spanOf(range, count) });
+    if (n.shape === 'fragment' && (range || drawn))
+      fragments.push({
+        node: n,
+        span: range ? spanOf(range, count) : { from: count, to: count },
+      });
     else if (n.shape === 'note' && range) {
       const span = spanOf(range, count);
       if (n.lifeline === undefined)
@@ -159,7 +173,13 @@ export function readSequence(
       else {
         const at = (v: number) => Math.min(count, Math.max(0, Math.floor(v)));
         const slot = at(Math.max(range.from, range.to));
-        const anchor = Math.min(slot, at(Math.min(range.from, range.to)));
+        /* A note new after the last message, while a fragment opened
+           before it waits for its first message, was written inside that
+           fragment and belongs there. */
+        const anchor =
+          opened && slot === count && !drawn?.has(n.id)
+            ? count
+            : Math.min(slot, at(Math.min(range.from, range.to)));
         notes.push({ node: n, span, slot, anchor });
       }
     } else if (n.lifeline !== undefined && column.has(n.lifeline)) {

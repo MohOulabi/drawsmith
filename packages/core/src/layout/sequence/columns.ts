@@ -2,11 +2,19 @@
    their header boxes apart; a message label needs the stretch between the
    ends of its line, so the lifelines it spans move apart until it fits;
    a self-message needs room for its loop and label before the next
-   lifeline. Nothing is spaced wider than one of these asks. */
+   lifeline. Nothing is spaced wider than one of these asks.
+
+   Grown from a drawing on screen, two neighbours that were both drawn
+   start as far apart as they were, a lifeline new beside them stands
+   `ARRIVING_GAP` away, and what a message still lacks is added to the
+   last gap it spans and taken back from the nearest gaps after it that no
+   message spans yet, as far as they are wider than they must be: so only
+   the lifelines between the two move, and those beyond stay. */
 
 import type { Id } from '../../model/types';
 import { FRAME_PADDING } from '../graph';
 import {
+  ARRIVING_GAP,
   HEADER_GAP,
   LABEL_MARGIN,
   LOOP_W,
@@ -45,8 +53,12 @@ export function selfReach(m: SequenceModel, index: number): number {
 }
 
 /** The x of each lifeline's stem, in drawing order, starting with the first
- *  header's left edge at 0. */
-export function spaceColumns(m: SequenceModel): number[] {
+ *  header's left edge at 0. `kept` holds the stems of the lifelines drawn
+ *  on screen, by id, when the diagram grows from that drawing. */
+export function spaceColumns(
+  m: SequenceModel,
+  kept?: Map<Id, number>
+): number[] {
   const n = m.lifelines.length;
   if (n === 0) return [];
   const width = (i: number) =>
@@ -63,8 +75,20 @@ export function spaceColumns(m: SequenceModel): number[] {
   };
 
   const gaps: number[] = [];
-  for (let i = 0; i + 1 < n; i++)
-    gaps.push(width(i) / 2 + width(i + 1) / 2 + HEADER_GAP + borders(i));
+  const leasts: number[] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const least = width(i) / 2 + width(i + 1) / 2 + HEADER_GAP + borders(i);
+    leasts.push(least);
+    const a = kept?.get((m.lifelines[i] as { id: Id }).id);
+    const b = kept?.get((m.lifelines[i + 1] as { id: Id }).id);
+    gaps.push(
+      !kept
+        ? least
+        : a !== undefined && b !== undefined
+          ? Math.max(least, b - a)
+          : Math.max(least, ARRIVING_GAP)
+    );
+  }
 
   const needs: Need[] = [];
   for (const msg of m.messages) {
@@ -107,10 +131,29 @@ export function spaceColumns(m: SequenceModel): number[] {
       (p, q) => p.x.b - p.x.a - (q.x.b - q.x.a) || p.x.a - q.x.a || p.i - q.i
     )
     .map(p => p.x);
+  /* The gaps some message spans. */
+  const spanned = new Set<number>();
+  if (kept)
+    for (const { a, b } of needs) for (let i = a; i < b; i++) spanned.add(i);
   for (const { a, b, need } of sorted) {
     let have = 0;
     for (let i = a; i < b; i++) have += gaps[i] as number;
     if (have >= need) continue;
+    if (kept) {
+      gaps[b - 1] = (gaps[b - 1] as number) + need - have;
+      let owed = need - have;
+      for (let i = b; i + 1 < n && owed > 0; i++) {
+        if (spanned.has(i)) continue;
+        const spare = Math.min(
+          owed,
+          (gaps[i] as number) - (leasts[i] as number)
+        );
+        if (spare <= 0) continue;
+        gaps[i] = (gaps[i] as number) - spare;
+        owed -= spare;
+      }
+      continue;
+    }
     const more = (need - have) / (b - a);
     for (let i = a; i < b; i++) gaps[i] = (gaps[i] as number) + more;
   }

@@ -131,6 +131,9 @@ export interface RouterOptions {
   crossingCost?: number;
   /** Cost of crossing one frame border. Default 120. */
   frameCost?: number;
+  /** Cost of each unit of length run alongside a frame border nearer than
+   *  `margin`, on top of the length itself. Default 0. */
+  borderCost?: number;
   /** How much cheaper a different route must be before it replaces the
    *  previous one, as a fraction of its cost. Default 0.15. */
   hysteresis?: number;

@@ -1,6 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type DiagramDoc, defaultShapeRegistry } from '@drawsmith/core';
+import { layoutDoc } from '@drawsmith/core/layout';
+import { measure } from '@drawsmith/core/svg';
+import { createTableMeasurer } from '@drawsmith/core/text';
+import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
+import { bundledFontDir } from '@drawsmith/export/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CliIo } from './files';
 import { run } from './index';
@@ -181,6 +187,35 @@ describe('run', () => {
     expect(light.equals(dark)).toBe(false);
   });
 
+  it('draws a PNG with a font given, and stops at one it cannot use', async () => {
+    const font = join(bundledFontDir(), 'InterArabic-Bold.ttf');
+    const io = world(dir);
+    expect(
+      await run(['render', 'flow.mmd', '--format', 'png', '--font', font], io)
+    ).toBe(0);
+    expect([...readFileSync(join(dir, 'flow.png')).subarray(0, 4)]).toEqual([
+      0x89, 0x50, 0x4e, 0x47,
+    ]);
+    writeFileSync(join(dir, 'notes.ttf'), 'not a font');
+    for (const [given, said] of [
+      ['nowhere.ttf', 'drawsmith: Cannot read the font nowhere.ttf.\n'],
+      [
+        'notes.ttf',
+        'drawsmith: notes.ttf is not a TrueType, OpenType or WOFF font.\n',
+      ],
+    ] as const) {
+      const bad = world(dir);
+      expect(
+        await run(
+          ['render', 'flow.mmd', '--format', 'png', '--font', given],
+          bad
+        )
+      ).toBe(2);
+      expect(bad.err()).toBe(said);
+      expect(bad.out()).toBe('');
+    }
+  });
+
   it('writes beside the input and says what it wrote', async () => {
     const io = world(dir);
     expect(await run(['render', 'flow.mmd', '--theme', 'light,dark'], io)).toBe(
@@ -190,5 +225,59 @@ describe('run', () => {
       'wrote flow.light.svg\nwrote flow.dark.svg\nrender: 1 file, 2 written, 0 failed.\n'
     );
     expect(readFileSync(join(dir, 'flow.light.svg'), 'utf8')).toMatch(/^<svg /);
+  });
+
+  it('takes the bounds off groups whose members it places, and keeps the frames', async () => {
+    const doc = {
+      version: 1,
+      nodes: [{ id: 'a', group: 'g' }, { id: 'b', group: 'g' }, { id: 'c' }],
+      edges: [
+        { id: 'ab', from: 'a', to: 'b' },
+        { id: 'bc', from: 'b', to: 'c' },
+      ],
+      groups: [
+        { id: 'g', label: 'Holds two', x: 0, y: 0, w: 90, h: 60 },
+        { id: 'e', label: 'Empty', x: 600, y: 600, w: 160, h: 100 },
+      ],
+    };
+    writeFileSync(
+      join(dir, 'grouped.json'),
+      `${JSON.stringify(doc, null, 2)}\n`
+    );
+    const io = world(dir);
+    expect(await run(['layout', 'grouped.json', '--write', '-q'], io)).toBe(0);
+    const written = JSON.parse(readFileSync(join(dir, 'grouped.json'), 'utf8'));
+    expect(written.groups).toEqual([
+      { id: 'g', label: 'Holds two' },
+      { id: 'e', label: 'Empty', x: 600, y: 600, w: 160, h: 100 },
+    ]);
+    for (const n of written.nodes) {
+      expect(Number.isInteger(n.x)).toBe(true);
+      expect(Number.isInteger(n.y)).toBe(true);
+    }
+    // The frames drawn from the places are the frames of the fresh layout,
+    // to within the rounding of whole-unit places.
+    const frames = async (d: DiagramDoc) => {
+      const { sizes } = measure(d, {
+        shapes: defaultShapeRegistry,
+        measurer: createTableMeasurer(DEFAULT_FACES),
+      });
+      const out = await layoutDoc(d, sizes, { worker: false });
+      if (!out.ok) throw new Error(out.reason);
+      return out.geometry.groups;
+    };
+    const fresh = await frames(doc as DiagramDoc);
+    const placed = await frames(written);
+    expect(placed.map(g => g.id)).toEqual(['g', 'e']);
+    for (const [i, g] of placed.entries()) {
+      const f = fresh[i] as (typeof fresh)[number];
+      expect(f.id).toBe(g.id);
+      for (const k of ['x', 'y', 'w', 'h'] as const)
+        expect(Math.abs(f[k] - g[k])).toBeLessThanOrEqual(1);
+    }
+    // A second run changes nothing.
+    const again = world(dir);
+    expect(await run(['layout', 'grouped.json', '--write'], again)).toBe(0);
+    expect(again.out()).toMatch(/unchanged/);
   });
 });

@@ -236,6 +236,54 @@ describe('check-size', () => {
     expect(code).toBe(1);
   });
 
+  /* A front end and two readers it loads on demand: both readers load the
+     base, and only the first loads the part it shares with nothing. */
+  function readersRepo(front: string): Fixture {
+    return makeFixture({
+      'package.json': ROOT_MANIFEST,
+      'scripts/size-budgets.json': {
+        budgets: [
+          {
+            entry: '@drawsmith/text',
+            limitKb: 3,
+            mustNotLoad: ['@drawsmith/text/read/*'],
+            mayLoadCommon: true,
+            source: 'test',
+          },
+        ],
+      },
+      'packages/text/package.json': workspacePackage('@drawsmith/text', {
+        exports: {
+          '.': './dist/index.js',
+          './read/*': './dist/read/*.js',
+        },
+      }),
+      'packages/text/dist/index.js': front,
+      'packages/text/dist/read/a.js':
+        "export { BASE } from '../shared/base.js';\nexport { PART } from '../shared/part.js';\n",
+      'packages/text/dist/read/b.js':
+        "export { BASE } from '../shared/base.js';\n",
+      'packages/text/dist/shared/base.js': "export const BASE = 'base';\n",
+      'packages/text/dist/shared/part.js': "export const PART = 'part';\n",
+    });
+  }
+
+  it('lets an entry load what every forbidden entry loads, with mayLoadCommon', () => {
+    fixture = readersRepo("export { BASE } from './shared/base.js';\n");
+    const { code, output } = run(fixture.root);
+    expect(output).toContain('Size check passed: 3 entries measured.');
+    expect(code).toBe(0);
+  });
+
+  it('fails an entry that loads what only some forbidden entries load, with mayLoadCommon', () => {
+    fixture = readersRepo("export { PART } from './shared/part.js';\n");
+    const { code, output } = run(fixture.root);
+    expect(output).toMatch(
+      /@drawsmith\/text: loads \S*shared\/part\.js, which @drawsmith\/text\/read\/a loads too/
+    );
+    expect(code).toBe(1);
+  });
+
   function dependencyRepo(index: string): Fixture {
     return makeFixture({
       'package.json': ROOT_MANIFEST,

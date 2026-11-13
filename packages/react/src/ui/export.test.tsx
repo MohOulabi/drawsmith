@@ -62,6 +62,28 @@ function Host() {
 }
 
 describe('ExportDialog', () => {
+  it('gives the canvas focus when it closes with focus still inside it, as WebKit does', async () => {
+    const dialog = (await open()) as HTMLDialogElement;
+    const close = screen.getByRole('button', { name: 'Close' });
+    close.focus();
+    fireEvent.click(close);
+    await waitFor(() => expect(dialog.open).toBe(false));
+    await waitFor(() =>
+      expect(document.activeElement?.tagName.toLowerCase()).toBe('svg')
+    );
+  });
+
+  it('gives the canvas focus when it closes with focus on nothing, as after a click in Safari', async () => {
+    const dialog = (await open()) as HTMLDialogElement;
+    // Safari focuses no button a click presses, so nothing had focus.
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+    await waitFor(() =>
+      expect(document.activeElement?.tagName.toLowerCase()).toBe('svg')
+    );
+  });
+
   it('gives JSON that reads back as the same document', async () => {
     await open();
     const text = await textOf('Drawsmith JSON');

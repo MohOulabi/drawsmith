@@ -1,191 +1,79 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Geometry, Rect } from '@drawsmith/core';
-import type { DiagramStore } from '@drawsmith/core/edit';
+import type { DiagramDoc, Rect } from '@drawsmith/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 
-// Laying a diagram out again from the session: all of it, the selection,
-// in a direction, round a locked node, and undone and redone.
+// Tidying up from the session: straightened where it is, at once, with
+// the drawn boxes and frame titles, gliding there, as one undo step.
 
-/* A chain a → b → c → d piled up where a person dropped them, e locked
-   off to the side, and c and d in a frame. */
+/* A row a, b, c, crooked; d and e in a frame, e nudged off d's level; f
+   bent to g, both out of the way. */
 const DOC: DiagramDoc = {
   version: 1,
   kind: 'flowchart',
   groups: [{ id: 'g', label: 'Group' }],
   nodes: [
     { id: 'a', label: 'A', x: 0, y: 0 },
-    { id: 'b', label: 'B', x: 30, y: 20 },
-    { id: 'c', label: 'C', x: 300, y: 400, group: 'g' },
-    { id: 'd', label: 'D', x: 340, y: 380, group: 'g' },
-    { id: 'e', label: 'E', x: 900, y: 50, locked: true },
-    { id: 'f', label: 'F', x: 600, y: 600 },
+    { id: 'b', label: 'B', x: 200, y: 6 },
+    { id: 'c', label: 'C', x: 400, y: 0 },
+    { id: 'd', label: 'D', x: 0, y: 300, group: 'g' },
+    { id: 'e', label: 'E', x: 200, y: 304, group: 'g' },
+    { id: 'f', label: 'F', x: 800, y: 600 },
+    { id: 'h', label: 'H', x: 1000, y: 800 },
   ],
   edges: [
-    { id: 'ab', from: 'a', to: 'b', waypoints: [{ x: 200, y: 200 }] },
-    { id: 'bc', from: 'b', to: 'c' },
-    { id: 'cd', from: 'c', to: 'd' },
+    { id: 'ab', from: 'a', to: 'b' },
     { id: 'de', from: 'd', to: 'e' },
-    { id: 'ef', from: 'e', to: 'f' },
+    { id: 'fh', from: 'f', to: 'h', waypoints: [{ x: 1100, y: 640 }] },
   ],
 };
 
 const s = setUpSessions();
 
-function overlaps(g: Geometry): string[] {
-  const out: string[] = [];
-  g.nodes.forEach((p, i) => {
-    for (const q of g.nodes.slice(i + 1))
-      if (
-        p.x < q.x + q.w &&
-        q.x < p.x + p.w &&
-        p.y < q.y + q.h &&
-        q.y < p.y + p.h
-      )
-        out.push(`${p.id} ${q.id}`);
-  });
-  return out;
-}
-
 function box(editor: EditorSession, id: string): Rect | undefined {
   return editor.getGeometry()?.nodes.find(n => n.id === id);
 }
 
-/** Runs a tidy and waits for it and the picture it gives. */
-async function tidyUp(
-  store: DiagramStore,
-  editor: EditorSession,
-  name: 'tidy' | 'tidySelection',
-  args?: unknown
-): Promise<void> {
-  const version = store.getState().version;
-  expect(
-    editor.perform({ type: 'command', name, ...(args ? { args } : {}) })
-  ).toBe(true);
-  expect(editor.isBusy()).toBe(true);
-  await vi.waitFor(() => expect(editor.isBusy()).toBe(false));
-  expect(store.getState().version).toBeGreaterThan(version);
-  await settled(store, editor);
-}
-
-/** Waits until the picture shows the store's document. */
-async function settled(
-  store: DiagramStore,
-  editor: EditorSession
-): Promise<void> {
-  await vi.waitFor(() => {
-    const doc = store.getState().doc;
-    for (const n of doc.nodes)
-      expect([box(editor, n.id)?.x, box(editor, n.id)?.y]).toEqual([n.x, n.y]);
-  });
-  s.runFrames();
-}
-
-function picture(editor: EditorSession): string {
-  return JSON.stringify(editor.getGeometry());
-}
-
-describe('tidying the whole diagram', () => {
-  it('lays it out afresh round the locked node, as one undo step', async () => {
+describe('tidying up', () => {
+  it('straightens at once, glides, keeps untouched routes, as one undo step', async () => {
     const { store, editor } = await s.open(DOC);
-    const before = picture(editor);
+    const route = editor.getGeometry()?.edges.find(e => e.id === 'fh');
     const was = JSON.stringify(store.getState().doc);
-    await tidyUp(store, editor, 'tidy');
-    const g = editor.getGeometry() as Geometry;
-    expect(overlaps(g)).toEqual([]);
+    expect(editor.perform({ type: 'command', name: 'tidy' })).toBe(true);
+    // Written at once: nothing is laid out in the background.
+    expect(editor.isBusy()).toBe(false);
     const doc = store.getState().doc;
-    expect(doc.nodes.find(n => n.id === 'e')).toMatchObject({ x: 900, y: 50 });
-    expect(doc.edges.find(e => e.id === 'ab')?.waypoints).toBeUndefined();
-    // a feeds b feeds c feeds d, top to bottom.
-    const y = (id: string) => box(editor, id)?.y ?? 0;
-    expect(y('a') < y('b') && y('b') < y('c') && y('c') < y('d')).toBe(true);
-    // Every position written is a whole unit, as the first layout's are.
-    expect(doc.nodes.every(n => Number.isInteger(n.x))).toBe(true);
-    // Nodes glide from where they were.
+    const y = (id: string) => doc.nodes.find(n => n.id === id)?.y;
+    expect([y('a'), y('b'), y('c')]).toEqual([0, 0, 0]);
+    expect(y('d')).toBe(y('e'));
+    expect(doc.nodes.find(n => n.id === 'e')?.group).toBe('g');
+    await vi.waitFor(() => expect(box(editor, 'b')?.y).toBe(0));
+    // b glides from where it was; f, untouched, does not, and its bent
+    // route is kept as drawn.
     const glide = editor.getGlide();
-    expect(glide?.from.get('a')).toMatchObject({ x: 0, y: 0 });
-    expect(glide?.from.has('e')).toBe(false);
-    const after = picture(editor);
-
+    expect(glide?.from.get('b')).toMatchObject({ y: 6 });
+    expect(glide?.from.has('f')).toBe(false);
+    expect(editor.getGeometry()?.edges.find(e => e.id === 'fh')).toEqual(route);
+    // A second tidy has nothing to do.
+    expect(editor.perform({ type: 'command', name: 'tidy' })).toBe(false);
     store.undo();
     expect(JSON.stringify(store.getState().doc)).toBe(was);
     expect(store.getState().canUndo).toBe(false);
-    await vi.waitFor(() => expect(picture(editor)).toBe(before));
-    store.redo();
-    await vi.waitFor(() => expect(picture(editor)).toBe(after));
   });
 
-  it('lays it out in a direction, setting the document’s too', async () => {
+  it('straightens only the selection', async () => {
     const { store, editor } = await s.open(DOC);
-    await tidyUp(store, editor, 'tidy', { direction: 'LR' });
-    expect(store.getState().doc.direction).toBe('LR');
-    const x = (id: string) => box(editor, id)?.x ?? 0;
-    expect(x('a') < x('b') && x('b') < x('c') && x('c') < x('d')).toBe(true);
-    expect(overlaps(editor.getGeometry() as Geometry)).toEqual([]);
-  });
-
-  it('lets a second request take the place of the first', async () => {
-    const { store, editor } = await s.open(DOC);
-    editor.perform({ type: 'command', name: 'tidy' });
-    editor.perform({
-      type: 'command',
-      name: 'tidy',
-      args: { direction: 'RL' },
-    });
-    await vi.waitFor(() => expect(editor.isBusy()).toBe(false));
-    expect(store.getState().doc.direction).toBe('RL');
-    store.undo();
-    expect(store.getState().canUndo).toBe(false);
-  });
-
-  it('does nothing where nothing is free to move', async () => {
-    const { editor } = await s.open({
-      version: 1,
-      nodes: [{ id: 'p', x: 0, y: 0, locked: true }],
-      edges: [],
-    });
-    expect(editor.perform({ type: 'command', name: 'tidy' })).toBe(false);
-    expect(editor.isBusy()).toBe(false);
-  });
-});
-
-describe('tidying the selection', () => {
-  it('lays out only the selection, where it was, and moves nothing else', async () => {
-    const { store, editor } = await s.open(DOC);
-    const others = ['a', 'b', 'e', 'f'].map(id => box(editor, id));
-    const routes = editor
-      .getGeometry()
-      ?.edges.filter(e => e.id === 'ab' || e.id === 'ef');
-    store.select(['g']);
-    const frame = editor.getGeometry()?.groups.find(f => f.id === 'g') as Rect;
-    await tidyUp(store, editor, 'tidySelection', { direction: 'LR' });
-    expect(['a', 'b', 'e', 'f'].map(id => box(editor, id))).toEqual(others);
-    // The edge between two nodes that stayed keeps its route.
-    expect(
-      editor.getGeometry()?.edges.filter(e => e.id === 'ab' || e.id === 'ef')
-    ).toEqual(routes);
-    const c = box(editor, 'c') as Rect;
-    const d = box(editor, 'd') as Rect;
-    expect(c.x + c.w <= d.x).toBe(true);
-    expect(c.y).toBe(d.y);
-    // Centred where the frame's members were.
-    const now = editor.getGeometry()?.groups.find(f => f.id === 'g') as Rect;
-    expect(Math.abs(now.x + now.w / 2 - (frame.x + frame.w / 2))).toBeLessThan(
-      2
-    );
-    // The direction is the diagram's, which a selection leaves alone.
-    expect(store.getState().doc.direction).toBeUndefined();
-    store.undo();
-    expect(store.getState().doc).toEqual(DOC);
-  });
-
-  it('needs two nodes free to move', async () => {
-    const { store, editor } = await s.open(DOC);
-    store.select(['a', 'e']);
+    store.select(['d', 'e']);
     expect(editor.perform({ type: 'command', name: 'tidySelection' })).toBe(
-      false
+      true
     );
-    expect(editor.isBusy()).toBe(false);
+    const doc = store.getState().doc;
+    const at = (id: string) => {
+      const n = doc.nodes.find(x => x.id === id);
+      return [n?.x, n?.y];
+    };
+    expect(at('b')).toEqual([200, 6]);
+    expect(at('d')?.[1]).toBe(at('e')?.[1]);
   });
 });

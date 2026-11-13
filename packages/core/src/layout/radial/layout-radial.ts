@@ -28,6 +28,7 @@
 
 import type {
   EdgePath,
+  Geometry,
   GroupBox,
   NodeBox,
   Rect,
@@ -45,6 +46,7 @@ import {
 } from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
 import { fitFrames } from '../positioned';
+import { placeKept } from './kept';
 import {
   BRANCH_GAP,
   CENTRE_GAP,
@@ -83,12 +85,15 @@ interface Placed {
 
 const NO_PADS: Pads = [0, 0, 0, 0];
 
-/** Geometry for a radial document, before rounding. */
+/** Geometry for a radial document, before rounding. With `previous`, the
+ *  drawing on screen, a tree whose root is drawn there grows from it (see
+ *  `kept.ts`) and any other tree stands to its right. */
 export function layoutRadial(
   doc: DiagramDoc,
   p: Prepared,
   shapes: ShapeRegistry,
-  notes: LayoutNote[]
+  notes: LayoutNote[],
+  previous?: Geometry
 ): { nodes: NodeBox[]; groups: GroupBox[]; edges: EdgePath[] } {
   const forest = readForest(p);
   const size = (id: Id) => p.nodeSize.get(id) as Size;
@@ -109,17 +114,25 @@ export function layoutRadial(
   /* Trees stand side by side in root order, read from the side the first
      branch starts on, their roots' centres on one horizontal line. */
   const order = mirror ? [...forest.roots].reverse() : forest.roots;
+  const was = previous && new Map(previous.nodes.map(n => [n.id, n]));
+  const keptRoots = order.filter(root => was?.has(root));
   let left = 0;
+  let level = 0;
+  for (const root of keptRoots) {
+    const r = (was as Map<Id, Rect>).get(root) as Rect;
+    const t = placeGrown(ctx, root, mirror, was as Map<Id, Rect>);
+    const ext = extent(ctx, t, root);
+    const dx = r.x + r.w / 2;
+    const dy = r.y + r.h / 2;
+    if (root === keptRoots[0]) level = dy;
+    moveTree(t, dx, dy, boxes, treePoints);
+    left = Math.max(left, dx + ext.x + ext.w + TREE_GAP);
+  }
   for (const root of order) {
+    if (was?.has(root)) continue;
     const t = placeTree(ctx, root, mirror);
     const ext = extent(ctx, t, root);
-    const dx = left - ext.x;
-    for (const [id, b] of t.boxes) boxes.set(id, { ...b, x: b.x + dx });
-    for (const [id, e] of t.edges)
-      treePoints.set(id, {
-        points: e.points.map(q => ({ x: q.x + dx, y: q.y })),
-        ...(e.label ? { label: { ...e.label, x: e.label.x + dx } } : {}),
-      });
+    moveTree(t, left - ext.x, level, boxes, treePoints);
     left += ext.w + TREE_GAP;
   }
 
@@ -334,23 +347,88 @@ function placeTree(ctx: Ctx, root: Id, mirror: boolean): Placed {
     };
     placeSide(ctx, root, side, local);
     // Everything was placed facing right; the left side is its mirror.
-    const flip = onLeft !== mirror;
-    for (const [id, b] of local.boxes)
-      out.boxes.set(id, flip ? { ...b, x: -b.x - b.w } : b);
-    for (const [id, e] of local.edges)
-      out.edges.set(
-        id,
-        flip
-          ? {
-              points: e.points.map(q => ({ x: -q.x, y: q.y })),
-              ...(e.label
-                ? { label: { ...e.label, x: -e.label.x - e.label.w } }
-                : {}),
-            }
-          : e
-      );
+    flipInto(local, out, onLeft !== mirror);
   }
   return out;
+}
+
+/** Moves a placed tree by `dx`, `dy` into `boxes` and `points`. */
+function moveTree(
+  t: Placed,
+  dx: number,
+  dy: number,
+  boxes: Map<Id, Rect>,
+  points: Map<Id, { points: Point[]; label?: Rect }>
+): void {
+  for (const [id, b] of t.boxes)
+    boxes.set(id, { ...b, x: b.x + dx, y: b.y + dy });
+  for (const [id, e] of t.edges)
+    points.set(id, {
+      points: e.points.map(q => ({ x: q.x + dx, y: q.y + dy })),
+      ...(e.label
+        ? { label: { ...e.label, x: e.label.x + dx, y: e.label.y + dy } }
+        : {}),
+    });
+}
+
+/** Lays out one tree grown from the boxes on screen, with its root's
+ *  centre at 0, 0. */
+function placeGrown(
+  ctx: Ctx,
+  root: Id,
+  mirror: boolean,
+  was: Map<Id, Rect>
+): Placed {
+  const kept = placeKept(
+    {
+      forest: ctx.forest,
+      size: ctx.size,
+      band: ctx.band,
+      depth: ctx.depth,
+      pads: id => {
+        const [t, , b] = ctx.pads.get(id) ?? NO_PADS;
+        return [t, b];
+      },
+      half: id => Math.max(ctx.size(id).h, labelInto(ctx, id)?.h ?? 0) / 2,
+      gapBefore: (id, fromRoot) => gapBefore(ctx, id, fromRoot),
+      siblingGap,
+    },
+    root,
+    was,
+    mirror
+  );
+  const out: Placed = { boxes: new Map(), edges: new Map() };
+  for (const side of [kept.first, kept.second]) {
+    const local: Placed = { boxes: side.boxes, edges: new Map() };
+    for (const id of side.ids) {
+      const up = ctx.forest.parent.get(id);
+      if (up !== undefined)
+        local.edges.set(
+          id,
+          edgeInto(ctx, id, side.boxes.get(id) as Rect, up, local)
+        );
+    }
+    flipInto(local, out, (side === kept.first) === mirror);
+  }
+  return out;
+}
+
+/** Copies one side placed facing right into `out`, mirrored when `flip`. */
+function flipInto(local: Placed, out: Placed, flip: boolean): void {
+  for (const [id, b] of local.boxes)
+    out.boxes.set(id, flip ? { ...b, x: -b.x - b.w } : b);
+  for (const [id, e] of local.edges)
+    out.edges.set(
+      id,
+      flip
+        ? {
+            points: e.points.map(q => ({ x: -q.x, y: q.y })),
+            ...(e.label
+              ? { label: { ...e.label, x: -e.label.x - e.label.w } }
+              : {}),
+          }
+        : e
+    );
 }
 
 /** Places the branches of one side, facing right, top to bottom. */

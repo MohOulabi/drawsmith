@@ -1,5 +1,5 @@
 {
-  "about": "Gzipped size budgets, read by scripts/check-size.ts. 1 kB = 1024 bytes. `budgets` are per entry point a package exports; every other entry is measured and printed but not enforced. `mustNotLoad` names entries (`*` for one segment) whose files an entry must never load, whatever the sizes. `mustNotBundle` names packages that must never be in an entry's bundle. `modules` are for self-contained modules that have no entry point of their own: each is measured from its folder's index.ts, and a module whose folder does not exist yet is skipped until it appears. Change a budget only with a reason.",
+  "about": "Gzipped size budgets, read by scripts/check-size.ts. 1 kB = 1024 bytes. `budgets` are per entry point a package exports; every other entry is measured and printed but not enforced. `mustNotLoad` names entries (`*` for one segment) whose files an entry must never load, whatever the sizes; with `mayLoadCommon`, files every one of those entries loads are allowed. `mustNotBundle` names packages that must never be in an entry's bundle. `modules` are for self-contained modules that have no entry point of their own: each is measured from its folder's index.ts, and a module whose folder does not exist yet is skipped until it appears. Change a budget only with a reason.",
   "budgets": [
     {
       "entry": "@drawsmith/core",
@@ -18,12 +18,12 @@
     },
     {
       "entry": "@drawsmith/core/edit",
-      "limitKb": 28,
-      "source": "everything that changes a document stays under 28 kB measured on its own; that figure includes the shape catalogue and reading code an editor page already loads through the main entry"
+      "limitKb": 33,
+      "source": "everything that changes a document stays under 28 kB measured on its own; that figure includes the shape catalogue and reading code an editor page already loads through the main entry; 32.2 kB once Tidy up straightened a diagram where it is (5.9 kB: rows, columns and even gaps found level by level, order kept and overlaps parted with the keeper's VPSC solver, which this entry now carries too, and the command that reads the drawn boxes and writes the places), so 33 kB"
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 19,
+      "limitKb": 20,
       "external": [
         "elkjs",
         "@drawsmith/core/routing",
@@ -31,13 +31,64 @@
         "@drawsmith/core/layout/sequence",
         "@drawsmith/core/layout/radial"
       ],
-      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout; 25.9 kB once documents with positions were routed by the edge router, which it loads on demand from @drawsmith/core/routing and never bundles (left out here, as elkjs is), the 0.4 kB added being the label slots, end labels and the arrowhead runs the plain line shares; 26.0 kB once fresh layouts were routed both ways by default and the better kept, the choosing itself in @drawsmith/core/routing; 26.1 kB once a partly positioned document kept its positions, the keeper itself being loaded on demand from @drawsmith/core/layout/arranged; raised from 26 to 27 kB for those 0.1 kB; 18.0 kB once the sequence and radial layouts were loaded on demand from @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial (left out here, as the keeper is), so a page drawing only flowcharts never loads them, and the budget brought down to 19 kB",
+      "source": "the layout entry without elkjs, which it loads on demand and never bundles: 12.8 kB when set, of which 8.2 kB is layout and 4.6 kB the shape catalogue the main entry loads too; 15.3 kB once edge ends were clipped to shape outlines, about 2.5 kB of it the outline flattener the edge router will share; 17.2 kB once middle labels were placed on their lines and plain routes kept room for arrowheads; 22.0 kB once sequence diagrams were laid out, about 4.8 kB of it the sequence layout; 25.5 kB once mind maps were laid out round their root, about 3.0 kB of it the radial layout; 25.9 kB once documents with positions were routed by the edge router, which it loads on demand from @drawsmith/core/routing and never bundles (left out here, as elkjs is), the 0.4 kB added being the label slots, end labels and the arrowhead runs the plain line shares; 26.0 kB once fresh layouts were routed both ways by default and the better kept, the choosing itself in @drawsmith/core/routing; 26.1 kB once a partly positioned document kept its positions, the keeper itself being loaded on demand from @drawsmith/core/layout/arranged; raised from 26 to 27 kB for those 0.1 kB; 18.0 kB once the sequence and radial layouts were loaded on demand from @drawsmith/core/layout/sequence and @drawsmith/core/layout/radial (left out here, as the keeper is), so a page drawing only flowcharts never loads them, and the budget brought down to 19 kB; 19.1 kB once a fresh layout fitted its frames round its nodes as a drawing from places does, pushing apart what a fitted frame would cover, so 20 kB; 19.8 kB once ELK's routes that end on a group were moved onto its fitted frame",
       "mustNotBundle": ["elkjs"]
     },
     {
       "entry": "@drawsmith/core/mermaid",
       "limitKb": 34,
       "source": "the Mermaid parser and its adapters for flowcharts, sequence and architecture diagrams measured 22.8 kB: flowcharts and the shared front end about 15.7 kB, the CSS colour names 2 kB, sequence diagrams 5.1 kB. Class, ER and state diagrams brought it to 31.3 kB: class 2.8 kB, ER 1.8 kB, state 2.2 kB, and 1.5 kB of line-walking, styling and id code the three share. Mind maps brought it to 33.7 kB: 2.4 kB for the indentation parser, the adapter and the table of Font Awesome names drawn with built-in icons. Another diagram type should raise this budget when it lands"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/load",
+      "limitKb": 4,
+      "external": [
+        "@drawsmith/core/mermaid/read/flowchart",
+        "@drawsmith/core/mermaid/read/sequence",
+        "@drawsmith/core/mermaid/read/architecture",
+        "@drawsmith/core/mermaid/read/class",
+        "@drawsmith/core/mermaid/read/er",
+        "@drawsmith/core/mermaid/read/state",
+        "@drawsmith/core/mermaid/read/mindmap"
+      ],
+      "source": "loadMermaid, the Mermaid front end a browser page reads through: finding the diagram in the text and its header, the parser's source and warnings, putting a result together, and loading the reader for the type a header names, 3.5 kB when it landed; the readers it loads on demand are left out, as layout's parts are. A page that draws only flowcharts loads it and the flowchart reader, 16.7 kB, where @drawsmith/core/mermaid, which holds every reader, is 33.9 kB",
+      "mustNotLoad": ["@drawsmith/core/mermaid/read/*"],
+      "mayLoadCommon": true
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/flowchart",
+      "limitKb": 15,
+      "source": "the reader for flowcharts, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 14.3 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end (the source, the scan for the header, the warnings) and about 5.7 kB what it shares with other readers (the flowchart parser's label, entity and property reading, which the sequence, class, ER and state parsers use, the CSS colour names, styles, ids and labels); on top of the front end it adds 13.1 kB"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/sequence",
+      "limitKb": 11,
+      "source": "the reader for sequence diagrams, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 10.1 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end and about 4.1 kB what it shares with the other readers; on top of the front end it adds 9.0 kB, 4.9 kB of it its own parser and adapter"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/architecture",
+      "limitKb": 5,
+      "source": "the reader for architecture diagrams, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 4.1 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end; on top of the front end it adds 3.0 kB, 1.4 kB of it its own parser and adapter"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/class",
+      "limitKb": 12,
+      "source": "the reader for class diagrams, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 11.3 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end and about 7.2 kB the line walking, styling and flowchart parsing it shares with the ER and state readers; its own parser and adapter are 3.0 kB"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/er",
+      "limitKb": 10,
+      "source": "the reader for ER diagrams, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 9.8 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end and about 6.7 kB what it shares with the class and state readers; its own parser and adapter are 1.9 kB"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/state",
+      "limitKb": 11,
+      "source": "the reader for state diagrams, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 10.5 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end and about 7.1 kB what it shares with the class and ER readers; its own parser and adapter are 2.3 kB"
+    },
+    {
+      "entry": "@drawsmith/core/mermaid/read/mindmap",
+      "limitKb": 7,
+      "source": "the reader for mind maps, which @drawsmith/core/mermaid/load loads on demand once a header names the type: 6.4 kB measured on its own when built, of which about 1.3 kB is the base it shares with the front end and about 2.6 kB what it shares with other readers; its own indentation parser, adapter and table of Font Awesome names are 2.6 kB"
     },
     {
       "entry": "@drawsmith/core/mermaid/write",
@@ -47,13 +98,13 @@
     },
     {
       "entry": "@drawsmith/core/routing",
-      "limitKb": 28,
-      "source": "a document's edges routed over placed boxes: the edge router (11.9 kB), the shape catalogue and outline flattener, the label placer and the plain line, 24.2 kB measured on its own when built; on top of the layout entry, which a page drawing a document always loads first, it adds 13.2 kB. 25.1 kB once it scored ELK's routes against the router's for fresh layouts, adding 14.0 kB on top of layout; a page that draws Mermaid now loads it, on demand, for every layered diagram of up to 300 edges. 27.2 kB once the router kept drawn routes until an edit had to change them (1.5 kB: holding given routes and the ends on their sides, spreading round held ends, settling only what an edit changed and searching again an edge squeezed beside another, and giving a crossed edge its route back), so 28 kB"
+      "limitKb": 30,
+      "source": "a document's edges routed over placed boxes: the edge router (11.9 kB), the shape catalogue and outline flattener, the label placer and the plain line, 24.2 kB measured on its own when built; on top of the layout entry, which a page drawing a document always loads first, it adds 13.2 kB. 25.1 kB once it scored ELK's routes against the router's for fresh layouts, adding 14.0 kB on top of layout; a page that draws Mermaid now loads it, on demand, for every layered diagram of up to 300 edges. 27.2 kB once the router kept drawn routes until an edit had to change them (1.5 kB: holding given routes and the ends on their sides, spreading round held ends, settling only what an edit changed and searching again an edge squeezed beside another, and giving a crossed edge its route back), so 28 kB; 30.0 kB once routes of a fresh layout were slid off the borders of its fitted frames, ELK's and the router's, and the router tried both with and without keeping off borders, so 30 kB"
     },
     {
       "entry": "@drawsmith/core/routing/edit",
-      "limitKb": 28,
-      "source": "the router kept for editing, with everything @drawsmith/core/routing holds, 24.8 kB measured on its own when built; only an editing page loads it. 28.0 kB once it kept the paths a picture shows wherever an edit does not have to change them (2.4 kB, most of it in the router), so 28 kB"
+      "limitKb": 31,
+      "source": "the router kept for editing, with everything @drawsmith/core/routing holds, 24.8 kB measured on its own when built; only an editing page loads it. 28.0 kB once it kept the paths a picture shows wherever an edit does not have to change them (2.4 kB, most of it in the router), so 28 kB; 28.1 kB once routes kept clear of frame borders, so 29 kB; 30.7 kB once routes of a fresh layout were slid off the borders of its fitted frames, so 31 kB"
     },
     {
       "entry": "@drawsmith/core/layout/arranged",
@@ -68,8 +119,8 @@
     },
     {
       "entry": "@drawsmith/core/layout/radial",
-      "limitKb": 7,
-      "source": "the radial layout, which layout loads on demand for mind maps and radial documents: 6.1 kB measured on its own when built, of which about 3 kB is the part of layout it shares (outlines and edge clipping, preparing the graph, fitting frames), which the ESM build keeps in shared files a page has already loaded with layout, so on top of layout it adds 2.9 kB"
+      "limitKb": 8,
+      "source": "the radial layout, which layout loads on demand for mind maps and radial documents: 6.1 kB measured on its own when built, of which about 3 kB is the part of layout it shares (outlines and edge clipping, preparing the graph, fitting frames), which the ESM build keeps in shared files a page has already loaded with layout, so on top of layout it adds 2.9 kB; 7.2 kB once a mind map arriving as text grew from the drawing on screen, each branch keeping its side and its place round the root, and the budget raised from 7 to 8 kB for that"
     },
     {
       "entry": "@drawsmith/core/svg",
@@ -150,8 +201,8 @@
     },
     {
       "entry": "@drawsmith/export/browser",
-      "limitKb": 13,
-      "source": "PNG in a page drawn by the browser's own canvas: 13.0 kB when it landed, about 8 kB of it the flattener with the default theme's colours, about 2 kB renderSvg from @drawsmith/core/svg for the kit's format, and the rest finding the page's font faces and embedding them as data, drawing through a canvas, the selection helper and the export format"
+      "limitKb": 14,
+      "source": "PNG in a page drawn by the browser's own canvas: 13.0 kB when it landed, about 8 kB of it the flattener with the default theme's colours, about 2 kB renderSvg from @drawsmith/core/svg for the kit's format, and the rest finding the page's font faces and embedding them as data, drawing through a canvas, the selection helper and the export format; 13.3 kB once it waited for Safari to load the faces inside the image before drawing it, which otherwise leaves every label out"
     },
     {
       "entry": "@drawsmith/react",
@@ -161,9 +212,9 @@
     },
     {
       "entry": "@drawsmith/react/edit",
-      "limitKb": 55,
+      "limitKb": 58,
       "external": ["@drawsmith/core", "@drawsmith/react"],
-      "source": "the editing session and the canvas on top of core and the main entry, whose scene renderer it reaches by the package's name: 12.0 kB when the first editor landed, about 4 kB of it the pan and zoom it shares with the viewer (bundled here too, since the main entry does not export it), the rest selection, dragging with live rerouting, keys, the overlay and the canvas; only an editing page loads it. 17.6 kB once Root and the editing hooks (about 3 kB) and snapping (2.6 kB) were exported from it too, so the budget went from 13 to 19 kB; the editor still has connecting, resizing, text editing, the keymap and the clipboard to come, and what the whole of it may weigh is settled when it is complete. 19.8 kB with the keyboard map (2.4 kB: reading and writing chords with the layout rule, the default bindings, and the functions that change a list), so the budget went to 21 kB, and to 23 kB with the clipboard (2.0 kB: the copy, cut and paste events, reading fragments, where a paste lands, and laying out pasted Mermaid, whose import and layout are loaded only when Mermaid is pasted). 26.7 kB once gestures became modules behind one interface (1.1 kB), moving snapped with guides (1.1 kB) and nodes were resized by handles (2.3 kB), with the keys and the clipboard joined to the session; the budget went to 28 kB. 29.9 kB with connecting and reconnecting edges (3.2 kB: the gesture with its connection points, preview and rules, and what the canvas draws for it), so 31 kB. 33.6 kB with text edited where it is drawn (3.8 kB: placing the field over a label, an edge label or a title, measuring as it is typed, hiding the drawn text, and the field itself), so 35 kB. 35.1 kB once a drag dropped things into and out of frames, drew what moves on top and showed the frame it would drop into (1.5 kB), so 37 kB. 39.5 kB once controls beside the canvas reached its session through Root (the view, the tool and the context menu request, about 1.4 kB with their hooks), nodes were added by click, by dragging in and without a pointer (about 1.3 kB: the place gesture with its ghost, snapping and frames, and the shapes a palette offers), and every word the editor says went through one dictionary with English defaults (about 1.4 kB, much of it the titles of the built-in commands), so 40 kB. 43.0 kB with edges bent by hand (3.4 kB: the gesture with its bend and middle handles, sliding segments that stay square and on their nodes, snapping them, the session drawing a dragged route and telling its router of new waypoints, lines through waypoints when nothing is routed, and what the canvas draws for it), so 44 kB. 45.4 kB once a 2,000-node diagram stayed smooth to edit (2.4 kB: drawing what only moved by a transform and building it again a frame at a time, undoing a move without drawing the diagram again, routing the edges of what moved once it stops, a canvas that keeps only what is near the view, and one path for the outlines of a large selection), so 46 kB. 45.6 kB with useClipboard (0.2 kB), copy and cut for a menu item or a button, which still fits. 47.2 kB once the canvas was edited with fingers (1.6 kB: taps, a drag or a pan by one finger, a second finger handing a pinch to the view and taking back the drag, a long press for the menu or the selection rectangle with its mark, double taps, hit areas a finger can find with larger handles, a node dragged in held above the finger, and the text field kept clear of an on-screen keyboard), so 48 kB. 48.0 kB once routes stayed part of the picture (0.7 kB: seeding the editing router with the picture's paths, keeping them across a redraw, finishing the routes while a drag rests, and remembering each picture shown so undo and redo give its routes back), so 49 kB. 49.3 kB with what the kit's minimap, command palette and dialogs needed (1.3 kB: useAction for the session's own actions with their words and keys, keys bound to the host's own actions with useKeyAction, focusing the canvas, useCommandValues, panning to a point, and bringing a whole document in beside the diagram or in its place with useImportDoc), so 50 kB. 50.5 kB with what the kit's Editor found missing (1.2 kB: useBox and useBoxes, useRunCommand, run options on useStyle's set and useStyleDefaults, useLayers naming an unlabelled edge by its ends and keeping unchanged rows, and the session saying its theme, saying the selection again in new words and telling the node being placed at once), so 51 kB. 53.5 kB once a diagram could be laid out again, with a grid and styles copied (3.1 kB: running a tidy of everything or of the selection through the layout worker round pinned nodes, with the busy state and the glide to the new places, the grid drawn behind the diagram and snapped to, selecting what is connected, copying a style and pasting it, and the drawn boxes handed to commands run from keys), so 54 kB. 53.8 kB with a host's own content reached from the canvas (0.4 kB: the layer beside the drawing, the overlay drawn above it, and the size function handed to measuring), which still fits. 54.3 kB once a kit control ran its command through the session (0.5 kB: useCommand, useCommandValues and useRunCommand performing through the canvas, tidy enabled by what there is to lay out, useBusy, and the key actions, with whether a style is copied, through useAction), so 55 kB"
+      "source": "the editing session and the canvas on top of core and the main entry, whose scene renderer it reaches by the package's name: 12.0 kB when the first editor landed, about 4 kB of it the pan and zoom it shares with the viewer (bundled here too, since the main entry does not export it), the rest selection, dragging with live rerouting, keys, the overlay and the canvas; only an editing page loads it. 17.6 kB once Root and the editing hooks (about 3 kB) and snapping (2.6 kB) were exported from it too, so the budget went from 13 to 19 kB; the editor still has connecting, resizing, text editing, the keymap and the clipboard to come, and what the whole of it may weigh is settled when it is complete. 19.8 kB with the keyboard map (2.4 kB: reading and writing chords with the layout rule, the default bindings, and the functions that change a list), so the budget went to 21 kB, and to 23 kB with the clipboard (2.0 kB: the copy, cut and paste events, reading fragments, where a paste lands, and laying out pasted Mermaid, whose import and layout are loaded only when Mermaid is pasted). 26.7 kB once gestures became modules behind one interface (1.1 kB), moving snapped with guides (1.1 kB) and nodes were resized by handles (2.3 kB), with the keys and the clipboard joined to the session; the budget went to 28 kB. 29.9 kB with connecting and reconnecting edges (3.2 kB: the gesture with its connection points, preview and rules, and what the canvas draws for it), so 31 kB. 33.6 kB with text edited where it is drawn (3.8 kB: placing the field over a label, an edge label or a title, measuring as it is typed, hiding the drawn text, and the field itself), so 35 kB. 35.1 kB once a drag dropped things into and out of frames, drew what moves on top and showed the frame it would drop into (1.5 kB), so 37 kB. 39.5 kB once controls beside the canvas reached its session through Root (the view, the tool and the context menu request, about 1.4 kB with their hooks), nodes were added by click, by dragging in and without a pointer (about 1.3 kB: the place gesture with its ghost, snapping and frames, and the shapes a palette offers), and every word the editor says went through one dictionary with English defaults (about 1.4 kB, much of it the titles of the built-in commands), so 40 kB. 43.0 kB with edges bent by hand (3.4 kB: the gesture with its bend and middle handles, sliding segments that stay square and on their nodes, snapping them, the session drawing a dragged route and telling its router of new waypoints, lines through waypoints when nothing is routed, and what the canvas draws for it), so 44 kB. 45.4 kB once a 2,000-node diagram stayed smooth to edit (2.4 kB: drawing what only moved by a transform and building it again a frame at a time, undoing a move without drawing the diagram again, routing the edges of what moved once it stops, a canvas that keeps only what is near the view, and one path for the outlines of a large selection), so 46 kB. 45.6 kB with useClipboard (0.2 kB), copy and cut for a menu item or a button, which still fits. 47.2 kB once the canvas was edited with fingers (1.6 kB: taps, a drag or a pan by one finger, a second finger handing a pinch to the view and taking back the drag, a long press for the menu or the selection rectangle with its mark, double taps, hit areas a finger can find with larger handles, a node dragged in held above the finger, and the text field kept clear of an on-screen keyboard), so 48 kB. 48.0 kB once routes stayed part of the picture (0.7 kB: seeding the editing router with the picture's paths, keeping them across a redraw, finishing the routes while a drag rests, and remembering each picture shown so undo and redo give its routes back), so 49 kB. 49.3 kB with what the kit's minimap, command palette and dialogs needed (1.3 kB: useAction for the session's own actions with their words and keys, keys bound to the host's own actions with useKeyAction, focusing the canvas, useCommandValues, panning to a point, and bringing a whole document in beside the diagram or in its place with useImportDoc), so 50 kB. 50.5 kB with what the kit's Editor found missing (1.2 kB: useBox and useBoxes, useRunCommand, run options on useStyle's set and useStyleDefaults, useLayers naming an unlabelled edge by its ends and keeping unchanged rows, and the session saying its theme, saying the selection again in new words and telling the node being placed at once), so 51 kB. 53.5 kB once a diagram could be laid out again, with a grid and styles copied (3.1 kB: running a tidy of everything or of the selection through the layout worker round pinned nodes, with the busy state and the glide to the new places, the grid drawn behind the diagram and snapped to, selecting what is connected, copying a style and pasting it, and the drawn boxes handed to commands run from keys), so 54 kB. 53.8 kB with a host's own content reached from the canvas (0.4 kB: the layer beside the drawing, the overlay drawn above it, and the size function handed to measuring), which still fits. 54.3 kB once a kit control ran its command through the session (0.5 kB: useCommand, useCommandValues and useRunCommand performing through the canvas, tidy enabled by what there is to lay out, useBusy, and the key actions, with whether a style is copied, through useAction), so 55 kB. 55.4 kB with Tidy up straightening at once beside Auto layout (0.7 kB: the two commands' paths through the session, the glide in a file of its own and the words for no room) and the canvas drawing less from far away (0.4 kB: the level set on each view change, its own items held while the merged drawing shows, and a press inside a box too small for its handles moving it), so 56 kB. 57.6 kB with the selection walked from element to element by key (2.1 kB: the reading order of each level with frames entered and left as a click selects them, the nearest element in a direction, following edges, the eleven actions with their default keys and words, bringing what is reached into view and the focus ring round it) and the words for an Auto layout that locked nodes leave no room for (0.1 kB), so 58 kB"
     },
     {
       "entry": "@drawsmith/react/ui",
@@ -185,9 +236,9 @@
     },
     {
       "entry": "@drawsmith/cli",
-      "limitKb": 13,
+      "limitKb": 14,
       "external": ["@drawsmith/core"],
-      "source": "the drawsmith command on top of @drawsmith/core, whose entries it loads by their published names only for the commands that need them: 12.3 kB when it landed, measured with every command bundled in, about 2.1 kB of it the help texts and the rest reading arguments, walking folders for glob patterns, reading JSON to place errors and to write positions in place, and the four commands; it runs in Node and Bun, so no page loads it"
+      "source": "the drawsmith command on top of @drawsmith/core, whose entries it loads by their published names only for the commands that need them: 12.3 kB when it landed, measured with every command bundled in, about 2.1 kB of it the help texts and the rest reading arguments, walking folders for glob patterns, reading JSON to place errors and to write positions in place, and the four commands; it runs in Node and Bun, so no page loads it; 13.2 kB with --font for PNG output (0.4 kB: reading the font files given and checking each is a font the PNG renderer can draw, with its help and messages), so 14 kB"
     }
   ],
   "modules": [

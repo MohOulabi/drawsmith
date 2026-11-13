@@ -96,6 +96,41 @@ describe('createDiagramIndex', () => {
     expect(index.hitTest({ x: 428, y: 330 }, { zoom: 0.5 })?.id).toBe('r');
   });
 
+  it('takes what the point is on over what is drawn above it nearby', () => {
+    // Two small nodes side by side, the second drawn above the first. Seen
+    // from far away the tolerance reaches across both; the one the point
+    // is on is taken, and with neither under it, the nearer.
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B' },
+      ],
+      edges: [],
+    };
+    const g: Geometry = {
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 56, h: 56 },
+        { id: 'b', x: 70, y: 0, w: 56, h: 56 },
+      ],
+      groups: [],
+      edges: [],
+      bounds: { x: 0, y: 0, w: 126, h: 56 },
+    };
+    const two = createDiagramIndex(doc, g, { shapes: SHAPES });
+    const far = { zoom: 0.05, tolerance: 5 };
+    expect(two.hitTest({ x: 28, y: 28 }, far)?.id).toBe('a');
+    expect(two.hitTest({ x: 98, y: 28 }, far)?.id).toBe('b');
+    expect(two.hitTest({ x: 60, y: 28 }, far)?.id).toBe('a');
+    expect(two.hitTest({ x: 66, y: 28 }, far)?.id).toBe('b');
+    // Everything under the point, topmost first, as before.
+    expect(two.hitTestAll({ x: 28, y: 28 }, far).map(h => h.id)).toEqual([
+      'b',
+      'a',
+    ]);
+  });
+
   it('hits an edge along its line as drawn, rounded corner included', () => {
     expect(index.hitTest({ x: 152, y: 260 })).toEqual({
       kind: 'edge',

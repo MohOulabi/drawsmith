@@ -28,7 +28,9 @@ async function architecture(): Promise<{
   );
   if (read.status !== 'ok') throw new Error('not read');
   const sizes = testSizes(read.doc);
-  const out = await layoutDoc(read.doc, sizes, {});
+  // ELK's routes, which the router would not draw, so the seeded router
+  // is seen to keep what it is given.
+  const out = await layoutDoc(read.doc, sizes, { routes: 'elk' });
   if (!out.ok) throw new Error('not laid out');
   // Positions written in, as the editor writes them.
   const at = new Map(out.geometry.nodes.map(n => [n.id, n]));

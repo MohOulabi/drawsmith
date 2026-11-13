@@ -22,6 +22,7 @@ import {
 } from './elk-runner';
 import type { ElkInstance } from './elk-types';
 import { finish } from './finish';
+import { freshFrames } from './fresh-frames';
 import { isSequence, type Prepared, prepare } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
 import { allPlaced, placeAsGiven } from './positioned';
@@ -63,8 +64,11 @@ export interface LayoutDocOptions {
    *  that grows (one edited, or arriving line by line in a model's reply).
    *  Nodes it holds keep their place, moving only to make room when they
    *  have grown, and nodes new since are placed beside their neighbours,
-   *  so nothing that was drawn jumps. Read only for graph documents laid
-   *  out layered, and not with `positions: 'fresh'`. */
+   *  so nothing that was drawn jumps. Read for graph documents laid out
+   *  layered (not with `positions: 'fresh'`), for sequence documents,
+   *  whose lifelines keep their columns (see `sequence/columns.ts`), and
+   *  for radial documents, whose branches keep their sides and places
+   *  (see `radial/kept.ts`). */
   previous?: Geometry;
 }
 
@@ -77,6 +81,11 @@ export type EdgeRoutes = 'auto' | 'elk' | 'router';
  *  service map just under this limit, then 0.5 s at 700 edges and 1.9 s at
  *  760. Above it ELK's routes are kept and the router is never loaded. */
 export const AUTO_ROUTE_LIMIT = 300;
+
+/** What a unit of length run alongside a frame border costs the router on
+ *  top of its length, when a fresh layout asks it to keep off borders: a
+ *  tenth, enough to choose between routes that are otherwise alike. */
+const BORDER_COST = 0.1;
 
 /** How the geometry was made: from the document's own positions, from
  *  the positions some nodes had with the rest placed by the layout keeper
@@ -161,12 +170,14 @@ function notLoaded(name: string, error: unknown): string {
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
  *   are laid out as a grid of lifelines and message rows, with no engine;
  *   when every lifeline has a position and every message a `y`, those are
- *   kept. Anything else in them is placed below.
+ *   kept, and otherwise the lifelines in `previous` keep their columns.
+ *   Anything else in them is placed below.
  * - Radial documents (`layout: 'radial'`, or a mind map without another
  *   layout) are laid out round their root with no engine: first-level
  *   branches on both sides, each subtree in a band of its own, curved
  *   edges from parent to child. Positions already in the document are not
- *   kept. See `radial/layout-radial.ts`.
+ *   kept; a tree drawn in `previous` grows from there. See
+ *   `radial/layout-radial.ts`.
  *
  * The same document and sizes always give the same geometry, byte for byte,
  * in every engine. Never throws and never changes its input.
@@ -204,7 +215,7 @@ async function run(
     if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
     const geometry = finish(
-      sequence.layoutSequence(doc, p, sizes, shapes, notes)
+      sequence.layoutSequence(doc, p, sizes, shapes, notes, o.previous)
     );
     return { ok: true, method: 'sequence', geometry, notes };
   }
@@ -249,7 +260,9 @@ async function run(
     }
     if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
-    const geometry = finish(radial.layoutRadial(doc, p, shapes, notes));
+    const geometry = finish(
+      radial.layoutRadial(doc, p, shapes, notes, o.previous)
+    );
     return { ok: true, method: 'radial', geometry, notes };
   }
   if (o.signal?.aborted) return aborted(notes);
@@ -278,6 +291,7 @@ async function run(
     built,
     p,
     outlineOf,
+    nodes => freshFrames(doc, p, nodes, notes),
     (edge, boxes, nodes) =>
       plainEdge(
         edge,
@@ -305,14 +319,38 @@ async function run(
     };
     const routing = await import('../routing');
     if (o.signal?.aborted) return aborted(notes);
-    const edges = routing.routeDoc(
-      fresh,
-      { nodes: read.nodes, groups: read.ends },
-      sizes,
-      { shapes }
-    );
-    byRouter = finish({ nodes: read.nodes, groups: read.groups, edges });
-    if (mode === 'auto') {
+    const route = (borderCost: number) =>
+      finish({
+        nodes: read.nodes,
+        groups: read.groups,
+        edges: routing.routeDoc(
+          fresh,
+          { nodes: read.nodes, groups: read.ends },
+          sizes,
+          { shapes, clearFrames: true, router: { borderCost } }
+        ),
+      });
+    byRouter = route(0);
+    // With frames, the router is also asked to keep off their borders, and
+    // the better of its two ways is its candidate. Neither wins everywhere:
+    // keeping off a border can send a route round the other side of what
+    // it would have passed, across another edge.
+    if (read.groups.length > 0) {
+      const off = route(BORDER_COST);
+      if (
+        routing.compareScores(
+          routing.scoreRoutes(fresh, off),
+          routing.scoreRoutes(fresh, byRouter)
+        ) < 0
+      )
+        byRouter = off;
+    }
+    // ELK's routes are a candidate only when every end on a group could
+    // be moved onto its fitted frame.
+    if (mode === 'auto' && !read.broken) {
+      // ELK's routes were drawn for its own frames: they are kept off the
+      // borders of the fitted ones, as the router's are.
+      routing.keepOffFrames(doc, read, read.ends, shapes);
       placeLabelsOn(read, p);
       routes = routing.chooseRoutes(fresh, finish(read), byRouter);
     }

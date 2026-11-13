@@ -2,6 +2,8 @@
 // event to an action, so a host can replace it whole, or wrap the default
 // one to add or remove a binding.
 
+import type { WalkActionName } from '../labels';
+
 /** Something a key can ask the editor to do. */
 export type EditorAction =
   | { type: 'delete' }
@@ -30,7 +32,12 @@ export type EditorAction =
   | { type: 'copy-style' }
   /** Gives the selection the style kept by `copy-style`, as one undo
    *  step. */
-  | { type: 'paste-style' };
+  | { type: 'paste-style' }
+  /** Moves the selection by key from element to element: to the next or
+   *  previous in reading order (`extend-` adds it to the selection
+   *  instead), to the nearest in a direction, into a frame or a group and
+   *  out of it, or along an edge. */
+  | { type: WalkActionName };
 
 /** The parts of a key event a keymap reads. */
 export interface KeyInput {

@@ -436,6 +436,44 @@ describe('Diagram with content', () => {
     expect(counts).toEqual(before);
   });
 
+  it('hides content with the labels from far away, its nodes drawn plain', async () => {
+    const { doc, prepared } = row(4);
+    const { renderNode } = counter();
+    const ref = createRef<DiagramHandle>();
+    const { container } = render(
+      <Diagram
+        ref={ref}
+        doc={doc}
+        prepared={prepared}
+        renderNode={renderNode}
+        mode='full-page'
+      />
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-card]').length).toBe(2)
+    );
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    const n0 = () =>
+      container.querySelector('svg [data-kind="node"][data-id="n0"]');
+    expect(n0()?.querySelector('text')).toBeNull();
+    // At a zoom of 0.1 the labels are under 2 px on screen.
+    await act(async () => {
+      ref.current?.zoomTo(0.1);
+      await new Promise(r => setTimeout(r, 400));
+    });
+    expect(svg.getAttribute('data-far')).toBe('1');
+    expect(container.querySelectorAll('[data-card]').length).toBe(0);
+    // Its shape with its label, which the stylesheet hides with the rest.
+    expect(n0()?.querySelector('text')?.textContent).toBe('Node 0');
+    await act(async () => {
+      ref.current?.zoomTo(1);
+      await new Promise(r => setTimeout(r, 400));
+    });
+    expect(svg.hasAttribute('data-far')).toBe(false);
+    expect(container.querySelectorAll('[data-card]').length).toBe(2);
+    expect(n0()?.querySelector('text')).toBeNull();
+  });
+
   it('mounts no content for nodes culled out of a large scene', async () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0,

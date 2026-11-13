@@ -1,3 +1,13 @@
+export type {
+  AutoLayoutArgs,
+  AutoLayoutRequest,
+  AutoLayoutSelectionArgs,
+} from './auto-layout';
+export {
+  autoLayout,
+  autoLayoutRequest,
+  autoLayoutSelection,
+} from './auto-layout';
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
 export { connectedSelection } from './connected';
@@ -117,8 +127,8 @@ export {
 } from './structure';
 export type { StyleArgs, StylePatch } from './style';
 export { elementStyle, styleSelection } from './style';
-export type { TidyArgs, TidyRequest, TidySelectionArgs } from './tidy';
-export { tidy, tidyRequest, tidySelection } from './tidy';
+export type { TidyArgs, TidySelectionArgs } from './tidy';
+export { canTidy, tidy, tidySelection } from './tidy';
 export type {
   Command,
   CommandContext,

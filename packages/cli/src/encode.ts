@@ -2,6 +2,8 @@
    is written as it is; PNG comes from @drawsmith/export, an optional peer
    package, loaded only when PNG is asked for. */
 
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { UsageError } from './args';
 
 /** What `encode` is given: a drawn diagram. */
@@ -22,6 +24,9 @@ export interface EncodeOptions {
    *  dark, as `--theme auto` writes it. An SVG drawn light or dark keeps
    *  its own. */
   mode: 'light' | 'dark';
+  /** For PNG: fonts to draw with after the bundled ones, as `readFonts`
+   *  gives them. */
+  fonts?: readonly (string | Uint8Array)[];
 }
 
 /** Turns a drawn diagram into file contents. */
@@ -34,7 +39,11 @@ export type Encoder = (
  *  function from an SVG string (as renderDiagram writes it) to a PNG. */
 export type RenderPng = (
   svg: string,
-  options: { scale: number; mode: 'light' | 'dark' }
+  options: {
+    scale: number;
+    mode: 'light' | 'dark';
+    fonts?: readonly (string | Uint8Array)[];
+  }
 ) => Promise<{ png: Uint8Array }>;
 
 /** The entry the PNG renderer is loaded from, and its name there. */
@@ -67,6 +76,42 @@ export async function loadEncoder(
       'PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --format svg.'
     );
   const run = toPng as RenderPng;
-  return async (drawn, options) =>
-    (await run(drawn.svg, { scale: options.scale, mode: options.mode })).png;
+  return async (drawn, { scale, mode, fonts }) =>
+    (await run(drawn.svg, { scale, mode, ...(fonts?.length ? { fonts } : {}) }))
+      .png;
+}
+
+/** The first four bytes of each kind of font file the PNG renderer reads:
+ *  TrueType, OpenType, a collection of either, and WOFF 1.0. */
+const FONT_TAGS = ['\0\x01\0\0', 'true', 'OTTO', 'ttcf', 'wOFF'];
+
+/**
+ * The font files given with `--font`, read against `cwd` and checked to be
+ * fonts before anything is drawn: a path for TrueType and OpenType, which
+ * the renderer reads itself, and the bytes of a WOFF. A file that cannot
+ * be read or is not such a font is a UsageError naming it.
+ */
+export async function readFonts(
+  paths: readonly string[],
+  cwd: string
+): Promise<(string | Uint8Array)[]> {
+  const out: (string | Uint8Array)[] = [];
+  for (const given of paths) {
+    const path = resolve(cwd, given);
+    let bytes: Uint8Array;
+    try {
+      bytes = await readFile(path);
+    } catch {
+      throw new UsageError(`Cannot read the font ${given}.`);
+    }
+    const tag = String.fromCharCode(...bytes.subarray(0, 4));
+    if (!FONT_TAGS.includes(tag))
+      throw new UsageError(
+        tag === 'wOF2'
+          ? `${given} is a WOFF2 font, which cannot be drawn into a PNG; give its TrueType, OpenType or WOFF file.`
+          : `${given} is not a TrueType, OpenType or WOFF font.`
+      );
+    out.push(tag === 'wOFF' ? bytes : path);
+  }
+  return out;
 }

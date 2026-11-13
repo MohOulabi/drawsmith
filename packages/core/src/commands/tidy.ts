@@ -1,254 +1,308 @@
-/* Laying a diagram out again, all of it or the selection. Laying out needs
-   the layout engine, which a command cannot run: it is asynchronous and
-   lives behind `@drawsmith/core/layout`. So `tidyRequest` says what to lay
-   out, the caller lays it out, and `tidy` or `tidySelection` writes the
-   places it found as one change. The editing session does all three.
+/* Tidy up: the diagram, or the selection, straightened where it is (see
+   straighten.ts for the rules). It is plain arithmetic over the boxes as
+   drawn, so it runs at once inside the command, as one change. Laying a
+   diagram out again from scratch is Auto layout (auto-layout.ts).
 
-   Locked nodes, and the members of locked frames, keep their places. */
+   Nothing joins or leaves a frame. Locked nodes, and the members of
+   locked frames, keep their places. Sequence diagrams and mind maps are
+   placed by their own layouts, so there is nothing to tidy in them. */
 
-import type {
-  DiagramDoc,
-  DiagramEdge,
-  DiagramGroup,
-  DiagramNode,
-  Direction,
-  Id,
-  Point,
-} from '../model/types';
+import type { Rect, Size } from '../geometry/types';
+import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
+import { frameInsets, frameMinWidth } from '../routing/frames';
+import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
+import type { Box } from './geometry';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
+import { straighten, type TidyBox } from './straighten';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
 /** Arguments of `tidy`. */
 export interface TidyArgs {
-  /** The direction to lay out in. With `tidy` the document's direction is
-   *  set too, so later layouts agree; `tidySelection` leaves it. Absent:
-   *  the document's. */
-  direction?: Direction;
-  /** Where layout put each node laid out, as the top-left corner of its
-   *  box. Rounded to whole units when written. Absent: nothing to do. */
-  places?: Readonly<Record<Id, Point>>;
+  /** The boxes of nodes and frames as drawn, for those whose place or
+   *  size the document leaves to layout. Without one, an element counts
+   *  only when the document gives its whole box. */
+  boxes?: Readonly<Record<Id, Box>>;
+  /** The size of each frame's title as drawn, so a frame is fitted round
+   *  its members as layout fits it. Absent: frames are fitted as if they
+   *  had no title. */
+  titles?: Readonly<Record<Id, Size>>;
 }
 
 /** Arguments of `tidySelection`. */
 export interface TidySelectionArgs extends TidyArgs, TargetArgs {}
 
-/** What to lay out for a tidy. */
-export interface TidyRequest {
-  /** The document to lay out, in the direction asked. For the whole
-   *  diagram: the document with the positions of the nodes laid out taken
-   *  away, with the bends of their edges and the bounds of the frames
-   *  round them, so pinned nodes keep theirs. For a selection: only the
-   *  nodes laid out, the edges among them and the frames that hold
-   *  nothing else. */
-  doc: DiagramDoc;
-  /** The nodes laid out, in document order. */
-  nodes: Id[];
-  /** The nodes that keep their places, in document order: locked nodes
-   *  and the members of locked frames. Empty for a selection, whose
-   *  pinned nodes are simply left out. */
-  pinned: Id[];
+/** Whether a document's own layout places its nodes: a sequence diagram
+ *  or a mind map, which have nothing to tidy. */
+function placedByLayout(doc: DiagramDoc): boolean {
+  return (
+    doc.kind === 'sequence' ||
+    doc.layout === 'radial' ||
+    (!doc.layout && doc.kind === 'mindmap') ||
+    doc.edges.some(e => e.variant === 'message') ||
+    doc.nodes.some(n => n.shape === 'lifeline')
+  );
 }
 
-/** Nodes that keep their places: locked, or inside a locked frame. */
-function pinnedSet(ctx: CommandContext): Set<Id> {
-  const out = new Set<Id>();
-  for (const n of ctx.doc.nodes)
-    if (
-      isLocked(ctx, n.id) ||
-      ancestors(ctx.doc, n.id).some(g => isLocked(ctx, g))
-    )
-      out.add(n.id);
-  return out;
+/** A group drawn as a frame. */
+function drawn(g: DiagramGroup): boolean {
+  return g.frame !== false && !g.hidden;
 }
 
-interface Scope {
-  /** The nodes laid out. */
-  nodes: Set<Id>;
-  pinned: Set<Id>;
-  /** The frames whose bounds go, so they fit what they hold again. */
-  frames: Set<Id>;
+function full(r: {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+}): Rect | undefined {
+  return r.x !== undefined &&
+    r.y !== undefined &&
+    r.w !== undefined &&
+    r.h !== undefined
+    ? { x: r.x, y: r.y, w: r.w, h: r.h }
+    : undefined;
 }
 
-/** What a tidy of everything, or of `ids` (the selection when absent),
- *  lays out. */
-function scopeOf(
-  ctx: CommandContext,
-  whole: boolean,
-  ids?: readonly Id[]
-): Scope {
-  const pinned = pinnedSet(ctx);
-  const nodes = new Set<Id>();
-  const reach = whole
-    ? null
-    : new Set(withDescendants(ctx.doc, targets(ctx, ids)));
-  for (const n of ctx.doc.nodes)
-    if (!n.hidden && !pinned.has(n.id) && (!reach || reach.has(n.id)))
-      nodes.add(n.id);
-  const frames = new Set<Id>();
-  for (const g of ctx.doc.groups ?? []) {
-    if (isLocked(ctx, g.id) || (reach && !reach.has(g.id))) continue;
-    const held = withDescendants(ctx.doc, [g.id]).filter(
-      id => lookup(ctx.doc, id)?.kind === 'node'
-    );
-    if (
-      held.length > 0 &&
-      held.every(id => nodes.has(id) || lookup(ctx.doc, id)?.el.hidden)
-    )
-      frames.add(g.id);
-  }
-  return { nodes, pinned, frames };
-}
-
-function withoutBounds(g: DiagramGroup): DiagramGroup {
-  const { x: _x, y: _y, w: _w, h: _h, ...rest } = g;
-  return rest;
-}
-
-function withoutBends(e: DiagramEdge): DiagramEdge {
-  const { waypoints: _w, ...rest } = e;
-  return rest;
+/** What a tidy works on: the boxes, and for each its element. */
+interface Scene {
+  boxes: TidyBox[];
+  /** How many boxes in the selection (or the diagram) may move. */
+  free: number;
 }
 
 /**
- * What to lay out to tidy the whole diagram (`whole`) or the selection
- * (`ids`, else the selection), in `direction` (else the document's).
- * Null when there is nothing to lay out: no node free to move, or fewer
- * than two in a selection.
+ * The boxes of the document as drawn, nested as its frames are. With
+ * `reach`, only what it holds may move; everything else stays as it is
+ * and is only kept clear of.
  */
-export function tidyRequest(
+function sceneOf(
   ctx: CommandContext,
-  whole: boolean,
-  args: TidySelectionArgs = {}
-): TidyRequest | null {
+  args: TidyArgs,
+  reach: ReadonlySet<Id> | null
+): Scene {
   const { doc } = ctx;
-  const s = scopeOf(ctx, whole, args.ids);
-  if (s.nodes.size < (whole ? 1 : 2)) return null;
-  const direction = args.direction ?? doc.direction;
-  const laid = doc.nodes.filter(n => s.nodes.has(n.id)).map(n => n.id);
-  const loose = (e: DiagramEdge) => s.nodes.has(e.from) || s.nodes.has(e.to);
-  if (whole) {
-    const out: DiagramDoc = {
-      ...doc,
-      nodes: doc.nodes.map(n => {
-        if (!s.nodes.has(n.id)) return n;
-        const { x: _x, y: _y, ...rest } = n;
-        return rest;
-      }),
-      edges: doc.edges.map(e =>
-        e.waypoints && loose(e) ? withoutBends(e) : e
-      ),
-      ...(doc.groups
-        ? {
-            groups: doc.groups.map(g =>
-              s.frames.has(g.id) ? withoutBounds(g) : g
-            ),
-          }
-        : {}),
-    };
-    if (direction) out.direction = direction;
-    return {
-      doc: out,
-      nodes: laid,
-      pinned: doc.nodes.filter(n => s.pinned.has(n.id)).map(n => n.id),
-    };
-  }
-  // A selection on its own: the frames that hold only what is laid out
-  // come along, each node and frame in the nearest of them round it.
-  const nearest = (id: Id): Id | undefined =>
-    ancestors(doc, id).find(a => s.frames.has(a));
-  const nodes: DiagramNode[] = [];
-  for (const n of doc.nodes) {
-    if (!s.nodes.has(n.id)) continue;
-    const { x: _x, y: _y, group: _g, lifeline: _l, ...rest } = n;
-    const group = nearest(n.id);
-    nodes.push(group === undefined ? rest : { ...rest, group });
-  }
-  const groups: DiagramGroup[] = [];
-  for (const g of doc.groups ?? []) {
-    if (!s.frames.has(g.id)) continue;
-    const { parent: _p, ...rest } = withoutBounds(g);
-    const parent = nearest(g.id);
-    groups.push(parent === undefined ? rest : { ...rest, parent });
-  }
-  const out: DiagramDoc = {
-    version: 1,
-    nodes,
-    edges: doc.edges
-      .filter(e => s.nodes.has(e.from) && s.nodes.has(e.to))
-      .map(withoutBends),
+  const boxes: TidyBox[] = [];
+  const at = new Map<Id, number>();
+  const box = (
+    id: Id,
+    el: { x?: number; y?: number; w?: number; h?: number }
+  ) => args.boxes?.[id] ?? full(el);
+  // The nearest drawn frame round something, skipping groups not drawn;
+  // undefined when it sits in a collapsed frame, which moves as one box.
+  const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
+  const home = (id: Id): Id | null | undefined => {
+    let out: Id | null = null;
+    for (const a of ancestors(doc, id)) {
+      const g = groups.get(a);
+      if (!g || !drawn(g)) continue;
+      if (g.collapsed) return undefined;
+      out ??= a;
+    }
+    return out;
   };
-  if (groups.length > 0) out.groups = groups;
-  if (doc.kind) out.kind = doc.kind;
-  if (doc.layout) out.layout = doc.layout;
-  if (direction) out.direction = direction;
-  return { doc: out, nodes: laid, pinned: [] };
+  const locked = (id: Id) =>
+    isLocked(ctx, id) || ancestors(doc, id).some(a => isLocked(ctx, a));
+  const parents: (Id | null)[] = [];
+  for (const g of doc.groups ?? []) {
+    const r = box(g.id, g);
+    const up = home(g.id);
+    if (!drawn(g) || !r || up === undefined) continue;
+    const title = args.titles?.[g.id];
+    const bounds = full(g);
+    at.set(g.id, boxes.length);
+    parents.push(up);
+    boxes.push({
+      id: g.id,
+      parent: -1,
+      at: { ...r },
+      ...(g.collapsed
+        ? {}
+        : {
+            frame: {
+              pad: frameInsets(title),
+              minW: frameMinWidth(title),
+              ...(bounds ? { bounds } : {}),
+            },
+          }),
+      ...(locked(g.id) ? { fixed: true } : {}),
+      ...(reach && !reach.has(g.id) ? { still: true } : {}),
+    });
+  }
+  let free = 0;
+  for (const n of doc.nodes) {
+    const r = box(n.id, n);
+    const up = home(n.id);
+    if (n.hidden || !r || up === undefined) continue;
+    at.set(n.id, boxes.length);
+    parents.push(up);
+    const fixed = locked(n.id);
+    const still = reach !== null && !reach.has(n.id);
+    if (!fixed && !still) free++;
+    boxes.push({
+      id: n.id,
+      parent: -1,
+      at: { ...r },
+      ...(fixed ? { fixed: true } : {}),
+      ...(still ? { still: true } : {}),
+    });
+  }
+  boxes.forEach((b, i) => {
+    const p = parents[i];
+    b.parent = p === null || p === undefined ? -1 : (at.get(p) ?? -1);
+  });
+  // A frame holding something that cannot move cannot move either.
+  boxes.forEach(b => {
+    if (!b.fixed || b.frame) return;
+    for (let p = b.parent, d = 0; p >= 0 && d < boxes.length; d++) {
+      const f = boxes[p] as TidyBox;
+      f.fixed = true;
+      p = f.parent;
+    }
+  });
+  return { boxes, free };
 }
 
-/** The ops that put the nodes laid out at their places, give their edges
- *  back to the router and fit their frames again. */
-function write(
-  ctx: CommandContext,
-  s: Scope,
-  places: Readonly<Record<Id, Point>> | undefined
-): Op[] {
-  if (!places) return [];
+type Shift = Point | 'changed' | null;
+
+/** The ops that put each box where `after` says and carry or drop the
+ *  bends of the edges at what moved. */
+function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
+  const { doc } = ctx;
   const ops: Op[] = [];
-  for (const n of ctx.doc.nodes) {
-    const p = s.nodes.has(n.id) ? places[n.id] : undefined;
-    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    const x = Math.round(p.x);
-    const y = Math.round(p.y);
-    if (n.x !== x || n.y !== y)
-      ops.push({ op: 'update', id: n.id, set: { x, y } });
-  }
-  // Bends belong to where an edge's ends were.
-  for (const e of ctx.doc.edges)
+  const shift = new Map<Id, Shift>();
+  boxes.forEach((b, i) => {
+    const r = after[i] as Rect;
+    const dx = r.x - b.at.x;
+    const dy = r.y - b.at.y;
+    const resized = r.w !== b.at.w || r.h !== b.at.h;
+    if (dx === 0 && dy === 0 && !resized) return;
+    const found = lookup(doc, b.id);
+    if (found?.kind === 'node') {
+      shift.set(b.id, { x: dx, y: dy });
+      ops.push({
+        op: 'update',
+        id: b.id,
+        set: { x: Math.round(r.x), y: Math.round(r.y) },
+      });
+    } else if (found?.kind === 'group') {
+      shift.set(b.id, resized ? 'changed' : { x: dx, y: dy });
+      const g = found.el;
+      if (!b.frame) {
+        // A collapsed frame moves as one, with what it holds.
+        ops.push({ op: 'move', ids: [b.id], by: { x: dx, y: dy } });
+        for (const id of withDescendants(doc, [b.id]))
+          if (!shift.has(id)) shift.set(id, { x: dx, y: dy });
+      } else if (full(g)) {
+        ops.push({
+          op: 'update',
+          id: b.id,
+          set: {
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+            w: Math.round(r.w),
+            h: Math.round(r.h),
+          },
+        });
+      }
+    }
+  });
+  if (shift.size === 0) return ops;
+  // What happened to an edge's end: moved by an offset, changed (a frame
+  // fitted again, or a group not drawn whose members moved), or nothing.
+  const endShift = (id: Id): Shift => {
+    const s = shift.get(id);
+    if (s !== undefined) return s;
+    const found = lookup(doc, id);
+    if (found?.kind !== 'group') return null;
+    return withDescendants(doc, [id]).some(d => shift.has(d))
+      ? 'changed'
+      : null;
+  };
+  for (const e of doc.edges) {
+    if (!e.waypoints || isLocked(ctx, e.id)) continue;
+    const a = endShift(e.from);
+    const b = endShift(e.to);
+    if (a === null && b === null) continue;
     if (
-      e.waypoints &&
-      !isLocked(ctx, e.id) &&
-      (s.nodes.has(e.from) || s.nodes.has(e.to))
+      a !== null &&
+      b !== null &&
+      a !== 'changed' &&
+      b !== 'changed' &&
+      a.x === b.x &&
+      a.y === b.y
     )
-      ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
-  for (const g of ctx.doc.groups ?? [])
-    if (s.frames.has(g.id) && g.x !== undefined)
-      ops.push({ op: 'update', id: g.id, unset: ['x', 'y', 'w', 'h'] });
+      ops.push({
+        op: 'update',
+        id: e.id,
+        set: {
+          waypoints: e.waypoints.map(p => ({
+            ...p,
+            x: Math.round(p.x + a.x),
+            y: Math.round(p.y + a.y),
+          })),
+        },
+      });
+    else ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
+  }
   return ops;
 }
 
-/**
- * Lays the whole diagram out again: puts every node that is not pinned
- * (locked, or in a locked frame) at the place `places` gives it, clears
- * the bends of their edges and the bounds of frames round them, and with
- * `direction` sets the document's direction. `places` comes from laying
- * out `tidyRequest(ctx, true, args).doc`; without it there is nothing to
- * do.
- */
-export const tidy: Command<TidyArgs> = (ctx, args) => {
-  if (!args.places) return NOTHING;
-  const ops = write(ctx, scopeOf(ctx, true), args.places);
-  const direction = args.direction;
-  if (direction && (ctx.doc.direction ?? 'TB') !== direction)
-    ops.push(
-      direction === 'TB'
-        ? { op: 'document', unset: ['direction'] }
-        : { op: 'document', set: { direction } }
-    );
-  return { ops };
-};
+function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
+  if (placedByLayout(ctx.doc)) return NOTHING;
+  const scene = sceneOf(ctx, args, reach);
+  if (scene.free < (reach ? 2 : 1)) return NOTHING;
+  const grid = editorGrid(ctx.doc);
+  const after = straighten(scene.boxes, grid.style === 'none' ? 0 : grid.size);
+  return { ops: write(ctx, scene.boxes, after) };
+}
+
+/** The ids a tidy of the selection (or `ids`) may move: what is selected
+ *  and everything inside it. */
+function reachOf(ctx: CommandContext, ids?: readonly Id[]): Set<Id> {
+  return new Set(withDescendants(ctx.doc, targets(ctx, ids)));
+}
 
 /**
- * Lays the selection (or `ids`) out again on its own: puts each of its
- * nodes that is not pinned at the place `places` gives it, clears the
- * bends of edges at them and the bounds of frames that hold only them.
- * Nothing else moves. `places` comes from laying out
- * `tidyRequest(ctx, false, args).doc` and moving the result to where the
- * selection was; without it there is nothing to do.
+ * Straightens the whole diagram where it is: rows level, columns in line,
+ * nearly equal gaps equal, overlaps parted, frames fitted round their
+ * members, each node moved as little as that needs; order and membership
+ * kept; locked nodes stay. `boxes` are the boxes as drawn (the session
+ * gives them), which nodes placed by layout need. A diagram already tidy
+ * gives no change.
+ */
+export const tidy: Command<TidyArgs> = (ctx, args) => run(ctx, args, null);
+
+/**
+ * Straightens the selected nodes (or `ids`) among themselves; nothing
+ * else moves. A selected node that would land on one that is not selected
+ * is kept off it; the members of a frame that is not selected stay inside
+ * the room it has, so it never grows. Needs two nodes free to move.
  */
 export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
-  args.places
-    ? { ops: write(ctx, scopeOf(ctx, false, args.ids), args.places) }
-    : NOTHING;
+  run(ctx, args, reachOf(ctx, args.ids));
+
+/** Whether a tidy of the whole diagram (`whole`) or of the selection (or
+ *  `ids`) has anything it may move, without working out where: for a
+ *  control to say whether it is enabled. */
+export function canTidy(
+  ctx: CommandContext,
+  whole: boolean,
+  ids?: readonly Id[]
+): boolean {
+  if (placedByLayout(ctx.doc)) return false;
+  const reach = whole ? null : reachOf(ctx, ids);
+  let free = 0;
+  for (const n of ctx.doc.nodes) {
+    if (n.hidden || (reach && !reach.has(n.id))) continue;
+    if (
+      isLocked(ctx, n.id) ||
+      ancestors(ctx.doc, n.id).some(a => isLocked(ctx, a))
+    )
+      continue;
+    if (++free >= (whole ? 1 : 2)) return true;
+  }
+  return false;
+}

@@ -1,7 +1,9 @@
 // Shared by the example's browser scripts: finding a local Chrome and the
 // smallest DevTools protocol client that does the job.
 
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -72,4 +74,47 @@ export class Cdp {
   close(): void {
     this.socket.close();
   }
+}
+
+/** How long a check waits for something in the page by default: long
+ *  enough for a first load, the layout worker and the font tables on a
+ *  machine busy with other builds. */
+export const WAIT_MS = 30_000;
+
+/**
+ * A wait for an expression to be true in the page, polled, for at most
+ * `ms`. A page that is still loading (or navigating) reads as not yet. On
+ * running out it says what it waited for, so a check that fails after it
+ * names the cause.
+ */
+export function waitInPage(
+  evaluate: (expression: string) => Promise<unknown>
+): (expression: string, ms?: number) => Promise<boolean> {
+  return async (expression, ms = WAIT_MS) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await evaluate(expression).catch(() => false)) return true;
+      await Bun.sleep(25);
+    }
+    console.log(
+      `     gave up after ${ms / 1000} s waiting for: ${expression.slice(0, 200)}`
+    );
+    return false;
+  };
+}
+
+/**
+ * Builds the example into a folder of its own and gives its path. Each run
+ * of a check serves its own build, so another build of the example beside
+ * it (another check, or someone's `vite build`), which empties the shared
+ * `dist` first, cannot take files from under the page.
+ */
+export function buildExample(here: string): string {
+  const out = mkdtempSync(join(tmpdir(), 'drawsmith-example-'));
+  const build = Bun.spawnSync(
+    ['bunx', 'vite', 'build', '--logLevel', 'error', '--outDir', out],
+    { cwd: here, stdout: 'inherit', stderr: 'inherit' }
+  );
+  if (build.exitCode !== 0) throw new Error('vite build failed');
+  return out;
 }

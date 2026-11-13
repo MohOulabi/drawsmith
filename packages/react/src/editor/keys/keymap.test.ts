@@ -200,9 +200,13 @@ describe('command registry', () => {
     setGridSize: 'a document setting with a value: a panel',
     toggleGrid:
       "a view setting; the chord others use for it (Mod+') needs Shift on many layouts, so a host binds one if it wants it",
-    tidy: 'moves every node at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
+    tidy: 'straightens every node at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
     tidySelection:
-      'moves the selection at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
+      'straightens the selection at once; no chord for it is common to the tools people know, so a palette or a menu runs it',
+    autoLayout:
+      'lays every node out afresh; no chord for it is common to the tools people know, so a palette or a menu runs it',
+    autoLayoutSelection:
+      'lays the selection out afresh; no chord for it is common to the tools people know, so a palette or a menu runs it',
   };
 
   // The session's own actions with no key, and why.
@@ -512,7 +516,7 @@ describe('formatKeys and ariaKeys', () => {
     for (const b of DEFAULT_BINDINGS)
       for (const platform of PLATFORMS) {
         expect(formatKeys(b.keys, { platform })).not.toBe('');
-        expect(ariaKeys(b.keys, { platform })).toMatch(/^[\w+\][]+$/);
+        expect(ariaKeys(b.keys, { platform })).toMatch(/^[\w+\][.,]+$/);
       }
   });
 });

@@ -8,7 +8,10 @@
 
    A state is a grid point and the heading the route arrived with. A step
    costs its length, plus a bend when the heading changes, plus a toll for
-   every other edge it crosses and every frame border it passes. The
+   every other edge it crosses and every frame border it passes; with a
+   `border` cost, a step that runs alongside a frame border, nearer to it
+   than the margin, costs that much more for each unit of its length, so a
+   route keeps clear of a border where it can. The
    estimate still to go is the Manhattan distance plus the fewest bends and
    frame borders the goal still needs, which never overestimates, so the
    route found is the cheapest one (on very large grids the distance part
@@ -62,6 +65,9 @@ export interface Costs {
   bend: number;
   crossing: number;
   frame: number;
+  /** Cost of a unit of length run alongside a frame border, on top of
+   *  the length. */
+  border: number;
   hysteresis: number;
   /** At least this weight on the distance estimate: above 1 trades a
    *  slightly longer route for a much shorter search. */
@@ -81,6 +87,8 @@ const H_BLOCKED = 2; // the step to the next line on the right
 const V_BLOCKED = 4; // the step to the next line below
 const H_PREV = 8;
 const V_PREV = 16;
+const H_NEAR = 32; // the step to the right runs alongside a frame border
+const V_NEAR = 64; // the step down runs alongside a frame border
 
 /** Most grid points one search may use. */
 const MAX_POINTS = 1_500_000;
@@ -263,6 +271,30 @@ export class Searcher {
       const j1 = lower(ys, f.y + f.h) - 1;
       for (let i = i0; i <= i1; i++)
         for (let j = j0; j <= j1; j++) mask[i * ny + j] |= bit;
+      // Steps along the frame's span on lines nearer a border than the
+      // margin, when they cost more.
+      if (this.costs.border <= 0) continue;
+      const near = m - 0.5;
+      const s0 = lower(xs, f.x) - 1;
+      const s1 = lower(xs, f.x + f.w);
+      const t0 = lower(ys, f.y) - 1;
+      const t1 = lower(ys, f.y + f.h);
+      for (const edge of [f.y, f.y + f.h])
+        for (
+          let j = lower(ys, edge - near + 1e-9);
+          j < ny && (ys[j] as number) < edge + near;
+          j++
+        )
+          for (let i = Math.max(0, s0); i < Math.min(nx - 1, s1); i++)
+            flags[i * ny + j] |= H_NEAR;
+      for (const edge of [f.x, f.x + f.w])
+        for (
+          let i = lower(xs, edge - near + 1e-9);
+          i < nx && (xs[i] as number) < edge + near;
+          i++
+        )
+          for (let j = Math.max(0, t0); j < Math.min(ny - 1, t1); j++)
+            flags[i * ny + j] |= V_NEAR;
     }
     // Other edges: a step that crosses one carries its toll.
     const o = s.others;
@@ -435,6 +467,7 @@ export class Searcher {
         const nxv = xs[ni] as number;
         const nyv = ys[nj] as number;
         let len = Math.abs(nxv - x) + Math.abs(nyv - y);
+        if (sf & (horizontal ? H_NEAR : V_NEAR)) len *= 1 + this.costs.border;
         if (sf & (horizontal ? H_PREV : V_PREV)) len *= cheap;
         let c = gs + len + (nd === d ? 0 : bend);
         const cr = horizontal ? (hC[sk] as number) : (vC[sk] as number);

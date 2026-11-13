@@ -4,6 +4,7 @@ import type { IconSet } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiagramInput,
+  type DiagramProgress,
   type DiagramReport,
   type DiagramResult,
   type DrawOptions,
@@ -74,6 +75,11 @@ export type PreparedDiagram = DiagramResult & {
  *  it). */
 export interface DiagramLoading extends DiagramReport {
   status: 'loading';
+  /** Which step of the first drawing is running, with the diagram's size
+   *  once known, for a host that says what is happening while a large
+   *  diagram takes a while. Absent before the drawing starts, and while
+   *  text is arriving, where the growing diagram is its own progress. */
+  progress?: DiagramProgress;
 }
 
 /**
@@ -292,6 +298,16 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
     mark(true);
     const previous =
       (job.arriving || job.keep) && !job.force ? geometry.current : null;
+    // Only a first drawing says how it is going: once something is on
+    // screen, it stays there while the next one is made.
+    const onProgress = job.arriving
+      ? undefined
+      : (progress: DiagramProgress): void => {
+          if (q.alive !== alive || q.running !== job.key) return;
+          setState(prev =>
+            prev.status === 'loading' ? { ...prev, progress } : prev
+          );
+        };
     drawDiagram(job.input, {
       signal: alive.signal,
       ...(job.worker !== undefined ? { worker: job.worker } : {}),
@@ -299,6 +315,7 @@ export function useDiagramScene(options: DiagramSceneOptions): DiagramState {
       ...(job.nodeSize ? { nodeSize: job.nodeSize } : {}),
       ...(job.arriving ? { streaming: true } : {}),
       ...(previous ? { previous } : {}),
+      ...(onProgress ? { onProgress } : {}),
     }).then(result => {
       // Unmounted (or remounted, under StrictMode): this drawing belongs
       // to a queue that no longer exists.

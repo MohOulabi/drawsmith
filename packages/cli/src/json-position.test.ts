@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dropGroupBounds,
   findJsonError,
   jsonLocator,
   parsePath,
@@ -118,5 +119,37 @@ describe('writeNodePlaces', () => {
       '{"nodes":[{}]}'
     );
     expect(writeNodePlaces('[1]', [{ id: 'a', x: 1, y: 1 }])).toBe('[1]');
+  });
+});
+
+describe('dropGroupBounds', () => {
+  it('takes the bounds off the named groups with their separators', () => {
+    const text =
+      '{"groups":[{"id":"g","x":1,"y":2,"w":3,"h":4},{"x":1,"id":"h","label":"H","y":2,"w":3,"h":4},{"id":"k","x":1,"y":2,"w":3,"h":4}]}';
+    expect(dropGroupBounds(text, new Set(['g', 'h']))).toBe(
+      '{"groups":[{"id":"g"},{"id":"h","label":"H"},{"id":"k","x":1,"y":2,"w":3,"h":4}]}'
+    );
+  });
+
+  it('keeps the layout of a spread-out group', () => {
+    const text =
+      '{\n  "groups": [\n    {\n      "id": "g",\n      "x": 0,\n      "y": 0,\n      "w": 200,\n      "h": 120,\n      "label": "G"\n    }\n  ]\n}\n';
+    expect(dropGroupBounds(text, new Set(['g']))).toBe(
+      '{\n  "groups": [\n    {\n      "id": "g",\n      "label": "G"\n    }\n  ]\n}\n'
+    );
+    const last =
+      '{\n  "groups": [\n    {\n      "id": "g",\n      "x": 0,\n      "h": 120\n    }\n  ]\n}\n';
+    expect(dropGroupBounds(last, new Set(['g']))).toBe(
+      '{\n  "groups": [\n    {\n      "id": "g"\n    }\n  ]\n}\n'
+    );
+  });
+
+  it('leaves text with nothing to take off as it is', () => {
+    const text = '{"groups":[{"id":"g","label":"x"}]}';
+    expect(dropGroupBounds(text, new Set(['g']))).toBe(text);
+    expect(dropGroupBounds('{"nodes":[]}', new Set(['g']))).toBe(
+      '{"nodes":[]}'
+    );
+    expect(dropGroupBounds('[1', new Set(['g']))).toBe('[1');
   });
 });

@@ -31,6 +31,8 @@ import type {
   ElkPoint,
   ElkPort,
 } from './elk-types';
+import { endOnFrame } from './frame-ends';
+import { type FreshFrames, pushed } from './fresh-frames';
 import { ancestry, frameInsets, frameMinWidth, type Prepared } from './graph';
 
 const ELK_SIDE: Record<Side, string> = {
@@ -71,13 +73,28 @@ export function buildElkGraph(
     elkId.set(n.id, `n${i}`);
     byElkId.set(`n${i}`, { id: n.id, group: false });
   });
-  p.groups.forEach((g, i) => {
+  /* Only groups that hold a visible node go to ELK, and only edges between
+     what ELK holds. A group holding none has no box from ELK: it is drawn
+     at its own bounds or not at all, as it is from positions (see
+     fresh-frames.ts), and its edges are routed after. */
+  const held = new Set<Id>();
+  for (const n of p.nodes)
+    for (
+      let g = p.nodeGroup.get(n.id);
+      g !== undefined && !held.has(g);
+      g = p.groupParent.get(g)
+    )
+      held.add(g);
+  const groups = p.groups.filter(g => held.has(g.id));
+  const inside = (id: Id) => p.nodeSize.has(id) || held.has(id);
+  const elkEdges = p.edges.filter(e => inside(e.from) && inside(e.to));
+  groups.forEach((g, i) => {
     elkId.set(g.id, `g${i}`);
     byElkId.set(`g${i}`, { id: g.id, group: true });
   });
 
   /* Model order: nodes in document order, each group where its first
-     member is, empty groups after every node. */
+     member is. */
   const groupOrder = new Map<Id, number>();
   for (const n of p.nodes) {
     const o = p.order.get(n.id) ?? 0;
@@ -91,13 +108,10 @@ export function buildElkGraph(
       else break;
     }
   }
-  p.groups.forEach((g, i) => {
-    if (!groupOrder.has(g.id)) groupOrder.set(g.id, doc.nodes.length + i);
-  });
   const orderOf = (id: Id) => groupOrder.get(id) ?? p.order.get(id) ?? 0;
   const isGroup = (id: Id) => groupOrder.has(id) && !p.nodeSize.has(id);
 
-  const reversed = edgesToReverse(p.edges, id => ancestry(p, id), orderOf);
+  const reversed = edgesToReverse(elkEdges, id => ancestry(p, id), orderOf);
 
   const nodeById = new Map(p.nodes.map(n => [n.id, n]));
   const ports = new Map<Id, ElkPort[]>();
@@ -125,7 +139,7 @@ export function buildElkGraph(
 
   const edges: ElkEdge[] = [];
   const edgeByElkId = new Map<string, Id>();
-  p.edges.forEach((e, i) => {
+  elkEdges.forEach((e, i) => {
     const rev = reversed.has(e.id);
     const id = `e${i}`;
     if (!e.hidden) edgeByElkId.set(id, e.id);
@@ -158,7 +172,7 @@ export function buildElkGraph(
   });
 
   const children = new Map<Id | undefined, Id[]>();
-  const all = [...p.groups.map(g => g.id), ...p.nodes.map(n => n.id)].sort(
+  const all = [...groups.map(g => g.id), ...p.nodes.map(n => n.id)].sort(
     (a, b) => orderOf(a) - orderOf(b) || Number(isGroup(b)) - Number(isGroup(a))
   );
   for (const id of all) {
@@ -174,14 +188,14 @@ export function buildElkGraph(
      whole hierarchy laid out at once, so a group without the root's spacing
      packs its members 20 units apart and leaves no room for arrowheads. */
   let maxStroke = 0;
-  for (const e of p.edges)
+  for (const e of elkEdges)
     if (!e.hidden) maxStroke = Math.max(maxStroke, e.style?.strokeWidth ?? 0);
   const root = rootOptions(
     doc.kind,
     doc.direction,
     p.nodes.length,
     maxStroke || undefined,
-    p.edges.length
+    elkEdges.length
   );
   const spacing: Record<string, string> = {};
   for (const [k, v] of Object.entries(root))
@@ -194,6 +208,17 @@ export function buildElkGraph(
   spacing['elk.spacing.nodeNode'] = String(
     Math.min(28, Number(root['elk.spacing.nodeNode'] ?? 40))
   );
+  /* A frame wider than its members (for its title) must come out as the
+     positioned path fits one, members at its left, so writing the places
+     back draws the same frame. With the hierarchy laid out at once, ELK
+     reads a group's minimum size after turning the graph to run left to
+     right, so for a diagram drawn down or up the two numbers go the other
+     way round; and it mirrors a right-to-left diagram, members and all, so
+     there the members are pushed to the right to come out at the left. */
+  const direction = doc.direction ?? 'TB';
+  const vertical = direction === 'TB' || direction === 'BT';
+  const minimum = (w: number, h: number) =>
+    vertical ? `(${h}, ${w})` : `(${w}, ${h})`;
   const make = (id: Id): ElkGraph => {
     const own = elkId.get(id) as string;
     const size = p.nodeSize.get(id);
@@ -214,19 +239,15 @@ export function buildElkGraph(
     const title = p.titles.get(id);
     const [t, r, b, l] = frameInsets(title);
     const minW = frameMinWidth(title);
-    const inner = children.get(id);
-    if (!inner) {
-      // A group with nothing inside is laid out as a plain box.
-      return { id: own, width: Math.max(minW, 64), height: t + b + 24 };
-    }
     return {
       id: own,
-      children: inner.map(make),
+      children: (children.get(id) ?? []).map(make),
       layoutOptions: {
         ...spacing,
         'elk.padding': `[top=${t},left=${l},bottom=${b},right=${r}]`,
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-        'elk.nodeSize.minimum': `(${minW}, ${t + b})`,
+        'elk.nodeSize.minimum': minimum(minW, t + b),
+        ...(direction === 'RL' ? { 'elk.contentAlignment': 'H_RIGHT' } : {}),
       },
     };
   };
@@ -262,39 +283,70 @@ function straighten(points: ElkPoint[]): void {
 }
 
 /** ELK's answer as geometry, in document order, before rounding, with the
- *  box of every group, drawn or not, as `ends`. Edge ends on nodes are
- *  moved onto the outline `outlineOf` gives. An edge ELK gave
- *  no route gets the one `fallback` makes from the boxes of every node and
- *  group, drawn or not, keeping its labels clear of `nodes`. */
+ *  box of every group, drawn or not, as `ends`. Only ELK's node boxes are
+ *  read; `frames` fits the groups round them (and may push nodes apart,
+ *  which the routes follow). Edge ends on nodes are moved onto the outline
+ *  `outlineOf` gives, and ends on groups onto the fitted frame (see
+ *  frame-ends.ts); `broken` says one could not be. An edge ELK
+ *  gave no route gets the one `fallback` makes from the boxes of every node
+ *  and group, drawn or not, keeping its labels clear of `nodes`. */
 export function readElkGraph(
   laid: ElkGraph,
   built: BuiltGraph,
   p: Prepared,
   outlineOf: OutlineOf,
+  frames: (nodes: Map<Id, Rect>) => FreshFrames,
   fallback: (
     edge: DiagramEdge,
     boxes: Map<Id, Rect>,
     nodes: readonly Rect[]
   ) => EdgePath | undefined
-): Omit<Geometry, 'bounds'> & { ends: GroupBox[] } {
+): Omit<Geometry, 'bounds'> & { ends: GroupBox[]; broken: boolean } {
   const nodeBoxes = new Map<Id, Rect>();
-  const groupBoxes = new Map<Id, Rect>();
   const walk = (n: ElkGraph) => {
     for (const c of n.children ?? []) {
       const at = built.byElkId.get(c.id);
-      if (at) {
-        const box = {
+      if (at && !at.group)
+        nodeBoxes.set(at.id, {
           x: c.x ?? 0,
           y: c.y ?? 0,
           w: c.width ?? 0,
           h: c.height ?? 0,
-        };
-        (at.group ? groupBoxes : nodeBoxes).set(at.id, box);
-      }
+        });
       walk(c);
     }
   };
   walk(laid);
+  const fitted = frames(nodeBoxes);
+  const move = (q: ElkPoint): ElkPoint => {
+    let { x, y } = q;
+    for (const push of fitted.pushes)
+      if (push.axis === 'x') x = pushed(x, push);
+      else y = pushed(y, push);
+    return { x, y };
+  };
+  const outline = (id: Id) => {
+    const node = nodeBoxes.get(id);
+    return node && outlineOf(id, node);
+  };
+  const boxOf = (id: Id) => nodeBoxes.get(id) ?? fitted.boxes.get(id);
+  let broken = false;
+  /** Moves an end on a group onto its fitted frame; false when it cannot
+   *  be done square to the border. */
+  const onFrame = (pts: ElkPoint[], end: Id, other: Id, start: boolean) => {
+    const frame = fitted.boxes.get(end);
+    if (!frame || nodeBoxes.has(end)) return pts;
+    const o = boxOf(other);
+    const outward =
+      !o ||
+      o.x + o.w / 2 <= frame.x ||
+      o.x + o.w / 2 >= frame.x + frame.w ||
+      o.y + o.h / 2 <= frame.y ||
+      o.y + o.h / 2 >= frame.y + frame.h;
+    const moved = endOnFrame(pts, start, frame, outward);
+    if (!moved) broken = true;
+    return moved ?? pts;
+  };
 
   const edgeById = new Map(p.edges.map(e => [e.id, e]));
   const routes = new Map<Id, EdgePath>();
@@ -311,16 +363,10 @@ export function readElkGraph(
     straighten(points);
     if (built.reversed.has(id)) points.reverse();
     const edge = edgeById.get(id) as DiagramEdge;
-    const fromBox = nodeBoxes.get(edge.from);
-    const toBox = nodeBoxes.get(edge.to);
-    const path: EdgePath = {
-      id,
-      points: clipEnds(
-        points,
-        fromBox && outlineOf(edge.from, fromBox),
-        toBox && outlineOf(edge.to, toBox)
-      ),
-    };
+    let pts = clipEnds(points.map(move), outline(edge.from), outline(edge.to));
+    pts = onFrame(pts, edge.from, edge.to, true);
+    pts = onFrame(pts, edge.to, edge.from, false);
+    const path: EdgePath = { id, points: pts };
     for (const l of e.labels ?? []) {
       const suffix = l.id.slice(l.id.lastIndexOf(':') + 1);
       const kind = (Object.keys(LABEL_SUFFIX) as LabelKind[]).find(
@@ -328,8 +374,7 @@ export function readElkGraph(
       );
       if (kind)
         path[kind] = {
-          x: l.x ?? 0,
-          y: l.y ?? 0,
+          ...move({ x: l.x ?? 0, y: l.y ?? 0 }),
           w: l.width ?? 0,
           h: l.height ?? 0,
         };
@@ -342,20 +387,17 @@ export function readElkGraph(
     const b = nodeBoxes.get(n.id);
     if (b) nodes.push({ id: n.id, ...b });
   }
-  const groups: GroupBox[] = [];
   const ends: GroupBox[] = [];
   for (const g of p.groups) {
-    const b = groupBoxes.get(g.id);
-    if (!b) continue;
-    ends.push({ id: g.id, ...b });
-    if (p.drawn.has(g.id)) groups.push({ id: g.id, ...b });
+    const b = fitted.boxes.get(g.id);
+    if (b) ends.push({ id: g.id, ...b });
   }
   const edges: EdgePath[] = [];
-  const boxes = new Map([...nodeBoxes, ...groupBoxes]);
+  const boxes = new Map([...nodeBoxes, ...fitted.boxes]);
   for (const e of p.edges) {
     if (e.hidden) continue;
     const r = routes.get(e.id) ?? fallback(e, boxes, nodes);
     if (r) edges.push(r);
   }
-  return { nodes, groups, edges, ends };
+  return { nodes, groups: fitted.groups, edges, ends, broken };
 }

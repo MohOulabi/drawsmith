@@ -101,16 +101,12 @@ async function open(): Promise<{ store: DiagramStore; editor: EditorSession }> {
   const store = createDiagramStore({ doc: read.doc });
   const editor = createEditor(svg, { store, worker: false });
   editors.push(editor);
-  // The first layout can take over a second on a busy machine.
-  await vi.waitFor(
-    () => {
-      expect(editor.getStatus()).toBe('ready');
-      expect(store.getState().doc.nodes.every(n => n.x !== undefined)).toBe(
-        true
-      );
-    },
-    { timeout: 10_000 }
-  );
+  // The first layout can take over a second on a busy machine; the wait
+  // is the one test-setup.ts gives every test.
+  await vi.waitFor(() => {
+    expect(editor.getStatus()).toBe('ready');
+    expect(store.getState().doc.nodes.every(n => n.x !== undefined)).toBe(true);
+  });
   runFrames();
   return { store, editor };
 }
@@ -134,9 +130,7 @@ async function redrawn(
   editor: EditorSession,
   from: Geometry | null
 ): Promise<void> {
-  await vi.waitFor(() => expect(editor.getGeometry()).not.toBe(from), {
-    timeout: 10_000,
-  });
+  await vi.waitFor(() => expect(editor.getGeometry()).not.toBe(from));
   runFrames();
 }
 
@@ -277,7 +271,13 @@ function holds(step: string, a: Pic, b: Pic): void {
     changed(a, b).filter(id => !ok.has(id)),
     step
   ).toEqual([]);
-  expect(offLine(b.geometry), step).toEqual([]);
+  // A label the first layout set beside its line, for want of room on it,
+  // may stay there; no edit moves another off its line.
+  const was = new Set(offLine(a.geometry).map(x => x.split(' ')[0]));
+  expect(
+    offLine(b.geometry).filter(x => !was.has(x.split(' ')[0])),
+    step
+  ).toEqual([]);
 }
 
 function centre(editor: EditorSession, id: string): Point {
