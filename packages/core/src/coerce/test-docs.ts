@@ -200,6 +200,9 @@ export interface GenerateOptions {
    *  out, so their random sequence stays the one the hashes were taken
    *  from. */
   backdrops?: boolean;
+  /** Folded nodes and one-sided mind maps, left out for the same
+   *  reason. */
+  folds?: boolean;
 }
 
 /**
@@ -278,6 +281,7 @@ export function validDoc(
         hidden: () => rand() < 0.5,
         locked: () => rand() < 0.5,
         ...(options.backdrops ? { backdrop: () => rand() < 0.5 } : {}),
+        ...(options.folds ? { collapsed: () => rand() < 0.5 } : {}),
         stem: () => size(rand),
         createAt: () => index(rand),
         destroyAt: () => index(rand),
@@ -358,6 +362,7 @@ export function validDoc(
       direction: () => pick(rand, DIRECTIONS),
       layout: () => pick(rand, [...LAYOUTS, 'custom:force']),
       background: () => color(rand),
+      ...(options.folds ? { oneSided: () => rand() < 0.5 } : {}),
       groups: () => groups,
       meta: () => meta(rand),
     }),

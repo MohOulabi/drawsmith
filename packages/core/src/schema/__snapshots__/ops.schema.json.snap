@@ -575,6 +575,10 @@
           "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
           "type": "boolean"
         },
+        "collapsed": {
+          "description": "Folded: in a tree document (a mind map, or a document laid out as a tree), the node's descendants are not laid out or drawn, and the node shows how many it hides; a line from outside to a hidden node ends on the folded node. Ignored in other documents. Absent: false, the branch is open.",
+          "type": "boolean"
+        },
         "stem": {
           "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. Absent: layout sizes it to the last message.",
           "type": "number",
@@ -1220,6 +1224,10 @@
         },
         "backdrop": {
           "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
+          "type": "boolean"
+        },
+        "collapsed": {
+          "description": "Folded: in a tree document (a mind map, or a document laid out as a tree), the node's descendants are not laid out or drawn, and the node shows how many it hides; a line from outside to a hidden node ends on the folded node. Ignored in other documents. Absent: false, the branch is open.",
           "type": "boolean"
         },
         "stem": {

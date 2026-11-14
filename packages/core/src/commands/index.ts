@@ -177,6 +177,20 @@ export { elementStyle, styleReach, styleSelection } from './style';
 export type { TidyArgs, TidySelectionArgs } from './tidy';
 export { canTidy, tidy, tidySelection } from './tidy';
 export type {
+  AddChildArgs,
+  MoveSiblingArgs,
+  MoveUnderArgs,
+  TreeNodeArgs,
+} from './tree';
+export {
+  addChild,
+  addSibling,
+  indent,
+  moveSibling,
+  moveUnder,
+  outdent,
+} from './tree';
+export type {
   Command,
   CommandContext,
   CommandResult,

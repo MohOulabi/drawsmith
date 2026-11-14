@@ -5,6 +5,7 @@ import type {
   Size,
   Sizes,
 } from '../../geometry/types';
+import { foldedInto, type MindRole, mindRoles } from '../../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -107,6 +108,14 @@ export interface NodeText {
   /** Fragments: the guard, and each later section's label. */
   guard?: TextBlock;
   branches?: TextBlock[];
+  /** A mind map's leaf drawn as its text on a line along the bottom of its
+   *  box, with no outline. */
+  underline?: boolean;
+  /** A folded node: the count of the nodes its branch hides. */
+  count?: TextBlock;
+  /** A mind map's topic drawn in its branch's look: `root` bolder,
+   *  `branch` (first level) as a pill filled with the branch colour. */
+  look?: 'root' | 'branch';
 }
 
 /** An edge's labels, ready to draw. */
@@ -1001,9 +1010,11 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
     measurer: remember(fontMeasurer(options.measurer, theme)),
     theme,
     icons: options.icons,
-    blocks: new Map(),
+    blocks: blocksFor(options.measurer, theme),
   };
   const vis = visibility(doc);
+  const roles = mindRoles(doc);
+  const hidden = hiddenCounts(doc);
   const nodeSizes: NodeSize[] = [];
   const nodes: NodeText[] = [];
   const seen = new Set<Id>();
@@ -1013,11 +1024,27 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
     // A size the host gives is taken as if the document fixed it, so the
     // label kept for exports is fitted and cut to that box.
     const given = options.nodeSize?.(node);
-    const m = measureNode(
-      ctx,
-      given ? { ...node, w: node.w ?? given.w, h: node.h ?? given.h } : node
-    );
+    const sized = given
+      ? { ...node, w: node.w ?? given.w, h: node.h ?? given.h }
+      : node;
+    const role = roles.get(node.id);
+    const look = role ? mindLook(sized, role, theme) : undefined;
+    const m = measureNode(ctx, look?.node ?? sized);
+    if (look?.underline) m.text.underline = true;
+    if (look?.look) m.text.look = look.look;
+    const count = hidden.get(node.id);
+    if (count !== undefined) {
+      const role = theme.mindmap.count;
+      m.text.count = text(
+        ctx,
+        String(count),
+        UNBOUNDED,
+        fontFor(role),
+        role.lineHeight
+      );
+    }
     const ns: NodeSize = { id: node.id, w: m.size.w, h: m.size.h };
+    if (look?.underline) ns.underline = true;
     const room = (b: TextBlock): Size => ({
       w: Math.ceil(b.w),
       h: Math.ceil(b.h),
@@ -1072,6 +1099,73 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
   };
 }
 
+/** How many nodes each folded node's branch hides. */
+function hiddenCounts(doc: DiagramDoc): Map<Id, number> {
+  const out = new Map<Id, number>();
+  for (const into of foldedInto(doc).values())
+    out.set(into, (out.get(into) ?? 0) + 1);
+  return out;
+}
+
+/**
+ * The node as a mind map draws it, when it names no shape: the root a
+ * rounded box with bolder, larger text; a first-level branch a pill, with
+ * room for its rounded ends; a leaf its text on a line along the bottom of
+ * a box the size of any other topic's; any other topic a rounded box. A node that names a
+ * shape, or has compartments, is drawn as it says.
+ */
+function mindLook(
+  node: DiagramNode,
+  role: MindRole,
+  theme: Theme
+):
+  | { node: DiagramNode; underline?: true; look?: 'root' | 'branch' }
+  | undefined {
+  if (node.compartments !== undefined) return;
+  const t = theme.mindmap;
+  const style = node.style ?? {};
+  const pad = theme.node.padding;
+  // The root is bolder whatever its shape; the rest of the look is for
+  // topics that name none.
+  if (role === 'root')
+    return {
+      node: {
+        ...node,
+        shape: node.shape ?? 'round',
+        style: {
+          ...style,
+          fontSize: style.fontSize ?? t.rootFontSize,
+          fontWeight: style.fontWeight ?? t.rootFontWeight,
+        },
+      },
+      look: 'root',
+    };
+  if (node.shape !== undefined) return;
+  if (role === 'branch' && t.pills)
+    return {
+      node: {
+        ...node,
+        shape: 'stadium',
+        style: {
+          ...style,
+          padding: style.padding ?? {
+            t: pad,
+            b: pad,
+            l: pad + t.pillPadX,
+            r: pad + t.pillPadX,
+          },
+        },
+      },
+      look: 'branch',
+    };
+  // A leaf is sized as any other topic, so it keeps its place and size
+  // when it takes its first child and becomes one; only how it is drawn
+  // changes.
+  if (role === 'leaf' && t.underline)
+    return { node: { ...node, shape: 'round' }, underline: true };
+  return { node: { ...node, shape: 'round' } };
+}
+
 /** Every block of text an element draws, with the element's id. */
 function* blocksOf(
   nodes: readonly NodeText[],
@@ -1089,6 +1183,41 @@ function* blocksOf(
   for (const g of groups) if (g.title) yield [g.id, g.title];
   for (const e of edges)
     for (const b of [e.label, e.fromLabel, e.toLabel]) if (b) yield [e.id, b];
+}
+
+/**
+ * The text blocks laid out with one measurer and one theme, kept from one
+ * call to the next: a block depends only on its text, its font, the width
+ * it wraps at and those two, and is never changed once made, so an editor
+ * that measures its whole document again after each change lays out only
+ * the labels that changed. Held by the measurer and the theme, so it goes
+ * with them, and emptied when it grows past `KEPT_BLOCKS`. Only for a
+ * measurer that says it measures the same text the same way every time
+ * (`deterministic`, as the font tables do): one that measures with a page's
+ * fonts may answer differently once they load.
+ */
+const BLOCKS = new WeakMap<
+  TextMeasurer,
+  WeakMap<Theme, Map<string, TextBlock>>
+>();
+const KEPT_BLOCKS = 20_000;
+
+function blocksFor(
+  measurer: TextMeasurer,
+  theme: Theme
+): Map<string, TextBlock> {
+  if (measurer.deterministic !== true) return new Map();
+  let byTheme = BLOCKS.get(measurer);
+  if (!byTheme) {
+    byTheme = new WeakMap();
+    BLOCKS.set(measurer, byTheme);
+  }
+  let blocks = byTheme.get(theme);
+  if (!blocks || blocks.size > KEPT_BLOCKS) {
+    blocks = new Map();
+    byTheme.set(theme, blocks);
+  }
+  return blocks;
 }
 
 /** How many ids a note names before it counts the rest. */

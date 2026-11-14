@@ -22,6 +22,10 @@ export interface KeyEventFields {
    *  `target`. */
   readonly editable?: boolean;
   readonly target?: unknown;
+  /** `mindmap` when the key went to a mind map, whose own bindings then
+   *  apply (`KeyBinding.diagram`). Absent: only the bindings for every
+   *  diagram. */
+  readonly diagram?: 'mindmap';
 }
 
 /** A chord read for one platform, with `Mod` turned into Ctrl or Meta. */

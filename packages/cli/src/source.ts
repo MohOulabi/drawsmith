@@ -22,13 +22,35 @@ export function failed(
 }
 
 /** An input's text and kind, or the report that says why there is none. */
-export type Source =
-  | { ok: true; text: string; kind: InputKind }
+export type Source<K extends InputKind = Exclude<InputKind, 'drawio'>> =
+  | { ok: true; text: string; kind: K }
   | { ok: false; report: FileReport };
 
-/** Reads an input. Standard input is JSON when it starts with `{` and
- *  Mermaid otherwise, as renderDiagram reads a string. */
+/** Reads an input that a command draws or checks: Mermaid or a document.
+ *  A draw.io file is refused with a word on how to convert it. */
 export async function readSource(input: Input, io: CliIo): Promise<Source> {
+  const source = await readAnySource(input, io);
+  if (!source.ok || source.kind !== 'drawio') return source as Source;
+  return {
+    ok: false,
+    report: failed(input, [
+      {
+        severity: 'error',
+        code: 'convert-first',
+        message:
+          'draw.io files are read by convert: drawsmith convert <file> --to json writes the document.',
+      },
+    ]),
+  };
+}
+
+/** Reads an input of any kind. Standard input is JSON when it starts with
+ *  `{`, a draw.io file when it starts with `<` (or draw.io's clipboard
+ *  text, `%3C`), and Mermaid otherwise. */
+export async function readAnySource(
+  input: Input,
+  io: CliIo
+): Promise<Source<InputKind>> {
   if (input.path && !input.kind)
     return {
       ok: false,
@@ -37,7 +59,7 @@ export async function readSource(input: Input, io: CliIo): Promise<Source> {
           severity: 'error',
           code: 'unknown-kind',
           message:
-            'Drawsmith reads Mermaid (.mmd, .mermaid) and documents (.json, .drawsmith.json); this name is neither.',
+            'Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json) and draw.io files (.drawio, .xml); this name is none of them.',
         },
       ]),
     };
@@ -53,7 +75,12 @@ export async function readSource(input: Input, io: CliIo): Promise<Source> {
     };
   }
   const kind: InputKind =
-    input.kind ?? (/^\s*\{/.test(text) ? 'json' : 'mermaid');
+    input.kind ??
+    (/^\s*\{/.test(text)
+      ? 'json'
+      : /^\s*(<|%3C)/i.test(text)
+        ? 'drawio'
+        : 'mermaid');
   return { ok: true, text, kind };
 }
 

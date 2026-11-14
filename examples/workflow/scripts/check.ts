@@ -1123,6 +1123,98 @@ try {
     );
   }
 
+  // A button floats beside the selected step and adds the step after it,
+  // from its free output, as one undo step.
+  console.log('\n-- add next step');
+  for (const state of [STATES[0], STATES[2]]) {
+    check(`${state.name}: the page loads`, await load(state.query));
+    // Every output of the sample is taken; free the payment's failed one.
+    await evaluate(
+      `${STORE}.apply([{ op: 'remove', id: 'payment-cancelled' }], { source: 'user' })`
+    );
+    await evaluate(`${STORE}.select(['shipped'])`);
+    await Bun.sleep(200);
+    const forEnd = await evaluate<boolean>(
+      '!!document.querySelector("[data-next-step] [data-action=next-step]")'
+    );
+    await evaluate(`${STORE}.select(['payment'])`);
+    const NEXT = '[data-next-step] [data-action=next-step]';
+    const shown = await until(`!!document.querySelector(${js(NEXT)})`, 3000);
+    const placed = await evaluate<{ below: boolean }>(`(() => {
+      const r = document.querySelector(${js(NEXT)}).getBoundingClientRect();
+      const s = ${SESSION};
+      const b = s.getGeometry().nodes.find(n => n.id === 'payment');
+      const p = s.viewport.toClient(b.x, b.y), q = s.viewport.toClient(b.x + b.w, b.y + b.h);
+      // Clear of the step's own points, 20 px out, and under its middle.
+      return { below: r.top >= q.y + 24 && r.left < q.x && r.right > p.x };
+    })()`);
+    check(
+      `${state.name}: an end step gets no button; the selected step does, below it`,
+      !forEnd && shown && placed.below,
+      JSON.stringify({ forEnd, shown, placed })
+    );
+    writeFileSync(
+      join(pictures, `workflow-next-step-${state.name}.png`),
+      await browser.screenshot()
+    );
+    const before = (await doc()).nodes.map(n => n.id);
+    const steps = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await click(await centre(NEXT));
+    await until(
+      '!!document.querySelector("[data-slot=dropdown-menu-content] [data-step-kind=end]")',
+      3000
+    );
+    await click(
+      await centre('[data-slot=dropdown-menu-content] [data-step-kind=end]')
+    );
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${before.length + 1}`,
+      3000
+    );
+    await press(KEYS.Escape);
+    const d = await doc();
+    const made = d.nodes.find(n => !before.includes(n.id));
+    const b0 = await boxOf('payment');
+    const b1 = await boxOf(made?.id ?? '');
+    check(
+      `${state.name}: it adds an end step after it, from the free output to its input, on the flow's side, as one undo step`,
+      made?.shape === 'custom:end' &&
+        d.edges.some(
+          e =>
+            e.from === 'payment' &&
+            e.to === made.id &&
+            e.fromPort === 'failed' &&
+            e.toPort === 'in'
+        ) &&
+        (state.rtl ? b1.x < b0.x : b1.x > b0.x) &&
+        (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+          steps + 1,
+      JSON.stringify({ made, b0, b1 })
+    );
+    // Now every output is taken: the button stays, off, saying why.
+    await evaluate(`${STORE}.select(['payment'])`);
+    await Bun.sleep(200);
+    const off = await evaluate<boolean>(
+      `document.querySelector(${js(NEXT)})?.hasAttribute('data-disabled') ?? false`
+    );
+    await evaluate(`${SESSION}.focus()`);
+    await press(KEYS.F10, ALT);
+    const reached = await evaluate<boolean>(
+      `document.activeElement?.matches(${js(NEXT)}) ?? false`
+    );
+    await press(KEYS.Escape);
+    const back = await evaluate<boolean>(
+      "!!document.activeElement?.closest('.drawsmith-diagram')"
+    );
+    check(
+      `${state.name}: with every output taken the button is off; Alt+F10 reaches it and Escape goes back to the canvas`,
+      off && reached && back,
+      JSON.stringify({ off, reached, back })
+    );
+  }
+
   // Under reduced motion nothing moves, and the states still change.
   console.log('\n-- reduced motion');
   await browser.emulateMedia({ reducedMotion: 'reduce' });

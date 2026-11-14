@@ -112,7 +112,23 @@ What a modifier does while a pointer drags, as people know it from Figma, draw.i
 | Cmd | Exactly where it is put: no snapping, no grid, no change of frame | No snapping, no grid | No snapping, no grid, no frame joined | | |
 | Alt | Drags copies and leaves the originals, as one undo step | Sizes from the centre | | On a selected element, selects the one beneath it | Takes everything it touches |
 
-A press on a line only selects it. A click on a frame's body, where no member is, selects the frame; a drag there draws the selection rectangle, and a frame is moved by its border or its title. Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
+A press on a line only selects it. A click on a frame's body, where no member is, selects the frame; a drag there draws the selection rectangle, and a frame is moved by its border or its title. A drag from a node's connection point draws a line; a click on one does nothing unless an extension answers it (see Behaviours by choice). Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
+
+### Behaviours by choice
+
+What a document can say is never optional: the format, the drawing and the commands that change it are there for every editor. How a person's hands change it can be: a behaviour some applications will not want is off until the host asks for it, in `extensions`. A changed list reaches a running editor in place, by identity, so keep it a module constant.
+
+`connectedCopy` makes a click (or tap) on a node's connection point add a copy of the node beyond that side, connected to it, with a faint ghost of where it goes while the pointer is on the point:
+
+```tsx
+import { Canvas, connectedCopy, type EditorExtension } from '@drawsmith/react/edit';
+
+const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
+
+<Canvas store={store} extensions={EXTENSIONS} />
+```
+
+It is an ordinary extension: it listens with `onPortClick(listener, { ghost: true })` and answers each `PortClickRequest` by performing `addConnectedNode`. A host answers a click its own way (a picker, say) with the same `onPortClick`. The context menu (`onContextMenu`), a double click on empty canvas (`onDoubleClick`) and a line dropped on empty canvas (`onNewNodeRequest`) are raised the same way, only while someone listens.
 
 ### What a person may do
 

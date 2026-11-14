@@ -36,6 +36,10 @@ export interface NodeSize extends Size {
   /** Sequence fragments only: the size of each later section's label, one
    *  per entry of the node's `branches`, in the same order. */
   sections?: Size[];
+  /** A mind map's leaf drawn as its text on a line along the bottom of its
+   *  box, with no outline: a line arriving at it ends at the near end of
+   *  that line. Absent: an ordinary box. */
+  underline?: boolean;
 }
 
 /** The room one group's title needs inside its frame. */

@@ -3,6 +3,8 @@
    well, so a failing test says what broke and where. */
 
 import type { Geometry, Rect, Sizes } from '../geometry/types';
+import { layoutOf } from '../model/layout-of';
+import { radialShape } from '../model/tree-doc';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import { distanceToOutline, flattenPath } from '../shapes/outline';
 import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
@@ -148,12 +150,26 @@ export function geometryProblems(
   }
 
   const edgeById = new Map(doc.edges.map(e => [e.id, e]));
-  const docNode = new Map(doc.nodes.map(n => [n.id, n]));
+  // A mind map draws a topic that names no shape rounded, and a leaf as
+  // its text on a line, which its branch meets at the line's near end.
+  const radial = layoutOf(doc) === 'radial';
+  const docNode = new Map(
+    doc.nodes.map(n => [n.id, radial ? radialShape(n) : n])
+  );
+  const onLine = new Set(
+    (sizes?.nodes ?? []).filter(s => s.underline).map(s => s.id)
+  );
   /* A node's end must lie on its shape's outline, within half a unit; a
      group's on its frame's box. */
   const onEnd = (id: Id, p: Point): boolean => {
     const box = nodeBox.get(id);
     const node = docNode.get(id);
+    if (box && onLine.has(id))
+      return (
+        Math.abs(p.y - (box.y + box.h)) <= 0.5 &&
+        p.x >= box.x - 0.5 &&
+        p.x <= box.x + box.w + 0.5
+      );
     if (box && node) {
       const d = shapes.get(node.shape).outline(box.w, box.h, node);
       const polys = flattenPath(d).map(poly =>

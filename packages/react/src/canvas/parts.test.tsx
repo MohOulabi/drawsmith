@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /* A host's definitions on a running editor: each new list of shapes, layouts,
-   rules or commands, and new icons, reaches the session in hand, which
-   keeps the selection, the history and the view. Extensions reach the
-   session from the root as from the canvas. */
+   rules, commands or extensions, and new icons, reaches the session in
+   hand, which keeps the selection, the history and the view. Extensions
+   reach the session from the root as from the canvas. */
 
 import type { DiagramDoc, Rule } from '@drawsmith/core';
 import {
@@ -36,6 +36,14 @@ const RULES: readonly Rule[] = [{ name: 'custom:none', check: () => [] }];
 const COMMANDS: readonly CommandEntry[] = [
   { name: 'custom:nothing', run: () => ({ ops: [] }) },
 ];
+/** How many times the extension below is attached now. */
+let attachedNow = 0;
+const COUNTED: EditorExtension = () => {
+  attachedNow += 1;
+  return () => {
+    attachedNow -= 1;
+  };
+};
 
 /** What a running editor keeps across a change of its definitions. */
 function kept(store: DiagramStore, ref: RefObject<CanvasHandle | null>) {
@@ -79,6 +87,7 @@ async function holdsAcross(
     { icons: NO_ICONS },
     { rules: RULES },
     { commands: COMMANDS },
+    { extensions: [COUNTED] },
   ];
   for (const step of steps) {
     parts = { ...parts, ...step };
@@ -90,6 +99,15 @@ async function holdsAcross(
     expect(kept(store, ref)).toEqual(before);
   }
   await waitFor(() => expect(container.innerHTML).toContain(HEX_PATH));
+  expect(kept(store, ref)).toEqual(before);
+  expect(attachedNow).toBe(1);
+  // A new array of the same extension leaves it attached; an empty one
+  // takes it off.
+  rerender(make({ ...parts, extensions: [COUNTED] }));
+  expect(attachedNow).toBe(1);
+  rerender(make({ ...parts, extensions: [] }));
+  expect(attachedNow).toBe(0);
+  expect(ref.current?.getSession()).toBe(before.session);
   expect(kept(store, ref)).toEqual(before);
   const session = ref.current?.getSession();
   expect(session?.rules).toBe(RULES);

@@ -147,6 +147,16 @@
         "default": "./dist/layout/tree/index.cjs"
       }
     },
+    "./drawio": {
+      "import": {
+        "types": "./dist/drawio/index.d.ts",
+        "default": "./dist/drawio/index.js"
+      },
+      "require": {
+        "types": "./dist/drawio/index.d.cts",
+        "default": "./dist/drawio/index.cjs"
+      }
+    },
     "./mermaid": {
       "import": {
         "types": "./dist/mermaid/index.d.ts",

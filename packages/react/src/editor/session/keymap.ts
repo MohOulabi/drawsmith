@@ -61,6 +61,9 @@ export interface KeyInput {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
+  /** `mindmap` when the key went to a mind map, whose own bindings then
+   *  apply. */
+  diagram?: 'mindmap';
 }
 
 /** What the session asks of a keymap: a key to an action, or to null to

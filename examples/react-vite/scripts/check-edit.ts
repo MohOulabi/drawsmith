@@ -4696,6 +4696,56 @@ try {
         (await evaluate<string>(`${ED()}.getPointerType()`)) === 'touch',
       JSON.stringify(tapped.edges)
     );
+
+    // With the connected copy taken off the running session, as a host
+    // without it has the editor: no ghost, a click makes nothing, a drag
+    // from the point still draws a line. The selection, the history and
+    // the view stay as they were.
+    await load();
+    await evaluate(
+      `${STORE()}.load(${JSON.stringify({
+        ...FLOW_DOC,
+        nodes: [...FLOW_DOC.nodes, { id: 'ft', label: 'Target', x: 0, y: 220 }],
+      })})`
+    );
+    await until(`${ED()}.getGeometry()?.nodes.length === 2`);
+    await settle();
+    await evaluate(`${STORE()}.select(['ft'])`);
+    const viewOn = await evaluate<string>(
+      `JSON.stringify(${ED()}.viewport.get())`
+    );
+    await evaluate(`${ED()}.setDefinitions({ extensions: [] })`);
+    await settle();
+    const kept =
+      (await state()).selection.join() === 'ft' &&
+      (await evaluate<string>(`JSON.stringify(${ED()}.viewport.get())`)) ===
+        viewOn;
+    const off = await pointOf('fs', 'right');
+    const offGhost = await evaluate<boolean>(
+      `${ED()}.getOverlay().ghost === null && document.querySelectorAll('.drawsmith-ghost').length === 0 && !!${ED()}.getOverlay().connect?.ports.some(p => p.hovered)`
+    );
+    const offBefore = await doc();
+    const offSteps = await steps();
+    await click(off);
+    await settle();
+    const clickedOff =
+      (await doc()) === offBefore && (await steps()) === offSteps;
+    const target = await centerOf('ft');
+    await drag(await pointOf('fs', 'bottom'), target, 16);
+    await until(`${STORE()}.getState().doc.edges.length === 1`, 3000);
+    const lined = await flowDoc();
+    check(
+      'without the connected copy, the point is drawn larger under the pointer with no ghost, a click makes nothing and a drag still draws a line',
+      kept &&
+        offGhost &&
+        clickedOff &&
+        lined.nodes.length === 2 &&
+        lined.edges[0]?.from === 'fs' &&
+        lined.edges[0]?.to === 'ft' &&
+        lined.edges[0]?.fromPort === 'bottom',
+      JSON.stringify({ kept, offGhost, clickedOff, edges: lined.edges })
+    );
+    await shotBoth('flow-4-without-copy');
     check(
       'no console errors while building a flow',
       errors.length === errorsBefore,
@@ -4887,6 +4937,122 @@ try {
       byFinger?.fromPort === 'right' &&
         Math.abs((byFinger.fromAt ?? -1) - 0.9) < 0.02,
       JSON.stringify(byFinger)
+    );
+    // On shapes that are not boxes the end slides along the drawn
+    // outline: a diamond's slanted edges and a circle's curve.
+    const SHAPED_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        {
+          id: 'dd',
+          label: 'Diamond',
+          shape: 'diamond',
+          x: 0,
+          y: 0,
+          w: 200,
+          h: 100,
+        },
+        {
+          id: 'dc',
+          label: 'Circle',
+          shape: 'circle',
+          x: 0,
+          y: 260,
+          w: 110,
+          h: 110,
+        },
+        { id: 'dz', label: 'Zeta', x: 460, y: 140, w: 140, h: 80 },
+      ],
+      edges: [
+        { id: 'ddz', from: 'dd', to: 'dz' },
+        { id: 'dcz', from: 'dc', to: 'dz' },
+        { id: 'dds', from: 'dz', to: 'dd', toPort: 'bottom' },
+        { id: 'ddf', from: 'dz', to: 'dd', toPort: 'top', toAt: 0.3 },
+      ],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(SHAPED_DOC)})`);
+    await until(`${ED()}.getGeometry()?.edges.length === 4`);
+    await evaluate(`${ED()}.viewport.set({ x: 240, y: 160, zoom: 1.4 })`);
+    await settle();
+    // The three states on a diamond.
+    for (const [id, name] of [
+      ['ddz', 'automatic'],
+      ['dds', 'side'],
+      ['ddf', 'fixed'],
+    ] as const) {
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      await shotPair(`end-states-diamond-${name}`);
+    }
+    const handleNow = () =>
+      evaluate<{ x: number; y: number; side: string | null } | null>(
+        `(() => { const c = ${ED()}.getOverlay().connect; const h = c?.ends[0]; return h ? { x: h.x, y: h.y, side: c.slide?.side ?? null } : null; })()`
+      );
+    // Along the diamond's upper right edge, where y = (x - 100) / 2.
+    await evaluate(`${STORE()}.select(['ddz'])`);
+    await settle();
+    const dStart = await toScreen(await fromEnd('ddz'));
+    const dPath = (t: number): Point => {
+      const x = 196 - t * 60;
+      return { x: x + 2, y: (x - 100) / 2 - 3 };
+    };
+    const onEdge: boolean[] = [];
+    const dScreen: Point[] = [];
+    for (let i = 0; i <= 10; i++) dScreen.push(await toScreen(dPath(i / 10)));
+    await mouse('mouseMoved', dStart);
+    await mouse('mousePressed', dStart);
+    for (const p of dScreen) {
+      await mouse('mouseMoved', p, 0, true);
+      await Bun.sleep(16);
+      await settle();
+      const h = await handleNow();
+      onEdge.push(
+        !!h && h.side === 'top' && Math.abs(h.y - (h.x - 100) / 2) < 1
+      );
+    }
+    await shotPair('end-slide-diamond');
+    await mouse('mouseReleased', dScreen.at(-1) as Point);
+    await settle();
+    const dSlid = await edgeOf('ddz');
+    check(
+      "an end slides along a diamond's slanted edge, the handle on the edge all the way, and the drop holds",
+      onEdge.every(Boolean) &&
+        dSlid?.fromPort === 'top' &&
+        Math.abs((dSlid.fromAt ?? -1) - 0.69) < 0.03,
+      JSON.stringify({ onEdge, dSlid })
+    );
+    // Round the circle.
+    await evaluate(`${STORE()}.select(['dcz'])`);
+    await settle();
+    const cStart = await toScreen(await fromEnd('dcz'));
+    const cScreen: Point[] = [];
+    for (let a = -0.2; a <= 1.25; a += 0.15)
+      cScreen.push(
+        await toScreen({ x: 55 + 58 * Math.cos(a), y: 315 + 58 * Math.sin(a) })
+      );
+    const onCircle: boolean[] = [];
+    await mouse('mouseMoved', cStart);
+    await mouse('mousePressed', cStart);
+    for (const p of cScreen) {
+      await mouse('mouseMoved', p, 0, true);
+      await Bun.sleep(16);
+      await settle();
+      const h = await handleNow();
+      onCircle.push(
+        !!h && Math.abs(Math.hypot(h.x - 55, h.y - 315) - 55) < 1.5
+      );
+    }
+    await shotPair('end-slide-circle');
+    await mouse('mouseReleased', cScreen.at(-1) as Point);
+    await settle();
+    const cSlid = await edgeOf('dcz');
+    check(
+      'an end slides round a circle with its handle on it, and the drop holds',
+      onCircle.every(Boolean) &&
+        cSlid?.fromPort === 'bottom' &&
+        cSlid.fromAt !== undefined,
+      JSON.stringify({ onCircle, cSlid })
     );
     check(
       "no console errors while sliding a line's end",
@@ -9819,6 +9985,166 @@ try {
     await shotBoth('text-title-caption');
     check(
       'no console errors from text and the tools',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // Mind maps by keyboard and by drag: an empty map built three levels
+  // deep with the keyboard alone (type, Tab, type, Tab, type, Enter,
+  // Enter, type), a topic dragged under another as one undo step, a
+  // branch folded and unfolded with Space, and Escape then Tab leaving
+  // the canvas.
+  console.log('\nmind maps');
+  {
+    const errorsBefore = errors.length;
+    await evaluate(
+      `${STORE()}.load({ version: 1, kind: 'mindmap', nodes: [], edges: [] })`
+    );
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    const svgFocus = () =>
+      evaluate("document.querySelector('.edit-canvas svg').focus()");
+    const fieldUp = () =>
+      until("!!document.querySelector('.drawsmith-text-field')");
+    const fieldDown = () =>
+      until("!document.querySelector('.drawsmith-text-field')");
+    const mapDoc = async () => JSON.parse(await doc()) as DiagramDoc;
+    const idOf = (d: DiagramDoc, label: string) =>
+      d.nodes.find(n => n.label === label)?.id ?? '';
+    const childrenOf = (d: DiagramDoc, id: string) =>
+      d.edges
+        .filter(e => e.from === id)
+        .map(e => d.nodes.find(n => n.id === e.to)?.label ?? '');
+    const said = () =>
+      evaluate<string>(
+        "document.querySelector('.edit-canvas [role=status]')?.textContent ?? ''"
+      );
+    await evaluate('(document.activeElement)?.blur?.()');
+    await svgFocus();
+    await settle();
+    check(
+      'a mind map says once how its keys go when it takes the keyboard',
+      /Escape, then Tab/.test(await said()),
+      await said()
+    );
+    await key('P', 'KeyP', 80, 0, { text: 'P' });
+    await fieldUp();
+    await browser.insertText('lan');
+    await key('Tab', 'Tab', 9);
+    await until(
+      `${STORE()}.getState().doc.nodes.length === 2 && !!document.querySelector('.drawsmith-text-field')`
+    );
+    await browser.insertText('Build');
+    await key('Tab', 'Tab', 9);
+    await until(
+      `${STORE()}.getState().doc.nodes.length === 3 && !!document.querySelector('.drawsmith-text-field')`
+    );
+    await browser.insertText('Tests');
+    await key('Enter', 'Enter', 13, 0, { text: '\r' });
+    await fieldDown();
+    await key('Enter', 'Enter', 13, 0, { text: '\r' });
+    await until(
+      `${STORE()}.getState().doc.nodes.length === 4 && !!document.querySelector('.drawsmith-text-field')`
+    );
+    await browser.insertText('Docs');
+    await key('Enter', 'Enter', 13, 0, { text: '\r' });
+    await fieldDown();
+    await until(
+      `${STORE()}.getState().doc.nodes.some(n => n.label === 'Docs') && ${ED()}.getGeometry().nodes.length === 4`
+    );
+    await evaluate(`${ED()}.viewport.fit()`);
+    await Bun.sleep(300);
+    const built = await mapDoc();
+    const plan = idOf(built, 'Plan');
+    const build = idOf(built, 'Build');
+    check(
+      'type, Tab, type, Tab, type, Enter, Enter, type builds a three-level map',
+      childrenOf(built, plan).join() === 'Build' &&
+        childrenOf(built, build).join() === 'Tests,Docs',
+      JSON.stringify(built.edges)
+    );
+    await shotPair('mindmap-built');
+    await shot('mindmap-built');
+
+    // Drag Docs onto Plan, the root.
+    const stepsBefore = (await evaluate<number>(
+      `${STORE()}.getState().history.undo.length`
+    )) as number;
+    const docs = idOf(built, 'Docs');
+    const from = await centerOf(docs);
+    const to = await centerOf(plan);
+    let outlined = false;
+    await drag(from, to, 12, {
+      hold: true,
+      each: async () => {
+        outlined ||= await evaluate<boolean>(
+          "!!document.querySelector('.drawsmith-drop') && !!document.querySelector('.drawsmith-insert')"
+        );
+      },
+    });
+    await shotPair('mindmap-dragging');
+    await mouse('mouseReleased', to);
+    await until(
+      `${STORE()}.getState().doc.edges.some(e => e.from === '${plan}' && e.to === '${docs}')`
+    );
+    const moved = await mapDoc();
+    check(
+      'dragging a topic onto another outlines it and shows where it lands',
+      outlined
+    );
+    check(
+      'and the drop moves it under that topic, as one undo step',
+      childrenOf(moved, plan).join() === 'Build,Docs' &&
+        (await evaluate<number>(
+          `${STORE()}.getState().history.undo.length`
+        )) ===
+          stepsBefore + 1,
+      JSON.stringify(moved.edges)
+    );
+    await evaluate(`${STORE()}.undo()`);
+    check(
+      'and undo puts it back',
+      childrenOf(await mapDoc(), build).join() === 'Tests,Docs'
+    );
+
+    // Fold Build with Space, then unfold it.
+    await until(`${ED()}.getGeometry().nodes.length === 4`);
+    await click(await centerOf(build));
+    await key(' ', 'Space', 32, 0, { text: ' ' });
+    await until(`${ED()}.getGeometry().nodes.length === 2`);
+    const folded = await mapDoc();
+    const count = await evaluate<string>(
+      `[...document.querySelectorAll('.edit-canvas [data-drawsmith-id="${build}"] text')].map(t => t.textContent).join('|')`
+    );
+    check(
+      'Space folds a branch: what it holds is not drawn and its count is',
+      folded.nodes.find(n => n.id === build)?.collapsed === true &&
+        count === 'Build|2',
+      count
+    );
+    await shotPair('mindmap-folded');
+    await key(' ', 'Space', 32, 0, { text: ' ' });
+    await until(`${ED()}.getGeometry().nodes.length === 4`);
+    check(
+      'and Space again unfolds it',
+      (await mapDoc()).nodes.find(n => n.id === build)?.collapsed === undefined
+    );
+
+    // Escape, then Tab, leaves the canvas.
+    await svgFocus();
+    await key('Escape', 'Escape', 27);
+    const nodes = (await mapDoc()).nodes.length;
+    await key('Tab', 'Tab', 9);
+    const left = await evaluate<boolean>(
+      "document.activeElement !== document.querySelector('.edit-canvas svg')"
+    );
+    check(
+      'Escape then Tab leaves the canvas and adds nothing',
+      left && (await mapDoc()).nodes.length === nodes
+    );
+    check(
+      'no console errors in the mind map',
       errors.length === errorsBefore,
       errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
     );

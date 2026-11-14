@@ -20,7 +20,8 @@
 // export of each format with the bytes checked (JSON reads back to the
 // same document, Mermaid to the same diagram, SVG is the canvas's
 // picture, PNG is a PNG), of the
-// selection too; import of Mermaid and JSON pasted and dropped, each one
+// selection too; import of Mermaid and JSON pasted and dropped, and of a
+// compressed draw.io file dropped, each one
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
 // scrolling, a selection's cost, a letter typed into its find field,
@@ -35,10 +36,11 @@
 //   bun scripts/check-panels.ts --pictures /some/folder
 //   bun scripts/check-panels.ts --engine webkit
 
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import type { DiagramDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
@@ -1738,6 +1740,33 @@ try {
     await Bun.sleep(80);
     await drop('sequenceDiagram\n  A->>B: hello\n', 'hello.mmd');
     const droppedMermaid = await summary();
+    // A draw.io file, its page compressed as draw.io saves it, dropped:
+    // read, described with its warnings, and added beside as one undo
+    // step.
+    await evaluate(`(() => {
+      const t = document.querySelector('${DIALOG} [data-slot=import-text]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, '');
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await Bun.sleep(80);
+    await drop(compressedDrawio(), 'order-flow.drawio');
+    const droppedDrawio = await summary();
+    const drawioWarnings = await until(
+      `!!document.querySelector('${DIALOG} [data-slot=import-warnings]')`,
+      3000
+    );
+    const countDrawio = await docValue<number>('doc.nodes.length');
+    await click(await centreOf(`${DIALOG} [data-action=import-beside]`));
+    await until(`!document.querySelector(${js(DIALOG)})`, 10_000);
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${countDrawio + 7}`,
+      10_000
+    );
+    const drawioShapes = await docValue<string>(
+      "['start', 'check', 'db'].map(id => doc.nodes.find(n => n.id === id)?.shape).join()"
+    );
+    const drawioBack = await undoSteps(`doc.nodes.length === ${countDrawio}`);
+    await openImport();
     // Something that is not a diagram is said to be so, in ink.
     await evaluate(`(() => {
       const t = document.querySelector('${DIALOG} [data-slot=import-text]');
@@ -1759,6 +1788,14 @@ try {
       `${tag}: JSON dropped is described and replaces the diagram, one undo step`,
       droppedJson.length > 0 && replaced === 'a,b,c' && replacedBack === 1,
       `${droppedJson} / ${replaced} / ${replacedBack}`
+    );
+    check(
+      `${tag}: a compressed draw.io file dropped is read, described with its warnings and added beside, one undo step`,
+      /draw\.io/.test(droppedDrawio) &&
+        drawioWarnings &&
+        drawioShapes === 'stadium,diamond,cylinder' &&
+        drawioBack === 1,
+      `${droppedDrawio} / ${drawioWarnings} / ${drawioShapes} / ${drawioBack}`
     );
     check(
       `${tag}: JSON pasted and Mermaid dropped are read too, and text that is no diagram is refused in words`,
@@ -2854,3 +2891,20 @@ try {
 console.log(`\n${checks.summary()}`);
 console.log(`Pictures: ${pictures}`);
 process.exit(checks.failures() > 0 ? 1 : 0);
+
+/** The core package's flowchart fixture with its page compressed as
+ *  draw.io saves it: URI-encoded, deflated with no header, base64. */
+function compressedDrawio(): string {
+  const file = readFileSync(
+    join(
+      import.meta.dir,
+      '../../../packages/core/src/drawio/fixtures/flowchart.drawio'
+    ),
+    'utf8'
+  );
+  return file.replace(
+    /(<diagram\b[^>]*>)\s*(<mxGraphModel[\s\S]*?<\/mxGraphModel>)\s*<\/diagram>/,
+    (_, open: string, model: string) =>
+      `${open}${deflateRawSync(Buffer.from(encodeURIComponent(model))).toString('base64')}</diagram>`
+  );
+}

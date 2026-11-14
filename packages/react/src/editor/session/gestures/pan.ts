@@ -28,6 +28,15 @@ export const createPan: GestureFactory = ctx => {
         return true;
       }
       if (e.key !== ' ') return false;
+      // Where Space is bound (it folds a branch in a mind map) and there
+      // is a selection for it to act on, the key is the keymap's.
+      if (
+        down &&
+        !space &&
+        ctx.store.getState().selection.length > 0 &&
+        ctx.bound(e)
+      )
+        return false;
       if (!down) {
         release();
         return true;

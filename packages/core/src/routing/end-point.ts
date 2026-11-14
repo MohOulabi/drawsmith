@@ -255,6 +255,111 @@ export function fixedEnd(
   return { x: a.x, y: a.y, side: a.side ?? 'right' };
 }
 
+/** A place along a side of a node and where it is drawn, with the way
+ *  the outline runs there. */
+export interface EndPlace extends EndPoint {
+  /** How far along the side, from 0 to 1, rounded to four places, as
+   *  `fromAt` and `toAt` hold it. */
+  at: number;
+  /** The way the outline runs at the drawn point, a unit vector pointing
+   *  the way the place grows: along the side on a box, along a slanted
+   *  edge on a diamond. */
+  along: Point;
+}
+
+/** The sides `fixedEndNear` tries, in the order that settles a tie: where
+ *  a stretch of outline faces two sides exactly (a diamond's edge at 45
+ *  degrees, a box's corner), the top or bottom side wins. */
+const NEAR_ORDER: readonly Side[] = ['top', 'bottom', 'left', 'right'];
+
+/** The way `polys` runs at `p`, the nearest point of the outline to it,
+ *  pointing the way that grows along `side`; null when there is no
+ *  outline. */
+function wayAt(polys: OutlinePolygon[], side: Side, p: Point): Point | null {
+  const l = across(side);
+  // Every stretch at the least distance: at a corner (a diamond's tip)
+  // both stretches meeting there, whose ways are averaged, so the mark
+  // there lies between them.
+  let ways: Point[] = [];
+  let far = Number.POSITIVE_INFINITY;
+  for (const poly of polys)
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i] as Point;
+      const b = poly[(i + 1) % poly.length] as Point;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) continue;
+      const t = Math.max(
+        0,
+        Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len))
+      );
+      const d = Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+      const grows = (l === 'x' ? dx : dy) < 0 ? -1 : 1;
+      const way = { x: (grows * dx) / len, y: (grows * dy) / len };
+      if (d < far - 1e-6) {
+        far = d;
+        ways = [way];
+      } else if (d <= far + 1e-6) ways.push(way);
+    }
+  if (ways.length === 0) return null;
+  let x = 0;
+  let y = 0;
+  for (const w of ways) {
+    x += w.x;
+    y += w.y;
+  }
+  const len = Math.hypot(x, y);
+  return len > 1e-9 ? { x: x / len, y: y / len } : (ways[0] as Point);
+}
+
+/**
+ * The fixed end of a line on `node` at `box` that is drawn nearest `p`:
+ * the side and the place along it that `fixedEnd` draws there, the inverse
+ * of the rule this file opens with. For each side the place is the one in
+ * line with `p` square to that side (where `placeOnSide` meets the
+ * outline coming in from outside), and the side whose place is drawn
+ * nearest `p` wins, the top and bottom sides before the left and right on
+ * a tie. A stretch of outline that faces a side within 45 degrees is
+ * therefore that side's, so a point moved along one slanted edge of a
+ * diamond keeps one side and a place that changes with it, and every
+ * point of a closed outline faces some side within 45 degrees, so each
+ * has a place drawn on it. A side no part of the outline faces (the left
+ * and right of a diamond wider than it is tall) has no place of its own:
+ * every place on it is drawn at the outline's furthest point that way,
+ * which the facing sides reach too. Undefined when the place is drawn
+ * further than `reach` from `p`. With `side`, only that side is tried.
+ * `at` is rounded to four places here, once.
+ */
+export function fixedEndNear(
+  shapes: ShapeRegistry,
+  node: DiagramNode,
+  box: Rect,
+  p: Point,
+  reach: number,
+  options: { side?: Side; outline?: OutlinePolygon[] } = {}
+): EndPlace | undefined {
+  const polys = options.outline ?? outlineAt(shapes, node, box);
+  let best: { side: Side; at: number; point: Point; d: number } | undefined;
+  for (const side of options.side ? [options.side] : NEAR_ORDER) {
+    const l = across(side);
+    const lo = l === 'x' ? box.x : box.y;
+    const len = (l === 'x' ? box.w : box.h) || 1;
+    const raw = Math.min(1, Math.max(0, (p[l] - lo) / len));
+    const at = Math.round(raw * 10_000) / 10_000;
+    const point = placeOnSide(box, polys, side, at);
+    const d = Math.hypot(point.x - p.x, point.y - p.y);
+    if (!best || d < best.d - 1e-6) best = { side, at, point, d };
+  }
+  if (!best || best.d > reach) return undefined;
+  const out = OUT[best.side];
+  const along = (polys && wayAt(polys, best.side, best.point)) ?? {
+    x: Math.abs(out.y),
+    y: Math.abs(out.x),
+  };
+  return { ...best.point, side: best.side, at: best.at, along };
+}
+
 const OUT: Record<Side, Point> = {
   top: { x: 0, y: -1 },
   right: { x: 1, y: 0 },

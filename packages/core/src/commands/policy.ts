@@ -32,8 +32,9 @@ export type AbilitiesInForce = { readonly [K in Ability]: boolean } & {
  * each command listed under it gives no ops, the way a command on a
  * locked element gives none. `patch`, the field setter, is governed field
  * by field instead (see `PATCH_FIELDS`). Every other built-in command is
- * governed by none of the five: adding (`addNode`, `paste`, `duplicate`,
- * `insertTemplate`), structure (`group`, `ungroup`, `frameSelection`,
+ * governed by none of the five: adding (`addNode`, `addChild`,
+ * `addSibling`, `paste`, `duplicate`, `insertTemplate`), reordering a
+ * tree's branches (`moveSibling`), structure (`group`, `ungroup`, `frameSelection`,
  * `setGroup`), paint order, style, hiding, locking, backdrops (`setBackdrop`),
  * folding a frame and the document's own settings. `readOnly` turns those off too.
  */
@@ -63,6 +64,9 @@ export const ABILITY_COMMANDS: {
     'connectSelected',
     'reverseEdge',
     'addConnectedNode',
+    'moveUnder',
+    'indent',
+    'outdent',
   ],
   editText: ['relabel', 'renameGroup', 'setRow', 'addRow', 'removeRow'],
   delete: ['deleteElements'],
@@ -132,8 +136,9 @@ export interface EditPolicy {
    *  change nothing. A program's own edits still work. */
   readOnly?: boolean | undefined;
   /** Which connections may be made: asked while an edge is dragged, on
-   *  its drop, and by `connect`, `reconnect`, `connectSelected` and
-   *  `addConnectedNode` run
+   *  its drop, and by `connect`, `reconnect`, `connectSelected`,
+   *  `addConnectedNode`, and the tree moves that start a line at a new
+   *  parent (`moveUnder`, `indent`, `outdent`), run
    *  through the store. A function that throws counts as yes, with one
    *  warning. Absent: every connection, at no cost. */
   canConnect?: CanConnect | undefined;

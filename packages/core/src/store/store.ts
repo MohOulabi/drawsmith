@@ -69,7 +69,8 @@ export interface StepName {
   readonly command?: string;
   /** Words the caller gave for the step, to be shown as they are. */
   readonly label?: string;
-  /** What it acted on, as the command was given it: its `ids`, its `id`,
+  /** What it acted on, as the command was given it: its `ids`, its `id`
+   *  (with `under`, for `moveUnder`),
    *  the `from` and `to` of a new edge, the nodes and groups it created,
    *  else the selection it ran on. Read only. */
   readonly ids?: readonly Id[];
@@ -460,13 +461,15 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
   const ids = (
     Array.isArray(a.ids)
       ? a.ids
-      : str(a.id)
-        ? [a.id]
-        : str(a.from) && str(a.to)
-          ? [a.from, a.to]
-          : n.created.some(c => lookup(doc, c.id)?.kind !== 'edge')
-            ? n.created.map(c => c.id)
-            : n.sel
+      : str(a.id) && str(a.under)
+        ? [a.id, a.under]
+        : str(a.id)
+          ? [a.id]
+          : str(a.from) && str(a.to)
+            ? [a.from, a.to]
+            : n.created.some(c => lookup(doc, c.id)?.kind !== 'edge')
+              ? n.created.map(c => c.id)
+              : n.sel
   ) as readonly Id[];
   const out: {
     command: string;

@@ -2,6 +2,7 @@
   "version": 1,
   "kind": "mindmap",
   "layout": "radial",
+  "oneSided": false,
   "nodes": [
     {
       "id": "root",

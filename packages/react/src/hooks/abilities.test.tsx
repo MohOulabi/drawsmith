@@ -60,6 +60,22 @@ const SEQUENCE = doc({
   edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 }],
 });
 
+/** A mind map: a root with two branches, the second with a child. */
+const MAP = doc({
+  kind: 'mindmap',
+  nodes: [
+    { id: 'r', label: 'Root' },
+    { id: 'p', label: 'P' },
+    { id: 'q', label: 'Q' },
+    { id: 'q1', label: 'Q1' },
+  ],
+  edges: [
+    { id: 'rp', from: 'r', to: 'p' },
+    { id: 'rq', from: 'r', to: 'q' },
+    { id: 'qq1', from: 'q', to: 'q1' },
+  ],
+});
+
 const CROOKED = doc({
   nodes: [
     { id: 'a', x: 0, y: 0, w: 100, h: 40 },
@@ -70,6 +86,12 @@ const CROOKED = doc({
 /** A call of each built-in command that changes its document while
  *  everything is allowed: [document, selection, arguments]. */
 const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
+  addChild: [MAP, ['p'], {}],
+  addSibling: [MAP, ['p'], {}],
+  indent: [MAP, ['q'], {}],
+  outdent: [MAP, ['q1'], {}],
+  moveSibling: [MAP, ['q'], { dir: 'before' }],
+  moveUnder: [MAP, [], { id: 'q1', under: 'p' }],
   addConnectedNode: [PICTURE, ['a'], { side: 'bottom' }],
   addNode: [PICTURE, [], { node: { label: 'New' } }],
   addRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'more' }],

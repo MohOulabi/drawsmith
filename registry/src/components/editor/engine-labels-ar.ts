@@ -233,6 +233,12 @@ export const EDITOR_AR: Labels = {
   },
   shape: name => SHAPE_NAMES[name] ?? 'شكل مخصص',
   commands: {
+    addChild: 'إضافة فرع',
+    addSibling: 'إضافة عقدة مجاورة',
+    indent: 'نقل تحت العقدة السابقة',
+    moveSibling: 'نقل بين العقد المجاورة',
+    moveUnder: 'نقل تحت عقدة أخرى',
+    outdent: 'رفع مستوى واحدًا',
     addConnectedNode: 'إضافة عقدة موصولة',
     addNode: 'إضافة عقدة',
     addRow: 'إضافة صف',
@@ -332,6 +338,14 @@ export const EDITOR_AR: Labels = {
   bendsRemoved: (bends, lines) =>
     `حُذفت ${count(bends, BENDS)} من ${count(lines, LINES_AFTER)}`,
   steps: {
+    addChild: w =>
+      w.count ? `إضافة فرع إلى ${w.name || 'عقدة'}` : 'إضافة عقدة',
+    addSibling: w => `إضافة عقدة بعد ${w.name || 'عقدة'}`,
+    indent: w => `نقل ${els(w)} تحت العقدة السابقة`,
+    moveSibling: w =>
+      `نقل ${els(w)} ${w.value === 'before' ? 'إلى الأمام' : 'إلى الخلف'} بين العقد المجاورة`,
+    moveUnder: w => `نقل ${w.name || 'عقدة'} تحت ${w.other || 'عقدة'}`,
+    outdent: w => `رفع ${els(w)} مستوى واحدًا`,
     addConnectedNode: w => `إضافة عقدة موصولة بـ${w.name || 'عقدة'}`,
     addNode: w => `إضافة ${w.name || 'عقدة'}`,
     addRow: w => `إضافة صف إلى ${w.name || 'صندوق'}`,
@@ -428,4 +442,6 @@ export const EDITOR_AR: Labels = {
     bends: n => `${count(n, BENDS)} بوضع يدوي`,
     bendsBack: 'مسح الانحناءات يعيدها',
   },
+  mindMapKeys:
+    'خريطة ذهنية. يضيف مفتاح Tab فرعًا، ومفتاح Enter عقدة مجاورة، ومفتاح المسافة يطوي الفرع. للخروج من الخريطة اضغط Escape ثم Tab.',
 };

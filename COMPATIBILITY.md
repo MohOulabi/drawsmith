@@ -85,6 +85,7 @@ Every warning and note carries a `code` from one of these lists and a `message` 
 | --- | --- | --- | --- |
 | `MermaidWarningCode`, `ImportWarningCode`, `IMPORT_WARNING_CODES`, `ParseWarningCode` | `packages/core/src/mermaid/warnings.ts`, `mermaid-parser/types.ts` | May grow | Show its `message` with its `severity`. |
 | `WriteWarningCode`, `WRITE_WARNING_CODES` | `packages/core/src/mermaid/write/common.ts` | May grow | Show its `message`. A `stand-in` warning (a host's shape written as the built-in it stands in as) also carries `hostShape`, for an interface that says it in its own words. |
+| `DrawioWarningCode`, `DRAWIO_WARNING_CODES`, `DrawioWarning.severity` | `packages/core/src/drawio/warnings.ts` | May grow | Show its `message`; a severity you do not know, as `warning`. A warning about one cell also carries its draw.io `id`. |
 | `LayoutCode`, `LAYOUT_CODES` | `packages/core/src/layout/notes.ts` | May grow | Show its `message`. |
 | `MeasureNote.code` | `packages/core/src/svg/measure/not-drawn.ts` | May grow | Show its `message`. |
 | `CoerceCode`, `COERCE_CODES` | `packages/core/src/coerce/notes.ts` | May grow | Show its `message`; the document returned is valid whatever the note. |
@@ -103,6 +104,7 @@ The command line's own problem codes (`unsupported-diagram` and the rest) are st
 | `RenderResult.status`, `PrepareRenderResult.status`, `RenderEmpty.reason` | `packages/core/src/render/render.ts` | May grow | Treat it as nothing drawn, as `error` is. |
 | `DiagramPngResult.status` | `packages/export/src/node/index.ts` | May grow | The same. |
 | `FromMermaidResult.status`, `MermaidEmpty.reason` | `packages/core/src/mermaid/from-mermaid.ts` | May grow | Treat it as no document. |
+| `DrawioResult.status`, `DrawioEmpty.reason` | `packages/core/src/drawio/start.ts` | May grow | Treat it as no document. |
 | `MermaidType` | `packages/core/src/mermaid-parser/types.ts` | May grow | A Mermaid type the reader recognises by its header. Show the type's name as written. |
 | `MermaidWriteType`, `MERMAID_WRITE_TYPES` | `packages/core/src/mermaid/write/to-mermaid.ts` | May grow | A type `toMermaid` can write. |
 | `NotLaidOut.reason`, `LaidOut.routes`, `EdgeRoutes`, `LayoutDocOptions.positions` | `packages/core/src/layout/layout-doc.ts` | May grow | A reason: treat it as `failed`. A route source: it says only which router drew the lines. |
@@ -130,6 +132,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `MarkPiece` | `packages/core/src/theme/marks.ts` | May grow | A piece a mark style reaches. Leave it unstyled; `PIECE_PAINT` beside it says what each piece takes. |
 | `IconPath.paint` | `packages/core/src/svg/icons.ts` | May grow | Fill the path. |
 | `LabelPlacement` | `packages/core/src/svg/measure/measure.ts` | May grow | Draw the label inside the box. |
+| `NodeText.look` | `packages/core/src/svg/measure/measure.ts` | May grow | A part of a mind map's look a topic is drawn in. Draw the node as its shape says. |
 | `ShapePaint`, `ShapePart.type`, `ShapePart.anchor` | `packages/core/src/shapes/types.ts` | May grow | A shape's paint, tag or anchor. A host's shape names only those it knows. |
 | `SvgElement.type`, `SvgText.textAnchor` | `packages/core/src/svg/shapes/elements.ts` | May grow | An SVG tag or attribute value. Write it as given. |
 | `IndexKind`, `IndexPart`, `RectOptions.mode` | `packages/core/src/geometry/diagram-index.ts` | May grow | What a hit test found: treat an unknown part as its element (`kind` and `id`). |
@@ -155,6 +158,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `kindSelection(kind)` | `packages/core/src/commands/connected.ts` | Fixed | |
 | `EndPair.from`, `EndPair.to` | `packages/core/src/commands/ends.ts` | May grow | The fields of an edge that belong to one end, in pairs (`END_PAIRS`). Swap a pair you do not know as you swap the rest. |
 | `ReorderByOneArgs.dir`, `ElementListValue.reorderByOne(dir)` | `packages/core/src/commands/structure.ts`, `packages/react/src/hooks/use-element-list.ts` | Fixed | |
+| `MoveSiblingArgs.dir` | `packages/core/src/commands/tree.ts` | Fixed | |
 | `BuiltinCommandName` | `packages/react/src/editor/labels/labels.ts` | May grow | Commands are added in minor releases. Take a command's shown words from `useCommand`'s `label`, which falls back to words made from its name. |
 | `SessionActionName`, `SessionKeyActionName`, `WalkActionName`, `ToolName` | same | May grow | The same, for the session's actions and tools. |
 | `countKinds(kindOf)()` | same | May grow | The kinds a function you give `countKinds` answers with: a drawn frame is `frame`, a group that is not drawn `group`. Return undefined for an element the counts have no word for. |
@@ -168,11 +172,13 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `ContextMenuRequest.input` | `packages/react/src/editor/session/session.ts` | May grow | Treat it as `pointer`. |
 | `DoubleClickRequest.input` | same | May grow | Treat it as `pointer`. |
 | `NewNodeRequest.input` | `packages/react/src/editor/session/connected.ts` | May grow | Treat it as `pointer`. |
+| `PortClickRequest.input` | same | May grow | Treat it as `pointer`. |
 | `PointerKind` | `packages/react/src/editor/session/touch.ts` | May grow | Treat it as `mouse`. |
 | `FieldEvent.type`, `FieldReply`, `TextField.part`, `TextField.select` | `packages/react/src/editor/session/field.ts` | May grow | An event: pass it on to the session. A reply: `pass`. |
 | `ActionBinding.when`, `CommandBinding.when` | `packages/react/src/editor/keys/keymap.ts` | May grow | Options you give. |
 | `Platform` | `packages/react/src/editor/keys/chord.ts` | May grow | Treat it as `other`. |
 | `ViewportMode` | `packages/react/src/editor/viewport/math.ts` | May grow | An option you give. |
+| `AnchorSide` | `packages/react/src/hooks/anchor-place.ts` | Fixed | |
 | `SnapKind`, `SnapGuide.kind` | `packages/react/src/snap/types.ts` | May grow | Draw no guide for it. |
 | `SnapAxis`, `SnapHandle`, `SnapSide` | same | Fixed | |
 | `ExportOption` | `packages/export/src/browser/index.ts` | May grow | A choice an export dialog offers. A dialog offers the choices it knows and leaves the rest at the exporter's defaults. |
@@ -240,7 +246,7 @@ These are also the scene's tags: each `SceneItem` carries `kind`, `id` and `part
 | `data-drawsmith-grid` | the canvas's `<svg>` while the document shows a grid | `dots` or `lines` (a `GridStyle`). |
 | `drawsmith-grid` | the canvas's grid | |
 | `drawsmith-text-layer`, `drawsmith-text-field` | the layer and the field where text is edited | |
-| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-hold`, `drawsmith-entered`, `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
+| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-insert` (where a topic dragged in a mind map will land among its new parent's children), `drawsmith-hold`, `drawsmith-entered`, `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
 | `data-drawsmith-outline` | an entered group's outline | The group's id. |
 | `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`). |
 | `data-drawsmith-bend`, `data-drawsmith-bend-index` | a bend handle | `bend` or `middle`; its place among the line's handles. |

@@ -1,6 +1,6 @@
 # @drawsmith/cli
 
-The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert between the two, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
+The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert between the two (and from draw.io files), check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
 
 ```sh
 drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
@@ -57,6 +57,8 @@ Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, 
 ### `drawsmith convert <files...> --to mermaid|json`
 
 `--to json` turns Mermaid into Drawsmith documents (`flow.mmd` gives `flow.drawsmith.json`); `--to mermaid` turns documents into Mermaid (`flow.drawsmith.json` gives `flow.mmd`). Mermaid cannot hold everything a document can, such as positions, sizes or nodes a sequence diagram has no place for, so whatever is left out is printed as a warning naming the element.
+
+It also reads draw.io files (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`): `--to json` writes the first page as a document with every node placed (`flow.drawio` gives `flow.drawsmith.json`), and `--to mermaid` writes it as Mermaid through the document. Whatever the document cannot hold of the page is printed as a warning naming the cell. `render`, `check` and `layout` do not read draw.io files; convert one first.
 
 | Option | Meaning |
 | --- | --- |

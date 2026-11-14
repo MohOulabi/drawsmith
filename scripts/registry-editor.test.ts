@@ -3,6 +3,7 @@
    drawing into its picture, and how the import dialog reads text. The
    modules are reached by path, so the type check of these scripts does
    not walk into the registry's React source. */
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -27,12 +28,13 @@ interface MinimapModule {
 type ReadImportResult =
   | {
       status: 'ok';
-      format: 'mermaid' | 'json';
+      format: 'mermaid' | 'json' | 'drawio';
       kind: string;
       doc: { nodes: { id: string }[]; edges: unknown[] };
       warnings: readonly string[];
     }
   | { status: 'unsupported'; keyword: string }
+  | { status: 'other-xml'; root: string }
   | { status: 'empty' }
   | { status: 'invalid' }
   | { status: 'too-large' };
@@ -102,6 +104,31 @@ describe("the import dialog's reader", () => {
     expect(read.kind).toBe('free');
     expect(read.doc.nodes.map(n => n.id)).toEqual(['a']);
     expect(read.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('recognises a draw.io file, and names XML of another kind', async () => {
+    const { readImport } = await load<ImportModule>('import-dialog.tsx');
+    const file = readFileSync(
+      join(
+        import.meta.dirname,
+        '../packages/core/src/drawio/fixtures/connections.drawio'
+      ),
+      'utf8'
+    );
+    const read = await readImport(file);
+    expect(read.status).toBe('ok');
+    if (read.status !== 'ok') return;
+    expect(read.format).toBe('drawio');
+    expect(read.kind).toBe('free');
+    expect(read.doc.nodes.map(n => n.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+    expect(read.warnings).toContain(
+      'Cell c8: its end is not attached to a shape, which a Drawsmith line needs, so it was left out.'
+    );
+    expect(await readImport('<svg width="1"/>')).toEqual({
+      status: 'other-xml',
+      root: 'svg',
+    });
+    expect(await readImport('<mxfile></mxfile>')).toEqual({ status: 'empty' });
   });
 
   it('names a Mermaid type that cannot be drawn, and never throws', async () => {
@@ -472,5 +499,68 @@ describe('the draw.io keys', () => {
       })
     ).toBeNull();
     expect(DRAWIO_BINDINGS.length).toBeGreaterThan(10);
+  });
+});
+
+type Spec = { shape?: string } | null;
+interface DoubleClickRequestLike {
+  client: { x: number; y: number };
+  at: { x: number; y: number };
+  frame?: string;
+  input: 'pointer' | 'touch';
+}
+interface ShellModule {
+  rememberedShape(
+    previous: string,
+    ops: readonly { op: string; node?: { shape?: string } }[]
+  ): string;
+  doubleClickNode(
+    placing:
+      | boolean
+      | 'text'
+      | ((r: DoubleClickRequestLike) => Spec | undefined),
+    request: DoubleClickRequestLike,
+    last: string
+  ): Spec;
+}
+
+describe('what a double click on empty canvas places', () => {
+  const REQUEST: DoubleClickRequestLike = {
+    client: { x: 10, y: 10 },
+    at: { x: 100, y: 50 },
+    input: 'pointer',
+  };
+
+  it('is the shape last added, text included, never an icon or a lifeline', async () => {
+    const { rememberedShape } = await load<ShellModule>('editor-shell.tsx');
+    const add = (shape?: string) => ({
+      op: 'add',
+      node: shape === undefined ? {} : { shape },
+    });
+    expect(rememberedShape('rect', [add('diamond')])).toBe('diamond');
+    expect(rememberedShape('diamond', [add('text')])).toBe('text');
+    expect(rememberedShape('text', [add()])).toBe('rect');
+    for (const shape of ['icon', 'lifeline', 'fragment'])
+      expect(rememberedShape('ellipse', [add(shape)])).toBe('ellipse');
+    expect(rememberedShape('ellipse', [{ op: 'update' }])).toBe('ellipse');
+  });
+
+  it('follows each value of placeOnDoubleClick', async () => {
+    const { doubleClickNode } = await load<ShellModule>('editor-shell.tsx');
+    expect(doubleClickNode(true, REQUEST, 'cylinder')).toEqual({
+      shape: 'cylinder',
+    });
+    expect(doubleClickNode('text', REQUEST, 'cylinder')).toEqual({
+      shape: 'text',
+    });
+    expect(doubleClickNode(false, REQUEST, 'cylinder')).toBeNull();
+    const host = (r: DoubleClickRequestLike) =>
+      r.frame ? undefined : { shape: 'custom:step' };
+    expect(doubleClickNode(host, REQUEST, 'rect')).toEqual({
+      shape: 'custom:step',
+    });
+    expect(
+      doubleClickNode(host, { ...REQUEST, frame: 'f' }, 'rect')
+    ).toBeNull();
   });
 });

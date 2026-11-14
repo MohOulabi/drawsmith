@@ -285,6 +285,27 @@
         "packages/core/src/layout/cycles.ts"
       ],
       "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/drawio"],
+      "reason": "reading draw.io files is @drawsmith/core/drawio, an entry a page loads only when it opens one, so the main entry never carries it"
+    },
+    {
+      "entry": "packages/core/src/drawio/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/svg/measure",
+        "packages/core/src/svg/scene",
+        "packages/core/src/svg/render",
+        "packages/core/src/mermaid",
+        "packages/core/src/mermaid-parser",
+        "packages/core/src/schema/validate.ts",
+        "elkjs",
+        "zod"
+      ],
+      "reason": "a draw.io file is read into a document with positions, repaired by the main entry and nothing else: no layout, drawing, Mermaid or strict validation, so the entry stays small"
     }
   ],
   "published": [

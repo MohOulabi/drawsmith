@@ -15,7 +15,8 @@ import {
   nodeFields,
 } from './common';
 
-/** Each shape's Mermaid brackets; `round` is also Mermaid's default. */
+/** Each shape's Mermaid brackets. A node with no shape is bare text,
+ *  Mermaid's default, which a mind map draws in its own look. */
 const SHAPES: Partial<Record<BuiltinShape, [string, string]>> = {
   rect: ['[', ']'],
   round: ['(', ')'],
@@ -111,9 +112,9 @@ function nodeText(n: DiagramNode, index: number, notes: Notes): string {
   nodeFields(n, notes, ['label', 'shape', 'icon']);
   for (const k of ['style', 'link', 'compartments', 'stereotype'] as const)
     if (n[k] !== undefined) notes.dropped(`A mind map node's "${k}"`, n.id);
-  const shape = (n.shape ?? 'rect') as BuiltinShape;
-  let brackets = SHAPES[shape];
-  if (!brackets) {
+  const shape = n.shape as BuiltinShape | undefined;
+  let brackets = shape === undefined ? undefined : SHAPES[shape];
+  if (shape !== undefined && !brackets) {
     notes.approx(
       `A mind map has no "${shape}" shape; it is written as a rounded box`,
       n.id
@@ -124,12 +125,18 @@ function nodeText(n: DiagramNode, index: number, notes: Notes): string {
   // An id Mermaid cannot hold is left out; the import then gives the node
   // `node:<n>`, which is its id already when it came from there.
   const id = /^[^\s()[\]{}"'`:]+$/.test(n.id) ? n.id : undefined;
-  if (id === undefined && n.id !== `node:${index}`)
+  if (brackets && id === undefined && n.id !== `node:${index}`)
     notes.renumbered('nodes without a mind map id', n.id, `node:${index}`);
   const simple =
     /^[^\s()[\]{}"'`:][^()[\]{}"'`]*$/.test(label) &&
     !/\s$/.test(label) &&
     !label.includes('::');
-  if (id === undefined && shape === 'round' && simple) return label;
+  if (!brackets) {
+    // Bare text, Mermaid's own default: it holds no id, so the import gives
+    // the node `node:<n>`.
+    if (n.id !== `node:${index}`)
+      notes.renumbered('mind map topics with no shape', n.id, `node:${index}`);
+    return simple ? label : `"${escapeText(label)}"`;
+  }
   return `${id ?? ''}${brackets[0]}"${escapeText(label)}"${brackets[1]}`;
 }

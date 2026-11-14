@@ -1,11 +1,17 @@
-// Adding a node connected to another: by a click on one of its connection
-// points, by a key (the `addConnectedNode` command run through the
-// session), and by a line dropped on empty canvas, which asks a host what
-// to make there. Each is one `addConnectedNode`, one undo step; the new
-// node is selected, brought into view when it landed outside it, and its
-// text field opened once the picture that draws it is shown.
+// Adding a node connected to another: by a key (the `addConnectedNode`
+// command run through the session, which is also how an extension answers
+// a click on a connection point), and by a line dropped on empty canvas,
+// which asks a host what to make there. Each is one `addConnectedNode`,
+// one undo step; the new node is selected, brought into view when it
+// landed outside it, and its text field opened once the picture that draws
+// it is shown.
 //
-// Which points the line uses. A click names its point. A key names only a
+// A click on a connection point makes nothing by itself: it is reported,
+// only while someone listens (`PortClickRequest`), and where a click would
+// put a copy is worked out for the ghost only while a listener asked for
+// it.
+//
+// Which points the line uses. A point a command names is used. A key names only a
 // side: the line leaves by its middle, or else by a point the shape names
 // on that side, whichever `canConnect` allows first. It arrives at the
 // middle of the facing side of the new node, or else at a point its shape
@@ -65,6 +71,33 @@ export interface NewNodeRequest {
   cancel(): void;
 }
 
+/**
+ * A click, or a tap, on a node's connection point, for a host to answer:
+ * `connectedCopy` answers it by adding a connected copy of the node on that
+ * side. Raised once the press has ended, so a listener may perform a
+ * command at once, and only while someone listens; every listener is
+ * told, so two that each add a node make two.
+ */
+export interface PortClickRequest {
+  /** The node and the point clicked: a side, or a port its shape names. */
+  readonly from: ConnectionEnd;
+  /** The side the point is on (for a named port, the side it faces). */
+  readonly side: Side;
+  /** Where it was on screen, in client pixels. */
+  readonly client: Point;
+  /** The same point in canvas units. */
+  readonly at: Point;
+  /** A mouse or pen, or a finger. */
+  readonly input: 'pointer' | 'touch';
+}
+
+/** How a listener for clicks on connection points listens. */
+export interface PortClickOptions {
+  /** While the pointer is on a connection point, show where a connected
+   *  copy of the node would go (`Overlay.ghost`). Absent: no ghost. */
+  ghost?: boolean | undefined;
+}
+
 /** What to add, as the session's ways of adding it say it. */
 export interface ConnectedAsk {
   /** The node to connect from. */
@@ -93,8 +126,9 @@ export interface ConnectedDeps {
   announce(text: string): void;
   /** Brings a box into view when it is out of it, by the walk's glide. */
   reveal(box: Rect): void;
-  /** Opens the text field of node `id`. */
-  openField(id: Id): boolean;
+  /** Opens the text field of node `id`, with `typed` in place of its
+   *  text when a key started it. */
+  openField(id: Id, typed?: string): boolean;
   /** Says that what the session hands out changed. */
   changed(): void;
 }
@@ -103,9 +137,18 @@ export interface ConnectedDeps {
 export interface ConnectedNodes {
   /** Adds a node as `ask` says; its id, or null when nothing was made. */
   add(ask: ConnectedAsk): Id | null;
-  /** Where a click on point `port` of `from` would put the node, as a
-   *  ghost; null when the click would make nothing. */
+  /** Where a connected copy from point `port` of `from` would go, as a
+   *  ghost; null when it would make nothing, and null, with nothing
+   *  worked out, unless a listener for clicks asked for the ghost. */
   ghost(from: Id, port: string): Ghost | null;
+  /** Tells whoever listens of a click on point `port` of `from`; false,
+   *  and nothing is told, when nobody listens. */
+  click(ask: Omit<PortClickRequest, 'side'>): boolean;
+  /** Listens for clicks on connection points. */
+  listenClicks(
+    listener: (request: PortClickRequest) => void,
+    options?: PortClickOptions
+  ): () => void;
   /** Raises a request for what to make at a drop; null, and nothing is
    *  raised, when no host listens. `closed` is called once it is answered
    *  or let go. */
@@ -122,6 +165,9 @@ export interface ConnectedNodes {
   listen(listener: (request: NewNodeRequest) => void): () => void;
   /** A new picture is shown: the node just added is named now. */
   shown(): void;
+  /** Names node `id`, just added some other way, once a picture draws
+   *  it, with `typed` as its first text when a key added it. */
+  name(id: Id, typed?: string): void;
 }
 
 const SIDES: readonly string[] = ['top', 'right', 'bottom', 'left'];
@@ -153,10 +199,18 @@ function namedOn(
 
 export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
   const { store } = deps;
-  /** The node just added, to name once a picture draws it. */
+  /** The node just added, to name once a picture draws it, and the key
+   *  that added it when one did. */
   let naming: Id | null = null;
+  let namingTyped: string | undefined;
   let open: { request: NewNodeRequest; closed: () => void } | null = null;
   const listeners = new Set<(request: NewNodeRequest) => void>();
+  /** Listeners for clicks on points, each with whether it wants the
+   *  ghost. */
+  const clickListeners = new Map<
+    (request: PortClickRequest) => void,
+    boolean
+  >();
   let ghostKey = '';
   let ghostWas: Ghost | null = null;
 
@@ -285,6 +339,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     const id = store.getState().selection[0] ?? null;
     if (id === null) return null;
     naming = id;
+    namingTyped = undefined;
     const made = store.getState().doc.nodes.find(n => n.id === id);
     const l = deps.labels();
     deps.announce(l.added(l.shape(made?.shape ?? 'rect')));
@@ -299,9 +354,45 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     deps.changed();
   }
 
+  /** The side of `box` point `port` of `node` is on. */
+  function sideOfPort(node: DiagramNode, box: Rect, port: string): Side {
+    if (SIDES.includes(port)) return port as Side;
+    const named = portPlaces(deps.shapes(), node, box, 0).find(
+      q => q.port === port
+    );
+    return named ? sideOf(named.out) : 'right';
+  }
+
   return {
     add,
+    click(ask) {
+      if (clickListeners.size === 0) return false;
+      const p = deps.picture();
+      const node = store.getState().doc.nodes.find(n => n.id === ask.from.id);
+      const box = p?.node(ask.from.id);
+      if (!node || !box) return false;
+      const request: PortClickRequest = Object.freeze({
+        from: ask.from,
+        side: sideOfPort(node, box, ask.from.port ?? 'right'),
+        client: ask.client,
+        at: ask.at,
+        input: ask.input,
+      });
+      for (const fn of [...clickListeners.keys()]) fn(request);
+      return true;
+    },
+    listenClicks(listener, options) {
+      clickListeners.set(listener, options?.ghost === true);
+      deps.changed();
+      return () => {
+        if (!clickListeners.delete(listener)) return;
+        deps.changed();
+      };
+    },
     ghost(from, port) {
+      let wanted = false;
+      for (const g of clickListeners.values()) wanted ||= g;
+      if (!wanted) return null;
       const p = deps.picture();
       const st = store.getState();
       const key = `${from}\n${port}\n${p?.version}\n${st.version}`;
@@ -369,7 +460,11 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       const sel = store.getState().selection;
       if (sel.length !== 1 || sel[0] !== id) return;
       deps.reveal({ x: box.x, y: box.y, w: box.w, h: box.h });
-      deps.openField(id);
+      deps.openField(id, namingTyped);
+    },
+    name(id, typed) {
+      naming = id;
+      namingTyped = typed;
     },
   };
 }

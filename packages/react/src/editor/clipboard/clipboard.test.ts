@@ -492,6 +492,53 @@ describe('paste of Mermaid', () => {
   });
 });
 
+const DRAWIO_PAGE =
+  '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+  '<mxCell id="p" value="Picked" style="rhombus;" vertex="1" parent="1"><mxGeometry x="10" y="20" width="100" height="60" as="geometry"/></mxCell>' +
+  '<mxCell id="s" value="Shipped" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="210" y="20" width="100" height="60" as="geometry"/></mxCell>' +
+  '<mxCell id="ps" value="then" edge="1" parent="1" source="p" target="s"><mxGeometry relative="1" as="geometry"/></mxCell>' +
+  '<mxCell id="loose" edge="1" parent="1" source="p"><mxGeometry relative="1" as="geometry"><mxPoint x="900" y="900" as="targetPoint"/></mxGeometry></mxCell>' +
+  '</root></mxGraphModel>';
+
+describe('paste of draw.io', () => {
+  it('adds the diagram beside the current one, with its shapes and warnings', async () => {
+    for (const text of [DRAWIO_PAGE, encodeURIComponent(DRAWIO_PAGE)]) {
+      const s = setup();
+      const before = json(s.store.getState().doc);
+      const done = s.next();
+      expect(fire(s.el, 'paste', plain(text)).defaultPrevented).toBe(true);
+      const result = await done;
+      expect(result).toMatchObject({
+        operation: 'paste',
+        status: 'ok',
+        format: 'drawio',
+        nodes: 2,
+        edges: 1,
+        warnings: [expect.objectContaining({ code: 'free-end', id: 'loose' })],
+      });
+      const added = s.store.getState().doc.nodes.slice(4);
+      expect(added.map(n => [n.id, n.shape])).toEqual([
+        ['p', 'diamond'],
+        ['s', 'round'],
+      ]);
+      // Placed beside the diagram, keeping the page's own spacing.
+      expect(added[0]?.x).toBe(480);
+      expect((added[1]?.x as number) - (added[0]?.x as number)).toBe(200);
+      expect(s.store.undo()).toBe(true);
+      expect(json(s.store.getState().doc)).toBe(before);
+    }
+  });
+
+  it('says so when the XML holds nothing to add', async () => {
+    const s = setup();
+    const done = s.next();
+    expect(
+      fire(s.el, 'paste', plain('<mxfile></mxfile>')).defaultPrevented
+    ).toBe(true);
+    expect(await done).toMatchObject({ status: 'error', format: 'drawio' });
+  });
+});
+
 describe('attachClipboard', () => {
   it('removes every listener it added when detached', () => {
     const el = document.createElement('div');

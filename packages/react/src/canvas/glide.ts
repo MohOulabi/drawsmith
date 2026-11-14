@@ -9,8 +9,10 @@
 import type { Geometry, Rect } from '@drawsmith/core';
 import type { Glide } from '../editor/session';
 
-const DURATION = 320;
-const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+/** How long a glide runs, in milliseconds, and how it eases: what a part
+ *  that follows an element glides with too. */
+export const DURATION = 320;
+export const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 
 function reduced(view: Window | null): boolean {
   return view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;

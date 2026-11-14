@@ -30,7 +30,7 @@ import type {
   Side,
 } from '@drawsmith/core';
 import { lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
-import { endRuns, fixedEnd, routingOf } from '@drawsmith/core/routing/edit';
+import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
 import {
   createSnap,
   type SnapBox,
@@ -568,8 +568,9 @@ export const createWaypoints: GestureFactory = ctx => {
   }
 
   /** The side and place along it that hold the `end` of a dropped route
-   *  where it was slid, or null when the end did not move along its side
-   *  or a place there would not draw it where it is shown. */
+   *  where it was slid: the side its first stretch leaves by, and the
+   *  place there in line with the end (`fixedEndNear`), drawn on the
+   *  outline square to the side; null when the end did not move. */
   function placeOf(
     d: Drag,
     route: readonly Point[],
@@ -582,15 +583,16 @@ export const createWaypoints: GestureFactory = ctx => {
     const box = d.ends[i];
     const e = lookup(doc(), d.id);
     if (!box || same(p, was) || e?.kind !== 'edge') return null;
-    const place = sidePlace(box, p);
-    if (!place) return null;
+    const next = (end === 'from' ? route[1] : route.at(-2)) as Point;
+    const side = leavesBy(p, next);
     const node = lookup(doc(), end === 'from' ? e.el.from : e.el.to);
-    if (node?.kind !== 'node') return null;
-    // Every drawer puts a fixed end where `fixedEnd` says: only a place
-    // that comes out where the drop shows it is kept.
-    const drawn = fixedEnd(ctx.shapes, node.el, box, place.side, place.at);
-    if (!drawn || Math.hypot(drawn.x - p.x, drawn.y - p.y) > 1) return null;
-    return place;
+    if (!side || node?.kind !== 'node') return null;
+    // The place on that side in line with the slid end, where every
+    // drawer will draw it: on the outline square to the side.
+    const place = fixedEndNear(ctx.shapes, node.el, box, p, Infinity, {
+      side,
+    });
+    return place ? { side, at: place.at } : null;
   }
 
   function finish(d: Drag): void {
@@ -791,30 +793,14 @@ function isSideName(port: string): boolean {
   return SIDE_NAMES.includes(port);
 }
 
-/**
- * The side of `box` that `p` lies on, and how far along it, from 0 at the
- * left end of a top or bottom side and at the top end of a left or right
- * side to 1, rounded to four places; null when `p` is on no side.
- */
-export function sidePlace(
-  box: Rect,
-  p: Point
-): { side: Side; at: number } | null {
-  const sides: [Side, number][] = [
-    ['top', Math.abs(p.y - box.y)],
-    ['bottom', Math.abs(p.y - (box.y + box.h))],
-    ['left', Math.abs(p.x - box.x)],
-    ['right', Math.abs(p.x - (box.x + box.w))],
-  ];
-  sides.sort((a, b) => a[1] - b[1]);
-  const [side, off] = sides[0] as [Side, number];
-  if (off > 1) return null;
-  const along =
-    side === 'top' || side === 'bottom'
-      ? (p.x - box.x) / box.w
-      : (p.y - box.y) / box.h;
-  if (!(along >= 0 && along <= 1)) return null;
-  return { side, at: Math.round(along * 10_000) / 10_000 };
+/** The side a route's end at `p` leaves its node by, from the way its
+ *  first stretch runs to `next`; null for a stretch of no length. */
+function leavesBy(p: Point, next: Point): Side | null {
+  const dx = next.x - p.x;
+  const dy = next.y - p.y;
+  if (dx === 0 && dy === 0) return null;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+  return dy > 0 ? 'bottom' : 'top';
 }
 
 function sameRoute(a: readonly Point[], b: readonly Point[]): boolean {

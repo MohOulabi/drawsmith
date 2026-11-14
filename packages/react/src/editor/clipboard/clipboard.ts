@@ -63,8 +63,8 @@ export interface ClipboardResult {
    *  layout gave nothing. Nothing changed unless it is `ok`. */
   readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
   /** What the clipboard held: our own form, a document or fragment as JSON
-   *  text, Mermaid, or something else. */
-  readonly format: 'drawsmith' | 'json' | 'mermaid' | 'other';
+   *  text, Mermaid, a draw.io diagram, or something else. */
+  readonly format: 'drawsmith' | 'json' | 'mermaid' | 'drawio' | 'other';
   /** Elements copied, removed by a cut, or added by a paste. */
   readonly nodes: number;
   readonly edges: number;
@@ -79,6 +79,12 @@ export interface ClipboardResult {
 }
 
 type Source = ClipboardResult['format'];
+
+/** The start of a draw.io diagram as draw.io puts it on the clipboard: a
+ *  file, a page, or a page URI-encoded. Decided while the event is being
+ *  dispatched, before the reader is loaded. */
+const DRAWIO =
+  /^\s*(<\?xml[^>]*>\s*)?(<mxfile[\s>]|<mxGraphModel[\s>/]|<diagram[\s>]|%3C(mxfile|mxGraphModel)(%20|%3E))/i;
 
 /** How many of each kind a result reports. */
 interface Counted {
@@ -124,8 +130,8 @@ function result(
 /**
  * Gives `element` the clipboard of the document in `store`: copy and cut
  * write the selection, and paste adds what the clipboard holds (our own
- * form, a Drawsmith document or fragment as JSON text, or Mermaid text) as
- * one undo step and selects it. A paste of anything else is left alone, and
+ * form, a Drawsmith document or fragment as JSON text, a draw.io diagram,
+ * or Mermaid text) as one undo step and selects it. A paste of anything else is left alone, and
  * an event's default is prevented only when it was handled. Returns a
  * function that removes every listener.
  */
@@ -280,6 +286,11 @@ export function attachClipboard(
       );
       return;
     }
+    if (DRAWIO.test(plain)) {
+      event.preventDefault();
+      later(pasteDrawio(plain), 'drawio');
+      return;
+    }
     const kind = mermaidKind(plain);
     if (typeof kind === 'string')
       report(result('paste', 'unsupported', 'mermaid', undefined, [], kind));
@@ -305,6 +316,25 @@ export function attachClipboard(
             [],
             (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
           )
+    );
+  }
+
+  /** Reads a pasted draw.io diagram, loading the reader only now, and adds
+   *  it beside the diagram where it was placed. */
+  async function pasteDrawio(text: string): Promise<void> {
+    const { fromDrawio } = await import('@drawsmith/core/drawio');
+    const read = await fromDrawio(text);
+    if (read.status === 'ok' && read.doc.nodes.length > 0)
+      return beside(read.doc, 'drawio', read.warnings);
+    report(
+      result(
+        'paste',
+        'error',
+        'drawio',
+        undefined,
+        [],
+        (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
+      )
     );
   }
 

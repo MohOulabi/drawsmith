@@ -3,6 +3,7 @@
 import {
   type NodeSpec,
   type ShapeOption,
+  TEXT_TOOL,
   useAbilities,
   useCommand,
   usePlace,
@@ -45,6 +46,9 @@ export const RAIL_SHAPES: readonly (readonly [string, number])[] = [
   ['cylinder', 20],
   ['note', 22],
 ];
+
+/** The text element the text tool drags in. */
+const TEXT_SPEC: NodeSpec = { shape: 'text' };
 
 /** The engine's categories in the order the popover lists them; a
  *  host's own shapes that name none (`custom`) come last. */
@@ -195,7 +199,10 @@ function RailShape({
  *  tooltip. Pressing a tool that is on gives the pointer back to select.
  *  A tool is off while the editor keeps a person from using it: the
  *  connect tools while connecting is not allowed, the text tool while text
- *  may not be added or edited, or in a sequence diagram or a mind map. */
+ *  may not be added or edited, or in a sequence diagram or a mind map.
+ *  The text tool is also dragged in as the shapes are: a press and a drag
+ *  onto the canvas places a text element where it is let go, with its
+ *  field open, and a plain click still arms the tool. */
 function RailTool({
   name,
   icon,
@@ -204,19 +211,28 @@ function RailTool({
   icon: React.ReactNode;
 }): React.JSX.Element | null {
   const { tool, setTool, tools } = useTool();
+  const { begin } = usePlace();
   const info = tools.find(t => t.name === name);
   if (!info) return null;
   const on = tool === name;
+  const drags = name === TEXT_TOOL && info.enabled;
   return (
     <BarButton
       label={info.label}
       tooltip='beside'
       data-tool={name}
       pressed={on}
-      className='h-9 w-[38px]'
+      className={cn('h-9 w-[38px]', drags && 'touch-none')}
       icon={icon}
       shortcut={info.shortcut}
       enabled={info.enabled}
+      {...(drags
+        ? {
+            onPointerDown(event: React.PointerEvent<HTMLElement>) {
+              if (event.button === 0) begin(TEXT_SPEC, event, { field: true });
+            },
+          }
+        : {})}
       onClick={() => setTool(on && name !== 'select' ? 'select' : name)}
     />
   );

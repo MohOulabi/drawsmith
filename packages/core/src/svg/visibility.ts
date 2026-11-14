@@ -1,16 +1,19 @@
+import { foldedInto } from '../model/tree-doc';
 import type { DiagramDoc, DiagramGroup, DiagramNode, Id } from '../model/types';
 
 /**
  * What of a document is drawn. Sizing and the scene both read this, so they
  * agree on what exists.
  *
- * - A node is drawn unless it is hidden or sits, at any depth, inside a
- *   collapsed group.
+ * - A node is drawn unless it is hidden, sits, at any depth, inside a
+ *   collapsed group, or is below a folded node in a tree document (see
+ *   `foldedInto`).
  * - A group is drawn as a frame unless it is hidden, has `frame: false`, is
  *   collapsed or sits inside a collapsed group. A collapsed group that is
  *   not itself inside another collapsed one is drawn as one box.
  * - An edge is drawn unless it is hidden, one of its ends names nothing or a
- *   hidden node, or both of its ends fold into the same collapsed group.
+ *   hidden node, or both of its ends fold into the same collapsed group or
+ *   folded node.
  */
 export interface Visibility {
   /** Nodes that are drawn. */
@@ -58,10 +61,12 @@ export function visibility(doc: DiagramDoc): Visibility {
     for (const g of chain) if (g.collapsed) found = g.id;
     return found;
   };
+  const branches = foldedInto(doc);
   for (const n of doc.nodes) {
     if (nodeIds.has(n.id)) continue;
     nodeIds.set(n.id, n.hidden === true);
-    const fold = outerCollapsed(ancestors(n.group, groups));
+    const fold =
+      outerCollapsed(ancestors(n.group, groups)) ?? branches.get(n.id);
     if (fold !== undefined) folds.set(n.id, fold);
     else if (!n.hidden) nodes.add(n.id);
   }
@@ -86,8 +91,14 @@ export function visibility(doc: DiagramDoc): Visibility {
     const ends = [e.from, e.to];
     if (ends.some(id => (nodeIds.has(id) ? nodeIds.get(id) : !groups.has(id))))
       continue;
-    const from = folds.get(e.from) ?? e.from;
-    const to = folds.get(e.to) ?? e.to;
+    // A folded node may itself be in a collapsed group: two steps reach
+    // what is drawn.
+    const end = (id: Id): Id => {
+      const at = folds.get(id) ?? id;
+      return folds.get(at) ?? at;
+    };
+    const from = end(e.from);
+    const to = end(e.to);
     if (from === to && e.from !== e.to) continue;
     edges.add(e.id);
   }

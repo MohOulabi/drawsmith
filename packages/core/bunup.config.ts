@@ -250,6 +250,22 @@ const fontsByName: BunPlugin = {
   },
 };
 
+/* Reading draw.io files (`./drawio`) uses the main entry for the little it
+   shares with it (repairing a document, the limits, the link rule), by
+   name: built, its imports of `../index` name `@drawsmith/core`, so it
+   adds only its own code and a page that never opens such a file never
+   loads it. */
+const drawioByName: BunPlugin = {
+  name: 'drawio-by-name',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/index$/ }, args =>
+      args.importer.includes('/src/drawio/')
+        ? { path: '@drawsmith/core', external: true }
+        : undefined
+    );
+  },
+};
+
 /* Each build writes its entries to dist/, keeping their path under src/
    whatever the set of entry points is, for browsers as well as Node. */
 const shared = {
@@ -360,5 +376,14 @@ export default defineConfig([
     ...shared,
     clean: false,
     plugins: [stripInternal, fontsByName],
+  },
+  {
+    /* Reading draw.io files: a build of its own, so it never changes how
+       the core entries are split, and shares no file with them. */
+    name: 'drawio',
+    entry: ['src/drawio/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, drawioByName],
   },
 ]);

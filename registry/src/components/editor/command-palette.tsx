@@ -26,6 +26,7 @@ import {
   LAYOUT_CALLS,
   LINE_CALLS,
   type NamedCall,
+  TREE_CALLS,
 } from '@/components/editor/arrange';
 import { useFocusBack } from '@/components/editor/focus-back';
 import {
@@ -81,6 +82,10 @@ const PLAIN: Readonly<Record<string, CommandGroupName>> = {
   setHidden: 'edit',
   setCollapsed: 'edit',
   connectSelected: 'edit',
+  addChild: 'edit',
+  addSibling: 'edit',
+  indent: 'edit',
+  outdent: 'edit',
   clearWaypoints: 'lines',
   reverseEdge: 'lines',
   matchSize: 'arrange',
@@ -102,6 +107,7 @@ const EDIT_ACTIONS: readonly string[] = [
 
 const NAMED: readonly (readonly [NamedCall, CommandGroupName])[] = [
   ...CONNECTED_CALLS.map(c => [c, 'edit'] as const),
+  ...TREE_CALLS.map(c => [c, 'edit'] as const),
   ...FRAME_CALLS.map(c => [c, 'arrange'] as const),
   ...ALIGN_CALLS.map(c => [c, 'arrange'] as const),
   ...LAYOUT_CALLS.map(c => [c, 'layout'] as const),

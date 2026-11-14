@@ -66,6 +66,22 @@ const CROOKED = doc({
   ],
 });
 
+/** A mind map: a root with two branches, the second with a child. */
+const MAP = doc({
+  kind: 'mindmap',
+  nodes: [
+    { id: 'r', label: 'Root' },
+    { id: 'p', label: 'P' },
+    { id: 'q', label: 'Q' },
+    { id: 'q1', label: 'Q1' },
+  ],
+  edges: [
+    { id: 'rp', from: 'r', to: 'p' },
+    { id: 'rq', from: 'r', to: 'q' },
+    { id: 'qq1', from: 'q', to: 'q1' },
+  ],
+});
+
 interface Sample {
   doc?: DiagramDoc;
   selection?: readonly Id[];
@@ -75,6 +91,12 @@ interface Sample {
 /** A call of each built-in command that changes its document while
  *  everything is allowed. */
 const SAMPLES: Record<string, Sample> = {
+  addChild: { doc: MAP, args: { id: 'p' } },
+  addSibling: { doc: MAP, args: { id: 'p' } },
+  indent: { doc: MAP, args: { id: 'q' } },
+  outdent: { doc: MAP, args: { id: 'q1' } },
+  moveSibling: { doc: MAP, args: { id: 'q', dir: 'before' } },
+  moveUnder: { doc: MAP, args: { id: 'q1', under: 'p' } },
   addConnectedNode: { selection: ['a'], args: { side: 'bottom' } },
   addNode: { args: { node: { label: 'New' } } },
   addRow: { args: { id: 'k', section: 0, row: 0, text: 'more' } },

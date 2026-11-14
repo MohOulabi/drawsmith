@@ -96,6 +96,31 @@ function connection(
       doc: { ...doc, nodes: [...doc.nodes, plan.node] },
     };
   }
+  if (name === 'moveUnder' || name === 'indent' || name === 'outdent') {
+    // The line the move starts at a new parent, as its ops say.
+    const run = BUILTIN_COMMANDS[name] as Command<unknown>;
+    for (const op of run(ctx, args).ops) {
+      if (op.op === 'connect')
+        return {
+          from: { id: op.from },
+          to: { id: op.to },
+          dragging: 'from',
+          doc,
+        };
+      if (op.op !== 'update') continue;
+      const from = str(op.set?.from);
+      const line = from === undefined ? undefined : lookup(doc, op.id);
+      if (from !== undefined && line?.kind === 'edge')
+        return {
+          from: { id: from },
+          to: { id: line.el.to, port: line.el.toPort },
+          dragging: 'from',
+          edge: line.el,
+          doc,
+        };
+    }
+    return null;
+  }
   if (name === 'connect' || name === 'connectSelected') {
     const [s0, s1] = ctx.selection;
     const from = name === 'connect' ? str(a.from) : s0;

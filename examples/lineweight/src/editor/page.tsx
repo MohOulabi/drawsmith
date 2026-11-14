@@ -9,6 +9,8 @@ import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { createTheme } from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
 import {
+  connectedCopy,
+  type EditorExtension,
   type KeyBinding,
   removeBinding,
   useDiagramStore,
@@ -98,6 +100,10 @@ const HOST_SHAPES: ShapeDefinition[] = [
 ];
 
 /** The page's own words, which the editor does not say. */
+/** A click on a node's connection point adds a connected copy of it, in
+ *  every editor on the page. One array, so no editor sees a changed list. */
+const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
+
 const WORDS = {
   en: {
     title: 'Lineweight editor',
@@ -413,7 +419,8 @@ const HOOKS = {
  *  read-only, where nothing a person does changes the diagram, `?marks`
  *  a theme with a style for a live state, and `?format` an exporter of the
  *  host's own beside PNG, `?shapes` a shape of the host's own, and
- *  `?nofind` the editor with Mod+F unbound. */
+ *  `?nofind` the editor with Mod+F unbound, `?bar` with the selection
+ *  bar and `?cards` with the hover card. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -458,11 +465,18 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('readonly'),
     []
   );
-  // `?nodouble` turns off placing a shape by a double click.
-  const noDouble = React.useMemo(
-    () => new URLSearchParams(location.search).has('nodouble'),
-    []
-  );
+  // `?nodouble` turns off placing by a double click, and `?doubletext`
+  // makes it start a text element.
+  const onDouble = React.useMemo((): EditorProps['placeOnDoubleClick'] => {
+    const q = new URLSearchParams(location.search);
+    return q.has('nodouble') ? false : q.has('doubletext') ? 'text' : true;
+  }, []);
+  // `?bar` turns on the bar that floats by the selection, `?cards` the
+  // card beside the element under the pointer.
+  const floating = React.useMemo(() => {
+    const q = new URLSearchParams(location.search);
+    return { selectionBar: q.has('bar'), hoverCard: q.has('cards') };
+  }, []);
   // `?drawio` adds draw.io's keys, which the registry leaves off.
   const drawio = React.useMemo(
     () => new URLSearchParams(location.search).has('drawio'),
@@ -501,7 +515,12 @@ export function EditorPage(): React.JSX.Element {
             aria-label={`${w.title} ${index + 1}`}
             className='flex min-h-0 flex-1 flex-col border-b border-rule'
           >
-            <Editor defaultDoc={doc} dir={rtl ? 'rtl' : 'ltr'} {...words}>
+            <Editor
+              defaultDoc={doc}
+              dir={rtl ? 'rtl' : 'ltr'}
+              extensions={EXTENSIONS}
+              {...words}
+            >
               <ForChecks index={index} />
             </Editor>
           </section>
@@ -512,7 +531,12 @@ export function EditorPage(): React.JSX.Element {
     return (
       <main className='flex h-dvh flex-col'>
         <h1 className='sr-only'>{w.title}</h1>
-        <Controlled initial={doc} dir={rtl ? 'rtl' : 'ltr'} {...words}>
+        <Controlled
+          initial={doc}
+          dir={rtl ? 'rtl' : 'ltr'}
+          extensions={EXTENSIONS}
+          {...words}
+        >
           <ForChecks />
         </Controlled>
       </main>
@@ -524,6 +548,7 @@ export function EditorPage(): React.JSX.Element {
         <Editor
           defaultDoc={doc}
           dir={rtl ? 'rtl' : 'ltr'}
+          extensions={EXTENSIONS}
           {...words}
           {...(host.picker ? { colorPicker: HostPicker } : {})}
           {...(host.keys ? { bindings: hostKeys } : {})}
@@ -544,13 +569,15 @@ export function EditorPage(): React.JSX.Element {
       <Editor
         defaultDoc={doc}
         dir={rtl ? 'rtl' : 'ltr'}
+        extensions={EXTENSIONS}
         {...words}
         {...(hooks ? HOOKS : {})}
         {...(marked ? { theme: MARKED_THEME } : {})}
         {...(drawio ? { bindings: withDrawio } : {})}
         {...(hostShapes ? { shapes: HOST_SHAPES } : {})}
         readOnly={readOnly}
-        placeOnDoubleClick={!noDouble}
+        placeOnDoubleClick={onDouble}
+        {...floating}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}
         fileName='checkout-flow.mmd'

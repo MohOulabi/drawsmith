@@ -24,7 +24,7 @@ import {
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
-import { FRAME_CALLS } from '@/components/editor/arrange';
+import { FRAME_CALLS, TREE_CALLS } from '@/components/editor/arrange';
 import { useEditorLabels } from '@/components/editor/labels';
 import { PIGMENTS } from '@/components/swatch-picker';
 import {
@@ -248,6 +248,38 @@ function NodeRows({
   return <CommandRow command='matchSize' />;
 }
 
+/** For one topic of a tree (a mind map, or a document laid out as a
+ *  tree): adding a child or a sibling, moving it in the tree and folding
+ *  its branch. Shown only where adding a child does something. */
+function TreeRows(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const registered = new Set(useCommands().map(c => c.name));
+  const add = useCommand('addChild');
+  if (!registered.has('addChild') || !add.enabled) return null;
+  const row = (name: string) =>
+    registered.has(name) ? <CommandRow command={name} /> : null;
+  return (
+    <>
+      {row('addChild')}
+      {row('addSibling')}
+      {row('indent')}
+      {row('outdent')}
+      {registered.has('moveSibling')
+        ? TREE_CALLS.map(c => (
+            <CommandRow
+              key={c.id}
+              command={c.name}
+              args={c.args}
+              label={words[c.word]}
+            />
+          ))
+        : null}
+      {row('setCollapsed')}
+      <ContextMenuSeparator />
+    </>
+  );
+}
+
 /** "Clear bends", only for a line that has bends. */
 function BendsRow({ id }: { id: string }): React.JSX.Element | null {
   const edge = useEdge(id);
@@ -415,6 +447,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
   }
   return (
     <>
+      <TreeRows />
       <ClipboardRows />
       {row('duplicate')}
       <ContextMenuSeparator />
@@ -565,7 +598,9 @@ export function EditorContextMenu({
         className={cn('w-[236px] min-w-0', className)}
         onCloseAutoFocus={event => {
           event.preventDefault();
-          editor?.focus();
+          // A row that opened a text field (Add child) keeps it focused.
+          if (!document.activeElement?.closest('.drawsmith-text-field'))
+            editor?.focus();
         }}
       >
         {children ? children(request) : <Rows request={request} />}

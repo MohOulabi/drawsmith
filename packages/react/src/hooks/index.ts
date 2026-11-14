@@ -14,6 +14,12 @@ export {
   useFindElements,
 } from './find-elements';
 export { type ActionValue, useAction, useKeyAction } from './use-action';
+export {
+  type AnchorOptions,
+  type AnchorSide,
+  type AnchorValue,
+  useAnchor,
+} from './use-anchor';
 export { useBox, useBoxes } from './use-box';
 export { type ClipboardValue, useClipboard } from './use-clipboard';
 export {

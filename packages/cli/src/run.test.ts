@@ -108,7 +108,7 @@ describe('run', () => {
     expect(io.err().split('\n').filter(Boolean)).toEqual([
       'none/**/*.mmd: error: No files match this pattern. [no-match]',
       'missing.mmd: error: The file does not exist. [unreadable]',
-      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid) and documents (.json, .drawsmith.json); this name is neither. [unknown-kind]',
+      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json) and draw.io files (.drawio, .xml); this name is none of them. [unknown-kind]',
     ]);
   });
 
@@ -410,6 +410,56 @@ describe('run', () => {
     ).toBe(0);
     const marked = readFileSync(join(dir, 'marked', 'flow.svg'), 'utf8');
     expect(marked.match(/stroke="#ff0000"/g)?.length).toBe(2);
+  });
+
+  it('converts a draw.io file to a document and to Mermaid, and nothing else reads one', async () => {
+    const drawio = readFileSync(
+      new URL(
+        '../../core/src/drawio/fixtures/connections.drawio',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    writeFileSync(join(dir, 'links.drawio'), drawio);
+    const json = world(dir);
+    expect(await run(['convert', 'links.drawio', '--to', 'json'], json)).toBe(
+      0
+    );
+    const doc = JSON.parse(json.out()) as DiagramDoc;
+    expect(doc.nodes.map(n => n.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+    expect(doc.edges.find(e => e.id === 'c1')).toMatchObject({
+      fromPort: 'right',
+      fromAt: 0.25,
+    });
+    // Each warning names the file and the cell it is about.
+    expect(json.err()).toContain(
+      'links.drawio: warning: Cell c8: its end is not attached to a shape, which a Drawsmith line needs, so it was left out. (element "c8") [free-end]'
+    );
+
+    const mermaid = world(dir);
+    expect(
+      await run(['convert', 'links.drawio', '--to', 'mermaid'], mermaid)
+    ).toBe(0);
+    expect(mermaid.out()).toMatch(/^flowchart/);
+    expect(mermaid.out()).toContain('Customer');
+
+    const stdin = world(dir, { stdin: encodeURIComponent(drawio) });
+    expect(await run(['convert', '-', '--to', 'json', '-q'], stdin)).toBe(0);
+    expect(JSON.parse(stdin.out())).toEqual(doc);
+
+    const render = world(dir);
+    expect(await run(['render', 'links.drawio'], render)).toBe(1);
+    expect(render.err()).toContain('[convert-first]');
+
+    writeFileSync(join(dir, 'picture.xml'), '<svg width="1" height="1"/>');
+    const other = world(dir);
+    expect(await run(['convert', 'picture.xml', '--to', 'json'], other)).toBe(
+      1
+    );
+    expect(other.err()).toBe(
+      'picture.xml: error: This XML is not a draw.io diagram: its first element is <svg>. [not-drawio]\n' +
+        'convert: 1 file, 0 written, 1 failed.\n'
+    );
   });
 
   it('writes beside the input and says what it wrote', async () => {

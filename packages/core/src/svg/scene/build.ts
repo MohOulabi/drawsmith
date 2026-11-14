@@ -1,6 +1,7 @@
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import { backdropIds } from '../../model/backdrop';
 import { layoutOf } from '../../model/layout-of';
+import { docTree, treeDepths } from '../../model/tree-doc';
 import type {
   ArrowHead,
   Color,
@@ -59,6 +60,7 @@ import {
   midpoint,
 } from './edge-path';
 import { rectPath } from './rect';
+import { taperedPath } from './taper';
 import { applySceneTransform, type SceneTransform } from './transform';
 import type { Scene, SceneElement, SceneItem, SceneText } from './types';
 
@@ -138,6 +140,13 @@ interface Ctx {
   nodes: ReadonlyMap<Id, DiagramNode>;
   /** Radial documents: the colour of each node's first-level branch. */
   branch: ReadonlyMap<Id, Color>;
+  /** Radial documents: each node's depth in its tree, and the lines that
+   *  are branches of a tree, which the theme may draw tapered. */
+  mind: { depth: ReadonlyMap<Id, number>; lines: ReadonlySet<Id> } | undefined;
+  /** Each node's parent in its tree, when some node is folded. */
+  parents: ReadonlyMap<Id, Id> | undefined;
+  /** The drawn boxes of the nodes. */
+  boxes: ReadonlyMap<Id, Rect>;
 }
 
 /** The colours mind map branches take in turn, after the default. */
@@ -161,8 +170,7 @@ const BRANCH_COLORS: readonly Color[] = [
  */
 function branchColors(doc: DiagramDoc): Map<Id, Color> {
   const out = new Map<Id, Color>();
-  if (doc.layout !== 'radial' && (doc.layout || doc.kind !== 'mindmap'))
-    return out;
+  if (doc.kind !== 'mindmap' && layoutOf(doc) !== 'radial') return out;
   const parent = new Map<Id, Id>();
   for (const e of doc.edges)
     if (e.variant !== 'message' && e.from !== e.to && !parent.has(e.to))
@@ -204,6 +212,16 @@ function branchColors(doc: DiagramDoc): Map<Id, Color> {
     out.set(n.id, c);
   }
   return out;
+}
+
+/** What the scene reads of a mind map's tree; undefined for any other
+ *  document. */
+function mindDrawing(doc: DiagramDoc): Ctx['mind'] {
+  if (layoutOf(doc) !== 'radial') return undefined;
+  const tree = docTree(doc);
+  const lines = new Set<Id>();
+  for (const e of tree.line.values()) lines.add(e.id);
+  return { depth: treeDepths(tree), lines };
 }
 
 /** The font stack text is drawn with: a key's variable, or the host's
@@ -572,6 +590,49 @@ function collapsedItem(
   return { kind: 'group', id: group.id, part: 'collapsed', elements };
 }
 
+/** The width of a mind map's branch where it leaves a node `depth` levels
+ *  down its tree. */
+function branchWidth(ctx: Ctx, depth: number): number {
+  const t = ctx.theme.mindmap;
+  let w = t.branchWidth;
+  for (let i = 0; i < depth && w > t.branchLeast; i++) w *= t.branchStep;
+  return Math.max(t.branchLeast, w);
+}
+
+/**
+ * The filled, thinning shape a mind map draws a branch as, when the theme
+ * tapers branches: a curved line of the tree with no width, dash or
+ * arrowhead of its own, from the width at its parent's depth to the width
+ * one level further out. Undefined for any other line, drawn as a line.
+ */
+function taperOf(
+  ctx: Ctx,
+  edge: DiagramEdge,
+  routing: Routing,
+  heads: { from: ArrowHead; to: ArrowHead },
+  dash: boolean,
+  points: Point[]
+): string | undefined {
+  const mind = ctx.mind;
+  if (
+    !mind ||
+    !ctx.theme.mindmap.taper ||
+    !mind.lines.has(edge.id) ||
+    routing !== 'curved' ||
+    dash ||
+    edge.style?.strokeWidth !== undefined ||
+    heads.from !== 'none' ||
+    heads.to !== 'none'
+  )
+    return undefined;
+  const depth = mind.depth.get(edge.from) ?? 0;
+  return taperedPath(
+    points,
+    branchWidth(ctx, depth),
+    branchWidth(ctx, depth + 1)
+  );
+}
+
 function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
   if (edge.routing) return edge.routing;
   return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
@@ -613,6 +674,32 @@ function edgeItems(
   const routing = routingOf(ctx.doc, edge);
   const dash = edge.dash ?? (message && edge.messageType === 'return');
   const heads = headsOf(edge);
+  const taper = taperOf(ctx, edge, routing, heads, dash, points);
+  if (taper)
+    return [
+      {
+        kind: 'edge',
+        id: edge.id,
+        part: 'edge',
+        elements: [
+          {
+            type: 'path',
+            d: taper,
+            fill: color,
+            stroke: 'none',
+            'data-drawsmith-piece': 'solid',
+          },
+        ],
+      },
+      ...labelItems(
+        ctx,
+        edge,
+        path,
+        text,
+        points,
+        headScale(th.arrowScale, sw)
+      ),
+    ];
   const scale = headScale(th.arrowScale, sw);
   const dirs = endDirections(points, routing);
   const line = insetEnds(
@@ -661,9 +748,24 @@ function edgeItems(
       sw
     ),
   ];
-  const items: SceneItem[] = [
+  return [
     { kind: 'edge', id: edge.id, part: 'edge', elements },
+    ...labelItems(ctx, edge, path, text, points, scale),
   ];
+}
+
+/** An edge's labels on their backings, as one item; none when it has no
+ *  labels. */
+function labelItems(
+  ctx: Ctx,
+  edge: DiagramEdge,
+  path: EdgePath,
+  text: EdgeText | undefined,
+  points: Point[],
+  scale: number
+): SceneItem[] {
+  const th = ctx.theme.edge;
+  const style = edge.style ?? {};
   const labels: SceneElement[] = [];
   for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
     const block = text?.[key];
@@ -716,14 +818,9 @@ function edgeItems(
       )
     );
   }
-  if (labels.length)
-    items.push({
-      kind: 'edge',
-      id: edge.id,
-      part: 'edge-label',
-      elements: labels,
-    });
-  return items;
+  return labels.length
+    ? [{ kind: 'edge', id: edge.id, part: 'edge-label', elements: labels }]
+    : [];
 }
 
 /** What one node draws: its own item, and for a lifeline the stem drawn
@@ -775,7 +872,14 @@ function nodeItem(
   const color: Color =
     style.color ?? owner?.style?.color ?? ctx.branch.get(node.id) ?? th.color;
   const stroke = ctx.node.solid(color);
-  const sw = style.strokeWidth ?? th.strokeWidth;
+  /* A mind map's look: the root's outline bolder, a first-level branch a
+     pill filled with its colour, a leaf its text on a line. */
+  const look = text?.look;
+  const underline = text?.underline === true;
+  const pill = look === 'branch' && style.fill === undefined;
+  const sw =
+    style.strokeWidth ??
+    (look === 'root' ? ctx.theme.mindmap.rootStrokeWidth : th.strokeWidth);
   const actor = text?.figure === 'actor';
   /* A bar is narrow, so its corners stay small: rounded like a node's they
      would turn a short bar into a circle. Every other corner is the
@@ -789,12 +893,15 @@ function nodeItem(
       : node;
   const shape = shapeElements(def, drawn, box, {
     /* An actor is its person figure and its name, with no box. */
-    fill: actor
-      ? 'none'
-      : style.fill
-        ? ctx.node.solid(style.fill)
-        : ctx.node.soft(color),
-    stroke: sw > 0 && !actor ? stroke : 'none',
+    fill:
+      actor || underline
+        ? 'none'
+        : style.fill
+          ? ctx.node.solid(style.fill)
+          : pill
+            ? stroke
+            : ctx.node.soft(color),
+    stroke: sw > 0 && !actor && !underline ? stroke : 'none',
     strokeWidth: sw,
     textSize: th.shapeTextSize,
   });
@@ -807,6 +914,23 @@ function nodeItem(
       under = { kind: 'node', id: node.id, part: 'stem', elements: stem };
   }
   elements.push(shape);
+  if (underline) {
+    const y = round2(box.y + box.h);
+    const depth = ctx.mind?.depth.get(node.id);
+    elements.push({
+      type: 'path',
+      d: `M${fmtPoint(box.x, y)} L${fmtPoint(box.x + box.w, y)}`,
+      fill: 'none',
+      stroke,
+      // As wide as the tapered branch where it arrives, so the two meet.
+      strokeWidth:
+        ctx.theme.mindmap.taper && depth !== undefined
+          ? round2(branchWidth(ctx, depth))
+          : ctx.theme.mindmap.underlineWidth,
+      strokeLinecap: 'round',
+      'data-drawsmith-piece': 'stroke',
+    });
+  }
   /* The icon takes the node's icon colour, else its own colour. */
   const iconColor = ctx.node.solid(style.iconColor ?? color);
   if (actor && text?.icon)
@@ -824,11 +948,13 @@ function nodeItem(
   const fixed = fixedInk(ctx.node, ctx.theme, style.textColor, style.fill);
   const ink = style.textColor
     ? ctx.node.solid(style.textColor)
-    : (fixed?.ink ?? INK);
+    : (fixed?.ink ?? (pill ? (ctx.node.on(color) ?? INK) : INK));
   /* Secondary text (stereotypes, key columns) is muted unless the author
      chose a text colour, which was chosen against the node's own fill. */
   const muted = style.textColor ? ink : (fixed?.muted ?? MUTED);
-  const pad = nodePadding(def, style.padding, th.padding);
+  const own = nodePadding(def, style.padding, th.padding);
+  // A leaf on a line has its text just above the line.
+  const pad = underline ? { ...own, b: ctx.theme.mindmap.underlinePadY } : own;
   if (text?.compartments) {
     const tc = ctx.theme.compartment;
     let top = box.y + tc.padY;
@@ -932,7 +1058,11 @@ function nodeItem(
       const valign = round
         ? 'middle'
         : (style.valign ??
-          (words ? 'top' : text.iconRoom > 0 ? 'bottom' : 'middle'));
+          (words
+            ? 'top'
+            : text.iconRoom > 0 || underline
+              ? 'bottom'
+              : 'middle'));
       let top = box.y + c.y;
       if (valign === 'middle') top += (c.h - blockH) / 2;
       else if (valign === 'bottom') top += c.h - blockH;
@@ -981,17 +1111,80 @@ function nodeItem(
      drawn as nothing, so a mark must not draw it either. */
   const onCanvas =
     actor ||
+    underline ||
     (def.name === 'icon' && text?.icon !== undefined) ||
     def.name === 'text' ||
     text?.placement === 'below';
   for (const el of elements)
     if (el.type === 'text')
       el['data-drawsmith-piece'] = onCanvas ? 'caption' : 'label';
-  if (actor)
+  if (text?.count)
+    elements.push(...countElements(ctx, node, box, text.count, color));
+  // A leaf on a line has no box either: a mark colours its line.
+  if (actor || underline)
     for (const el of shape.children)
       if (el.type !== 'g') delete el['data-drawsmith-piece'];
   const item: SceneItem = { kind: 'node', id: node.id, part: 'node', elements };
   return under ? { item, under } : { item };
+}
+
+/** The way out of a folded node, away from its parent: where its hidden
+ *  children would be drawn. */
+function farSide(ctx: Ctx, id: Id, box: Rect): { x: number; y: number } {
+  const radial = ctx.mind !== undefined;
+  const up = ctx.parents?.get(id);
+  const pb = up === undefined ? undefined : ctx.boxes.get(up);
+  const rtl = ctx.doc.direction === 'RL';
+  if (!pb) {
+    if (radial) return { x: rtl ? -1 : 1, y: 0 };
+    const dir = ctx.doc.direction ?? 'TB';
+    return dir === 'LR'
+      ? { x: 1, y: 0 }
+      : dir === 'RL'
+        ? { x: -1, y: 0 }
+        : { x: 0, y: dir === 'BT' ? -1 : 1 };
+  }
+  const dx = box.x + box.w / 2 - (pb.x + pb.w / 2);
+  const dy = box.y + box.h / 2 - (pb.y + pb.h / 2);
+  if (radial || Math.abs(dx) > Math.abs(dy))
+    return { x: dx < 0 ? -1 : 1, y: 0 };
+  return { x: 0, y: dy < 0 ? -1 : 1 };
+}
+
+/** The count a folded node shows of what it hides: a small pill just
+ *  beyond the side its hidden children would be drawn on. */
+function countElements(
+  ctx: Ctx,
+  node: DiagramNode,
+  box: Rect,
+  count: TextBlock,
+  color: Color
+): SceneElement[] {
+  const pad = ctx.theme.mindmap.countPad;
+  const w = count.w + 2 * pad;
+  const h = count.h + pad;
+  const out = farSide(ctx, node.id, box);
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const x =
+    out.x > 0 ? box.x + box.w + pad : out.x < 0 ? box.x - pad - w : cx - w / 2;
+  const y =
+    out.y > 0 ? box.y + box.h + pad : out.y < 0 ? box.y - pad - h : cy - h / 2;
+  grow(ctx.extent, { x, y, w, h });
+  const ink = ctx.node.text(color);
+  return [
+    {
+      type: 'path',
+      d: rectPath(round2(x), round2(y), round2(w), round2(h), h / 2),
+      fill: BACKGROUND,
+      stroke: ctx.node.solid(color),
+      strokeWidth: 1,
+      'data-drawsmith-piece': 'stroke',
+    },
+    ...lines(count, x + w / 2, y + (h - count.h) / 2, 'middle', ink, {
+      'data-drawsmith-piece': 'caption',
+    }),
+  ];
 }
 
 /** The dashed stem under a lifeline's header, as long as layout made it
@@ -1368,6 +1561,9 @@ function draw(
     background: BACKGROUND,
     nodes: nodesById,
     branch: branchColors(doc),
+    mind: mindDrawing(doc),
+    parents: doc.nodes.some(n => n.collapsed) ? docTree(doc).parent : undefined,
+    boxes: new Map(geometry.nodes.map(b => [b.id, b])),
     extent: {
       x0: Number.POSITIVE_INFINITY,
       y0: Number.POSITIVE_INFINITY,

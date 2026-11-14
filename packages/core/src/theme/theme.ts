@@ -179,6 +179,45 @@ export interface SequenceTheme {
   barRadius: number;
 }
 
+/**
+ * How a mind map is drawn: a document laid out round its root. Each part
+ * of the look can be turned off on its own.
+ */
+export interface MindmapTheme {
+  /** Branches drawn as filled shapes that thin from the root outwards, in
+   *  the branch's colour. False: plain lines, as in other diagrams. */
+  taper: boolean;
+  /** How wide a branch is where it leaves the root. */
+  branchWidth: number;
+  /** How much of the width before it each level out keeps, from 0 to 1. */
+  branchStep: number;
+  /** The least width a branch thins to. */
+  branchLeast: number;
+  /** A leaf with no shape of its own (a topic with no children) is its
+   *  text on a line, with no box; the branch arrives at the line's near
+   *  end. False: a box like the other topics. */
+  underline: boolean;
+  /** How thick that line is. */
+  underlineWidth: number;
+  /** Room between a leaf's text and the line it is drawn on. */
+  underlinePadY: number;
+  /** A first-level branch with no shape of its own is a pill filled with
+   *  its branch's colour, its text in the colour's on-form. False: a
+   *  rounded box like the other topics. */
+  pills: boolean;
+  /** Room either side of a pill's text, beyond the node's padding, so
+   *  the text clears the rounded ends. */
+  pillPadX: number;
+  /** The root's text and outline, when its style names none. */
+  rootFontSize: number;
+  rootFontWeight: FontWeight;
+  rootStrokeWidth: number;
+  /** The count a folded node shows of what it hides. */
+  count: TextRole;
+  /** Room either side of the count, and between it and its node. */
+  countPad: number;
+}
+
 /** Everything sizing and drawing need. */
 export interface Theme {
   /** CSS font stacks for the font keys (`--drawsmith-font`, `--drawsmith-font-<key>`).
@@ -191,6 +230,7 @@ export interface Theme {
   frame: FrameTheme;
   compartment: CompartmentTheme;
   sequence: SequenceTheme;
+  mindmap: MindmapTheme;
   /** How much of a colour goes into its soft tint (node fills, mixed into
    *  the surface) and its faint tint (frame fills, mixed into the
    *  background), from 0 to 1. */
@@ -313,6 +353,22 @@ export const DEFAULT_THEME: Theme = {
     maxRowWidth: 320,
     columnGap: 14,
     keyWeight: 600,
+  },
+  mindmap: {
+    taper: true,
+    branchWidth: 6,
+    branchStep: 0.6,
+    branchLeast: 1.4,
+    underline: true,
+    underlineWidth: 1.6,
+    underlinePadY: 4,
+    pills: true,
+    pillPadX: 7,
+    rootFontSize: 17,
+    rootFontWeight: 700,
+    rootStrokeWidth: 2.2,
+    count: { fontSize: 11, fontWeight: 600, lineHeight: 1.3 },
+    countPad: 5,
   },
   tint: { soft: 0.1, faint: 0.035 },
   canvasPadding: 20,

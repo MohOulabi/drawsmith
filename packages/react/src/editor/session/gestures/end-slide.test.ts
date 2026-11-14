@@ -338,3 +338,138 @@ describe('a press that hardly moves', () => {
     expect(JSON.stringify(store.getState().doc)).toBe(before);
   });
 });
+
+/** A diamond wider than tall and a circle, each joined to a box on its
+ *  right by a line whose ends the router places. */
+const SHAPED: DiagramDoc = {
+  version: 1,
+  kind: 'flowchart',
+  nodes: [
+    { id: 'd', label: 'D', shape: 'diamond', x: 0, y: 0, w: 200, h: 100 },
+    { id: 'c', label: 'C', shape: 'circle', x: 0, y: 300, w: 100, h: 100 },
+    { id: 'b', label: 'B', x: 500, y: 150, w: 120, h: 80 },
+  ],
+  edges: [
+    { id: 'db', from: 'd', to: 'b' },
+    { id: 'cb', from: 'c', to: 'b' },
+  ],
+};
+
+/** Presses the `from` handle of `id`, moves through `path` a frame at a
+ *  time, and gives what the overlay showed at each point. */
+function slideThrough(
+  editor: EditorSession,
+  id: string,
+  path: readonly Point[]
+): { handle: Point | undefined; side: string | undefined }[] {
+  const [from] = ends(editor, id);
+  pointer(editor, svg(), 'pointerdown', from);
+  const seen: { handle: Point | undefined; side: string | undefined }[] = [];
+  for (const p of path) {
+    pointer(editor, window, 'pointermove', p);
+    runFrames();
+    const c = editor.getOverlay().connect;
+    const h = c?.ends[0];
+    seen.push({
+      handle: h ? { x: h.x, y: h.y } : undefined,
+      side: c?.slide?.side,
+    });
+  }
+  return seen;
+}
+
+describe('sliding along an outline that is not a box', () => {
+  it('follows each slanted edge of a diamond, its place changing smoothly, and the drop holds', async () => {
+    const { store, editor } = await open(SHAPED);
+    store.select(['db']);
+    const before = JSON.stringify(store.getState().doc);
+    // Along the upper right edge, from the right tip towards the top one,
+    // a little outside it: y = (x - 100) / 2 on the edge.
+    const path: Point[] = [];
+    for (let x = 190; x >= 130; x -= 6)
+      path.push({ x: x + 2, y: (x - 100) / 2 - 4 });
+    const seen = slideThrough(editor, 'db', path);
+    let last = Number.POSITIVE_INFINITY;
+    for (const s of seen) {
+      expect(s.side).toBe('top');
+      const h = s.handle as Point;
+      // On the outline, not on the box.
+      expect(Math.abs(h.y - (h.x - 100) / 2)).toBeLessThan(1);
+      // Moving one way along the edge, by small steps.
+      expect(h.x).toBeLessThan(last);
+      if (last !== Number.POSITIVE_INFINITY)
+        expect(last - h.x).toBeLessThan(10);
+      last = h.x;
+    }
+    const end = path.at(-1) as Point;
+    pointer(editor, window, 'pointerup', end);
+    runFrames();
+    const e = edge(store.getState().doc, 'db');
+    expect(e.fromPort).toBe('top');
+    expect(e.fromAt).toBeCloseTo((end.x - 2 + 1) / 200, 1);
+    await vi.waitFor(() => {
+      runFrames();
+      const [now] = ends(editor, 'db');
+      expect(Math.abs(now.y - (now.x - 100) / 2)).toBeLessThan(1);
+    });
+    store.undo();
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+  });
+
+  it('keeps the lower right edge on the bottom side', async () => {
+    const { store, editor } = await open(SHAPED);
+    store.select(['db']);
+    const path: Point[] = [];
+    for (let x = 190; x >= 140; x -= 10)
+      path.push({ x, y: 100 - (x - 100) / 2 });
+    const seen = slideThrough(editor, 'db', path);
+    for (const s of seen) {
+      expect(s.side).toBe('bottom');
+      const h = s.handle as Point;
+      expect(Math.abs(h.y - (100 - (h.x - 100) / 2))).toBeLessThan(1);
+    }
+    pointer(editor, window, 'pointerup', path.at(-1) as Point);
+    runFrames();
+    expect(edge(store.getState().doc, 'db').fromPort).toBe('bottom');
+  });
+
+  it('goes round a circle with the handle on it', async () => {
+    const { store, editor } = await open(SHAPED);
+    store.select(['cb']);
+    const path: Point[] = [];
+    for (let a = -0.3; a <= 1.2; a += 0.15)
+      path.push({ x: 50 + 53 * Math.cos(a), y: 350 + 53 * Math.sin(a) });
+    const seen = slideThrough(editor, 'cb', path);
+    for (const s of seen) {
+      const h = s.handle as Point;
+      expect(s.side).toBeDefined();
+      expect(Math.abs(Math.hypot(h.x - 50, h.y - 350) - 50)).toBeLessThan(1.5);
+    }
+    pointer(editor, window, 'pointerup', path.at(-1) as Point);
+    runFrames();
+    const e = edge(store.getState().doc, 'cb');
+    expect(e.fromPort).toBe('bottom');
+    expect(e.fromAt).toBeDefined();
+  });
+
+  it('a place typed for an end on a diamond is where the canvas draws it', async () => {
+    const doc: DiagramDoc = {
+      ...SHAPED,
+      edges: [{ id: 'db', from: 'd', to: 'b', fromPort: 'top', fromAt: 0.85 }],
+    };
+    const { store, editor } = await open(doc);
+    store.select(['db']);
+    const [from] = ends(editor, 'db');
+    expect(from.x).toBeCloseTo(170, 0);
+    expect(from.y).toBeCloseTo(35, 0);
+    const h = editor.getOverlay().connect?.ends[0];
+    expect(h).toEqual(
+      expect.objectContaining({ setting: 'fixed', side: 'top' })
+    );
+    // Its mark lies along the slanted edge.
+    expect(Math.abs((h?.along?.y ?? 0) / (h?.along?.x ?? 1))).toBeCloseTo(
+      0.5,
+      2
+    );
+  });
+});

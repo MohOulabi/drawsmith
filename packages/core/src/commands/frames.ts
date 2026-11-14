@@ -1,7 +1,8 @@
 /* Commands about what a frame holds and how it shows: moving elements into
    or out of a group, collapsing a frame to one box, and locking. */
 
-import type { Id } from '../model/types';
+import { docTree, isTreeDoc } from '../model/tree-doc';
+import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
 import type { Box } from './geometry';
@@ -81,7 +82,9 @@ export interface SetCollapsedArgs extends TargetArgs {
  * expands them again, and selects them. Members keep their positions, so
  * an expanded frame has everything where it was. The frames are the
  * selected groups drawn as frames; with none selected, the frame round the
- * first selected node.
+ * first selected node. In a tree document (a mind map, or a document laid
+ * out as a tree) it folds the selected nodes that have children instead,
+ * hiding what is under them, or unfolds them.
  */
 export const setCollapsed: Command<SetCollapsedArgs> = (ctx, args) => {
   const drawn = (id: Id): boolean => {
@@ -89,6 +92,22 @@ export const setCollapsed: Command<SetCollapsedArgs> = (ctx, args) => {
     return found?.kind === 'group' && found.el.frame !== false;
   };
   const ids = targets(ctx, args.ids);
+  const branches = foldable(ctx.doc, ids);
+  if (branches.length > 0) {
+    const folded = (id: Id) => {
+      const found = lookup(ctx.doc, id);
+      return found?.kind === 'node' && found.el.collapsed === true;
+    };
+    const fold = args.collapsed ?? branches.some(id => !folded(id));
+    const ops: Op[] = branches
+      .filter(id => folded(id) !== fold)
+      .map(id =>
+        fold
+          ? { op: 'update', id, set: { collapsed: true } }
+          : { op: 'update', id, unset: ['collapsed'] }
+      );
+    return ops.length > 0 ? { ops, select: ids } : NOTHING;
+  }
   let frames = ids.filter(drawn);
   if (frames.length === 0) {
     const around = ids
@@ -112,6 +131,18 @@ export const setCollapsed: Command<SetCollapsedArgs> = (ctx, args) => {
       );
   return ops.length > 0 ? { ops, select: frames } : NOTHING;
 };
+
+/** The nodes among `ids` that fold in a tree document: those with
+ *  children. */
+function foldable(doc: DiagramDoc, ids: readonly Id[]): Id[] {
+  if (!isTreeDoc(doc)) return [];
+  const tree = docTree(doc);
+  return ids.filter(
+    id =>
+      lookup(doc, id)?.kind === 'node' &&
+      (tree.children.get(id)?.length ?? 0) > 0
+  );
+}
 
 /** Arguments of `setLocked`. */
 export interface SetLockedArgs extends TargetArgs {

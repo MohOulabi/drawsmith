@@ -195,6 +195,29 @@ try {
       Math.abs(drop.y - placed.y - TOUCH_LIFT) <= 12,
     `added ${added} at ${Math.round(placed.x)}, ${Math.round(placed.y)}, finger at ${Math.round(drop.x)}, ${Math.round(drop.y)}`
   );
+  // The rail's text tool dragged in by a finger: a text element where it
+  // is let go, with its field open.
+  const beforeText = await nodeIds();
+  const textTool = await centreOf('[data-tool=text]');
+  await fingerDrag(textTool, await page.emptyPoint());
+  const textField = await until(
+    "!!document.querySelector('.drawsmith-text-field')",
+    3000
+  );
+  await browser.insertText('Note');
+  await press(browser, KEYS.Enter);
+  await until(
+    `${STORE}.getState().doc.nodes.some(n => n.label === 'Note')`,
+    3000
+  );
+  const dropped = await evaluate<{ shape?: string; label?: string } | null>(
+    `${STORE}.getState().doc.nodes.find(n => !${js(beforeText)}.includes(n.id)) ?? null`
+  );
+  check(
+    'the text tool dragged in from the rail by a finger places a text element with its field open',
+    textField && dropped?.shape === 'text' && dropped.label === 'Note',
+    JSON.stringify(dropped)
+  );
   await browser.stopTouch?.();
   check(
     'no console errors or warnings from fingers',

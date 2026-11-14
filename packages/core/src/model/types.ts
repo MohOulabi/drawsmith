@@ -328,6 +328,12 @@ export interface DiagramNode {
    *  may still end on it. It needs a position of its own; one without is
    *  placed at the origin. Ignored in sequence diagrams. Absent: false. */
   backdrop?: boolean;
+  /** Folded: in a tree document (a mind map, or a document laid out as a
+   *  tree), the node's descendants are not laid out or drawn, and the node
+   *  shows how many it hides; a line from outside to a hidden node ends
+   *  on the folded node. Ignored in other documents. Absent: false, the
+   *  branch is open. */
+  collapsed?: boolean;
   /** Lifelines only: length of the dashed stem below the header box, in canvas
    *  units. Absent: layout sizes it to the last message. */
   stem?: number;
@@ -613,6 +619,10 @@ export interface DiagramDoc {
    *  maps, `tree` for org charts whose every node has at most one parent
    *  and no cycle, `layered` otherwise. */
   layout?: LayoutName;
+  /** Radial documents (mind maps): every branch grows to one side of the
+   *  root, the right (the left with `direction: 'RL'`), as a logic chart
+   *  does. Absent: false, the branches are shared between both sides. */
+  oneSided?: boolean;
   /** Canvas background, drawn in the editor and in exports. Absent: the
    *  theme's background. */
   background?: Color;

@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import type { DiagramDoc } from '../model/types';
+import { here, readText } from '../schema/test-files';
+import { DRAWIO_WARNING_CODES, fromDrawio } from '.';
+import { headsTable, routingsTable, shapesTable } from './docs-tables';
+import { fixture } from './test-helpers';
+
+/** The guide, docs/guides/drawio.md at the repository's root. */
+const PAGE = readText(here('../../../../docs/guides/drawio.md'));
+
+/** The lines of this file between `// docs:<name>` and `// docs:end`,
+ *  their common indent taken off, as the guide quotes them. */
+function quoted(name: string): string {
+  const source = readText(here('../drawio/docs.test.ts'));
+  const start = source.indexOf(`// docs:${name}\n`);
+  const end = source.indexOf('// docs:end', start);
+  const lines = source
+    .slice(source.indexOf('\n', start) + 1, end)
+    .split('\n')
+    .filter((line, i, all) => i < all.length - 1 || line.trim() !== '');
+  const indent = Math.min(
+    ...lines.filter(l => l.trim()).map(l => /^ */.exec(l)?.[0].length ?? 0)
+  );
+  return lines.map(l => l.slice(indent)).join('\n');
+}
+
+describe('the guide to draw.io files', () => {
+  it('reads a file from code as the guide shows', async () => {
+    const text = fixture('pages-layers.drawio');
+    const said: string[] = [];
+    const saved: DiagramDoc[] = [];
+    const console = {
+      warn: (...words: string[]) => said.push(words.join(' ')),
+    };
+    const save = (doc: DiagramDoc) => saved.push(doc);
+    // docs:from-code
+    const result = await fromDrawio(text, { page: 'Overview' });
+    if (result.status === 'ok') {
+      for (const w of result.warnings) console.warn(w.code, w.message);
+      save(result.doc);
+    }
+    // docs:end
+    expect(saved[0]?.nodes.map(n => n.id)).toEqual([
+      'web',
+      'api',
+      'hint',
+      'draft',
+    ]);
+    expect(said[0]).toMatch(/^other-pages The file has 3 pages/);
+    expect(PAGE).toContain(quoted('from-code'));
+  });
+
+  it('has the shape, arrowhead and routing tables the module has', () => {
+    expect(PAGE).toContain(shapesTable());
+    expect(PAGE).toContain(headsTable());
+    expect(PAGE).toContain(routingsTable());
+  });
+
+  it('lists every warning code, and no other', () => {
+    const listed = [
+      ...PAGE.matchAll(/^\| `([a-z-]+)` \| (warning|info|either) \|/gm),
+    ].map(m => m[1]);
+    expect(listed).toEqual([...DRAWIO_WARNING_CODES]);
+  });
+});

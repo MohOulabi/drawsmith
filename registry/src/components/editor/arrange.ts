@@ -119,6 +119,22 @@ export const CONNECTED_CALLS: readonly NamedCall[] = [
   },
 ];
 
+/** A tree's topic moved among its siblings, up or down as drawn. */
+export const TREE_CALLS: readonly NamedCall[] = [
+  {
+    id: 'move-earlier',
+    word: 'moveEarlier',
+    name: 'moveSibling',
+    args: { dir: 'before' },
+  },
+  {
+    id: 'move-later',
+    word: 'moveLater',
+    name: 'moveSibling',
+    args: { dir: 'after' },
+  },
+];
+
 /** The rest of the built-in commands that take an argument, one call for
  *  each argument a person would look for. */
 export const LAYOUT_CALLS: readonly NamedCall[] = [

@@ -380,8 +380,10 @@ export function nodeFields(
   keep: readonly (keyof DiagramNode)[] = []
 ): void {
   droppedFields(n, NODE_FIELDS, notes, keep);
-  // Absent and false mean the same: only a backdrop is lost.
+  // Absent and false mean the same: only a backdrop, or a folded branch,
+  // is lost.
   if (n.backdrop === true) notes.dropped('A backdrop', n.id);
+  if (n.collapsed === true) notes.dropped('A folded branch', n.id);
 }
 export function edgeFields(
   e: DiagramEdge,
@@ -408,6 +410,7 @@ export function groupFields(
 export function docFields(doc: DiagramDoc, notes: Notes): void {
   if (doc.layout !== undefined) notes.dropped('The layout name');
   if (doc.background !== undefined) notes.dropped('The background colour');
+  if (doc.oneSided === true) notes.dropped('Branches on one side');
   if (doc.meta !== undefined) notes.dropped('Host data (meta)');
 }
 

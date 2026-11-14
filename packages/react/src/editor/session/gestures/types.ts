@@ -25,7 +25,7 @@ import type {
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
 import type { Labels } from '../../labels';
-import type { ConnectedAsk, NewNodeRequest } from '../connected';
+import type { NewNodeRequest, PortClickRequest } from '../connected';
 import type { ConnectionRefusal } from '../connection-refusal';
 import type { FieldEvent, FieldReply } from '../field';
 import type { GestureOverlay, Ghost } from '../overlay';
@@ -183,14 +183,13 @@ export interface GestureContext {
   /** Says that a connection was refused at a drop: the session keeps it
    *  for the host and says the reason in its announcement. */
   refuse(refusal: ConnectionRefusal): void;
-  /** Adds a node connected to `ask.from` (`addConnectedNode`), as one
-   *  undo step, then selects it and opens its text field once it is
-   *  drawn. The new node's id, or null when nothing was made (a refusal
-   *  is said). */
-  addConnected(ask: ConnectedAsk): Id | null;
-  /** Where a click on point `port` of `from` would put the node it
-   *  makes; null when it would make none. */
-  connectedGhost(from: Id, port: string): Ghost | null;
+  /** Tells whoever listens of a click on a connection point (see
+   *  `PortClickRequest`), once the press has ended; false, and nothing is
+   *  told, when nobody listens. */
+  portClicked(ask: Omit<PortClickRequest, 'side' | 'input'>): boolean;
+  /** Where a connected copy from point `port` of `from` would go; null
+   *  when it would make none, or when no listener asked for the ghost. */
+  portGhost(from: Id, port: string): Ghost | null;
   /** Asks a host what node to make where a new line was dropped on empty
    *  canvas: the request raised, or null, with nothing asked, when nobody
    *  listens. `closed` is called once it is answered or let go. */

@@ -30,9 +30,9 @@ describe('mind maps', () => {
       kind: 'mindmap',
       nodes: [
         { id: 'root', label: 'Launch', shape: 'circle' },
-        { id: 'node:1', label: 'Product', shape: 'round' },
-        { id: 'node:2', label: 'Docs', shape: 'round' },
-        { id: 'node:3', label: 'Marketing', shape: 'round' },
+        { id: 'node:1', label: 'Product' },
+        { id: 'node:2', label: 'Docs' },
+        { id: 'node:3', label: 'Marketing' },
       ],
       edges: [
         { id: 'link:0', from: 'root', to: 'node:1', toHead: 'none' },
@@ -56,7 +56,7 @@ describe('mind maps', () => {
       ].join('\n')
     );
     expect(r.doc.nodes.map(n => [n.id, n.label, n.shape])).toEqual([
-      ['node:0', 'Root', 'round'],
+      ['node:0', 'Root', undefined],
       ['a', 'Square', 'rect'],
       ['node:2', 'Rounded', 'round'],
       ['c', 'Circle', 'circle'],

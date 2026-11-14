@@ -34,6 +34,7 @@ import type {
   Rect,
   Size,
 } from '../../geometry/types';
+import { radialShape } from '../../model/tree-doc';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../../model/types';
 import { clipEnds, outlinesFor } from '../../routing/clip-ends';
 import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
@@ -74,6 +75,8 @@ interface Ctx {
   band: Map<Id, number>;
   /** Each node's depth in its tree. */
   depth: Map<Id, number>;
+  /** Every first-level branch on one side (`DiagramDoc.oneSided`). */
+  oneSided: boolean;
 }
 
 /** A placed tree, in its own coordinates with the root's centre at 0, 0. */
@@ -106,6 +109,7 @@ export function layoutRadial(
     pads,
     band: new Map(),
     depth: new Map(),
+    oneSided: doc.oneSided === true,
   };
   for (const root of forest.roots) measureBands(ctx, root);
 
@@ -146,7 +150,12 @@ export function layoutRadial(
   const unbound = p.groups.map(({ x: _x, y: _y, w: _w, h: _h, ...g }) => g);
   const groups = fitFrames({ ...p, groups: unbound }, boxes, notes);
 
-  const nodeById = new Map(p.nodes.map(n => [n.id, n]));
+  // A topic that names no shape is drawn rounded (a mind map's look), and
+  // its lines end on that outline; a leaf drawn on a line takes its
+  // branch at the line's near end.
+  const nodeById = new Map(
+    p.nodes.map(n => [n.id, p.underline.has(n.id) ? n : radialShape(n)])
+  );
   const outlineOf = outlinesFor(nodeById, shapes);
   const edges: EdgePath[] = [];
   let extras = 0;
@@ -176,6 +185,10 @@ export function layoutRadial(
     );
     if (!nodeById.has(e.from)) clipToBox(clipped, true, from);
     if (!nodeById.has(e.to)) clipToBox(clipped, false, to);
+    // A branch into a leaf drawn on a line ends where the line starts,
+    // which is on the box already.
+    if (tree && p.underline.has(e.to) && clipped.length > 1)
+      clipped[clipped.length - 1] = points[points.length - 1] as Point;
     const path: EdgePath = { id: e.id, points: clipped };
     const sizes = p.labels.get(e.id);
     if (sizes?.label)
@@ -333,7 +346,7 @@ function placeTree(ctx: Ctx, root: Id, mirror: boolean): Placed {
   const rootBox = { x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h };
   out.boxes.set(root, rootBox);
   const kids = ctx.forest.children.get(root) ?? [];
-  const k = split(ctx, kids);
+  const k = ctx.oneSided ? kids.length : split(ctx, kids);
   // The left side goes up from the bottom, so it is stacked reversed.
   const sides: [Id[], boolean][] = [
     [kids.slice(0, k), false],
@@ -393,6 +406,7 @@ function placeGrown(
       half: id => Math.max(ctx.size(id).h, labelInto(ctx, id)?.h ?? 0) / 2,
       gapBefore: (id, fromRoot) => gapBefore(ctx, id, fromRoot),
       siblingGap,
+      oneSided: ctx.oneSided,
     },
     root,
     was,
@@ -450,7 +464,8 @@ function placeSide(ctx: Ctx, root: Id, side: Id[], out: Placed): void {
     const d = b <= 0 ? -b : Math.max(t, 0);
     return Math.max(0, d - rs.h / 2 - ROOT_CLEARANCE);
   });
-  const most = Math.max(0, ...clear);
+  // A logic chart keeps its branches in one column: none is pulled in.
+  const most = ctx.oneSided ? 0 : Math.max(0, ...clear);
   side.forEach((id, i) => {
     const gap = gapBefore(ctx, id, true);
     const home = rs.w / 2 + gap;
@@ -543,7 +558,10 @@ function edgeInto(
   out: Placed
 ): { points: Point[]; label?: Rect } {
   const pb = out.boxes.get(parent) as Rect;
-  const end = { x: box.x, y: box.y + box.h / 2 };
+  const end = {
+    x: box.x,
+    y: ctx.p.underline.has(id) ? box.y + box.h : box.y + box.h / 2,
+  };
   const label = labelInto(ctx, id);
   const frames = (ctx.pads.get(id) ?? NO_PADS)[3];
   const lb = label
@@ -554,7 +572,9 @@ function edgeInto(
         h: label.h,
       }
     : undefined;
-  const fromRoot = ctx.depth.get(parent) === 0;
+  // A logic chart's branches all leave the root's facing side, as deeper
+  // ones leave their parent's.
+  const fromRoot = ctx.depth.get(parent) === 0 && !ctx.oneSided;
   const start = fromRoot
     ? { x: pb.x + pb.w / 2, y: pb.y + pb.h / 2 }
     : { x: pb.x + pb.w, y: pb.y + pb.h / 2 };

@@ -60,3 +60,8 @@ export function corpusFiles(
 export function corpusFile(relative: string): string {
   return fs.readFileSync(path.join(CORPUS, relative), 'utf8');
 }
+
+/** A file's text by its path from the repository's root. */
+export function repoFile(relative: string): string {
+  return fs.readFileSync(path.join(CORPUS, '..', relative), 'utf8');
+}

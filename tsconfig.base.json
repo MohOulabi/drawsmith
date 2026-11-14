@@ -60,6 +60,7 @@
       "@drawsmith/core/layout/sequence": [
         "./packages/core/src/layout/sequence/index.ts"
       ],
+      "@drawsmith/core/drawio": ["./packages/core/src/drawio/index.ts"],
       "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
       "@drawsmith/core/mermaid/load": ["./packages/core/src/mermaid/load.ts"],
       "@drawsmith/core/internal/mermaid/read/*": [

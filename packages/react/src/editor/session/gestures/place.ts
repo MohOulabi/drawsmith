@@ -53,8 +53,13 @@ export interface PlaceControls {
   /** Arms the canvas: the next click on it places `spec`. */
   arm(spec: NodeSpec): void;
   /** Starts dragging `spec` in from outside the canvas, from the
-   *  `pointerdown` on the host's own palette item. */
-  begin(spec: NodeSpec, event: PointerEvent): void;
+   *  `pointerdown` on the host's own palette item; with `options.field`,
+   *  its text field opens once it is let go, as `add` opens it. */
+  begin(
+    spec: NodeSpec,
+    event: PointerEvent,
+    options?: Pick<PlaceOptions, 'field'>
+  ): void;
   /** Adds `spec` in the middle of what is in view, moved aside when a
    *  node is exactly there, or centred on `options.at`, selects it and
    *  gives the canvas focus, so typing then replaces its label; with
@@ -87,6 +92,8 @@ interface Aim {
 
 interface DragIn {
   spec: NodeSpec;
+  /** Open its text field once it is placed. */
+  field: boolean;
   pointerId: number;
   stop: AbortController;
 }
@@ -193,14 +200,25 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     ctx.changed();
   }
 
-  /** Adds `spec` with its top-left at `at`, in `frame`. */
-  function commit(spec: NodeSpec, at: Point, frame?: Id): Id | null {
-    const out = ctx.store.run(addNode, {
-      node: { ...spec, ...(frame === undefined ? {} : { group: frame }) },
-      at,
-    });
-    if (!out.ok || !out.changed) return null;
-    const id = ctx.store.getState().selection[0] ?? null;
+  /** Adds `spec` with its top-left at `at`, in `frame`; with `field`,
+   *  inside the live edit its text field then grows it in. */
+  function commit(
+    spec: NodeSpec,
+    at: Point,
+    frame?: Id,
+    field = false
+  ): Id | null {
+    const node = { ...spec, ...(frame === undefined ? {} : { group: frame }) };
+    let id: Id | null;
+    if (field) id = ctx.addWithField(node, at);
+    else {
+      const out = ctx.store.run(addNode, { node, at });
+      id =
+        out.ok && out.changed
+          ? (ctx.store.getState().selection[0] ?? null)
+          : null;
+    }
+    if (id === null) return null;
     const l = ctx.labels();
     ctx.announce(l.added(l.shape(spec.shape ?? 'rect')));
     return id;
@@ -232,10 +250,15 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       ctx.element.focus({ preventScroll: true });
       show(null);
     },
-    begin(spec, event) {
+    begin(spec, event, options = {}) {
       controls.cancel();
       const stop = new AbortController();
-      drag = { spec, pointerId: event.pointerId, stop };
+      drag = {
+        spec,
+        field: options.field === true,
+        pointerId: event.pointerId,
+        stop,
+      };
       const target = event.target as Element | null;
       try {
         target?.setPointerCapture?.(event.pointerId);
@@ -288,8 +311,8 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
           const a = over ? aimFor(e, d.spec) : null;
           stopDrag();
           if (a) {
-            commit(d.spec, a.ghost.box, a.frame);
             ctx.element.focus({ preventScroll: true });
+            commit(d.spec, a.ghost.box, a.frame, d.field);
           }
         },
         { signal }
@@ -329,17 +352,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         picture && vis && options.at
           ? frameUnder(picture, vis.frames, vis.depth, options.at)
           : undefined;
-      let id: Id | null;
-      if (options.field) {
-        id = ctx.addWithField(
-          { ...spec, ...(frame === undefined ? {} : { group: frame }) },
-          at
-        );
-        if (id !== null) {
-          const l = ctx.labels();
-          ctx.announce(l.added(l.shape(spec.shape ?? 'rect')));
-        }
-      } else id = commit(spec, at, frame);
+      const id = commit(spec, at, frame, options.field === true);
       if (id !== null) ctx.element.focus({ preventScroll: true });
       return id;
     },

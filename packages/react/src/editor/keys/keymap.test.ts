@@ -98,7 +98,11 @@ describe('every default binding', () => {
       const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
       for (const b of DEFAULT_BINDINGS) {
         if (b.platform && b.platform !== platform) continue;
-        const got = keymap(press(b.keys, platform));
+        // A mind map's own key is pressed in a mind map.
+        const got = keymap({
+          ...press(b.keys, platform),
+          ...(b.diagram ? { diagram: b.diagram } : {}),
+        });
         if ('command' in b)
           expect(got, b.keys).toEqual({
             type: 'command',
@@ -257,6 +261,10 @@ describe('command registry', () => {
       'lays every node out afresh; no chord for it is common to the tools people know, so a palette or a menu runs it',
     autoLayoutSelection:
       'lays the selection out afresh; no chord for it is common to the tools people know, so a palette or a menu runs it',
+    moveUnder:
+      'needs the node to go under and a place: dragging a topic onto another',
+    indent:
+      'in a mind map Tab adds a child, as mind-mapping tools have it; the context menu and the command palette offer it',
   };
 
   // The session's own actions with no key, and why.
@@ -644,5 +652,54 @@ describe('a session can take it', () => {
     expect(result).toEqual({ type: 'undo' });
     const b: KeyBinding | undefined = keymap.find(input);
     expect(b?.keys).toBe('Mod+Z');
+  });
+});
+
+describe("a mind map's keys", () => {
+  const mind = (key: string, more: Partial<KeyInput> = {}) => ({
+    key,
+    shiftKey: false,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...more,
+  });
+  for (const platform of PLATFORMS)
+    it(`leave Tab unbound in every other diagram on ${platform}`, () => {
+      const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
+      for (const shiftKey of [false, true]) {
+        const tab = mind('Tab', { shiftKey });
+        expect(keymap(tab)).toBeNull();
+        expect(keymap.find(tab)).toBeUndefined();
+      }
+      // The keys a mind map takes keep their meaning elsewhere.
+      expect(keymap(mind('Enter'))).toBeNull();
+      expect(keymap(mind('ArrowLeft'))).toMatchObject({ name: 'moveBy' });
+      expect(keymap(mind('ArrowUp', { altKey: true }))).toEqual({
+        type: 'selectUp',
+      });
+    });
+
+  it('are in force only in a mind map', () => {
+    const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
+    const map = (key: string, more: Partial<KeyInput> = {}) =>
+      keymap({ ...mind(key, more), diagram: 'mindmap' });
+    expect(map('Tab')).toEqual({ type: 'command', name: 'addChild' });
+    expect(map('Enter')).toEqual({ type: 'command', name: 'addSibling' });
+    expect(map('Tab', { shiftKey: true })).toEqual({
+      type: 'command',
+      name: 'outdent',
+    });
+    expect(map('ArrowUp', { altKey: true })).toEqual({
+      type: 'command',
+      name: 'moveSibling',
+      args: { dir: 'before' },
+    });
+    expect(map(' ')).toEqual({ type: 'command', name: 'setCollapsed' });
+    expect(map('ArrowLeft')).toEqual({ type: 'selectLeft' });
+    // Everything else is as it is everywhere.
+    expect(map('z', { metaKey: true })).toEqual({ type: 'undo' });
+    expect(keymap.shortcut('addChild')).toBe('Tab');
+    expect(findConflicts(DEFAULT_BINDINGS, { platform: 'apple' })).toEqual([]);
   });
 });

@@ -29,7 +29,7 @@ export type ReadImportResult =
   | {
       readonly status: 'ok';
       /** How it was written. */
-      readonly format: 'mermaid' | 'json';
+      readonly format: 'mermaid' | 'json' | 'drawio';
       /** The diagram's type: the Mermaid type read, or the document's
        *  `kind` (`free` when it has none). */
       readonly kind: string;
@@ -39,6 +39,8 @@ export type ReadImportResult =
     }
   /** Mermaid of a type that cannot be drawn; `keyword` as written. */
   | { readonly status: 'unsupported'; readonly keyword: string }
+  /** XML that is not a draw.io diagram; `root` is its first element. */
+  | { readonly status: 'other-xml'; readonly root: string }
   /** No diagram in it. */
   | { readonly status: 'empty' }
   /** It starts as JSON does but is not JSON. */
@@ -47,9 +49,11 @@ export type ReadImportResult =
   | { readonly status: 'too-large' };
 
 /**
- * Reads text as Drawsmith JSON (when it starts with `{`) or as Mermaid,
- * found inside prose or a fence as a chat reply holds it; Mermaid's
- * reader for the type in hand is loaded only then. Never throws.
+ * Reads text as Drawsmith JSON (when it starts with `{`), as a draw.io
+ * diagram (when it starts with `<`, or with `%3C` as draw.io copies it),
+ * or as Mermaid, found inside prose or a fence as a chat reply holds it;
+ * the draw.io reader, and Mermaid's reader for the type in hand, are
+ * loaded only then. Never throws.
  */
 export async function readImport(text: string): Promise<ReadImportResult> {
   if (text.length > MAX_PASTE_CHARS) return { status: 'too-large' };
@@ -73,6 +77,23 @@ export async function readImport(text: string): Promise<ReadImportResult> {
       warnings: notes.map(n => n.message),
     };
   }
+  if (/^(<|%3C)/i.test(trimmed)) {
+    const { fromDrawio } = await import('@drawsmith/core/drawio');
+    const read = await fromDrawio(trimmed);
+    if (read.status === 'unsupported')
+      return { status: 'other-xml', root: read.root };
+    if (read.status !== 'ok' || read.doc.nodes.length === 0)
+      return { status: 'empty' };
+    return {
+      status: 'ok',
+      format: 'drawio',
+      kind: read.doc.kind ?? 'free',
+      doc: read.doc,
+      warnings: read.warnings
+        .filter(w => w.severity === 'warning')
+        .map(w => w.message),
+    };
+  }
   const { loadMermaid } = await import('@drawsmith/core/mermaid/load');
   const read = await loadMermaid(text);
   if (read.status === 'unsupported')
@@ -91,7 +112,7 @@ export async function readImport(text: string): Promise<ReadImportResult> {
 
 /** Files the chooser offers. */
 const ACCEPT =
-  '.mmd,.mermaid,.md,.txt,.json,text/plain,text/markdown,application/json';
+  '.mmd,.mermaid,.md,.txt,.json,.drawio,.xml,text/plain,text/markdown,application/json,application/xml,text/xml';
 
 /** The body of the dialog, made each time it opens. */
 function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
@@ -171,6 +192,8 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
     });
   else if (reading?.status === 'unsupported')
     problem = words.importUnsupported(reading.keyword);
+  else if (reading?.status === 'other-xml')
+    problem = words.importOtherXml(reading.root);
   else if (reading?.status === 'invalid') problem = words.importInvalid;
   else if (reading?.status === 'too-large') problem = words.importTooLarge;
   else if (reading?.status === 'empty') problem = words.importNothing;
@@ -315,10 +338,10 @@ export interface ImportDialogProps {
 }
 
 /**
- * The import dialog: paste Mermaid or Drawsmith JSON, drop a file on the
- * field, or choose one. It says what it found (the kind of diagram, how
- * many nodes and edges, and what the importer changed or left out, in
- * ink), then replaces the diagram or adds the new one beside it, laid out
+ * The import dialog: paste Mermaid, Drawsmith JSON or a draw.io diagram,
+ * drop a file on the field, or choose one (a `.drawio` file among them).
+ * It says what it found (the kind of diagram, how many nodes and edges,
+ * and what the importer changed or left out, in ink), then replaces the diagram or adds the new one beside it, laid out
  * on its own and clear of what is there; each is one undo step.
  */
 export function ImportDialog({

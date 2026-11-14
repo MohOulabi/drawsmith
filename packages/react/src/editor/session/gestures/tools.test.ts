@@ -441,3 +441,58 @@ describe('a double click on empty canvas', () => {
     expect(store.getState().history.undo.length).toBe(steps + 1);
   });
 });
+
+describe('a text element dragged in', () => {
+  /** A drag from outside the canvas to canvas point `at`, by `type`. */
+  function dragIn(
+    editor: EditorSession,
+    at: Point,
+    pointerType: 'mouse' | 'touch'
+  ): void {
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 5,
+      clientY: 5,
+      pointerId: 7,
+      pointerType,
+    });
+    editor.place.begin({ shape: 'text' }, down, { field: true });
+    const p = screen(editor, at);
+    // A finger holds what it drags a little above itself.
+    const lift = pointerType === 'touch' ? 48 : 0;
+    const to = { x: p.x, y: p.y + lift };
+    pointer(window, 'pointermove', to, { pointerId: 7, pointerType });
+    expect(editor.getOverlay().ghost?.box).toMatchObject({ w: 48, h: 27 });
+    pointer(window, 'pointerup', to, { pointerId: 7, pointerType });
+  }
+
+  for (const pointerType of ['mouse', 'touch'] as const)
+    it(`places it where it is let go with its field open, by ${pointerType}`, async () => {
+      const { store, editor } = await open();
+      const steps = store.getState().history.undo.length;
+      dragIn(editor, { x: 400, y: 300 }, pointerType);
+      await fieldOpens(editor);
+      const [node] = added(store);
+      expect(node).toMatchObject({ shape: 'text' });
+      editor.field(input('Dropped'));
+      editor.field(press('Enter'));
+      runFrames();
+      expect(added(store)).toMatchObject([{ shape: 'text', label: 'Dropped' }]);
+      expect(store.getState().history.undo.length).toBe(steps + 1);
+    });
+
+  it('goes again with no step when left empty, and joins the frame under it', async () => {
+    const { store, editor } = await open();
+    const steps = store.getState().history.undo.length;
+    const frame = editor.getGeometry()?.groups.find(g => g.id === 'g');
+    if (!frame) throw new Error('no frame');
+    dragIn(editor, { x: frame.x + 40, y: frame.y + frame.h - 20 }, 'mouse');
+    await fieldOpens(editor);
+    expect(added(store)[0]).toMatchObject({ shape: 'text', group: 'g' });
+    editor.field(press('Escape'));
+    runFrames();
+    expect(added(store)).toEqual([]);
+    expect(store.getState().history.undo.length).toBe(steps);
+  });
+});

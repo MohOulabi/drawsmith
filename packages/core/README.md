@@ -24,6 +24,7 @@ Each part is an entry of its own, so an app bundles only what it imports:
 | `@drawsmith/core/diagram-index` | `createDiagramIndex`: what is under a point, inside a rectangle or in view |
 | `@drawsmith/core/graph` | `readGraph`: a document read as a graph, for a program that runs what is drawn: the edges at each node by the points they leave and arrive at, the starts and ends, what no start reaches, the edges that close loops and an order to walk (see [Run what you drew](../../examples/workflow/README.md)) |
 | `@drawsmith/core/mermaid` | `fromMermaid`, every Mermaid type read at once; `@drawsmith/core/mermaid/load` gives the same as a promise, loading one reader per type; `@drawsmith/core/mermaid/write` has `toMermaid` |
+| `@drawsmith/core/drawio` | `fromDrawio`, a draw.io (diagrams.net) file, compressed or not, read into a document with its places, and what could not be carried as warnings; see `docs/guides/drawio.md` |
 | `@drawsmith/core/render` | `renderDiagram`: Mermaid text or a document to an SVG string in one call, for servers and build steps |
 
 Pages that draw need `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`. Entries under `@drawsmith/core/internal/` are loaded by other entries and are not for hosts.

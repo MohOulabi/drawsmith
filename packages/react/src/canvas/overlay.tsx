@@ -416,6 +416,19 @@ export function OverlayLayer(props: {
           vectorEffect='non-scaling-stroke'
         />
       ) : null}
+      {overlay.insert ? (
+        <line
+          className='drawsmith-insert'
+          x1={overlay.insert.from.x}
+          y1={overlay.insert.from.y}
+          x2={overlay.insert.to.x}
+          y2={overlay.insert.to.y}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={3}
+          strokeLinecap='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
       {overlay.bends.length > 0 ? (
         <BendLayer handles={overlay.bends} zoom={handleZoom} />
       ) : null}
@@ -653,18 +666,29 @@ function ConnectLayer(props: {
       ))}
       {connect.slide ? (
         <g className='drawsmith-slide'>
+          {/* The side as drawn on the outline, which the end slides on. */}
+          <path
+            d={connect.slide.line
+              .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`)
+              .join('')}
+            fill='none'
+            stroke='var(--drawsmith-selection)'
+            strokeWidth={STROKE * 2}
+            strokeLinecap='round'
+            strokeLinejoin='round'
+            vectorEffect='non-scaling-stroke'
+          />
           {connect.slide.ticks.map(t => {
-            const flat =
-              connect.slide?.side === 'top' || connect.slide?.side === 'bottom';
+            // Across the outline where it is.
             const half = (t.active ? SLIDE_TICK * 1.4 : SLIDE_TICK) / zoom;
             return (
               <line
                 key={`${t.x} ${t.y}`}
                 data-drawsmith-slide-tick={t.active ? 'active' : 'idle'}
-                x1={flat ? t.x : t.x - half}
-                y1={flat ? t.y - half : t.y}
-                x2={flat ? t.x : t.x + half}
-                y2={flat ? t.y + half : t.y}
+                x1={t.x + t.along.y * half}
+                y1={t.y - t.along.x * half}
+                x2={t.x - t.along.y * half}
+                y2={t.y + t.along.x * half}
                 stroke='var(--drawsmith-selection)'
                 strokeWidth={t.active ? 2.5 : 1.5}
                 strokeLinecap='round'
@@ -702,16 +726,19 @@ function EndMark(props: { handle: EndHandle; zoom: number }): ReactElement {
   const { handle: m, zoom } = props;
   const r = HANDLE / 2 / zoom;
   const out = m.side ? OUTWARD[m.side] : undefined;
+  // The bar lies along the outline where the end is, else along the side.
+  const way =
+    m.along ?? (out ? { x: Math.abs(out.y), y: Math.abs(out.x) } : null);
   const fixed = m.setting === 'fixed';
   return (
     <g>
       {out && m.setting === 'side' ? (
         <line
           className='drawsmith-end-side'
-          x1={m.x - (out.y * SIDE_BAR) / zoom}
-          y1={m.y - (out.x * SIDE_BAR) / zoom}
-          x2={m.x + (out.y * SIDE_BAR) / zoom}
-          y2={m.y + (out.x * SIDE_BAR) / zoom}
+          x1={m.x - ((way?.x ?? 0) * SIDE_BAR) / zoom}
+          y1={m.y - ((way?.y ?? 0) * SIDE_BAR) / zoom}
+          x2={m.x + ((way?.x ?? 0) * SIDE_BAR) / zoom}
+          y2={m.y + ((way?.y ?? 0) * SIDE_BAR) / zoom}
           stroke='var(--drawsmith-selection)'
           strokeWidth={3}
           strokeLinecap='round'

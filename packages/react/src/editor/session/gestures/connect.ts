@@ -26,9 +26,11 @@
 // records none, so routing chooses.
 //
 // A click on a connection point (a press let go within the drag
-// threshold; a tap for a finger) adds a copy of the node on that side,
-// connected to it (`GestureContext.addConnected`), and while the pointer
-// is on a point a ghost shows where that copy would go. A second press of
+// threshold; a tap for a finger) changes nothing here: it is reported to
+// whoever listens (`GestureContext.portClicked`), and while the pointer is
+// on a point a ghost shows where a connected copy would go only when a
+// listener asked for one (`GestureContext.portGhost`). When the answer
+// made a node (the selection is then that one new node), a second press of
 // a double click makes nothing more and opens the new node's field again.
 // A new line dropped on empty canvas asks a host what to make there
 // (`GestureContext.requestNode`), when one listens; until it answers the
@@ -60,7 +62,7 @@ import {
   lookup,
   reconnect,
 } from '@drawsmith/core/edit';
-import { fixedEnd } from '@drawsmith/core/routing/edit';
+import { fixedEnd, fixedEndNear } from '@drawsmith/core/routing/edit';
 import { backdropIds } from '@drawsmith/core/svg';
 import { type SnapPort, snapPort } from '../../../snap';
 import type { NewNodeRequest } from '../connected';
@@ -369,10 +371,13 @@ interface Slid {
   side: Side;
   at: number | null;
   point: Point;
+  /** The way the outline runs at the end. */
+  along: Point;
   overlay: EndSlide;
 }
 
-const SIDE_ORDER: readonly Side[] = ['top', 'right', 'bottom', 'left'];
+/** How many places along a side its drawn line is made of. */
+const SIDE_STEPS = 32;
 
 function round4(v: number): number {
   return Math.round(v * 10_000) / 10_000;
@@ -460,6 +465,16 @@ export const createConnect: GestureFactory = ctx => {
     ctx.element.ownerDocument.defaultView?.performance.now() ?? 0;
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
+
+  /** The node an answer to a click just made: the selection is one node
+   *  that `before` did not have. */
+  function madeNode(before: DiagramDoc): Id | null {
+    const st = ctx.store.getState();
+    const only = st.selection.length === 1 ? st.selection[0] : undefined;
+    if (only === undefined || st.doc === before) return null;
+    if (before.nodes.some(n => n.id === only)) return null;
+    return st.doc.nodes.some(n => n.id === only) ? only : null;
+  }
 
   /** Nodes whose points are shown while nothing is dragged. */
   function shownNodes(): Id[] {
@@ -659,13 +674,14 @@ export const createConnect: GestureFactory = ctx => {
   }
 
   /**
-   * The side of the moving end's own node the pointer at `p` is beside,
-   * and the place along it, when the end may slide there: within reach of
-   * the side outside it, or inside it up to a quarter of the node. The
+   * The side of the moving end's own node, and the place along it, that
+   * the pointer at `p` slides the end to: the place `fixedEndNear` gives,
+   * drawn on the outline within reach of the pointer (outside it, or
+   * inside up to a quarter of the node), so the end follows the outline of
+   * any shape, a diamond's slanted edges and a circle's curve included. The
    * place snaps to the side's middle (which gives the place back) and to
    * the place that makes the line straight to the next point of its route
-   * beyond the side, unless Cmd or Ctrl is held. The end is shown where
-   * every drawer will draw it (`fixedEnd`).
+   * beyond the side, both as drawn, unless Cmd or Ctrl is held.
    */
   function slideAt(r: Run, p: Point): Slid | null {
     const own = r.own;
@@ -673,32 +689,17 @@ export const createConnect: GestureFactory = ctx => {
     const box = own !== undefined ? picture?.node(own) : undefined;
     const found = own !== undefined ? lookup(doc(), own) : undefined;
     if (!box || found?.kind !== 'node' || own === undefined) return null;
+    const node = found.el;
     const zoom = ctx.zoom();
     const reach = SLIDE_REACH / zoom;
+    const near = fixedEndNear(ctx.shapes, node, box, p, reach);
+    if (!near) return null;
+    // Deep inside a small node, the pointer means its body.
+    const inBox =
+      p.x > box.x && p.x < box.x + box.w && p.y > box.y && p.y < box.y + box.h;
     const inner = Math.min(reach, box.w / 4, box.h / 4);
-    let side: Side | null = null;
-    let off = Number.POSITIVE_INFINITY;
-    for (const s of SIDE_ORDER) {
-      const flat = s === 'top' || s === 'bottom';
-      const out =
-        s === 'top'
-          ? box.y - p.y
-          : s === 'bottom'
-            ? p.y - (box.y + box.h)
-            : s === 'left'
-              ? box.x - p.x
-              : p.x - (box.x + box.w);
-      if (out > reach || out < -inner) continue;
-      const along = flat ? p.x : p.y;
-      const lo = flat ? box.x : box.y;
-      const len = flat ? box.w : box.h;
-      if (along < lo - reach || along > lo + len + reach) continue;
-      if (Math.abs(out) < off) {
-        off = Math.abs(out);
-        side = s;
-      }
-    }
-    if (!side) return null;
+    if (inBox && Math.hypot(near.x - p.x, near.y - p.y) > inner) return null;
+    const side = near.side;
     if (
       ctx.canConnect() !== undefined &&
       answer(r, { id: own, port: side }) !== true
@@ -707,7 +708,13 @@ export const createConnect: GestureFactory = ctx => {
     const flat = side === 'top' || side === 'bottom';
     const lo = flat ? box.x : box.y;
     const len = (flat ? box.w : box.h) || 1;
-    const t = Math.min(1, Math.max(0, ((flat ? p.x : p.y) - lo) / len));
+    /** Where the place `v` is drawn, with the way the outline runs. */
+    const placed = (v: number): { x: number; y: number; along: Point } => {
+      const e = fixedEnd(ctx.shapes, node, box, side, v);
+      const q = e ? { x: e.x, y: e.y } : { x: near.x, y: near.y };
+      const way = fixedEndNear(ctx.shapes, node, box, q, Infinity, { side });
+      return { ...q, along: way?.along ?? near.along };
+    };
     // The marks: the middle, and where the line runs straight to the next
     // point of its route when that lies beyond this side.
     const marks: number[] = [0.5];
@@ -722,62 +729,47 @@ export const createConnect: GestureFactory = ctx => {
             : side === 'left'
               ? beyond.x < box.x
               : beyond.x > box.x + box.w;
-      const s = round4((c - lo) / len);
-      if (outward && s >= 0 && s <= 1 && Math.abs(s - 0.5) * len >= 1)
-        marks.push(s);
+      const v = round4((c - lo) / len);
+      if (outward && v >= 0 && v <= 1 && Math.abs(v - 0.5) * len >= 1)
+        marks.push(v);
     }
+    const drawn = marks.map(placed);
     let snapped = -1;
     if (!r.exact) {
-      let near = SNAP_REACH / zoom;
-      marks.forEach((m, i) => {
-        const d = Math.abs(m - t) * len;
-        if (d <= near) {
-          near = d;
+      let best = SNAP_REACH / zoom;
+      drawn.forEach((m, i) => {
+        const d = Math.hypot(m.x - near.x, m.y - near.y);
+        if (d <= best) {
+          best = d;
           snapped = i;
         }
       });
     }
     const at =
-      snapped === 0
-        ? null
-        : snapped > 0
-          ? (marks[snapped] as number)
-          : round4(t);
-    const pointOf = (v: number): Point => {
-      const e = fixedEnd(ctx.shapes, found.el, box, side, v);
-      return e ? { x: e.x, y: e.y } : { x: box.x, y: box.y };
-    };
-    const x2 = box.x + box.w;
-    const y2 = box.y + box.h;
-    const corners =
-      side === 'top'
-        ? [
-            { x: box.x, y: box.y },
-            { x: x2, y: box.y },
-          ]
-        : side === 'bottom'
-          ? [
-              { x: box.x, y: y2 },
-              { x: x2, y: y2 },
-            ]
-          : side === 'left'
-            ? [
-                { x: box.x, y: box.y },
-                { x: box.x, y: y2 },
-              ]
-            : [
-                { x: x2, y: box.y },
-                { x: x2, y: y2 },
-              ];
+      snapped === 0 ? null : snapped > 0 ? (marks[snapped] as number) : near.at;
+    const here = snapped >= 0 ? (drawn[snapped] as typeof near) : near;
+    // The side as it is drawn: its places from one end to the other.
+    const line: Point[] = [];
+    for (let i = 0; i <= SIDE_STEPS; i++) {
+      const e = fixedEnd(ctx.shapes, node, box, side, i / SIDE_STEPS);
+      const last = line[line.length - 1];
+      if (e && (!last || last.x !== e.x || last.y !== e.y))
+        line.push({ x: e.x, y: e.y });
+    }
     return {
       side,
       at,
-      point: pointOf(at ?? 0.5),
+      point: { x: here.x, y: here.y },
+      along: here.along,
       overlay: {
         side,
-        a: corners[0] as Point,
-        b: corners[1] as Point,
-        ticks: marks.map((m, i) => ({ ...pointOf(m), active: i === snapped })),
+        line,
+        ticks: drawn.map((m, i) => ({
+          x: m.x,
+          y: m.y,
+          along: m.along,
+          active: i === snapped,
+        })),
       },
     };
   }
@@ -992,6 +984,7 @@ export const createConnect: GestureFactory = ctx => {
                 y: slid.point.y,
                 setting: slid.at === null ? 'side' : 'fixed',
                 side: slid.side,
+                along: slid.along,
               },
             ]
           : [];
@@ -1000,9 +993,7 @@ export const createConnect: GestureFactory = ctx => {
         ends,
         preview,
         target: box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null,
-        side: slid
-          ? { a: slid.overlay.a, b: slid.overlay.b }
-          : sideOf(r, picture, preview),
+        side: slid ? null : sideOf(r, picture, preview),
         head: headOf(r),
         refused: r.refused,
         slide: slid?.overlay ?? null,
@@ -1051,18 +1042,21 @@ export const createConnect: GestureFactory = ctx => {
   ): EndHandle {
     const setting = endSetting(edge, end);
     const { port } = endFields(edge, end);
+    const id = end === 'from' ? edge.from : edge.to;
+    const found = lookup(d, id);
+    const box = picture.node(id);
     let side: Side | null = null;
     if (port !== undefined && isSideName(port)) side = port;
-    else if (port !== undefined) {
+    else if (port !== undefined && found?.kind === 'node' && box)
       // A named port: the side it leaves by.
-      const id = end === 'from' ? edge.from : edge.to;
-      const found = lookup(d, id);
-      const box = picture.node(id);
-      if (found?.kind === 'node' && box)
-        side =
-          fixedEnd(ctx.shapes, found.el, box, port, undefined)?.side ?? null;
-    }
-    return { end, x: p.x, y: p.y, setting, side };
+      side = fixedEnd(ctx.shapes, found.el, box, port, undefined)?.side ?? null;
+    // The way the outline runs where the end is, for its mark.
+    const along =
+      side && found?.kind === 'node' && box
+        ? (fixedEndNear(ctx.shapes, found.el, box, p, Infinity, { side })
+            ?.along ?? null)
+        : null;
+    return { end, x: p.x, y: p.y, setting, side, along };
   }
 
   /** The side of the dropped-on node that the preview's moving end lies
@@ -1319,12 +1313,19 @@ export const createConnect: GestureFactory = ctx => {
       if (!r) return;
       if (!moved || !r.started) {
         run = null;
-        // A click on a point: a connected copy on that side.
+        // A click on a point: told to whoever listens. The press has
+        // ended (the session lets go of it before `end`), so a listener
+        // may perform a command at once.
         if (r.kind === 'new' && r.fixedPort !== undefined) {
-          const port = r.fixedPort;
-          hoverPort = null;
-          const made = ctx.addConnected({ from: r.fixed, port });
+          const before = doc();
+          const told = ctx.portClicked({
+            from: { id: r.fixed, port: r.fixedPort },
+            client: input.client,
+            at: input.at,
+          });
+          const made = told ? madeNode(before) : null;
           if (made !== null) {
+            hoverPort = null;
             clicked = { client: input.client, time: clock(), made };
             if (ctx.tool() === CONNECT_TOOL) ctx.setTool('select');
           }
@@ -1409,7 +1410,7 @@ export const createConnect: GestureFactory = ctx => {
       const hp = hoverPort;
       const ghost: Ghost | null =
         hp && !run && !asking && handles?.ports.some(p => p.hovered)
-          ? ctx.connectedGhost(hp.id, hp.port)
+          ? ctx.portGhost(hp.id, hp.port)
           : null;
       if (!handles && !ghost) return null;
       return {

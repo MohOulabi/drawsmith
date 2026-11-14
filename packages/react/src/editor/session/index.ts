@@ -1,4 +1,9 @@
-export type { NewNodeRequest } from './connected';
+export type {
+  NewNodeRequest,
+  PortClickOptions,
+  PortClickRequest,
+} from './connected';
+export { connectedCopy } from './connected-copy';
 export type { ConnectionRefusal } from './connection-refusal';
 export type { EndSetting } from './ends';
 export type { EditorExtension, ExtensionContext } from './extension';

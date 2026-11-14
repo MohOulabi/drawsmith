@@ -52,8 +52,14 @@ export interface Overlay {
   field: TextField | null;
   /** The frame a drag would drop into, when it is over one. */
   drop: Outline | null;
-  /** The node about to be placed, where it would land. */
+  /** The node about to be placed, where it would land; or, while the
+   *  pointer is on a connection point and a listener for clicks on points
+   *  asked for it (`onPortClick` with `ghost`), where a connected copy
+   *  would go. */
   ghost: Ghost | null;
+  /** Where a topic dragged in a mind map will land among the children of
+   *  the topic `drop` outlines: a short line in the gap it goes into. */
+  insert: { from: Point; to: Point } | null;
   /** The handles that bend the one selected edge. */
   bends: readonly BendHandle[];
   /** The last pointer used was a finger: handles are drawn larger. */
@@ -72,6 +78,10 @@ export interface Overlay {
   /** The words near the pointer over a selected line's end or bend
    *  handle, while nothing is pressed. */
   hint: PointerHint | null;
+  /** A press is moving something: a drag, a resize, a bend, a line being
+   *  drawn or the selection rectangle (not a pan). What floats by the
+   *  selection steps aside meanwhile. */
+  dragging: boolean;
 }
 
 /** A small mark at a line's middle label placed by hand, and while it is
@@ -127,6 +137,8 @@ export interface GestureOverlay {
   drop?: Outline | null;
   /** The node about to be placed. */
   ghost?: Ghost | null;
+  /** Where a dragged topic will land. */
+  insert?: { from: Point; to: Point } | null;
   /** Handles that bend an edge. */
   bends?: readonly BendHandle[];
   /** The last pointer used was a finger. */
@@ -141,6 +153,8 @@ export interface GestureOverlay {
   labelPlace?: LabelPlaceMark | null;
   /** The words near the pointer. */
   hint?: PointerHint | null;
+  /** A press is moving something. */
+  dragging?: boolean;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -161,6 +175,7 @@ export const EMPTY_OVERLAY: Overlay = {
   field: null,
   drop: null,
   ghost: null,
+  insert: null,
   bends: NO_BENDS,
   touch: false,
   hold: null,
@@ -168,6 +183,7 @@ export const EMPTY_OVERLAY: Overlay = {
   entered: null,
   labelPlace: null,
   hint: null,
+  dragging: false,
 };
 
 /** The outline of one element as it is drawn now, if it is drawn. */
@@ -229,6 +245,7 @@ export function overlayOf(
   const handles = parts.handles ?? NO_HANDLES;
   const drop = parts.drop ?? null;
   const ghost = parts.ghost ?? null;
+  const insert = parts.insert ?? null;
   if (!picture)
     return {
       ...EMPTY_OVERLAY,
@@ -239,9 +256,11 @@ export function overlayOf(
       resizeBox: null,
       drop,
       ghost,
+      insert,
       touch: parts.touch ?? false,
       hold: parts.hold ?? null,
       hint: null,
+      dragging: parts.dragging ?? false,
     };
   const outlines: Outline[] = [];
   for (const id of selection) {
@@ -266,6 +285,7 @@ export function overlayOf(
     field,
     drop,
     ghost,
+    insert,
     bends: parts.bends ?? NO_BENDS,
     touch: parts.touch ?? false,
     hold: parts.hold ?? null,
@@ -273,6 +293,7 @@ export function overlayOf(
     entered: parts.entered ? outlineOf(picture, parts.entered) : null,
     labelPlace: parts.labelPlace ?? null,
     hint: parts.hint ?? null,
+    dragging: parts.dragging ?? false,
   };
 }
 
@@ -301,6 +322,8 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
     return false;
   if (a.labelPlace !== b.labelPlace) return false;
   if (!sameHint(a.hint, b.hint)) return false;
+  if (a.dragging !== b.dragging) return false;
+  if (a.insert !== b.insert) return false;
   if (!sameOutline(a.focus, b.focus) || !sameOutline(a.entered, b.entered))
     return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
@@ -335,8 +358,9 @@ export interface PortHandle {
   y: number;
   /** The end of the edge being drawn is snapped to it. */
   active: boolean;
-  /** The pointer is on it, with nothing pressed: a click there adds a
-   *  connected node, which `Overlay.ghost` shows. */
+  /** The pointer is on it, with nothing pressed: drawn a little larger
+   *  for every editor, since it is also how a person aims a drag. A click
+   *  there is reported (`onPortClick`). */
   hovered: boolean;
 }
 
@@ -352,15 +376,19 @@ export interface EndHandle {
   /** The side the end is on: the side it names, or the side a named port
    *  leaves by; null when automatic. */
   side: Side | null;
+  /** The way the node's outline runs at the end, a unit vector, for the
+   *  bar of an end on a side to lie along: along a slanted edge of a
+   *  diamond, along the side of a box. Null when automatic. */
+  along: Point | null;
 }
 
 /** An end handle being slid along a side of its own node: the side, and
  *  the marks along it the end snaps to. */
 export interface EndSlide {
   side: Side;
-  /** The side's two corners, in canvas units. */
-  a: Point;
-  b: Point;
+  /** The side as it is drawn on the outline: where its places, from 0 to
+   *  1, put an end, in canvas units. */
+  line: readonly Point[];
   /** The marks: the side's middle, which gives the place back, and the
    *  place that makes the line straight when there is one on the side. */
   ticks: readonly SlideTick[];
@@ -370,6 +398,9 @@ export interface EndSlide {
 export interface SlideTick {
   x: number;
   y: number;
+  /** The way the outline runs there, a unit vector; the mark is drawn
+   *  across it. */
+  along: Point;
   /** The end is snapped to it. */
   active: boolean;
 }

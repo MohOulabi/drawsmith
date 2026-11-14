@@ -1,0 +1,35 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="h" name="Labels">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="&lt;b&gt;Payment&lt;/b&gt; service&lt;br&gt;&lt;font color=&quot;#ff0000&quot;&gt;v2&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="lines" value="&lt;div&gt;First line&lt;/div&gt;&lt;div&gt;Second&amp;nbsp;line&lt;/div&gt;&lt;div&gt;Tom &amp;amp; Jerry &amp;lt;3&lt;/div&gt;" style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="260" y="40" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="plain" value="Plain&#10;two lines &lt;not a tag&gt;" style="whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="list" value="&lt;ul&gt;&lt;li&gt;one&lt;/li&gt;&lt;li&gt;two&lt;/li&gt;&lt;/ul&gt;" style="text;html=1;align=left;" vertex="1" parent="1">
+          <mxGeometry x="260" y="160" width="120" height="60" as="geometry" />
+        </mxCell>
+        <object label="&lt;i&gt;Docs&lt;/i&gt;" link="https://example.com/docs" tooltip="Open the docs" id="docs">
+          <mxCell style="shape=note;whiteSpace=wrap;html=1;fontStyle=2;" vertex="1" parent="1">
+            <mxGeometry x="40" y="260" width="120" height="60" as="geometry" />
+          </mxCell>
+        </object>
+        <UserObject label="Script" link="javascript:alert(1)" id="bad-link">
+          <mxCell style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+            <mxGeometry x="260" y="260" width="120" height="60" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="arrow" value="&lt;span style=&quot;font-size: 11px&quot;&gt;calls&lt;/span&gt;" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="title" target="lines">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

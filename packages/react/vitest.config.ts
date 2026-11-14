@@ -29,6 +29,7 @@ export default defineConfig({
         replacement: core('routing/edit.ts'),
       },
       { find: '@drawsmith/core/layout', replacement: core('layout/index.ts') },
+      { find: '@drawsmith/core/drawio', replacement: core('drawio/index.ts') },
       {
         find: '@drawsmith/core/mermaid/write',
         replacement: core('mermaid/write/index.ts'),

@@ -38,7 +38,9 @@ import {
 } from '@drawsmith/core/diagram-index';
 import {
   type AutoLayoutArgs,
+  addChild,
   addConnectedNode,
+  addSibling,
   ancestors,
   autoLayout,
   autoLayoutRequest,
@@ -127,9 +129,11 @@ import {
   type ConnectedAsk,
   createConnectedNodes,
   type NewNodeRequest,
+  type PortClickOptions,
+  type PortClickRequest,
 } from './connected';
 import type { ConnectionRefusal } from './connection-refusal';
-import type { ExtensionContext } from './extension';
+import type { EditorExtension, ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
   GESTURES,
@@ -151,11 +155,16 @@ import {
   type PlaceControls,
 } from './gestures/place';
 import { leastSize } from './gestures/resize';
-import { isTextEdit, TEXT_TOOL, type TextGesture } from './gestures/text';
+import {
+  isTextEdit,
+  TEXT_TOOL,
+  type TextGesture,
+  typesCharacter,
+} from './gestures/text';
 import { edgeRouting } from './gestures/waypoints';
 import { type Glide, planGlide } from './glide';
 import { hintAt, hintKey } from './hints';
-import type { EditorAction, SessionKeymap } from './keymap';
+import type { EditorAction, KeyInput, SessionKeymap } from './keymap';
 import {
   EMPTY_OVERLAY,
   type GestureOverlay,
@@ -181,7 +190,7 @@ import {
   TOUCH_SLOP,
   touchHandleAt,
 } from './touch';
-import { boxesOf, type WalkMove, walkSelection } from './walk';
+import { boxesOf, isMindMap, type WalkMove, walkSelection } from './walk';
 
 /** Options of `createEditor`: the options every editing consumer takes
  *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
@@ -372,6 +381,15 @@ export interface EditorSession {
    *  dropped on empty canvas. Only while anyone listens is it asked for;
    *  with nobody listening, such a drop does nothing. */
   onNewNodeRequest(listener: (request: NewNodeRequest) => void): () => void;
+  /** Calls `listener` with each click (or tap) on a node's connection
+   *  point, once the press has ended. Only while anyone listens is it
+   *  raised; with nobody listening, such a click does nothing. With
+   *  `ghost`, while the pointer is on a point `Overlay.ghost` shows where a
+   *  connected copy of the node would go. */
+  onPortClick(
+    listener: (request: PortClickRequest) => void,
+    options?: PortClickOptions
+  ): () => void;
   /** The kind of pointer last pressed on the canvas; `mouse` until one
    *  is. A host may draw larger targets after a touch. */
   getPointerType(): PointerKind;
@@ -413,7 +431,9 @@ export interface EditorSession {
   /** Takes the host's definitions again, in place: another list of shapes or
    *  layouts, or other icons, measures and lays the document out again
    *  as `setTheme` does, keeping the selection, the history and the view;
-   *  other rules or commands change nothing drawn. The same values change
+   *  other rules or commands change nothing drawn. Another list of
+   *  extensions takes off those no longer in it and attaches those new to
+   *  it, by identity, leaving the rest attached. The same values change
    *  nothing. Every list is checked first: one that cannot be used throws
    *  an error naming each problem, and nothing changes. */
   setDefinitions(definitions: SessionDefinitions): void;
@@ -700,6 +720,7 @@ export function createEditor(
     icons: options.icons,
     rules: options.rules,
     commands: options.commands,
+    extensions: options.extensions,
   };
   let { shapes: givenShapes, commands } = usableDefinitions(given);
   const keymap: SessionKeymap =
@@ -889,11 +910,14 @@ export function createEditor(
       press || !hintFor
         ? null
         : hintAt(store.getState().doc, hoverTarget, hintPoint, labels);
+    // A finger panning the view moves nothing.
+    const dragging =
+      press?.moved === true && !press.dead && press.gesture !== touchGesture;
     const next = overlayOf(
       picture,
       selection,
       hover,
-      { ...parts, focus: walkAt, entered, hint },
+      { ...parts, focus: walkAt, entered, hint, dragging },
       viewport.get().zoom
     );
     if (sameOverlay(next, overlay)) return false;
@@ -921,6 +945,7 @@ export function createEditor(
   element.addEventListener('keydown', onKeyDown, { signal: abort.signal });
   element.addEventListener('keyup', onKeyUp, { signal: abort.signal });
   element.addEventListener('blur', onBlur, { signal: abort.signal });
+  element.addEventListener('focus', onFocus, { signal: abort.signal });
   element.addEventListener('pointerdown', onPointerDown, {
     signal: abort.signal,
   });
@@ -1008,11 +1033,12 @@ export function createEditor(
       notify();
     },
     bound(e) {
-      const action = keymap(e);
+      const key = keyIn(e);
+      const action = keymap(key);
       // A tool's key types into the one selected node instead, as typing
       // there always has.
       if (action?.type === 'tool' && textGesture.types()) return false;
-      return action !== null || keymap.find?.(e) != null;
+      return action !== null || keymap.find?.(key) != null;
     },
     labels: () => labels,
     toCanvas: (x, y) => viewport.toCanvas(x, y),
@@ -1059,8 +1085,12 @@ export function createEditor(
     canConnect: () => store.getState().policy.canConnect,
     allows: ability => policyAllows(store.getState().policy, ability),
     refuse,
-    addConnected: ask => connected.add(ask),
-    connectedGhost: (from, port) => connected.ghost(from, port),
+    portClicked: ask =>
+      connected.click({
+        ...ask,
+        input: pointerType === 'touch' ? 'touch' : 'pointer',
+      }),
+    portGhost: (from, port) => connected.ghost(from, port),
     requestNode: (ask, closed) =>
       connected.request(
         { ...ask, input: pointerType === 'touch' ? 'touch' : 'pointer' },
@@ -1099,7 +1129,7 @@ export function createEditor(
     refuse,
     announce: context.announce,
     reveal: box => revealBox(box),
-    openField: id => textGesture.open(id),
+    openField: (id, typed) => textGesture.open(id, typed),
     changed: context.changed,
   });
   const placing = gestures.find(isPlace)?.controls as PlaceControls;
@@ -2253,6 +2283,7 @@ export function createEditor(
       } catch {
         // The pointer is already gone.
       }
+      if (refreshOverlay()) notify();
     }
     pr.gesture.move?.(inputOf(e, viewport.toCanvas(e.clientX, e.clientY)));
   }
@@ -2274,6 +2305,7 @@ export function createEditor(
     // Edges still waiting for routes, or a hover that came meanwhile.
     if (waiting || hoverPending) schedule();
     refreshCursor();
+    if (pr.moved && refreshOverlay()) notify();
   }
 
   function onPressCancel(e: PointerEvent): void {
@@ -2660,9 +2692,69 @@ export function createEditor(
     return gestures.some(g => g !== press?.gesture && g.key?.(e, down));
   }
 
+  /** In a mind map, a key as the keymap reads it there, so the mind map's
+   *  own bindings apply; elsewhere the event itself. */
+  function keyIn(e: KeyboardEvent): KeyboardEvent | KeyInput {
+    if (!isMindMap(store.getState().doc)) return e;
+    // A plain record: a keyboard event's fields cannot be set over.
+    return {
+      key: e.key,
+      code: e.code,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey,
+      repeat: e.repeat,
+      target: e.target,
+      diagram: 'mindmap',
+    } as KeyInput;
+  }
+
+  /** Whether the last key down was Escape: in a mind map, whose Tab adds
+   *  a child, Tab then leaves the canvas as it does elsewhere. */
+  let escaped = false;
+  /** Whether a mind map has said how its keys go since the session
+   *  began. */
+  let saidMindMap = false;
+
+  function onFocus(): void {
+    if (destroyed || saidMindMap || !isMindMap(store.getState().doc)) return;
+    saidMindMap = true;
+    announcement = labels.mindMapKeys;
+    notify();
+  }
+
+  /** In a mind map with no topics, a typed character adds the first one
+   *  with its text started, as typing on a selected node edits it. */
+  function startEmptyMap(e: KeyboardEvent): boolean {
+    const st = store.getState();
+    if (st.doc.nodes.length > 0 || press || !textGesture.types()) return false;
+    if (!typesCharacter(e) || isEditableTarget(e.target)) return false;
+    const out = store.run(addChild, {}, { command: 'addChild' });
+    const id = store.getState().selection[0];
+    if (!out.ok || !out.changed || id === undefined) return false;
+    connected.name(id, e.key);
+    return true;
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented || destroyed) return;
-    const action = keymap(e);
+    const wasEscaped = escaped;
+    escaped = e.key === 'Escape';
+    if (
+      e.key === 'Tab' &&
+      wasEscaped &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      isMindMap(store.getState().doc)
+    )
+      return;
+    if (startEmptyMap(e)) {
+      e.preventDefault();
+      return;
+    }
+    const action = keymap(keyIn(e));
     const nudging = isNudge(action);
     // A key may open a text field over what was just moved; arrows only
     // move it again.
@@ -2683,7 +2775,11 @@ export function createEditor(
         WALKS[action.type]
       )
         e.preventDefault();
-    } else if (e.repeat && !isEditableTarget(e.target) && keymap.find?.(e))
+    } else if (
+      e.repeat &&
+      !isEditableTarget(e.target) &&
+      keymap.find?.(keyIn(e))
+    )
       e.preventDefault();
   }
 
@@ -2829,6 +2925,15 @@ export function createEditor(
           command: action.name,
         });
         if (out.ok && out.changed) sayCrossing();
+        // A topic added by key or control has its text opened once drawn.
+        const made = store.getState().selection[0];
+        if (
+          out.ok &&
+          out.changed &&
+          (entry.run === addChild || entry.run === addSibling) &&
+          made !== undefined
+        )
+          connected.name(made);
         return out.ok && out.changed;
       }
       case 'host': {
@@ -3198,10 +3303,32 @@ export function createEditor(
     toCanvas: (x, y) => viewport.toCanvas(x, y),
     perform,
     geometry: () => picture?.geometry ?? null,
+    onPortClick: (listener, opts) => connected.listenClicks(listener, opts),
   };
-  const detach = (options.extensions ?? []).map(attach =>
-    attach(element, store, extensionContext)
-  );
+  /** The extensions attached, in the order given, each with what takes
+   *  it off. */
+  let attached: { extension: EditorExtension; off: () => void }[] = [];
+  /** Attaches the extensions of `next` not attached yet and takes off
+   *  those it no longer holds, matched by identity. */
+  function attachExtensions(next: readonly EditorExtension[]): void {
+    const left = [...attached];
+    const kept: typeof attached = [];
+    for (const extension of next) {
+      const i = left.findIndex(a => a.extension === extension);
+      if (i >= 0) {
+        kept.push(left[i] as (typeof attached)[number]);
+        left.splice(i, 1);
+      } else
+        kept.push({
+          extension,
+          off: extension(element, store, extensionContext),
+        });
+    }
+    for (const a of left.reverse()) a.off();
+    attached = kept;
+  }
+  attachExtensions(given.extensions ?? []);
+  const detach: (() => void)[] = [];
   if (options.clipboard !== false)
     detach.push(
       attachClipboard(element, store, {
@@ -3277,13 +3404,37 @@ export function createEditor(
       if (destroyed) return 'pass';
       for (const g of gestures) {
         const reply = g.field?.(event);
-        if (reply) return reply;
+        if (!reply) continue;
+        // In a mind map Tab commits the text and then does what Tab does
+        // there: adds a child, with its text open.
+        if (
+          reply === 'handled' &&
+          event.type === 'key' &&
+          event.key === 'Tab' &&
+          !event.shift &&
+          !event.alt &&
+          !event.mod &&
+          !event.composing &&
+          isMindMap(store.getState().doc)
+        ) {
+          const action = keymap({
+            key: 'Tab',
+            shiftKey: false,
+            altKey: false,
+            ctrlKey: false,
+            metaKey: false,
+            diagram: 'mindmap',
+          });
+          if (action) perform(action, true);
+        }
+        return reply;
       }
       return 'pass';
     },
     destroy() {
       if (destroyed) return;
       for (const off of detach.reverse()) off();
+      attachExtensions([]);
       // A drag still going is taken back; a run of nudges is kept.
       if (current) perform({ type: 'escape' });
       commitNudge();
@@ -3357,9 +3508,11 @@ export function createEditor(
         redraw ||
         merged.rules !== given.rules ||
         merged.commands !== given.commands;
+      const extensionsChanged = merged.extensions !== given.extensions;
       given = merged;
       givenShapes = usable.shapes;
       commands = usable.commands;
+      if (extensionsChanged) attachExtensions(merged.extensions ?? []);
       if (redraw) retheme();
       else if (changed) notify();
     },
@@ -3405,6 +3558,7 @@ export function createEditor(
     },
     getNewNodeRequest: () => connected.get(),
     onNewNodeRequest: listener => connected.listen(listener),
+    onPortClick: (listener, opts) => connected.listenClicks(listener, opts),
     getPointerType: () => pointerType,
     focus: () => {
       if (!destroyed) element.focus({ preventScroll: true });

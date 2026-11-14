@@ -13,7 +13,10 @@
 // left to right and then everything else from the top, so messages come
 // in time order; a mind map reads its tree from the root, each branch
 // line just before the topic it leads to. Only what is drawn is reached:
-// hidden elements and the members of a collapsed frame are not.
+// hidden elements and the members of a collapsed frame are not. In a mind
+// map the directions follow the tree as drawn: outwards to the nearest
+// child, inwards to the parent, up and down to the nearest sibling drawn
+// that way, and only then to whatever is nearest.
 
 import type {
   DiagramDoc,
@@ -171,7 +174,7 @@ export function readingOrder(
       ...inRows(stops.filter(id => !heads.has(id)).map(item), rtl),
     ];
   }
-  if (doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')) {
+  if (isMindMap(doc)) {
     // The tree from each root, as the radial layout reads it.
     const drawn = new Set(g.edges.map(e => e.id));
     const leaving = new Map<Id, DiagramEdge[]>();
@@ -222,6 +225,72 @@ export function boxesOf(places: WalkPlaces): (id: Id) => Rect | undefined {
     const points = edges.get(id);
     return points ? edgeBox(id, points) : places.box(id);
   };
+}
+
+/** Whether `doc` is a mind map, drawn round its root: its own keys and
+ *  gestures apply.
+ *  @internal */
+export function isMindMap(doc: DiagramDoc): boolean {
+  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap');
+}
+
+/**
+ * In a mind map, where a move in direction `way` from node `here` goes by
+ * the tree: away from its parent to the child drawn nearest level with
+ * it, towards its parent to the parent, and up or down to the nearest
+ * sibling drawn that way on the same side. Undefined when the tree has
+ * nowhere that way, so the move goes to whatever is nearest.
+ */
+function treeStep(
+  doc: DiagramDoc,
+  places: WalkPlaces,
+  here: Id,
+  way: readonly [number, number]
+): Id | undefined {
+  const drawn = new Set(places.geometry.edges.map(e => e.id));
+  const nodes = new Set(places.geometry.nodes.map(n => n.id));
+  const kids = new Map<Id, Id[]>();
+  const up = new Map<Id, Id>();
+  for (const e of doc.edges) {
+    if (!drawn.has(e.id) || e.from === e.to || !nodes.has(e.to)) continue;
+    if (up.has(e.to) || !nodes.has(e.from)) continue;
+    up.set(e.to, e.from);
+    kids.set(e.from, [...(kids.get(e.from) ?? []), e.to]);
+  }
+  const parent = up.get(here);
+  const children = kids.get(here) ?? [];
+  const box = (id: Id) => places.box(id);
+  const a = box(here);
+  if (!a) return undefined;
+  const cx = (r: Rect) => r.x + r.w / 2;
+  const cy = (r: Rect) => r.y + r.h / 2;
+  const pb = parent === undefined ? undefined : box(parent);
+  const nearest = (ids: readonly Id[], keep: (b: Rect) => boolean) => {
+    let best: Id | undefined;
+    let d = Number.POSITIVE_INFINITY;
+    for (const id of ids) {
+      const b = box(id);
+      if (!b || !keep(b)) continue;
+      // The nearest level with it; of two as near, the first in order.
+      const dist = Math.abs(cy(b) - cy(a));
+      if (dist < d - 0.5) {
+        d = dist;
+        best = id;
+      }
+    }
+    return best;
+  };
+  if (way[0] !== 0) {
+    if (pb && Math.sign(cx(pb) - cx(a)) === way[0]) return parent;
+    return nearest(children, b => Math.sign(cx(b) - cx(a)) === way[0]);
+  }
+  if (parent === undefined || !pb) return undefined;
+  const side = Math.sign(cx(a) - cx(pb));
+  const sibs = (kids.get(parent) ?? []).filter(id => id !== here);
+  return nearest(
+    sibs,
+    b => Math.sign(cx(b) - cx(pb)) === side && (cy(b) - cy(a)) * way[1] > 0
+  );
 }
 
 const DIRECTIONS: Partial<Record<WalkMove, [number, number]>> = {
@@ -315,7 +384,9 @@ export function walkSelection(
     } else {
       const boxOf = boxesOf(places);
       const a = boxOf(here);
-      let best = Number.POSITIVE_INFINITY;
+      if (isMindMap(doc) && lookup(doc, here)?.kind === 'node')
+        to = treeStep(doc, places, here, way);
+      let best = to === undefined ? Number.POSITIVE_INFINITY : -1;
       for (const id of stops) {
         const b = id === here || !a ? undefined : boxOf(id);
         if (!a || !b) continue;

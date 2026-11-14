@@ -401,7 +401,7 @@ try {
 
   // With `placeOnDoubleClick` off, a double click on empty canvas adds
   // nothing and opens nothing.
-  console.log('\n-- a double click with placing off');
+  console.log('\n-- a double click with placing off, and starting text');
   await load('?nodouble');
   {
     const before = await nodeIds();
@@ -416,6 +416,31 @@ try {
       'with placeOnDoubleClick off a double click on empty canvas adds nothing',
       (await nodeIds()).length === before.length &&
         !(await exists('.drawsmith-text-field'))
+    );
+  }
+  // With `placeOnDoubleClick` 'text', a double click starts text.
+  await load('?doubletext');
+  {
+    const before = await nodeIds();
+    const spot = await emptyPoint();
+    await browser.mouse('move', spot);
+    for (const clickCount of [1, 2]) {
+      await browser.mouse('down', spot, { clickCount });
+      await browser.mouse('up', spot, { clickCount });
+    }
+    const opened = await until(
+      "!!document.querySelector('.drawsmith-text-field')",
+      3000
+    );
+    await browser.insertText('Started');
+    await press(KEYS.Enter);
+    const id = await added(before);
+    check(
+      "with placeOnDoubleClick 'text' a double click on empty canvas starts a text element",
+      opened &&
+        (await evaluate<string | undefined>(
+          `${STORE}.getState().doc.nodes.find(n => n.id === ${js(id ?? '')})?.shape`
+        )) === 'text'
     );
   }
 
@@ -632,7 +657,8 @@ try {
     );
 
     // A double click on empty canvas places the shape last added, here
-    // the rectangle, with its field open, as one undo step.
+    // the text element just placed with the text tool, with its field
+    // open, as one undo step.
     await settle();
     before = await nodeIds();
     const undoBefore = await evaluate<number>(
@@ -655,9 +681,9 @@ try {
       `${STORE}.getState().doc.nodes.find(n => n.id === ${js(doubled ?? '')}) ?? {}`
     );
     check(
-      `${tag}: a double click on empty canvas places the last shape with its field open, as one step`,
+      `${tag}: a double click on empty canvas places the last shape, text after the text tool, with its field open, as one step`,
       doubleOpened &&
-        (doubledNode.shape ?? 'rect') === 'rect' &&
+        doubledNode.shape === 'text' &&
         doubledNode.label === (state.rtl ? 'التالي' : 'Next') &&
         (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
           undoBefore + 1,
@@ -667,6 +693,55 @@ try {
       join(pictures, `editor-double-click-${tag}.png`),
       await browser.screenshot()
     );
+    await settle();
+
+    // The text tool dragged in from the rail, as the shapes are: a text
+    // element where it is let go, with its field open; left empty it goes
+    // again with no step; the drag does not arm the tool.
+    before = await nodeIds();
+    const stepsDrag = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await drag(await centreOf('[data-tool=text]'), await emptyPoint());
+    const dragField = await until(
+      "!!document.querySelector('.drawsmith-text-field')",
+      3000
+    );
+    await press(KEYS.Escape);
+    await until(
+      `document.querySelectorAll(${js(NODES)}).length === ${before.length}`,
+      3000
+    );
+    const emptyGone =
+      (await nodeIds()).length === before.length &&
+      (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+        stepsDrag;
+    await drag(await centreOf('[data-tool=text]'), await emptyPoint());
+    await until("!!document.querySelector('.drawsmith-text-field')", 3000);
+    await browser.insertText(state.rtl ? 'ملاحظة' : 'Note');
+    await press(KEYS.Enter);
+    const dropped = await added(before);
+    const droppedNode = await evaluate<{ shape?: string; label?: string }>(
+      `${STORE}.getState().doc.nodes.find(n => n.id === ${js(dropped ?? '')}) ?? {}`
+    );
+    check(
+      `${tag}: the text tool dragged in from the rail places text with its field open, an empty one going again with no step`,
+      dragField &&
+        emptyGone &&
+        droppedNode.shape === 'text' &&
+        droppedNode.label === (state.rtl ? 'ملاحظة' : 'Note') &&
+        (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+          stepsDrag + 1 &&
+        (await pressed('[data-tool=text]')) === 'false',
+      JSON.stringify({ dragField, emptyGone, droppedNode })
+    );
+    await settle();
+    await click(await centreOf('[data-tool=text]'));
+    check(
+      `${tag}: a click on the text tool still arms it`,
+      (await pressed('[data-tool=text]')) === 'true'
+    );
+    await press(KEYS.Escape);
     await settle();
 
     // Dragged in.
@@ -1942,6 +2017,90 @@ try {
       `${state.name}: no console errors while building a flow`,
       browser.errors.length === errorsBefore,
       browser.errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
+    );
+  }
+
+  // A mind map's topic: its context menu offers adding a child and a
+  // sibling, moving it in the tree and folding its branch, and the
+  // palette finds them with their keys; in English and Arabic, axe clean.
+  for (const state of [STATES[0], STATES[2]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    console.log(`\n-- a mind map's topic, ${tag}`);
+    await load(state.query);
+    await evaluate(
+      `${STORE}.load({ version: 1, kind: 'mindmap', nodes: [{ id: 'r', label: 'Plan' }, { id: 'a', label: 'Build' }, { id: 'a1', label: 'Tests' }, { id: 'a2', label: 'Docs' }, { id: 'b', label: 'Ship' }], edges: [{ id: 'ra', from: 'r', to: 'a' }, { id: 'aa1', from: 'a', to: 'a1' }, { id: 'aa2', from: 'a', to: 'a2' }, { id: 'rb', from: 'r', to: 'b' }] })`
+    );
+    await until(
+      `document.querySelectorAll(${js(NODES)}).length === 5`,
+      WAIT_MS
+    );
+    await Bun.sleep(400);
+    await rightClick(await nodeCentre('a1'));
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const rows = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${MENU} [data-command]`)})].filter(r => ['addChild', 'addSibling', 'indent', 'outdent', 'moveSibling', 'setCollapsed'].includes(r.dataset.command)).map(r => r.dataset.command + ':' + r.textContent.trim())`
+    );
+    const words = rows.join(' | ');
+    const arabic = /[\u0600-\u06ff]/;
+    check(
+      `${tag}: a topic's menu offers adding, moving and folding in its own words`,
+      rows.length === 7 &&
+        rows.every(r => (state.rtl ? arabic : /^[\w:]+:[A-Z]/).test(r)),
+      words
+    );
+    await browser.evaluate(AXE);
+    const menuAxe = await evaluate<string[]>(
+      `axe.run(document.querySelector(${js(MENU)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
+    );
+    check(
+      `${tag}: axe finds nothing in a topic's menu`,
+      menuAxe.length === 0,
+      menuAxe.join(', ')
+    );
+    await picture(`editor-${tag}-mindmap-menu`);
+    // Add a child from the menu: the new topic's text opens.
+    await click(await centreOf(`${MENU} [data-command=addChild]`));
+    const opened = await until(
+      "!!document.querySelector('.drawsmith-text-field')",
+      3000
+    );
+    const added = await evaluate<boolean>(
+      `${STORE}.getState().doc.edges.some(e => e.from === 'a1')`
+    );
+    check(
+      `${tag}: Add child from the menu adds one and opens its text`,
+      opened && added
+    );
+    await press(KEYS.Escape);
+    await Bun.sleep(200);
+    // The palette lists the same commands, with Tab for adding a child.
+    await click(await nodeCentre('b'));
+    await press(KEYS.K, MOD);
+    await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    const listed = await evaluate<{ ids: string[]; tab: string }>(
+      `(() => { const ids = ['addChild', 'addSibling', 'indent', 'outdent', 'setCollapsed'].filter(n => document.querySelector('[data-slot=command-item][data-id="command:' + n + '"]')); const t = document.querySelector('[data-slot=command-item][data-id="command:addChild"] [data-slot=command-shortcut]'); return { ids, tab: t ? t.textContent : '' }; })()`
+    );
+    // Rows fade in: axe reads their colours once they have.
+    await Bun.sleep(400);
+    const paletteAxe = await evaluate<string[]>(
+      `axe.run(document.querySelector(${js(DIALOG)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
+    );
+    await picture(`editor-${tag}-mindmap-palette`);
+    await press(KEYS.Escape);
+    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    check(
+      `${tag}: the palette lists the tree commands, Add child with Tab`,
+      listed.ids.length === 5 && /Tab|⇥/.test(listed.tab),
+      JSON.stringify(listed)
+    );
+    check(
+      `${tag}: axe finds nothing in the palette`,
+      paletteAxe.length === 0,
+      paletteAxe.join(', ')
     );
   }
 

@@ -27,6 +27,7 @@
     {
       "id": "idea-1",
       "backdrop": false,
+      "collapsed": false,
       "label": "Faster onboarding\n(2 weeks to 3 days)",
       "shape": "note",
       "x": 40,

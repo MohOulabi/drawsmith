@@ -4,6 +4,7 @@
    what only shapes the layout, and what is left out. */
 
 import type { EdgeLabelSizes, Size, Sizes } from '../geometry/types';
+import { foldedInto } from '../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -51,6 +52,9 @@ export interface Prepared {
   ends: Set<Id>;
   /** The position of each node in the document, for model order. */
   order: Map<Id, number>;
+  /** Nodes drawn as their text on a line with no box (a mind map's
+   *  leaves): a branch arrives at the line's near end. */
+  underline: Set<Id>;
 }
 
 /** Whether a document is a sequence diagram, which layered layout cannot
@@ -93,7 +97,10 @@ export function prepare(
   notes: LayoutNote[]
 ): Prepared {
   const given = new Map(sizes.nodes.map(s => [s.id, s]));
-  const nodes = doc.nodes.filter(n => !n.hidden);
+  // What a folded branch hides is not laid out, and a line to it ends on
+  // the folded node.
+  const folded = foldedInto(doc);
+  const nodes = doc.nodes.filter(n => !n.hidden && !folded.has(n.id));
   const nodeSize = new Map<Id, Size>();
   let missing = 0;
   for (const n of nodes) {
@@ -143,7 +150,14 @@ export function prepare(
   };
   for (const id of drawn) mark(id);
   for (const g of nodeGroup.values()) mark(g);
-  const flow = doc.edges.filter(e => e.variant !== 'message');
+  const flow: DiagramEdge[] = [];
+  for (const e of doc.edges) {
+    if (e.variant === 'message') continue;
+    const from = folded.get(e.from) ?? e.from;
+    const to = folded.get(e.to) ?? e.to;
+    if (from === e.from && to === e.to) flow.push(e);
+    else if (from !== to) flow.push({ ...e, from, to });
+  }
   const endOk = (id: Id) => nodeIds.has(id) || groupIds.has(id);
   for (const e of flow)
     if (endOk(e.from) && endOk(e.to)) {
@@ -181,5 +195,6 @@ export function prepare(
     labels,
     ends,
     order: new Map(doc.nodes.map((n, i) => [n.id, i])),
+    underline: new Set(sizes.nodes.filter(s => s.underline).map(s => s.id)),
   };
 }

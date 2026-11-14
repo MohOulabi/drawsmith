@@ -56,6 +56,8 @@ export interface Words {
   /** The workflow's delete, which keeps the flow joined, as a command
    *  palette lists it. */
   deleteSteps: string;
+  /** The button beside a selected step that adds the step after it. */
+  nextStep: string;
 }
 
 const EN: Words = {
@@ -193,6 +195,7 @@ const EN: Words = {
   autoLayout: 'Auto layout',
   opened: 'Workflow opened.',
   notOpened: 'That file is not a workflow.',
+  nextStep: 'Add next step',
   exportNote:
     "Pictures draw each step's icon and name; Mermaid lists what it cannot keep.",
   png: 'PNG picture',
@@ -345,6 +348,7 @@ const AR: Words = {
   autoLayout: 'تخطيط تلقائي',
   opened: 'تم فتح سير العمل.',
   notOpened: 'هذا الملف ليس سير عمل.',
+  nextStep: 'إضافة الخطوة التالية',
   exportNote: 'ترسم الصور أيقونة كل خطوة واسمها، وتذكر Mermaid ما لا تحفظه.',
   png: 'صورة PNG',
   deleteSteps: 'حذف مع إبقاء التسلسل متصلًا',

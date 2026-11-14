@@ -34,6 +34,11 @@ interface BindingFields {
   readonly repeat?: boolean;
   /** Only on this platform. Absent: on both. */
   readonly platform?: Platform;
+  /** Only in this kind of diagram: `mindmap` for a mind map's own keys
+   *  (Tab adds a child there). In such a diagram it wins over a binding
+   *  for every diagram on the same chord that comes before it. Absent: in
+   *  every diagram. */
+  readonly diagram?: 'mindmap';
 }
 
 /** Runs a command in the registry, with `args` when given. */
@@ -122,14 +127,22 @@ export function createKeymap(
   options: KeymapOptions
 ): Keymap {
   const { platform } = options;
-  // The binding in force for each chord: a later one wins.
+  // The binding in force for each chord, everywhere and in a mind map: a
+  // later one wins, and a binding for every diagram is in force in a mind
+  // map too, until one of its own comes after it.
   const map = new Map<string, KeyBinding>();
-  for (const b of bindings)
-    if (applies(b, platform)) map.set(chordId(b.keys, platform), b);
+  const mindmap = new Map<string, KeyBinding>();
+  for (const b of bindings) {
+    if (!applies(b, platform)) continue;
+    const id = chordId(b.keys, platform);
+    if (b.diagram === undefined) map.set(id, b);
+    mindmap.set(id, b);
+  }
   const results = new Map(bindings.map(b => [b, resultOf(b)]));
   const find = (e: KeyEventFields): KeyBinding | undefined => {
+    const m = e.diagram === 'mindmap' ? mindmap : map;
     for (const id of eventIds(e)) {
-      const b = map.get(id);
+      const b = m.get(id);
       if (b) return b;
     }
     return undefined;
@@ -142,13 +155,17 @@ export function createKeymap(
     if (e.repeat && !b.repeat) return null;
     return results.get(b) ?? null;
   };
+  /** Whether `b` is the binding in force for its chord where it applies. */
+  const inForce = (b: KeyBinding): boolean =>
+    (b.diagram === 'mindmap' ? mindmap : map).get(chordId(b.keys, platform)) ===
+    b;
   const shortcut = (command: string, args?: unknown): string | undefined =>
     bindings.find(
       b =>
         'command' in b &&
         b.command === command &&
         sameArgs(b.args, args) &&
-        map.get(chordId(b.keys, platform)) === b
+        inForce(b)
     )?.keys;
   const actionShortcut = (name: string): string | undefined =>
     bindings.find(
@@ -156,7 +173,7 @@ export function createKeymap(
         !('command' in b) &&
         bindingName(b) === name &&
         applies(b, platform) &&
-        map.get(chordId(b.keys, platform)) === b
+        inForce(b)
     )?.keys;
   return Object.assign(handler, {
     bindings,
@@ -247,7 +264,8 @@ export function findConflicts(
   const groups = new Map<string, KeyBinding[]>();
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
-    const id = chordId(b.keys, platform);
+    // A mind map's own binding meets only the others of a mind map.
+    const id = `${b.diagram ?? ''}|${chordId(b.keys, platform)}`;
     groups.set(id, [...(groups.get(id) ?? []), b]);
   }
   return [...groups.values()]

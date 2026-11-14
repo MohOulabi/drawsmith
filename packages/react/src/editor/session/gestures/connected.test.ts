@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, DiagramNode, Point } from '@drawsmith/core';
+import {
+  type DiagramDoc,
+  type DiagramNode,
+  type Point,
+  type ShapeDefinition,
+  shapeRegistry,
+} from '@drawsmith/core';
 import {
   type CanConnect,
   createDiagramStore,
   type DiagramStore,
 } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NewNodeRequest } from '../connected';
+import type { NewNodeRequest, PortClickRequest } from '../connected';
+import { connectedCopy } from '../connected-copy';
+import type { EditorExtension } from '../extension';
 import {
   createEditor,
   type EditorOptions,
@@ -78,6 +86,14 @@ async function open(
   await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
   return { store, editor };
+}
+
+/** Opens an editor with the connected copy attached. */
+function copying(
+  doc: DiagramDoc = DOC,
+  options: Partial<EditorOptions> = {}
+): Promise<{ store: DiagramStore; editor: EditorSession }> {
+  return open(doc, { extensions: [connectedCopy], ...options });
 }
 
 function screen(editor: EditorSession, p: Point): Point {
@@ -173,9 +189,138 @@ async function named(editor: EditorSession, id: string): Promise<void> {
   });
 }
 
-describe('a click on a connection point', () => {
-  it('adds a connected copy on that side as one undo step, selected with its field open', async () => {
+describe('a click on a connection point, without the connected copy', () => {
+  it('does nothing and shows no ghost', async () => {
     const { store, editor } = await open();
+    const p = onPoint(editor, 'a', 'right');
+    expect(
+      editor.getOverlay().connect?.ports.filter(q => q.hovered)
+    ).toHaveLength(1);
+    expect(editor.getOverlay().ghost).toBeNull();
+    const before = store.getState().doc;
+    click(editor, p);
+    expect(store.getState().doc).toBe(before);
+    expect(store.getState().history.undo).toHaveLength(0);
+  });
+
+  it('works out no ghost while the pointer is on a point', async () => {
+    const rect = shapeRegistry([]).get('rect');
+    const outline = vi.fn(rect.outline);
+    const card: ShapeDefinition = { ...rect, name: 'custom:card', outline };
+    const doc: DiagramDoc = {
+      ...DOC,
+      nodes: DOC.nodes.map(n => ({ ...n, shape: 'custom:card' })),
+    };
+    const { editor } = await open(doc, { shapes: [card] });
+    hover(editor, { x: 60, y: 30 });
+    outline.mockClear();
+    hover(editor, sidePoint(editor, 'a', 'bottom'));
+    expect(editor.getOverlay().ghost).toBeNull();
+    expect(outline).not.toHaveBeenCalled();
+    // With a listener that asks for it, the copy's outline is drawn.
+    outline.mockClear();
+    editor.onPortClick(() => {}, { ghost: true });
+    hover(editor, { x: 60, y: 30 });
+    hover(editor, sidePoint(editor, 'a', 'bottom'));
+    expect(editor.getOverlay().ghost).not.toBeNull();
+    expect(outline).toHaveBeenCalled();
+  });
+
+  it('still draws a line by a drag from the point', async () => {
+    const { store, editor } = await open();
+    drag(editor, onPoint(editor, 'a', 'right'), { x: 60, y: 430 });
+    expect(store.getState().doc.nodes).toHaveLength(2);
+    expect(store.getState().doc.edges).toMatchObject([
+      { from: 'a', to: 'b', fromPort: 'right' },
+    ]);
+  });
+
+  it('is reported to a listener, after the press, with no ghost unless asked', async () => {
+    const { store, editor } = await open();
+    const told: PortClickRequest[] = [];
+    let performed = false;
+    const off = editor.onPortClick(click => {
+      told.push(click);
+      // The press is over: a command can be performed at once.
+      if (told.length === 1)
+        performed = editor.perform({
+          type: 'command',
+          name: 'addConnectedNode',
+          args: { id: click.from.id, side: 'top' },
+        });
+    });
+    const p = onPoint(editor, 'a', 'bottom');
+    expect(editor.getOverlay().ghost).toBeNull();
+    click(editor, p);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({
+      from: { id: 'a', port: 'bottom' },
+      side: 'bottom',
+      input: 'pointer',
+    });
+    expect(told[0]?.at.x).toBeCloseTo(p.x);
+    expect(performed).toBe(true);
+    expect(node(store, 'n1')).toMatchObject({ x: 0, y: -116 });
+    off();
+    store.select([]);
+    click(editor, onPoint(editor, 'a', 'bottom'));
+    expect(told).toHaveLength(1);
+    expect(store.getState().doc.nodes).toHaveLength(3);
+  });
+
+  it('shows the ghost while a listener asked for it', async () => {
+    const { editor } = await open();
+    const off = editor.onPortClick(() => {}, { ghost: true });
+    onPoint(editor, 'a', 'bottom');
+    expect(editor.getOverlay().ghost?.box).toEqual({
+      x: 0,
+      y: 116,
+      w: 120,
+      h: 60,
+    });
+    off();
+    hover(editor, { x: 60, y: 30 });
+    onPoint(editor, 'a', 'bottom');
+    expect(editor.getOverlay().ghost).toBeNull();
+  });
+});
+
+describe('extensions changed in place', () => {
+  it('attach and take off by identity, keeping selection, history and view', async () => {
+    const { store, editor } = await open();
+    click(editor, onPoint(editor, 'a', 'right'));
+    expect(store.getState().doc.nodes).toHaveLength(2);
+    store.select(['b']);
+    const view = editor.viewport.get();
+    const taken: string[] = [];
+    const other: EditorExtension = () => {
+      taken.push('on');
+      return () => taken.push('off');
+    };
+    editor.setDefinitions({ extensions: [connectedCopy, other] });
+    expect(taken).toEqual(['on']);
+    // The same list again, or a new array of the same extensions, changes
+    // nothing attached.
+    editor.setDefinitions({ extensions: [connectedCopy, other] });
+    expect(taken).toEqual(['on']);
+    expect(store.getState().selection).toEqual(['b']);
+    expect(editor.viewport.get()).toEqual(view);
+    click(editor, onPoint(editor, 'a', 'right'));
+    expect(store.getState().doc.nodes).toHaveLength(3);
+    const steps = store.getState().history.undo.length;
+    editor.setDefinitions({ extensions: [other] });
+    expect(taken).toEqual(['on']);
+    click(editor, onPoint(editor, 'a', 'top'));
+    expect(store.getState().doc.nodes).toHaveLength(3);
+    expect(store.getState().history.undo).toHaveLength(steps);
+    editor.setDefinitions({ extensions: undefined });
+    expect(taken).toEqual(['on', 'off']);
+  });
+});
+
+describe('a click on a connection point, with the connected copy', () => {
+  it('adds a connected copy on that side as one undo step, selected with its field open', async () => {
+    const { store, editor } = await copying();
     click(editor, onPoint(editor, 'a', 'right'));
     const doc = store.getState().doc;
     expect(node(store, 'n1')).toEqual({
@@ -210,7 +355,7 @@ describe('a click on a connection point', () => {
   });
 
   it('is a click within the slop and a line beyond it', async () => {
-    const { store, editor } = await open();
+    const { store, editor } = await copying();
     click(editor, onPoint(editor, 'a', 'bottom'), 2);
     expect(store.getState().doc.nodes).toHaveLength(3);
     store.undo();
@@ -223,7 +368,7 @@ describe('a click on a connection point', () => {
   });
 
   it('makes one node from a double click, and opens its field again', async () => {
-    const { store, editor } = await open();
+    const { store, editor } = await copying();
     const p = onPoint(editor, 'a', 'right');
     click(editor, p);
     await named(editor, 'n1');
@@ -242,7 +387,7 @@ describe('a click on a connection point', () => {
   });
 
   it('typing names it, and the new node offers its own points for the next', async () => {
-    const { store, editor } = await open();
+    const { store, editor } = await copying();
     click(editor, onPoint(editor, 'a', 'right'));
     await named(editor, 'n1');
     editor.field({ type: 'input', value: 'Check' });
@@ -269,7 +414,7 @@ describe('a click on a connection point', () => {
   });
 
   it('shows a ghost where the node would go while the pointer is on the point', async () => {
-    const { editor } = await open();
+    const { editor } = await copying();
     onPoint(editor, 'a', 'bottom');
     const o = editor.getOverlay();
     expect(o.ghost?.box).toEqual({ x: 0, y: 116, w: 120, h: 60 });
@@ -296,7 +441,7 @@ describe('a click on a connection point', () => {
       allowed: false,
       reason: 'not here',
     });
-    const { store, editor } = await open(DOC, { canConnect });
+    const { store, editor } = await copying(DOC, { canConnect });
     click(editor, onPoint(editor, 'a', 'right'));
     expect(store.getState().doc).toBe(store.getState().doc);
     expect(store.getState().doc.nodes).toHaveLength(2);
@@ -305,7 +450,7 @@ describe('a click on a connection point', () => {
   });
 
   it('with the connect tool makes a copy and gives the pointer back', async () => {
-    const { store, editor } = await open();
+    const { store, editor } = await copying();
     editor.setTool(CONNECT_TOOL);
     click(editor, onPoint(editor, 'a', 'left'));
     expect(node(store, 'n1')).toMatchObject({ x: -160, y: 0 });
@@ -313,7 +458,7 @@ describe('a click on a connection point', () => {
   });
 
   it('is a tap for a finger, and a long press there asks for no menu', async () => {
-    const { store, editor } = await open();
+    const { store, editor } = await copying();
     editor.onContextMenu(() => {});
     store.select(['a']);
     runFrames();
@@ -333,7 +478,7 @@ describe('a click on a connection point', () => {
   });
 
   it('draws the node and its line in a diagram not routed while edited', async () => {
-    const { store, editor } = await open(DOC, { routeLimit: 0 });
+    const { store, editor } = await copying(DOC, { routeLimit: 0 });
     click(editor, onPoint(editor, 'a', 'bottom'));
     await named(editor, 'n1');
     expect(editor.getGeometry()?.edges.map(e => e.id)).toEqual(['e1']);

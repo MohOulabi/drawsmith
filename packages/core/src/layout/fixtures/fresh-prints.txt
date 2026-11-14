@@ -33,9 +33,9 @@ mermaid/messy/sequence-with-explanations.mmd a13388ee713bb89a
 mermaid/messy/stray-prose-lines.mmd 49640f25c67ca3e2
 mermaid/messy/truncated-stream.mmd 7cb164c50a9f0f54
 mermaid/messy/unclosed-subgraph.mmd e6ae59754281f160
-mermaid/mindmap/platform-engineering-shapes.mmd 7a9061576d703849
-mermaid/mindmap/product-launch.mmd 03396f34d395ef10
-mermaid/mindmap/rtl-ramadan-campaign.mmd ddd27cfd506404e1
+mermaid/mindmap/platform-engineering-shapes.mmd f279c09f17ace535
+mermaid/mindmap/product-launch.mmd f838c13c6529c67e
+mermaid/mindmap/rtl-ramadan-campaign.mmd 89d51e8f0f4bbd03
 mermaid/sequence/activation-shorthand.mmd 9e633fdab9f85c65
 mermaid/sequence/checkout-payment.mmd 01e26b0be1591630
 mermaid/sequence/ci-runner-lifecycle.mmd 455fa41302a3a0ee
@@ -51,7 +51,7 @@ json/er/saas-billing.json 61aa9d220f31ac67
 json/flowchart/architecture.json edcdec5a58a7cfff
 json/flowchart/saved-employee-onboarding.json a614b2530e132c9a
 json/flowchart/saved-hidden-elements.json 32b84911f707f6b1
-json/mindmap/product-launch.json 4326a42c958b316a
+json/mindmap/product-launch.json 31a33e6883d5bb18
 json/network/aws-three-tier.json 5e2fb579362e4309
 json/network/branch-office.json 6cbd87632918a417
 json/org/engineering-org.json bed522cb60008f1c

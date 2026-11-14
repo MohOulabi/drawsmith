@@ -38,6 +38,8 @@ export interface KeptCtx {
   /** Room between a node and its child further out. */
   gapBefore: (id: Id, fromRoot: boolean) => number;
   siblingGap: (depth: number) => number;
+  /** Every first-level branch on the first side (`DiagramDoc.oneSided`). */
+  oneSided: boolean;
 }
 
 /** One side of a placed tree, facing right, with the root's centre at
@@ -76,7 +78,7 @@ export function placeKept(
   const onFirst = new Map<Id, boolean>();
   for (const k of kids) {
     const b = was.get(k);
-    if (b) onFirst.set(k, b.x + b.w / 2 >= rx !== mirror);
+    if (b) onFirst.set(k, ctx.oneSided || b.x + b.w / 2 >= rx !== mirror);
   }
   let second = [...onFirst.values()].some(v => !v);
   let height = 0;
@@ -85,7 +87,7 @@ export function placeKept(
     const band = ctx.band.get(k) as number;
     let first = onFirst.get(k);
     if (first === undefined) {
-      first = !second && height <= tallest;
+      first = ctx.oneSided || (!second && height <= tallest);
       onFirst.set(k, first);
     }
     if (first) {

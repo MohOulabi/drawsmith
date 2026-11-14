@@ -147,15 +147,15 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/dropper.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/export.tsx",
           "type": "registry:component"
         },
         {
           "path": "src/components/icons/external.tsx",
-          "type": "registry:component"
-        },
-        {
-          "path": "src/components/icons/dropper.tsx",
           "type": "registry:component"
         },
         {
@@ -259,6 +259,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/reverse.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/scripts.tsx",
           "type": "registry:component"
         },
@@ -276,6 +280,10 @@
         },
         {
           "path": "src/components/icons/stop.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/straighten.tsx",
           "type": "registry:component"
         },
         {
@@ -783,7 +791,7 @@
       "name": "editor-parts",
       "type": "registry:component",
       "title": "Editor parts",
-      "description": "What the editor's parts share: a bar button with its tooltip and keys, a shape's preview drawn from the node it adds, an arrowhead's picture, the inspector's fields and sections, and the align, distribute and layout calls named in the editor's words.",
+      "description": "What the editor's parts share: a bar button with its tooltip and keys, a shape's preview drawn from the node it adds, an arrowhead's picture, the inspector's fields and sections, and the align, distribute and layout calls named in the editor's words, and the host through which what floats over the canvas is reached by one key.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
       "registryDependencies": [
         "@lineweight/editor-labels",
@@ -820,6 +828,10 @@
         },
         {
           "path": "src/components/editor/head-glyph.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/floating.ts",
           "type": "registry:component"
         }
       ]
@@ -924,6 +936,49 @@
         "@lineweight/editor-parts",
         "@lineweight/popover",
         "@lineweight/tool-rail",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "selection-bar",
+      "type": "registry:component",
+      "title": "Selection bar",
+      "description": "A small bar of actions that floats above the selection: the colour, a connected node, reverse and clear bends for a line, align and group for several, duplicate, delete and the context menu's rows, following the view through useAnchor.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/selection-bar.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/dropdown-menu",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/inspector",
+        "@lineweight/popover",
+        "@lineweight/portal-container",
+        "@lineweight/toolbar",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "hover-card",
+      "type": "registry:component",
+      "title": "Hover card",
+      "description": "A small card beside the element under the pointer, or the one the keyboard reached, after a moment: its name, kind and link, or what the host renders, following the view through useAnchor.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/hover-card.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/portal-container",
         "@lineweight/utils"
       ]
     },
@@ -1098,7 +1153,7 @@
       "type": "registry:block",
       "title": "Editor",
       "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control, and columns for lists and panels that collapse and open over the canvas when narrow.",
-      "dependencies": ["@drawsmith/react"],
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
           "path": "src/components/editor/editor-shell.tsx",
@@ -1114,11 +1169,13 @@
         "@lineweight/editor-parts",
         "@lineweight/editor-toolbar",
         "@lineweight/export-dialog",
+        "@lineweight/hover-card",
         "@lineweight/icons",
         "@lineweight/import-dialog",
         "@lineweight/lineweight-theme",
         "@lineweight/node-picker",
         "@lineweight/portal-container",
+        "@lineweight/selection-bar",
         "@lineweight/tool-rail",
         "@lineweight/tooltip",
         "@lineweight/utils",

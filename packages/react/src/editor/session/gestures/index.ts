@@ -4,6 +4,7 @@ import { createMarquee } from './marquee';
 import { createMove } from './move';
 import { createPan } from './pan';
 import { createPlace } from './place';
+import { createReparent } from './reparent';
 import { createResize } from './resize';
 import { createResizeSelection } from './resize-selection';
 import { createTextEdit } from './text';
@@ -38,6 +39,9 @@ export const GESTURES: readonly GestureFactory[] = [
   // Before moving, so a press on a line's middle label drags the label
   // once it moves; a click still selects the line.
   createLabelDrag,
+  // Before moving: in a mind map, whose places are the layout's, a drag
+  // takes a topic under another.
+  createReparent,
   createMove,
   createMarquee,
   createConnect,

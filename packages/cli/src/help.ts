@@ -7,7 +7,7 @@ Usage:
 
 Commands:
   render    Draw Mermaid files and Drawsmith documents as SVG files.
-  convert   Turn Mermaid into a Drawsmith document, or a document into Mermaid.
+  convert   Turn Mermaid or draw.io into a document, or a document into Mermaid.
   check     Check files for problems without writing anything.
   layout    Work out where every node goes and save it in the document.
   font add  Build a font file into a module a font set imports.
@@ -89,15 +89,18 @@ Examples:
   cat flow.mmd | drawsmith render - --colors light > flow.svg
 `;
 
-export const CONVERT_HELP: string = `drawsmith convert: turn Mermaid into a document, or a document into Mermaid.
+export const CONVERT_HELP: string = `drawsmith convert: Mermaid or draw.io to a document, a document to Mermaid.
 
 Usage:
   drawsmith convert --to <mermaid|json> [options] <files...>
 
-With --to json, Mermaid files become Drawsmith documents (flow.mmd gives
-flow.drawsmith.json). With --to mermaid, documents become Mermaid text
-(flow.drawsmith.json gives flow.mmd). Mermaid cannot hold everything a
-document can, so whatever is left out is listed as a warning.
+With --to json, Mermaid files and draw.io files become Drawsmith documents
+(flow.mmd gives flow.drawsmith.json, flow.drawio the same). With --to
+mermaid, documents become Mermaid text (flow.drawsmith.json gives flow.mmd),
+and draw.io files too, through the document. Neither Mermaid nor the
+document can hold everything draw.io can, and Mermaid cannot hold
+everything a document can, so whatever is left out is listed as a warning.
+A draw.io file's first page is read; the others are named in a warning.
 
 Options:
       --to <format>     mermaid or json. Required.
@@ -108,7 +111,7 @@ Options:
 
 Examples:
   drawsmith convert flow.mmd --to json > flow.drawsmith.json
-  drawsmith convert 'diagrams/*.drawsmith.json' --to mermaid --out mermaid
+  drawsmith convert 'diagrams/*.drawio' --to mermaid --out mermaid
 `;
 
 export const CHECK_HELP: string = `drawsmith check: look for problems without writing anything.

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ShapeName } from '@drawsmith/core';
+import type { Op } from '@drawsmith/core/edit';
 import {
   ariaKeys,
   Canvas,
@@ -39,6 +41,12 @@ import {
   type FindHost,
   FindHostContext,
 } from '@/components/editor/find';
+import {
+  createFloatingHost,
+  FLOATING_ACTION,
+  FloatingHostContext,
+} from '@/components/editor/floating';
+import { HoverCard } from '@/components/editor/hover-card';
 import { ImportDialog } from '@/components/editor/import-dialog';
 import {
   type EditorLabels,
@@ -46,6 +54,7 @@ import {
   useEditorLabels,
 } from '@/components/editor/labels';
 import { NodePicker } from '@/components/editor/node-picker';
+import { SelectionBar } from '@/components/editor/selection-bar';
 import { ToolRail } from '@/components/editor/tool-rail';
 import { ZoomControl } from '@/components/editor/zoom-control';
 import { PanelIcon } from '@/components/icons/panel';
@@ -121,18 +130,31 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The menu a right click, a long press, the ContextMenu key or
    *  Shift+F10 opens. */
   contextMenu?: SlotContent;
-  /** Whether a double click (or a double tap) on empty canvas, or on a
-   *  frame's body, places the shape last added in this editor (a
-   *  rectangle at first) centred there, in that frame, with its text field
-   *  open, as one undo step. Default true; false leaves such a double
-   *  click to the browser, as with no editor listening. */
-  placeOnDoubleClick?: boolean;
+  /** What a double click (or a double tap) on empty canvas, or on a
+   *  frame's body, places there, centred, in that frame, with its text
+   *  field open, as one undo step. `true` (the default): the shape last
+   *  added in this editor, a rectangle at first, text placed with the text
+   *  tool included. `'text'`: always a text element, as whiteboards and
+   *  draw.io start text there. A function: the node it gives for the
+   *  request, or nothing to place nothing this time. `false`: nothing, the
+   *  double click left to the browser as with no editor listening. */
+  placeOnDoubleClick?: DoubleClickPlacing;
   /** What a new line dropped on empty canvas offers to make there.
    *  Absent: a `NodePicker` of the rail's shapes. False: none, and such a
    *  drop makes nothing. */
   nodePicker?: SlotContent;
   /** The command palette, opened by Mod+K and by its button in the bar. */
   commandPalette?: SlotContent;
+  /** The bar of actions that floats by the selection: absent or false for
+   *  none (the default, since not every editor wants one), true for the
+   *  registry's `SelectionBar`, or an element of the host's own. While it
+   *  is on, Alt+F10 (the `focusFloating` host action) reaches it from the
+   *  canvas. */
+  selectionBar?: boolean | React.ReactNode;
+  /** The card that floats by an element under the pointer: absent or
+   *  false for none, true for the registry's `HoverCard`, or an element of
+   *  the host's own. While it is on, Alt+F10 reaches it too. */
+  hoverCard?: boolean | React.ReactNode;
   /** The diagram as text, shown in the canvas's place while the bar's
    *  switch is on. Absent, the switch is not shown. */
   textView?: React.ReactNode;
@@ -170,6 +192,18 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   style?: React.CSSProperties;
 }
 
+/** Whether an optional part is turned on. */
+function isOn(given: boolean | React.ReactNode): boolean {
+  return given !== undefined && given !== null && given !== false;
+}
+
+/** What a double click on empty canvas places: see
+ *  `EditorShellProps.placeOnDoubleClick`. */
+export type DoubleClickPlacing =
+  | boolean
+  | 'text'
+  | ((request: DoubleClickRequest) => NodeSpec | null | undefined);
+
 /** What to draw in a slot: the host's, the shell's, or nothing. */
 function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   if (given === false || given === null) return null;
@@ -177,10 +211,12 @@ function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   return given;
 }
 
-/** The host's keys with F6 and Shift+F6 bound to the region actions,
+/** The host's keys with F6 and Shift+F6 bound to the region actions, and
+ *  with parts floating over the canvas Alt+F10 bound to reaching them,
  *  unless the host bound those actions to keys of its own. */
 function withRegionKeys(
-  bindings: EditorRootProps['bindings']
+  bindings: EditorRootProps['bindings'],
+  floating: boolean
 ): (defaults: readonly KeyBinding[]) => readonly KeyBinding[] {
   return defaults => {
     const list =
@@ -201,6 +237,11 @@ function withRegionKeys(
       add.push({
         keys: 'Shift+F6',
         action: { type: 'host', name: PREVIOUS_REGION_ACTION },
+      });
+    if (floating && !bound(FLOATING_ACTION))
+      add.push({
+        keys: 'Alt+F10',
+        action: { type: 'host', name: FLOATING_ACTION },
       });
     return add.length ? [...list, ...add] : list;
   };
@@ -273,51 +314,74 @@ const CANVAS_GROUND = {
 } as React.CSSProperties;
 
 /** The shape a double click places before any other has been added. */
-const FIRST_SHAPE = 'rect';
+const FIRST_SHAPE: ShapeName = 'rect';
 
-/** The shapes a double click never repeats: a text element has the text
- *  tool, and these mean something only in a kind of diagram. */
+/** The shapes a double click never repeats: they mean something only in
+ *  a kind of diagram, or with something else given. */
 const NOT_REPEATED: ReadonlySet<string> = new Set([
-  'text',
   'icon',
   'lifeline',
   'fragment',
 ]);
 
+/** The shape a double click repeats after `ops` were applied by a person,
+ *  given the one it repeated before: the last node added, by any way. */
+export function rememberedShape(
+  previous: ShapeName,
+  ops: readonly Op[]
+): ShapeName {
+  let shape = previous;
+  for (const op of ops)
+    if (op.op === 'add' && op.node) {
+      const added = op.node.shape ?? FIRST_SHAPE;
+      if (!NOT_REPEATED.has(added)) shape = added;
+    }
+  return shape;
+}
+
+/** The node a double click places, as `placing` says, given the shape
+ *  last added; null to place nothing. */
+export function doubleClickNode(
+  placing: DoubleClickPlacing,
+  request: DoubleClickRequest,
+  last: ShapeName
+): NodeSpec | null {
+  if (placing === false) return null;
+  if (typeof placing === 'function') return placing(request) ?? null;
+  return { shape: placing === 'text' ? 'text' : last };
+}
+
 /**
- * Places the shape last added in this editor where empty canvas is double
- * clicked, with its text field open, unless `on` is false. A read-only
- * editor places nothing.
+ * Places what `placing` says where empty canvas is double clicked, with
+ * its text field open. A read-only editor places nothing.
  */
-function usePlaceOnDoubleClick(on: boolean): void {
+function usePlaceOnDoubleClick(placing: DoubleClickPlacing): void {
   const store = useDiagramStore();
   const session = useEditorSession();
-  const last = React.useRef<NodeSpec['shape']>(FIRST_SHAPE);
+  const last = React.useRef<ShapeName>(FIRST_SHAPE);
   // The shape of each node a person adds, by any way: a palette, a key,
   // a paste, a double click.
   React.useEffect(
     () =>
       store.onOps(event => {
-        if (event.source !== 'user') return;
-        for (const op of event.ops)
-          if (op.op === 'add' && op.node) {
-            const shape = op.node.shape ?? FIRST_SHAPE;
-            if (!NOT_REPEATED.has(shape)) last.current = shape;
-          }
+        if (event.source === 'user')
+          last.current = rememberedShape(last.current, event.ops);
       }),
     [store]
   );
+  // A host's function is read when the double click comes, so a new one
+  // on each render does not listen afresh.
+  const choice = React.useRef(placing);
+  choice.current = placing;
   const place = React.useCallback(
     (request: DoubleClickRequest) => {
       if (store.getState().policy.readOnly) return;
-      session?.place.add(
-        { shape: last.current },
-        { at: request.at, field: true }
-      );
+      const spec = doubleClickNode(choice.current, request, last.current);
+      if (spec) session?.place.add(spec, { at: request.at, field: true });
     },
     [store, session]
   );
-  useDoubleClick(on ? place : undefined);
+  useDoubleClick(placing === false ? undefined : place);
 }
 
 /** The order F6 moves through the regions. */
@@ -330,7 +394,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const store = useDiagramStore();
   const { keymap, platform } = useKeymap();
   const place = usePlace();
-  usePlaceOnDoubleClick(props.placeOnDoubleClick !== false);
+  usePlaceOnDoubleClick(props.placeOnDoubleClick ?? true);
   const id = React.useId();
   const box = React.useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = React.useState(false);
@@ -477,6 +541,19 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const view = useViewport();
   useKeyAction(FIT_ACTION, () => view.fit());
 
+  // What floats over the canvas is reached from it by one key, in turn,
+  // and gives focus back to it.
+  const sessionNow = React.useRef(session);
+  sessionNow.current = session;
+  const floating = React.useMemo(
+    () => createFloatingHost({ focus: () => sessionNow.current?.focus() }),
+    []
+  );
+  useKeyAction(FLOATING_ACTION, () => {
+    floating.next();
+    return true;
+  });
+
   // Elsewhere the same bindings are read from the keymap by hand.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented) return;
@@ -588,171 +665,185 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   ));
   const zoom = slotOf(props.zoomControl, () => <ZoomControl />);
 
+  const optional = (
+    given: boolean | React.ReactNode,
+    made: () => React.ReactNode
+  ) => (!isOn(given) ? null : given === true ? made() : given);
   return (
-    <FindHostContext.Provider value={findHost}>
-      {/* Every region's keys bubble here; the regions themselves are the
+    <FloatingHostContext.Provider value={floating}>
+      <FindHostContext.Provider value={findHost}>
+        {/* Every region's keys bubble here; the regions themselves are the
           controls. */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
-      <div
-        ref={box}
-        data-slot='editor-frame'
-        data-narrow={narrow || undefined}
-        className='@container/editor flex size-full min-h-0 flex-col'
-        onKeyDown={onKeyDown}
-        onKeyDownCapture={e => {
-          // Escape lets go of an armed shape wherever focus is, even when a
-          // tooltip that was open took the key first.
-          if (e.key === 'Escape' && place.placing) place.cancel();
-        }}
-      >
-        {props.header}
-        {toolbar !== null ? (
-          <div
-            data-slot='editor-region'
-            data-editor-region='toolbar'
-            className='shrink-0'
-          >
-            {toolbar}
-          </div>
-        ) : null}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
         <div
-          className={cn(
-            'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
-            'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
-          )}
+          ref={box}
+          data-slot='editor-frame'
+          data-narrow={narrow || undefined}
+          className='@container/editor flex size-full min-h-0 flex-col'
+          onKeyDown={onKeyDown}
+          onKeyDownCapture={e => {
+            // Escape lets go of an armed shape wherever focus is, even when a
+            // tooltip that was open took the key first.
+            if (e.key === 'Escape' && place.placing) place.cancel();
+          }}
         >
-          {rail !== null ? (
+          {props.header}
+          {toolbar !== null ? (
             <div
               data-slot='editor-region'
-              data-editor-region='rail'
-              className='flex min-h-0 [grid-area:rail]'
+              data-editor-region='toolbar'
+              className='shrink-0'
             >
-              {rail}
+              {toolbar}
             </div>
           ) : null}
-          {hasLists ? (
-            <section
-              id={listsId}
-              data-slot='editor-region'
-              data-editor-region='lists'
-              data-state={listsShown ? 'open' : 'closed'}
-              aria-label={words.lists}
-              tabIndex={-1}
-              hidden={!listsShown}
-              data-over={(narrow && listsShown) || undefined}
-              className={cn(
-                'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
-                '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
-                rail === null && '@max-[720px]/editor:start-0'
-              )}
-            >
-              {props.lists}
-            </section>
-          ) : null}
           <div
-            data-slot='editor-region'
-            data-editor-region='canvas'
-            className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
-            onPointerDown={() => {
-              if (over) setOver(null);
-            }}
+            className={cn(
+              'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
+              'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
+            )}
           >
-            <Canvas
-              ref={props.ref}
-              // The canvas sits on the page's ground, as paper on a desk; the
-              // diagram's own surfaces stay raised. The drawing's ground is
-              // set to it, not painted over it, so what the engine draws in
-              // the ground's colour (the backing of a line's label, of a frame
-              // title) matches what is around it, with the grid on or off.
-              className='size-full'
-              style={CANVAS_GROUND}
-              {...(props.icons ? { icons: props.icons } : {})}
-              {...(props.onViewportChange
-                ? { onViewportChange: props.onViewportChange }
-                : {})}
-              {...(props.onClipboard ? { onClipboard: props.onClipboard } : {})}
-              {...(props.renderNode ? { renderNode: props.renderNode } : {})}
-              {...(props.renderEdgeLabel
-                ? { renderEdgeLabel: props.renderEdgeLabel }
-                : {})}
-              {...(props.renderEndLabel
-                ? { renderEndLabel: props.renderEndLabel }
-                : {})}
-              {...(props.renderFrameTitle
-                ? { renderFrameTitle: props.renderFrameTitle }
-                : {})}
-              {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
-            />
-            {zoom !== null ? (
+            {rail !== null ? (
               <div
-                data-slot='editor-corner'
-                data-corner='zoom'
-                className='absolute start-4 bottom-4 z-10'
+                data-slot='editor-region'
+                data-editor-region='rail'
+                className='flex min-h-0 [grid-area:rail]'
               >
-                {zoom}
+                {rail}
               </div>
             ) : null}
-            {props.minimap ? (
-              <div
-                data-slot='editor-corner'
-                data-corner='minimap'
-                className='absolute end-4 bottom-4 z-10'
-              >
-                {props.minimap}
-              </div>
-            ) : null}
-            {textShown ? (
+            {hasLists ? (
               <section
-                data-slot='editor-text-view'
-                aria-label={labels.canvas}
-                className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
+                id={listsId}
+                data-slot='editor-region'
+                data-editor-region='lists'
+                data-state={listsShown ? 'open' : 'closed'}
+                aria-label={words.lists}
+                tabIndex={-1}
+                hidden={!listsShown}
+                data-over={(narrow && listsShown) || undefined}
+                className={cn(
+                  'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
+                  '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
+                  rail === null && '@max-[720px]/editor:start-0'
+                )}
               >
-                {props.textView}
+                {props.lists}
+              </section>
+            ) : null}
+            <div
+              data-slot='editor-region'
+              data-editor-region='canvas'
+              className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
+              onPointerDown={() => {
+                if (over) setOver(null);
+              }}
+            >
+              <Canvas
+                ref={props.ref}
+                // The canvas sits on the page's ground, as paper on a desk; the
+                // diagram's own surfaces stay raised. The drawing's ground is
+                // set to it, not painted over it, so what the engine draws in
+                // the ground's colour (the backing of a line's label, of a frame
+                // title) matches what is around it, with the grid on or off.
+                className='size-full'
+                style={CANVAS_GROUND}
+                {...(props.icons ? { icons: props.icons } : {})}
+                {...(props.onViewportChange
+                  ? { onViewportChange: props.onViewportChange }
+                  : {})}
+                {...(props.onClipboard
+                  ? { onClipboard: props.onClipboard }
+                  : {})}
+                {...(props.renderNode ? { renderNode: props.renderNode } : {})}
+                {...(props.renderEdgeLabel
+                  ? { renderEdgeLabel: props.renderEdgeLabel }
+                  : {})}
+                {...(props.renderEndLabel
+                  ? { renderEndLabel: props.renderEndLabel }
+                  : {})}
+                {...(props.renderFrameTitle
+                  ? { renderFrameTitle: props.renderFrameTitle }
+                  : {})}
+                {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
+              />
+              {zoom !== null ? (
+                <div
+                  data-slot='editor-corner'
+                  data-corner='zoom'
+                  className='absolute start-4 bottom-4 z-10'
+                >
+                  {zoom}
+                </div>
+              ) : null}
+              {props.minimap ? (
+                <div
+                  data-slot='editor-corner'
+                  data-corner='minimap'
+                  className='absolute end-4 bottom-4 z-10'
+                >
+                  {props.minimap}
+                </div>
+              ) : null}
+              {textShown ? (
+                <section
+                  data-slot='editor-text-view'
+                  aria-label={labels.canvas}
+                  className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
+                >
+                  {props.textView}
+                </section>
+              ) : null}
+            </div>
+            {hasPanels ? (
+              <section
+                id={panelsId}
+                data-slot='editor-region'
+                data-editor-region='panels'
+                data-state={panelsShown ? 'open' : 'closed'}
+                aria-label={words.panels}
+                tabIndex={-1}
+                hidden={!panelsShown}
+                data-over={(narrow && panelsShown) || undefined}
+                className={cn(
+                  'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
+                  '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
+                )}
+              >
+                {props.panels}
               </section>
             ) : null}
           </div>
-          {hasPanels ? (
-            <section
-              id={panelsId}
-              data-slot='editor-region'
-              data-editor-region='panels'
-              data-state={panelsShown ? 'open' : 'closed'}
-              aria-label={words.panels}
-              tabIndex={-1}
-              hidden={!panelsShown}
-              data-over={(narrow && panelsShown) || undefined}
-              className={cn(
-                'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
-                '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
-              )}
-            >
-              {props.panels}
-            </section>
+          {slotOf(props.contextMenu, () => (
+            <EditorContextMenu />
+          ))}
+          {slotOf(props.nodePicker, () => (
+            <NodePicker />
+          ))}
+          {palette}
+          {ownExport ? (
+            <ExportDialog
+              open={exportOpen}
+              onOpenChange={setExportOpen}
+              {...(props.exporters ? { exporters: props.exporters } : {})}
+              {...(props.exportFileName
+                ? { fileName: props.exportFileName }
+                : {})}
+            />
           ) : null}
+          {ownImport ? (
+            <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+          ) : null}
+          {optional(props.selectionBar, () => (
+            <SelectionBar />
+          ))}
+          {optional(props.hoverCard, () => (
+            <HoverCard />
+          ))}
+          {props.children}
         </div>
-        {slotOf(props.contextMenu, () => (
-          <EditorContextMenu />
-        ))}
-        {slotOf(props.nodePicker, () => (
-          <NodePicker />
-        ))}
-        {palette}
-        {ownExport ? (
-          <ExportDialog
-            open={exportOpen}
-            onOpenChange={setExportOpen}
-            {...(props.exporters ? { exporters: props.exporters } : {})}
-            {...(props.exportFileName
-              ? { fileName: props.exportFileName }
-              : {})}
-          />
-        ) : null}
-        {ownImport ? (
-          <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
-        ) : null}
-        {props.children}
-      </div>
-    </FindHostContext.Provider>
+      </FindHostContext.Provider>
+    </FloatingHostContext.Provider>
   );
 }
 
@@ -827,7 +918,11 @@ export function EditorShell(props: EditorShellProps): React.JSX.Element {
     className,
     style,
   } = props;
-  const keys = React.useMemo(() => withRegionKeys(bindings), [bindings]);
+  const floating = isOn(props.selectionBar) || isOn(props.hoverCard);
+  const keys = React.useMemo(
+    () => withRegionKeys(bindings, floating),
+    [bindings, floating]
+  );
   const mode = useThemeOf(colors);
   const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
   return (

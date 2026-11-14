@@ -241,3 +241,49 @@ describe('a backdrop, written out', () => {
     ]);
   });
 });
+
+describe('a mind map with a folded branch, written out', () => {
+  it('keeps the tree and its look, and warns once that the fold is lost', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'mindmap',
+      oneSided: true,
+      nodes: [
+        { id: 'node:0', label: 'Root' },
+        { id: 'node:1', label: 'Plain', collapsed: true },
+        { id: 'node:2', label: 'Under it' },
+        { id: 'r', label: 'Rounded', shape: 'round' },
+      ],
+      edges: [
+        { id: 'link:0', from: 'node:0', to: 'node:1', toHead: 'none' },
+        { id: 'link:1', from: 'node:1', to: 'node:2', toHead: 'none' },
+        { id: 'link:2', from: 'node:0', to: 'r', toHead: 'none' },
+      ],
+    };
+    const written = toMermaid(doc);
+    expect(written.text).toBe(
+      [
+        'mindmap',
+        '  Root',
+        '    Plain',
+        '      Under it',
+        '    r("Rounded")',
+        '',
+      ].join('\n')
+    );
+    expect(
+      written.warnings
+        .filter(w => w.code === 'dropped')
+        .map(w => [w.message.split(' cannot')[0], w.id])
+    ).toEqual([
+      ['Branches on one side', undefined],
+      ['A folded branch', 'node:1'],
+    ]);
+    const again = fromMermaid(written.text);
+    if (again.status !== 'ok') throw new Error(again.status);
+    expect(differences(doc, again.doc)).toEqual([
+      'oneSided: true -> undefined',
+      'node node:1.collapsed: true -> undefined',
+    ]);
+  });
+});

@@ -27,11 +27,13 @@ import { linkId } from './ids';
 import type { Warnings } from './warnings';
 
 /** Each Mermaid shape's nearest shape in the catalogue. Mermaid draws bare
- *  text as a box with only its bottom edge; a rounded box stands in for it,
- *  as the look of a plain node. The bang, a burst, has no counterpart: the
- *  star is too small inside to hold a label, so it is a speech bubble. */
-const SHAPES: Record<MindmapShape, BuiltinShape> = {
-  default: 'round',
+ *  text as a box with only its bottom edge, which is a mind map's own look
+ *  for a topic that names no shape (a leaf on a line, a first-level branch
+ *  as a pill), so bare text names none. The bang, a burst, has no
+ *  counterpart: the star is too small inside to hold a label, so it is a
+ *  speech bubble. */
+const SHAPES: Record<MindmapShape, BuiltinShape | undefined> = {
+  default: undefined,
   square: 'rect',
   rounded: 'round',
   circle: 'circle',
@@ -109,11 +111,9 @@ export function mindmapToDoc(d: MindmapDiagram, w: Warnings): DiagramDoc {
     }
     used.add(id);
     ids.push(id);
-    const node: DiagramNode = {
-      id,
-      label: plain(say, n.label as Label),
-      shape: SHAPES[n.shape],
-    };
+    const node: DiagramNode = { id, label: plain(say, n.label as Label) };
+    const shape = SHAPES[n.shape];
+    if (shape !== undefined) node.shape = shape;
     if (n.shape === 'bang')
       say(
         'approximate-shape',

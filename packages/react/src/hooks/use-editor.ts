@@ -161,7 +161,8 @@ export interface PlaceValue {
    *  drags rather than scrolls. */
   begin(
     spec: NodeSpec,
-    event: PointerEvent | { nativeEvent: PointerEvent }
+    event: PointerEvent | { nativeEvent: PointerEvent },
+    options?: Pick<PlaceOptions, 'field'>
   ): void;
   /** Adds `spec` in the middle of what is in view without a pointer, or
    *  centred on `options.at`, selects it and gives the canvas focus, so
@@ -181,10 +182,11 @@ export function usePlace(): PlaceValue {
     () => ({
       placing,
       arm: spec => editor?.place.arm(spec),
-      begin: (spec, event) =>
+      begin: (spec, event, options) =>
         editor?.place.begin(
           spec,
-          'nativeEvent' in event ? event.nativeEvent : event
+          'nativeEvent' in event ? event.nativeEvent : event,
+          options
         ),
       add: (spec, options) => editor?.place.add(spec, options) ?? null,
       cancel: () => editor?.place.cancel(),

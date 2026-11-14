@@ -423,6 +423,28 @@ try {
   await until('!!document.querySelector("[data-slot=import-summary]")', 3000);
   await closeFloating();
 
+  // The parts that float over the canvas: the bar for each kind of
+  // selection, and a card with a link.
+  check(
+    'the editor page loads with the bar and the cards',
+    await open('?bar&cards')
+  );
+  await evaluate(`${SESSION}.viewport.fit()`);
+  await Bun.sleep(300);
+  for (const ids of [['ship'], ['link:4'], ['cart', 'ship']]) {
+    await page.select(...ids);
+    await until('!!document.querySelector("[data-slot=selection-bar]")', 3000);
+  }
+  await evaluate(
+    `${SESSION}.perform({ type: 'command', name: 'styleSelection', args: { ids: ['ship'], style: { link: 'https://example.com/ship' } } })`
+  );
+  await evaluate(`${STORE}.clearSelection()`);
+  const ship = await page.nodeCentre('ship');
+  await browser.mouse('move', { x: ship.x - 5, y: ship.y - 5 });
+  await browser.mouse('move', ship);
+  await until('!!document.querySelector("[data-slot=hover-card-link]")', 3000);
+  await browser.mouse('move', await page.emptyPoint());
+
   // A narrow editor, with a column open over the canvas.
   await browser.setScreen({ width: 640, height: 800, scale: 1, mobile: false });
   await until(

@@ -44,6 +44,10 @@
       "description": "The layout algorithm to run when positions are missing or the user asks for a re-layout: `layered` (a graph in layers), `radial` (a mind map round its root) or `tree` (a tidy tree in rows, the lines to the children of one parent sharing a trunk). Absent: `radial` for mind maps, `tree` for org charts whose every node has at most one parent and no cycle, `layered` otherwise.",
       "$ref": "#/$defs/LayoutName"
     },
+    "oneSided": {
+      "description": "Radial documents (mind maps): every branch grows to one side of the root, the right (the left with `direction: 'RL'`), as a logic chart does. Absent: false, the branches are shared between both sides.",
+      "type": "boolean"
+    },
     "background": {
       "description": "Canvas background, drawn in the editor and in exports. Absent: the theme's background.",
       "$ref": "#/$defs/Color"
@@ -442,6 +446,10 @@
         },
         "backdrop": {
           "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
+          "type": "boolean"
+        },
+        "collapsed": {
+          "description": "Folded: in a tree document (a mind map, or a document laid out as a tree), the node's descendants are not laid out or drawn, and the node shows how many it hides; a line from outside to a hidden node ends on the folded node. Ignored in other documents. Absent: false, the branch is open.",
           "type": "boolean"
         },
         "stem": {

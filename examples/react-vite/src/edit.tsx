@@ -8,7 +8,9 @@ import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
   Canvas,
   type CanvasHandle,
+  connectedCopy,
   describeSelection,
+  type EditorExtension,
   EditorRoot,
   type NodeSpec,
   stepLabel,
@@ -28,6 +30,10 @@ import {
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root as ReactRoot } from 'react-dom/client';
 import { EDIT_SAMPLES } from './edit-samples';
+
+/** A click on a node's connection point adds a connected copy of it. Kept
+ *  as one array, so the editor never sees a changed list. */
+const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
 /** The page follows the reader's light or dark setting. */
 function usePageTheme(): void {
@@ -355,7 +361,7 @@ function EditPage() {
   // `EditorRoot`, so the hooks reach its session; a second canvas has an `EditorRoot`
   // of its own.
   return (
-    <EditorRoot store={first}>
+    <EditorRoot store={first} extensions={EXTENSIONS}>
       <div className='edit-page'>
         <header className='bar'>
           <div className='brand'>
@@ -381,7 +387,9 @@ function EditPage() {
         <main className={TWO ? 'edit-main two' : 'edit-main'}>
           {canvas(0)}
           {stores[1] ? (
-            <EditorRoot store={stores[1]}>{canvas(1)}</EditorRoot>
+            <EditorRoot store={stores[1]} extensions={EXTENSIONS}>
+              {canvas(1)}
+            </EditorRoot>
           ) : null}
         </main>
       </div>

@@ -67,7 +67,7 @@ export type HeadName =
 
 /** What the import dialog found, for its sentence. */
 export interface ImportFound {
-  readonly format: 'mermaid' | 'json';
+  readonly format: 'mermaid' | 'json' | 'drawio';
   /** The diagram's type, already in the interface's words. */
   readonly kind: string;
   readonly nodes: number;
@@ -132,6 +132,10 @@ export interface EditorLabels {
   readonly connectRight: string;
   readonly connectLeft: string;
   readonly connectAbove: string;
+  /** A tree's topic moved one place earlier or later among its
+   *  siblings: up or down, as they are drawn. */
+  readonly moveEarlier: string;
+  readonly moveLater: string;
   readonly connectBelow: string;
   readonly searchShapes: string;
   readonly noShapes: string;
@@ -423,6 +427,9 @@ export interface EditorLabels {
    *  document's `kind`). */
   diagramKind(kind: string): string;
   importUnsupported(keyword: string): string;
+  /** XML that is not a draw.io diagram; `root` is its first element's
+   *  name. */
+  importOtherXml(root: string): string;
   readonly importInvalid: string;
   readonly importTooLarge: string;
   readonly importNothing: string;
@@ -441,6 +448,14 @@ export interface EditorLabels {
   foundAt(at: number, n: number): string;
   /** What the list says when no element holds what is typed. */
   foundNothing(query: string): string;
+  /** The bar that floats by the selection: its name, the button that
+   *  opens the context menu's rows, and the one that opens the aligns. */
+  readonly selectionBar: string;
+  readonly moreActions: string;
+  readonly align: string;
+  /** The card that floats by an element under the pointer, named for the
+   *  element. */
+  elementCard(name: string): string;
 }
 
 /** The interface's own English. */
@@ -494,6 +509,8 @@ export const EDITOR_LABELS: EditorLabels = {
   connectRight: 'Add connected node to the right',
   connectLeft: 'Add connected node to the left',
   connectAbove: 'Add connected node above',
+  moveEarlier: 'Move up among siblings',
+  moveLater: 'Move down among siblings',
   connectBelow: 'Add connected node below',
   searchShapes: 'Search shapes',
   noShapes: 'No shape has that name.',
@@ -754,12 +771,12 @@ export const EDITOR_LABELS: EditorLabels = {
   import: 'Import',
   importTitle: 'Import a diagram',
   importDescription:
-    'Paste Mermaid or Drawsmith JSON, drop a file here, or choose one.',
-  importText: 'Mermaid or JSON',
+    'Paste Mermaid, Drawsmith JSON or a draw.io diagram, drop a file here, or choose one.',
+  importText: 'Mermaid, JSON or draw.io',
   importFile: 'Choose a file',
   importDrop: 'Drop the file to read it',
   importFound: f =>
-    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
+    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
   diagramKind: kind =>
     ({
       flowchart: 'Flowchart',
@@ -775,6 +792,8 @@ export const EDITOR_LABELS: EditorLabels = {
     })[kind] ?? 'Diagram',
   importUnsupported: keyword =>
     `This is a Mermaid ${keyword} diagram, which cannot be drawn yet.`,
+  importOtherXml: root =>
+    `This XML is not a draw.io diagram: its first element is <${root}>.`,
   importInvalid: 'This starts like JSON but is not JSON.',
   importTooLarge: 'This is too long to import.',
   importNothing: 'There is no diagram in this text.',
@@ -793,6 +812,10 @@ export const EDITOR_LABELS: EditorLabels = {
         : `${n.toLocaleString('en')} elements found`,
   foundAt: (at, n) => `${at.toLocaleString('en')} of ${n.toLocaleString('en')}`,
   foundNothing: query => `No element holds “${query}”.`,
+  selectionBar: 'Selection actions',
+  moreActions: 'More actions',
+  align: 'Align',
+  elementCard: name => `About ${name}`,
 };
 
 /** Arabic counts: one, two, three to ten, eleven to ninety-nine and the
@@ -862,6 +885,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   connectRight: 'إضافة عقدة موصولة إلى اليمين',
   connectLeft: 'إضافة عقدة موصولة إلى اليسار',
   connectAbove: 'إضافة عقدة موصولة في الأعلى',
+  moveEarlier: 'نقل لأعلى بين العقد المجاورة',
+  moveLater: 'نقل لأسفل بين العقد المجاورة',
   connectBelow: 'إضافة عقدة موصولة في الأسفل',
   searchShapes: 'ابحث عن شكل',
   noShapes: 'لا يوجد شكل بهذا الاسم.',
@@ -1176,12 +1201,12 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   import: 'استيراد',
   importTitle: 'استيراد مخطط',
   importDescription:
-    'الصق Mermaid أو Drawsmith JSON، أو أفلت ملفًا هنا، أو اختر ملفًا.',
-  importText: 'Mermaid أو JSON',
+    'الصق Mermaid أو Drawsmith JSON أو مخطط draw.io، أو أفلت ملفًا هنا، أو اختر ملفًا.',
+  importText: 'Mermaid أو JSON أو draw.io',
   importFile: 'اختر ملفًا',
   importDrop: 'أفلت الملف لقراءته',
   importFound: f =>
-    `${f.format === 'json' ? 'Drawsmith JSON' : 'Mermaid'}: ${f.kind} فيه ${arabic(f.nodes, { one: 'عقدة واحدة', two: 'عقدتان', few: 'عقد', many: 'عقدة', other: 'عقدة' })} و${arabic(f.edges, { one: 'وصلة واحدة', two: 'وصلتان', few: 'وصلات', many: 'وصلة', other: 'وصلة' })}.`,
+    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : 'Mermaid'}: ${f.kind} فيه ${arabic(f.nodes, { one: 'عقدة واحدة', two: 'عقدتان', few: 'عقد', many: 'عقدة', other: 'عقدة' })} و${arabic(f.edges, { one: 'وصلة واحدة', two: 'وصلتان', few: 'وصلات', many: 'وصلة', other: 'وصلة' })}.`,
   diagramKind: kind =>
     ({
       flowchart: 'مخطط انسيابي',
@@ -1197,6 +1222,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     })[kind] ?? 'مخطط',
   importUnsupported: keyword =>
     `هذا مخطط Mermaid من نوع ${keyword}، ولا يمكن رسمه بعد.`,
+  importOtherXml: root =>
+    `هذا الـ XML ليس مخطط draw.io: أول عنصر فيه <${root}>.`,
   importInvalid: 'يبدأ هذا كـ JSON لكنه ليس JSON.',
   importTooLarge: 'النص أطول من أن يُستورد.',
   importNothing: 'لا يوجد مخطط في هذا النص.',
@@ -1219,6 +1246,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
         })}`,
   foundAt: (at, n) => `${at.toLocaleString('ar')} من ${n.toLocaleString('ar')}`,
   foundNothing: query => `لا يحتوي أي عنصر على «${query}».`,
+  selectionBar: 'إجراءات التحديد',
+  moreActions: 'إجراءات أخرى',
+  align: 'محاذاة',
+  elementCard: name => `عن ${name}`,
 };
 
 const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);

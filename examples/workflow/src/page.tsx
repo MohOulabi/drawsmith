@@ -10,7 +10,9 @@ import { createTheme } from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
 import type { RenderNode } from '@drawsmith/react';
 import {
+  connectedCopy,
   DEFAULT_LABELS,
+  type EditorExtension,
   type EditorSession,
   type KeyBinding,
   type Labels,
@@ -22,8 +24,10 @@ import { Editor } from '@/components/editor/editor';
 import { ElementList } from '@/components/editor/element-list';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import type { Exporter } from '@/components/editor/export-dialog';
+import { FLOATING_ACTION } from '@/components/editor/floating';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
+import { NextStep } from './ui/next-step';
 import {
   FileButtons,
   ProblemList,
@@ -49,6 +53,10 @@ const QUERY = new URLSearchParams(location.search);
 const THEME = createTheme({ marks: RUN_MARKS }, LINEWEIGHT_THEME);
 const LANG: Lang = QUERY.get('lang') === 'ar' ? 'ar' : 'en';
 const RTL = LANG === 'ar';
+/** What the editor adds to its session: a click on a connection point
+ *  makes a connected copy. One array, so the editor never sees a changed
+ *  list. */
+const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
 /** The editor's keys, with every key that deletes running the workflow's
  *  own delete, which keeps the flow joined. */
@@ -60,6 +68,23 @@ function workflowBindings(
       ? { ...b, command: DELETE_STEPS }
       : b
   );
+}
+
+/** The editor's keys, with Alt+F10 reaching the button that floats beside
+ *  a selected step, as the shell binds it for its own floating parts. */
+function withFloatingKey(
+  defaults: readonly KeyBinding[]
+): readonly KeyBinding[] {
+  return [
+    ...defaults,
+    { keys: 'Alt+F10', action: { type: 'host', name: FLOATING_ACTION } },
+  ];
+}
+
+/** The page's keys: the workflow's delete, and the key that reaches its
+ *  floating button. One function, so the editor never sees a changed one. */
+function pageBindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
+  return withFloatingKey(workflowBindings(defaults));
 }
 
 /** What the page's check reads. */
@@ -146,7 +171,10 @@ export function WorkflowPage(): React.JSX.Element {
         theme={THEME}
         canConnect={canConnect}
         commands={commands}
-        bindings={workflowBindings}
+        // A click on a step's connection point adds a step of the same kind
+        // beyond it, connected.
+        extensions={EXTENSIONS}
+        bindings={pageBindings}
         renderNode={renderNode}
         fileName={words.fileName}
         exportFileName='workflow'
@@ -182,6 +210,7 @@ export function WorkflowPage(): React.JSX.Element {
       >
         <ForChecks runner={runner} />
         <NameNewSteps words={words} />
+        <NextStep words={words} />
         <p role='status' className='sr-only'>
           {said}
         </p>

@@ -26,9 +26,11 @@ export interface ClipboardSummary extends ElementCounts {
 
 /** The commands registered out of the box, by name. */
 export type BuiltinCommandName =
+  | 'addChild'
   | 'addConnectedNode'
   | 'addNode'
   | 'addRow'
+  | 'addSibling'
   | 'addWaypoint'
   | 'align'
   | 'autoLayout'
@@ -43,12 +45,16 @@ export type BuiltinCommandName =
   | 'duplicate'
   | 'frameSelection'
   | 'group'
+  | 'indent'
   | 'insertTemplate'
   | 'matchSize'
   | 'moveBy'
   | 'moveGroup'
   | 'reorderByOne'
+  | 'moveSibling'
+  | 'moveUnder'
   | 'moveWaypoint'
+  | 'outdent'
   | 'paste'
   | 'patch'
   | 'reconnect'
@@ -246,6 +252,9 @@ export interface Labels {
   /** The words shown near the pointer over a line's end and bend
    *  handles, naming how each is held and how to give it back. */
   readonly hints: HintWords;
+  /** Said once, when a mind map's canvas first takes the keyboard: Tab
+   *  is the mind map's, so how to leave the canvas. */
+  readonly mindMapKeys: string;
 }
 
 /** What the hint near the pointer says over a selected line's handles:
@@ -391,9 +400,11 @@ export const DEFAULT_LABELS: Labels = {
   },
   shape: name => SHAPE_NAMES[name] ?? wordsOf(name),
   commands: {
+    addChild: 'Add child',
     addConnectedNode: 'Add connected node',
     addNode: 'Add node',
     addRow: 'Add row',
+    addSibling: 'Add sibling',
     addWaypoint: 'Add bend',
     align: 'Align',
     autoLayout: 'Auto layout',
@@ -408,12 +419,16 @@ export const DEFAULT_LABELS: Labels = {
     duplicate: 'Duplicate',
     frameSelection: 'Frame selection',
     group: 'Group',
+    indent: 'Move under the one before',
     insertTemplate: 'Insert template',
     matchSize: 'Match size',
     moveBy: 'Move',
     moveGroup: 'Move to group',
     reorderByOne: 'Reorder by one place',
+    moveSibling: 'Move among siblings',
+    moveUnder: 'Move under another node',
     moveWaypoint: 'Move bend',
+    outdent: 'Move up a level',
     paste: 'Paste',
     patch: 'Change',
     reconnect: 'Reconnect',
@@ -489,6 +504,15 @@ export const DEFAULT_LABELS: Labels = {
   bendsRemoved: (bends, lines) =>
     `${many(bends, 'bend', 'bends')} removed from ${lines === 1 ? 'a line' : `${lines} lines`}`,
   steps: {
+    addChild: w =>
+      w.count ? `Added a child to ${or(w.name, 'a node')}` : 'Added a node',
+    addSibling: w => `Added a node after ${or(w.name, 'a node')}`,
+    indent: w => `Moved ${els(w)} under the one before`,
+    moveSibling: w =>
+      `Moved ${els(w)} ${w.value === 'before' ? 'earlier' : 'later'} among its siblings`,
+    moveUnder: w =>
+      `Moved ${or(w.name, 'a node')} under ${or(w.other, 'a node')}`,
+    outdent: w => `Moved ${els(w)} up a level`,
     addConnectedNode: w => `Added a node connected to ${or(w.name, 'a node')}`,
     addNode: w => `Added ${or(w.name, 'a node')}`,
     addRow: w => `Added a row to ${or(w.name, 'a box')}`,
@@ -589,6 +613,8 @@ export const DEFAULT_LABELS: Labels = {
     bends: n => `${many(n, 'bend', 'bends')} set by hand`,
     bendsBack: 'Clear bends gives them back',
   },
+  mindMapKeys:
+    'Mind map. Tab adds a child, Enter a sibling, Space folds a branch. To leave the map, press Escape, then Tab.',
 };
 
 /**

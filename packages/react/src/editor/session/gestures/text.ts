@@ -56,6 +56,7 @@ import {
 import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
+import { isMindMap } from '../walk';
 import type {
   GestureContext,
   LiveEdit,
@@ -298,12 +299,15 @@ export function fieldAt(
 export interface TextGesture extends SessionGesture {
   /** Opens the text field of `id`, as Enter does with it selected; false
    *  when it cannot be edited there or a field is open already. */
-  open(id: Id): boolean;
+  /** Opens the text field of `id`, with `typed` in place of its text
+   *  when a key started it. */
+  open(id: Id, typed?: string): boolean;
   /** Adds `node` with its top-left at `at` inside a live edit and opens
    *  its field once it is drawn; see the comment at the top. The new
    *  node's id, or null when nothing was added. */
   add(node: NodeContent, at: Point): Id | null;
-  /** Whether a typed character would start editing the selection now. */
+  /** Whether a typed character would start editing now: the one
+   *  selected node's text, or the first topic of an empty mind map. */
   types(): boolean;
 }
 
@@ -777,10 +781,12 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   }
 
   return {
-    open: id => start(id, null),
+    open: (id, typed) => start(id, typed ?? null),
     add: (node, at) => add(node, at),
     types() {
-      const sel = ctx.store.getState().selection;
+      const st = ctx.store.getState();
+      if (st.doc.nodes.length === 0 && isMindMap(st.doc)) return true;
+      const sel = st.selection;
       return sel.length === 1 && editable(sel[0] as Id)?.kind === 'node';
     },
     press(input) {

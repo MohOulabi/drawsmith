@@ -205,6 +205,85 @@ function BuiltInPicker({
   );
 }
 
+/** What `ColourChoices` takes. */
+export interface ColourChoicesProps {
+  /** The colour's name, for the swatches and the picker. */
+  label: string;
+  /** A palette key or hex colour, `null` for the theme's, or `MIXED`. */
+  value: Color | null | Mixed;
+  /** Sets the colour; see `ColorPickerProps.onChange`. */
+  onChange(value: Color | null, continued?: boolean): void;
+  /** A picker of the host's own in place of the registry's. */
+  colorPicker?: React.ComponentType<ColorPickerProps> | undefined;
+}
+
+/**
+ * What a colour field's popover holds: the theme's default and the eight
+ * pigments as one row of swatches, the hex colours the document already
+ * uses under them, and then the picker. The selection bar shows the same
+ * in its own popover.
+ */
+export function ColourChoices({
+  label,
+  value,
+  onChange,
+  colorPicker: Picker = BuiltInPicker,
+}: ColourChoicesProps): React.JSX.Element {
+  const words = useEditorLabels();
+  const { paletteNames } = useStyle();
+  const names = words.pigments ?? paletteNames;
+  return (
+    <>
+      <RadioGroupPrimitive.Root
+        data-slot='colour-swatches'
+        aria-label={label}
+        orientation='horizontal'
+        value={swatchValue(value)}
+        onValueChange={next =>
+          onChange(next === 'default' ? null : (next as PaletteKey))
+        }
+        className='grid grid-cols-9 gap-1'
+      >
+        <Swatch
+          value='default'
+          name={words.byDefault}
+          className='bg-ground-raised'
+        >
+          <svg
+            viewBox='0 0 16 16'
+            preserveAspectRatio='none'
+            className='absolute inset-0 size-full text-ink-soft'
+            aria-hidden='true'
+          >
+            <path
+              d='M0 16L16 0'
+              stroke='currentColor'
+              strokeWidth={1}
+              vectorEffect='non-scaling-stroke'
+            />
+          </svg>
+        </Swatch>
+        {PIGMENTS.map(key => (
+          <Swatch
+            key={key}
+            value={key}
+            name={names[key]}
+            className={PIGMENT_SWATCH[key]}
+          />
+        ))}
+      </RadioGroupPrimitive.Root>
+      <UsedColours
+        label={words.usedColours}
+        value={swatchValue(value)}
+        onChange={onChange}
+      />
+      <div className='border-t border-rule pt-3'>
+        <Picker value={value} onChange={onChange} label={label} />
+      </div>
+    </>
+  );
+}
+
 /** What `ColourField` takes. */
 export interface ColourFieldProps {
   /** The field's name, at the start of its row. */
@@ -309,52 +388,12 @@ export function ColourField({
             data-colour-field={field}
             className='w-[264px] gap-3 p-3'
           >
-            <RadioGroupPrimitive.Root
-              data-slot='colour-swatches'
-              aria-label={label}
-              orientation='horizontal'
-              value={swatchValue(value)}
-              onValueChange={next =>
-                onChange(next === 'default' ? null : (next as PaletteKey))
-              }
-              className='grid grid-cols-9 gap-1'
-            >
-              <Swatch
-                value='default'
-                name={words.byDefault}
-                className='bg-ground-raised'
-              >
-                <svg
-                  viewBox='0 0 16 16'
-                  preserveAspectRatio='none'
-                  className='absolute inset-0 size-full text-ink-soft'
-                  aria-hidden='true'
-                >
-                  <path
-                    d='M0 16L16 0'
-                    stroke='currentColor'
-                    strokeWidth={1}
-                    vectorEffect='non-scaling-stroke'
-                  />
-                </svg>
-              </Swatch>
-              {PIGMENTS.map(key => (
-                <Swatch
-                  key={key}
-                  value={key}
-                  name={names[key]}
-                  className={PIGMENT_SWATCH[key]}
-                />
-              ))}
-            </RadioGroupPrimitive.Root>
-            <UsedColours
-              label={words.usedColours}
-              value={swatchValue(value)}
+            <ColourChoices
+              label={label}
+              value={value}
               onChange={onChange}
+              colorPicker={Picker}
             />
-            <div className='border-t border-rule pt-3'>
-              <Picker value={value} onChange={onChange} label={label} />
-            </div>
           </PopoverContent>
         </div>
       </PopoverAnchor>

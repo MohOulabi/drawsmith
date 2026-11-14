@@ -190,4 +190,41 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Alt+Enter', action: { type: 'selectInside' } },
   { keys: 'Alt+Shift+Enter', action: { type: 'selectOutside' } },
   { keys: 'Alt+E', action: { type: 'followEdge' }, repeat: true },
+
+  // A mind map's own keys, as mind-mapping tools have them; they win over
+  // the keys above there and nowhere else. Tab adds a child and Enter a
+  // sibling, each with its text open (F2 and a double click edit text in
+  // a mind map); Shift+Tab takes a topic up a level; Alt with Up or Down
+  // moves it among its siblings, as drawn; Space folds a branch; and the
+  // arrows move the selection to the parent, a child or a sibling. Tab is
+  // bound only here, so in every other diagram the canvas stays one tab
+  // stop; in a mind map Escape then Tab leaves it.
+  { keys: 'Tab', command: 'addChild', diagram: 'mindmap' },
+  { keys: 'Enter', command: 'addSibling', diagram: 'mindmap' },
+  { keys: 'Shift+Tab', command: 'outdent', diagram: 'mindmap' },
+  {
+    keys: 'Alt+ArrowUp',
+    command: 'moveSibling',
+    args: { dir: 'before' },
+    diagram: 'mindmap',
+  },
+  {
+    keys: 'Alt+ArrowDown',
+    command: 'moveSibling',
+    args: { dir: 'after' },
+    diagram: 'mindmap',
+  },
+  { keys: 'Space', command: 'setCollapsed', diagram: 'mindmap' },
+  ...ARROWS.map(
+    ([key], i): KeyBinding => ({
+      keys: key,
+      action: {
+        type: (
+          ['selectLeft', 'selectRight', 'selectUp', 'selectDown'] as const
+        )[i] as 'selectLeft',
+      },
+      repeat: true,
+      diagram: 'mindmap',
+    })
+  ),
 ];

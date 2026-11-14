@@ -38,6 +38,8 @@ export const CLI_CODES: readonly string[] = [
   'encode-failed',
   'same-kind',
   'not-positioned',
+  'not-drawio',
+  'convert-first',
 ];
 
 /** What happened to one input. */

@@ -1,0 +1,67 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="c1" name="Containers">
+    <mxGraphModel grid="1" gridSize="10">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lane" value="Warehouse" style="swimlane;whiteSpace=wrap;html=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#F5F9FF;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="300" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="pick" value="Pick" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="lane">
+          <mxGeometry x="20" y="50" width="100" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="shelf" value="Shelf" style="rounded=0;whiteSpace=wrap;html=1;container=1;verticalAlign=top;" vertex="1" parent="lane">
+          <mxGeometry x="160" y="50" width="120" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="bin" value="Bin" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="shelf">
+          <mxGeometry x="10" y="40" width="100" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="billing" value="Billing" style="rounded=1;whiteSpace=wrap;html=1;container=1;verticalAlign=top;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="400" y="40" width="260" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="invoice" value="Invoice" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;" vertex="1" parent="billing">
+          <mxGeometry x="20" y="40" width="120" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="grp" value="" style="group" vertex="1" connectable="0" parent="1">
+          <mxGeometry x="40" y="320" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="a" value="A" style="whiteSpace=wrap;html=1;" vertex="1" parent="grp">
+          <mxGeometry width="80" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="b" value="B" style="whiteSpace=wrap;html=1;" vertex="1" parent="grp">
+          <mxGeometry x="120" width="80" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ab" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="grp" source="a" target="b">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="100" y="90" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="archive" value="Archive" style="swimlane;startSize=23;" vertex="1" collapsed="1" parent="1">
+          <mxGeometry x="400" y="320" width="140" height="23" as="geometry">
+            <mxRectangle x="400" y="320" width="300" height="160" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="old" value="Old orders" style="whiteSpace=wrap;html=1;" vertex="1" parent="archive">
+          <mxGeometry x="20" y="40" width="100" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="zone" value="Zone" style="ellipse;whiteSpace=wrap;html=1;container=1;" vertex="1" parent="1">
+          <mxGeometry x="600" y="300" width="160" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="spot" value="Spot" style="whiteSpace=wrap;html=1;" vertex="1" parent="zone">
+          <mxGeometry x="40" y="40" width="80" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="invoice" target="pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;html=1;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="b" target="lane">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="html=1;" edge="1" parent="1" source="bin" target="invoice">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

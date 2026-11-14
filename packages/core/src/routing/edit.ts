@@ -10,7 +10,12 @@ export {
   type EditRouter,
   type RoutingStep,
 } from './edit-router';
-export { type EndPoint, fixedEnd } from './end-point';
+export {
+  type EndPlace,
+  type EndPoint,
+  fixedEnd,
+  fixedEndNear,
+} from './end-point';
 export { endRuns } from './ends';
 export { frameInsets, frameMinWidth } from './frames';
 export type { RoutingBoxes, RoutingOptions, RoutingSizes } from './input';

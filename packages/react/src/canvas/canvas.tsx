@@ -94,12 +94,12 @@ export interface CanvasHandle {
  * Props of `Canvas`: the options every editing consumer takes (see
  * `EditorBaseOptions`; absent, each is the `EditorRoot`'s), its colours (see
  * `ShowingOptions`; absent, `page`), and its own. A changed theme, font
- * set, scene transform, list of shapes, layouts, rules or commands, or
- * other icons reaches the session in hand (`setTheme`, `setFontSet`,
- * `setSceneTransform`, `setDefinitions`), keeping the selection, the history
- * and the view; it never starts a new one. `nodeSize` is read whenever a
- * node is measured and `stackLeaves` at each layout. `extensions` are
- * read when the session starts. A theme's colours are given to the
+ * set, scene transform, list of shapes, layouts, rules, commands or
+ * extensions, or other icons reaches the session in hand (`setTheme`,
+ * `setFontSet`, `setSceneTransform`, `setDefinitions`), keeping the
+ * selection, the history and the view; it never starts a new one.
+ * `nodeSize` is read whenever a node is measured and `stackLeaves` at each
+ * layout. A theme's colours are given to the
  * canvas, scoped to it, in the mode `colors` says (or for `page`, the
  * mode the page sets on an ancestor). What a person may do (see
  * `EditPolicy`) is written into the canvas's store when it is given, and
@@ -227,8 +227,9 @@ export function Canvas(props: CanvasProps): ReactElement {
   const commands = props.commands ?? own?.commands;
   const partsNow = useRef({ icons, shapes, layouts, rules, commands });
   partsNow.current = { icons, shapes, layouts, rules, commands };
-  const extensions = useRef(props.extensions ?? own?.extensions);
-  extensions.current = props.extensions ?? own?.extensions;
+  const extensions = props.extensions ?? own?.extensions;
+  const extensionsNow = useRef(extensions);
+  extensionsNow.current = extensions;
   const keys = useRef(root?.keys.keymap);
   keys.current = root?.keys.keymap;
   const onClipboard = useRef(props.onClipboard);
@@ -314,7 +315,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     const startTransform = transformNow.current;
     const startFontSet = fontSetNow.current;
     const startParts = partsNow.current;
-    const startExtensions = extensions.current;
+    const startExtensions = extensionsNow.current;
     const ed = createEditor(svg, {
       store,
       labels: labelsNow.current,
@@ -421,8 +422,15 @@ export function Canvas(props: CanvasProps): ReactElement {
 
   // The host's definitions in force reach the session in hand, never a new one.
   useLayoutEffect(() => {
-    editor?.setDefinitions({ icons, shapes, layouts, rules, commands });
-  }, [editor, icons, shapes, layouts, rules, commands]);
+    editor?.setDefinitions({
+      icons,
+      shapes,
+      layouts,
+      rules,
+      commands,
+      extensions,
+    });
+  }, [editor, icons, shapes, layouts, rules, commands, extensions]);
 
   useLayoutEffect(() => {
     if (givenMarks && !isMarkStore(givenMarks)) marks.set(givenMarks);

@@ -26,12 +26,14 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `swatch-picker` | The pigment swatches, as a radio group, and the pigments' order, names and swatch classes. |
 | `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
-| `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, and `FindHostContext`, through which a list offers the shell its find field. |
+| `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, `FindHostContext`, through which a list offers the shell its find field, and `FloatingHostContext`, through which what floats over the canvas is reached by one key. |
 | `editor-toolbar` | `EditorToolbar`, the document bar. |
 | `tool-rail` | `ToolRail`, `RailItem`: the tools and the shape palette. |
 | `zoom-control` | `ZoomControl`. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `node-picker` | `NodePicker`, what to make where a new line is dropped on empty canvas. |
+| `selection-bar` | `SelectionBar`, a small bar of actions floating above the selection, off in the shell until its `selectionBar` prop turns it on. |
+| `hover-card` | `HoverCard`, a card beside the element under the pointer or reached by the keyboard, off in the shell until its `hoverCard` prop turns it on. |
 | `command-palette` | `CommandPalette`. |
 | `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. |
 | `element-list` | `ElementList`, every element as a tree, with a find field at its head. |
@@ -40,6 +42,10 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
 | `whole-editor` | `Editor`: the shell with every part in place. |
+
+## Parts that float over the canvas
+
+`SelectionBar` and `HoverCard` sit by what is drawn and follow the view, through `useAnchor` from `@drawsmith/react/edit`. The shell draws neither until asked: `selectionBar` and `hoverCard` take `true` for the registry's part or an element of the host's own. Both are drawn into the shell's portal, so they keep its theme and direction. Neither is a stop on Tab's way through the editor: Alt+F10 (the `focusFloating` host action, bound by the shell while either is on) moves focus from the canvas to the bar, then the card, then back; arrow keys move along the bar, and Escape goes back to the canvas. `SelectionBar` takes `actions(subject, defaults)` to add to its buttons or replace them; `HoverCard` takes `render(card)` for what the card shows. `docs/guides/floating-parts.md` shows how to place a part of your own.
 
 ## Exporters
 
@@ -59,6 +65,7 @@ A host that has copied a part can change anything in it. One that only wants to 
 - Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
+- `EditorShell` and `Editor` take `extensions` as `EditorRoot` does, and behaviours some hosts will not want are off until given there: `extensions={[connectedCopy]}` (from `@drawsmith/react/edit`, kept as one array) makes a click on a connection point add a connected copy of the node. The workflow example and the gallery's editor page pass it. A line dropped on empty canvas asks the shell's `nodePicker`, and a double click on empty canvas places what `placeOnDoubleClick` says, centred there with its text field open as one undo step: `true` (the default) the shape last added, text placed with the text tool included; `'text'` always a text element; a function from the request to a node, or nothing to place nothing that time; `false` nothing. The rail's text tool is dragged in as its shapes are: a drag onto the canvas places a text element with its field open, and a click arms the tool.
 - `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and zoom to selection on anything drawn, with select contents on a group or frame.
 
 ### Slots and states
@@ -98,6 +105,13 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `EditorContextMenu` (the primitive's) | `context-menu-radio-item` | `data-state=checked\|unchecked` (Radix) | `data-pigment` |
 | `NodePicker` (the primitive's popover) | `node-picker` | `data-state=open` (Radix) | |
 | `NodePicker` | `node-picker-option` | | `data-choice` |
+| `SelectionBar` | `selection-bar-anchor` | | |
+| `SelectionBar` | `selection-bar` | | `data-subject`: `node`, `edge`, `many` |
+| `HoverCard` | `hover-card-anchor` | | |
+| `HoverCard` | `hover-card` | | `data-kind`: `node`, `edge`, `group`; `data-id` |
+| `HoverCard` | `hover-card-kind` | | |
+| `HoverCard` | `hover-card-name` | | |
+| `HoverCard` | `hover-card-link` | | |
 | `CommandPalette` (the primitive's) | `command` | | |
 | `CommandPalette` (the primitive's) | `command-input` | | |
 | `CommandPalette` (the primitive's) | `command-group` | | |
