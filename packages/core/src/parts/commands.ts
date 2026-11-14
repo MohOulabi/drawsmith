@@ -21,7 +21,6 @@ import {
   insertTemplate,
   moveBy,
   moveGroup,
-  moveLayer,
   moveWaypoint,
   paste,
   patch,
@@ -30,13 +29,16 @@ import {
   removeRow,
   removeWaypoint,
   renameGroup,
-  reorderLayer,
+  reorderByOne,
+  reorderElement,
   resize,
   sendBackward,
   sendToBack,
+  setBackdrop,
   setBackground,
   setCollapsed,
   setDirection,
+  setFrame,
   setGrid,
   setGridSize,
   setGroup,
@@ -70,7 +72,7 @@ export interface CommandEntry {
    *  host command should read them defensively. */
   readonly run: Command<never>;
   /** What a palette shows. Absent: the palette makes one from the name. */
-  readonly title?: string;
+  readonly label?: string;
   /** Whether it needs arguments to do anything (true) or acts on the
    *  selection with none (false), so a palette knows whether to list it.
    *  Absent: not said. */
@@ -99,7 +101,7 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   insertTemplate,
   moveBy,
   moveGroup,
-  moveLayer,
+  reorderByOne,
   moveWaypoint,
   paste,
   patch,
@@ -108,13 +110,15 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   removeRow,
   removeWaypoint,
   renameGroup,
-  reorderLayer,
+  reorderElement,
   resize,
   sendBackward,
   sendToBack,
+  setBackdrop,
   setBackground,
   setCollapsed,
   setDirection,
+  setFrame,
   setGrid,
   setGridSize,
   setGroup,
@@ -141,8 +145,8 @@ export function commandProblem(entry: CommandEntry): string | undefined {
     return `${name} is a built-in command; host commands are named custom:<name>`;
   return (
     functionsProblem(entry, ['run']) ??
-    (entry.title !== undefined && typeof entry.title !== 'string'
-      ? 'title must be a string'
+    (entry.label !== undefined && typeof entry.label !== 'string'
+      ? 'label must be a string'
       : entry.takesArgs !== undefined && typeof entry.takesArgs !== 'boolean'
         ? 'takesArgs must be true or false'
         : undefined)

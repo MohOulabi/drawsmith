@@ -355,13 +355,19 @@ describe('dragging', () => {
     expect(JSON.stringify(store.getState().doc)).toBe(before);
   });
 
-  it('leaves locked elements where they are', async () => {
+  it('leaves locked elements where they are: a drag on one draws the selection rectangle', async () => {
     const { store, editor } = await open();
     const c = center(editor, 'lock');
-    drag(editor, c, { x: c.x + 50, y: c.y + 50 });
-    expect(store.getState().selection).toEqual(['lock']);
+    drag(editor, c, { x: c.x + 50, y: c.y + 50 }, { release: false });
+    expect(editor.getOverlay().marquee).toBeDefined();
+    pointer(window, 'pointerup', screen(editor, { x: c.x + 50, y: c.y + 50 }));
+    expect(store.getState().selection).toEqual([]);
     expect(nodeAt(store, 'lock')).toEqual({ x: 600, y: 0 });
     expect(store.getState().canUndo).toBe(false);
+    // A click still selects it, so it can be unlocked.
+    pointer(svg, 'pointerdown', screen(editor, c));
+    pointer(window, 'pointerup', screen(editor, c));
+    expect(store.getState().selection).toEqual(['lock']);
   });
 
   it('moves the whole selection when one selected element is dragged', async () => {

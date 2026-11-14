@@ -568,6 +568,7 @@ export const NODE: Spec = {
       : drop(f, `${describe(value)} is not in the allowed form.`),
   hidden: bool,
   locked: bool,
+  backdrop: bool,
   stem: size,
   createAt: index,
   destroyAt: index,

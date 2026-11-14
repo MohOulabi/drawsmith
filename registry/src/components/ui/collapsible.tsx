@@ -3,7 +3,7 @@
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
 import type * as React from 'react';
 
-/** A part that opens and closes, such as a group in the layers panel. It
+/** A part that opens and closes, such as a group in the element list. It
  *  has no look of its own: its trigger and content carry it. */
 function Collapsible(
   props: React.ComponentProps<typeof CollapsiblePrimitive.Root>

@@ -10,7 +10,7 @@ describe('Diagram on a server', () => {
       <Diagram source={'flowchart LR\n  a --> b'} colors='system' />
     );
     expect(html).toContain('data-drawsmith-status="loading"');
-    expect(html).not.toContain('data-theme');
+    expect(html).not.toContain('data-drawsmith-mode');
     expect(html).not.toContain('<svg');
   });
 
@@ -18,7 +18,7 @@ describe('Diagram on a server', () => {
     const html = renderToString(
       <Diagram doc={{}} colors='dark' renderLoading={() => 'Wait'} />
     );
-    expect(html).toContain('data-theme="dark"');
+    expect(html).toContain('data-drawsmith-mode="dark"');
     expect(html).toContain('Wait');
   });
 });

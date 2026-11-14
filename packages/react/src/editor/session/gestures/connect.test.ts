@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Point } from '@drawsmith/core';
+import type { DiagramDoc, Point, ShapeDefinition } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PortMark } from '../overlay';
+import type { PortHandle } from '../overlay';
 import { createEditor, type EditorSession } from '../session';
 import {
   CONNECT_MANY_TOOL,
@@ -73,12 +73,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open(doc: DiagramDoc = DOC): Promise<{
+async function open(
+  doc: DiagramDoc = DOC,
+  shapes?: readonly ShapeDefinition[]
+): Promise<{
   store: DiagramStore;
   editor: EditorSession;
 }> {
   const store = createDiagramStore({ doc });
-  const editor = createEditor(svg, { store, worker: false });
+  const editor = createEditor(svg, {
+    store,
+    worker: false,
+    ...(shapes ? { shapes } : {}),
+  });
   editors.push(editor);
   await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
   runFrames();
@@ -161,7 +168,7 @@ function sidePoint(editor: EditorSession, id: string, side: string): Point {
   return at[side] as Point;
 }
 
-function ports(editor: EditorSession): readonly PortMark[] {
+function ports(editor: EditorSession): readonly PortHandle[] {
   return editor.getOverlay().connect?.ports ?? [];
 }
 
@@ -280,19 +287,101 @@ describe('drawing an edge', () => {
     const start = sidePoint(editor, 'a', 'right');
     const near = sidePoint(editor, 'b', 'top');
     drag(editor, start, { x: near.x + 3, y: near.y - 2 }, { release: false });
-    const marks = editor.getOverlay().connect;
-    expect(marks?.ports.filter(p => p.active).map(p => p.port)).toEqual([
+    const connect = editor.getOverlay().connect;
+    expect(connect?.ports.filter(p => p.active).map(p => p.port)).toEqual([
       'top',
     ]);
-    expect(marks?.head).toBe(true);
+    expect(connect?.head).toBe(true);
     // The line ends on the node's outline, arriving from above.
-    const end = marks?.preview?.at(-1);
+    const end = connect?.preview?.at(-1);
     expect(end).toEqual({ x: near.x, y: box(editor, 'b').y });
     drag(editor, start, center(editor, 'b'), { release: false });
     expect(editor.getOverlay().connect?.target).toMatchObject({
       x: box(editor, 'b').x,
     });
     key('Escape');
+  });
+
+  it('previews the route the drop gives, on a point, on a body and moving an end', async () => {
+    // A node lower than the one it is drawn from: the router puts an end
+    // dropped on the left side's point in line with the far end where it
+    // can, not on the point itself.
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0 },
+        { id: 'b', label: 'B', x: 300, y: 20, h: 120 },
+        { id: 'c', label: 'C', x: 300, y: 260 },
+      ],
+      edges: [{ id: 'ac', from: 'a', to: 'c' }],
+    };
+    const shown = (editor: EditorSession) =>
+      (editor.getOverlay().connect?.preview ?? []).map(p => ({ ...p }));
+    const routeOf = (editor: EditorSession, id: string) =>
+      editor.getGeometry()?.edges.find(e => e.id === id)?.points;
+    for (const target of ['point', 'body'] as const) {
+      const { store, editor } = await open(doc);
+      hover(editor, center(editor, 'a'));
+      const to =
+        target === 'point'
+          ? sidePoint(editor, 'b', 'left')
+          : center(editor, 'b');
+      drag(editor, sidePoint(editor, 'a', 'right'), to, {
+        via: [{ x: to.x - 60, y: to.y + 40 }],
+        release: false,
+      });
+      const live = shown(editor);
+      expect(editor.getOverlay().connect?.side).toMatchObject({
+        a: { x: box(editor, 'b').x },
+      });
+      pointer(window, 'pointerup', screen(editor, to));
+      const id = store.getState().doc.edges.at(-1)?.id ?? '';
+      await drawn(editor, id);
+      expect(routeOf(editor, id)).toEqual(live);
+    }
+    // A point the shape names, low on its left side.
+    {
+      const PORTED: ShapeDefinition = {
+        name: 'custom:ported',
+        size: { w: 120, h: 120 },
+        outline: (w, h) => `M0,0 H${w} V${h} H0 Z`,
+        ports: [{ name: 'in', x: 0, y: 0.8, dir: 'left' }],
+      };
+      const ported: DiagramDoc = {
+        ...doc,
+        nodes: doc.nodes.map(n =>
+          n.id === 'b' ? { ...n, shape: 'custom:ported', h: undefined } : n
+        ),
+      };
+      const { store, editor } = await open(ported, [PORTED]);
+      hover(editor, center(editor, 'b'));
+      const port = ports(editor).find(p => p.id === 'b' && p.port === 'in');
+      expect(port).toBeDefined();
+      hover(editor, center(editor, 'a'));
+      const to = { x: port?.x ?? 0, y: port?.y ?? 0 };
+      drag(editor, sidePoint(editor, 'a', 'right'), to, {
+        via: [{ x: to.x - 60, y: to.y + 40 }],
+        release: false,
+      });
+      const live = shown(editor);
+      pointer(window, 'pointerup', screen(editor, to));
+      const made = store.getState().doc.edges.at(-1);
+      expect(made?.toPort).toBe('in');
+      await drawn(editor, made?.id ?? '');
+      expect(routeOf(editor, made?.id ?? '')).toEqual(live);
+    }
+    // Moving the end of an edge to another node.
+    const { store, editor } = await open(doc);
+    store.select(['ac']);
+    runFrames();
+    const end = routeOf(editor, 'ac')?.at(-1) as Point;
+    const to = sidePoint(editor, 'b', 'left');
+    drag(editor, end, to, { via: [{ x: to.x - 60, y: to.y }], release: false });
+    const live = shown(editor);
+    pointer(window, 'pointerup', screen(editor, to));
+    await vi.waitFor(() => expect(store.getState().doc.edges[0]?.to).toBe('b'));
+    await vi.waitFor(() => expect(routeOf(editor, 'ac')).toEqual(live));
   });
 
   it('changes nothing when dropped on empty canvas, on a locked node, or after Escape', async () => {
@@ -481,5 +570,42 @@ describe('the rules', () => {
       { x: 0, y: 0 },
       { x: 9, y: 9 },
     ]);
+  });
+});
+
+describe('connecting to a backdrop', () => {
+  const WITH: DiagramDoc = {
+    ...DOC,
+    nodes: [
+      {
+        id: 'sheet',
+        label: 'Sheet',
+        x: 0,
+        y: 500,
+        w: 400,
+        h: 200,
+        backdrop: true,
+      },
+      ...DOC.nodes,
+    ],
+  };
+
+  it('a drop on its body joins nothing, and a drop on its point joins it', async () => {
+    const { store, editor } = await open(WITH);
+    const before = JSON.stringify(store.getState().doc);
+    hover(editor, center(editor, 'a'));
+    drag(editor, sidePoint(editor, 'a', 'right'), center(editor, 'sheet'));
+    expect(JSON.stringify(store.getState().doc)).toBe(before);
+    hover(editor, center(editor, 'a'));
+    drag(
+      editor,
+      sidePoint(editor, 'a', 'bottom'),
+      sidePoint(editor, 'sheet', 'top')
+    );
+    expect(store.getState().doc.edges.at(-1)).toMatchObject({
+      from: 'a',
+      to: 'sheet',
+      toPort: 'top',
+    });
   });
 });

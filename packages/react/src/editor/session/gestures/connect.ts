@@ -9,7 +9,12 @@
 // one selected edge shows a handle at each end, and a drag from one moves
 // that end. While the pointer moves a preview line follows it, the nodes
 // near it show their points, and the end snaps to the nearest point in
-// reach, or to a node as a whole when the pointer is over its body.
+// reach, or to a node as a whole when the pointer is over its body. With
+// something to drop on, the preview is the route the drop will give, from
+// the editing router with every other route kept, worked out once each
+// time the target changes, and the side the end will use is marked: a
+// drop on a side's point records the side, and the router puts the end
+// on it in line with the far end where it can.
 //
 // Nothing changes the document until the drop, which runs `connect` or
 // `reconnect` once, as one undo step; a drop on nothing, on a locked node,
@@ -24,7 +29,7 @@
 // store's `canConnect`, each target in reach is asked about at most once a
 // frame: only the points it allows are shown and snapped to; a body it
 // refuses takes the nearest point on it that is allowed, or else is shown
-// as refused (`ConnectMarks.refused`), and a drop there changes nothing and
+// as refused (`ConnectOverlay.refused`), and a drop there changes nothing and
 // says the host's reason.
 
 import {
@@ -41,11 +46,18 @@ import {
   askCanConnect,
   type ConnectionEnd,
   connect,
+  createDiagramStore,
   lookup,
   reconnect,
 } from '@drawsmith/core/edit';
+import { backdropIds } from '@drawsmith/core/svg';
 import { type SnapPort, snapPort } from '../../../snap';
-import type { ConnectMarks, EndMark, PortMark, RefusedMark } from '../overlay';
+import type {
+  ConnectOverlay,
+  EndHandle,
+  PortHandle,
+  RefusedNode,
+} from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
 import type { GestureFactory, Target } from './types';
@@ -305,7 +317,7 @@ interface Run {
   /** With `canConnect`: the points of those nodes it allows. */
   allowed?: PortPlace[] | undefined;
   /** With `canConnect`: the node under the pointer it refuses, and why. */
-  refused: RefusedMark | null;
+  refused: RefusedNode | null;
   pending: boolean;
 }
 
@@ -329,8 +341,8 @@ export const createConnect: GestureFactory = ctx => {
     preview: readonly Point[];
     head: boolean;
   } | null = null;
-  let marks: ConnectMarks | null = null;
-  let marksKey = '';
+  let handles: ConnectOverlay | null = null;
+  let handlesKey = '';
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
 
@@ -450,9 +462,18 @@ export const createConnect: GestureFactory = ctx => {
         refused: null,
       };
     }
+    // A backdrop takes a line only at its connection points: a drop on
+    // its body, which other nodes stand on, joins it to nothing.
+    const backdrops = backdropIds(d);
     const body = index
       .hitTestAll(at, { zoom, tolerance: 0 })
-      .find(h => h.kind === 'node' && h.part === 'node' && ok(h.id));
+      .find(
+        h =>
+          h.kind === 'node' &&
+          h.part === 'node' &&
+          !backdrops.has(h.id) &&
+          ok(h.id)
+      );
     if (!body) return { drop: null, shown, allowed, refused: null };
     if (!shown.includes(body.id)) shown.push(body.id);
     const said = answer(r, { id: body.id });
@@ -497,11 +518,80 @@ export const createConnect: GestureFactory = ctx => {
     };
   }
 
+  /** The route a drop would give, by what it would drop on: worked out
+   *  once each time the target changes, through the editing router as
+   *  the picture drawn after the drop routes it. */
+  let routed: { key: string; picture: Picture; points: Point[] | null } | null =
+    null;
+
+  /** What the document would be after a drop now, and the edge drawn. */
+  function afterDrop(r: Run): { doc: DiagramDoc; id: Id } | null {
+    const action =
+      r.kind === 'new'
+        ? newEdgeDrop(r.fixed, r.fixedPort, r.drop, r.left)
+        : r.edge && r.end
+          ? moveEndDrop(r.edge, r.end, r.drop)
+          : ({ type: 'none' } as DropAction);
+    if (action.type === 'none') return null;
+    const before = doc();
+    const scratch = createDiagramStore({ doc: before });
+    if (action.type === 'reconnect') {
+      scratch.run(reconnect, {
+        id: action.id,
+        end: action.end,
+        target: action.target,
+        ...(action.port !== undefined ? { port: action.port } : {}),
+      });
+      return { doc: scratch.getState().doc, id: action.id };
+    }
+    const edge = {
+      ...(action.fromPort !== undefined ? { fromPort: action.fromPort } : {}),
+      ...(action.toPort !== undefined ? { toPort: action.toPort } : {}),
+    };
+    scratch.run(connect, {
+      from: action.from,
+      to: action.to,
+      ...(Object.keys(edge).length > 0 ? { edge } : {}),
+    });
+    const had = new Set(before.edges.map(e => e.id));
+    const made = scratch.getState().doc.edges.find(e => !had.has(e.id));
+    return made ? { doc: scratch.getState().doc, id: made.id } : null;
+  }
+
+  /** The route the drop will give, when there is a drop and the session
+   *  routes while editing: the same sides, ends and corners. */
+  function routedPreview(r: Run, picture: Picture): Point[] | null {
+    if (!r.drop) return null;
+    const key = [
+      r.kind,
+      r.fixed,
+      r.fixedPort ?? '',
+      r.edge?.id ?? '',
+      r.end ?? '',
+      r.left ? 1 : 0,
+      r.drop.id,
+      r.drop.port ?? '',
+    ].join('\n');
+    if (routed?.key === key && routed.picture === picture) return routed.points;
+    const next = afterDrop(r);
+    let points: Point[] | null = null;
+    if (next)
+      points =
+        next.doc === doc()
+          ? (picture.edge(next.id)?.points.map(p => ({ ...p })) ?? null)
+          : ctx.routeAfter(next.doc, next.id);
+    routed = { key, picture, points };
+    return points;
+  }
+
   /** The preview line for a run, from the edge's `from` end to its `to`
-   *  end. */
+   *  end: the route the drop will give when it drops on something, else a
+   *  line to the pointer. */
   function previewOf(r: Run): Point[] {
     const picture = ctx.picture();
     if (!picture) return [];
+    const truthful = routedPreview(r, picture);
+    if (truthful && truthful.length >= 2) return truthful;
     const plain = picture.geometry.edges.length > PLAIN_ABOVE;
     const fixedBox = picture.node(r.fixed);
     const target = r.drop ? picture.node(r.drop.id) : undefined;
@@ -561,7 +651,7 @@ export const createConnect: GestureFactory = ctx => {
     return r.edge.toHead !== 'none';
   }
 
-  function computeMarks(): ConnectMarks | null {
+  function computeHandles(): ConnectOverlay | null {
     const picture = ctx.picture();
     if (settling) {
       if (picture === settling.picture)
@@ -570,6 +660,7 @@ export const createConnect: GestureFactory = ctx => {
           ends: [],
           preview: settling.preview,
           target: null,
+          side: null,
           head: settling.head,
           refused: null,
         };
@@ -578,7 +669,7 @@ export const createConnect: GestureFactory = ctx => {
     if (!picture?.editable) return null;
     if (run?.started) {
       const r = run;
-      const ports: PortMark[] = (r.allowed ?? placesOf(r.shown)).map(p => ({
+      const ports: PortHandle[] = (r.allowed ?? placesOf(r.shown)).map(p => ({
         id: p.id,
         port: p.port,
         x: p.x,
@@ -587,16 +678,18 @@ export const createConnect: GestureFactory = ctx => {
       }));
       const box =
         r.drop && r.drop.port === undefined ? picture.node(r.drop.id) : null;
+      const preview = previewOf(r);
       return {
         ports,
         ends: [],
-        preview: previewOf(r),
+        preview,
         target: box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null,
+        side: sideOf(r, picture, preview),
         head: headOf(r),
         refused: r.refused,
       };
     }
-    const ports: PortMark[] = placesOf(shownNodes()).map(p => ({
+    const ports: PortHandle[] = placesOf(shownNodes()).map(p => ({
       id: p.id,
       port: p.port,
       x: p.x,
@@ -607,7 +700,7 @@ export const createConnect: GestureFactory = ctx => {
     const e = endsNow(picture, st.doc, st.selection);
     const first = e?.points[0];
     const last = e?.points.at(-1);
-    const ends: EndMark[] =
+    const ends: EndHandle[] =
       first && last
         ? [
             { end: 'from', x: first.x, y: first.y },
@@ -620,9 +713,34 @@ export const createConnect: GestureFactory = ctx => {
       ends,
       preview: null,
       target: null,
+      side: null,
       head: false,
       refused: null,
     };
+  }
+
+  /** The side of the dropped-on node that the preview's moving end lies
+   *  on, when the preview is the route the drop gives. */
+  function sideOf(
+    r: Run,
+    picture: Picture,
+    preview: readonly Point[]
+  ): ConnectOverlay['side'] {
+    if (!r.drop || !routed?.points || routed.points !== preview) return null;
+    const box = picture.node(r.drop.id);
+    const end =
+      r.kind === 'move' && r.end === 'from' ? preview[0] : preview.at(-1);
+    if (!box || !end) return null;
+    const near = (v: number, w: number) => Math.abs(v - w) <= 1;
+    const x2 = box.x + box.w;
+    const y2 = box.y + box.h;
+    if (near(end.x, box.x))
+      return { a: { x: box.x, y: box.y }, b: { x: box.x, y: y2 } };
+    if (near(end.x, x2)) return { a: { x: x2, y: box.y }, b: { x: x2, y: y2 } };
+    if (near(end.y, box.y))
+      return { a: { x: box.x, y: box.y }, b: { x: x2, y: box.y } };
+    if (near(end.y, y2)) return { a: { x: box.x, y: y2 }, b: { x: x2, y: y2 } };
+    return null;
   }
 
   function portHit(at: Point, ids: readonly Id[]): Target | null {
@@ -836,13 +954,13 @@ export const createConnect: GestureFactory = ctx => {
       ctx.changed();
     },
     overlay() {
-      const next = computeMarks();
+      const next = computeHandles();
       const key = next ? JSON.stringify(next) : '';
-      if (key !== marksKey) {
-        marksKey = key;
-        marks = next;
+      if (key !== handlesKey) {
+        handlesKey = key;
+        handles = next;
       }
-      return marks ? { connect: marks } : null;
+      return handles ? { connect: handles } : null;
     },
     cursor(t) {
       if (run) return 'crosshair';

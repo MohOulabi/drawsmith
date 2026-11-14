@@ -64,17 +64,17 @@ describe("a host's shape and layout in the editing session", () => {
   it('are taken again in place, and a list it cannot use changes nothing', async () => {
     const { editor } = await s.open(PARTS_DOC);
     expect(JSON.stringify(editor.getScene())).not.toContain(HEX_PATH);
-    editor.setParts({ shapes: [HEX] });
+    editor.setDefinitions({ shapes: [HEX] });
     await vi.waitFor(() =>
       expect(JSON.stringify(editor.getScene())).toContain(HEX_PATH)
     );
     expect(editor.shapes.has('custom:hex')).toBe(true);
-    expect(() => editor.setParts({ shapes: [HEX, HEX] })).toThrow(
+    expect(() => editor.setDefinitions({ shapes: [HEX, HEX] })).toThrow(
       'shapes[1]: custom:hex appears twice'
     );
     expect(editor.shapes.has('custom:hex')).toBe(true);
     const rules = [{ name: 'custom:none', check: () => [] }];
-    editor.setParts({ rules });
+    editor.setDefinitions({ rules });
     expect(editor.rules).toBe(rules);
   });
 });

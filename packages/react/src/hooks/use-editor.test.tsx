@@ -194,7 +194,7 @@ describe('useShapes', () => {
     expect(diamond?.outline(20, 10)).toMatch(/^M/);
   });
 
-  it('gives each its palette group and whether a radius rounds it', () => {
+  it('gives each its palette category and whether a radius rounds it', () => {
     const box = (w: number, h: number) => `M0 0H${w}V${h}H0Z`;
     const shapes: ShapeDefinition[] = [
       { name: 'custom:plain', size: { w: 80, h: 40 }, outline: box },
@@ -203,7 +203,7 @@ describe('useShapes', () => {
         size: { w: 80, h: 40 },
         outline: box,
         radius: true,
-        group: 'flowchart',
+        category: 'flowchart',
       },
     ];
     const store = createDiagramStore({ doc: DOC });
@@ -213,18 +213,21 @@ describe('useShapes', () => {
       </EditorRoot>
     );
     const by = new Map(seen.shapes?.map(s => [s.name as string, s]));
-    expect(by.get('rect')).toMatchObject({ group: 'basic', hasRadius: true });
+    expect(by.get('rect')).toMatchObject({
+      category: 'basic',
+      hasRadius: true,
+    });
     expect(by.get('diamond')).toMatchObject({
-      group: 'basic',
+      category: 'basic',
       hasRadius: false,
     });
-    expect(by.get('delay')?.group).toBe('flowchart');
+    expect(by.get('delay')?.category).toBe('flowchart');
     expect(by.get('custom:plain')).toMatchObject({
-      group: 'custom',
+      category: 'custom',
       hasRadius: false,
     });
     expect(by.get('custom:soft')).toMatchObject({
-      group: 'flowchart',
+      category: 'flowchart',
       hasRadius: true,
     });
     expect(
@@ -233,10 +236,10 @@ describe('useShapes', () => {
           name: 'custom:bad',
           size: { w: 80, h: 40 },
           outline: box,
-          group: 3 as unknown as string,
+          category: 3 as unknown as string,
         },
       ])
-    ).toEqual(['shapes[0]: group must be a string']);
+    ).toEqual(['shapes[0]: category must be a string']);
   });
 
   it('gives each a preview drawn as the node it adds, in the theme', async () => {

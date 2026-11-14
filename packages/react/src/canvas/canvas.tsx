@@ -5,6 +5,7 @@
 
 import type { DiagramStore, EditPolicy } from '@drawsmith/core/edit';
 import type { Scene, ShowingOptions } from '@drawsmith/core/svg';
+import { backdropIds } from '@drawsmith/core/svg';
 import {
   CULL_ABOVE,
   createMarks,
@@ -59,7 +60,7 @@ import {
   type ContextMenuRequest,
   createEditor,
   type EditorAction,
-  type EditorParts,
+  type EditorBaseOptions,
   type EditorSession,
   type KeyInput,
 } from '../editor/session';
@@ -90,12 +91,12 @@ export interface CanvasHandle {
 }
 
 /**
- * Props of `Canvas`: the parts every editing consumer takes (see
- * `EditorParts`; absent, each is the `EditorRoot`'s), its colours (see
+ * Props of `Canvas`: the options every editing consumer takes (see
+ * `EditorBaseOptions`; absent, each is the `EditorRoot`'s), its colours (see
  * `ShowingOptions`; absent, `page`), and its own. A changed theme, font
  * set, scene transform, list of shapes, layouts, rules or commands, or
  * other icons reaches the session in hand (`setTheme`, `setFontSet`,
- * `setSceneTransform`, `setParts`), keeping the selection, the history
+ * `setSceneTransform`, `setDefinitions`), keeping the selection, the history
  * and the view; it never starts a new one. `nodeSize` is read whenever a
  * node is measured and `stackLeaves` at each layout. `extensions` are
  * read when the session starts. A theme's colours are given to the
@@ -105,7 +106,10 @@ export interface CanvasHandle {
  * a change reaches the session in place; inside an `EditorRoot`, give it
  * to the root, which holds the store every canvas inside shares.
  */
-export interface CanvasProps extends EditorParts, ShowingOptions, EditPolicy {
+export interface CanvasProps
+  extends EditorBaseOptions,
+    ShowingOptions,
+    EditPolicy {
   /** The document to edit, with its selection and history. Absent: the
    *  store of the `EditorRoot` the canvas is inside. */
   store?: DiagramStore;
@@ -114,7 +118,7 @@ export interface CanvasProps extends EditorParts, ShowingOptions, EditPolicy {
   style?: CSSProperties;
   /** The accessible name. Default: the `canvas` label, `Diagram
    *  editor`. */
-  label?: string;
+  title?: string;
   /** Told what each copy, cut and paste did (`3 nodes pasted`, a Mermaid
    *  type that cannot be drawn), for the host to say so. */
   onClipboard?: (result: ClipboardResult) => void;
@@ -131,7 +135,7 @@ export interface CanvasProps extends EditorParts, ShowingOptions, EditPolicy {
   labels?: LabelsInput;
   /** Draws nodes with the host's own React content, as `Diagram` does,
    *  told whether each is selected or hovered. A press on content selects
-   *  and drags its node; elements marked `data-drawsmith-interactive` take their
+   *  and drags its node; elements marked `data-drawsmith-own-input` take their
    *  own pointer and keys instead. A node whose label the content replaces
    *  has no text field: a double click, Enter, F2 or typing leaves it
    *  alone (return `{ content, under: 'all' }` to keep the label drawn and
@@ -152,7 +156,7 @@ export interface CanvasProps extends EditorParts, ShowingOptions, EditPolicy {
 const ZOOM_STEP = 1.25;
 /** Leaves the scene's background out of a canvas showing the grid. */
 const GRID_STYLE =
-  '.drawsmith-diagram[data-grid] .drawsmith-background{display:none}';
+  '.drawsmith-diagram[data-drawsmith-grid] .drawsmith-background{display:none}';
 
 const HIDDEN: CSSProperties = {
   position: 'absolute',
@@ -210,12 +214,12 @@ const NONE: ReadonlySet<string> = new Set();
  * The selection is announced in a polite status region.
  */
 export function Canvas(props: CanvasProps): ReactElement {
-  const { colors, className, style, label: title, ref } = props;
+  const { colors, className, style, title, ref } = props;
   const store = useCanvasStore(props);
   const root = useContext(RootContext);
   const inRoot = root !== null;
-  // The host's parts: the canvas's own, else the root's.
-  const own = root?.parts;
+  // The host's definitions: the canvas's own, else the root's.
+  const own = root?.base;
   const icons = props.icons ?? own?.icons;
   const shapes = props.shapes ?? own?.shapes;
   const layouts = props.layouts ?? own?.layouts;
@@ -352,8 +356,8 @@ export function Canvas(props: CanvasProps): ReactElement {
       if (next === level && want === wanted) return;
       if (next !== level) {
         level = next;
-        if (next === 0) svg.removeAttribute('data-far');
-        else svg.setAttribute('data-far', String(next));
+        if (next === 0) svg.removeAttribute('data-drawsmith-far');
+        else svg.setAttribute('data-drawsmith-far', String(next));
       }
       wanted = want;
       setFar({ level: next, want });
@@ -401,7 +405,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       off();
       offScene();
       ed.destroy();
-      svg.removeAttribute('data-far');
+      svg.removeAttribute('data-drawsmith-far');
       setFar({ level: 0, want: 'off' });
       areaRef.current = null;
       setArea(null);
@@ -409,9 +413,9 @@ export function Canvas(props: CanvasProps): ReactElement {
     };
   }, [store, inRoot, editors, marks]);
 
-  // The host's parts in force reach the session in hand, never a new one.
+  // The host's definitions in force reach the session in hand, never a new one.
   useLayoutEffect(() => {
-    editor?.setParts({ icons, shapes, layouts, rules, commands });
+    editor?.setDefinitions({ icons, shapes, layouts, rules, commands });
   }, [editor, icons, shapes, layouts, rules, commands]);
 
   useLayoutEffect(() => {
@@ -506,7 +510,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   // With the grid shown the scene's background is left out, so the grid
   // behind it shows, and the canvas takes its colour.
   const gridOn = grid.style !== 'none';
-  const backdrop = gridOn ? backgroundOf(scene) : undefined;
+  const ground = gridOn ? backgroundOf(scene) : undefined;
   const only = useMemo(() => {
     const g = editor?.getGeometry();
     // Merged from far away the items are not drawn again (see below).
@@ -523,12 +527,15 @@ export function Canvas(props: CanvasProps): ReactElement {
   // Seen from so far that labels are hidden, a host's content is too, and
   // its nodes are drawn plain.
   const farOut = far.level > 0;
+  const doc = editor ? store.getState().doc : undefined;
+  const backdrops = useMemo(() => doc && backdropIds(doc), [doc]);
   const shown = resolveContent(contentMemory, {
     renderNode,
     renderEdgeLabel,
     renderEndLabel,
     renderFrameTitle,
-    doc: editor ? store.getState().doc : undefined,
+    doc,
+    backdrops,
     geometry: editor?.getGeometry(),
     scene,
     only: farOut ? NONE : big ? only : undefined,
@@ -539,7 +546,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   });
   content.current = custom ? shown : null;
   const swap = farOut ? undefined : shown.swap;
-  const farDrawing = useFarDrawing(scene, far.want);
+  const farDrawing = useFarDrawing(scene, far.want, backdrops);
   const drawnItems = useMemo(
     () =>
       scene ? (
@@ -575,14 +582,14 @@ export function Canvas(props: CanvasProps): ReactElement {
       className={
         className ? `drawsmith-canvas ${className}` : 'drawsmith-canvas'
       }
-      data-theme={colorMode}
+      data-drawsmith-mode={colorMode}
       data-drawsmith-theme={scope?.key}
       data-drawsmith-status={status}
-      data-busy={busy || undefined}
+      data-drawsmith-busy={busy || undefined}
       style={{
         position: 'relative',
         overflow: 'hidden',
-        background: backdrop ?? 'var(--drawsmith-bg)',
+        background: ground ?? 'var(--drawsmith-bg)',
         color: 'var(--drawsmith-ink)',
         ...style,
       }}
@@ -596,7 +603,7 @@ export function Canvas(props: CanvasProps): ReactElement {
         aria-roledescription={labels.canvasRole}
         aria-label={title ?? labels.canvas}
         aria-busy={status === 'loading' || busy || undefined}
-        data-grid={gridOn ? grid.style : undefined}
+        data-drawsmith-grid={gridOn ? grid.style : undefined}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: an application takes keys while it has focus
         tabIndex={0}
         style={{

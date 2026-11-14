@@ -36,7 +36,7 @@ function Card(props: {
     <div data-card={props.id} data-selected={props.selected}>
       {props.id}
       {props.id === 'b' ? (
-        <button type='button' data-drawsmith-interactive>
+        <button type='button' data-drawsmith-own-input>
           Count
         </button>
       ) : null}

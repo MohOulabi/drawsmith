@@ -84,6 +84,10 @@ export interface EdgeRequest {
 export interface RouteInput {
   obstacles: Obstacle[];
   frames?: Frame[];
+  /** Boxes that are only ends: an edge ends on one's border as on a
+   *  frame's (from inside when its other end lies inside it), and routes
+   *  neither go round it nor pay to cross its border. */
+  targets?: Frame[];
   edges: EdgeRequest[];
 }
 

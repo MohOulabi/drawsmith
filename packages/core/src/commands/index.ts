@@ -11,6 +11,8 @@ export {
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
 export { connectedSelection } from './connected';
+export type { ContentsSelection } from './contents';
+export { contentsSelection } from './contents';
 export type {
   BackgroundArgs,
   DirectionArgs,
@@ -42,6 +44,7 @@ export type {
   PatchArgs,
   ReconnectArgs,
   RelabelArgs,
+  SetBackdropArgs,
   SetHiddenArgs,
   TargetArgs,
 } from './elements';
@@ -52,6 +55,7 @@ export {
   patch,
   reconnect,
   relabel,
+  setBackdrop,
   setHidden,
 } from './elements';
 export type {
@@ -103,6 +107,7 @@ export type { Indexed } from './model';
    so each is tagged @internal and left out of the declaration files. */
 export {
   ancestors,
+  childrenOf,
   contextFor,
   lookup,
   SEQUENTIAL_IDS,
@@ -131,9 +136,10 @@ export {
 } from './policy';
 export type {
   GroupArgs,
-  MoveLayerArgs,
   RenameGroupArgs,
-  ReorderLayerArgs,
+  ReorderByOneArgs,
+  ReorderElementArgs,
+  SetFrameArgs,
 } from './structure';
 export {
   bringForward,
@@ -142,15 +148,16 @@ export {
   frameSelection,
   group,
   moveGroup,
-  moveLayer,
   renameGroup,
-  reorderLayer,
+  reorderByOne,
+  reorderElement,
   sendBackward,
   sendToBack,
+  setFrame,
   ungroup,
 } from './structure';
 export type { StyleArgs, StylePatch } from './style';
-export { elementStyle, styleSelection } from './style';
+export { elementStyle, styleReach, styleSelection } from './style';
 export type { TidyArgs, TidySelectionArgs } from './tidy';
 export { canTidy, tidy, tidySelection } from './tidy';
 export type {

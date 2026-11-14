@@ -10,9 +10,9 @@ export {
 } from './ports';
 export {
   DEFAULT_MIN_SIZE,
+  type DefinitionsError,
+  definitionsError,
   minSizeOf,
-  type PartsError,
-  partsError,
   type ShapeRegistry,
   shapeDefinitionProblem,
   shapeListProblems,

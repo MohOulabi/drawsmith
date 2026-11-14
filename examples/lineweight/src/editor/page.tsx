@@ -1,7 +1,8 @@
 import type { DiagramDoc, HexColor } from '@drawsmith/core';
 import * as edit from '@drawsmith/core/edit';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
-import { pngFormat } from '@drawsmith/export/browser';
+import { createTheme } from '@drawsmith/core/svg';
+import { pngExporter } from '@drawsmith/export/browser';
 import {
   type KeyBinding,
   useDiagramStore,
@@ -23,17 +24,53 @@ import {
   type ElementRowState,
 } from '@/components/editor/element-list';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
-import type { ExportFormat } from '@/components/editor/export-dialog';
+import type {
+  ExportContext,
+  Exporter,
+} from '@/components/editor/export-dialog';
 import { HistoryList } from '@/components/editor/history-list';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels';
 import { type ShapeItemState, ToolRail } from '@/components/editor/tool-rail';
 import { CheckIcon } from '@/components/icons/check';
 import { Button } from '@/components/ui/button';
 import { ContextMenuItem } from '@/components/ui/context-menu';
+import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import type { Lang } from '../copy';
-import { Mark } from '../mark';
+import { Logo } from '../logo';
 import { EDITOR_FONTS } from './fonts/set';
 import { largeDoc, sampleDoc } from './sample';
+
+/* With `?marks`, Lineweight's theme with a style for the mark `flagged`,
+   which the checks set on elements to draw a live state. */
+const MARKED_THEME = createTheme(
+  { marks: { flagged: { color: 'rose', strokeWidth: 2.4, dash: true } } },
+  LINEWEIGHT_THEME
+);
+
+/** With `?format`, an exporter of the host's own that takes every picture
+ *  choice and writes what it was given, for the checks to read. */
+const HOST_EXPORTER: Exporter = {
+  id: 'host',
+  label: 'Host notes',
+  extension: 'json',
+  type: 'application/json',
+  options: ['background', 'colors', 'scale', 'marks'],
+  maxPixels: 40_000_000,
+  create: (context: ExportContext) =>
+    `${JSON.stringify({
+      background: context.background,
+      colorMode: context.colorMode,
+      scale: context.scale,
+      viewBox: context.scene?.viewBox ?? null,
+      items: context.scene?.items.length ?? 0,
+      marked: JSON.stringify(context.scene ?? null).includes(
+        '--drawsmith-rose'
+      ),
+      sameScene:
+        JSON.stringify(context.session?.getScene()) ===
+        JSON.stringify(context.scene),
+    })}\n`,
+};
 
 /** The page's own words, which the editor does not say. */
 const WORDS = {
@@ -297,8 +334,8 @@ function ownElementRow(
   );
 }
 
-function ownHistoryRow(row: { title: string }): React.ReactNode {
-  return <span data-host='history-row'>{row.title}</span>;
+function ownHistoryRow(row: { label: string }): React.ReactNode {
+  return <span data-host='history-row'>{row.label}</span>;
 }
 
 function ownShape(
@@ -340,21 +377,28 @@ const HOOKS = {
 };
 
 /** The editor page: the whole editor round the sample, in the theme and
- *  language the address asks for, with the host's PNG format beside the
+ *  language the address asks for, with the host's PNG exporter beside the
  *  editor's own; `?bare` is the shell with no slot filled, `?hooks` the
- *  editor with the host's own rows and shapes, and `?readonly` the editor
- *  read-only, where nothing a person does changes the diagram. */
+ *  editor with the host's own rows and shapes, `?readonly` the editor
+ *  read-only, where nothing a person does changes the diagram, `?marks`
+ *  a theme with a style for a live state, and `?format` an exporter of the
+ *  host's own beside PNG. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
   const rtl = lang === 'ar';
   const doc = useSample(lang);
-  const formats = React.useCallback(
-    (defaults: readonly ExportFormat[]): readonly ExportFormat[] => [
+  const { hostExporter, marked } = React.useMemo(() => {
+    const q = new URLSearchParams(location.search);
+    return { hostExporter: q.has('format'), marked: q.has('marks') };
+  }, []);
+  const exporters = React.useCallback(
+    (defaults: readonly Exporter[]): readonly Exporter[] => [
       ...defaults,
-      pngFormat({ label: w.png, scale: 2 }),
+      pngExporter({ label: w.png }),
+      ...(hostExporter ? [HOST_EXPORTER] : []),
     ],
-    [w]
+    [w, hostExporter]
   );
   // `?bare` shows the shell with no slot filled, as a host gets it first.
   const bare = React.useMemo(
@@ -450,13 +494,14 @@ export function EditorPage(): React.JSX.Element {
         dir={rtl ? 'rtl' : 'ltr'}
         {...words}
         {...(hooks ? HOOKS : {})}
+        {...(marked ? { theme: MARKED_THEME } : {})}
         readOnly={readOnly}
         header={<HostHeader w={w} />}
-        mark={<Mark size={20} />}
+        logo={<Logo size={20} />}
         fileName='checkout-flow.mmd'
         fileState={<DocState w={w} />}
         exportFileName='checkout-flow'
-        exportFormats={formats}
+        exporters={exporters}
         textView={<TextView w={w} />}
         primaryAction={
           <Button size='sm'>

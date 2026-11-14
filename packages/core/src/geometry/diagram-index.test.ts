@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '../model/types';
 import { shapeRegistry } from '../shapes/registry';
+import { BACKDROP_DOC, drawPlaced } from '../svg/test-backdrops';
 import { samples } from '../svg/test-docs';
 import { drawDoc } from '../svg/test-setup';
 import { DEFAULT_THEME } from '../theme/theme';
@@ -9,6 +10,7 @@ import { createDiagramIndex, INDEX_THEME } from './diagram-index';
 import type { Geometry } from './types';
 
 const SHAPES = shapeRegistry();
+const BACKDROPS = BACKDROP_DOC;
 
 /*
  * A hand-placed diagram: a diamond and a rectangle joined by an orthogonal
@@ -256,6 +258,48 @@ describe('the index and the scene', () => {
       const parts = idx.items.map(i => `${i.part}:${i.kind}:${i.id}`);
       expect(parts, s.name).toEqual(scene);
     }
+  });
+
+  it('holds the same order on a document with backdrops', () => {
+    const drawn = drawPlaced();
+    const idx = createDiagramIndex(BACKDROPS, drawn.geometry, {
+      shapes: SHAPES,
+      sizes: drawn.measured.sizes,
+    });
+    const scene = drawn.scene.items
+      .filter(i => i.part !== 'background')
+      .map(i => `${i.part}:${i.kind}:${i.id}`);
+    expect(idx.items.map(i => `${i.part}:${i.kind}:${i.id}`)).toEqual(scene);
+  });
+});
+
+describe('a backdrop', () => {
+  const drawn = drawPlaced();
+  const idx = createDiagramIndex(BACKDROPS, drawn.geometry, {
+    shapes: SHAPES,
+    sizes: drawn.measured.sizes,
+  });
+
+  it('is hit inside its body where nothing else is', () => {
+    expect(idx.hitTest({ x: 50, y: 500 })).toEqual({
+      kind: 'node',
+      id: 'sheet',
+      part: 'node',
+    });
+  });
+
+  it('gives way to a line over it, on it or only near it', () => {
+    expect(idx.hitTest({ x: 300, y: 125 })?.id).toBe('ab');
+    expect(idx.hitTest({ x: 330, y: 127 }, { tolerance: 4 })?.id).toBe('ab');
+    expect(idx.hitTest({ x: 150, y: 200 }, { tolerance: 4 })?.id).toBe('ca');
+  });
+
+  it('lies beneath the nodes on it', () => {
+    expect(idx.hitTest({ x: 150, y: 125 })?.id).toBe('a');
+    expect(idx.hitTestAll({ x: 150, y: 125 }).map(h => h.id)).toEqual([
+      'a',
+      'sheet',
+    ]);
   });
 });
 

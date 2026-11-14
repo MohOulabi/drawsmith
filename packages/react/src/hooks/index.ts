@@ -1,8 +1,7 @@
 /* The editing hooks: each control a host builds (a toolbar button, a
-   colour or icon picker, a layers panel, undo) reads a value and calls a
+   colour or icon picker, an element list, undo) reads a value and calls a
    setter from these, and needs nothing else. */
 export type {
-  IconLibrary,
   KeymapValue,
   Shortcut,
   ShortcutLookup,
@@ -48,21 +47,26 @@ export {
   useTool,
 } from './use-editor';
 export {
+  type ElementListItem,
+  type ElementListMemory,
+  type ElementListValue,
+  type ElementTreeOptions,
+  elementTree,
+  useElementList,
+} from './use-element-list';
+export {
   type FontFamilyOption,
   useDiagramWarnings,
   useFontFamilies,
 } from './use-fonts';
 export { type HistoryValue, useHistory } from './use-history';
-export { type IconChoices, type IconsValue, useIcons } from './use-icons';
-export { type ImportDocValue, useImportDoc } from './use-import';
 export {
-  type LayerItem,
-  type LayerMemory,
-  type LayersValue,
-  type LayerTreeOptions,
-  layerTree,
-  useLayers,
-} from './use-layers';
+  combineIcons,
+  type IconChoices,
+  type IconsValue,
+  useIcons,
+} from './use-icons';
+export { type ImportDocValue, useImportDoc } from './use-import';
 export { type SelectionValue, useSelection } from './use-selection';
 export { type ShapeOption, useShapes } from './use-shapes';
 export {

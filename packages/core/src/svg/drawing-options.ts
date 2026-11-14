@@ -24,7 +24,7 @@ export type NodeSizer = (
 
 /**
  * What every consumer that draws a document takes. Functions and the
- * host's own parts cannot cross from a server to a page and are not part
+ * host's own definitions cannot cross from a server to a page and are not part
  * of the fingerprint a prepared drawing carries, so a host that prepares
  * on a server and draws in the browser gives both the same `shapes`,
  * `layouts`, `icons`, `nodeSize` and `transformScene`.

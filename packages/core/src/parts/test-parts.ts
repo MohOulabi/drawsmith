@@ -1,4 +1,4 @@
-/* A host team's own parts, as it would publish them: a service shape with a
+/* A host team's own definitions, as it would publish them: a service shape with a
    named port, a command that assigns an owner, and a rule that every
    service has one. Its only imports from the editing side are types, so
    loading it on a read-only page loads no editing code. */
@@ -46,7 +46,7 @@ export const ACME_SHAPES: readonly ShapeDefinition[] = [
 export const ACME_COMMANDS: readonly CommandEntry[] = [
   {
     name: 'custom:acme/assign-owner',
-    title: 'Assign owner',
+    label: 'Assign owner',
     run: assignOwner,
   },
 ];

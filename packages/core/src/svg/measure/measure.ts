@@ -103,7 +103,7 @@ export interface NodeText {
   /** `actor` for a lifeline whose icon is `user`: no box, and a head above
    *  the name, the set's `user` glyph in `icon` or else a built-in stick
    *  figure. */
-  mark?: 'actor';
+  figure?: 'actor';
   /** Fragments: the guard, and each later section's label. */
   guard?: TextBlock;
   branches?: TextBlock[];
@@ -178,7 +178,7 @@ export interface MeasureOptions {
 }
 
 /**
- * Glyph-like shapes whose mark leaves no room for text: their label is drawn
+ * Glyph-like shapes whose figure leaves no room for text: their label is drawn
  * below the box, centred, and their box keeps its size.
  * @internal
  */
@@ -697,7 +697,7 @@ function measureNode(
   };
   if (icon) out.icon = icon;
   if (stereotype) out.stereotype = stereotype;
-  if (actor) out.mark = 'actor';
+  if (actor) out.figure = 'actor';
   return { size, text: out };
 }
 

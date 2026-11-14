@@ -219,6 +219,8 @@ function ContextMenu() {
       <MenuItem name='duplicate' done={close} />
       <MenuItem name='group' done={close} />
       <MenuItem name='deleteElements' done={close} />
+      <MenuItem name='sendToBack' done={close} />
+      <MenuItem name='bringForward' done={close} />
     </ul>
   );
 }
@@ -265,7 +267,7 @@ function EditPage() {
   const canvas = (i: number) => (
     <Canvas
       className='edit-canvas'
-      label={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
+      title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
       ref={handle => {
         canvases.current[i] = handle;
       }}
@@ -279,7 +281,7 @@ function EditPage() {
       <div className='edit-page'>
         <header className='bar'>
           <div className='brand'>
-            <span className='mark' aria-hidden='true' />
+            <span className='logo' aria-hidden='true' />
             <h1>Drawsmith editor</h1>
           </div>
           <Chrome />

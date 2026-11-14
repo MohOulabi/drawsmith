@@ -19,7 +19,7 @@ import { inputFingerprint, inputKey, themeKey } from './input-key';
  * between renders (defined outside the component, or memoised); `nodeSize`
  * is read when an input is drawn, so changing it alone draws nothing
  * again. A `prepared` drawing is shown as it was made, since functions
- * and a host's parts cannot be sent from a server: give `prepareDiagram`
+ * and a host's definitions cannot be sent from a server: give `prepareDiagram`
  * the same ones.
  */
 export interface DiagramSceneOptions extends DrawingOptions {
@@ -137,7 +137,7 @@ function nextFrame(fn: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** A number for each icon set, list of parts and scene transform seen,
+/** A number for each icon set, list of definitions and scene transform seen,
  *  so a new one makes a new key. */
 const SEEN = new WeakMap<object, number>();
 let seenCount = 0;

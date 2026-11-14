@@ -18,6 +18,7 @@ import {
 import * as React from 'react';
 import {
   ALIGN_CALLS,
+  FRAME_CALLS,
   LAYOUT_CALLS,
   LINE_CALLS,
   type NamedCall,
@@ -48,6 +49,8 @@ export interface PaletteEntry {
   readonly id: string;
   /** What the row shows and what typing matches. */
   readonly label: string;
+  /** Other words typing finds it by, besides its label. */
+  readonly also?: readonly string[];
   /** The group it is listed under. */
   readonly group: CommandGroupName;
   /** Its keys, as shown and for `aria-keyshortcuts`. */
@@ -92,6 +95,7 @@ const EDIT_ACTIONS: readonly string[] = [
 ];
 
 const NAMED: readonly (readonly [NamedCall, CommandGroupName])[] = [
+  ...FRAME_CALLS.map(c => [c, 'arrange'] as const),
   ...ALIGN_CALLS.map(c => [c, 'arrange'] as const),
   ...LAYOUT_CALLS.map(c => [c, 'layout'] as const),
   ...LINE_CALLS.map(c => [c, 'lines'] as const),
@@ -120,6 +124,7 @@ function useActionEntries(): readonly PaletteEntry[] {
     useAction('escape'),
     useAction('selectConnected'),
     useAction('selectReachable'),
+    useAction('selectContents'),
     useAction('selectNext'),
     useAction('selectPrevious'),
     useAction('extendNext'),
@@ -179,6 +184,11 @@ function useEntries(): readonly PaletteEntry[] {
       return {
         id: isNamed ? `command:${namedCall.id}` : `command:${v.name}`,
         label: isNamed ? words[namedCall.word] : v.label,
+        // An arrange command reads otherwise when its next run would
+        // cross the lines: either wording finds it.
+        ...(!isNamed && v.searchLabels.length > 1
+          ? { also: v.searchLabels }
+          : {}),
         group: isNamed
           ? (named.get(namedCall) ?? 'more')
           : (PLAIN[v.name] ?? 'more'),
@@ -259,8 +269,11 @@ function PaletteBody({
   const typed = fold(query).trim().replace(/\s+/g, ' ');
   const parts = typed ? typed.split(' ') : [];
   const shown = entries.filter(e => {
-    const label = fold(e.label);
-    return parts.every(p => label.includes(p));
+    // Any one of its wordings holding every typed word.
+    return [e.label, ...(e.also ?? [])].some(l => {
+      const label = fold(l);
+      return parts.every(p => label.includes(p));
+    });
   });
   const groups = GROUP_ORDER.flatMap(group => {
     const own = shown.filter(e => e.group === group);

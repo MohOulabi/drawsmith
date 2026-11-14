@@ -1,9 +1,10 @@
 // Builds the gallery, serves it, and holds its editor page to the table of
 // slots and states in registry/README.md: every part is driven through its
 // states (selected, armed, open, disabled, mixed, refused, hidden, locked,
-// current, narrow, busy, dragged over) while every `data-slot` drawn, and
-// every `data-*` attribute on it with each value it takes, is recorded as
-// it appears; then each slot the table lists must have been drawn with
+// backdrop, current, narrow, busy, dragged over, a group and a frame) while
+// every `data-slot`
+// drawn, and every `data-*` attribute on it with each value it takes, is
+// recorded as it appears; then each slot the table lists must have been drawn with
 // each of its states. With `?hooks` the page draws the element list's and
 // the history list's rows, the rail's shapes and a context menu row of its
 // own, and each must show as the host drew it, with its row classes.
@@ -247,6 +248,35 @@ try {
   await browser.mouse('up', from, { clickCount: 1 });
   await Bun.sleep(100);
 
+  // A node sent behind the lines: its row in the section of its own, and
+  // that step taken back.
+  await evaluate(
+    `${STORE}.apply([{ op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
+  );
+  await until(
+    '!!document.querySelector("[data-slot=element-section]") && !!document.querySelector("[data-slot=element-row][data-backdrop]")',
+    3000
+  );
+  await evaluate(`${STORE}.undo()`);
+  await Bun.sleep(100);
+
+  // One frame selected, then the same drawn no longer: the inspector's
+  // section for each kind, and that step taken back.
+  await evaluate(`${STORE}.select(['storefront'])`);
+  await until(
+    '!!document.querySelector("[data-section=frame][data-kind=frame]")',
+    3000
+  );
+  await evaluate(
+    `${STORE}.apply([{ op: 'update', id: 'storefront', set: { frame: false } }], { source: 'user' })`
+  );
+  await until(
+    '!!document.querySelector("[data-section=frame][data-kind=group]")',
+    3000
+  );
+  await evaluate(`${STORE}.undo(); ${STORE}.clearSelection()`);
+  await Bun.sleep(100);
+
   // The history list: steps undone and the place now, the keys on a row,
   // and the note once the limit drops older steps.
   await evaluate(`${STORE}.undo()`);
@@ -282,7 +312,29 @@ try {
   await click(await centreOf('[data-format=mermaid]'));
   await click(await centreOf('[data-scope=selection]'));
   await until('!!document.querySelector("[data-slot=export-warnings]")', 5000);
+  // A PNG of it, its ground left out, with its preview and size.
+  await click(await centreOf('[data-format=png]'));
+  await until(
+    '!!document.querySelector("[data-slot=export-preview-image]")',
+    20_000
+  );
+  await click(await centreOf('[data-option=background] [data-choice=clear]'));
+  await until(
+    '!!document.querySelector("[data-slot=export-preview][data-clear]")',
+    3000
+  );
   await closeFloating();
+  // A drawing too wide for a PNG at twice its size, and back.
+  await evaluate(`(() => {
+    window.__doc = ${STORE}.getState().doc;
+    ${STORE}.load({ version: 1, nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }, { id: 'b', label: 'B', x: 9000, y: 0 }], edges: [] });
+  })()`);
+  await until(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
+  await click(await centreOf('[data-action=export]'));
+  await until('!!document.querySelector("[data-slot=export-limit]")', 10_000);
+  await closeFloating();
+  await evaluate(`${STORE}.load(window.__doc)`);
+  await until(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
 
   // Import: a file dragged over, text that is not a diagram, and Mermaid
   // the importer changes something in.

@@ -13,6 +13,7 @@ import {
   type RunOptions,
   type StoreState,
   type StylePatch,
+  styleReach,
   styleSelection,
 } from '@drawsmith/core/edit';
 import { DEFAULT_THEME, type TextRole, type Theme } from '@drawsmith/core/svg';
@@ -43,8 +44,8 @@ export interface StyleValue {
   /** The selection's style, field by field. `color` is the stroke: the
    *  outline and accent of nodes and frames, the line of edges. */
   readonly values: StyleValues;
-  /** How many elements a change would style: the selection, groups
-   *  standing for what they hold, without locked elements. */
+  /** How many elements a change would style: the selection, groups that
+   *  are not drawn standing for what they hold, without locked elements. */
   readonly count: number;
   /** The theme's palette keys, which follow the theme (`var(--drawsmith-<key>)`).
    *  A hex colour is accepted too, but does not re-theme. */
@@ -79,32 +80,11 @@ const STYLE_KEYS = {
   edge: SHARED,
 } as const;
 
-/** The selection with what its groups hold, as `styleSelection` reaches
- *  it, without locked elements, which it leaves alone. */
+/** What `styleSelection` reaches from the selection (`styleReach`): a
+ *  frame alone, a group that is not drawn through what it holds, without
+ *  locked elements, which it leaves alone. */
 function styled(doc: DiagramDoc, selection: readonly Id[]): Id[] {
-  const children = new Map<Id, Id[]>();
-  const add = (parent: Id | undefined, id: Id) => {
-    if (parent === undefined) return;
-    const list = children.get(parent);
-    if (list) list.push(id);
-    else children.set(parent, [id]);
-  };
-  if (selection.some(id => lookup(doc, id)?.kind === 'group')) {
-    for (const g of doc.groups ?? []) add(g.group, g.id);
-    for (const n of doc.nodes) add(n.group, n.id);
-  }
-  const out: Id[] = [];
-  const seen = new Set<Id>();
-  const visit = (id: Id) => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    const found = lookup(doc, id);
-    if (!found) return;
-    if (found.el.locked !== true) out.push(id);
-    for (const c of children.get(id) ?? []) visit(c);
-  };
-  for (const id of selection) visit(id);
-  return out;
+  return styleReach(doc, selection, id => lookup(doc, id)?.el.locked === true);
 }
 
 function same(a: unknown, b: unknown): boolean {

@@ -25,7 +25,7 @@ import {
   type SnapHandle,
   type Snapper,
 } from '../../../snap';
-import type { HandleMark } from '../overlay';
+import type { ResizeHandle } from '../overlay';
 import type { Picture } from '../picture';
 import { shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureContext, GestureFactory, LiveEdit } from './types';
@@ -103,7 +103,7 @@ function resizable(
 }
 
 /** Where each handle of `box` is, `offset` canvas units outside it. */
-function handlesOf(box: Rect, offset: number): HandleMark[] {
+function handlesOf(box: Rect, offset: number): ResizeHandle[] {
   return HANDLES.map(handle => {
     const [sx, sy] = sides(handle);
     return {

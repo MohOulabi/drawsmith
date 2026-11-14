@@ -9,7 +9,9 @@
 // canvas by right click and by Shift+F10 with focus given back, the command
 // palette by Mod+K (what cannot run listed last and never run), F6 round
 // the regions, the arrow keys mirrored, and the
-// side columns over the canvas in a narrow editor; and nothing moving under
+// side columns over the canvas in a narrow editor; a group and a frame in
+// the inspector and the context menu, each with its own words and the
+// switch that turns one into the other; and nothing moving under
 // reduced motion. Pictures of the four states go to the folder given with
 // --pictures (or a temporary one).
 //
@@ -1039,6 +1041,196 @@ try {
     );
   }
 
+  // A group and a frame in the inspector and the context menu: each with
+  // its own words, the field that names it (a group's name, a frame's
+  // title), and the one switch that turns one into the other as one undo
+  // step; in English and Arabic, light and dark, axe clean.
+  for (const state of [STATES[0], STATES[1], STATES[2]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    const ar = state.rtl;
+    console.log(`\n-- groups and frames, ${tag}`);
+    await load(state.query);
+    await evaluate(
+      `${STORE}.select(['storefront', 'paid']); window.lineweightEditor.session().perform({ type: 'command', name: 'group' })`
+    );
+    await until(
+      `${STORE}.getState().doc.groups.some(g => g.frame === false) && !!document.querySelector('[data-section=frame][data-kind=group]')`,
+      3000
+    );
+    const made = await evaluate<string>(
+      `${STORE}.getState().doc.groups.find(g => g.frame === false).id`
+    );
+    const read = () =>
+      evaluate<{
+        line: string;
+        fields: string[];
+        nameLabel: string;
+        titleLabel: string;
+        toggle: string;
+        pressed: string | null;
+        kind: string;
+      }>(`(() => {
+        const q = s => document.querySelector(s);
+        const label = s => q(s)?.closest('[data-slot=inspector-field]')?.querySelector('label')?.textContent ?? '';
+        return {
+          line: q('[data-slot=inspector-heading] p')?.textContent ?? '',
+          fields: [...document.querySelectorAll('[data-slot=inspector] [data-field]')].map(e => e.dataset.field),
+          nameLabel: label('[data-slot=inspector] [data-field=name]'),
+          titleLabel: label('[data-slot=inspector] [data-field=label]'),
+          toggle: q('[data-slot=inspector] [data-field=frame]')?.textContent ?? '',
+          pressed: q('[data-slot=inspector] [data-field=frame]')?.getAttribute('aria-pressed') ?? null,
+          kind: q('[data-section=frame]')?.dataset.kind ?? '',
+        };
+      })()`);
+    const g1 = await read();
+    check(
+      `${tag}: a group's inspector names it a group, with a name field and the frame switch off`,
+      g1.line === (ar ? 'مجموعة' : 'Group') &&
+        g1.nameLabel === (ar ? 'الاسم' : 'Name') &&
+        !g1.fields.includes('label') &&
+        g1.toggle === (ar ? 'رسمها كإطار' : 'Draw as a frame') &&
+        g1.pressed === 'false' &&
+        g1.kind === 'group',
+      JSON.stringify(g1)
+    );
+    await picture(`inspector-group-${tag}`);
+    // Naming it does not draw it.
+    await focus('[data-slot=inspector] input[data-field=name]');
+    await browser.insertText(ar ? 'الطلب' : 'Order');
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    const named = await evaluate<{
+      name?: string;
+      label?: string;
+      frame?: boolean;
+    }>(`${STORE}.getState().doc.groups.find(g => g.id === ${js(made)})`);
+    check(
+      `${tag}: a name typed for a group is its name, never a drawn title`,
+      named.name === (ar ? 'الطلب' : 'Order') &&
+        named.label === undefined &&
+        named.frame === false &&
+        !(await exists(
+          `.drawsmith-diagram [data-drawsmith-kind=group][data-drawsmith-id=${js(made)}]`
+        )),
+      JSON.stringify(named)
+    );
+    const steps = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await click(await centreOf('[data-slot=inspector] [data-field=frame]'));
+    await until(
+      `!!document.querySelector('[data-section=frame][data-kind=frame]')`,
+      3000
+    );
+    const f1 = await read();
+    const after = await evaluate<{ frame?: boolean; steps: number }>(`(() => {
+      const s = ${STORE}.getState();
+      const g = s.doc.groups.find(g => g.id === ${js(made)});
+      return { frame: g.frame, steps: s.history.undo.length };
+    })()`);
+    check(
+      `${tag}: the switch draws it as a frame as one undo step, and the inspector shows a frame's title`,
+      after.frame === undefined &&
+        after.steps === steps + 1 &&
+        f1.line === (ar ? 'إطار' : 'Frame') &&
+        f1.titleLabel === (ar ? 'العنوان' : 'Title') &&
+        !f1.fields.includes('name') &&
+        !f1.fields.includes('shape') &&
+        f1.pressed === 'true' &&
+        f1.fields.includes('collapsed'),
+      JSON.stringify({ f1, after })
+    );
+    await picture(`inspector-frame-${tag}`);
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      "axe.run(document.querySelector('[data-slot=inspector]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
+    );
+    check(
+      `${tag}: axe finds nothing in the inspector for a frame`,
+      violations.length === 0,
+      violations.join(', ')
+    );
+
+    // The context menu offers what a frame can become, then a group. A
+    // right click on a frame's member picks the member, so the frame is
+    // selected and the menu asked for by key.
+    await evaluate(
+      `${STORE}.select([${js(made)}]); window.lineweightEditor.session().focus()`
+    );
+    await press(KEYS.F10, SHIFT);
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const rows = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll(${js(`${MENU} [role=menuitem]`)})].map(e => (e.dataset.command ?? e.dataset.action ?? '') + ':' + e.textContent.trim())`
+      );
+    const frameRows = await rows();
+    await picture(`menu-frame-${tag}`);
+    await press(KEYS.Escape);
+    check(
+      `${tag}: the menu for a frame offers its contents, turning it into a group and ungrouping`,
+      frameRows.some(r => r.startsWith('selectContents:')) &&
+        frameRows.some(
+          r =>
+            r ===
+            `setFrame:${ar ? 'تحويل إلى مجموعة بلا إطار' : 'Turn into group without frame'}`
+        ) &&
+        !frameRows.some(r =>
+          r.startsWith(`setFrame:${ar ? 'تحويل إلى إطار' : 'Turn into frame'}`)
+        ) &&
+        frameRows.some(r => r.startsWith('ungroup:')),
+      frameRows.join(' | ')
+    );
+    await evaluate(`${STORE}.select([${js(made)}])`);
+    await evaluate(
+      `window.lineweightEditor.session().perform({ type: 'command', name: 'setFrame', args: { frame: false } })`
+    );
+    await until(
+      `!!document.querySelector('[data-section=frame][data-kind=group]')`,
+      3000
+    );
+    await rightClick(await nodeCentre('paid'));
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const groupRows = await rows();
+    await press(KEYS.Escape);
+    check(
+      `${tag}: and for a group, turning it into a frame`,
+      groupRows.some(
+        r => r === `setFrame:${ar ? 'تحويل إلى إطار' : 'Turn into frame'}`
+      ) &&
+        !groupRows.some(r =>
+          r.startsWith(
+            `setFrame:${ar ? 'تحويل إلى مجموعة' : 'Turn into group'}`
+          )
+        ),
+      groupRows.join(' | ')
+    );
+    check(
+      `${tag}: no console errors or warnings from groups and frames`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Read-only: the switch and the name are shown and changed by nothing.
+  {
+    console.log('\n-- groups and frames, read-only');
+    await browser.goto(`${server.origin}/editor.html?readonly`);
+    await until(`document.querySelectorAll(${js(NODES)}).length >= 7`, WAIT_MS);
+    await Bun.sleep(400);
+    await evaluate(`${STORE}.select(['storefront'])`);
+    await until(`!!document.querySelector('[data-section=frame]')`, 3000);
+    const off = await evaluate<{ toggle: boolean; title: boolean }>(`({
+      toggle: document.querySelector('[data-slot=inspector] [data-field=frame]').matches(':disabled'),
+      title: document.querySelector('[data-slot=inspector] [data-field=label]').matches(':disabled'),
+    })`);
+    check(
+      'read-only: the frame switch and the title are turned off',
+      off.toggle && off.title,
+      JSON.stringify(off)
+    );
+  }
+
   // Motion: what floats fades in, except under reduced motion, where
   // nothing changes over time.
   for (const reduce of [false, true]) {
@@ -1047,7 +1239,7 @@ try {
     });
     await load('');
     await rightClick(await nodeCentre('cart'));
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const opened = await until(`!!document.querySelector(${js(MENU)})`, 3000);
     const running = await evaluate<number>(
       "document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().duration > 0).length"
     );
@@ -1058,8 +1250,8 @@ try {
     if (reduce)
       check(
         'reduced motion: the menu opens with nothing animated and controls change state at once',
-        running === 0 && /^0s(, 0s)*$/.test(transition),
-        `${running} running, ${transition}`
+        opened && running === 0 && /^0s(, 0s)*$/.test(transition),
+        opened ? `${running} running, ${transition}` : 'no menu opened'
       );
     else
       check(

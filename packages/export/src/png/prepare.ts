@@ -35,7 +35,7 @@ export interface PngOptions {
    * `colors: 'system'` or `'page'` takes these colours; one drawn with
    * fixed colours keeps them. Absent: `light`.
    */
-  colorMode?: 'light' | 'dark';
+  colors?: 'light' | 'dark';
   /** The theme given to `renderSvg`, for an SVG drawn with
    *  `colors: 'page'`. Absent: the default theme. */
   theme?: Theme;
@@ -179,7 +179,7 @@ export function scaleOf(scale: number | undefined): number {
  * The flat SVG and the PNG's size for `svg` drawn with `options`. An SVG
  * from `renderSvg` or `renderDiagram` is flattened for the colour mode and
  * background asked for. One that is flat already is drawn as it is:
- * `colorMode`, `theme` and `variables` change nothing, false leaves out
+ * `colors`, `theme` and `variables` change nothing, false leaves out
  * the background group the flattener keeps, and a colour is painted
  * beneath it. Throws when the SVG cannot be read, and a `RangeError` when
  * the PNG would be larger than allowed.
@@ -207,7 +207,7 @@ export function preparePng(svg: string, options: PngOptions = {}): Prepared {
     }
   } else
     flat = flattenSvg(svg, {
-      colorMode: options.colorMode ?? 'light',
+      colors: options.colors ?? 'light',
       background,
       ...(options.theme ? { theme: options.theme } : {}),
       ...(options.variables ? { variables: options.variables } : {}),

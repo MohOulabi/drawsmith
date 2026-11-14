@@ -1,5 +1,6 @@
 /* Commands that change structure: groups and paint order. */
 
+import { isSequenceDoc } from '../model/backdrop';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
 import type { TargetArgs } from './elements';
@@ -12,6 +13,13 @@ import {
   unitOf,
   withDescendants,
 } from './model';
+import {
+  type Arrange,
+  crossingOps,
+  nodesInOrder,
+  stacked,
+  stepped,
+} from './sides';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -24,18 +32,21 @@ export interface GroupArgs extends TargetArgs {
 }
 
 /**
- * Puts the selected nodes and groups in a new group and selects it. Each
- * one goes in as the unit a click on it selects: a node in a group brings
- * its outermost group, which nests in the new one, and inside an entered
- * group, the entered group's child. So grouping never splits a group, and
- * grouping inside an entered group stays inside it. Needs two units, or one
- * group to wrap.
+ * Puts the selected nodes and groups in a new group that is not drawn
+ * (`frame: false`) and selects it: the group only makes what it holds move
+ * and select as one, and nothing new appears on the canvas. A drawn frame
+ * is `frameSelection`. Each one goes in as the unit a click on it selects:
+ * a node in a group brings its outermost group, which nests in the new
+ * one, and inside an entered group, the entered group's child. So grouping
+ * never splits a group, and grouping inside an entered group stays inside
+ * it. Needs two units, or one group to wrap. `args.group` may still ask
+ * for a frame with `frame: true`.
  */
 export const group: Command<GroupArgs> = (ctx, args) => {
   const units = unitsOf(ctx, args.ids);
   const single = units.length === 1 && lookup(ctx.doc, units[0] as Id);
   if (units.length === 0 || (single && single.kind !== 'group')) return NOTHING;
-  return wrap(ctx, units, { ...args.group });
+  return wrap(ctx, units, { frame: false, ...args.group });
 };
 
 /** The units a click on each of `ids` (or the selection) selects, each
@@ -78,10 +89,11 @@ export const frameSelection: Command<GroupArgs> = (ctx, args) => {
 };
 
 /**
- * Dissolves the selected groups: what they held moves one level up and is
- * selected. With no group selected, the group around the first selected
- * node, as when the user has entered it and picked one member. Locked
- * groups stay.
+ * Dissolves the selected groups and frames alike: what they held moves one
+ * level up and is selected. A frame's title, style and bounds go with it,
+ * since they belong to the frame and not to what it held. With no group
+ * selected, the group around the first selected node, as when the user has
+ * entered it and picked one member. Locked groups stay.
  */
 export const ungroup: Command<TargetArgs> = (ctx, args) => {
   const ids = targets(ctx, args.ids);
@@ -99,6 +111,42 @@ export const ungroup: Command<TargetArgs> = (ctx, args) => {
     ops: groups.map((id): Op => ({ op: 'ungroup', id })),
     select,
   };
+};
+
+/** Arguments of `setFrame`. */
+export interface SetFrameArgs extends TargetArgs {
+  /** True draws them as frames, false leaves them undrawn. */
+  frame: boolean;
+}
+
+/**
+ * Draws the selected groups as frames, or stops drawing them, as one undo
+ * step: the one way a group becomes a frame or a frame a group, never a
+ * side effect of another change. What they hold, their titles, styles and
+ * bounds are kept, so turning one back gives the frame it was. Groups that
+ * are already so, and locked ones, are left alone. With no group selected,
+ * the group around the first selected node.
+ */
+export const setFrame: Command<SetFrameArgs> = (ctx, args) => {
+  const ids = targets(ctx, args.ids);
+  let groups = ids.filter(id => lookup(ctx.doc, id)?.kind === 'group');
+  if (groups.length === 0) {
+    const around = ids.map(id => parentOf(ctx.doc, id)).find(Boolean);
+    groups = around ? [around] : [];
+  }
+  const ops: Op[] = [];
+  for (const id of groups) {
+    const found = lookup(ctx.doc, id);
+    if (found?.kind !== 'group' || isLocked(ctx, id)) continue;
+    if ((found.el.frame !== false) === args.frame) continue;
+    // A frame is the default, so it is written by taking `frame` away.
+    ops.push(
+      args.frame
+        ? { op: 'update', id, unset: ['frame'] }
+        : { op: 'update', id, set: { frame: false } }
+    );
+  }
+  return { ops };
 };
 
 /** Arguments of `renameGroup`. */
@@ -148,48 +196,105 @@ function reorders(list: readonly { id: Id }[], wanted: readonly Id[]): Op[] {
   return ops;
 }
 
-/** Paint order of the selection, front or back, list by list. Groups bring
- *  their contents. Messages keep their place: for them, order is time. */
-function stack(doc: DiagramDoc, ids: readonly Id[], front: boolean): Op[] {
-  const chosen = new Set(
+/** The elements an arrange command moves: the selection with what its
+ *  groups hold, less messages, whose order is time. */
+function movedBy(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
+  return new Set(
     withDescendants(doc, ids).filter(id => {
       const found = lookup(doc, id);
       return found?.kind !== 'edge' || found.el.variant !== 'message';
     })
   );
+}
+
+/** The nodes of the selection that may cross the lines: nodes chosen as
+ *  themselves, and those of a group that is not drawn, which stands for
+ *  them. A frame's members move with it but never cross. */
+function crossableOf(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
+  const out = new Set<Id>();
+  const seen = new Set<Id>();
+  const visit = (id: Id): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const found = lookup(doc, id);
+    if (found?.kind === 'node') out.add(id);
+    else if (
+      found?.kind === 'group' &&
+      found.el.frame === false &&
+      !found.el.collapsed
+    )
+      for (const c of childrenOf(doc, id)) visit(c);
+  };
+  for (const id of ids) visit(id);
+  return out;
+}
+
+/**
+ * The ops of an arrange command on `ids`, list by list. Edges and groups
+ * move as they always have. Nodes move within their side of the lines; in
+ * a document that is not a sequence diagram, a press that finds the
+ * selection's nodes already at the edge of their side takes them across
+ * (see `sides.ts`).
+ */
+function arrange(doc: DiagramDoc, ids: readonly Id[], how: Arrange): Op[] {
+  const chosen = movedBy(doc, ids);
+  const move = how.all ? stacked : stepped;
   const ops: Op[] = [];
-  for (const list of [doc.nodes, doc.edges, doc.groups ?? []]) {
-    const ids = list.map(el => el.id);
-    const mine = ids.filter(id => chosen.has(id));
-    const rest = ids.filter(id => !chosen.has(id));
+  if (isSequenceDoc(doc))
     ops.push(
-      ...reorders(list, front ? [...rest, ...mine] : [...mine, ...rest])
+      ...reorders(
+        doc.nodes,
+        move(
+          doc.nodes.map(n => n.id),
+          chosen,
+          how.front
+        )
+      )
     );
+  else {
+    const a = nodesInOrder(doc, chosen, crossableOf(doc, ids), how);
+    ops.push(...reorders(doc.nodes, a.order), ...crossingOps(a));
   }
+  for (const list of [doc.edges, doc.groups ?? []])
+    ops.push(
+      ...reorders(
+        list,
+        move(
+          list.map(el => el.id),
+          chosen,
+          how.front
+        )
+      )
+    );
   return ops;
 }
 
-/** Brings elements, or the selection, to the front, keeping their order. */
+/** Brings elements, or the selection, to the front of their side of the
+ *  lines, keeping their order; nodes already at the front of the
+ *  backdrops are brought in front of the lines. */
 export const bringToFront: Command<TargetArgs> = (ctx, args) => ({
-  ops: stack(ctx.doc, targets(ctx, args.ids), true),
+  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: true, all: true }),
 });
 
-/** Sends elements, or the selection, to the back, keeping their order. */
+/** Sends elements, or the selection, to the back of their side of the
+ *  lines, keeping their order; nodes already at the back of the ordinary
+ *  nodes are sent behind the lines, as the rearmost backdrops. */
 export const sendToBack: Command<TargetArgs> = (ctx, args) => ({
-  ops: stack(ctx.doc, targets(ctx, args.ids), false),
+  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: false, all: true }),
 });
 
-/** Arguments of `moveLayer`. */
-export interface MoveLayerArgs {
+/** Arguments of `reorderByOne`. */
+export interface ReorderByOneArgs {
   /** The node, edge or group. */
   id: Id;
   /** `up` paints it one place later (in front), `down` one earlier. */
   dir: 'up' | 'down';
 }
 
-/** Moves one element one place in its own list, as the layers panel does.
- *  For a message, that is a step in time. */
-export const moveLayer: Command<MoveLayerArgs> = (ctx, { id, dir }) => {
+/** Puts one element one place later or earlier in its own list, and so
+ *  in paint order, as the element list does with a key. For a message,
+ *  that is one place in time. */
+export const reorderByOne: Command<ReorderByOneArgs> = (ctx, { id, dir }) => {
   const list = listOf(ctx.doc, id);
   const at = list.findIndex(el => el.id === id);
   const to = at + (dir === 'up' ? 1 : -1);
@@ -197,17 +302,20 @@ export const moveLayer: Command<MoveLayerArgs> = (ctx, { id, dir }) => {
   return { ops: [{ op: 'reorder', id, to }] };
 };
 
-/** Arguments of `reorderLayer` and `moveGroup`. */
-export interface ReorderLayerArgs {
+/** Arguments of `reorderElement` and `moveGroup`. */
+export interface ReorderElementArgs {
   /** The element to move. */
   id: Id;
   /** The element whose place it takes. */
   over: Id;
 }
 
-/** Moves an element to another's place in the same list, as dragging a
- *  row in the layers panel does. */
-export const reorderLayer: Command<ReorderLayerArgs> = (ctx, { id, over }) => {
+/** Puts an element in another's place in the same list, and so in paint
+ *  order, as dragging a row in the element list does. */
+export const reorderElement: Command<ReorderElementArgs> = (
+  ctx,
+  { id, over }
+) => {
   const list = listOf(ctx.doc, id);
   const from = list.findIndex(el => el.id === id);
   const to = list.findIndex(el => el.id === over);
@@ -217,8 +325,8 @@ export const reorderLayer: Command<ReorderLayerArgs> = (ctx, { id, over }) => {
 
 /** Moves the nodes that sit directly in a group, as one block, to just
  *  before the nodes of another group (or before a node), as dragging a group
- *  row in the layers panel does. */
-export const moveGroup: Command<ReorderLayerArgs> = (ctx, { id, over }) => {
+ *  row in the element list does. */
+export const moveGroup: Command<ReorderElementArgs> = (ctx, { id, over }) => {
   const nodes = ctx.doc.nodes;
   const block = nodes.filter(n => n.group === id).map(n => n.id);
   if (block.length === 0) return NOTHING;
@@ -230,44 +338,16 @@ export const moveGroup: Command<ReorderLayerArgs> = (ctx, { id, over }) => {
   return { ops: reorders(nodes, rest) };
 };
 
-/** Paint order of the selection one step forward or back, list by list:
- *  each selected element trades places with the unselected element next to
- *  its run, so the selection keeps its own order. Groups bring their
- *  contents; messages keep their place. */
-function step(doc: DiagramDoc, ids: readonly Id[], forward: boolean): Op[] {
-  const chosen = new Set(
-    withDescendants(doc, ids).filter(id => {
-      const found = lookup(doc, id);
-      return found?.kind !== 'edge' || found.el.variant !== 'message';
-    })
-  );
-  const ops: Op[] = [];
-  for (const list of [doc.nodes, doc.edges, doc.groups ?? []]) {
-    const order = list.map(el => el.id);
-    const n = order.length;
-    for (let k = 0; k < n - 1; k++) {
-      // Forward walks from the front, back from the back, so a run of
-      // selected elements passes one neighbour as a block.
-      const i = forward ? n - 2 - k : k + 1;
-      const j = forward ? i + 1 : i - 1;
-      const a = order[i] as Id;
-      const b = order[j] as Id;
-      if (chosen.has(a) && !chosen.has(b)) {
-        order[i] = b;
-        order[j] = a;
-      }
-    }
-    ops.push(...reorders(list, order));
-  }
-  return ops;
-}
-
-/** Brings elements, or the selection, one step forward in paint order. */
+/** Brings elements, or the selection, one step forward on their side of
+ *  the lines; the front backdrops are brought in front of the lines, as
+ *  the rearmost ordinary nodes. */
 export const bringForward: Command<TargetArgs> = (ctx, args) => ({
-  ops: step(ctx.doc, targets(ctx, args.ids), true),
+  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: true, all: false }),
 });
 
-/** Sends elements, or the selection, one step back in paint order. */
+/** Sends elements, or the selection, one step back on their side of the
+ *  lines; the rearmost ordinary nodes are sent behind the lines, as the
+ *  front backdrops. */
 export const sendBackward: Command<TargetArgs> = (ctx, args) => ({
-  ops: step(ctx.doc, targets(ctx, args.ids), false),
+  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: false, all: false }),
 });

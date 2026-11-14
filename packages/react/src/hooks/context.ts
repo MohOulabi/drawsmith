@@ -9,7 +9,7 @@ import type {
   StoreState,
 } from '@drawsmith/core/edit';
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { IconSet, SceneTransform, Theme } from '@drawsmith/core/svg';
+import type { SceneTransform, Theme } from '@drawsmith/core/svg';
 import {
   type Context,
   createContext,
@@ -20,22 +20,8 @@ import {
 import type { MarkStore } from '../diagram/marks';
 import type { KeyBinding, Keymap, Platform } from '../editor/keys';
 import type { Labels } from '../editor/labels';
-import type { EditorParts } from '../editor/session/parts';
+import type { EditorBaseOptions } from '../editor/session/parts';
 import type { EditorSlot } from './editor-slot';
-
-/** An icon set a picker can offer, as passed to `EditorRoot`. */
-export interface IconLibrary {
-  /** A key for the set, unique among those given to one `EditorRoot`. */
-  readonly id: string;
-  /** What a picker shows for the set. Absent: the id. */
-  readonly label?: string;
-  /** The set, as `measure` and `<Diagram icons>` take it. */
-  readonly set: IconSet;
-  /** The icon names a picker offers, in order. Absent: the set's own
-   *  `names()` when it has one (host sets from `@drawsmith/icons/iconify`
-   *  do), else none. */
-  readonly names?: readonly string[];
-}
 
 /** A command's keyboard shortcut, in the forms a control needs. */
 export interface Shortcut {
@@ -69,16 +55,15 @@ export interface KeymapValue {
 export interface RootContextValue {
   readonly store: DiagramStore;
   readonly commands: CommandRegistry;
-  readonly icons: readonly IconLibrary[];
   readonly keys: KeymapValue;
   readonly shortcut: ShortcutLookup;
   /** The sessions of the canvases inside. */
   readonly editors: EditorSlot;
   /** What the editor says. */
   readonly labels: Labels;
-  /** The parts the root was given, which the canvases inside draw and
+  /** The options the root was given, which the canvases inside draw and
    *  edit with unless given their own. */
-  readonly parts: EditorParts;
+  readonly base: EditorBaseOptions;
   /** The registry of the shapes the canvases draw with, when the host
    *  gave some. */
   readonly shapes: ShapeRegistry | undefined;

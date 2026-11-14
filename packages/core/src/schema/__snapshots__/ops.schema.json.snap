@@ -155,7 +155,7 @@
           "$ref": "#/$defs/EdgeStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -311,7 +311,7 @@
           "$ref": "#/$defs/EdgeStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -420,7 +420,7 @@
           "$ref": "#/$defs/GroupStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -505,7 +505,7 @@
           "maxLength": 10000
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "description": "A display name for lists such as the element list. It does not change what is drawn. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -521,6 +521,10 @@
         },
         "locked": {
           "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "backdrop": {
+          "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
           "type": "boolean"
         },
         "stem": {
@@ -695,7 +699,7 @@
           "$ref": "#/$defs/EdgeStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -892,7 +896,7 @@
           "$ref": "#/$defs/GroupStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -1124,7 +1128,7 @@
           "maxLength": 10000
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "description": "A display name for lists such as the element list. It does not change what is drawn. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -1140,6 +1144,10 @@
         },
         "locked": {
           "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "backdrop": {
+          "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
           "type": "boolean"
         },
         "stem": {

@@ -15,19 +15,19 @@ export {
   NUDGE,
   NUDGE_FAR,
 } from './keymap';
-export type { BendMark, Ghost } from './overlay';
+export type { BendHandle, Ghost } from './overlay';
 export {
-  type ConnectMarks,
+  type ConnectOverlay,
   EMPTY_OVERLAY,
-  type EndMark,
-  type HandleMark,
+  type EndHandle,
+  type GestureOverlay,
   type Outline,
   type Overlay,
-  type OverlayParts,
-  type PortMark,
-  type RefusedMark,
+  type PortHandle,
+  type RefusedNode,
+  type ResizeHandle,
 } from './overlay';
-export type { EditorParts, SessionParts } from './parts';
+export type { EditorBaseOptions, SessionDefinitions } from './parts';
 export { describeSelection } from './selection';
 export type { ContextMenuRequest } from './session';
 export {

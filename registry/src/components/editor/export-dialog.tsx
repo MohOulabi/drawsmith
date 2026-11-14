@@ -1,6 +1,6 @@
 'use client';
 
-import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
+import type { DiagramDoc, Geometry, Id, Rect } from '@drawsmith/core';
 import { collectElements } from '@drawsmith/core/edit';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import {
@@ -31,11 +31,11 @@ import { cn } from '@/lib/utils';
 
 /** The canvas as an export sees it: what it draws, and the selection the
  *  export is of (none for the whole diagram). The shape of the session's
- *  own methods, so a format written for the session reads it as is. */
+ *  own methods, so an exporter written for the session reads it as is. */
 export interface ExportSession {
-  /** The picture to export: the canvas's scene with the marks it shows
-   *  drawn in, as the theme styles them, so an export made during a run
-   *  shows its state (the session's `getMarkedScene`). */
+  /** The whole picture: the canvas's scene with the marks it shows drawn
+   *  in, as the theme styles them, unless the live states are left out
+   *  (the session's `getMarkedScene`, or `getScene`). */
   getScene(): Scene | null;
   getGeometry(): Geometry | null;
   /** The theme the canvas draws with, when it was given one. */
@@ -47,34 +47,84 @@ export interface ExportSession {
   };
 }
 
-/** What a format's `create` is given. */
+/** What an exporter's `create` is given. A choice the exporter does not take
+ *  (see `Exporter.options`) comes as it was before the dialog had
+ *  it: the ground kept, the canvas's colours, a scale of 1, live states
+ *  drawn. */
 export interface ExportContext {
   /** The document, or the part of it the selection takes. */
   readonly doc: DiagramDoc;
   /** The canvas, whose selection is what is exported (empty for the
    *  whole diagram); null without a canvas. */
   readonly session: ExportSession | null;
-  /** The colours the canvas draws with. */
+  /** The picture to write, the one the dialog's preview and size are of:
+   *  the whole diagram, or the selection with the margin the selection
+   *  helper gives, with the live states drawn in or left out; null with
+   *  no canvas or nothing selected drawn. */
+  readonly scene: Scene | null;
+  /** The colours to draw in: the canvas's, or the light or dark chosen. */
   readonly colorMode: 'light' | 'dark';
+  /** True keeps the diagram's ground; false leaves it out, transparent. */
+  readonly background: boolean;
+  /** Pixels per diagram unit, for an exporter that draws pixels. */
+  readonly scale: number;
 }
 
-/** What a format makes: text or a file, and what it could not keep. */
+/** What an exporter makes: text or a file, and what it could not keep. */
 export interface ExportResult {
   readonly content: string | Blob;
   readonly warnings?: readonly string[];
 }
 
+/** A choice the dialog offers a picture exporter that takes it: keep or
+ *  leave out the ground, the colours, the scale in pixels, and whether
+ *  the canvas's live states (its marks) are drawn. */
+export type ExportOption = 'background' | 'colors' | 'scale' | 'marks';
+
+/** The colours an export is drawn in: the canvas's, light or dark. */
+export type ExportColors = 'canvas' | 'light' | 'dark';
+
+/** The scales the dialog offers. */
+export const EXPORT_SCALES: readonly number[] = [1, 2, 3];
+
+/** The choices of the dialog, which it keeps for the editor's life. */
+export interface ExportChoices {
+  readonly background: boolean;
+  readonly colors: ExportColors;
+  readonly scale: number;
+  readonly marks: boolean;
+}
+
+/** Where the choices start: the ground kept, the canvas's colours, twice
+ *  the size, live states drawn. */
+export const DEFAULT_EXPORT_CHOICES: ExportChoices = {
+  background: true,
+  colors: 'canvas',
+  scale: 2,
+  marks: true,
+};
+
 /** One way to export. A host passes more (PNG, from the export package's
- *  `pngFormat`, has this shape). */
-export interface ExportFormat {
-  /** Unique among the formats. */
+ *  `pngExporter`, has this shape). */
+export interface Exporter {
+  /** Unique among the exporters. */
   readonly id: string;
   /** What the choice shows. */
   readonly label: string;
   /** The file name's extension, without the dot: `json`. */
   readonly extension: string;
-  /** The file's media type. Absent: `text/plain`. */
+  /** The file's media type; an `image/` type is shown as a picture.
+   *  Absent: `text/plain`. */
   readonly type?: string;
+  /** The choices this exporter takes, which the dialog offers while it is
+   *  chosen and gives in the context. Absent: none. */
+  readonly options?: readonly ExportOption[];
+  /** The most pixels a picture may have, for an exporter that takes
+   *  `scale`: the dialog says so before making a larger one, and names a
+   *  scale that fits. */
+  readonly maxPixels?: number;
+  /** The longest side a picture may have, in pixels, likewise. */
+  readonly maxSide?: number;
   /** Makes the text or the file. */
   create(
     context: ExportContext
@@ -86,7 +136,7 @@ export type ExportScope = 'diagram' | 'selection';
 
 /** The part of `doc` a copy of `ids` takes: the elements, what their
  *  groups hold, and the edges whose ends both come. */
-export function partOf(doc: DiagramDoc, ids: readonly Id[]): DiagramDoc {
+export function selectionDoc(doc: DiagramDoc, ids: readonly Id[]): DiagramDoc {
   const part = collectElements(doc, ids);
   const kept = new Set<Id>([
     ...part.nodes.map(n => n.id),
@@ -113,10 +163,74 @@ export function partOf(doc: DiagramDoc, ids: readonly Id[]): DiagramDoc {
   };
 }
 
-/** The formats every editor has: Drawsmith JSON, Mermaid (its writer
- *  loaded only when chosen) and SVG of the canvas's picture in the
- *  colours it draws with. */
-export function defaultExportFormats(words: EditorLabels): ExportFormat[] {
+/** The choices as an exporter takes them: those it does not take as they
+ *  were before the dialog had them, the live states drawn only when the
+ *  canvas has any, and the colours made light or dark. */
+export function choicesFor(
+  exporter: Pick<Exporter, 'options'> | undefined,
+  chosen: ExportChoices,
+  canvas: 'light' | 'dark',
+  marked: boolean
+): {
+  background: boolean;
+  colorMode: 'light' | 'dark';
+  scale: number;
+  marks: boolean;
+} {
+  const takes = (o: ExportOption) => exporter?.options?.includes(o) === true;
+  return {
+    background: takes('background') ? chosen.background : true,
+    colorMode:
+      takes('colors') && chosen.colors !== 'canvas' ? chosen.colors : canvas,
+    scale: takes('scale') ? chosen.scale : 1,
+    marks: takes('marks') && marked ? chosen.marks : true,
+  };
+}
+
+/** A picture's size: in diagram units as an SVG of `box` says it, and in
+ *  pixels at `scale` as a PNG of it comes out. */
+export function pictureSize(
+  box: Rect,
+  scale: number
+): { units: { w: number; h: number }; pixels: { w: number; h: number } } {
+  // To hundredths, as the SVG writes its width and height and as a PNG
+  // entry reads them back.
+  const w = Math.round(box.w * 100) / 100;
+  const h = Math.round(box.h * 100) / 100;
+  return {
+    units: { w, h },
+    pixels: { w: Math.ceil(w * scale), h: Math.ceil(h * scale) },
+  };
+}
+
+/** Whether a picture of `box` at `scale` is within an exporter's limits. */
+export function fitsLimits(
+  box: Rect,
+  scale: number,
+  exporter: Pick<Exporter, 'maxPixels' | 'maxSide'>
+): boolean {
+  const { w, h } = pictureSize(box, scale).pixels;
+  return (
+    (exporter.maxSide === undefined || Math.max(w, h) <= exporter.maxSide) &&
+    (exporter.maxPixels === undefined || w * h <= exporter.maxPixels)
+  );
+}
+
+/** The largest of the dialog's scales a picture of `box` fits at, or
+ *  null when it fits at none. */
+export function largestFittingScale(
+  box: Rect,
+  exporter: Pick<Exporter, 'maxPixels' | 'maxSide'>
+): number | null {
+  for (const s of [...EXPORT_SCALES].sort((a, b) => b - a))
+    if (fitsLimits(box, s, exporter)) return s;
+  return null;
+}
+
+/** The exporters every editor has: Drawsmith JSON, Mermaid (its writer
+ *  loaded only when chosen) and SVG of the dialog's picture, in the
+ *  colours, with the ground and the live states chosen. */
+export function defaultExporters(words: EditorLabels): Exporter[] {
   return [
     {
       id: 'json',
@@ -143,25 +257,35 @@ export function defaultExportFormats(words: EditorLabels): ExportFormat[] {
       label: words.formatSvg,
       extension: 'svg',
       type: 'image/svg+xml',
-      create: async ({ session, colorMode, doc }) => {
-        const whole = session?.getScene();
-        if (!session || !whole) throw new Error(words.exportNothing);
-        const ids = session.store.getState().selection;
-        let scene: Scene | null = whole;
-        if (ids.length > 0) {
-          const { selectionScene } = await import(
-            '@drawsmith/core/svg/selection'
-          );
-          const geometry = session.getGeometry();
-          scene = selectionScene(whole, doc, ids, geometry ? { geometry } : {});
-        }
+      options: ['background', 'colors', 'marks'],
+      create: async ({ session, scene, colorMode, background }) => {
         if (!scene) throw new Error(words.exportNothing);
         const { renderSvg } = await import('@drawsmith/core/svg');
-        const theme = session.theme;
-        return `${renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) })}\n`;
+        const theme = session?.theme;
+        return `${renderSvg(scene, {
+          colors: colorMode,
+          background,
+          ...(theme ? { theme } : {}),
+        })}\n`;
       },
     },
   ];
+}
+
+/** The picture an export of `scope` is of: the canvas's scene, with or
+ *  without its marks, cut to the selection when one is exported. */
+async function sceneOf(
+  session: EditorSession | null,
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  marks: boolean
+): Promise<Scene | null> {
+  if (!session) return null;
+  const whole = marks ? session.getMarkedScene() : session.getScene();
+  if (!whole || ids.length === 0) return whole;
+  const { selectionScene } = await import('@drawsmith/core/svg/selection');
+  const geometry = session.getGeometry();
+  return selectionScene(whole, doc, ids, geometry ? { geometry } : {});
 }
 
 /** Saves `content` as a file named `name`, through a link the browser
@@ -180,9 +304,23 @@ function download(content: string | Blob, name: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** What the dialog remembers between one opening and the next, for the
+ *  editor's life: the exporter last chosen and the picture's choices. */
+interface Remembered {
+  exporter?: string;
+  choices: ExportChoices;
+}
+
 type Made =
   | { status: 'busy' }
-  | { status: 'ready'; content: string | Blob; warnings: readonly string[] }
+  | {
+      status: 'ready';
+      content: string | Blob;
+      warnings: readonly string[];
+      /** The picture's box, for a picture exporter. */
+      box?: Rect;
+    }
+  | { status: 'too-large'; box: Rect; fits: number | null }
   | { status: 'failed'; reason: string };
 
 /** A file name made safe to save: no path, no characters a file system
@@ -195,84 +333,227 @@ function safeName(name: string): string {
   return clean || 'diagram';
 }
 
-/** The body of the dialog, made each time it opens, so it reads the
- *  document and the selection as they were then. */
-function ExportBody({
-  formats,
-  fileName: initialName,
+/** A row of choices: its name, then the choices across. */
+function ChoiceRow<T extends string>({
+  option,
+  name,
+  value,
+  choices,
+  onChange,
+  describedBy,
+  says = 'data-choice',
 }: {
-  formats: readonly ExportFormat[];
+  option: string;
+  name: string;
+  value: T;
+  choices: readonly { value: T; label: string }[];
+  onChange(next: T): void;
+  describedBy?: string;
+  /** The attribute each choice carries its value in. */
+  says?: string;
+}): React.JSX.Element {
+  const id = React.useId();
+  return (
+    <div
+      data-slot='export-option'
+      data-option={option}
+      className='grid gap-x-3 gap-y-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center'
+    >
+      <span id={`${id}-name`} className='text-meta font-[650] text-ink'>
+        {name}
+      </span>
+      <RadioGroup
+        value={value}
+        onValueChange={next => onChange(next as T)}
+        aria-labelledby={`${id}-name`}
+        {...(describedBy ? { 'aria-describedby': describedBy } : {})}
+        className='flex flex-wrap gap-x-4 gap-y-1.5'
+      >
+        {choices.map(c => (
+          <div key={c.value} className='flex items-center gap-2'>
+            <RadioGroupItem
+              id={`${id}-${c.value}`}
+              value={c.value}
+              {...{ [says]: c.value }}
+            />
+            <Label htmlFor={`${id}-${c.value}`} className='text-ui text-ink'>
+              {c.label}
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
+/** The picture as it will be written, from the file itself, small, with
+ *  a checker pattern behind it when the ground is left out. */
+function Preview({
+  made,
+  type,
+  clear,
+  alt,
+}: {
+  made: Made;
+  type: string;
+  clear: boolean;
+  alt: string;
+}): React.JSX.Element {
+  // The last file made, which stays while the next is made, so the
+  // dialog keeps its shape as a choice changes.
+  const ready = made.status === 'ready' ? made.content : null;
+  const [content, setContent] = React.useState<string | Blob | null>(null);
+  React.useEffect(() => {
+    if (ready !== null) setContent(ready);
+  }, [ready]);
+  const [url, setUrl] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (content === null) return;
+    const blob =
+      typeof content === 'string' ? new Blob([content], { type }) : content;
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [content, type]);
+  const shown = made.status === 'ready' || made.status === 'busy' ? url : null;
+  return (
+    <div
+      data-slot='export-preview'
+      data-clear={clear ? '' : undefined}
+      className={cn(
+        'grid h-36 place-items-center overflow-hidden rounded-soft border border-rule bg-ground-sunk p-2',
+        clear &&
+          'bg-[repeating-conic-gradient(var(--lw-rule)_0_25%,var(--lw-ground-raised)_0_50%)] bg-[length:12px_12px]'
+      )}
+    >
+      {shown ? (
+        <img
+          data-slot='export-preview-image'
+          src={shown}
+          alt={alt}
+          className={cn(
+            'max-h-full max-w-full object-contain',
+            made.status === 'busy' && 'opacity-50'
+          )}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** The body of the dialog, made each time it opens, so it reads the
+ *  document, the selection and the marks as they were then. */
+function ExportBody({
+  exporters,
+  fileName: initialName,
+  remembered,
+}: {
+  exporters: readonly Exporter[];
   fileName: string;
+  remembered: Remembered;
 }): React.JSX.Element {
   const words = useEditorLabels();
   const { doc } = useDoc();
   const session = useEditorSession();
   const { ids } = useSelection();
   const id = React.useId();
-  const [chosen, setChosen] = React.useState(formats[0]?.id ?? '');
+  const [chosen, setChosen] = React.useState(
+    () =>
+      exporters.find(f => f.id === remembered.exporter)?.id ??
+      exporters[0]?.id ??
+      ''
+  );
   const [scope, setScope] = React.useState<ExportScope>(
     ids.length > 0 ? 'selection' : 'diagram'
   );
+  const [choices, setChoices] = React.useState(remembered.choices);
   const [name, setName] = React.useState(initialName);
   const [said, setSaid] = React.useState('');
-  const format = formats.find(f => f.id === chosen) ?? formats[0];
+  const exporter = exporters.find(f => f.id === chosen) ?? exporters[0];
   const box = React.useRef<HTMLDivElement>(null);
+  const choose = (next: Partial<ExportChoices>) => {
+    const all = { ...choices, ...next };
+    setChoices(all);
+    remembered.choices = all;
+  };
 
-  // The document and selection as the dialog opened, so what is shown
-  // does not change while it is read.
-  const [opened] = React.useState(() => ({ doc, ids }));
-  const context = React.useMemo<ExportContext>(() => {
-    const selection = scope === 'selection' ? opened.ids : [];
-    const view: ExportSession | null = session
-      ? {
-          getScene: () => session.getMarkedScene(),
-          getGeometry: () => session.getGeometry(),
-          theme: session.theme,
-          fontSet: session.fontSet,
-          store: {
-            getState: () => ({ ...session.store.getState(), selection }),
-          },
-        }
-      : null;
-    return {
-      doc: selection.length ? partOf(opened.doc, selection) : opened.doc,
-      session: view,
-      colorMode: session?.getColorMode() ?? 'light',
-    };
-  }, [scope, opened, session]);
+  // The document, selection and marks as the dialog opened, so what is
+  // shown does not change while it is read.
+  const [opened] = React.useState(() => ({
+    doc,
+    ids,
+    marked: Object.keys(session?.marks.all() ?? {}).length > 0,
+    canvas: session?.getColorMode() ?? ('light' as const),
+  }));
+  const takes = (o: ExportOption) => exporter?.options?.includes(o) === true;
+  const picture = exporter?.type?.startsWith('image/') === true;
+  const given = choicesFor(exporter, choices, opened.canvas, opened.marked);
+  const { background, colorMode, scale, marks } = given;
 
   const [made, setMade] = React.useState<Made>({ status: 'busy' });
   React.useEffect(() => {
-    if (!format) return;
+    if (!exporter) return;
     let live = true;
-    setMade({ status: 'busy' });
-    Promise.resolve()
-      .then(() => format.create(context))
-      .then(
-        out => {
-          if (!live) return;
-          const result =
-            typeof out === 'string' || out instanceof Blob
-              ? { content: out }
-              : out;
+    setMade(was => (was.status === 'busy' ? was : { status: 'busy' }));
+    const selection = scope === 'selection' ? opened.ids : [];
+    (async (): Promise<Made> => {
+      const scene = await sceneOf(session, opened.doc, selection, marks);
+      const view: ExportSession | null = session
+        ? {
+            getScene: () =>
+              marks ? session.getMarkedScene() : session.getScene(),
+            getGeometry: () => session.getGeometry(),
+            theme: session.theme,
+            fontSet: session.fontSet,
+            store: {
+              getState: () => ({ ...session.store.getState(), selection }),
+            },
+          }
+        : null;
+      const sized =
+        scene && exporter.options?.includes('scale')
+          ? scene.viewBox
+          : undefined;
+      if (sized && !fitsLimits(sized, scale, exporter))
+        return {
+          status: 'too-large',
+          box: sized,
+          fits: largestFittingScale(sized, exporter),
+        };
+      const out = await exporter.create({
+        doc: selection.length
+          ? selectionDoc(opened.doc, selection)
+          : opened.doc,
+        session: view,
+        scene,
+        colorMode,
+        background,
+        scale,
+      });
+      const result =
+        typeof out === 'string' || out instanceof Blob ? { content: out } : out;
+      return {
+        status: 'ready',
+        content: result.content,
+        warnings: result.warnings ?? [],
+        ...(scene ? { box: scene.viewBox } : {}),
+      };
+    })().then(
+      next => {
+        if (live) setMade(next);
+      },
+      (error: unknown) => {
+        if (live)
           setMade({
-            status: 'ready',
-            content: result.content,
-            warnings: result.warnings ?? [],
+            status: 'failed',
+            reason: error instanceof Error ? error.message : String(error),
           });
-        },
-        (error: unknown) => {
-          if (live)
-            setMade({
-              status: 'failed',
-              reason: error instanceof Error ? error.message : String(error),
-            });
-        }
-      );
+      }
+    );
     return () => {
       live = false;
     };
-  }, [format, context]);
+  }, [exporter, scope, opened, session, background, colorMode, scale, marks]);
 
   const text =
     made.status === 'ready' && typeof made.content === 'string'
@@ -293,7 +574,12 @@ function ExportBody({
     );
   };
 
-  const file = `${safeName(name)}.${format?.extension ?? 'txt'}`;
+  const factsBox =
+    made.status === 'ready' || made.status === 'too-large'
+      ? made.box
+      : undefined;
+  const size = factsBox ? pictureSize(factsBox, scale) : undefined;
+  const file = `${safeName(name)}.${exporter?.extension ?? 'txt'}`;
   return (
     <div
       ref={box}
@@ -306,14 +592,15 @@ function ExportBody({
           {words.exportFormat}
         </legend>
         <RadioGroup
-          value={format?.id ?? ''}
+          value={exporter?.id ?? ''}
           onValueChange={next => {
             setChosen(next);
+            remembered.exporter = next;
             setSaid('');
           }}
           className='grid-cols-2 gap-x-4 gap-y-2'
         >
-          {formats.map(f => (
+          {exporters.map(f => (
             <div key={f.id} className='flex items-center gap-2'>
               <RadioGroupItem
                 id={`${id}-f-${f.id}`}
@@ -327,28 +614,123 @@ function ExportBody({
           ))}
         </RadioGroup>
       </fieldset>
-      {opened.ids.length > 0 ? (
-        <fieldset data-slot='export-scope' className='grid gap-2'>
-          <legend className='mb-2 text-meta font-[650] text-ink'>
-            {words.exportScope}
-          </legend>
-          <RadioGroup
-            value={scope}
-            onValueChange={next => setScope(next as ExportScope)}
-            className='gap-2'
+      {opened.ids.length > 0 || takes('background') || takes('colors') ? (
+        <div className='grid gap-3'>
+          {opened.ids.length > 0 ? (
+            <div data-slot='export-scope' className='grid gap-1'>
+              <ChoiceRow
+                option='scope'
+                name={words.exportScope}
+                value={scope}
+                choices={[
+                  {
+                    value: 'selection',
+                    label: words.scopeSelection(opened.ids.length),
+                  },
+                  { value: 'diagram', label: words.scopeDiagram },
+                ]}
+                onChange={v => setScope(v)}
+                says='data-scope'
+                describedBy={`${id}-scope-note`}
+              />
+              <p
+                id={`${id}-scope-note`}
+                data-slot='export-scope-note'
+                className='text-meta text-ink-soft sm:ps-[8.25rem]'
+              >
+                {words.exportScopeNote}
+              </p>
+            </div>
+          ) : null}
+          {takes('background') ? (
+            <ChoiceRow
+              option='background'
+              name={words.exportBackground}
+              value={choices.background ? 'kept' : 'clear'}
+              choices={[
+                { value: 'kept', label: words.backgroundKept },
+                { value: 'clear', label: words.backgroundClear },
+              ]}
+              onChange={v => choose({ background: v === 'kept' })}
+            />
+          ) : null}
+          {takes('colors') ? (
+            <ChoiceRow
+              option='colors'
+              name={words.exportColors}
+              value={choices.colors}
+              choices={[
+                { value: 'canvas', label: words.colorsCanvas },
+                { value: 'light', label: words.colorsLight },
+                { value: 'dark', label: words.colorsDark },
+              ]}
+              onChange={v => choose({ colors: v })}
+            />
+          ) : null}
+          {takes('scale') ? (
+            <ChoiceRow
+              option='scale'
+              name={words.exportScale}
+              value={String(choices.scale)}
+              choices={EXPORT_SCALES.map(s => ({
+                value: String(s),
+                label: words.scaleLabel(s),
+              }))}
+              onChange={v => choose({ scale: Number(v) })}
+            />
+          ) : null}
+          {takes('marks') && opened.marked ? (
+            <ChoiceRow
+              option='marks'
+              name={words.exportMarks}
+              value={choices.marks ? 'drawn' : 'left-out'}
+              choices={[
+                { value: 'drawn', label: words.marksDrawn },
+                { value: 'left-out', label: words.marksLeftOut },
+              ]}
+              onChange={v => choose({ marks: v === 'drawn' })}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {picture && exporter ? (
+        <div className='grid gap-1.5'>
+          <Preview
+            made={made}
+            type={exporter.type ?? 'image/png'}
+            clear={!background}
+            alt={words.exportPreview}
+          />
+          <p
+            data-slot='export-facts'
+            aria-live='polite'
+            className='min-h-[1.4em] text-meta text-ink-soft'
           >
-            {(['selection', 'diagram'] as const).map(s => (
-              <div key={s} className='flex items-center gap-2'>
-                <RadioGroupItem id={`${id}-s-${s}`} value={s} data-scope={s} />
-                <Label htmlFor={`${id}-s-${s}`} className='text-ui text-ink'>
-                  {s === 'diagram'
-                    ? words.scopeDiagram
-                    : words.scopeSelection(opened.ids.length)}
-                </Label>
-              </div>
-            ))}
-          </RadioGroup>
-        </fieldset>
+            {size
+              ? takes('scale')
+                ? words.exportPixels(size.pixels.w, size.pixels.h)
+                : words.exportUnits(size.units.w, size.units.h)
+              : ''}
+          </p>
+          {made.status === 'too-large' && size ? (
+            <div data-slot='export-limit'>
+              <FieldProblem
+                id={`${id}-limit`}
+                text={words.exportTooLarge({
+                  scale,
+                  width: size.pixels.w,
+                  height: size.pixels.h,
+                  limit: exporter.maxPixels ?? size.pixels.w * size.pixels.h,
+                  ...(exporter.maxSide !== undefined &&
+                  Math.max(size.pixels.w, size.pixels.h) > exporter.maxSide
+                    ? { side: exporter.maxSide }
+                    : {}),
+                  fits: made.fits,
+                })}
+              />
+            </div>
+          ) : null}
+        </div>
       ) : null}
       <div className='grid gap-1'>
         <Label htmlFor={`${id}-name`}>{words.fileName}</Label>
@@ -362,7 +744,7 @@ function ExportBody({
             onChange={e => setName(e.target.value)}
           />
           <span className='shrink-0 text-ui text-ink-soft'>
-            .{format?.extension}
+            .{exporter?.extension}
           </span>
         </div>
       </div>
@@ -371,7 +753,8 @@ function ExportBody({
           id={`${id}-failed`}
           text={words.exportFailed(made.reason)}
         />
-      ) : made.status === 'ready' && typeof made.content !== 'string' ? (
+      ) : picture || made.status === 'too-large' ? null : made.status ===
+          'ready' && typeof made.content !== 'string' ? (
         <p className='text-meta text-ink-soft'>{words.exportFile}</p>
       ) : (
         <div className='grid gap-1'>
@@ -425,10 +808,10 @@ function ExportBody({
         </Button>
         <Button
           data-action='export-download'
-          disabled={made.status !== 'ready' || !format}
+          disabled={made.status !== 'ready' || !exporter}
           onClick={() => {
-            if (made.status !== 'ready' || !format) return;
-            download(made.content, file, format.type ?? 'text/plain');
+            if (made.status !== 'ready' || !exporter) return;
+            download(made.content, file, exporter.type ?? 'text/plain');
           }}
         >
           <ExportIcon />
@@ -443,11 +826,11 @@ function ExportBody({
 export interface ExportDialogProps {
   open: boolean;
   onOpenChange(open: boolean): void;
-  /** The formats: a list in place of the defaults, or a function from
+  /** The exporters: a list in place of the defaults, or a function from
    *  the defaults to the list. PNG comes this way, from the host. */
-  formats?:
-    | readonly ExportFormat[]
-    | ((defaults: readonly ExportFormat[]) => readonly ExportFormat[]);
+  exporters?:
+    | readonly Exporter[]
+    | ((defaults: readonly Exporter[]) => readonly Exporter[]);
   /** The file name without its extension. Default `diagram`. */
   fileName?: string;
   /** Classes for the dialog, after its own. */
@@ -455,39 +838,55 @@ export interface ExportDialogProps {
 }
 
 /**
- * The export dialog: choose a format (Drawsmith JSON, Mermaid, SVG in the
- * colours the canvas draws with, and whatever a host adds), the whole
- * diagram or the selection, and the file's name; see what will be saved,
- * and what the format cannot keep; then download it or copy its text.
+ * The export dialog: choose an exporter (Drawsmith JSON, Mermaid, SVG and
+ * whatever a host adds), the whole diagram or the selection, and for a
+ * picture the ground, the colours, the size and the live states; see a
+ * small preview of the very file, its size, and what the exporter cannot
+ * keep; then download it or copy its text. The choices are kept while
+ * the dialog stays mounted, so a second export starts from the first.
  * Mermaid's writer is loaded only when Mermaid is chosen.
  */
 export function ExportDialog({
   open,
   onOpenChange,
-  formats: given,
+  exporters: given,
   fileName = 'diagram',
   className,
 }: ExportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
-  const formats = React.useMemo(() => {
-    const defaults = defaultExportFormats(words);
+  const exporters = React.useMemo(() => {
+    const defaults = defaultExporters(words);
     if (given === undefined) return defaults;
     return typeof given === 'function' ? given(defaults) : given;
   }, [words, given]);
   const focusBack = useFocusBack();
+  // Kept for the dialog's life, which is the editor's: never in the
+  // document, never in the browser's storage.
+  const remembered = React.useRef<Remembered>({
+    choices: DEFAULT_EXPORT_CHOICES,
+  });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-dialog='export'
         closeLabel={words.close}
         onCloseAutoFocus={focusBack}
-        className={cn('max-w-lg', className)}
+        className={cn(
+          'max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto',
+          className
+        )}
       >
         <DialogHeader>
           <DialogTitle>{words.exportTitle}</DialogTitle>
           <DialogDescription>{words.exportDescription}</DialogDescription>
         </DialogHeader>
-        {open ? <ExportBody formats={formats} fileName={fileName} /> : null}
+        {open ? (
+          <ExportBody
+            exporters={exporters}
+            fileName={fileName}
+            remembered={remembered.current}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

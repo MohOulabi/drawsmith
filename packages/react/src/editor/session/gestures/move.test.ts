@@ -406,6 +406,7 @@ describe('locks and paint order by key', () => {
     expect(store.getState().selection).toEqual(['a']);
     drag(editor, a, { x: a.x + 60, y: a.y + 60 });
     expect(node(store, 'a')).toMatchObject({ x: 0, y: 0 });
+    store.select(['a']);
     key(svg, 'Delete');
     expect(node(store, 'a')).toBeDefined();
     key(svg, 'L', { ctrlKey: true, shiftKey: true });
@@ -436,5 +437,122 @@ describe('locks and paint order by key', () => {
     ]);
     key(svg, '[', { ctrlKey: true, code: 'BracketLeft' } as KeyboardEventInit);
     expect(store.getState().doc.nodes[0]?.id).toBe('a');
+  });
+
+  it('one more step back sends the rearmost behind the lines, and says so once', async () => {
+    const { store, editor } = await open();
+    store.select(['a']);
+    const back = () =>
+      key(svg, '[', {
+        ctrlKey: true,
+        code: 'BracketLeft',
+      } as KeyboardEventInit);
+    back();
+    expect(node(store, 'a')?.backdrop).toBe(true);
+    expect(editor.getAnnouncement()).toBe('Sent A behind the lines');
+    expect(store.getState().history.undo[0]?.name.value).toBe(true);
+    // A held key does not repeat it: the rearmost backdrop stays.
+    key(svg, '[', {
+      ctrlKey: true,
+      code: 'BracketLeft',
+      repeat: true,
+    } as KeyboardEventInit);
+    expect(store.getState().history.undo.length).toBe(1);
+    key(svg, ']', { ctrlKey: true, code: 'BracketRight' } as KeyboardEventInit);
+    expect(node(store, 'a')?.backdrop).toBeUndefined();
+    expect(editor.getAnnouncement()).toBe('Brought A in front of the lines');
+  });
+});
+
+describe('backdrops', () => {
+  /* DOC with a backdrop `sheet` loose, far below, and a backdrop `pad` in
+     f1, beside its members. */
+  const WITH: DiagramDoc = {
+    ...DOC,
+    nodes: [
+      { id: 'sheet', x: 53, y: 900, w: 400, h: 300, backdrop: true },
+      ...DOC.nodes,
+      { id: 'pad', x: 0, y: 420, w: 200, h: 100, backdrop: true, group: 'f1' },
+    ],
+  };
+
+  it('a backdrop dragged onto a frame does not go in, and one dragged out stays in', async () => {
+    const { store, editor } = await open(WITH);
+    const s = center(editor, 'sheet');
+    const e = center(editor, 'e');
+    drag(editor, s, { x: e.x, y: e.y + 100 });
+    expect(node(store, 'sheet')?.group).toBeUndefined();
+    expect(node(store, 'sheet')?.x).not.toBe(53);
+    await redrawn(editor, () => true);
+    const p = center(editor, 'pad');
+    drag(editor, p, { x: p.x + 1200, y: p.y + 600 });
+    expect(node(store, 'pad')?.group).toBe('f1');
+    // Its frame grows after it.
+    await redrawn(editor, () => frameBox(editor, 'f1').w > 1000);
+  });
+
+  it('a node dropped on a backdrop joins nothing', async () => {
+    const { store, editor } = await open(WITH);
+    const a = center(editor, 'a');
+    const s = center(editor, 'sheet');
+    drag(editor, a, s);
+    expect(node(store, 'a')?.group).toBeUndefined();
+  });
+
+  it('a dragged backdrop is drawn above other backdrops only', async () => {
+    const { editor } = await open(WITH);
+    const s = center(editor, 'sheet');
+    drag(editor, s, { x: s.x + 30, y: s.y }, { release: false });
+    const parts = (editor.getScene()?.items ?? [])
+      .filter(i => i.id !== undefined)
+      .map(i => `${i.part}:${i.id}`);
+    const sheet = parts.indexOf('node:sheet');
+    expect(sheet).toBeGreaterThan(parts.indexOf('node:pad'));
+    expect(sheet).toBeLessThan(parts.indexOf('edge:ac'));
+    pointer(window, 'pointerup', screen(editor, { x: s.x + 30, y: s.y }));
+  });
+
+  it('nothing snaps to a backdrop, and a backdrop snaps to the rest', async () => {
+    /** Where b lands, dragged to three units right of the sheet's left. */
+    const landing = async (doc: DiagramDoc): Promise<number | undefined> => {
+      const { store, editor } = await open(doc);
+      const b = center(editor, 'b');
+      const bx = node(store, 'b')?.x ?? 0;
+      pointer(svg, 'pointerdown', screen(editor, b));
+      const to = { x: b.x - (bx - 53) + 3, y: b.y + 5 };
+      for (const step of [0.5, 1]) {
+        pointer(
+          window,
+          'pointermove',
+          screen(editor, {
+            x: b.x + (to.x - b.x) * step,
+            y: b.y + (to.y - b.y) * step,
+          })
+        );
+        runFrames();
+      }
+      pointer(window, 'pointerup', screen(editor, to));
+      return node(store, 'b')?.x;
+    };
+    const plain: DiagramDoc = {
+      ...WITH,
+      nodes: WITH.nodes.map(n => ({ ...n, backdrop: false })),
+    };
+    expect(await landing(plain)).toBe(53);
+    expect(await landing(WITH)).not.toBe(53);
+    const { store, editor } = await open(WITH);
+    // The sheet, moved to three units from a's left side, snaps to it.
+    const s = center(editor, 'sheet');
+    pointer(svg, 'pointerdown', screen(editor, s));
+    for (const step of [0.5, 1]) {
+      pointer(
+        window,
+        'pointermove',
+        screen(editor, { x: s.x - 50 * step, y: s.y + 10 * step })
+      );
+      runFrames();
+    }
+    pointer(window, 'pointerup', screen(editor, { x: s.x - 50, y: s.y + 10 }));
+    expect(node(store, 'sheet')?.x).toBe(0);
   });
 });

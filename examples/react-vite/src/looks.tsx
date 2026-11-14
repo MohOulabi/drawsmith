@@ -211,7 +211,7 @@ function Gallery(props: { look: Look; lang: Language }) {
               {...(props.look.transformScene
                 ? { transformScene: props.look.transformScene }
                 : {})}
-              label={item.title[props.lang]}
+              title={item.title[props.lang]}
               className='looks-card-diagram'
               {...(item.icons ? { icons: builtinIconSet } : {})}
             />

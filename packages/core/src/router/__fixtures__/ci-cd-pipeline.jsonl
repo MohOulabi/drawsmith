@@ -34,10 +34,10 @@
 {"edge":"link:6","from":{"id":"unit","run":12},"to":{"id":"bundle","run":22},"current":[1071,113,1123,113]}
 {"edge":"link:7","from":{"id":"bundle","run":12},"to":{"id":"sizecheck","run":22},"current":[1261,113,1313,113]}
 {"edge":"link:8","from":{"id":"deploy_preview","run":12},"to":{"id":"e2e","run":22},"current":[1909,99,1961,99]}
-{"edge":"link:9","from":{"id":"release_build","run":12},"to":{"id":"approve","run":26},"current":[703,315.53,715,315.53,715,348,755,348]}
-{"edge":"link:10","from":{"id":"approve","run":12},"to":{"id":"canary","run":26},"current":[903,348,915,348,915,307.53,955,307.53]}
+{"edge":"link:9","from":{"id":"release_build","run":12},"to":{"id":"approve","run":26},"current":[703,307.53,715,307.53,715,348,755,348]}
+{"edge":"link:10","from":{"id":"approve","run":12},"to":{"id":"canary","run":26},"current":[903,348,915,348,915,315.53,955,315.53]}
 {"edge":"link:11","from":{"id":"canary","run":12},"to":{"id":"rollout","run":22},"label":[128,23],"current":[1093,297.33,1325,297.33]}
-{"edge":"link:12","from":{"id":"canary","run":12},"to":{"id":"release_build","run":22},"label":[58,23],"current":[955,299.53,703,299.53]}
+{"edge":"link:12","from":{"id":"canary","run":12},"to":{"id":"release_build","run":22},"label":[58,23],"current":[955,296.99,703,296.99]}
 {"edge":"link:13","from":{"id":"sizecheck","run":12},"to":{"id":"deploy_preview","run":22},"label":[32,23],"current":[1475,113,1771,113]}
 {"edge":"link:14","from":{"id":"sizecheck","run":12},"to":{"id":"fail","run":22},"label":[27,23],"current":[1394,155,1394,212,1767,212]}
 {"edge":"link:15","from":{"id":"e2e","run":12},"to":{"id":"merge_ok","run":22},"current":[2099,99,2178,99]}

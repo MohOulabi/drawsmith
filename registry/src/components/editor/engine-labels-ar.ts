@@ -147,6 +147,9 @@ export const EDITOR_AR: Labels = {
     const text = counted(c);
     return text ? `المحدد: ${text}` : 'لا شيء محدد';
   },
+  groupSelected: n => `المحدد: مجموعة تضم ${count(n, ELEMENTS_AFTER)}`,
+  groupEntered: (n, selection) =>
+    `داخل مجموعة تضم ${count(n, ELEMENTS_AFTER)}: ${selection}`,
   editLabel: name => `تعديل نص ${name}`,
   editLineLabel: (from, to) => `تعديل نص الوصلة من ${from} إلى ${to}`,
   editTitle: name => `تعديل عنوان ${name}`,
@@ -197,7 +200,7 @@ export const EDITOR_AR: Labels = {
     insertTemplate: 'إدراج قالب',
     moveBy: 'نقل',
     moveGroup: 'نقل إلى مجموعة',
-    moveLayer: 'نقل الطبقة',
+    reorderByOne: 'نقل العنصر مكانًا واحدًا',
     moveWaypoint: 'نقل الانحناءة',
     paste: 'لصق',
     patch: 'تغيير',
@@ -206,13 +209,15 @@ export const EDITOR_AR: Labels = {
     removeRow: 'حذف الصف',
     removeWaypoint: 'حذف الانحناءة',
     renameGroup: 'إعادة تسمية المجموعة',
-    reorderLayer: 'إعادة ترتيب الطبقة',
+    reorderElement: 'إعادة ترتيب العنصر',
     resize: 'تغيير الحجم',
     sendBackward: 'إرجاع خطوة',
     sendToBack: 'إرسال إلى الخلف',
+    setBackdrop: 'إرسال خلف الخطوط أو إحضار أمامها',
     setBackground: 'تعيين الخلفية',
     setCollapsed: 'طي أو توسيع',
     setDirection: 'تعيين الاتجاه',
+    setFrame: 'الرسم كإطار أو بدونه',
     setGrid: 'تعيين الشبكة',
     setGridSize: 'تعيين حجم الشبكة',
     setGroup: 'تعيين المجموعة',
@@ -239,6 +244,7 @@ export const EDITOR_AR: Labels = {
     selectReachable: 'تحديد كل المتصل',
     copyStyle: 'نسخ التنسيق',
     pasteStyle: 'لصق التنسيق',
+    selectContents: 'تحديد المحتوى',
     selectNext: 'تحديد التالي',
     selectPrevious: 'تحديد السابق',
     extendNext: 'إضافة التالي إلى التحديد',
@@ -252,6 +258,10 @@ export const EDITOR_AR: Labels = {
     followEdge: 'اتباع الخط',
   },
   lineName: (from, to) => `${from} إلى ${to}`,
+  crossing: {
+    behind: 'إرسال خلف الخطوط',
+    front: 'إحضار أمام الخطوط',
+  },
   styleCopied: 'تم نسخ التنسيق.',
   styleNotCopied: 'حدد عنصرًا واحدًا لنسخ تنسيقه.',
   autoLayoutNoRoom:
@@ -265,8 +275,14 @@ export const EDITOR_AR: Labels = {
     align: w => `محاذاة ${els(w)}`,
     autoLayout: () => 'تخطيط المخطط تلقائيًا',
     autoLayoutSelection: w => `تخطيط ${els(w)} تلقائيًا`,
-    bringForward: w => `تقديم ${els(w)} خطوة`,
-    bringToFront: w => `إحضار ${els(w)} إلى المقدمة`,
+    bringForward: w =>
+      w.value === false
+        ? `إحضار ${els(w)} أمام الخطوط`
+        : `تقديم ${els(w)} خطوة`,
+    bringToFront: w =>
+      w.value === false
+        ? `إحضار ${els(w)} أمام الخطوط`
+        : `إحضار ${els(w)} إلى المقدمة`,
     clearWaypoints: w => `إعادة تعيين مسار ${els(w)}`,
     connect: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
     connectSelected: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
@@ -278,7 +294,7 @@ export const EDITOR_AR: Labels = {
     insertTemplate: () => 'إدراج قالب',
     moveBy: w => `نقل ${els(w)}`,
     moveGroup: w => `نقل ${els(w)} في القائمة`,
-    moveLayer: w =>
+    reorderByOne: w =>
       `نقل ${els(w)} ${w.value === 'up' ? 'إلى الأمام' : 'إلى الخلف'}`,
     moveWaypoint: () => 'نقل انحناءة',
     paste: w => `لصق ${els(w)}`,
@@ -290,14 +306,22 @@ export const EDITOR_AR: Labels = {
     removeWaypoint: () => 'حذف انحناءة',
     renameGroup: w =>
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح عنوان ${els(w)}`,
-    reorderLayer: w => `إعادة ترتيب ${els(w)}`,
+    reorderElement: w => `إعادة ترتيب ${els(w)}`,
     resize: w => `تغيير حجم ${els(w)}`,
-    sendBackward: w => `إرجاع ${els(w)} خطوة`,
-    sendToBack: w => `إرسال ${els(w)} إلى الخلف`,
+    sendBackward: w =>
+      w.value === true ? `إرسال ${els(w)} خلف الخطوط` : `إرجاع ${els(w)} خطوة`,
+    sendToBack: w =>
+      w.value === true
+        ? `إرسال ${els(w)} خلف الخطوط`
+        : `إرسال ${els(w)} إلى الخلف`,
+    setBackdrop: w =>
+      w.value ? `إرسال ${els(w)} خلف الخطوط` : `إحضار ${els(w)} أمام الخطوط`,
     setBackground: () => 'تغيير الخلفية',
     setCollapsed: w => `${w.value ? 'طي' : 'توسيع'} ${els(w)}`,
     setDirection: w =>
       `تعيين الاتجاه ${DIRECTIONS_AR[String(w.value)] ?? w.value}`,
+    setFrame: w =>
+      w.value ? `رسم ${els(w)} كإطار` : `جعل ${els(w)} مجموعة غير مرسومة`,
     setGrid: w => (w.value === 'none' ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
     setGridSize: w =>
       `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? NUMBER.format(w.value) : w.value}`,
@@ -312,7 +336,7 @@ export const EDITOR_AR: Labels = {
     tidy: () => 'ترتيب المخطط',
     tidySelection: w => `ترتيب ${els(w)}`,
     toggleGrid: () => 'تبديل الشبكة',
-    ungroup: w => `فك تجميع ${els(w)}`,
+    ungroup: w => `فك تجميع ${els(w)} مع إبقاء ما فيه`,
   },
   stepUnnamed: 'تعديل',
   connectionRefused: reason =>

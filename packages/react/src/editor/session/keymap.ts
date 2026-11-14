@@ -25,6 +25,9 @@ export type EditorAction =
   | { type: 'selectConnected' }
   /** Adds to the selection everything connected to it. */
   | { type: 'selectReachable' }
+  /** Selects what the selected frames hold, or enters the one selected
+   *  group that is not drawn and selects everything in it. */
+  | { type: 'selectContents' }
   /** Keeps the style of the one selected element, in the session. */
   | { type: 'copyStyle' }
   /** Gives the selection the style kept by `copyStyle`, as one undo

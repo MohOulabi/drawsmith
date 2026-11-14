@@ -22,7 +22,6 @@ import {
   insertTemplate,
   moveBy,
   moveGroup,
-  moveLayer,
   moveWaypoint,
   paste,
   patch,
@@ -31,7 +30,8 @@ import {
   removeRow,
   removeWaypoint,
   renameGroup,
-  reorderLayer,
+  reorderByOne,
+  reorderElement,
   resize,
   sendToBack,
   setBackground,
@@ -365,17 +365,16 @@ describe('styleSelection', () => {
     expect(node(r.doc, 'a')).toEqual(node(FLOW, 'a'));
   });
 
-  it('passes a group change on to everything in it, but not to locked', () => {
+  it('styles a frame alone, and leaves locked elements', () => {
     const r = pure(FLOW, styleSelection, {
       ids: ['g1', 'e'],
       style: { color: 'violet' },
     });
     expect(r.doc.groups?.map(g => g.style)).toEqual([
       { color: 'violet' },
-      { color: 'violet' },
+      undefined,
     ]);
-    expect(node(r.doc, 'c')?.style).toEqual({ color: 'violet' });
-    expect(node(r.doc, 'd')?.style).toEqual({ color: 'violet' });
+    expect(node(r.doc, 'c')?.style).toBeUndefined();
     expect(node(r.doc, 'e')?.style).toBeUndefined();
   });
 
@@ -631,7 +630,11 @@ describe('group', () => {
       }
     );
     expect(r.ops).toEqual([
-      { op: 'group', ids: ['a', 'b'], group: { label: 'New', id: 'g3' } },
+      {
+        op: 'group',
+        ids: ['a', 'b'],
+        group: { frame: false, label: 'New', id: 'g3' },
+      },
     ]);
     expect(r.select).toEqual(['g3']);
     undoable(FLOW, group, {}, ['a', 'b']);
@@ -744,16 +747,16 @@ describe('paint order', () => {
     expect(pure(SEQ, bringToFront, { ids: ['m1'] }).ops).toEqual([]);
   });
 
-  it('moves one layer up or down, and onto another', () => {
-    expect(pure(FLOW, moveLayer, { id: 'a', dir: 'up' }).doc.nodes[1]?.id).toBe(
-      'a'
-    );
-    expect(pure(FLOW, moveLayer, { id: 'a', dir: 'down' }).ops).toEqual([]);
+  it('reorders one element by one place, and into the place of another', () => {
     expect(
-      pure(FLOW, reorderLayer, { id: 'ae', over: 'ab' }).doc.edges[0]?.id
+      pure(FLOW, reorderByOne, { id: 'a', dir: 'up' }).doc.nodes[1]?.id
+    ).toBe('a');
+    expect(pure(FLOW, reorderByOne, { id: 'a', dir: 'down' }).ops).toEqual([]);
+    expect(
+      pure(FLOW, reorderElement, { id: 'ae', over: 'ab' }).doc.edges[0]?.id
     ).toBe('ae');
-    expect(pure(FLOW, reorderLayer, { id: 'ae', over: 'a' }).ops).toEqual([]);
-    undoable(SEQ, moveLayer, { id: 'm2', dir: 'down' });
+    expect(pure(FLOW, reorderElement, { id: 'ae', over: 'a' }).ops).toEqual([]);
+    undoable(SEQ, reorderByOne, { id: 'm2', dir: 'down' });
   });
 
   it('moves a group’s nodes as one block', () => {

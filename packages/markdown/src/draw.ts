@@ -42,7 +42,7 @@ export interface DiagramEvent {
  * the page sets with `@drawsmith/core/theme.css`, so one SVG follows the
  * site's `.dark` class or `data-theme`; `system` writes both sets in the
  * SVG, for a page without the stylesheet. A theme joins the cache key by
- * its content and a font set by its `id`; the host's own parts and
+ * its content and a font set by its `id`; the host's own definitions and
  * functions (`shapes`, `layouts`, `icons`, `nodeSize`, `transformScene`)
  * are told apart in memory by identity, and in `cacheDir` not at all: a
  * site that gives any of them and keeps drawings in a folder sets

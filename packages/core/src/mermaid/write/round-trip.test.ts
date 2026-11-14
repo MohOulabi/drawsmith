@@ -167,3 +167,30 @@ describe('a JSON corpus document, written out', { timeout: 60_000 }, () => {
     expect(MINTED.test(written.text)).toBe(false);
   });
 });
+
+describe('a backdrop, written out', () => {
+  it('is written as an ordinary node, with one warning, and comes back as one', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'sheet', label: 'Sheet', backdrop: true },
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B', backdrop: true },
+      ],
+      edges: [{ id: 'link:0', from: 'a', to: 'sheet' }],
+    };
+    const written = toMermaid(doc);
+    const warnings = written.warnings.filter(w =>
+      w.message.startsWith('A backdrop')
+    );
+    expect(warnings.map(w => [w.code, w.id])).toEqual([['dropped', 'sheet']]);
+    const again = fromMermaid(written.text);
+    expectValidDoc(again);
+    if (again.status !== 'ok') throw new Error(again.status);
+    expect(differences(doc, again.doc)).toEqual([
+      'node sheet.backdrop: true -> undefined',
+      'node b.backdrop: true -> undefined',
+    ]);
+  });
+});

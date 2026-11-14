@@ -11,7 +11,7 @@ describe('loadEncoder', () => {
     expect(
       await encode(
         { svg: '<svg/>', width: 1, height: 1 },
-        { format: 'svg', scale: 1, colorMode: 'light' }
+        { format: 'svg', scale: 1, colors: 'light' }
       )
     ).toBe('<svg/>');
   });
@@ -36,17 +36,22 @@ describe('loadEncoder', () => {
     }));
     const bytes = await encode(
       { svg: '<svg/>', width: 10, height: 10 },
-      { format: 'png', scale: 2, colorMode: 'dark' }
+      { format: 'png', scale: 2, colors: 'dark' }
     );
     expect([...(bytes as Uint8Array)]).toEqual([1, 2, 3]);
-    expect(seen).toEqual([['<svg/>', { scale: 2, colorMode: 'dark' }]]);
+    expect(seen).toEqual([['<svg/>', { scale: 2, colors: 'dark' }]]);
     await encode(
       { svg: '<svg/>', width: 10, height: 10 },
-      { format: 'png', scale: 1, colorMode: 'light', fonts: ['/f/cjk.ttf'] }
+      {
+        format: 'png',
+        scale: 1,
+        colors: 'light',
+        fallbackFonts: ['/f/cjk.ttf'],
+      }
     );
     expect(seen[1]).toEqual([
       '<svg/>',
-      { scale: 1, colorMode: 'light', fonts: ['/f/cjk.ttf'] },
+      { scale: 1, colors: 'light', fallbackFonts: ['/f/cjk.ttf'] },
     ]);
   });
 });

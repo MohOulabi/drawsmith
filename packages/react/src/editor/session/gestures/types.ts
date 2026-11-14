@@ -6,6 +6,7 @@
 // says only what it needs.
 
 import type {
+  DiagramDoc,
   EdgePath,
   Id,
   Point,
@@ -25,7 +26,7 @@ import type { SnapHandle } from '../../../snap';
 import type { Labels } from '../../labels';
 import type { ConnectionRefusal } from '../connection-refusal';
 import type { FieldEvent, FieldReply } from '../field';
-import type { OverlayParts } from '../overlay';
+import type { GestureOverlay } from '../overlay';
 import type { MeasureNode, Picture } from '../picture';
 import type { SelectionChange } from '../selection';
 
@@ -145,8 +146,18 @@ export interface GestureContext {
   openContextMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean;
   /** Draws edges along these paths now, without routing them, until the
    *  picture is drawn again; cancelling the live edit puts back the old
-   *  ones. */
+   *  ones. Their labels are placed as they will be once the edges are
+   *  drawn through those points after the drop (`EditRouter.labelled`),
+   *  so nothing moves on release; labels the paths carry are not used
+   *  where there is a router. */
   drawPaths(paths: readonly EdgePath[]): void;
+  /** The route edge `id` would be drawn with were the document `doc`, as
+   *  the picture drawn after such a change gives it: every other route
+   *  kept, and that edge routed round them by the editing router. Null
+   *  where nothing is routed while editing (above the route limit), or
+   *  when `doc` does not draw the edge. For a preview that shows what a
+   *  drop will give. */
+  routeAfter(doc: DiagramDoc, id: Id): Point[] | null;
   /** The store's `canConnect`, if it has one. */
   canConnect(): CanConnect | undefined;
   /** Says that a connection was refused at a drop: the session keeps it
@@ -182,7 +193,7 @@ export interface SessionGesture {
   /** The element lost focus: let go of held keys. */
   blur?(): void;
   /** What it draws over the diagram now. */
-  overlay?(): OverlayParts | null;
+  overlay?(): GestureOverlay | null;
   /** The cursor over `target` while nothing is pressed, or while this
    *  gesture runs; null to leave it to the next gesture. */
   cursor?(target: Target | null): string | null;

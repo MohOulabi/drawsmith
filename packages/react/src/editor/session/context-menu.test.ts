@@ -203,3 +203,39 @@ describe('context menu', () => {
     expect(editor.getContextMenu()).toBeNull();
   });
 });
+
+describe('context menu, with what a person may do held back', () => {
+  for (const [name, policy] of [
+    ['read-only', { readOnly: true }],
+    [
+      'every switch off',
+      {
+        abilities: {
+          move: false,
+          resize: false,
+          connect: false,
+          editText: false,
+          delete: false,
+        },
+      },
+    ],
+  ] as const)
+    it(`is asked for by a right click and a key when ${name}, and keeps the browser's own shut`, async () => {
+      const { store, editor } = await open();
+      store.setPolicy(policy);
+      const heard: unknown[] = [];
+      editor.onContextMenu(r => heard.push(r));
+      for (const at of [middleOf(editor, 'a'), { x: 100, y: 600 }]) {
+        const e = rightClick(editor, at);
+        expect(e.defaultPrevented).toBe(true);
+        expect(editor.getContextMenu()?.input).toBe('pointer');
+        editor.closeContextMenu();
+      }
+      store.select(['a']);
+      expect(keyDown({ key: 'F10', shiftKey: true }).defaultPrevented).toBe(
+        true
+      );
+      expect(editor.getContextMenu()?.input).toBe('keyboard');
+      expect(heard).toHaveLength(3);
+    });
+});

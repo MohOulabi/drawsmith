@@ -73,7 +73,7 @@ export interface NodePngOptions extends PngOptions {
    * see `FlattenFonts.available`). The files of `fontSet` come after
    * these. Absent: none.
    */
-  fonts?: readonly (string | Uint8Array)[];
+  fallbackFonts?: readonly (string | Uint8Array)[];
   /**
    * Whether the fonts installed on the machine are registered too, after
    * all the others. Off by default: with them, the same diagram can come
@@ -116,14 +116,17 @@ export function bundledFontFiles(): string[] {
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
 }
 
-/** Every font file to register besides the bundled ones: `fonts`, then
- *  the font set's. */
+/** Every font file to register besides the bundled ones:
+ *  `fallbackFonts`, then the font set's. */
 function givenFonts(options: NodePngOptions): (string | Uint8Array)[] {
-  return [...(options.fonts ?? []), ...fontSetFileList(options.fontSet)];
+  return [
+    ...(options.fallbackFonts ?? []),
+    ...fontSetFileList(options.fontSet),
+  ];
 }
 
 /** The SVG flattened for drawing, keeping each family a font given in
- *  `fonts` or the font set names. */
+ *  `fallbackFonts` or the font set names. */
 function prepare(svg: string, options: NodePngOptions): Prepared {
   const given: Uint8Array[] = [];
   for (const font of givenFonts(options)) {
@@ -179,7 +182,7 @@ function loadResvg(): Promise<ResvgModule> {
 
 /**
  * Draws an SVG as a PNG. `svg` is what `renderSvg` or `renderDiagram`
- * wrote, flattened here for `colorMode` and `background`; an SVG flattened
+ * wrote, flattened here for `colors` and `background`; an SVG flattened
  * already is drawn as it is. The same SVG and options
  * give the same bytes on one machine, run after run.
  *
@@ -238,8 +241,9 @@ export type DiagramPngResult =
   | RenderEmpty
   | RenderError;
 
-/** Options for `renderDiagramPng`: those of `renderDiagram`, apart from
- *  `colors`, which `colorMode` decides, and those of `renderPng`. */
+/** Options for `renderDiagramPng`: those of `renderDiagram`, with
+ *  `colors` narrowed to `light` or `dark` (absent: `light`), and those of
+ *  `renderPng`. */
 export interface RenderDiagramPngOptions
   extends Omit<RenderDiagramOptions, 'colors' | 'background'>,
     NodePngOptions {}
@@ -259,18 +263,18 @@ export async function renderDiagramPng(
 ): Promise<DiagramPngResult> {
   const {
     scale: _scale,
-    colorMode,
+    colors,
     background: _background,
     families: _families,
     maxPixels: _maxPixels,
     variables: _variables,
-    fonts: _fonts,
+    fallbackFonts: _fallbackFonts,
     systemFonts: _systemFonts,
     ...drawing
   } = options;
   const drawn = await renderDiagram(input, {
     ...drawing,
-    colors: colorMode ?? 'light',
+    colors: colors ?? 'light',
   });
   if (drawn.status !== 'ok') return drawn;
   try {

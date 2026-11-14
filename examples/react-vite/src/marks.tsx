@@ -84,7 +84,7 @@ async function exportPng(marks: MarkStore, scale = 2): Promise<Blob> {
     colors: colorMode,
   });
   if (drawn.status !== 'ok') throw new Error('The pipeline was not drawn.');
-  return renderPng(drawn.svg, { scale, colorMode, theme: THEME });
+  return renderPng(drawn.svg, { scale, colors: colorMode, theme: THEME });
 }
 
 /** What the page's check reads. */
@@ -160,7 +160,7 @@ function Pipeline(): React.JSX.Element {
         doc={PIPELINE}
         theme={THEME}
         marks={marks}
-        label='A data pipeline'
+        title='A data pipeline'
       />
       <p role='status' data-said>
         {said}

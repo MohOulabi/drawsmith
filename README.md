@@ -84,7 +84,7 @@ drawsmith check "docs/**/*.drawsmith.json"
 - `@drawsmith/export`: PNG without a browser on a server (through resvg), in a worker (its wasm build) and in a page (the canvas), at any scale, light or dark, with a transparent background if asked, for the whole diagram or the selection.
 - `renderDiagram` in `@drawsmith/core/render`: Mermaid text or a document to an SVG string in one call.
 
-Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply: `drawsmith render flow.mmd --to png --font NotoSansCJK.ttc` (`--font` is for PNG only, takes TrueType, OpenType or WOFF files, and can be given more than once). The command line's GitHub Actions workflow has not been run on GitHub yet.
+Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text needs a font you supply: `drawsmith render flow.mmd --to png --fallback-font NotoSansCJK.ttc` (`--fallback-font` is for PNG only, takes TrueType, OpenType or WOFF files, and can be given more than once). The command line's GitHub Actions workflow has not been run on GitHub yet.
 
 ## Where it is going
 

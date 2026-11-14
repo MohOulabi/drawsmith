@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { routeEdges } from './router';
 import {
+  closeParallels,
+  crowdedEnds,
   endRuns,
   endsOff,
   nodeHits,
@@ -66,6 +68,27 @@ function diagram(seed: number): RouteInput {
   return { obstacles, edges };
 }
 
+/* Seeds whose boxes leave corridors or sides too narrow for the spacing,
+   where nudging and spreading lay lines nearer each other than it rather
+   than on one line, with how many pairs of edges they leave so. A count
+   may fall; it may not rise. */
+const CLOSE: Record<number, number> = {
+  4: 6,
+  5: 3,
+  11: 5,
+  23: 3,
+  24: 12,
+  26: 3,
+  30: 14,
+  31: 6,
+  33: 5,
+  35: 6,
+  36: 5,
+  38: 3,
+  40: 12,
+};
+const CROWDED: Record<number, number> = { 5: 1 };
+
 describe('random diagrams', () => {
   it.each(Array.from({ length: 40 }, (_, i) => i + 1))('seed %i', seed => {
     const input = diagram(seed);
@@ -75,6 +98,13 @@ describe('random diagrams', () => {
     expect(slanted(routes)).toEqual([]);
     expect(endsOff(input, routes)).toEqual([]);
     expect(overlapPairs(routes)).toEqual([]);
+    const close = closeParallels(routes);
+    if (CLOSE[seed]) expect(close.length).toBeLessThanOrEqual(CLOSE[seed]);
+    else expect(close).toEqual([]);
+    const crowded = crowdedEnds(input, routes);
+    if (CROWDED[seed])
+      expect(crowded.length).toBeLessThanOrEqual(CROWDED[seed]);
+    else expect(crowded).toEqual([]);
     // Every route keeps some straight run into its `to` end.
     for (const x of routes) expect(endRuns(x)[1]).toBeGreaterThan(0);
     // The same input gives the same bytes.

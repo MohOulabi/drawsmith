@@ -9,17 +9,17 @@ import type { MarkOptions } from '../../diagram/marks';
 import type { EditorExtension } from './extension';
 
 /** The options every editing consumer takes. */
-export interface EditorParts extends EditingOptions, MarkOptions {
+export interface EditorBaseOptions extends EditingOptions, MarkOptions {
   /** Code to attach to the session, such as a clipboard of the host's own:
    *  each is given the element, the store and a small context, and returns
    *  what undoes it. Read when the session starts. */
   extensions?: readonly EditorExtension[] | undefined;
 }
 
-/** What a running session takes again in place (`setParts`): the host's
- *  parts. Each key given replaces what the session had, `undefined`
+/** What a running session takes again in place (`setDefinitions`): the
+ *  host's definitions and icons. Each key given replaces what the session had, `undefined`
  *  included; a key left out keeps it. */
-export type SessionParts = Pick<
+export type SessionDefinitions = Pick<
   EditingOptions,
   'shapes' | 'layouts' | 'icons' | 'rules' | 'commands'
 >;

@@ -12,7 +12,12 @@ import { shapeRegistry } from '../shapes/registry';
 import { measure } from '../svg/measure/measure';
 import { DEFAULT_FACES } from '../text/faces/default';
 import { createTableMeasurer } from '../text/measure';
-import { labelsOnOtherLines, routingProblems } from './test-checks';
+import {
+  closeLines,
+  crowdedSides,
+  labelsOnOtherLines,
+  routingProblems,
+} from './test-checks';
 
 /* Every document the router draws in the corpus: the JSON documents that
    come with positions, drawn as given, and every graph-shaped document
@@ -86,7 +91,27 @@ function sizesOf(doc: DiagramDoc, real: boolean) {
     : testSizes(doc);
 }
 
-async function check(doc: DiagramDoc, real: boolean): Promise<void> {
+/* Documents where lines still run nearer each other than the router's
+   spacing, or ends sit nearer than it on a side with room for them all,
+   with how many: corridors too narrow for the spacing, where nudging lays
+   lines closer rather than on one line, and a stress diagram. A count may
+   fall; it may not rise. */
+const CLOSE: Record<string, number> = {
+  'mermaid/flowchart/markdown-strings.mmd': 1,
+  'stress/erd-300.json': 6701,
+};
+const CROWDED: Record<string, number> = { 'stress/erd-300.json': 10 };
+
+function hold(found: string[], most: number | undefined): void {
+  if (most) expect(found.length).toBeLessThanOrEqual(most);
+  else expect(found).toEqual([]);
+}
+
+async function check(
+  name: string,
+  doc: DiagramDoc,
+  real: boolean
+): Promise<void> {
   const sizes = sizesOf(doc, real);
   const out = await layoutDoc(doc, sizes);
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
@@ -95,6 +120,8 @@ async function check(doc: DiagramDoc, real: boolean): Promise<void> {
     []
   );
   expect(routingProblems(doc, out.geometry)).toEqual([]);
+  hold(closeLines(doc, out.geometry), CLOSE[name]);
+  hold(crowdedSides(doc, out.geometry), CROWDED[name]);
 }
 
 describe('the router over the corpus', () => {
@@ -103,9 +130,9 @@ describe('the router over the corpus', () => {
     expect(JSON_DOCS.length + MERMAID_DOCS.length).toBeGreaterThanOrEqual(40);
   });
 
-  it.each(GIVEN)('%s routes cleanly as given', async (_, doc) => {
-    await check(doc, false);
-    await check(doc, true);
+  it.each(GIVEN)('%s routes cleanly as given', async (name, doc) => {
+    await check(name, doc, false);
+    await check(name, doc, true);
   });
 
   it.each([...JSON_DOCS, ...MERMAID_DOCS])(
@@ -118,7 +145,7 @@ describe('the router over the corpus', () => {
         sizes
       );
       if (!laid.ok) throw new Error(`not laid out: ${laid.reason}`);
-      await check(asPlaced(doc, laid.geometry), real);
+      await check(name, asPlaced(doc, laid.geometry), real);
     },
     // The 300-node ER diagram takes over 20 s on a busy machine.
     120_000

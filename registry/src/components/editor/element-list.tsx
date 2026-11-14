@@ -3,13 +3,13 @@
 import type { Id } from '@drawsmith/core';
 import { relabel, renameGroup } from '@drawsmith/core/edit';
 import {
-  type LayerItem,
-  type LayersValue,
+  type ElementListItem,
+  type ElementListValue,
   type ShapeOption,
   useAbilities,
   useDiagramStore,
+  useElementList,
   useKeymap,
-  useLayers,
   useRunCommand,
   useSelection,
   useShapes,
@@ -41,7 +41,7 @@ const TYPEAHEAD_MS = 600;
 
 /** One row as shown: an element, how deep it sits and where. */
 interface Row {
-  readonly item: LayerItem;
+  readonly item: ElementListItem;
   readonly depth: number;
   readonly parent: Id | null;
   /** How many rows share its parent, and its place among them. */
@@ -50,17 +50,19 @@ interface Row {
   readonly open: boolean;
 }
 
-/** The rows shown, front first, the group round every element, and how
- *  many elements there are in all. */
+/** The rows shown, front first, the group round every element, how many
+ *  elements there are in all, and where the section of the top level's
+ *  backdrops starts (they are drawn behind everything, so they come last),
+ *  or -1 when there are none. */
 function flatten(
-  items: readonly LayerItem[],
+  items: readonly ElementListItem[],
   closed: ReadonlySet<Id>
-): { rows: Row[]; parents: Map<Id, Id>; total: number } {
+): { rows: Row[]; parents: Map<Id, Id>; total: number; section: number } {
   const rows: Row[] = [];
   const parents = new Map<Id, Id>();
   let total = 0;
   const walk = (
-    list: readonly LayerItem[],
+    list: readonly ElementListItem[],
     depth: number,
     parent: Id | null,
     shown: boolean
@@ -68,7 +70,7 @@ function flatten(
     const n = list.length;
     // The hook lists back to front; the list shows the front first.
     for (let i = n - 1; i >= 0; i--) {
-      const item = list[i] as LayerItem;
+      const item = list[i] as ElementListItem;
       total++;
       if (parent !== null) parents.set(item.id, parent);
       const open = !closed.has(item.id);
@@ -78,7 +80,26 @@ function flatten(
     }
   };
   walk(items, 0, null, true);
-  return { rows, parents, total };
+  let section = rows.length;
+  while (section > 0 && rows[section - 1]?.item.backdrop) section--;
+  return {
+    rows,
+    parents,
+    total,
+    section: section < rows.length ? section : -1,
+  };
+}
+
+/** Where row `i` is drawn, in rows from the top: one further down past the
+ *  section's heading. */
+function slotOf(i: number, section: number): number {
+  return section >= 0 && i >= section ? i + 1 : i;
+}
+
+/** The row in slot `slot`, or `'heading'` for the section's heading. */
+function rowAt(slot: number, section: number): number | 'heading' {
+  if (section < 0 || slot < section) return slot;
+  return slot === section ? 'heading' : slot - 1;
 }
 
 /** How a row stands, for `renderRow`. Each that holds is also on the row
@@ -92,6 +113,8 @@ export interface ElementRowState {
   readonly open: boolean;
   readonly hidden: boolean;
   readonly locked: boolean;
+  /** Drawn behind the lines. */
+  readonly backdrop: boolean;
   /** How far it is set in: 0 for an element at the top of the diagram. */
   readonly depth: number;
 }
@@ -102,23 +125,27 @@ interface RowControls {
   words: EditorLabels;
   rowClassName: string | undefined;
   renderRow:
-    | ((item: LayerItem, state: ElementRowState) => React.ReactNode)
+    | ((item: ElementListItem, state: ElementRowState) => React.ReactNode)
     | undefined;
   shapes: ReadonlyMap<string, ShapeOption>;
   /** Whether a person may change the document here: false while the
    *  editor is read-only, when hiding, locking and moving rows are off. */
   editable: boolean;
-  layers(): LayersValue;
+  list(): ElementListValue;
   select(id: Id, extend: boolean): void;
   toggle(id: Id): void;
-  rename(item: LayerItem, text: string | null): void;
+  rename(item: ElementListItem, text: string | null): void;
   startRename(id: Id): void;
   press(event: React.PointerEvent<HTMLElement>, index: number): void;
 }
 
 interface RowProps {
-  item: LayerItem;
+  item: ElementListItem;
   index: number;
+  /** Where it is drawn, in rows from the top. */
+  slot: number;
+  /** The section heading's id, for a row in the section. */
+  describedBy: string | undefined;
   rowId: string;
   depth: number;
   size: number;
@@ -130,12 +157,14 @@ interface RowProps {
   controls: RowControls;
 }
 
-/** `useLayers` keeps a row that did not change as the same object, so a
+/** `useElementList` keeps a row that did not change as the same object, so a
  *  row compares its element by identity. */
 function sameRow(a: RowProps, b: RowProps): boolean {
   return (
     a.item === b.item &&
     a.index === b.index &&
+    a.slot === b.slot &&
+    a.describedBy === b.describedBy &&
     a.depth === b.depth &&
     a.size === b.size &&
     a.pos === b.pos &&
@@ -148,12 +177,12 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 }
 
 /** The element's own small picture: a node's shape, drawn from the node
- *  it is; a line for an edge; a frame's mark. */
+ *  it is; a line for an edge; a frame's glyph. */
 function Picture({
   item,
   shapes,
 }: {
-  item: LayerItem;
+  item: ElementListItem;
   shapes: ReadonlyMap<string, ShapeOption>;
 }): React.JSX.Element {
   if (item.kind === 'node') {
@@ -169,7 +198,7 @@ function Picture({
         width={16}
         height={16}
         aria-hidden='true'
-        data-mark='group'
+        data-glyph='group'
         fill='none'
         stroke='currentColor'
         strokeWidth={1.4}
@@ -208,6 +237,7 @@ const ElementRow = React.memo(function ElementRow(
     open: group && props.open,
     hidden: item.hidden,
     locked: item.locked,
+    backdrop: item.backdrop,
     depth: props.depth,
   };
   const toggle = (
@@ -256,6 +286,7 @@ const ElementRow = React.memo(function ElementRow(
       aria-posinset={props.pos}
       aria-selected={item.selected}
       aria-expanded={group ? props.open : undefined}
+      aria-describedby={props.describedBy}
       data-slot='element-row'
       data-id={item.id}
       data-kind={item.kind}
@@ -264,6 +295,7 @@ const ElementRow = React.memo(function ElementRow(
       data-active={props.active ? '' : undefined}
       data-hidden={item.hidden ? '' : undefined}
       data-locked={item.locked ? '' : undefined}
+      data-backdrop={item.backdrop ? '' : undefined}
       data-renaming={props.renaming ? '' : undefined}
       className={cn(
         'group/row absolute inset-x-1.5 flex cursor-default items-center gap-1.5 rounded-soft pe-1 select-none',
@@ -274,7 +306,7 @@ const ElementRow = React.memo(function ElementRow(
         c.rowClassName
       )}
       style={{
-        top: props.index * props.height,
+        top: props.slot * props.height,
         height: props.height,
         paddingInlineStart: 6 + props.depth * INDENT,
       }}
@@ -327,13 +359,13 @@ const ElementRow = React.memo(function ElementRow(
         'hidden',
         item.hidden,
         item.hidden ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />,
-        () => c.layers().setHidden(item.id)
+        () => c.list().setHidden(item.id)
       )}
       {toggle(
         'locked',
         item.locked,
         item.locked ? <LockIcon size={16} /> : <UnlockIcon size={16} />,
-        () => c.layers().setLocked(item.id, !item.locked)
+        () => c.list().setLocked(item.id, !item.locked)
       )}
     </div>
   );
@@ -345,7 +377,7 @@ function RenameField({
   item,
   controls,
 }: {
-  item: LayerItem;
+  item: ElementListItem;
   controls: RowControls;
 }): React.JSX.Element {
   const done = React.useRef(false);
@@ -395,7 +427,10 @@ export interface ElementListProps
    *  picture, the disclosure and the hide and lock buttons stay. Called
    *  only when the row or its state changes; a new function draws every
    *  row again, so keep it stable. */
-  renderRow?: (item: LayerItem, state: ElementRowState) => React.ReactNode;
+  renderRow?: (
+    item: ElementListItem,
+    state: ElementRowState
+  ) => React.ReactNode;
 }
 
 function defaultRowHeight(): number {
@@ -416,8 +451,13 @@ function defaultRowHeight(): number {
  * order. It is one tab stop: Up and Down move, Home and End go to the
  * ends, typing finds a row by name, Right opens and Left closes (mirrored
  * right to left), Enter or Space selects, and the editor's keys for
- * hiding and locking act on the row. Only the rows in view are in the
- * page, so thousands of elements stay smooth.
+ * hiding and locking act on the row. Backdrops at the top of the diagram
+ * are listed last, under a heading of their own ("Behind lines"), shown
+ * only when there is one; a node row dragged onto that heading or among
+ * the backdrops of its list is sent behind the lines, and a backdrop
+ * dragged among the other nodes of its list is brought in front, each as
+ * one undo step. Only the rows in view are in the page, so thousands of
+ * elements stay smooth.
  */
 export function ElementList({
   rowHeight: given,
@@ -427,7 +467,7 @@ export function ElementList({
   ...props
 }: ElementListProps): React.JSX.Element {
   const words = useEditorLabels();
-  const layers = useLayers();
+  const list = useElementList();
   const can = useAbilities();
   // Renaming changes a name or a label, which is text.
   const renames = can.editText;
@@ -460,9 +500,9 @@ export function ElementList({
   const headingId = `${id}-heading`;
   const rowId = (key: Id) => `${id}-${encodeURIComponent(key)}`;
 
-  const { rows, parents, total } = React.useMemo(
-    () => flatten(layers.items, closed),
-    [layers.items, closed]
+  const { rows, parents, total, section } = React.useMemo(
+    () => flatten(list.items, closed),
+    [list.items, closed]
   );
   const index = React.useMemo(
     () => new Map(rows.map((r, i) => [r.item.id, i])),
@@ -484,7 +524,7 @@ export function ElementList({
   const reveal = (i: number) => {
     const el = tree.current;
     if (!el || i < 0) return;
-    const top = i * rowHeight;
+    const top = slotOf(i, section) * rowHeight;
     const view = el.clientHeight || UNMEASURED;
     let next = el.scrollTop;
     if (top < next) next = top;
@@ -523,46 +563,68 @@ export function ElementList({
 
   // What the rows' handlers read when they run, so the controls given to
   // rows change only with the words and the shapes.
-  const now = React.useRef({ layers, rows, rowHeight });
-  now.current = { layers, rows, rowHeight };
+  const now = React.useRef({ list, rows, rowHeight, section });
+  now.current = { list, rows, rowHeight, section };
 
   const controls = React.useMemo<RowControls>(() => {
     /** Dragging a row among the rows beside it in the same list, with a
-     *  line where it will land; letting go moves it there. */
+     *  line where it will land; letting go moves it there. A node dragged
+     *  onto the backdrops of its list, or onto the heading of the section
+     *  behind the lines, is sent behind them, and a backdrop dragged onto
+     *  the other nodes of its list is brought in front, each as one step. */
     const drag = (e: React.PointerEvent<HTMLElement>, from: number) => {
       const el = tree.current;
       const row = now.current.rows[from];
       if (!el || !row) return;
       const startY = e.clientY;
-      let target: number | null = null;
+      /** The row it lands on, and whether it changes sides of the lines
+       *  rather than its place. */
+      let target: { at: number; flip: boolean } | null = null;
       dragged.current = false;
       const move = (m: PointerEvent) => {
         if (!dragged.current && Math.abs(m.clientY - startY) < DRAG_SLOP)
           return;
         dragged.current = true;
-        const { rows: list, rowHeight: tall } = now.current;
+        const { rows: list, rowHeight: tall, section: start } = now.current;
         const top = el.getBoundingClientRect().top;
-        const at = Math.floor((m.clientY - top + el.scrollTop) / tall);
-        const over = list[at];
-        target =
-          over &&
-          at !== from &&
-          over.parent === row.parent &&
-          over.item.kind === row.item.kind
-            ? at
-            : null;
-        setDrop(target === null ? null : { at: target, after: target > from });
+        const slot = Math.floor((m.clientY - top + el.scrollTop) / tall);
+        const at = rowAt(slot, start);
+        const node = row.item.kind === 'node';
+        if (at === 'heading')
+          target =
+            node && row.parent === null && !row.item.backdrop
+              ? { at: start, flip: true }
+              : null;
+        else {
+          const over = list[at];
+          target =
+            over &&
+            at !== from &&
+            over.parent === row.parent &&
+            over.item.kind === row.item.kind
+              ? { at, flip: node && over.item.backdrop !== row.item.backdrop }
+              : null;
+        }
+        setDrop(
+          target === null
+            ? null
+            : {
+                at: slotOf(target.at, start),
+                after: !target.flip && target.at > from,
+              }
+        );
       };
       const up = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
         setDrop(null);
-        const over = target === null ? undefined : now.current.rows[target];
-        if (over) {
-          now.current.layers.reorder(row.item.id, over.item.id);
-          want.current = row.item.id;
-        }
+        const t = target;
+        const over = t === null ? undefined : now.current.rows[t.at];
+        if (t?.flip)
+          now.current.list.setBackdrop(row.item.id, !row.item.backdrop);
+        else if (over) now.current.list.reorder(row.item.id, over.item.id);
+        if (t) want.current = row.item.id;
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
@@ -574,14 +636,14 @@ export function ElementList({
       renderRow,
       shapes,
       editable: !can.readOnly,
-      layers: () => now.current.layers,
+      list: () => now.current.list,
       select(key, extend) {
         if (dragged.current) {
           dragged.current = false;
           return;
         }
         setActive(key);
-        now.current.layers.select(key, { toggle: extend });
+        now.current.list.select(key, { toggle: extend });
         mine.current = store.getState().selection.join('\n');
       },
       toggle(key) {
@@ -597,8 +659,10 @@ export function ElementList({
         if (text === null || text === item.name) return;
         // The row shows the element's own name when it has one, else its
         // label: renaming changes what the row shows, so a label (or a
-        // frame's title) is changed where the element has no name.
-        if (item.ownName) now.current.layers.rename(item.id, text);
+        // frame's title) is changed where the element has no name. A
+        // group that is not drawn has no title to draw, so it is named.
+        if (item.ownName || (item.kind === 'group' && !item.frame))
+          now.current.list.rename(item.id, text);
         else if (item.kind === 'group')
           store.run(renameGroup, { id: item.id, label: text });
         else store.run(relabel, { id: item.id, label: text });
@@ -650,7 +714,7 @@ export function ElementList({
     let handled = true;
     if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey) {
       if (row && !can.readOnly) {
-        layers.move(row.item.id, key === 'ArrowUp' ? 'up' : 'down');
+        list.reorderByOne(row.item.id, key === 'ArrowUp' ? 'up' : 'down');
         want.current = row.item.id;
       }
     } else if (key === 'ArrowDown') go(at + 1);
@@ -684,11 +748,15 @@ export function ElementList({
   };
 
   const view = height || UNMEASURED;
-  const first = Math.max(0, Math.floor(scroll / rowHeight) - OVERSCAN);
-  const last = Math.min(
-    rows.length,
+  const slots = rows.length + (section >= 0 ? 1 : 0);
+  const firstSlot = Math.max(0, Math.floor(scroll / rowHeight) - OVERSCAN);
+  const lastSlot = Math.min(
+    slots,
     Math.ceil((scroll + view) / rowHeight) + OVERSCAN
   );
+  const first = section >= 0 && firstSlot > section ? firstSlot - 1 : firstSlot;
+  const last = section >= 0 && lastSlot > section ? lastSlot - 1 : lastSlot;
+  const sectionId = `${id}-behind`;
   const activeRow = at >= 0 ? rows[at] : undefined;
   // The rows in view, and the active row wherever it is, since the tree
   // names it.
@@ -706,7 +774,7 @@ export function ElementList({
         id={headingId}
         className='flex shrink-0 items-center justify-between px-3.5 pt-2.5 pb-1.5 text-meta font-[650] text-ink'
       >
-        {words.layers}
+        {words.elements}
         <span data-slot='element-count' className='font-medium text-ink-soft'>
           {words.count(total)}
         </span>
@@ -716,7 +784,7 @@ export function ElementList({
           data-slot='element-empty'
           className='px-3.5 pb-3 text-meta text-ink-soft'
         >
-          {words.noLayers}
+          {words.noElements}
         </p>
       ) : null}
       <div
@@ -741,8 +809,19 @@ export function ElementList({
         <div
           role='presentation'
           className='relative'
-          style={{ height: rows.length * rowHeight }}
+          style={{ height: slots * rowHeight }}
         >
+          {section >= 0 ? (
+            <div
+              id={sectionId}
+              data-slot='element-section'
+              aria-hidden='true'
+              className='absolute inset-x-1.5 flex items-end border-t border-rule px-2 pb-1 text-meta font-[650] text-ink-soft'
+              style={{ top: section * rowHeight, height: rowHeight }}
+            >
+              {words.behindLines}
+            </div>
+          ) : null}
           {shown
             .map(i => rows[i] as Row)
             .map((row, k) => (
@@ -750,6 +829,12 @@ export function ElementList({
                 key={row.item.id}
                 item={row.item}
                 index={shown[k] as number}
+                slot={slotOf(shown[k] as number, section)}
+                describedBy={
+                  section >= 0 && (shown[k] as number) >= section
+                    ? sectionId
+                    : undefined
+                }
                 rowId={rowId(row.item.id)}
                 depth={row.depth}
                 size={row.size}

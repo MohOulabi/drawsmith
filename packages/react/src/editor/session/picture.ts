@@ -21,6 +21,7 @@ import type {
 import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
+  backdropIds,
   buildScene,
   buildSceneItems,
   fmt,
@@ -53,6 +54,11 @@ export interface Moved {
   /** Nodes and drawn frames that only moved, keeping their size, and how
    *  far: their items can be drawn where they were, moved. */
   shifts: Map<Id, Point>;
+  /** Edges with a label or an end over where a backdrop that moved or
+   *  changed size was or is now: their label backings and hollow heads
+   *  take their colour from what is behind them, so they are built
+   *  again. */
+  over: Set<Id>;
 }
 
 /** An item drawn as it was built, moved by a transform; see `itemShift`. */
@@ -110,6 +116,26 @@ function moveOnly(shifts: Map<Id, Point>, id: Id, was: Rect, box: Rect): void {
 
 function sameRect(a: Rect, b: Rect): boolean {
   return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
+function meets(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h
+  );
+}
+
+/** The edges of `g` with a label, or an end, in one of `areas`. */
+function edgesOver(g: Geometry, areas: readonly Rect[]): Id[] {
+  const out: Id[] = [];
+  if (areas.length === 0) return out;
+  for (const e of g.edges) {
+    const ends = [e.points[0], e.points[e.points.length - 1]];
+    const parts: Rect[] = [];
+    for (const p of ends) if (p) parts.push({ x: p.x, y: p.y, w: 0, h: 0 });
+    for (const l of [e.label, e.fromLabel, e.toLabel]) if (l) parts.push(l);
+    if (parts.some(r => areas.some(a => meets(r, a)))) out.push(e.id);
+  }
+  return out;
 }
 
 /** The box round everything drawn, as layout computes it. */
@@ -311,6 +337,9 @@ export class Picture {
     const shifts = new Map<Id, Point>();
     const g = this.geometry;
     const touched: Id[] = [];
+    const backdrops = backdropIds(doc);
+    /** Where backdrops that changed were, and are now. */
+    const areas: Rect[] = [];
     for (const [k, n] of doc.nodes.entries()) {
       const i = this.nodeAt.get(n.id);
       if (i === undefined || n.x === undefined || n.y === undefined) continue;
@@ -345,6 +374,7 @@ export class Picture {
       this.boxes.set(n.id, next);
       ids.add(n.id);
       touched.push(n.id);
+      if (backdrops.has(n.id)) areas.push(box, next);
     }
     for (const id of this.tree.bounded) {
       const box = this.frameOf(id);
@@ -362,7 +392,7 @@ export class Picture {
     if (ids.size === 0) {
       // Positions only move: a batch that moved nothing drawn (a locked
       // selection, a node without a box) leaves the frames alone.
-      return { ids, changes, deltas, shifts };
+      return { ids, changes, deltas, shifts, over: new Set() };
     }
     const fit = framesToFit(this.tree, [...touched, ...this.refit]);
     for (const id of this.refit) if (!fit.includes(id)) fit.push(id);
@@ -385,7 +415,9 @@ export class Picture {
       if (was) moveOnly(shifts, id, was, box);
     }
     this.version++;
-    return { ids, changes, deltas, shifts };
+    // Edges carried with what moved are found where they are going.
+    const over = new Set(edgesOver(g, areas));
+    return { ids, changes, deltas, shifts, over };
   }
 
   /**
@@ -425,8 +457,9 @@ export class Picture {
   }
 
   /** Draws the scene items of `ids` above everything else in `shown`, as
-   *  while they are dragged; null puts them back in document order. The
-   *  scene itself does not change. */
+   *  while they are dragged, but a backdrop only above the other
+   *  backdrops, beneath the lines; null puts them back in document order.
+   *  The scene itself does not change. */
   lift(ids: ReadonlySet<Id> | null): void {
     this.lifted = ids && ids.size > 0 ? ids : null;
     this.liftedFrom = null;
@@ -439,11 +472,28 @@ export class Picture {
     if (this.liftedFrom !== this.scene || !this.liftedScene) {
       const rest: SceneItem[] = [];
       const top: SceneItem[] = [];
-      for (const item of this.scene.items)
-        (item.id !== undefined && item.kind !== 'edge' && ids.has(item.id)
-          ? top
-          : rest
-        ).push(item);
+      const backdrops = backdropIds(this.doc);
+      const back: SceneItem[] = [];
+      /** Where the first lifted backdrop was, and the place just after
+       *  the last backdrop not lifted, among the items left. */
+      let first = -1;
+      let after = -1;
+      for (const item of this.scene.items) {
+        const id = item.id;
+        const backdrop = id !== undefined && backdrops.has(id);
+        if (id !== undefined && item.kind !== 'edge' && ids.has(id)) {
+          if (!backdrop) top.push(item);
+          else {
+            if (first < 0) first = rest.length;
+            back.push(item);
+          }
+          continue;
+        }
+        rest.push(item);
+        if (backdrop) after = rest.length;
+      }
+      const at = Math.max(first, after);
+      if (back.length > 0) rest.splice(at, 0, ...back);
       this.liftedScene = { ...this.scene, items: rest.concat(top) };
       this.liftedFrom = this.scene;
     }

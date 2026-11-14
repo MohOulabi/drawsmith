@@ -13,7 +13,15 @@
 // grows to follow it as layout fits it, until the element's centre is
 // more than `LEAVE_MARGIN` outside where the frame was when the drag
 // began; from then on the frame fits what else it holds. Cmd (Ctrl
-// elsewhere) held moves without changing what belongs where.
+// elsewhere) held moves without changing what belongs where. A backdrop
+// is not a container and never changes frame by a drop: it stays in its
+// own frame, which grows after it wherever it goes, and is drawn above
+// other backdrops only, never above the lines. Nor is a member of a group
+// that is not drawn, moved alone inside the entered group: it stays in
+// that group.
+//
+// A press on a locked node is not a move: it is left to the selection
+// rectangle, which selects the node on a click.
 //
 // A double click enters the group a click selects, and expands a
 // collapsed frame.
@@ -27,7 +35,7 @@ import {
   setGroup,
 } from '@drawsmith/core/edit';
 import { frameMinWidth } from '@drawsmith/core/routing/edit';
-import { visibility } from '@drawsmith/core/svg';
+import { backdropIds, visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../../snap';
 import type { Outline } from '../overlay';
 import type { Picture } from '../picture';
@@ -63,6 +71,16 @@ interface Unit {
   frames: Id[];
   /** The middle of its box when the drag began. */
   center: Point;
+  /** A backdrop, or a member of a group that is not drawn: it keeps its
+   *  place in the document whatever it is dropped on. */
+  stays: boolean;
+}
+
+/** Whether `id` sits directly in a group that is not drawn. */
+function inUndrawn(doc: DiagramDoc, id: Id): boolean {
+  const parent = ancestors(doc, id)[0];
+  const found = parent === undefined ? undefined : lookup(doc, parent);
+  return found?.kind === 'group' && found.el.frame === false;
 }
 
 interface Drag {
@@ -151,6 +169,7 @@ export const createMove: GestureFactory = ctx => {
           )
         : null;
     const moving = withNested(doc, ids);
+    const backdrops = backdropIds(doc);
     const was = new Map<Id, Rect>();
     const units: Unit[] = [];
     for (const id of ids) {
@@ -165,6 +184,10 @@ export const createMove: GestureFactory = ctx => {
         id,
         frames,
         center: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+        // A member picked out of an entered group that is not drawn is
+        // moved, never taken out of it: leaving a group is Ungroup's or
+        // the element list's.
+        stays: backdrops.has(id) || inUndrawn(doc, id),
       });
     }
     const targets = [...vis.frames].filter(id => !moving.has(id));
@@ -191,6 +214,7 @@ export const createMove: GestureFactory = ctx => {
     const out = new Map<Id, Id | undefined>();
     if (mod) return out;
     for (const u of d.units) {
+      if (u.stays) continue;
       const c = { x: u.center.x + d.applied.x, y: u.center.y + d.applied.y };
       const keep = u.frames.find(f => {
         const b = d.was.get(f);
@@ -210,7 +234,7 @@ export const createMove: GestureFactory = ctx => {
   function aim(d: Drag): boolean {
     const picture = ctx.picture();
     let next: DropOutline | null = null;
-    if (picture && !mod && d.units.length > 0) {
+    if (picture && !mod && d.units.some(u => !u.stays)) {
       const id = targetAt(d, picture, d.last);
       const b = id === undefined ? undefined : picture.box(id);
       if (id !== undefined && b) next = { kind: 'group', id, box: b };
@@ -258,7 +282,7 @@ export const createMove: GestureFactory = ctx => {
     const picture = ctx.picture();
     if (mod || !picture) return;
     const target = drop?.id;
-    const leaving = d.units.filter(u => u.frames[0] !== target);
+    const leaving = d.units.filter(u => !u.stays && u.frames[0] !== target);
     if (leaving.length === 0) return;
     // A frame left empty with no bounds of its own would not be drawn:
     // it keeps a least size where it was.
@@ -285,7 +309,10 @@ export const createMove: GestureFactory = ctx => {
       const t = input.target;
       if (input.tool !== 'select' || t.kind !== 'element') return false;
       const st = ctx.store.getState();
-      if (!lookup(st.doc, t.hit.id)) return false;
+      const found = lookup(st.doc, t.hit.id);
+      if (!found) return false;
+      // A locked node does not move: the press draws a rectangle instead.
+      if (found.kind === 'node' && found.el.locked) return false;
       const down = pressDown(
         st.doc,
         st.selection,

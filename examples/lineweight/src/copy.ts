@@ -12,8 +12,8 @@ const EN = {
   lead: "Drawsmith's interface drawn the way a careful drafter draws: ink on a near-white ground, every line's weight saying what it is, and one vermilion for what the hand does. These are the parts the editor, the docs and the examples are built from.",
   facts: {
     system: 'System',
-    light: 'Light theme',
-    dark: 'Dark theme',
+    light: 'Light mode',
+    dark: 'Dark mode',
     type: 'Type',
     builtFrom: 'Built from',
     builtFromValue: 'shadcn parts on Radix, restyled',
@@ -221,8 +221,8 @@ const EN = {
       ['colors', "'page' | 'light' | 'dark'", 'Where the colours come from.'],
     ] as readonly (readonly [string, string, string])[],
   },
-  layers: {
-    title: 'Layers',
+  elements: {
+    title: 'Elements',
     storefront: 'Storefront',
     cart: 'Cart',
     checkout: 'Checkout',
@@ -282,8 +282,8 @@ const AR: typeof EN = {
   lead: 'واجهة Drawsmith مرسومة كما يرسم مهندس متأنٍّ: حبر على أرضية شبه بيضاء، ولكل خط وزن يقول ما هو، ولون قرمزي واحد لما تفعله اليد. هذه هي القطع التي يُبنى منها المحرّر والتوثيق والأمثلة.',
   facts: {
     system: 'النظام',
-    light: 'السمة الفاتحة',
-    dark: 'السمة الداكنة',
+    light: 'الوضع الفاتح',
+    dark: 'الوضع الداكن',
     type: 'الخطوط',
     builtFrom: 'يُبنى من',
     builtFromValue: 'مكوّنات shadcn على Radix بمظهر جديد',
@@ -494,8 +494,8 @@ const AR: typeof EN = {
       ['colors', "'page' | 'light' | 'dark'", 'من أين تأتي الألوان.'],
     ],
   },
-  layers: {
-    title: 'الطبقات',
+  elements: {
+    title: 'العناصر',
     storefront: 'واجهة المتجر',
     cart: 'السلة',
     checkout: 'الدفع',

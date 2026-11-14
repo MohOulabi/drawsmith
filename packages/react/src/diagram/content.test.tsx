@@ -123,6 +123,23 @@ describe('resolveContent', () => {
     expect(out.labelShown('n1')).toBe(true);
   });
 
+  it('never asks for a backdrop, which keeps its shape and label', () => {
+    const asked: string[] = [];
+    const out = resolveContent(
+      { current: null },
+      input({
+        renderNode: n => {
+          asked.push(n.id);
+          return `card ${n.id}`;
+        },
+        backdrops: new Set(['n1']),
+      })
+    );
+    expect(asked).toEqual(['n0', 'n2', 'n3']);
+    expect(out.placed.map(p => p.id)).toEqual(['n0', 'n2', 'n3']);
+    expect(out.labelShown('n1')).toBe(true);
+  });
+
   it('draws nothing and swaps nothing when every answer is undefined, null or false', () => {
     const answers = [undefined, null, false];
     let i = 0;
@@ -395,7 +412,7 @@ describe('Diagram with content', () => {
         prepared={prepared}
         renderNode={n =>
           n.id === 'n0' ? (
-            <button type='button' data-drawsmith-interactive>
+            <button type='button' data-drawsmith-own-input>
               Go
             </button>
           ) : undefined
@@ -414,7 +431,7 @@ describe('Diagram with content', () => {
     ).toBe(false);
     expect(
       container.querySelector('.drawsmith-content style')?.textContent
-    ).toContain('[data-drawsmith-interactive]{pointer-events:auto');
+    ).toContain('[data-drawsmith-own-input]{pointer-events:auto');
   });
 
   it('renders no content again while the view pans and zooms', async () => {
@@ -472,7 +489,7 @@ describe('Diagram with content', () => {
       ref.current?.zoomTo(0.1);
       await new Promise(r => setTimeout(r, 400));
     });
-    expect(svg.getAttribute('data-far')).toBe('1');
+    expect(svg.getAttribute('data-drawsmith-far')).toBe('1');
     expect(container.querySelectorAll('[data-card]').length).toBe(0);
     // Its shape with its label, which the stylesheet hides with the rest.
     expect(n0()?.querySelector('text')?.textContent).toBe('Node 0');
@@ -480,7 +497,7 @@ describe('Diagram with content', () => {
       ref.current?.zoomTo(1);
       await new Promise(r => setTimeout(r, 400));
     });
-    expect(svg.hasAttribute('data-far')).toBe(false);
+    expect(svg.hasAttribute('data-drawsmith-far')).toBe(false);
     expect(container.querySelectorAll('[data-card]').length).toBe(2);
     expect(n0()?.querySelector('text')).toBeNull();
   });

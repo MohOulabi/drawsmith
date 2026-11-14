@@ -10,7 +10,7 @@ import type { Geometry } from '../geometry';
 import { type EdgeRoutes, layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
 import type { DiagramDoc, Direction } from '../model';
-import { partsOf } from '../parts';
+import { registriesOf } from '../parts';
 import { withCorners } from '../shapes';
 import {
   buildScene,
@@ -294,9 +294,9 @@ async function prepare(
     return { status: 'empty', reason: 'empty', warnings };
 
   const theme = themeOf(options);
-  let parts: ReturnType<typeof partsOf>;
+  let parts: ReturnType<typeof registriesOf>;
   try {
-    parts = partsOf(options);
+    parts = registriesOf(options);
   } catch (error) {
     return { status: 'error', message: messageOf(error), warnings };
   }

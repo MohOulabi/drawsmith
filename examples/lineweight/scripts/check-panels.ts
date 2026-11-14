@@ -24,7 +24,10 @@
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
 // scrolling, a selection's cost, going to a step over many moves, and the
-// minimap's redraw and panning.
+// minimap's redraw and panning. Backdrops, in English and Arabic: the
+// context menu's two rows by pointer and by key, the element list's
+// section of what is behind the lines with rows dragged into and out of
+// it, the minimap drawing them first, axe, and read-only turning it off.
 // Pictures of the four states go to the folder given with --pictures.
 //
 //   bun scripts/check-panels.ts                      (from examples/lineweight)
@@ -880,7 +883,7 @@ try {
           const meta = ${STORE}.getState().doc.meta?.editor ?? {};
           const svg = document.querySelector('[data-editor-region=canvas] svg.drawsmith-diagram');
           const pattern = svg?.querySelector('.drawsmith-grid pattern');
-          return { style: meta.grid ?? 'none', size: meta.gridSize ?? 10, drawn: (svg?.dataset.grid ?? 'none') + (pattern?.querySelector('path') ? ':path' : ''), cell: (pattern?.getAttribute('width') ?? '') + 'x' + (pattern?.getAttribute('height') ?? '') };
+          return { style: meta.grid ?? 'none', size: meta.gridSize ?? 10, drawn: (svg?.dataset.drawsmithGrid ?? 'none') + (pattern?.querySelector('path') ? ':path' : ''), cell: (pattern?.getAttribute('width') ?? '') + 'x' + (pattern?.getAttribute('height') ?? '') };
         })()`
       );
     const grid0 = await grid();
@@ -1027,12 +1030,13 @@ try {
           const path = document.querySelector('[data-editor-region=canvas] .drawsmith-edge-label path');
           const canvas = document.querySelector('[data-editor-region=canvas] .drawsmith-canvas');
           const svg = canvas.querySelector('svg.drawsmith-diagram');
-          return { label: getComputedStyle(path).fill, ground: getComputedStyle(canvas).backgroundColor, grid: svg?.dataset.grid ?? 'none' };
+          return { label: getComputedStyle(path).fill, ground: getComputedStyle(canvas).backgroundColor, grid: svg?.dataset.drawsmithGrid ?? 'none' };
         })()`);
       const on = await backing();
       await click(await centreOf(`${field('grid')} [data-value=none]`));
-      await until(
-        `${STORE}.getState().doc.meta?.editor?.grid === 'none'`,
+      // No grid is the field's absence.
+      const gridOff = await until(
+        `(${STORE}.getState().doc.meta?.editor?.grid ?? 'none') === 'none'`,
         3000
       );
       await Bun.sleep(150);
@@ -1044,7 +1048,8 @@ try {
       await undoSteps('doc.meta?.editor?.grid === "dots"');
       check(
         `${tag}: a line's label is backed in the canvas's ground, with the grid on and off`,
-        on.grid === 'dots' &&
+        gridOff &&
+          on.grid === 'dots' &&
           on.label === on.ground &&
           off.label === off.ground &&
           off.ground === on.ground,
@@ -1549,10 +1554,16 @@ try {
     };
     await typeInto(`${DIALOG} [data-slot=export-name]`, 'runbook');
     const json = await exportOf('json');
+    const textRows = async () =>
+      evaluate<number>(
+        `document.querySelectorAll('${DIALOG} [data-slot=export-option], ${DIALOG} [data-slot=export-preview]').length`
+      );
+    const jsonRows = await textRows();
     const sameDoc = await evaluate<boolean>(
       `JSON.stringify(JSON.parse(${js(json.text)})) === JSON.stringify(${STORE}.getState().doc)`
     );
     const mermaid = await exportOf('mermaid');
+    const mermaidRows = await textRows();
     const svg = await exportOf('svg');
     const sameSvg = await evaluate<{ same: boolean; detail: string }>(`(() => {
       const scene = ${SESSION}.getScene();
@@ -1572,11 +1583,13 @@ try {
     );
     const png = await exportOf('png');
     check(
-      `${tag}: JSON exported reads back to the same document, under the name given`,
+      `${tag}: JSON exported reads back to the same document, under the name given, and JSON and Mermaid show no picture choices`,
       json.name === 'runbook.json' &&
         json.type === 'application/json' &&
-        sameDoc,
-      `${json.name}, ${json.type}, ${sameDoc}`
+        sameDoc &&
+        jsonRows === 0 &&
+        mermaidRows === 0,
+      `${json.name}, ${json.type}, ${sameDoc}, picture choices shown with JSON ${jsonRows} and Mermaid ${mermaidRows}`
     );
     // Read back, the Mermaid is the same diagram: every node with its
     // label, shape and frame, every frame, every edge with its ends and
@@ -1810,6 +1823,345 @@ try {
     );
   }
 
+  // Backdrops: a large node over the sample at the back, sent behind the
+  // lines by one more Send backward from the context menu by pointer, and
+  // brought in front by Bring forward by key, the rows' words telling
+  // which, in English and Arabic; the palette finding the row by either
+  // wording; the element list's section of what is behind the
+  // lines, a row dragged into it and out of it; the minimap drawing it
+  // first; axe with the section shown; and pictures of each.
+  for (const lang of ['en', 'ar'] as const) {
+    console.log(`\n-- backdrops (${lang})`);
+    const query = lang === 'ar' ? '?lang=ar' : '';
+    const words =
+      lang === 'ar'
+        ? {
+            send: 'إرسال خلف الخطوط',
+            bring: 'إحضار أمام الخطوط',
+            forward: 'تقديم خطوة',
+            section: 'خلف الخطوط',
+          }
+        : {
+            send: 'Send behind lines',
+            bring: 'Bring in front of lines',
+            forward: 'Bring forward',
+            section: 'Behind lines',
+          };
+    // Tall enough that the element list shows every row at once, so a
+    // row can be dragged to any other.
+    await browser.setScreen({
+      width: WIDTH,
+      height: 1500,
+      scale: 1,
+      mobile: false,
+    });
+    check(`backdrops (${lang}): the editor is drawn`, await load(query));
+    const bounds = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>(
+      `(() => { const b = ${SESSION}.getGeometry().bounds; return { x: b.x, y: b.y, w: b.w, h: b.h }; })()`
+    );
+    const sheet = {
+      id: 'sheet',
+      label: lang === 'ar' ? 'لوحة' : 'Sheet',
+      x: Math.round(bounds.x - 60),
+      y: Math.round(bounds.y - 60),
+      w: Math.round(bounds.w + 120),
+      h: Math.round(bounds.h + 120),
+    };
+    await evaluate(
+      `${STORE}.apply([{ op: 'add', node: ${js(sheet)} }], { source: 'user' })`
+    );
+    await until(
+      `(${SESSION}?.getGeometry()?.nodes ?? []).some(n => n.id === 'sheet')`
+    );
+    await select('sheet');
+    await picture(`backdrop-${lang}-1-over-the-lines`);
+    // At the back of the nodes above the lines, as Send to back leaves it.
+    await evaluate(
+      `${SESSION}.perform({ type: 'command', name: 'sendToBack' })`
+    );
+    await Bun.sleep(200);
+    const steps = () =>
+      evaluate<number>(`${STORE}.getState().history.undo.length`);
+    /** The menu's rows, in order, as `command:text`. */
+    const menuRows = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll('[data-slot=context-menu-content] [role=menuitem]')].map(el => (el.dataset.command ?? el.dataset.action ?? '') + ':' + el.textContent.replace(/\\s+/g, ' ').trim())`
+      );
+    const row = (command: string) =>
+      `[data-slot=context-menu-content] [data-command=${command}]`;
+    // By pointer: a right click on the sheet, away from everything on it.
+    const corner = await evaluate<Point>(`(() => {
+      const ed = ${SESSION};
+      const p = ed.viewport.toClient(${sheet.x + 20}, ${sheet.y + sheet.h - 20});
+      return { x: p.x, y: p.y };
+    })()`);
+    await browser.mouse('move', corner);
+    await browser.mouse('down', corner, { button: 'right', clickCount: 1 });
+    await browser.mouse('up', corner, { button: 'right', clickCount: 1 });
+    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    const rows = await menuRows();
+    const named = await evaluate<string>(
+      `document.querySelector(${js(row('sendBackward'))})?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`
+    );
+    check(
+      `backdrops (${lang}): at the back, the Send backward row reads "${words.send}", in its place, and no separate row is offered`,
+      named.startsWith(words.send) &&
+        rows.findIndex(r => r.startsWith('sendBackward:')) ===
+          rows.findIndex(r => r.startsWith('bringForward:')) + 1 &&
+        !rows.some(r => r.startsWith('setBackdrop:')),
+      rows.join(' | ')
+    );
+    await picture(`backdrop-${lang}-menu-at-the-edge`);
+    const before = await steps();
+    await evaluate(
+      `document.querySelector(${js(row('sendBackward'))}).click()`
+    );
+    await Bun.sleep(300);
+    check(
+      `backdrops (${lang}): chosen by pointer, it sends the node behind the lines as one step`,
+      (await nodeOf('sheet', 'backdrop')) === true &&
+        (await steps()) === before + 1
+    );
+    const painted = await evaluate<boolean>(`(() => {
+      const items = ${SESSION}.getScene().items.filter(i => i.id !== undefined);
+      const at = items.findIndex(i => i.id === 'sheet');
+      return at >= 0 && items.every((i, k) => !(i.kind === 'edge' && k < at));
+    })()`);
+    check(`backdrops (${lang}): every line is drawn above it`, painted);
+    await picture(`backdrop-${lang}-2-behind-the-lines`);
+
+    // The element list: the section, shown only with a backdrop, last.
+    const section = await evaluate<{
+      text: string;
+      last: string[];
+    } | null>(`(() => {
+      const s = document.querySelector('[data-slot=element-section]');
+      if (!s) return null;
+      const rows = [...document.querySelectorAll('${TREE} [role=treeitem]')]
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      const top = s.getBoundingClientRect().top;
+      return {
+        text: s.textContent.trim(),
+        last: rows.filter(r => r.getBoundingClientRect().top > top).map(r => r.dataset.id + (r.hasAttribute('data-backdrop') ? '*' : '')),
+      };
+    })()`);
+    check(
+      `backdrops (${lang}): the element list shows "${words.section}" at the bottom, holding the backdrop`,
+      section?.text === words.section && section.last.join() === 'sheet*',
+      JSON.stringify(section)
+    );
+    await picture(`backdrop-${lang}-3-element-list`);
+
+    // The minimap draws the backdrop first: the lines still show on it.
+    const variety = () =>
+      evaluate<number>(`(() => {
+        const c = document.querySelector('[data-slot=minimap] canvas');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        // Painted pixels other than the commonest painted colour: the
+        // backdrop's own fill is that, and what is drawn over it the rest.
+        const seen = new Map();
+        let painted = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          painted++;
+          const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2] + ',' + d[i + 3];
+          seen.set(k, (seen.get(k) ?? 0) + 1);
+        }
+        return painted - Math.max(0, ...seen.values());
+      })()`);
+    await Bun.sleep(200);
+    const behind = await variety();
+
+    // The palette finds both arrange rows by either wording.
+    await focus('.drawsmith-canvas svg');
+    await press({ key: 'k', code: 'KeyK', keyCode: 75 }, MOD);
+    await until("!!document.querySelector('[cmdk-item]')");
+    const finds = async (typed: string, id: string): Promise<boolean> => {
+      await evaluate(`(() => {
+        const input = document.querySelector('[cmdk-input]');
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        set.call(input, ${js(typed)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await Bun.sleep(150);
+      return evaluate<boolean>(
+        `!!document.querySelector('[cmdk-item][data-value=${js(id)}]')`
+      );
+    };
+    const palette = {
+      crossingWords: await finds(words.bring, 'command:bringForward'),
+      ownWords: await finds(words.forward, 'command:bringForward'),
+      shown: await evaluate<string>(
+        `document.querySelector('[cmdk-item][data-value="command:bringForward"]')?.textContent ?? ''`
+      ),
+    };
+    await press(KEYS.Escape);
+    await Bun.sleep(150);
+    check(
+      `backdrops (${lang}): the palette's Bring forward reads "${words.bring}" and is found by that and by its own words`,
+      palette.crossingWords &&
+        palette.ownWords &&
+        palette.shown.includes(words.bring),
+      JSON.stringify(palette)
+    );
+
+    // By key: Shift+F10 on the selected backdrop, then the row reached by
+    // the arrows and taken with Enter.
+    await select('sheet');
+    await focus('.drawsmith-canvas svg');
+    await press(KEYS.F10, SHIFT);
+    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    const keyRows = await menuRows();
+    await picture(`backdrop-${lang}-menu-after-crossing`);
+    check(
+      `backdrops (${lang}): on the front backdrop the Bring forward row reads "${words.bring}"`,
+      keyRows.some(r => r.startsWith(`bringForward:${words.bring}`)) &&
+        !keyRows.some(r => r.startsWith('setBackdrop:')),
+      keyRows.join(' | ')
+    );
+    let reached = false;
+    for (let i = 0; i < keyRows.length + 2 && !reached; i++) {
+      await press(KEYS.ArrowDown);
+      reached = await evaluate<boolean>(
+        `document.activeElement?.dataset?.command === 'bringForward'`
+      );
+    }
+    const keyBefore = await steps();
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `backdrops (${lang}): chosen by key, it brings the node in front of the lines as one step`,
+      reached &&
+        (await nodeOf('sheet', 'backdrop')) === undefined &&
+        (await steps()) === keyBefore + 1
+    );
+    const front = await variety();
+    check(
+      `backdrops (${lang}): the minimap shows the lines over a backdrop, and not under a node in front`,
+      behind > front * 1.3,
+      `${behind} pixels of detail behind the lines, ${front} in front`
+    );
+    check(
+      `backdrops (${lang}): the section goes once nothing is behind the lines`,
+      !(await exists('[data-slot=element-section]'))
+    );
+
+    // Dragging rows: the sheet onto the heading sends it behind; then out
+    // onto another node at the top brings it in front.
+    const rowCentre = (id: string) =>
+      centreOf(`${TREE} [role=treeitem][data-id=${js(id)}]`);
+    await evaluate(
+      `${STORE}.apply([{ op: 'update', id: 'sheet', set: { backdrop: true } }], { source: 'user' })`
+    );
+    await until("!!document.querySelector('[data-slot=element-section]')");
+    const out = await steps();
+    await drag(await rowCentre('sheet'), await rowCentre('paid'));
+    check(
+      `backdrops (${lang}): the backdrop's row dragged out of the section brings it in front, one step`,
+      (await nodeOf('sheet', 'backdrop')) === undefined &&
+        (await steps()) === out + 1 &&
+        !(await exists('[data-slot=element-section]'))
+    );
+    await evaluate(
+      `${STORE}.apply([{ op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
+    );
+    await until("!!document.querySelector('[data-slot=element-section]')");
+    const into = await steps();
+    await drag(
+      await rowCentre('sheet'),
+      await centreOf('[data-slot=element-section]')
+    );
+    check(
+      `backdrops (${lang}): a node row dragged onto the section sends it behind the lines, one step`,
+      (await nodeOf('sheet', 'backdrop')) === true &&
+        (await steps()) === into + 1
+    );
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(200);
+    check(
+      `backdrops (${lang}): undo gives that step back`,
+      (await nodeOf('sheet', 'backdrop')) === undefined
+    );
+    await evaluate(`${STORE}.redo()`);
+    await Bun.sleep(200);
+
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
+    );
+    check(
+      `backdrops (${lang}): axe finds no violations with the section shown`,
+      violations.length === 0,
+      violations.join('; ')
+    );
+    await picture(`backdrop-${lang}-4-minimap-and-list`);
+    check(
+      `backdrops (${lang}): no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+  await browser.setScreen({
+    width: WIDTH,
+    height: HEIGHT,
+    scale: 1,
+    mobile: false,
+  });
+
+  // Read-only, with a backdrop: the arrange rows are off, and a row
+  // dragged into or out of the section changes nothing.
+  {
+    check('read-only backdrops: the editor is drawn', await load('?readonly'));
+    // A program's own edits are not the person's, so they are made here.
+    await evaluate(
+      `${STORE}.apply([{ op: 'add', node: { id: 'sheet', x: -400, y: -400, w: 100, h: 100 } }, { op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
+    );
+    await until("!!document.querySelector('[data-slot=element-section]')");
+    const before = await evaluate<string>(
+      `JSON.stringify(${STORE}.getState().doc)`
+    );
+    await drag(
+      await centreOf(`${TREE} [role=treeitem][data-id="sheet"]`),
+      await centreOf('[data-slot=element-section]')
+    );
+    await drag(
+      await centreOf(`${TREE} [role=treeitem][data-id="paid"]`),
+      await centreOf(`${TREE} [role=treeitem][data-id="sheet"]`)
+    );
+    await select('paid');
+    await focus('.drawsmith-canvas svg');
+    await press(KEYS.F10, SHIFT);
+    const opened = await until(
+      "!!document.querySelector('[data-slot=context-menu-content]')",
+      5000
+    );
+    // A read-only menu leaves the arrange rows out; any that are there
+    // must be off.
+    const ARRANGE =
+      '[data-slot=context-menu-content] [data-command=sendBackward], [data-slot=context-menu-content] [data-command=bringForward]';
+    const off =
+      opened &&
+      (await evaluate<boolean>(
+        `[...document.querySelectorAll(${js(ARRANGE)})].every(el => el.getAttribute('aria-disabled') === 'true')`
+      ));
+    await evaluate(
+      `[...document.querySelectorAll(${js(ARRANGE)})].forEach(el => el.click())`
+    );
+    await press(KEYS.Escape);
+    await Bun.sleep(200);
+    check(
+      'read-only backdrops: the menu opens with no arrange row on, and the list drag changes nothing',
+      off &&
+        (await evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`)) ===
+          before
+    );
+  }
+
   // Read-only: every control that would change the diagram is off or not
   // there, and nothing the check tries changes it.
   console.log('\n-- read-only');
@@ -1935,42 +2287,139 @@ try {
       renameOpen ? 'a rename field opened' : ''
     );
 
-    // The context menu on a node, on an edge and on empty canvas.
-    const menuSeen: string[] = [];
-    for (const target of ['cart', edge, null] as const) {
-      await select();
-      const at =
-        target === 'cart'
-          ? await nodeCentre('cart')
-          : target === edge
-            ? await evaluate<Point>(`(() => {
-                const e = document.querySelector('.drawsmith-diagram [data-drawsmith-kind=edge][data-drawsmith-id=${js(edge)}] path');
-                const l = e.getTotalLength();
-                const p = e.getPointAtLength(l / 2);
-                const m = e.getScreenCTM();
-                return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
-              })()`)
-            : await centreOf('[data-editor-region=canvas]');
-      await browser.mouse('move', at);
-      await browser.mouse('down', at, { button: 'right', clickCount: 1 });
-      await browser.mouse('up', at, { button: 'right', clickCount: 1 });
-      await until(
-        "!!document.querySelector('[data-slot=context-menu-content]')"
+    // The context menu, by a right click on empty canvas, a node, an edge
+    // and a frame. Pressing every control above closed the columns and
+    // opened the text view over the canvas, so the page is opened again.
+    check(
+      'read-only: the editor is drawn again for its menu',
+      await load('?readonly')
+    );
+    const MENU = '[data-slot=context-menu-content]';
+    const menuOpen = () => exists(MENU);
+    const rowsOf = () =>
+      evaluate<{ name: string; on: boolean }[]>(
+        `[...document.querySelectorAll('${MENU} [role=menuitem]')].map(el => ({ name: el.dataset.action ?? el.dataset.command ?? el.textContent.trim(), on: el.getAttribute('aria-disabled') !== 'true' }))`
       );
-      menuSeen.push(...(await live()).map(t => `${target ?? 'canvas'}: ${t}`));
-      // Every item it offers, chosen, changes nothing.
-      await evaluate(
-        `[...document.querySelectorAll('[data-slot=context-menu-content] [role=menuitem]')].filter(el => el.getAttribute('aria-disabled') !== 'true').forEach(el => el.click())`
+    /** A canvas point on screen. */
+    const onScreen = (x: number, y: number) =>
+      evaluate<Point>(
+        `(() => { const p = ${SESSION}.viewport.toClient(${x}, ${y}); return { x: p.x, y: p.y }; })()`
       );
-      await Bun.sleep(150);
+    const emptyAt = (): Promise<Point> =>
+      evaluate<Point>(`(() => {
+        const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect();
+        for (let fy = 0.12; fy < 0.9; fy += 0.07)
+          for (let fx = 0.1; fx < 0.9; fx += 0.07) {
+            const x = r.left + r.width * fx, y = r.top + r.height * fy;
+            let clear = true;
+            for (let dx = -40; dx <= 40 && clear; dx += 20)
+              for (let dy = -40; dy <= 40 && clear; dy += 20) {
+                const near = document.elementFromPoint(x + dx, y + dy);
+                if (!near || !near.closest('.drawsmith-canvas') || near.closest('[data-drawsmith-kind]')) clear = false;
+              }
+            if (clear) return { x, y };
+          }
+        throw new Error('no empty point on the canvas');
+      })()`);
+    const edgeAt = (): Promise<Point> =>
+      evaluate<Point>(`(() => {
+        const e = document.querySelector('.drawsmith-diagram [data-drawsmith-kind=edge][data-drawsmith-id=${js(edge)}] path');
+        const p = e.getPointAtLength(e.getTotalLength() / 2);
+        const m = e.getScreenCTM();
+        return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
+      })()`);
+    const frameAt = async (): Promise<Point> => {
+      const g = await evaluate<{ x: number; y: number }>(
+        `(() => { const b = ${SESSION}.getGeometry().groups.find(g => g.id === 'storefront'); return { x: b.x, y: b.y }; })()`
+      );
+      return onScreen(g.x + 6, g.y + 6);
+    };
+    /** Opens the menu by a right click at what `at` finds; true when it
+     *  opened. */
+    const openMenu = async (at: () => Promise<Point>): Promise<boolean> => {
+      await settle();
+      const point = await at();
+      await browser.mouse('move', point);
+      await browser.mouse('down', point, { button: 'right', clickCount: 1 });
+      await browser.mouse('up', point, { button: 'right', clickCount: 1 });
+      return until(`!!document.querySelector('${MENU}')`, 5000);
+    };
+    const selection = () =>
+      evaluate<string[]>(`[...${STORE}.getState().selection]`);
+    const ON_ELEMENTS = [
+      'copy',
+      'selectConnected',
+      'selectReachable',
+      'fit-selection',
+    ];
+    const TARGETS: [string, () => Promise<Point>, string[], string[]][] = [
+      ['empty canvas', emptyAt, ['selectAll', 'fit'], []],
+      ['a node', () => nodeCentre('cart'), ON_ELEMENTS, ['cart']],
+      ['an edge', edgeAt, ON_ELEMENTS, [edge]],
+      ['a frame', frameAt, ON_ELEMENTS, ['storefront']],
+    ];
+    if (ENGINE === 'chrome') await browser.grantClipboard?.();
+    for (const [name, at, expected, selects] of TARGETS) {
+      const opened = await openMenu(at);
+      const rows = opened ? await rowsOf() : [];
+      const picked = await selection();
+      check(
+        `read-only menu on ${name}: a right click opens it with exactly its rows`,
+        opened &&
+          rows.map(r => r.name).join() === expected.join() &&
+          picked.join() === selects.join(),
+        opened
+          ? `${rows.map(r => `${r.name}${r.on ? '' : ' (off)'}`).join(', ')}; selected ${picked.join()}`
+          : 'no menu opened'
+      );
+      // Escape closes it and gives focus back to the canvas.
       await press(KEYS.Escape);
       await Bun.sleep(150);
+      const closed = !(await menuOpen());
+      const back = await evaluate<boolean>(
+        "document.activeElement === document.querySelector('.drawsmith-canvas svg')"
+      );
+      check(
+        `read-only menu on ${name}: Escape closes it and focus goes back to the canvas`,
+        closed && back
+      );
+      // Each row that is on, chosen, does what it says and changes nothing.
+      const said: string[] = [];
+      for (const row of rows.filter(r => r.on).map(r => r.name)) {
+        // Copying in WebKit would write the system pasteboard.
+        if (row === 'copy' && ENGINE !== 'chrome') continue;
+        if (!(await openMenu(at))) {
+          said.push(`${row}: no menu`);
+          continue;
+        }
+        await evaluate(
+          `document.querySelector(${js(`${MENU} [data-action="${row}"], ${MENU} [data-command="${row}"]`)}).click()`
+        );
+        await Bun.sleep(300);
+        const now = await selection();
+        const copied =
+          row === 'copy'
+            ? await evaluate<string>('navigator.clipboard.readText()')
+            : '';
+        const did =
+          row === 'selectAll' || row === 'selectReachable'
+            ? now.length > Math.max(1, selects.length)
+            : row === 'selectConnected'
+              ? now.length > selects.length
+              : row === 'copy'
+                ? copied.includes(`"${selects[0]}"`)
+                : row === 'fit' || row === 'fit-selection'
+                  ? !(await menuOpen())
+                  : false;
+        if (!did) said.push(`${row}: ${now.join()}`);
+        if (await menuOpen()) said.push(`${row}: the menu stayed open`);
+      }
+      check(
+        `read-only menu on ${name}: each row does what it says and the diagram is unchanged`,
+        said.length === 0 && (await unchanged()),
+        said.join(' | ')
+      );
     }
-    check(
-      'read-only: the context menu offers nothing that would change the diagram',
-      menuSeen.length === 0 && (await unchanged()),
-      menuSeen.slice(0, 6).join(' | ')
-    );
 
     // The command palette.
     await focus('.drawsmith-canvas svg');

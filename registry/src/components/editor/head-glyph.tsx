@@ -2,10 +2,10 @@ import type * as React from 'react';
 import type { HeadName } from '@/components/editor/labels';
 import { cn } from '@/lib/utils';
 
-/** What each mark draws at the end of a line 28 units long at y 6, and
- *  where the line stops short of it. `fill` marks are drawn solid in the
+/** What each head draws at the end of a line 28 units long at y 6, and
+ *  where the line stops short of it. `fill` heads are drawn solid in the
  *  line's colour, `hollow` ones on the ground. */
-const MARKS: Readonly<
+const HEADS: Readonly<
   Record<
     HeadName,
     { d: string; stop: number; paint: 'fill' | 'hollow' | 'line' }
@@ -42,17 +42,17 @@ const MARKS: Readonly<
 
 /** What `HeadGlyph` takes. */
 export interface HeadGlyphProps {
-  /** The mark. */
+  /** The head. */
   head: HeadName;
   /** Which end of the line it is drawn at: `end` on the right, `start` on
-   *  the left. Marks are drawn as a line runs, whatever the page's
+   *  the left. Heads are drawn as a line runs, whatever the page's
    *  direction. */
   end?: 'start' | 'end';
   className?: string;
 }
 
 /**
- * A picture of an edge's end mark: a short line with the mark at one end,
+ * A picture of an edge's end: a short line with the head at one end,
  * so a picker shows the arrowhead itself and not only its name. Drawn in
  * the text colour at the line weight.
  */
@@ -61,7 +61,7 @@ export function HeadGlyph({
   end = 'end',
   className,
 }: HeadGlyphProps): React.JSX.Element {
-  const mark = MARKS[head];
+  const shape = HEADS[head];
   return (
     <svg
       data-slot='head-glyph'
@@ -77,14 +77,14 @@ export function HeadGlyph({
       strokeWidth={1.4}
     >
       <g transform={end === 'start' ? 'matrix(-1 0 0 1 28 0)' : undefined}>
-        <path d={`M2 6H${mark.stop}`} />
-        {mark.d ? (
+        <path d={`M2 6H${shape.stop}`} />
+        {shape.d ? (
           <path
-            d={mark.d}
+            d={shape.d}
             fill={
-              mark.paint === 'fill'
+              shape.paint === 'fill'
                 ? 'currentColor'
-                : mark.paint === 'hollow'
+                : shape.paint === 'hollow'
                   ? 'var(--lw-ground-raised)'
                   : 'none'
             }

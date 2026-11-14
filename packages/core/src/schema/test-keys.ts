@@ -61,6 +61,7 @@ const NODE: Record<keyof DiagramNode, true> = {
   link: true,
   hidden: true,
   locked: true,
+  backdrop: true,
   stem: true,
   createAt: true,
   destroyAt: true,

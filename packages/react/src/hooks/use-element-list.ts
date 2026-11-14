@@ -1,4 +1,4 @@
-/* The elements as a layers panel lists them, and what such a panel does to
+/* The elements as an element list shows them, and what such a list does to
    them, each through a command so it undoes as one step. */
 
 import type {
@@ -14,19 +14,21 @@ import {
   type DiagramStore,
   group,
   moveGroup,
-  moveLayer,
   patch,
-  reorderLayer,
+  reorderByOne,
+  reorderElement,
+  setBackdrop,
   setHidden,
   setLocked,
   ungroup,
 } from '@drawsmith/core/edit';
+import { backdropIds } from '@drawsmith/core/svg';
 import { useMemo, useRef } from 'react';
 import { DEFAULT_LABELS, type Labels } from '../editor/labels';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
-/** One row of a layers panel. */
-export interface LayerItem {
+/** One row of an element list. */
+export interface ElementListItem {
   readonly id: Id;
   readonly kind: 'node' | 'edge' | 'group';
   /** What the row shows: the element's `name`, else its label; for an
@@ -46,30 +48,35 @@ export interface LayerItem {
   readonly frame: boolean;
   readonly hidden: boolean;
   readonly locked: boolean;
+  /** For a node, whether it is drawn as a backdrop, beneath the lines
+   *  (`backdropIds`: never in a sequence diagram); false for edges and
+   *  groups. */
+  readonly backdrop: boolean;
   /** True when the element itself is in the selection. */
   readonly selected: boolean;
   /** For a group, what it holds directly, in the same order as the top
    *  level; empty for nodes and edges. */
-  readonly children: readonly LayerItem[];
+  readonly children: readonly ElementListItem[];
 }
 
-/** What `useLayers` returns. */
-export interface LayersValue {
+/** What `useElementList` returns. */
+export interface ElementListValue {
   /**
-   * The top-level rows, back to front in paint order: groups first (the
-   * scene draws frames beneath everything), then edges, then nodes, each in
-   * document order. A group's children are its inner groups, then its
+   * The top-level rows, back to front in paint order: backdrops first
+   * (beneath every frame), then groups (the scene draws frames beneath the
+   * lines), then edges, then nodes, each in document order. A group's
+   * children are its backdrops, then its inner groups, then its other
    * nodes. A panel that lists the front first reverses each list. A row
    * that did not change is the same object as before, children and all,
    * so a panel can compare rows by identity.
    */
-  readonly items: readonly LayerItem[];
+  readonly items: readonly ElementListItem[];
   /** Moves an element to another's place in the same list (dragging a
-   *  row): `reorderLayer`. */
+   *  row): `reorderElement`. */
   reorder(id: Id, over: Id): ApplyResult;
   /** Moves an element one place in its list, `up` to the front:
-   *  `moveLayer`. */
-  move(id: Id, dir: 'up' | 'down'): ApplyResult;
+   *  `reorderByOne`. */
+  reorderByOne(id: Id, dir: 'up' | 'down'): ApplyResult;
   /** Moves the nodes of a group, as one block, before another group's
    *  nodes or before a node (dragging a group row): `moveGroup`. */
   moveGroup(id: Id, over: Id): ApplyResult;
@@ -78,6 +85,9 @@ export interface LayersValue {
   /** Locks or unlocks an element: `patch` on its `locked` field; absent
    *  `locked` flips it: `setLocked`. */
   setLocked(id: Id, locked?: boolean): ApplyResult;
+  /** Sends a node behind the lines or brings it in front; absent
+   *  `backdrop` flips it: `setBackdrop`. */
+  setBackdrop(id: Id, backdrop?: boolean): ApplyResult;
   /** Sets the name the panel shows (the element's `name`, which changes
    *  nothing drawn); an empty name falls back to the label: `patch`. */
   rename(id: Id, name: string): ApplyResult;
@@ -95,40 +105,44 @@ type Element = DiagramNode | DiagramEdge | DiagramGroup;
 
 /** The rows a tree was last built with, by id, so rows that did not
  *  change are given again as they were. */
-export type LayerMemory = Map<Id, LayerItem>;
+export type ElementListMemory = Map<Id, ElementListItem>;
 
-function sameItems(a: readonly LayerItem[], b: readonly LayerItem[]): boolean {
+function sameItems(
+  a: readonly ElementListItem[],
+  b: readonly ElementListItem[]
+): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-/** Options of `layerTree`. */
-export interface LayerTreeOptions {
+/** Options of `elementTree`. */
+export interface ElementTreeOptions {
   /** The words an unlabelled edge is named with. Absent: English. */
   labels?: Labels;
   /** The rows of the tree before, which are kept where nothing changed;
    *  filled with the rows of this one. */
-  memory?: LayerMemory;
+  memory?: ElementListMemory;
 }
 
-/** The layer tree of a document, in paint order. */
-export function layerTree(
+/** The element tree of a document, in paint order. */
+export function elementTree(
   doc: DiagramDoc,
   selection: readonly Id[],
-  options: LayerTreeOptions = {}
-): LayerItem[] {
+  options: ElementTreeOptions = {}
+): ElementListItem[] {
   const labels = options.labels ?? DEFAULT_LABELS;
   const before = options.memory;
-  const after: LayerMemory = new Map();
+  const after: ElementListMemory = new Map();
   const selected = new Set(selection);
+  const backdrops = backdropIds(doc);
   const named = new Map<Id, string>();
   const nameOf = (el: Element) => el.name ?? el.label;
   for (const n of doc.nodes) named.set(n.id, nameOf(n) ?? n.id);
   for (const g of doc.groups ?? []) named.set(g.id, nameOf(g) ?? g.id);
   const item = (
-    kind: LayerItem['kind'],
+    kind: ElementListItem['kind'],
     el: Element,
-    children: readonly LayerItem[]
-  ): LayerItem => {
+    children: readonly ElementListItem[]
+  ): ElementListItem => {
     let name = nameOf(el);
     if (name === undefined && kind === 'edge') {
       const e = el as DiagramEdge;
@@ -137,7 +151,7 @@ export function layerTree(
       if (from !== undefined && to !== undefined)
         name = labels.lineName(from, to);
     }
-    const next: LayerItem = {
+    const next: ElementListItem = {
       id: el.id,
       kind,
       name: name ?? el.id,
@@ -148,6 +162,7 @@ export function layerTree(
       frame: kind === 'group' && (el as DiagramGroup).frame !== false,
       hidden: el.hidden === true,
       locked: el.locked === true,
+      backdrop: kind === 'node' && backdrops.has(el.id),
       selected: selected.has(el.id),
       children,
     };
@@ -162,6 +177,7 @@ export function layerTree(
       was.frame === next.frame &&
       was.hidden === next.hidden &&
       was.locked === next.locked &&
+      was.backdrop === next.backdrop &&
       was.selected === next.selected &&
       sameItems(was.children, children)
         ? was
@@ -180,11 +196,15 @@ export function layerTree(
   };
   for (const g of doc.groups ?? []) add(groups, g.group ?? '', g);
   for (const n of doc.nodes) add(nodes, n.group ?? '', n);
-  const inside = (key: Id): LayerItem[] => [
-    ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
-    ...(key === '' ? doc.edges.map(e => item('edge', e, [])) : []),
-    ...(nodes.get(key) ?? []).map(n => item('node', n, [])),
-  ];
+  const inside = (key: Id): ElementListItem[] => {
+    const held = nodes.get(key) ?? [];
+    return [
+      ...held.filter(n => backdrops.has(n.id)).map(n => item('node', n, [])),
+      ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
+      ...(key === '' ? doc.edges.map(e => item('edge', e, [])) : []),
+      ...held.filter(n => !backdrops.has(n.id)).map(n => item('node', n, [])),
+    ];
+  };
   const top = inside('');
   if (before) {
     before.clear();
@@ -193,10 +213,12 @@ export function layerTree(
   return top;
 }
 
-function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
+function elementListActions(
+  store: DiagramStore
+): Omit<ElementListValue, 'items'> {
   return {
-    reorder: (id, over) => store.run(reorderLayer, { id, over }),
-    move: (id, dir) => store.run(moveLayer, { id, dir }),
+    reorder: (id, over) => store.run(reorderElement, { id, over }),
+    reorderByOne: (id, dir) => store.run(reorderByOne, { id, dir }),
     moveGroup: (id, over) => store.run(moveGroup, { id, over }),
     setHidden: (id, hidden) =>
       store.run(
@@ -207,6 +229,11 @@ function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
       locked === undefined
         ? store.run(setLocked, { ids: [id] })
         : store.run(patch, { id, set: { locked: locked ? true : null } }),
+    setBackdrop: (id, backdrop) =>
+      store.run(
+        setBackdrop,
+        backdrop === undefined ? { ids: [id] } : { ids: [id], backdrop }
+      ),
     rename: (id, name) =>
       store.run(patch, { id, set: { name: name.trim() || null } }),
     group: ids => store.run(group, { ids }),
@@ -225,22 +252,22 @@ function layerActions(store: DiagramStore): Omit<LayersValue, 'items'> {
   };
 }
 
-/** The layer tree and the actions of a layers panel. Re-renders when the
+/** The element tree and the actions of an element list. Re-renders when the
  *  document, the selection or the editor's words change; rows that did
  *  not change keep their identity. */
-export function useLayers(): LayersValue {
-  const { store, labels } = useRootContext('useLayers');
+export function useElementList(): ElementListValue {
+  const { store, labels } = useRootContext('useElementList');
   const { doc, selection } = useStoreSelector(
     store,
     s => ({ doc: s.doc, selection: s.selection }),
     [],
     shallowEqual
   );
-  const memory = useRef<LayerMemory>(new Map());
+  const memory = useRef<ElementListMemory>(new Map());
   const items = useMemo(
-    () => layerTree(doc, selection, { labels, memory: memory.current }),
+    () => elementTree(doc, selection, { labels, memory: memory.current }),
     [doc, selection, labels]
   );
-  const actions = useMemo(() => layerActions(store), [store]);
+  const actions = useMemo(() => elementListActions(store), [store]);
   return useMemo(() => ({ items, ...actions }), [items, actions]);
 }

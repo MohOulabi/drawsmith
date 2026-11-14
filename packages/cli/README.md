@@ -30,7 +30,8 @@ Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inp
 | `--title <text>` | The accessible name of each picture. Default: the kind of diagram. |
 | `--to <format>` | `svg` (the default) or `png`. See below. |
 | `--scale <number>` | For PNG: pixels per unit. Default: 1. |
-| `--font <file>` | For PNG: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option without `--to png` is a usage mistake (exit code 2). |
+| `--fallback-font <file>` | For PNG: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option without `--to png` is a usage mistake (exit code 2). |
+| `--font-set <module>` | A module whose default export, or `fontSet` export, is a font set made with `createFontSet` from `@drawsmith/core/font-set` (the faces `drawsmith font add` writes go into one): labels are measured and drawn with its faces, and a PNG draws with their files. Also taken by `layout`. A module that cannot be loaded or exports no font set is a usage mistake (exit code 2). Under Node the module must be JavaScript. |
 | `--marks <file>` | A JSON file of marks by element id, such as `{"build": "running"}`: each marked element is drawn in the style its words have in the theme's `marks` (give the theme with `--theme`), as a still picture of a live state. A file that cannot be read, is not a JSON object, or holds a value that is not a mark is a usage mistake (exit code 2). |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
 
@@ -51,7 +52,7 @@ A README that shows the right picture in each mode:
 
 Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, Cyrillic and the symbols Fustat lacks). An SVG shown as an image cannot load fonts, so it draws with Fustat if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
-**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--font` (Noto Sans CJK, for example).
+**PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--fallback-font` (Noto Sans CJK, for example).
 
 ### `drawsmith convert <files...> --to mermaid|json`
 

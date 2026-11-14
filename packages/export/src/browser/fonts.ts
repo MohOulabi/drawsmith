@@ -9,8 +9,10 @@
 export interface FontFaceSource {
   /** The family the SVG names. */
   family: string;
-  /** The face's weight, as CSS writes it. Absent: 400. */
-  weight?: number;
+  /** The face's weight, as CSS writes it, or the least and the most
+   *  weight of a variable face (CSS's `font-weight: 100 900`). Absent:
+   *  400. */
+  weight?: number | readonly [number, number];
   /** Absent: `normal`. */
   style?: 'normal' | 'italic';
   /** The font: a URL to fetch, or its bytes. */
@@ -24,11 +26,13 @@ export interface FontFaceSource {
 }
 
 /** The faces an SVG uses: each family it names with the weights and
- *  styles it draws in. */
+ *  styles it draws in, and the characters it draws. */
 export interface UsedFaces {
   families: Set<string>;
   /** `400`, `600 italic`, ... */
   faces: Set<string>;
+  /** Every character of the SVG's text, by code point. */
+  chars: Set<number>;
 }
 
 function unquote(name: string): string {
@@ -59,7 +63,80 @@ export function usedFaces(svg: string): UsedFaces {
     faces.add(w);
     if (italic) faces.add(`${w} italic`);
   }
-  return { families, faces };
+  const chars = new Set<number>();
+  for (const m of svg.matchAll(/>([^<]+)</g))
+    for (const c of decodeText(m[1] as string))
+      chars.add(c.codePointAt(0) ?? 0);
+  return { families, faces, chars };
+}
+
+/** Text between tags as it reads: the entities XML writes, decoded. */
+function decodeText(text: string): string {
+  return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) => {
+    const name = (e as string).toLowerCase();
+    if (name.startsWith('#x'))
+      return String.fromCodePoint(Number.parseInt(name.slice(2), 16));
+    if (name.startsWith('#'))
+      return String.fromCodePoint(Number.parseInt(name.slice(1), 10));
+    return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as const)[
+      name as 'amp'
+    ];
+  });
+}
+
+/** The code point ranges a CSS `unicode-range` names, each `[first,
+ *  last]`; `U+4??` is `U+400-4FF`. Anything it cannot read is passed
+ *  over. */
+export function readUnicodeRange(range: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const part of range.split(',')) {
+    const m = /^\s*u\+([\da-f?]{1,6})(?:-([\da-f]{1,6}))?\s*$/i.exec(part);
+    if (!m) continue;
+    const a = m[1] as string;
+    if (a.includes('?')) {
+      out.push([
+        Number.parseInt(a.replace(/\?/g, '0'), 16),
+        Number.parseInt(a.replace(/\?/g, 'f'), 16),
+      ]);
+      continue;
+    }
+    const first = Number.parseInt(a, 16);
+    out.push([first, m[2] ? Number.parseInt(m[2], 16) : first]);
+  }
+  return out;
+}
+
+/** Whether a face drawn for `range` draws any of `chars`: a face split
+ *  by script is embedded only for the scripts the SVG uses. */
+export function coversAny(
+  range: string | undefined,
+  chars: ReadonlySet<number>
+): boolean {
+  if (range === undefined) return true;
+  const ranges = readUnicodeRange(range);
+  if (!ranges.length) return true;
+  for (const c of chars)
+    for (const [a, b] of ranges) if (c >= a && c <= b) return true;
+  return false;
+}
+
+/** Whether a face of `weight` (one, or a variable face's range) and
+ *  `style` draws any face `used` names. */
+export function drawsUsed(
+  weight: FontFaceSource['weight'],
+  style: 'normal' | 'italic',
+  used: UsedFaces
+): boolean {
+  if (typeof weight !== 'object')
+    return used.faces.has(faceKey(weight ?? 400, style));
+  const [least, most] = weight;
+  for (const key of used.faces) {
+    const [w, s] = key.split(' ');
+    if ((s === 'italic') !== (style === 'italic')) continue;
+    const n = Number(w);
+    if (n >= least && n <= most) return true;
+  }
+  return false;
 }
 
 /** The key `usedFaces` gives a face. */
@@ -91,7 +168,7 @@ function quoteCss(name: string): string {
 /** One `@font-face` rule with the font as data. */
 export function faceRule(
   family: string,
-  weight: number,
+  weight: number | readonly [number, number],
   style: 'normal' | 'italic',
   bytes: Uint8Array,
   unicodeRange?: string
@@ -99,22 +176,70 @@ export function faceRule(
   const format = fontFormat(bytes);
   const mime =
     format === 'opentype' ? 'otf' : format === 'truetype' ? 'ttf' : format;
+  const weights =
+    typeof weight === 'object' ? `${weight[0]} ${weight[1]}` : weight;
   return (
     `@font-face{font-family:${quoteCss(family)};` +
     `src:url(data:font/${mime};base64,${base64(bytes)}) format('${format}');` +
-    `font-weight:${weight};font-style:${style}` +
+    `font-weight:${weights};font-style:${style}` +
     (unicodeRange ? `;unicode-range:${unicodeRange}` : '') +
     '}'
   );
 }
 
-/** The weight a CSS `font-weight` names, for a single weight. */
-function weightOf(value: string): number | undefined {
-  const v = value.trim();
-  if (v === '' || v === 'normal') return 400;
-  if (v === 'bold') return 700;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : undefined;
+/** The weight a CSS `font-weight` descriptor names: one, or the range
+ *  of a variable face (`100 900`). */
+function weightOf(value: string): FontFaceSource['weight'] | undefined {
+  const one = (v: string): number | undefined => {
+    if (v === '' || v === 'normal') return 400;
+    if (v === 'bold') return 700;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const [a = '', b, ...rest] = value.trim().split(/\s+/);
+  if (rest.length) return undefined;
+  const least = one(a);
+  if (b === undefined || least === undefined) return least;
+  const most = one(b);
+  if (most === undefined) return undefined;
+  return least === most
+    ? least
+    : [Math.min(least, most), Math.max(least, most)];
+}
+
+/** The descriptors of one `@font-face` rule, as a stylesheet gives them. */
+export interface FaceDescriptors {
+  family: string;
+  weight: string;
+  style: string;
+  src: string;
+  unicodeRange: string;
+}
+
+/**
+ * The face one `@font-face` rule declares, with its URL made whole
+ * against `base`, or undefined for a rule it cannot use. A variable
+ * face's weight range and a split face's `unicode-range` are kept, so
+ * the face embedded is the one the page draws with: without them a
+ * variable face was passed over, and the files of a face split by script
+ * all claimed every character, the last one declared drawing it.
+ */
+export function faceOfRule(
+  rule: FaceDescriptors,
+  base: string
+): FontFaceSource | undefined {
+  const weight = weightOf(rule.weight);
+  if (weight === undefined) return undefined;
+  const url = sourceUrl(rule.src);
+  if (!url) return undefined;
+  const range = rule.unicodeRange.trim();
+  return {
+    family: unquote(rule.family),
+    weight,
+    style: rule.style.trim() === 'italic' ? 'italic' : 'normal',
+    src: new URL(url, base).href,
+    ...(range ? { unicodeRange: range } : {}),
+  };
 }
 
 /** The first URL in a `src` descriptor, preferring WOFF2, then WOFF,
@@ -150,25 +275,31 @@ export function pageFaces(used?: UsedFaces): FontFaceSource[] {
         continue;
       }
       if (!(rule instanceof CSSFontFaceRule)) continue;
-      const family = unquote(rule.style.getPropertyValue('font-family'));
-      if (used && !used.families.has(family)) continue;
-      const weight = weightOf(rule.style.getPropertyValue('font-weight'));
-      const style =
-        rule.style.getPropertyValue('font-style').trim() === 'italic'
-          ? 'italic'
-          : 'normal';
+      const read = (name: string) => rule.style.getPropertyValue(name);
+      const face = faceOfRule(
+        {
+          family: read('font-family'),
+          weight: read('font-weight'),
+          style: read('font-style'),
+          src: read('src'),
+          unicodeRange: read('unicode-range'),
+        },
+        base
+      );
+      if (!face) continue;
       if (
-        weight === undefined ||
-        (used && !used.faces.has(faceKey(weight, style)))
+        used &&
+        !(
+          used.families.has(face.family) &&
+          drawsUsed(face.weight, face.style ?? 'normal', used) &&
+          coversAny(face.unicodeRange, used.chars)
+        )
       )
         continue;
-      const url = sourceUrl(rule.style.getPropertyValue('src'));
-      if (!url) continue;
-      const src = new URL(url, base).href;
-      const key = `${family}|${weight}|${style}|${src}`;
+      const key = faceId(face);
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ family, weight, style, src });
+      out.push(face);
     }
   };
   for (const sheet of Array.from(document.styleSheets)) {
@@ -203,18 +334,40 @@ export function faceBytes(src: FontFaceSource['src']): Promise<Uint8Array> {
   return bytes;
 }
 
+/** What tells two faces apart: one file declared twice for the same
+ *  face (by a font set and by the page's own rules for it) is one. */
+function faceId(f: FontFaceSource): string {
+  let src = typeof f.src === 'string' ? f.src : `bytes:${f.src.byteLength}`;
+  const base = (globalThis as { document?: { baseURI: string } }).document
+    ?.baseURI;
+  if (typeof f.src === 'string')
+    try {
+      src = new URL(f.src, base).href;
+    } catch {}
+  return `${f.family}|${String(f.weight ?? 400)}|${f.style ?? 'normal'}|${src}`;
+}
+
 /** The `<style>` text embedding `faces`, keeping only those `used`
- *  draws with. */
+ *  draws with: its families, in its weights and styles, for the
+ *  characters it draws. */
 export async function embeddedFaces(
   faces: readonly FontFaceSource[],
   used: UsedFaces
 ): Promise<string> {
-  const wanted = faces.filter(
-    f =>
-      used.families.has(f.family) &&
-      (f.always ||
-        used.faces.has(faceKey(f.weight ?? 400, f.style ?? 'normal')))
-  );
+  const seen = new Set<string>();
+  const wanted = faces.filter(f => {
+    if (
+      !used.families.has(f.family) ||
+      !(f.always || drawsUsed(f.weight, f.style ?? 'normal', used)) ||
+      !coversAny(f.unicodeRange, used.chars)
+    )
+      return false;
+    const id = typeof f.src === 'string' ? faceId(f) : undefined;
+    if (id === undefined) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
   const rules = await Promise.all(
     wanted.map(async f =>
       faceRule(

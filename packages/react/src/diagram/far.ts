@@ -11,7 +11,8 @@
 //      label backing merged into a few paths, one per look (fill, stroke,
 //      width, dashes), so the page holds hundreds of elements instead of
 //      tens of thousands. Edges lose their heads; frames and the like stay
-//      single elements, without their text.
+//      single elements, without their text, and so do backdrops, which are
+//      drawn with the frames, beneath the merged lines.
 //
 // The merged drawing is built here from the scene's own records, so it is
 // the same picture as the scene's with the text and heads left out. Items
@@ -19,7 +20,7 @@
 // when one of its items changes, so an editor dragging a node rebuilds a
 // chunk or two and not the whole drawing.
 
-import type { Geometry } from '@drawsmith/core';
+import type { Geometry, Id } from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
 
 /** How much is drawn: 0 everything, 1 no text, 2 merged blocks and lines.
@@ -124,7 +125,7 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 }
 
 /**
- * The stylesheet a live view carries for the levels, keyed on `data-far` on
+ * The stylesheet a live view carries for the levels, keyed on `data-drawsmith-far` on
  * its `<svg>`. Level 1 hides the text and icons of every item; level 2
  * hides every item but the one in the tab order, the one with focus
  * (which stay real, focusable elements over the merged drawing) and those
@@ -134,9 +135,9 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
  * @internal
  */
 export const FAR_STYLE: string = [
-  '.drawsmith-diagram[data-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
-  '.drawsmith-diagram[data-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not([data-drawsmith-mark]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
-  '.drawsmith-diagram:not([data-far="2"]) .drawsmith-far{display:none}',
+  '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
+  '.drawsmith-diagram[data-drawsmith-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not([data-drawsmith-mark]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
+  '.drawsmith-diagram:not([data-drawsmith-far="2"]) .drawsmith-far{display:none}',
 ].join('');
 
 /** The look of one merged path: the attributes its pieces share. */
@@ -506,9 +507,12 @@ export interface FarBuilder {
    * The merged drawing of `scene`. An item that changed since it was
    * merged (one an editor is dragging, say) is taken out of its chunk once
    * and drawn alone from then on, so a drag rebuilds no chunk at each
-   * frame; `settle` puts such items back.
+   * frame; `settle` puts such items back. The node items of the ids in
+   * `backdrops` (the document's, from `backdropIds`) are drawn one by one
+   * with the frames, beneath the lines, whatever their place in the
+   * scene.
    */
-  build(scene: Scene): FarDrawing;
+  build(scene: Scene, backdrops?: ReadonlySet<Id>): FarDrawing;
   /** Puts the items drawn alone back into their chunks at the next
    *  build; true when there are any. */
   settle(): boolean;
@@ -664,6 +668,8 @@ function placed(item: SceneItem, cell: number): Map<string, Piece[]> {
   return parts;
 }
 
+const NO_BACKDROPS: ReadonlySet<Id> = new Set();
+
 /** Starts a builder for the scenes of one diagram. */
 export function createFarBuilder(): FarBuilder {
   /** What each chunk holds. */
@@ -725,7 +731,7 @@ export function createFarBuilder(): FarBuilder {
       return true;
     },
 
-    build(scene) {
+    build(scene, backdrops = NO_BACKDROPS) {
       // The cells follow the diagram's size: one that has grown or shrunk
       // by half (another diagram in the same view, say) starts afresh.
       const size = cellFor(scene);
@@ -743,7 +749,13 @@ export function createFarBuilder(): FarBuilder {
       // Items drawn alone that a transform moves, by rank, then transform.
       const moved: Map<string, FarMoved[]>[] = singles.map(() => new Map());
       const single = (item: SceneItem, key: string): void => {
-        (singles[rank(item.part)] as FarEntry[]).push({
+        const r =
+          item.kind === 'node' &&
+          item.id !== undefined &&
+          backdrops.has(item.id)
+            ? rank('frame')
+            : rank(item.part);
+        (singles[r] as FarEntry[]).push({
           type: 'item',
           key,
           item,
@@ -757,7 +769,10 @@ export function createFarBuilder(): FarBuilder {
           return;
         }
         const key = keyOf(item, index);
-        if (!MERGED.has(item.part)) {
+        if (
+          !MERGED.has(item.part) ||
+          (item.id !== undefined && backdrops.has(item.id))
+        ) {
           single(plainItem(item), key);
           return;
         }

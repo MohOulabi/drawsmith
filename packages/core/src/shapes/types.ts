@@ -11,7 +11,7 @@ export type ShapeSize = Size;
 export type ShapeBox = Rect;
 
 /**
- * How a mark is painted, in terms of the node's two colours, so a definition
+ * How a part is painted, in terms of the node's two colours, so a definition
  * never names a colour and every theme applies.
  *
  * - `body`: the node's fill, outlined in its stroke colour.
@@ -22,7 +22,7 @@ export type ShapeBox = Rect;
  */
 export type ShapePaint = 'body' | 'line' | 'ink' | 'solid' | 'none';
 
-/** A static mark that belongs to the shape, in the node's own coordinates. */
+/** A static piece of drawing that belongs to the shape, in the node's own coordinates. */
 export type ShapePart =
   | {
       type: 'path';
@@ -122,9 +122,9 @@ export interface ShapeDefinition {
    *  a corner a radius rounds, so a corner field means something. Absent:
    *  false. */
   radius?: boolean;
-  /** The group a palette lists it in. The built-ins are in `basic`,
-   *  `flowchart`, `state`, `uml` or `general`; a host shape may name one of
-   *  those or a group of its own. Absent: a host's own shapes, listed
-   *  apart. */
-  group?: string;
+  /** The category a palette lists it under. The built-ins are in
+   *  `basic`, `flowchart`, `state`, `uml` or `general`; a host shape may
+   *  name one of those or a category of its own. Absent: a host's own
+   *  shapes, listed apart. */
+  category?: string;
 }

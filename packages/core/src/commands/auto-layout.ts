@@ -6,6 +6,7 @@
 
    Locked nodes, and the members of locked frames, keep their places. */
 
+import { backdropIds } from '../model/backdrop';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -49,17 +50,20 @@ export interface AutoLayoutRequest {
   doc: DiagramDoc;
   /** The nodes laid out, in document order. */
   nodes: Id[];
-  /** The nodes that keep their places, in document order: locked nodes
-   *  and the members of locked frames. Empty for a selection, whose
-   *  pinned nodes are simply left out. */
+  /** The nodes that keep their places, in document order: backdrops,
+   *  locked nodes and the members of locked frames. Empty for a
+   *  selection, whose pinned nodes are simply left out. */
   pinned: Id[];
 }
 
-/** Nodes that keep their places: locked, or inside a locked frame. */
+/** Nodes that keep their places: backdrops, and nodes locked or inside a
+ *  locked frame. */
 function pinnedSet(ctx: CommandContext): Set<Id> {
   const out = new Set<Id>();
+  const backdrops = backdropIds(ctx.doc);
   for (const n of ctx.doc.nodes)
     if (
+      backdrops.has(n.id) ||
       isLocked(ctx, n.id) ||
       ancestors(ctx.doc, n.id).some(g => isLocked(ctx, g))
     )

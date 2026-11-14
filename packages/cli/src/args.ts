@@ -46,7 +46,9 @@ export interface RenderOptions extends CommonOptions {
   format: 'svg' | 'png';
   scale?: number;
   /** For PNG: font files to draw with after the bundled ones, as given. */
-  fonts: string[];
+  fallbackFonts: string[];
+  /** A module exporting a font set, as given. */
+  fontSet?: string;
   /** A JSON file of theme overrides, as given. */
   theme?: string;
   /** A JSON file of marks by element id, as given. */
@@ -71,6 +73,8 @@ export interface LayoutOptions extends CommonOptions {
   write: boolean;
   out?: string;
   fresh: boolean;
+  /** A module exporting a font set, as given. */
+  fontSet?: string;
 }
 
 /** What the command line asked for. */
@@ -113,7 +117,8 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     title: { type: 'string' },
     to: { type: 'string' },
     scale: { type: 'string' },
-    font: { type: 'string', multiple: true },
+    'fallback-font': { type: 'string', multiple: true },
+    'font-set': { type: 'string' },
     theme: { type: 'string' },
     marks: { type: 'string' },
     strict: { type: 'boolean' },
@@ -130,6 +135,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     write: { type: 'boolean', short: 'w' },
     out: { type: 'string', short: 'o' },
     fresh: { type: 'boolean' },
+    'font-set': { type: 'string' },
   },
 };
 
@@ -261,6 +267,8 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
   };
   const out = str('out');
   if (out === '') throw new UsageError('--out needs a folder.');
+  const fontSet = str('font-set');
+  if (fontSet === '') throw new UsageError('--font-set needs a module.');
 
   switch (command) {
     case 'render': {
@@ -268,10 +276,11 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       const scale = parseScale(str('scale'));
       if (scale !== undefined && format !== 'png')
         throw new UsageError('--scale applies only with --to png.');
-      const fonts = (values.font as string[] | undefined) ?? [];
-      if (fonts.length > 0 && format !== 'png')
+      const fallbackFonts =
+        (values['fallback-font'] as string[] | undefined) ?? [];
+      if (fallbackFonts.length > 0 && format !== 'png')
         throw new UsageError(
-          '--font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
+          '--fallback-font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
         );
       const direction = str('direction');
       const colors = parseColors(str('colors'));
@@ -306,7 +315,8 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         ...(title !== undefined ? { title } : {}),
         format,
         ...(scale !== undefined ? { scale } : {}),
-        fonts,
+        fallbackFonts,
+        ...(fontSet !== undefined ? { fontSet } : {}),
         ...(theme !== undefined ? { theme } : {}),
         ...(marks !== undefined ? { marks } : {}),
         strict: flag('strict'),
@@ -336,6 +346,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         write,
         ...(out !== undefined ? { out } : {}),
         fresh: flag('fresh'),
+        ...(fontSet !== undefined ? { fontSet } : {}),
       };
     }
   }

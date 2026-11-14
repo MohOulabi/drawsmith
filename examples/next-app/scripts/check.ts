@@ -477,7 +477,7 @@ try {
   };
   const focused = () =>
     evaluate<string | null>(
-      "document.activeElement?.getAttribute('data-focus') ?? null"
+      "document.activeElement?.getAttribute('data-drawsmith-focus') ?? null"
     );
   for (let i = 0; i < 12 && (await focused()) === null; i++)
     await key('Tab', 'Tab', 9);
@@ -606,7 +606,7 @@ try {
   check(
     'the HTML has both diagrams as SVG',
     (staticHtml.match(/class="drawsmith-diagram"/g) ?? []).length === 2 &&
-      !/data-focus/.test(staticHtml)
+      !/data-drawsmith-focus/.test(staticHtml)
   );
   await open('/static', false);
   const fills = async () =>

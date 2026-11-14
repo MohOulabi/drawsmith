@@ -18,6 +18,7 @@ import {
   type GridStyle,
   lookup,
   moveBy,
+  patch,
   relabel,
   renameGroup,
   resize,
@@ -26,8 +27,10 @@ import {
   setBackground,
   setCollapsed,
   setDirection,
+  setFrame,
   setGrid,
   setGridSize,
+  styleReach,
 } from '@drawsmith/core/edit';
 import {
   MIXED,
@@ -218,23 +221,43 @@ function Allowed({
   );
 }
 
-/** The label of one node or edge, or the title of a frame. */
+/** The label of one node or edge, the title of a frame (drawn on it), or
+ *  the name of a group that is not drawn (shown only in lists): each with
+ *  its own word, so naming a group never draws a title. */
 function LabelField({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
   const { editText } = useAbilities();
-  const kind = useRead(s => lookup(s.doc, id)?.kind);
-  const label = useRead(s => lookup(s.doc, id)?.el.label ?? '');
+  const kind = useRead(s => {
+    const found = lookup(s.doc, id);
+    if (found?.kind !== 'group') return found?.kind;
+    return found.el.frame === false ? 'group' : 'frame';
+  });
+  const label = useRead(s => {
+    const el = lookup(s.doc, id)?.el;
+    return kind === 'group' ? (el?.name ?? '') : (el?.label ?? '');
+  });
   if (!kind) return null;
+  if (kind === 'group')
+    return (
+      <TextField
+        data-field='name'
+        label={words.groupName}
+        value={label}
+        onCommit={text =>
+          run(patch, { id, set: { name: text.trim() || null } })
+        }
+      />
+    );
   return (
     <Allowed on={editText}>
       <TextField
         data-field='label'
-        label={kind === 'group' ? words.frameTitle : words.label}
+        label={kind === 'frame' ? words.frameTitle : words.label}
         value={label}
         multiline={kind === 'node'}
         onCommit={text =>
-          kind === 'group'
+          kind === 'frame'
             ? run(renameGroup, { id, label: text })
             : run(relabel, { id, label: text })
         }
@@ -367,7 +390,9 @@ function RadiusField(): React.JSX.Element | null {
   const all = useShapes();
   const shapes = useRead(s => {
     const out = new Set<string>();
-    for (const id of s.selection) {
+    // What a change reaches: a group that is not drawn stands for what it
+    // holds, a frame for itself.
+    for (const id of styleReach(s.doc, s.selection)) {
       const found = lookup(s.doc, id);
       if (found?.kind === 'node')
         out.add((found.el as DiagramNode).shape ?? 'rect');
@@ -909,27 +934,51 @@ function LineSection(): React.JSX.Element | null {
   );
 }
 
-/** A drawn frame's own fields: whether it is collapsed. */
-function FrameSection({ id }: { id: Id }): React.JSX.Element | null {
+/** A group's or a frame's own fields: whether it is drawn as a frame,
+ *  as one switch and one undo step, with what that means in one line,
+ *  and for a frame whether it is collapsed. */
+function GroupSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
-  const collapsed = useRead(s => {
+  const kind = useRead(s => {
     const found = lookup(s.doc, id);
-    return found?.kind === 'group' && found.el.frame !== false
-      ? found.el.collapsed === true
-      : undefined;
+    if (found?.kind !== 'group') return undefined;
+    if (found.el.frame === false) return 'group';
+    return found.el.collapsed === true ? 'collapsed' : 'frame';
   });
-  if (collapsed === undefined) return null;
+  const note = React.useId();
+  if (kind === undefined) return null;
+  const frame = kind !== 'group';
   return (
-    <InspectorSection title={words.frame} data-section='frame'>
+    <InspectorSection
+      title={frame ? words.frame : words.group}
+      data-section='frame'
+      data-kind={frame ? 'frame' : 'group'}
+    >
       <Toggle
-        data-field='collapsed'
-        pressed={collapsed}
-        onPressedChange={on => run(setCollapsed, { ids: [id], collapsed: on })}
+        data-field='frame'
+        pressed={frame}
+        aria-describedby={note}
+        onPressedChange={on => run(setFrame, { ids: [id], frame: on })}
         className='h-8 w-fit justify-start border-rule-strong edge-line px-2'
       >
-        {words.collapsed}
+        {words.drawAsFrame}
       </Toggle>
+      <p id={note} className='text-meta text-ink-soft'>
+        {frame ? words.frameNote : words.groupNote}
+      </p>
+      {frame ? (
+        <Toggle
+          data-field='collapsed'
+          pressed={kind === 'collapsed'}
+          onPressedChange={on =>
+            run(setCollapsed, { ids: [id], collapsed: on })
+          }
+          className='h-8 w-fit justify-start border-rule-strong edge-line px-2'
+        >
+          {words.collapsed}
+        </Toggle>
+      ) : null}
     </InspectorSection>
   );
 }
@@ -1171,7 +1220,9 @@ export interface InspectorProps
  * place and size, the colours (each a row that opens swatches and a
  * picker), a node's link, the
  * text, the line with its arrowheads drawn, the corner radius where the
- * shape has one, a frame's fields, and arranging. With nothing selected, the
+ * shape has one, and arranging; for one group or frame, after its name or
+ * title, whether it is drawn as a frame (and for a frame whether it is
+ * collapsed). With nothing selected, the
  * diagram's direction, background and grid. A value the selection does
  * not share reads as mixed and is never written back unless a new one is
  * typed or chosen. Typed values are set on Enter or on leaving the field
@@ -1230,12 +1281,13 @@ export function InspectorSections({
       ) : (
         <SharedShape />
       )}
+      {/* What a group is comes first: drawn as a frame or not. */}
+      {one ? <GroupSection id={one} /> : null}
       {one ? <PlaceSection key={`place:${one}`} id={one} /> : null}
       <ColourSection colorPicker={colorPicker} />
       {one ? <LinkSection key={`link:${one}`} /> : null}
       <TextSection />
       <LineSection />
-      {one ? <FrameSection id={one} /> : null}
       <ArrangeSection count={ids.length} />
     </>
   );

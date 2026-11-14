@@ -222,12 +222,12 @@ describe('command registry', () => {
     patch:
       'needs one id and fields: an inspector; setLocked locks the selection',
     relabel: 'needs the text: the inline text editor will start it',
-    renameGroup: 'needs the name: a layers panel or the text editor',
+    renameGroup: 'needs the name: the element list or the text editor',
     resize: 'needs a box: a pointer gesture',
-    reorderLayer: 'needs two ids: a layers panel drag',
-    moveGroup: 'needs two ids: a layers panel drag',
-    moveLayer:
-      'one step for one id: a layers panel; bringForward and sendBackward step the selection',
+    reorderElement: 'needs two ids: a drag in the element list',
+    moveGroup: 'needs two ids: a drag in the element list',
+    reorderByOne:
+      'one place for one id: the element list; bringForward and sendBackward move the selection',
     setGroup: 'needs the group to go into: dropping on a frame chooses it',
     setBackground: 'a document setting with a value: a panel',
     setDirection: 'a document setting with a value: a panel',
@@ -235,6 +235,10 @@ describe('command registry', () => {
     setLayout: 'a document setting with a value: a panel',
     setMessageY: 'needs a message and a y: a pointer gesture',
     styleSelection: 'needs a style: a picker',
+    setBackdrop:
+      'no editor has a convention for it, and every free chord near the arrange keys is a browser or system one; the context menu and the command palette offer it',
+    setFrame:
+      'turns a group into a frame or back, which no editor binds a key to; the inspector, the context menu and the command palette offer it',
     clearWaypoints:
       'gives the selected edges back to the router; no key is expected, a host binds one if it wants it',
     setGridSize: 'a document setting with a value: a panel',
@@ -254,6 +258,8 @@ describe('command registry', () => {
     selectConnected:
       'no chord for it is common to the tools people know: a palette or a menu runs it',
     selectReachable:
+      'no chord for it is common to the tools people know: a palette or a menu runs it',
+    selectContents:
       'no chord for it is common to the tools people know: a palette or a menu runs it',
   };
 
@@ -405,6 +411,15 @@ describe('repeat', () => {
     });
     for (const keys of ['Mod+Z', 'Delete', 'Mod+D', 'Mod+G'])
       expect(keymap(press(keys, 'apple', { repeat: true })), keys).toBeNull();
+  });
+
+  it('never repeats the arrange keys, so each crossing of the lines is its own press', () => {
+    for (const keys of ['Mod+[', 'Mod+]', 'Alt+Mod+[', 'Alt+Mod+]'])
+      expect(keymap(press(keys, 'apple', { repeat: true })), keys).toBeNull();
+    expect(keymap(press('Mod+[', 'apple'))).toEqual({
+      type: 'command',
+      name: 'sendBackward',
+    });
   });
 
   it('still finds the binding of a repeat, so its default can be stopped', () => {

@@ -113,7 +113,7 @@ async function fingerDrag(from: Point, to: Point, rest = 0): Promise<void> {
 /** The width on screen of the first resize handle drawn. */
 const handleWidth = (): Promise<number> =>
   evaluate<number>(
-    "document.querySelector('.drawsmith-handles [data-handle]')?.getBoundingClientRect().width ?? 0"
+    "document.querySelector('.drawsmith-handles [data-drawsmith-handle]')?.getBoundingClientRect().width ?? 0"
   );
 
 const nodeIds = (): Promise<string[]> =>
@@ -584,6 +584,9 @@ try {
   // No English in the Arabic editor: every word it shows or names, with
   // the menus, the palette, More shapes and a full inspector open, against
   // the same in English.
+  /** What could not be opened to be read, so a missing part fails the
+   *  check rather than being read as having no English words. */
+  const unopened: string[] = [];
   const shownWords = async (): Promise<string[]> => {
     const read = () =>
       evaluate<string[]>(`(() => {
@@ -604,29 +607,38 @@ try {
     await page.select('cart');
     await add();
     await page.rightClick(await page.nodeCentre('cart'));
-    await until(
-      '!!document.querySelector("[data-slot=context-menu-content]")',
-      3000
-    );
+    if (
+      !(await until(
+        '!!document.querySelector("[data-slot=context-menu-content]")',
+        3000
+      ))
+    )
+      unopened.push('the context menu');
     await add();
     await key(KEYS.Escape);
     await page.select();
     await add();
     await focus(browser, '.drawsmith-diagram');
     await key(KEYS.K, MOD);
-    await until(
-      "document.activeElement?.dataset.slot === 'command-input'",
-      3000
-    );
+    if (
+      !(await until(
+        "document.activeElement?.dataset.slot === 'command-input'",
+        3000
+      ))
+    )
+      unopened.push('the command palette');
     await add();
     await key(KEYS.Escape);
     await until('!document.querySelector("[data-slot=dialog-content]")', 3000);
     await focus(browser, '[data-action=more-shapes]');
     await key(KEYS.Enter);
-    await until(
-      "document.activeElement?.dataset.slot === 'shape-search'",
-      3000
-    );
+    if (
+      !(await until(
+        "!!document.querySelector('[data-slot=shape-search]')",
+        3000
+      ))
+    )
+      unopened.push('More shapes');
     await add();
     await key(KEYS.Escape);
     return [...all];
@@ -642,8 +654,10 @@ try {
   );
   check(
     `the Arabic editor shows and names none of the ${english.size} English words its English twin does`,
-    english.size > 100 && leaked.length === 0,
-    leaked.slice(0, 8).join(' | ')
+    english.size > 100 && leaked.length === 0 && unopened.length === 0,
+    unopened.length
+      ? `not opened: ${unopened.join(', ')}`
+      : leaked.slice(0, 8).join(' | ')
   );
 
   // Reduced motion: nothing floats in or glides; without it, both do, so

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /* A host's own shape and layout, drawn on a server: `prepareDiagram`,
    `ServerDiagram` and `StaticDiagram`. They are drawn with here and never
-   sent: a prepared drawing carries the scene, not the parts. */
+   sent: a prepared drawing carries the scene, not the definitions. */
 
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';

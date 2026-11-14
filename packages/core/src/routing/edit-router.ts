@@ -19,6 +19,7 @@
    page never loads it. */
 
 import type { EdgePath, Rect, Size } from '../geometry/types';
+import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import {
   createRouter,
@@ -86,8 +87,17 @@ export interface EditRouter {
    *  on, as every other edge is. */
   commit(): void;
   /** Tells the router that edges have new waypoints (or none): they are
-   *  marked and drawn through them at the next `step`. */
+   *  marked and drawn through them at the next `step`. Their labels stay
+   *  where they were while that spot is on or beside the new line and
+   *  free, as `labelled` places them. */
   reshape(edges: readonly DiagramEdge[]): void;
+  /** Edge `id` drawn through `points` as given, with its end labels and
+   *  its middle label placed as they will be once `reshape` draws it
+   *  through those points: what a line being bent by hand shows while it
+   *  is dragged, so nothing moves when it is dropped. Routes nothing; the
+   *  other edges' labels stay as they are. Undefined for an edge it does
+   *  not draw. */
+  labelled(id: Id, points: readonly Point[]): EdgePath | undefined;
 }
 
 function same(a: EdgePath | undefined, b: EdgePath): boolean {
@@ -135,6 +145,22 @@ function near(points: readonly Point[], r: Rect, by: number): boolean {
   return false;
 }
 
+/** Whether the box round `points` meets `r`: a route that may have gone
+ *  round it. */
+function spans(points: readonly Point[], r: Rect): boolean {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return x1 > r.x && x0 < r.x + r.w && y1 > r.y && y0 < r.y + r.h;
+}
+
 /** The fields of an edge that decide its route, besides its ends. */
 const SHAPING = [
   'fromPort',
@@ -176,6 +202,15 @@ function keptOf(
       (node ? node.shape !== nodeWas.get(n.id)?.shape : !collapsedWas.has(n.id))
     );
   });
+  // A node sent behind the lines no longer stands in the way, and one
+  // brought in front does: the edges near it are routed again.
+  const backWas = backdropIds(drawn.doc);
+  const turned: Rect[] = [];
+  if (backWas.size > 0 || r.backdrops.size > 0)
+    for (const n of r.doc.nodes) {
+      const box = r.boxes.get(n.id);
+      if (box && backWas.has(n.id) !== r.backdrops.has(n.id)) turned.push(box);
+    }
   const paths = new Map(drawn.paths.map(p => [p.id, p]));
   const edges = new Map(drawn.doc.edges.map(e => [e.id, e]));
   for (const e of r.edges) {
@@ -198,7 +233,8 @@ function keptOf(
       !sameRect(was.get(e.to), r.boxes.get(e.to)) ||
       fresh.some(
         b => b.id !== e.from && b.id !== e.to && near(path.points, b, margin)
-      )
+      ) ||
+      turned.some(b => near(path.points, b, margin) || spans(path.points, b))
     )
       continue;
     kept.set(e.id, path);
@@ -251,13 +287,21 @@ export function createEditRouter(
   /** The router's route each path was made from, so a route the router
    *  did not touch is not read again. */
   const seen = new Map<Id, readonly Point[]>();
-  const frames = new Set(input.frames?.map(f => f.id) ?? []);
+  const frames = new Set(
+    [...(input.frames ?? []), ...(input.targets ?? [])].map(f => f.id)
+  );
   const nodes = new Set(r.nodes.map(n => n.id));
   /** Plain edges with an end that moved, to redraw at the next step. */
   const plainDirty = new Set<Id>();
   /** The paths edges had before this edit changed them: an edge whose
    *  line comes back to where it was gets its label back too. */
   const before = new Map<Id, EdgePath>();
+  /** Edges reshaped by hand in this edit, with the centre their label had
+   *  before, which it keeps while it can. */
+  const shaped = new Map<Id, Point>();
+
+  const centre = (l: Rect | undefined): Point | undefined =>
+    l && { x: l.x + l.w / 2, y: l.y + l.h / 2 };
 
   const collect = (again: ReadonlySet<Id> = new Set()): EdgePath[] => {
     const routes = router.routes();
@@ -306,10 +350,17 @@ export function createEditRouter(
     // while that spot is still free for it.
     const keep = new Map<Id, Point>();
     for (const id of again) {
-      const l = current.get(id)?.label;
-      if (l && place.has(id))
-        keep.set(id, { x: l.x + l.w / 2, y: l.y + l.h / 2 });
+      const c = centre(current.get(id)?.label);
+      if (c && place.has(id)) keep.set(id, c);
     }
+    // A line reshaped by hand is placed as `labelled` placed it while it
+    // was dragged: from its label's centre before, with no slots, which
+    // only a route the router searched has.
+    for (const [id, c] of shaped)
+      if (place.has(id)) {
+        keep.set(id, c);
+        slots.delete(id);
+      }
     r.placeLabels(all, slots, place, taken, true, keep);
     for (const [id, p] of fresh) {
       const was = current.get(id);
@@ -389,10 +440,36 @@ export function createEditRouter(
     commit() {
       router.commit();
       before.clear();
+      shaped.clear();
+    },
+    labelled(id, points) {
+      const e = r.edges.find(x => x.id === id);
+      if (!e || points.length < 2) return undefined;
+      const path = r.path({ id, points: points.map(p => ({ ...p })) }, e);
+      const taken: Rect[] = [];
+      for (const [other, p] of current)
+        if (other !== id && p.label) taken.push(p.label);
+      const all = r.edges
+        .map(x => (x.id === id ? path : current.get(x.id)))
+        .filter((p): p is EdgePath => p !== undefined);
+      const c = shaped.get(id) ?? centre(current.get(id)?.label);
+      r.placeLabels(
+        all,
+        new Map(),
+        new Set([id]),
+        taken,
+        true,
+        c ? new Map([[id, c]]) : undefined
+      );
+      return path;
     },
     reshape(edges) {
       const marked: Id[] = [];
       for (const next of edges) {
+        if (!shaped.has(next.id)) {
+          const c = centre(current.get(next.id)?.label);
+          if (c) shaped.set(next.id, c);
+        }
         const i = r.edges.findIndex(e => e.id === next.id);
         const was = r.edges[i];
         if (!was) continue;

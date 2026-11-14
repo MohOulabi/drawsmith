@@ -8,7 +8,8 @@
 // a document the page keeps itself (`doc` with `onChange`), which stays
 // byte for byte the editor's own over edits made by hand and over a run of
 // random edits matched against a store beside it, with no load and no
-// history lost.
+// history lost; and an export format of its own, offered the picture
+// choices it takes and given them.
 //
 //   bun scripts/check-host.ts                     (from examples/lineweight)
 //   bun scripts/check-host.ts --engine webkit
@@ -459,7 +460,7 @@ try {
         case 8: return s => s.run(edit.setHidden, {});
         case 9: return s => s.run(edit.duplicate, {});
         case 10: return s => s.run(edit.bringToFront, {});
-        case 11: { const id = node(), over = node(); return s => s.run(edit.reorderLayer, { id, over }); }
+        case 11: { const id = node(), over = node(); return s => s.run(edit.reorderElement, { id, over }); }
         case 12: return s => s.undo();
         case 13: return s => s.redo();
         case 14: { const chosen = some(); return s => s.select(chosen); }
@@ -516,6 +517,107 @@ try {
   }
   check(
     'no console errors or warnings over a document the page keeps',
+    browser.errors.length === 0,
+    browser.errors.slice(0, 3).join(' | ')
+  );
+
+  // A format of the host's own that takes every picture choice: offered
+  // them when chosen, and given what was chosen with the very scene the
+  // dialog's preview and size are of.
+  console.log('\n-- an export format of the host');
+  check(
+    'the editor page loads with a format of its own',
+    await page.load('?format')
+  );
+  const DIALOG = '[data-dialog=export]';
+  const told = async () => {
+    await until(
+      `!!document.querySelector('${DIALOG} [data-slot=export-body]') && !document.querySelector('${DIALOG} [data-slot=export-body][data-busy]')`,
+      10_000
+    );
+    await Bun.sleep(100);
+    return JSON.parse(
+      await evaluate<string>(
+        `document.querySelector('${DIALOG} [data-slot=export-text]').value`
+      )
+    ) as {
+      background: boolean;
+      colorMode: string;
+      scale: number;
+      viewBox: { w: number } | null;
+      items: number;
+      marked: boolean;
+      sameScene: boolean;
+    };
+  };
+  const choose = (option: string, value: string) =>
+    centreOf(`${DIALOG} [data-option=${option}] [data-choice="${value}"]`).then(
+      at => click(at)
+    );
+  await click(
+    await centreOf('[data-editor-region=toolbar] [data-action=export]')
+  );
+  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  await click(await centreOf(`${DIALOG} [data-format=host]`));
+  const plain = await told();
+  const rows = await evaluate<string[]>(
+    `[...document.querySelectorAll('${DIALOG} [data-slot=export-option]')].map(e => e.dataset.option)`
+  );
+  await choose('background', 'clear');
+  await choose('colors', 'dark');
+  await choose('scale', '3');
+  const given = await told();
+  await press(browser, KEYS.Escape);
+  await until(`!document.querySelector('${DIALOG}')`, 3000);
+  await page.select('cart', 'checkout');
+  await click(
+    await centreOf('[data-editor-region=toolbar] [data-action=export]')
+  );
+  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  const part = await told();
+  await press(browser, KEYS.Escape);
+  check(
+    "a host's format is offered the choices it takes and given them, with the scene of the whole diagram or the selection",
+    rows.join() === 'background,colors,scale' &&
+      plain.background &&
+      plain.colorMode === 'light' &&
+      plain.scale === 2 &&
+      plain.items > 1 &&
+      plain.sameScene &&
+      !given.background &&
+      given.colorMode === 'dark' &&
+      given.scale === 3 &&
+      part.scale === 3 &&
+      (part.viewBox?.w ?? 0) < (given.viewBox?.w ?? 0) &&
+      !part.sameScene,
+    JSON.stringify({ rows, plain, given, part })
+  );
+
+  // With marks on the canvas, live states too.
+  await page.load('?format&marks');
+  await evaluate(`${SESSION}.setMarks({ cart: 'flagged' })`);
+  await click(
+    await centreOf('[data-editor-region=toolbar] [data-action=export]')
+  );
+  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  await click(await centreOf(`${DIALOG} [data-format=host]`));
+  const withMarks = await told();
+  const markRows = await evaluate<string[]>(
+    `[...document.querySelectorAll('${DIALOG} [data-slot=export-option]')].map(e => e.dataset.option)`
+  );
+  await choose('marks', 'left-out');
+  const leftOut = await told();
+  await press(browser, KEYS.Escape);
+  check(
+    "with marks on the canvas, a host's format is offered the live states and given its scene with them or without",
+    markRows.includes('marks') &&
+      withMarks.marked &&
+      !leftOut.marked &&
+      leftOut.sameScene,
+    JSON.stringify({ markRows, withMarks, leftOut })
+  );
+  check(
+    "no console errors or warnings with a host's format",
     browser.errors.length === 0,
     browser.errors.slice(0, 3).join(' | ')
   );

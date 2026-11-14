@@ -241,3 +241,48 @@ describe('a collapsed frame', () => {
     ).toBe(true);
   });
 });
+
+describe('the editing router and backdrops', () => {
+  it('routes again the edges near a node that is sent behind the lines', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'a', x: 0, y: 200, w: 80, h: 40 },
+        { id: 'mid', x: 200, y: 100, w: 200, h: 240 },
+        { id: 'b', x: 600, y: 200, w: 80, h: 40 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const boxes = {
+      nodes: doc.nodes.map(n => ({
+        id: n.id,
+        x: n.x as number,
+        y: n.y as number,
+        w: n.w as number,
+        h: n.h as number,
+      })),
+      groups: [],
+    };
+    const sizes = { edgeLabels: [], groupTitles: [] };
+    const round = createEditRouter(doc, boxes, sizes).paths();
+    expect(round[0]?.points.length).toBeGreaterThan(2);
+    const behind: DiagramDoc = {
+      ...doc,
+      nodes: doc.nodes.map(n =>
+        n.id === 'mid' ? { ...n, backdrop: true } : n
+      ),
+    };
+    const after = createEditRouter(behind, boxes, sizes, {
+      drawn: { doc, boxes, paths: round },
+    }).paths();
+    expect(after[0]?.points).toEqual([
+      { x: 80, y: 220 },
+      { x: 600, y: 220 },
+    ]);
+    // And back in front, round it again.
+    const front = createEditRouter(doc, boxes, sizes, {
+      drawn: { doc: behind, boxes, paths: after },
+    }).paths();
+    expect(front[0]?.points.length).toBeGreaterThan(2);
+  });
+});

@@ -42,7 +42,7 @@ export type BuiltinCommandName =
   | 'insertTemplate'
   | 'moveBy'
   | 'moveGroup'
-  | 'moveLayer'
+  | 'reorderByOne'
   | 'moveWaypoint'
   | 'paste'
   | 'patch'
@@ -51,13 +51,15 @@ export type BuiltinCommandName =
   | 'removeRow'
   | 'removeWaypoint'
   | 'renameGroup'
-  | 'reorderLayer'
+  | 'reorderElement'
   | 'resize'
   | 'sendBackward'
   | 'sendToBack'
+  | 'setBackdrop'
   | 'setBackground'
   | 'setCollapsed'
   | 'setDirection'
+  | 'setFrame'
   | 'setGrid'
   | 'setGridSize'
   | 'setGroup'
@@ -73,7 +75,7 @@ export type BuiltinCommandName =
   | 'toggleGrid'
   | 'ungroup';
 
-/** What the title of an undo step is made from, as `stepTitle` reads it
+/** What the label of an undo step is made from, as `stepLabel` reads it
  *  from the step's name. */
 export interface StepWords {
   /** How many elements the step acted on (0 for the diagram itself). */
@@ -88,22 +90,23 @@ export interface StepWords {
   readonly value: string | number | boolean | null | undefined;
 }
 
-/** The title of a step, from what it recorded. */
-export type StepTitle = (step: StepWords) => string;
+/** The label of a step, from what it recorded. */
+export type StepLabel = (step: StepWords) => string;
 
 /** The session's own actions a control can offer: what Undo, Redo,
  *  Select all and Escape do. Delete is the `deleteElements` command. */
 export type SessionActionName = 'undo' | 'redo' | 'selectAll' | 'escape';
 
 /** The session's own actions that only keys and `EditorSession.perform` reach:
- *  growing the selection along its edges, copying the style of one
- *  element and pasting it onto others, and moving the selection from
- *  element to element. */
+ *  growing the selection along its edges, selecting what a frame or a
+ *  group holds, copying the style of one element and pasting it onto
+ *  others, and moving the selection from element to element. */
 export type SessionKeyActionName =
   | 'selectConnected'
   | 'selectReachable'
   | 'copyStyle'
   | 'pasteStyle'
+  | 'selectContents'
   | WalkActionName;
 
 /** The actions that move the selection from element to element. */
@@ -136,6 +139,12 @@ export interface Labels {
   readonly canvasRole: string;
   /** The selection in words, said whenever it changes. */
   selection(counts: ElementCounts): string;
+  /** The selection in words when it is one group that is not drawn,
+   *  given how many elements it holds, so it is said as one thing. */
+  groupSelected(members: number): string;
+  /** Said when a group that is not drawn is entered, given how many
+   *  elements it holds and what is selected inside it. */
+  groupEntered(members: number, selection: string): string;
   /** The name of the field over a node's or an edge's label, given the
    *  element's name. */
   editLabel(name: string): string;
@@ -164,7 +173,7 @@ export interface Labels {
   readonly tools: Readonly<Record<ToolName, string>>;
   /** The name of a shape (`rect`, `custom:server`). */
   shape(name: string): string;
-  /** The title of each built-in command, which `commandLabel` returns. */
+  /** The label of each built-in command, which `commandLabel` returns. */
   readonly commands: Readonly<Record<BuiltinCommandName, string>>;
   /** The name of each of the session's own actions, which `useAction`
    *  returns for those it offers. */
@@ -172,8 +181,12 @@ export interface Labels {
     Record<SessionActionName | SessionKeyActionName, string>
   >;
   /** The name of an edge with no label or name of its own, given the
-   *  names of its ends, as a layers panel lists it. */
+   *  names of its ends, as the element list shows it. */
   lineName(from: string, to: string): string;
+  /** What the arrange commands are called when their next run takes the
+   *  selection across the lines: `sendBackward` and `sendToBack` read
+   *  `behind`, `bringForward` and `bringToFront` read `front`. */
+  readonly crossing: { readonly behind: string; readonly front: string };
   /** Said when a style is copied, and when there is nothing to copy it
    *  from (the selection is not one element). */
   readonly styleCopied: string;
@@ -185,17 +198,17 @@ export interface Labels {
    *  nodes without a group covering what it does not hold, so nothing
    *  changed. */
   readonly autoLayoutLocked: string;
-  /** The title of the undo step each built-in command makes, which a
+  /** The label of the undo step each built-in command makes, which a
    *  history list shows. The gestures make the steps of the commands they
    *  run: a drag `moveBy`, a resize `resize`, typing `relabel`, a bend
    *  `setWaypoints`, a placed node `addNode`, a drawn line `connect` or
    *  `reconnect`, a run of arrow keys one `moveBy`. A host command's step
    *  is titled by an entry under its own name when the host gives one,
    *  else by the words of its name. */
-  readonly steps: Readonly<Record<BuiltinCommandName, StepTitle>>;
-  /** The title of a step nothing named, such as plain ops a host applied. */
+  readonly steps: Readonly<Record<BuiltinCommandName, StepLabel>>;
+  /** The label of a step nothing named, such as plain ops a host applied. */
   readonly stepUnnamed: string;
-  /** Said when a connection is dropped where the host's connection rule
+  /** Said when a connection is dropped where `canConnect`
    *  refuses it, with the host's reason when it gave one. */
   connectionRefused(reason: string | undefined): string;
 }
@@ -207,8 +220,8 @@ export type LabelsInput = Partial<
   readonly tools?: Partial<Labels['tools']>;
   readonly commands?: Partial<Labels['commands']>;
   readonly actions?: Partial<Labels['actions']>;
-  /** Step titles by command name: built-in ones, and a host's own. */
-  readonly steps?: Readonly<Record<string, StepTitle>>;
+  /** Step labels by command name: built-in ones, and a host's own. */
+  readonly steps?: Readonly<Record<string, StepLabel>>;
 };
 
 function many(n: number, one: string, more: string): string {
@@ -273,6 +286,9 @@ export const DEFAULT_LABELS: Labels = {
     const text = counted(c);
     return text ? `${text} selected` : 'Nothing selected';
   },
+  groupSelected: n => `Group of ${many(n, 'element', 'elements')} selected`,
+  groupEntered: (n, selection) =>
+    `Inside a group of ${many(n, 'element', 'elements')}: ${selection}`,
   editLabel: name => `Edit label of ${name}`,
   editLineLabel: (from, to) => `Edit label of the line from ${from} to ${to}`,
   editTitle: name => `Edit title of ${name}`,
@@ -321,7 +337,7 @@ export const DEFAULT_LABELS: Labels = {
     insertTemplate: 'Insert template',
     moveBy: 'Move',
     moveGroup: 'Move to group',
-    moveLayer: 'Move layer',
+    reorderByOne: 'Reorder by one place',
     moveWaypoint: 'Move bend',
     paste: 'Paste',
     patch: 'Change',
@@ -330,13 +346,15 @@ export const DEFAULT_LABELS: Labels = {
     removeRow: 'Remove row',
     removeWaypoint: 'Remove bend',
     renameGroup: 'Rename group',
-    reorderLayer: 'Reorder layer',
+    reorderElement: 'Reorder element',
     resize: 'Resize',
     sendBackward: 'Send backward',
     sendToBack: 'Send to back',
+    setBackdrop: 'Send behind lines or bring in front',
     setBackground: 'Set background',
     setCollapsed: 'Collapse or expand',
     setDirection: 'Set direction',
+    setFrame: 'Draw as a frame or not',
     setGrid: 'Set grid',
     setGridSize: 'Set grid size',
     setGroup: 'Set group',
@@ -361,6 +379,7 @@ export const DEFAULT_LABELS: Labels = {
     selectReachable: 'Select all connected',
     copyStyle: 'Copy style',
     pasteStyle: 'Paste style',
+    selectContents: 'Select contents',
     selectNext: 'Select next',
     selectPrevious: 'Select previous',
     extendNext: 'Add next to selection',
@@ -374,6 +393,10 @@ export const DEFAULT_LABELS: Labels = {
     followEdge: 'Follow edge',
   },
   lineName: (from, to) => `${from} to ${to}`,
+  crossing: {
+    behind: 'Send behind lines',
+    front: 'Bring in front of lines',
+  },
   styleCopied: 'Style copied.',
   styleNotCopied: 'Select one element to copy its style.',
   autoLayoutNoRoom: 'No room to lay the selection out here.',
@@ -386,8 +409,14 @@ export const DEFAULT_LABELS: Labels = {
     align: w => `Aligned ${els(w)}`,
     autoLayout: () => 'Laid out the diagram',
     autoLayoutSelection: w => `Laid out ${els(w)}`,
-    bringForward: w => `Brought ${els(w)} forward`,
-    bringToFront: w => `Brought ${els(w)} to the front`,
+    bringForward: w =>
+      w.value === false
+        ? `Brought ${els(w)} in front of the lines`
+        : `Brought ${els(w)} forward`,
+    bringToFront: w =>
+      w.value === false
+        ? `Brought ${els(w)} in front of the lines`
+        : `Brought ${els(w)} to the front`,
     clearWaypoints: w => `Reset the route of ${els(w)}`,
     connect: w =>
       `Connected ${or(w.name, 'a node')} to ${or(w.other, 'a node')}`,
@@ -401,7 +430,7 @@ export const DEFAULT_LABELS: Labels = {
     insertTemplate: () => 'Inserted a template',
     moveBy: w => `Moved ${els(w)}`,
     moveGroup: w => `Moved ${els(w)} in the list`,
-    moveLayer: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
+    reorderByOne: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
     moveWaypoint: () => 'Moved a bend',
     paste: w => `Pasted ${els(w)}`,
     patch: w => `Changed ${els(w)}`,
@@ -411,14 +440,28 @@ export const DEFAULT_LABELS: Labels = {
     removeWaypoint: () => 'Removed a bend',
     renameGroup: w =>
       w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
-    reorderLayer: w => `Reordered ${els(w)}`,
+    reorderElement: w => `Reordered ${els(w)}`,
     resize: w => `Resized ${els(w)}`,
-    sendBackward: w => `Sent ${els(w)} backward`,
-    sendToBack: w => `Sent ${els(w)} to the back`,
+    sendBackward: w =>
+      w.value === true
+        ? `Sent ${els(w)} behind the lines`
+        : `Sent ${els(w)} backward`,
+    sendToBack: w =>
+      w.value === true
+        ? `Sent ${els(w)} behind the lines`
+        : `Sent ${els(w)} to the back`,
+    setBackdrop: w =>
+      w.value
+        ? `Sent ${els(w)} behind the lines`
+        : `Brought ${els(w)} in front of the lines`,
     setBackground: () => 'Changed the background',
     setCollapsed: w => `${w.value ? 'Collapsed' : 'Expanded'} ${els(w)}`,
     setDirection: w =>
       `Set the direction to ${DIRECTIONS[String(w.value)] ?? w.value}`,
+    setFrame: w =>
+      w.value
+        ? `Drew ${els(w)} as a frame`
+        : `Made ${els(w)} a group that is not drawn`,
     setGrid: w => (w.value === 'none' ? 'Hid the grid' : 'Showed the grid'),
     setGridSize: w => `Set the grid to ${w.value}`,
     setGroup: w => `Changed the frame of ${els(w)}`,
@@ -432,7 +475,7 @@ export const DEFAULT_LABELS: Labels = {
     tidy: () => 'Tidied up the diagram',
     tidySelection: w => `Tidied up ${els(w)}`,
     toggleGrid: () => 'Turned the grid on or off',
-    ungroup: w => `Ungrouped ${els(w)}`,
+    ungroup: w => `Ungrouped ${els(w)}, keeping what it held`,
   },
   stepUnnamed: 'Edited',
   connectionRefused: reason =>
@@ -440,22 +483,22 @@ export const DEFAULT_LABELS: Labels = {
 };
 
 /**
- * The title a person reads for an undo step: the words the caller gave
+ * The label a person reads for an undo step: the words the caller gave
  * it, else the dictionary's title for its command, else the words of the
  * command's name, else `stepUnnamed`.
  */
-export function stepTitle(
+export function stepLabel(
   step: StepName,
   labels: Labels = DEFAULT_LABELS
 ): string {
   if (step.label) return step.label;
   const command = step.command;
   if (!command) return labels.stepUnnamed;
-  const title = (labels.steps as Readonly<Record<string, StepTitle>>)[command];
-  if (!title) return wordsOf(command);
+  const label = (labels.steps as Readonly<Record<string, StepLabel>>)[command];
+  if (!label) return wordsOf(command);
   const names = step.names ?? [];
   const line = (n: string | undefined) => (n ?? '').replace(/\s+/g, ' ').trim();
-  return title({
+  return label({
     count: step.ids?.length ?? 0,
     name: line(names[0]),
     other: line(names[1]),

@@ -24,7 +24,9 @@ const FIXTURES = listFiles(here('../schema/fixtures/valid'), '.json').map(
 );
 
 const rand = mulberry32(20261112);
-const GENERATED = Array.from({ length: 1_500 }, () => validDoc(rand));
+const GENERATED = Array.from({ length: 1_500 }, () =>
+  validDoc(rand, 12, { backdrops: true })
+);
 
 function roundTrips(doc: unknown): void {
   const before = JSON.stringify(doc);

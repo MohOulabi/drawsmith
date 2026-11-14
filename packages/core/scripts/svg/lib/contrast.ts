@@ -3,8 +3,10 @@
 // its ground, in one colour mode.
 //
 // Colours are resolved as the export flattener resolves them: theme
-// variables from the theme's own values for the mode, and `color-mix(in
-// oklab, ...)` worked out with the same Oklab mix. What is behind a point is
+// variables from the theme's own values for the mode, `color-mix(in
+// oklab, ...)` worked out with the same Oklab mix, and `color-mix(in
+// srgb, ...)` (a label's backing over a translucent backdrop) mixed
+// channel by channel, as a browser composites. What is behind a point is
 // every filled shape painted before the element that holds the point, laid
 // one over another in paint order, so a part-transparent fill shows what is
 // under it.
@@ -58,9 +60,9 @@ export function resolver(theme: Theme, mode: ColorMode): Resolve {
       if (found !== undefined) return resolve(found);
       return ref[2] === undefined ? undefined : resolve(ref[2]);
     }
-    const mix = /^color-mix\(in oklab,\s*([\s\S]+)\)$/.exec(v);
+    const mix = /^color-mix\(in (oklab|srgb),\s*([\s\S]+)\)$/.exec(v);
     if (mix) {
-      const parts = splitTop(mix[1] as string);
+      const parts = splitTop(mix[2] as string);
       if (parts.length !== 2) return undefined;
       const [a, b] = parts.map(p => {
         const m = /^([\s\S]+?)\s+([\d.]+)%$/.exec(p.trim());
@@ -73,11 +75,37 @@ export function resolver(theme: Theme, mode: ColorMode): Resolve {
       if (!ca || !cb) return undefined;
       const share =
         a.pct ?? (b.pct === undefined ? 0.5 : 1 - (b.pct as number));
-      return mixOklab(ca, cb, share);
+      return mix[1] === 'srgb'
+        ? mixSrgb(ca, cb, share)
+        : mixOklab(ca, cb, share);
     }
     return undefined;
   };
   return resolve;
+}
+
+/** `amount` of `a` mixed into `b`, channel by channel in sRGB, as an
+ *  opaque hex colour: what `color-mix(in srgb, ...)` gives for opaque
+ *  colours, and what painting `a` at that alpha over `b` gives. */
+function mixSrgb(a: string, b: string, amount: number): string {
+  const channel = (hex: string, i: number): number => {
+    const h = hex.slice(1);
+    const long =
+      h.length <= 4
+        ? h
+            .slice(0, 3)
+            .split('')
+            .map(c => c + c)
+            .join('')
+        : h.slice(0, 6);
+    return Number.parseInt(long.slice(2 * i, 2 * i + 2), 16);
+  };
+  let out = '#';
+  for (let i = 0; i < 3; i++) {
+    const v = Math.round(channel(a, i) * amount + channel(b, i) * (1 - amount));
+    out += v.toString(16).padStart(2, '0');
+  }
+  return out;
 }
 
 function splitTop(s: string): string[] {

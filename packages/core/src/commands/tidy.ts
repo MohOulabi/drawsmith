@@ -8,6 +8,7 @@
    placed by their own layouts, so there is nothing to tidy in them. */
 
 import type { Rect, Size } from '../geometry/types';
+import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { frameInsets, frameMinWidth } from '../routing/frames';
@@ -133,10 +134,12 @@ function sceneOf(
     });
   }
   let free = 0;
+  // Backdrops are left where they are and nothing is kept clear of them.
+  const backdrops = backdropIds(doc);
   for (const n of doc.nodes) {
     const r = box(n.id, n);
     const up = home(n.id);
-    if (n.hidden || !r || up === undefined) continue;
+    if (n.hidden || !r || up === undefined || backdrops.has(n.id)) continue;
     at.set(n.id, boxes.length);
     parents.push(up);
     const fixed = locked(n.id);
@@ -297,8 +300,10 @@ export function canTidy(
   if (placedByLayout(ctx.doc) || !allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
   let free = 0;
+  const backdrops = backdropIds(ctx.doc);
   for (const n of ctx.doc.nodes) {
-    if (n.hidden || (reach && !reach.has(n.id))) continue;
+    if (n.hidden || backdrops.has(n.id) || (reach && !reach.has(n.id)))
+      continue;
     if (
       isLocked(ctx, n.id) ||
       ancestors(ctx.doc, n.id).some(a => isLocked(ctx, a))

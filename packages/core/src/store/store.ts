@@ -78,9 +78,12 @@ export interface StepName {
   readonly names?: readonly string[];
   /** The one plain argument that says what was set: the first given of
    *  `label`, `text`, `direction`, `layout`, `grid`, `size`, `color`,
-   *  `edge` (an alignment), `axis`, `dir`, `hidden`, `locked` and
-   *  `collapsed`. For `setHidden`, `setLocked` and `setCollapsed` called
-   *  without their flag, what the first element was left with. */
+   *  `edge` (an alignment), `axis`, `dir`, `hidden`, `locked`, `backdrop`
+   *  and `collapsed`. For `setHidden`, `setLocked`, `setBackdrop` and
+   *  `setCollapsed` called without their flag, what the first element was
+   *  left with. For `bringForward`, `sendBackward`, `bringToFront` and
+   *  `sendToBack` that took nodes across the lines, `true` when they went
+   *  behind them and `false` when they came in front. */
   readonly value?: string | number | boolean | null;
 }
 
@@ -368,7 +371,7 @@ type Rec = Record<string, unknown>;
 
 /** Arguments that can say what a step set, in order of preference. */
 const VALUE_KEYS: readonly string[] =
-  'label text direction layout grid size color edge axis dir hidden locked collapsed'.split(
+  'label text direction layout grid size color edge axis dir hidden locked backdrop collapsed frame'.split(
     ' '
   );
 
@@ -376,8 +379,17 @@ const VALUE_KEYS: readonly string[] =
 const TOGGLED: Readonly<Record<string, string>> = {
   setHidden: 'hidden',
   setLocked: 'locked',
+  setBackdrop: 'backdrop',
   setCollapsed: 'collapsed',
 };
+
+/** The arrange commands, which may take nodes across the lines. */
+const ARRANGE: ReadonlySet<string> = new Set([
+  'bringForward',
+  'sendBackward',
+  'bringToFront',
+  'sendToBack',
+]);
 
 /** A step's name, from what named it; `doc` is the document after it. */
 function describe(n: Naming, doc: DiagramDoc): StepName {
@@ -412,6 +424,18 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
       const e = el(id);
       return String(e?.name ?? e?.label ?? '');
     });
+  // An arrange command that took nodes across the lines says which way.
+  if (ARRANGE.has(command)) {
+    const crossed = ids.find(
+      id =>
+        el(id)?.backdrop !==
+        (lookup(n.before, id)?.el as Rec | undefined)?.backdrop
+    );
+    if (crossed !== undefined) {
+      out.value = el(crossed)?.backdrop === true;
+      return out;
+    }
+  }
   for (const k of VALUE_KEYS) {
     let v = a[k];
     if (v === undefined && TOGGLED[command] === k) v = el(ids[0])?.[k] ?? false;

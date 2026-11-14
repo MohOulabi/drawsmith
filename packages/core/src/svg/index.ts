@@ -12,6 +12,8 @@
  * parts, which the editing entry reaches through this one; they are not for
  * hosts, so each is tagged @internal and left out of the declaration files.
  */
+
+export { backdropIds, isBackdrop } from '../model/backdrop';
 export {
   type ColorMode,
   type Colors,

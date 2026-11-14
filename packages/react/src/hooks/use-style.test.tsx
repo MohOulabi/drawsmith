@@ -15,11 +15,16 @@ const D = doc({
     { id: 'c', style: { fill: 'amber' }, locked: true },
     { id: 'd', group: 'g', style: { fill: 'teal', textColor: 'slate' } },
     { id: 'l', shape: 'lifeline' },
+    { id: 'm', group: 'u', shape: 'circle', style: { fill: 'teal' } },
+    { id: 'n', group: 'u', style: { fill: 'teal' }, locked: true },
   ],
   edges: [
     { id: 'e', from: 'a', to: 'b', toHead: 'none', style: { color: 'rose' } },
   ],
-  groups: [{ id: 'g', style: { fill: 'teal' } }],
+  groups: [
+    { id: 'g', style: { fill: 'teal' } },
+    { id: 'u', frame: false },
+  ],
 });
 
 function setup(selection: string[] = []) {
@@ -48,12 +53,33 @@ describe('useStyle', () => {
     expect('toHead' in result.current.values).toBe(false);
   });
 
-  it('reads a group as what it holds, without locked elements', () => {
+  it('reads a frame as itself, with only the fields a frame has', () => {
     const { result } = setup(['g', 'c']);
-    // The group and its node `d`; `c` is locked, so a change leaves it.
-    expect(result.current.count).toBe(2);
+    // The frame alone; `c` is locked, so a change leaves it.
+    expect(result.current.count).toBe(1);
     expect(result.current.values.fill).toBe('teal');
-    expect(result.current.values.textColor).toBe(MIXED);
+    expect(result.current.values.textColor).toBeNull();
+    expect('shape' in result.current.values).toBe(false);
+  });
+
+  it('reads an undrawn group as what it holds, as styleSelection reaches it', () => {
+    const { result, store } = setup(['u']);
+    // `n` is locked, so a change leaves it.
+    expect(result.current.count).toBe(1);
+    expect(result.current.values.shape).toBe('circle');
+    expect(result.current.values.fill).toBe('teal');
+    act(() => {
+      result.current.setStyle({ fill: 'rose' });
+    });
+    const fills = store
+      .getState()
+      .doc.nodes.filter(n => n.group === 'u')
+      .map(n => [n.id, n.style?.fill]);
+    expect(fills).toEqual([
+      ['m', 'rose'],
+      ['n', 'teal'],
+    ]);
+    expect(store.getState().doc.groups?.[1]).toEqual({ id: 'u', frame: false });
   });
 
   it('mixes the fields nodes and edges share, and keeps the others', () => {

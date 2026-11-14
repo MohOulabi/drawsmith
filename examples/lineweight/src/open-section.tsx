@@ -202,7 +202,7 @@ export function OpenSection({
 }): React.JSX.Element {
   const names = lang === 'ar' ? PIGMENT_NAMES_AR : PIGMENT_NAMES;
   const [colour, setColour] = React.useState('rose');
-  const [layersOpen, setLayersOpen] = React.useState(true);
+  const [elementsOpen, setElementsOpen] = React.useState(true);
   // What is drawn open floats inside this section rather than at the end of
   // the page, so it is read with the section it belongs to.
   const [layer, setLayer] = React.useState<HTMLElement | null>(null);
@@ -386,20 +386,20 @@ export function OpenSection({
               </ToolbarButton>
             </Toolbar>
           </Stage>
-          <Stage label={t.layers.title}>
+          <Stage label={t.elements.title}>
             <div className='border border-rule bg-ground-raised py-1.5'>
-              <Collapsible open={layersOpen} onOpenChange={setLayersOpen}>
+              <Collapsible open={elementsOpen} onOpenChange={setElementsOpen}>
                 <CollapsibleTrigger className='group flex h-[30px] w-full cursor-pointer items-center gap-1.5 rounded-soft px-2 text-start text-ui font-semibold text-ink outline-none hover:bg-ground-sunk focus-visible:focus-ring-inset'>
                   <ChevronDownIcon
                     size={12}
                     className='text-ink-soft transition-transform duration-(--lw-duration-state) ease-calm group-data-[state=closed]:-rotate-90 rtl:group-data-[state=closed]:rotate-90'
                   />
                   <FrameIcon size={16} className='text-generated' />
-                  {t.layers.storefront}
+                  {t.elements.storefront}
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <ul className='m-0 list-none p-0'>
-                    {[t.layers.cart, t.layers.checkout].map(name => (
+                    {[t.elements.cart, t.elements.checkout].map(name => (
                       <li
                         key={name}
                         className='flex h-[30px] items-center gap-1.5 rounded-soft ps-8 pe-2 text-ui hover:bg-ground-sunk'
@@ -410,7 +410,7 @@ export function OpenSection({
                     ))}
                     <li className='flex h-[30px] items-center gap-1.5 rounded-soft bg-hand-wash ps-8 pe-2 text-ui shadow-[inset_0_0_0_1px_var(--lw-hand)]'>
                       <span className='h-2.5 w-4 rounded-[1px] border-(length:--lw-stroke-line) border-hand' />
-                      {t.layers.release}
+                      {t.elements.release}
                       <EyeIcon size={16} className='ms-auto text-ink-soft' />
                     </li>
                   </ul>

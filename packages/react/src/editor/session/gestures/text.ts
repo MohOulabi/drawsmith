@@ -1,7 +1,9 @@
 // Editing text where it is drawn: a node's label, an edge's label or a
 // frame's title. A double click on the element, Enter or F2 with it
 // selected, or a printable key with one node selected opens a field over
-// the text; the field is a plain record in the overlay, which a binding
+// the text. A frame's title is reached even when it has none: a double
+// click in its title strip (`titleStrip`), on open canvas or the frame's
+// own border, opens it; the field is a plain record in the overlay, which a binding
 // builds a real text field from, and what happens in it comes back
 // through `field`. The drawn text is left out of the scene while the
 // field is open, so only one copy shows.
@@ -24,7 +26,7 @@ import type {
   Id,
   Point,
 } from '@drawsmith/core';
-import { lookup, patch, relabel } from '@drawsmith/core/edit';
+import { ancestors, lookup, patch, relabel } from '@drawsmith/core/edit';
 import {
   DEFAULT_THEME,
   measure,
@@ -36,7 +38,7 @@ import {
 import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
-import type { GestureFactory, LiveEdit } from './types';
+import type { GestureFactory, LiveEdit, Target } from './types';
 
 /** Below this size on screen, in pixels, the field's text stops getting
  *  smaller as the view zooms out, so what is typed can still be read. */
@@ -171,6 +173,27 @@ export function editablePart(
   return picture.group(id) && !(found.el as DiagramGroup).collapsed
     ? { kind: 'group', part: 'frame-title' }
     : null;
+}
+
+/**
+ * The strip along the top of a frame where its title is drawn, or would
+ * be: the frame's width, and as tall as the title's backing with the same
+ * room above and below it (one line of the title's font when it has none).
+ * Only a double click that hits nothing else there opens the title, so a
+ * member, a line or a label in the strip keeps its own clicks.
+ */
+export function titleStrip(
+  box: { x: number; y: number; w: number; h: number },
+  titleHeight: number,
+  inset: number
+): { x: number; y: number; w: number; h: number } {
+  const room = Math.round(inset * 0.6);
+  return {
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: Math.min(box.h, titleHeight + 2 * room),
+  };
 }
 
 /** Whether a key types a character: one character or emoji, with no
@@ -543,6 +566,46 @@ export const createTextEdit: GestureFactory = ctx => {
     return { ...scene, items };
   }
 
+  /** The frame whose title strip is under `at`, when the press hit
+   *  nothing (or only that frame's border): the innermost, by the
+   *  smallest box. */
+  function stripUnder(at: Point, t: Target): Id | undefined {
+    const p = ctx.picture();
+    if (!p) return;
+    // Open canvas, a frame's own border, or a backdrop drawn beneath the
+    // frames (one that is not inside the frame, which would be above it).
+    let on: Id | null = null;
+    let under: Id | null = null;
+    if (t.kind === 'element') {
+      const hit = lookup(doc(), t.hit.id)?.el as DiagramNode | undefined;
+      if (t.hit.part === 'frame') on = t.hit.id;
+      else if (t.hit.part === 'node' && hit?.backdrop === true)
+        under = t.hit.id;
+      else return;
+    } else if (t.kind !== 'empty') return;
+    const inset = (ctx.theme ?? DEFAULT_THEME).frame.titleInset;
+    let best: Id | undefined;
+    let area = Infinity;
+    for (const g of p.geometry.groups) {
+      if (on !== null && g.id !== on) continue;
+      const found = lookup(doc(), g.id);
+      if (found?.kind !== 'group' || found.el.frame === false) continue;
+      if (under !== null && ancestors(doc(), under).includes(g.id)) continue;
+      const h =
+        drawnBlock(p, g.id, 'frame-title')?.h ??
+        blockOf({ id: g.id, kind: 'group', value: '', edit: null }, p)?.h;
+      if (h === undefined) continue;
+      const r = titleStrip(g, h, inset);
+      const inside =
+        at.x >= r.x && at.x <= r.x + r.w && at.y >= r.y && at.y <= r.y + r.h;
+      if (inside && g.w * g.h < area) {
+        best = g.id;
+        area = g.w * g.h;
+      }
+    }
+    return best;
+  }
+
   /** The text of an element as it is drawn now. */
   function drawnBlock(p: Picture, id: Id, part: Part): TextBlock | undefined {
     const m = p.measured;
@@ -560,7 +623,10 @@ export const createTextEdit: GestureFactory = ctx => {
     },
     doubleClick(input) {
       const t = input.target;
-      if (input.tool !== 'select' || t.kind !== 'element') return false;
+      if (input.tool !== 'select') return false;
+      const strip = stripUnder(input.at, t);
+      if (strip !== undefined) return start(strip, null);
+      if (t.kind !== 'element') return false;
       // Only what a click selects as itself: a double click on a member of
       // a group that is not drawn enters the group instead.
       const sel = ctx.store.getState().selection;

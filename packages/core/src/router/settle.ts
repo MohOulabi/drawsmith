@@ -467,40 +467,102 @@ export function nudge(ctx: SettleContext, routes: Settling[]): void {
   for (const r of routes) unjog(ctx, r, lines);
 }
 
-/** Every segment, by the line it lies on: `h` or `v` and the coordinate,
- *  with its extent along the line and its route. */
-type Lines = Map<string, [number, number, Settling][]>;
+/** A stretch of a route on a line: its extent along the line, and the
+ *  route. */
+type Span = [number, number, Settling];
 
-function lineKey(horiz: boolean, c: number): string {
-  return `${horiz ? 'h' : 'v'}${c}`;
+/** Every stretch of one orientation, by the coordinate of its line, with
+ *  those coordinates in order. */
+interface Line {
+  at: Map<number, Span[]>;
+  keys: number[];
+}
+
+/** Every stretch of every route: horizontal ones, then vertical ones. */
+type Lines = [Line, Line];
+
+/** The first index in `keys` (sorted) whose value is not below `c`. */
+function lowerBound(keys: number[], c: number): number {
+  let lo = 0;
+  let hi = keys.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((keys[mid] as number) < c) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Adds or removes every stretch of `r`'s route `pts`. */
+function enter(lines: Lines, r: Settling, pts: Point[], add: boolean): void {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1] as Point;
+    const b = pts[i] as Point;
+    const horiz = a.y === b.y;
+    const line = lines[horiz ? 0 : 1];
+    const c = horiz ? a.y : a.x;
+    let list = line.at.get(c);
+    if (!add) {
+      const left = list?.filter(s => s[2] !== r);
+      if (left) line.at.set(c, left);
+      continue;
+    }
+    if (!list) {
+      list = [];
+      line.at.set(c, list);
+      line.keys.splice(lowerBound(line.keys, c), 0, c);
+    }
+    list.push(
+      horiz
+        ? [Math.min(a.x, b.x), Math.max(a.x, b.x), r]
+        : [Math.min(a.y, b.y), Math.max(a.y, b.y), r]
+    );
+  }
 }
 
 function linesOf(routes: Settling[]): Lines {
-  const lines: Lines = new Map();
-  for (const r of routes)
-    for (let i = 1; i < r.pts.length; i++) {
-      const a = r.pts[i - 1] as Point;
-      const b = r.pts[i] as Point;
-      const horiz = a.y === b.y;
-      const key = lineKey(horiz, horiz ? a.y : a.x);
-      const span: [number, number, Settling] = horiz
-        ? [Math.min(a.x, b.x), Math.max(a.x, b.x), r]
-        : [Math.min(a.y, b.y), Math.max(a.y, b.y), r];
-      const list = lines.get(key);
-      if (list) list.push(span);
-      else lines.set(key, [span]);
-    }
+  const lines: Lines = [
+    { at: new Map(), keys: [] },
+    { at: new Map(), keys: [] },
+  ];
+  for (const r of routes) enter(lines, r, r.pts, true);
   return lines;
+}
+
+/** Whether a stretch of another route than `r` runs beside the stretch at
+ *  `c` from `lo` to `hi`, overlapping it by more than half a unit, on its
+ *  line or nearer than `d` to it. */
+function beside(
+  lines: Lines,
+  r: Settling,
+  horiz: boolean,
+  c: number,
+  lo: number,
+  hi: number,
+  d: number
+): boolean {
+  const line = lines[horiz ? 0 : 1];
+  for (let i = lowerBound(line.keys, c - d); i < line.keys.length; i++) {
+    const k = line.keys[i] as number;
+    if (k - c >= d) break;
+    if (c - k >= d) continue;
+    for (const [l, h, o] of line.at.get(k) ?? [])
+      if (o !== r && Math.min(h, hi) - Math.max(l, lo) > 0.5) return true;
+  }
+  return false;
 }
 
 /**
  * Removes small steps: a stretch shorter than a corner's rounding between
  * two parallel runs that go on the same way is taken out by moving one of
  * the runs onto the other's line, when that run is clear of obstacles and
- * of other routes there. Ends and waypoints stay.
+ * keeps the spacing from other routes there (a step is better than two
+ * lines drawn almost as one). Ends and waypoints stay.
  */
 function unjog(ctx: SettleContext, r: Settling, lines: Lines): void {
   const m = ctx.margin - 1;
+  // Nearer than this, two lines read as one.
+  const near = ctx.spacing - 0.5;
   for (let k = 1; k + 2 < r.pts.length; k++) {
     const p = r.pts;
     const a = p[k] as Point;
@@ -533,23 +595,46 @@ function unjog(ctx: SettleContext, r: Settling, lines: Lines): void {
         out.length >= p.length ||
         backs(out) > backs(p) ||
         !clear(ctx, nu, nv, m, end < 0 ? [] : r.ends) ||
-        (lines.get(lineKey(horiz, line)) ?? []).some(
-          ([l, h, o]) => o !== r && Math.min(h, hi) - Math.max(l, lo) > 0.5
-        )
+        beside(lines, r, horiz, line, lo, hi, near)
       )
         continue;
-      // The stretches either side of the moved run change length too.
+      // The stretches either side of the moved run change length too: they
+      // must stay clear of obstacles, and what they gain must keep the
+      // spacing from other routes.
       const before = p[from - 1];
       const after = p[from + 2];
       if (
         (before && !clear(ctx, before, nu, m, [])) ||
-        (after && !clear(ctx, nv, after, m, []))
+        (after && !clear(ctx, nv, after, m, [])) ||
+        (before && gains(lines, r, before, u, nu, near)) ||
+        (after && gains(lines, r, after, v, nv, near))
       )
         continue;
+      enter(lines, r, p, false);
       r.pts = out;
-      lines.get(lineKey(horiz, line))?.push([lo, hi, r]);
+      enter(lines, r, out, true);
       k = 0;
       break;
     }
   }
+}
+
+/** Whether the stretch from `fixed` to `was`, made to reach `now` instead,
+ *  gains a part that runs beside another route's stretch nearer than `d`. */
+function gains(
+  lines: Lines,
+  r: Settling,
+  fixed: Point,
+  was: Point,
+  now: Point,
+  d: number
+): boolean {
+  const horiz = fixed.y === was.y;
+  const c = horiz ? fixed.y : fixed.x;
+  const f = horiz ? fixed.x : fixed.y;
+  const w = horiz ? was.x : was.y;
+  const n = horiz ? now.x : now.y;
+  // Only what lies beyond where the stretch reached before is new.
+  if (Math.abs(n - f) <= Math.abs(w - f)) return false;
+  return beside(lines, r, horiz, c, Math.min(w, n), Math.max(w, n), d);
 }

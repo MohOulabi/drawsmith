@@ -1,8 +1,21 @@
 /* Commands that add, connect, remove and edit single elements. */
 
-import type { DiagramDoc, Id, Point, PortName } from '../model/types';
+import { isSequenceDoc } from '../model/backdrop';
+import type {
+  DiagramDoc,
+  DiagramNode,
+  Id,
+  Point,
+  PortName,
+} from '../model/types';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
-import { isLocked, lookup, targets, withDescendants } from './model';
+import {
+  childrenOf,
+  isLocked,
+  lookup,
+  targets,
+  withDescendants,
+} from './model';
 import type { Command, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -241,5 +254,56 @@ export const setHidden: Command<SetHiddenArgs> = (ctx, args) => {
         : { op: 'update', id, unset: ['hidden'] }
     );
   }
+  return { ops };
+};
+
+/** Arguments of `setBackdrop`. */
+export interface SetBackdropArgs extends TargetArgs {
+  /** Send behind the lines or bring in front of them. Absent: send behind
+   *  when any of them is not a backdrop, else bring them all in front. */
+  backdrop?: boolean;
+}
+
+/** The nodes `setBackdrop` acts on for `ids`: nodes themselves, and the
+ *  nodes inside a group that is not drawn, which stands for what it holds.
+ *  A frame, an edge and a lifeline are left alone, and so is every node of
+ *  a sequence diagram, which ignores backdrops. */
+function backdropTargets(doc: DiagramDoc, ids: readonly Id[]): Id[] {
+  if (isSequenceDoc(doc)) return [];
+  const out: Id[] = [];
+  const seen = new Set<Id>();
+  const visit = (id: Id): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const found = lookup(doc, id);
+    if (found?.kind === 'node') {
+      if (found.el.shape !== 'lifeline') out.push(id);
+    } else if (
+      found?.kind === 'group' &&
+      found.el.frame === false &&
+      !found.el.collapsed
+    )
+      for (const c of childrenOf(doc, id)) visit(c);
+  };
+  for (const id of ids) visit(id);
+  return out;
+}
+
+/** Sends nodes behind the lines as backdrops, or brings them back in
+ *  front: drawn beneath every edge, out of their way, and left where they
+ *  are by layout. */
+export const setBackdrop: Command<SetBackdropArgs> = (ctx, args) => {
+  const ids = backdropTargets(ctx.doc, targets(ctx, args.ids));
+  const isOn = (id: Id) =>
+    (lookup(ctx.doc, id)?.el as DiagramNode | undefined)?.backdrop === true;
+  const on = args.backdrop ?? ids.some(id => !isOn(id));
+  const ops: Op[] = [];
+  for (const id of ids)
+    if (isOn(id) !== on)
+      ops.push(
+        on
+          ? { op: 'update', id, set: { backdrop: true } }
+          : { op: 'update', id, unset: ['backdrop'] }
+      );
   return { ops };
 };

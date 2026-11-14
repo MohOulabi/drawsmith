@@ -23,6 +23,7 @@ import {
   type ViewportController,
   type ViewportMode,
 } from '../editor/viewport';
+import { useBackdrops } from './backdrops';
 import type {
   RenderEdgeLabel,
   RenderEndLabel,
@@ -111,8 +112,9 @@ export interface DiagramProps
    *  at the width it has, never drawn larger than its natural size. */
   className?: string;
   style?: CSSProperties;
-  /** The accessible name. Absent: the kind of diagram (`Flowchart`). */
-  label?: string;
+  /** The accessible name, as the SVG's `<title>` is in `renderSvg`.
+   *  Absent: the kind of diagram (`Flowchart`). */
+  title?: string;
   /** A node was clicked (not panned), or Enter or Space was pressed on it,
    *  with the document's node. */
   onNodeClick?: (id: Id, node: DiagramNode, event: ActivateEvent) => void;
@@ -127,7 +129,7 @@ export interface DiagramProps
    *  (see `HostContent` for other choices); undefined leaves it as usual.
    *  Give `nodeSize` for such nodes the document gives no size. The
    *  content is HTML in a layer over the drawing; a press on it is a press
-   *  on the node, except on elements marked `data-drawsmith-interactive`, which
+   *  on the node, except on elements marked `data-drawsmith-own-input`, which
    *  take their own pointer and keys. The server's markup, the SVG string
    *  and exports cannot run it, and draw such nodes as if it were not
    *  given. */
@@ -237,7 +239,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     colors,
     className,
     style,
-    label: title,
+    title,
     onNodeClick,
     onEdgeClick,
     ref,
@@ -369,7 +371,8 @@ export function Diagram(props: DiagramProps): ReactElement {
     level: 0,
     want: 'off',
   });
-  const farDrawing = useFarDrawing(live ? scene : null, far.want);
+  const backdrops = useBackdrops(ready?.doc);
+  const farDrawing = useFarDrawing(live ? scene : null, far.want, backdrops);
   const farOut = live && far.level > 0;
 
   const { renderNode, renderEdgeLabel, renderEndLabel, renderFrameTitle } =
@@ -439,6 +442,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     only: sight,
     colorMode,
     marks,
+    backdrops,
   });
 
   /** The level for a zoom, set on the svg at once and told to React when
@@ -455,8 +459,8 @@ export function Diagram(props: DiagramProps): ReactElement {
     if (next !== level.current) {
       level.current = next;
       const svg = svgRef.current;
-      if (next === 0) svg?.removeAttribute('data-far');
-      else svg?.setAttribute('data-far', String(next));
+      if (next === 0) svg?.removeAttribute('data-drawsmith-far');
+      else svg?.setAttribute('data-drawsmith-far', String(next));
       cull.hold(next === 2);
     }
     wanted.current = want;
@@ -494,7 +498,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       // A still picture draws everything.
       level.current = null;
       wanted.current = 'off';
-      svg.removeAttribute('data-far');
+      svg.removeAttribute('data-drawsmith-far');
       cull.hold(false);
       setFar({ level: 0, want: 'off' });
     };
@@ -631,8 +635,8 @@ export function Diagram(props: DiagramProps): ReactElement {
   const targetOf = (id: Id): SVGElement | null => {
     const svg = svgRef.current;
     if (!svg) return null;
-    for (const el of svg.querySelectorAll<SVGElement>('[data-focus]'))
-      if (el.getAttribute('data-focus') === id) return el;
+    for (const el of svg.querySelectorAll<SVGElement>('[data-drawsmith-focus]'))
+      if (el.getAttribute('data-drawsmith-focus') === id) return el;
     return null;
   };
 
@@ -673,7 +677,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   /** Draws the ring around a focused node, in the scene's units. */
   const onFocus = (event: FocusEvent): void => {
     const el = event.target as Element;
-    const id = el.getAttribute?.('data-focus');
+    const id = el.getAttribute?.('data-drawsmith-focus');
     if (!id) return;
     setCurrent(id);
     reveal(el);
@@ -695,14 +699,14 @@ export function Diagram(props: DiagramProps): ReactElement {
 
   const onBlur = (event: FocusEvent): void => {
     const to = event.relatedTarget as Element | null;
-    if (!to?.getAttribute?.('data-focus')) setRing(null);
+    if (!to?.getAttribute?.('data-drawsmith-focus')) setRing(null);
   };
 
   /** Arrow keys walk the nodes; Enter and Space activate one. Runs in the
    *  capture phase, before the viewport's own keys, which a handled key
    *  then leaves alone. */
   const onKeyDown = (event: KeyboardEvent): void => {
-    const id = (event.target as Element).getAttribute?.('data-focus');
+    const id = (event.target as Element).getAttribute?.('data-drawsmith-focus');
     if (!id || !order) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const here = byId.get(id);
@@ -1003,7 +1007,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       id={systemCss?.id}
       className={className ? `drawsmith-view ${className}` : 'drawsmith-view'}
       style={rootStyle}
-      data-theme={colorMode}
+      data-drawsmith-mode={colorMode}
       data-drawsmith-theme={own?.key}
       data-drawsmith-status={state.status}
       aria-busy={state.pending || state.streaming || undefined}

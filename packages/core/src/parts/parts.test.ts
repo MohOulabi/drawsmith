@@ -15,9 +15,9 @@ import {
 import {
   type LayoutEngine,
   layoutListProblems,
-  partsOf,
   RULE_FAILED,
   type Rule,
+  registriesOf,
   ruleListProblems,
   runRules,
 } from './index';
@@ -47,9 +47,9 @@ function problemsOf(fn: () => unknown): readonly string[] | undefined {
   return undefined;
 }
 
-describe("a host's parts as lists", () => {
+describe("a host's definitions as lists", () => {
   it('give a shape, a command and a rule that work together', () => {
-    const parts = partsOf({ shapes: ACME_SHAPES, rules: ACME_RULES });
+    const parts = registriesOf({ shapes: ACME_SHAPES, rules: ACME_RULES });
 
     const node = DOC.nodes[0];
     const definition = parts.shapes.get(node.shape);
@@ -98,23 +98,23 @@ describe("a host's parts as lists", () => {
     expect(() => runCommand(store, [], 'custom:nope')).toThrow(
       'no command is named custom:nope'
     );
-    expect(partsOf({}).shapes.has('custom:acme/service')).toBe(false);
+    expect(registriesOf({}).shapes.has('custom:acme/service')).toBe(false);
   });
 
   it('are made into registries once per list', () => {
     const lists = { shapes: ACME_SHAPES, layouts: [ROW], rules: ACME_RULES };
-    const a = partsOf(lists);
-    const b = partsOf({ ...lists });
+    const a = registriesOf(lists);
+    const b = registriesOf({ ...lists });
     expect(b.shapes).toBe(a.shapes);
     expect(b.layouts).toBe(a.layouts);
     expect(b.rules).toBe(a.rules);
-    expect(partsOf({ layouts: [ROW] }).layouts).not.toBe(a.layouts);
-    expect(partsOf({}).shapes).toBe(partsOf({ shapes: [] }).shapes);
+    expect(registriesOf({ layouts: [ROW] }).layouts).not.toBe(a.layouts);
+    expect(registriesOf({}).shapes).toBe(registriesOf({ shapes: [] }).shapes);
   });
 
   it('refuse a whole call, naming every problem in every list', () => {
     const problems = problemsOf(() =>
-      partsOf({
+      registriesOf({
         shapes: [...ACME_SHAPES, { ...ACME_SHAPES[0] }],
         layouts: [{ name: 'tree', run: ROW.run }],
         rules: [{ name: 'custom:x' } as unknown as Rule],
@@ -125,23 +125,23 @@ describe("a host's parts as lists", () => {
       'layouts[0]: the name "tree" is not custom:<name> (1 to 64 letters, digits, ., _, :, / or -, starting with a letter or digit)',
       'rules[0]: check must be a function',
     ]);
-    expect(() => partsOf({ layouts: 'row' as never })).toThrow(
-      'These parts cannot be used, so none were: layouts must be an array.'
+    expect(() => registriesOf({ layouts: 'row' as never })).toThrow(
+      'These definitions cannot be used, so none were: layouts must be an array.'
     );
   });
 
-  it('refuse a built-in command name, a bad title and a name twice', () => {
+  it('refuse a built-in command name, a bad label and a name twice', () => {
     const run: CommandEntry['run'] = () => ({ ops: [] });
     expect(
       commandListProblems([
         { name: 'relabel', run },
-        { name: 'custom:a', run, title: 3 as never },
+        { name: 'custom:a', run, label: 3 as never },
         { name: 'custom:b', run },
         { name: 'custom:b', run },
       ])
     ).toEqual([
       'commands[0]: relabel is a built-in command; host commands are named custom:<name>',
-      'commands[1]: title must be a string',
+      'commands[1]: label must be a string',
       'commands[3]: custom:b appears twice',
     ]);
     expect(layoutListProblems([ROW, ROW])).toEqual([

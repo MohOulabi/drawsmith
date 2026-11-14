@@ -120,7 +120,7 @@ describe('icon sets', () => {
       icons: testSet({ user: PERSON_GLYPH }),
     });
     expect(head.measured.sizes).toEqual(stick.measured.sizes);
-    expect(head.measured.nodes[0]?.mark).toBe('actor');
+    expect(head.measured.nodes[0]?.figure).toBe('actor');
     expect(head.svg).toContain('class="drawsmith-icon"');
     expect(stick.svg).not.toContain('class="drawsmith-icon"');
   });

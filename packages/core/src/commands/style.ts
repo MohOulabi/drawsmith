@@ -17,7 +17,7 @@ import type {
 } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
-import { isLocked, lookup, targets, withDescendants } from './model';
+import { childrenOf, isLocked, lookup, targets } from './model';
 import type { Command } from './types';
 
 /** A style change. A field left out is left alone; `null` clears the field,
@@ -100,15 +100,47 @@ type Fields = Record<string, unknown>;
 const EDGE_LOOK = ['fromHead', 'toHead', 'dash'] as const;
 
 /**
+ * The elements a style change on `ids` reaches, each once, in the order
+ * met: a node, an edge or a frame stands for itself (a frame has its own
+ * border, fill and title, and what it holds is left alone), while a group
+ * that is not drawn has no look of its own and stands for what it holds,
+ * frames inside it standing for themselves again. Elements `skip` says
+ * yes to are left out, and a skipped group passes nothing on; the commands
+ * skip locked elements. A host that wants a frame's members styled too
+ * names them.
+ */
+export function styleReach(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  skip: (id: Id) => boolean = () => false
+): Id[] {
+  const out: Id[] = [];
+  const seen = new Set<Id>();
+  const visit = (id: Id) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const found = lookup(doc, id);
+    if (!found || skip(id)) return;
+    if (found.kind === 'group' && found.el.frame === false)
+      for (const c of childrenOf(doc, id)) visit(c);
+    else out.push(id);
+  };
+  for (const id of ids) visit(id);
+  return out;
+}
+
+/**
  * The look of one element as a patch that gives another element the same
  * look: every field its kind takes, with `null` for those it leaves to
  * the theme, so pasting it clears what the source does not set. A node's
  * shape and icon and a message's kind say what something is rather than
- * how it looks, so they are left out. Null when `id` names nothing.
+ * how it looks, so they are left out. Null when `id` names nothing, or a
+ * group that is not drawn, which has no look of its own.
  */
 export function elementStyle(doc: DiagramDoc, id: Id): StylePatch | null {
   const found = lookup(doc, id);
   if (!found) return null;
+  if (found.kind === 'group' && found.el.frame === false) return null;
   const el = found.el as unknown as Fields;
   const style = (el.style ?? {}) as Fields;
   const out: Fields = {};
@@ -121,16 +153,20 @@ export function elementStyle(doc: DiagramDoc, id: Id): StylePatch | null {
 }
 
 /**
- * Styles elements, or the selection. A group passes the change on to
- * everything in it, as selecting a group stands for its contents. Locked
- * elements are left as they are.
+ * Styles elements, or the selection, as `styleReach` reaches them: a frame
+ * alone, a group that is not drawn through everything in it, as selecting
+ * such a group stands for its contents. Locked elements are left as they
+ * are, and a locked group passes nothing on.
  */
 export const styleSelection: Command<StyleArgs> = (ctx, args) => {
   const s = args.style as Fields;
   const ops: Op[] = [];
-  for (const id of withDescendants(ctx.doc, targets(ctx, args.ids))) {
+  const reach = styleReach(ctx.doc, targets(ctx, args.ids), id =>
+    isLocked(ctx, id)
+  );
+  for (const id of reach) {
     const found = lookup(ctx.doc, id);
-    if (!found || isLocked(ctx, id)) continue;
+    if (!found) continue;
     const el = found.el as unknown as Fields;
     const style = (el.style ?? {}) as Fields;
     const set: Fields = {};

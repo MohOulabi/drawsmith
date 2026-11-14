@@ -31,9 +31,8 @@ import {
   type Platform,
 } from '../editor/keys';
 import { type LabelsInput, mergeLabels } from '../editor/labels';
-import type { EditorParts } from '../editor/session';
+import type { EditorBaseOptions } from '../editor/session';
 import {
-  type IconLibrary,
   type KeymapValue,
   RootContext,
   type RootContextValue,
@@ -43,8 +42,8 @@ import { createEditorSlot } from '../hooks/editor-slot';
 import { givesPolicy, usePolicy, useStorePolicy } from './policy';
 
 /**
- * Props of `EditorRoot`: the parts every editing consumer takes (see
- * `EditorParts`), which the canvases inside draw and edit with unless
+ * Props of `EditorRoot`: the options every editing consumer takes (see
+ * `EditorBaseOptions`), which the canvases inside draw and edit with unless
  * they are given their own, and the store's. `shapes` is also what
  * `useShapes` offers, `theme` what `useStyleDefaults` and exports read,
  * `fontSet` what `useFontFamilies` lists, `commands` what `useCommand`
@@ -59,7 +58,7 @@ import { givesPolicy, usePolicy, useStorePolicy } from './policy';
  * store's own stands. A new `canConnect` each render is fine: the one
  * given last is asked.
  */
-export interface EditorRootProps extends EditorParts, EditPolicy {
+export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
   children?: ReactNode;
   /**
    * The document, held by the host: the editor shows it, and every change
@@ -88,8 +87,6 @@ export interface EditorRootProps extends EditorParts, EditPolicy {
   onOps?: (event: OpsEvent) => void;
   /** Called whenever the selection or the entered group changes. */
   onSelectionChange?: (event: SelectionEvent) => void;
-  /** The icon sets `useIcons` offers. */
-  iconLibraries?: readonly IconLibrary[];
   /** Most undo steps kept. Absent: 100. Read once. */
   historyLimit?: number;
   /** Where commands get ids for new elements. Read once. */
@@ -110,8 +107,6 @@ export interface EditorRootProps extends EditorParts, EditPolicy {
    *  dictionary, the rest in English. Pass a stable value. */
   labels?: LabelsInput;
 }
-
-const NO_ICONS: readonly IconLibrary[] = [];
 
 // The platform never changes while a page is open, so nothing subscribes.
 function noSubscription(): () => void {
@@ -161,20 +156,20 @@ const PART_KEYS = Object.keys({
   rules: true,
   commands: true,
   extensions: true,
-} satisfies Record<Exclude<keyof EditorParts, 'marks'>, true>) as Exclude<
-  keyof EditorParts,
+} satisfies Record<Exclude<keyof EditorBaseOptions, 'marks'>, true>) as Exclude<
+  keyof EditorBaseOptions,
   'marks'
 >[];
 
-/** The parts the root was given, as one object that stays the same until
+/** The options the root was given, as one object that stays the same until
  *  one of them changes. */
-function useEditorParts(props: EditorRootProps): EditorParts {
-  const kept = useRef<EditorParts>({});
+function useBaseOptions(props: EditorRootProps): EditorBaseOptions {
+  const kept = useRef<EditorBaseOptions>({});
   const before = kept.current;
   if (PART_KEYS.some(k => props[k] !== before[k])) {
     const out: Record<string, unknown> = {};
     for (const k of PART_KEYS) if (props[k] !== undefined) out[k] = props[k];
-    kept.current = out as EditorParts;
+    kept.current = out as EditorBaseOptions;
   }
   return kept.current;
 }
@@ -208,9 +203,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * until it is mounted.
  */
 export function EditorRoot(props: EditorRootProps): ReactNode {
-  const { doc, store: given, iconLibraries, bindings } = props;
+  const { doc, store: given, bindings } = props;
   const { theme, transformScene, fontSet } = props;
-  const parts = useEditorParts(props);
+  const base = useBaseOptions(props);
   const [editors] = useState(createEditorSlot);
   const [ownMarks] = useState(() => createMarks());
   const givenMarks = props.marks;
@@ -286,30 +281,18 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   const value = useMemo<RootContextValue>(
     () => ({
       store,
-      commands: commandRegistry(parts.commands),
-      icons: iconLibraries ?? NO_ICONS,
+      commands: commandRegistry(base.commands),
       ...keys,
       editors,
       labels,
-      parts,
-      shapes: parts.shapes ? shapeRegistry(parts.shapes) : undefined,
+      base,
+      shapes: base.shapes ? shapeRegistry(base.shapes) : undefined,
       theme,
       transformScene,
       fontSet,
       marks,
     }),
-    [
-      store,
-      iconLibraries,
-      keys,
-      editors,
-      labels,
-      parts,
-      theme,
-      transformScene,
-      fontSet,
-      marks,
-    ]
+    [store, keys, editors, labels, base, theme, transformScene, fontSet, marks]
   );
   return (
     <RootContext.Provider value={value}>{props.children}</RootContext.Provider>

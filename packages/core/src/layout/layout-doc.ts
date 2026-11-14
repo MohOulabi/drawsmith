@@ -5,12 +5,14 @@ import type {
   NodeBox,
   Sizes,
 } from '../geometry/types';
+import { backdropIds } from '../model/backdrop';
 import { layoutOf } from '../model/layout-of';
 import type { DiagramDoc, Id } from '../model/types';
 import { type LayoutEngine, layoutRegistry } from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
 import { shapeRegistry } from '../shapes/registry';
 import type { Arranged } from './arranged';
+import { layOutAround } from './backdrops';
 import type { LayoutSignal, LayoutWorkerFactory } from './elk-runner';
 import type { ElkInstance } from './elk-types';
 import { finish } from './finish';
@@ -158,6 +160,8 @@ function notLoaded(name: string, error: unknown): string {
  *   branches on both sides, each subtree in a band of its own, curved
  *   edges from parent to child. Positions already in the document are not
  *   kept; a tree drawn in `previous` grows from there.
+ * - Backdrops are left where they are, in every layout: the rest is laid
+ *   out as if they were not there, and frames that hold one fit round it.
  * - Tree documents (`layout: 'tree'`, or an org chart without another layout
  *   whose every node has at most one parent) are laid out as a tidy tree in
  *   rows by depth with no engine: subtrees packed against each other's
@@ -220,6 +224,19 @@ async function run(
     });
     return { ok: true, method: 'positions', geometry, notes };
   }
+
+  // Backdrops stay where they are: the rest is laid out without them.
+  const backdrops = backdropIds(doc);
+  if (backdrops.size > 0)
+    return layOutAround(
+      doc,
+      sizes,
+      shapes,
+      backdrops,
+      notes,
+      inner => run(inner, sizes, o, notes),
+      (d, nodes, groups) => routed(d, nodes, groups, sizes, shapes)
+    );
 
   const asked = layoutOf(doc);
   if (

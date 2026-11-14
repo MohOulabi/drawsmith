@@ -2,7 +2,7 @@
    document's edge paths.
 
    The router knows boxes, outlines and frames, not documents. Here every
-   visible node becomes an obstacle (with its flattened outline when its
+   visible node but a backdrop becomes an obstacle (with its flattened outline when its
    shape is not a plain rectangle), every drawn group a frame, and every
    orthogonal edge between ends that have boxes a request: a side named in
    `fromPort` or `toPort` limits the sides the end may use, a named port of
@@ -12,7 +12,8 @@
    `curved` are not the router's: the scene draws them through their
    points as a polyline or a curve, so they keep the plain line between
    their ends. Hidden edges, and edges to anything without a box, are left
-   out.
+   out. A backdrop is an end only: edges may end on it and pass over it,
+   labels may sit on it, and nothing goes round it.
 
    Every number that comes back is rounded to 0.01 with the rule text
    measurement and layout use, so routes compare byte for byte in every
@@ -27,6 +28,7 @@ import type {
   Size,
   Sizes,
 } from '../geometry/types';
+import { backdropIds } from '../model/backdrop';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -180,7 +182,11 @@ export class DocRouting {
   readonly shapes: ShapeRegistry;
   /** Node and group boxes by id. */
   readonly boxes: Map<Id, Rect>;
+  /** The boxes in the way: every drawn node but the backdrops, and
+   *  collapsed frames. */
   readonly nodes: NodeBox[];
+  /** Backdrops: ends only, never in the way. */
+  readonly backdrops: ReadonlySet<Id>;
   /** Drawn frames, in the order given. */
   readonly frames: GroupBox[];
   /** The edges drawn, in document order. */
@@ -215,9 +221,18 @@ export class DocRouting {
     // and an edge with both ends folded into the same box is not drawn.
     const fold = foldsOf(doc);
     const collapsed = new Set(fold.values());
-    this.nodes = boxes.nodes.filter(n => !fold.has(n.id)).map(n => ({ ...n }));
+    // A backdrop has a box, so an edge may end on it, but it is not in
+    // the way of anything.
+    this.backdrops = backdropIds(doc);
+    const placed = boxes.nodes
+      .filter(n => !fold.has(n.id))
+      .map(n => ({ ...n }));
     this.boxes = new Map<Id, Rect>();
-    for (const n of this.nodes) this.boxes.set(n.id, n);
+    for (const n of placed) this.boxes.set(n.id, n);
+    this.nodes =
+      this.backdrops.size === 0
+        ? placed
+        : placed.filter(n => !this.backdrops.has(n.id));
     const drawn = new Set(
       (doc.groups ?? [])
         .filter(
@@ -330,11 +345,30 @@ export class DocRouting {
     return req;
   }
 
+  /** The backdrops edges the router routes end at, as ends only. */
+  routerTargets(): Frame[] {
+    const out: Frame[] = [];
+    if (this.backdrops.size === 0) return out;
+    const have = new Set<Id>();
+    for (const e of this.edges) {
+      if (!this.routed.has(e.id)) continue;
+      for (const id of [e.from, e.to]) {
+        if (have.has(id) || !this.backdrops.has(id)) continue;
+        const box = this.boxes.get(id) as Rect;
+        out.push({ id, x: box.x, y: box.y, w: box.w, h: box.h });
+        have.add(id);
+      }
+    }
+    return out;
+  }
+
   /** Everything the router needs to route this document's edges. */
   input(): RouteInput {
+    const targets = this.routerTargets();
     return {
       obstacles: this.nodes.map(n => this.obstacle(n.id, n)),
       frames: this.routerFrames(),
+      ...(targets.length > 0 && { targets }),
       edges: this.edges
         .filter(e => this.routed.has(e.id))
         .map(e => this.request(e)),

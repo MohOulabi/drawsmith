@@ -3,6 +3,7 @@
 
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
 import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
+import { backdropIds } from '@drawsmith/core/svg';
 import type { SnapBox, SnapGuide, SnapKind, SnapOptions } from '../../../snap';
 import type { Picture } from '../picture';
 
@@ -27,7 +28,8 @@ export function snapOptions(doc: DiagramDoc): SnapOptions {
  * The boxes that stay still while `moving` (nodes and groups) change:
  * every drawn node and frame except those that move, what they hold, and
  * the frames round them, which are fitted again as they go and would
- * otherwise pull the moving set after themselves.
+ * otherwise pull the moving set after themselves. Backdrops are left out:
+ * a moving backdrop snaps to other boxes, but nothing snaps to one.
  */
 export function stillBoxes(
   picture: Picture,
@@ -36,8 +38,11 @@ export function stillBoxes(
 ): SnapBox[] {
   const set = new Set(moving);
   const out: SnapBox[] = [];
+  const backdrops = backdropIds(doc);
   const skip = (id: Id): boolean =>
-    set.has(id) || ancestors(doc, id).some(a => set.has(a));
+    set.has(id) ||
+    backdrops.has(id) ||
+    ancestors(doc, id).some(a => set.has(a));
   const around = new Set<Id>();
   for (const id of moving) for (const a of ancestors(doc, id)) around.add(a);
   for (const b of picture.geometry.nodes)

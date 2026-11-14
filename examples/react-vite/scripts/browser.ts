@@ -85,6 +85,10 @@ export interface Driver {
   /** The value of an expression in the page, a promise awaited, by value.
    *  Throws when the page throws. */
   evaluate<T>(expression: string): Promise<T>;
+  /** A mouse moved, pressed or let go. A right press the page leaves
+   *  alone opens no menu of the browser's: it is kept shut and reported
+   *  among `errors`, so a check never leaves a menu up that would take
+   *  the presses after it. */
   mouse(
     type: 'move' | 'down' | 'up',
     at: Point,
@@ -185,12 +189,54 @@ export async function missing(engine: Engine): Promise<string | null> {
   return "Playwright's WebKit build not found (from examples/react-vite, `bunx playwright-core install webkit` fetches the build this playwright-core expects)";
 }
 
-export function openBrowser(
+export async function openBrowser(
   engine: Engine,
   options: OpenOptions
 ): Promise<Driver> {
-  return engine === 'chrome' ? openChrome(options) : openWebKit(options);
+  const driver = await (engine === 'chrome'
+    ? openChrome(options)
+    : openWebKit(options));
+  await driver.addInitScript(MENU_GUARD);
+  const press = driver.mouse.bind(driver);
+  driver.mouse = async (type, at, o = {}) => {
+    await press(type, at, o);
+    if (type === 'move' || o.button !== 'right') return;
+    let unhandled = 0;
+    try {
+      unhandled = await driver.evaluate<number>(
+        'window.__drawsmithUnhandledMenus?.splice(0).length ?? 0'
+      );
+    } catch {
+      // A page on its way out has no menu to keep shut.
+    }
+    if (unhandled > 0)
+      driver.errors.push(
+        `a right click at ${Math.round(at.x)}, ${Math.round(at.y)} was handled by nothing on the page; the browser's own menu was kept shut`
+      );
+  };
+  return driver;
 }
+
+/**
+ * Keeps the browser's own context menu shut wherever the page left a right
+ * click alone, and notes each one for the driver to report. Playwright's
+ * WebKit on a Mac shows that menu natively, and it takes every mouse press
+ * after it until it is dismissed, which nothing a check sends can do
+ * reliably; Chrome headless shows none, but a right click nothing handles
+ * is a mistake in a check there too. It listens on the window as the
+ * event bubbles, after every listener on the page's elements; a listener
+ * the page adds to the window later runs after it and sees the event
+ * already prevented, but the driver reports the click among the page's
+ * errors, so a check that relied on that fails all the same.
+ */
+const MENU_GUARD = `(() => {
+  window.__drawsmithUnhandledMenus = [];
+  window.addEventListener('contextmenu', e => {
+    if (!e.isTrusted || e.defaultPrevented) return;
+    e.preventDefault();
+    window.__drawsmithUnhandledMenus.push(e.clientX + ',' + e.clientY);
+  });
+})()`;
 
 // Chrome, over the DevTools protocol.
 

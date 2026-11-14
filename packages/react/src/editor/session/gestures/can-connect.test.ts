@@ -72,13 +72,13 @@ describe('canConnect', () => {
     const { store, editor } = await s.open(DOC, { canConnect });
     const before = store.getState().doc;
     hold(editor, right(editor, 'a'), center(editor, 'c'), 'a');
-    const marks = editor.getOverlay().connect;
-    expect(marks?.refused).toMatchObject({
+    const connect = editor.getOverlay().connect;
+    expect(connect?.refused).toMatchObject({
       id: 'c',
       reason: 'C takes no input',
     });
-    expect(marks?.target).toBe(null);
-    expect(marks?.ports.some(p => p.id === 'c')).toBe(false);
+    expect(connect?.target).toBe(null);
+    expect(connect?.ports.some(p => p.id === 'c')).toBe(false);
     release(editor, center(editor, 'c'));
     expect(store.getState().doc).toBe(before);
     expect(editor.getConnectionRefusal()).toMatchObject({
@@ -98,12 +98,12 @@ describe('canConnect', () => {
       q.to.id !== 'c' || q.to.port === 'top' || q.to.port === 'left';
     const { store, editor } = await s.open(DOC, { canConnect });
     hold(editor, right(editor, 'a'), center(editor, 'c'), 'a');
-    const marks = editor.getOverlay().connect;
-    expect(marks?.ports.filter(p => p.id === 'c').map(p => p.port)).toEqual([
+    const connect = editor.getOverlay().connect;
+    expect(connect?.ports.filter(p => p.id === 'c').map(p => p.port)).toEqual([
       'top',
       'left',
     ]);
-    expect(marks?.refused).toBe(null);
+    expect(connect?.refused).toBe(null);
     release(editor, center(editor, 'c'));
     const added = store.getState().doc.edges.find(e => e.to === 'c');
     expect(added).toMatchObject({ from: 'a', fromPort: 'right' });

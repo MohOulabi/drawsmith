@@ -27,7 +27,9 @@ describe('the corpus, flattened', () => {
     for (const { name, scene } of scenes)
       for (const colors of COLORS)
         for (const colorMode of MODES) {
-          const flat = flattenSvg(svgOf(scene, { colors }), { colorMode });
+          const flat = flattenSvg(svgOf(scene, { colors }), {
+            colors: colorMode,
+          });
           for (const p of checkFlatSvg(flat))
             problems.push(`${name} (${colors}, ${colorMode}): ${p}`);
         }
@@ -38,7 +40,9 @@ describe('the corpus, flattened', () => {
     for (const { name, scene } of scenes)
       for (const colorMode of MODES) {
         const flat = (colors: (typeof COLORS)[number]): string =>
-          flattenSvg(svgOf(scene, { colors, idPrefix: 'd' }), { colorMode });
+          flattenSvg(svgOf(scene, { colors, idPrefix: 'd' }), {
+            colors: colorMode,
+          });
         const system = flat('system');
         expect(flat('page'), name).toBe(system);
         expect(flat(colorMode), name).toBe(system);

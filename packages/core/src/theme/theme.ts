@@ -164,10 +164,10 @@ export interface SequenceTheme {
   stemDash: string;
   /** Half the width of the cross that ends a destroyed lifeline. */
   destroySize: number;
-  /** Height of the person mark drawn for an actor, and the gap under it. */
+  /** Height of the person figure drawn for an actor, and the gap under it. */
   actorHeight: number;
   actorGap: number;
-  /** Line thickness of the person mark. */
+  /** Line thickness of the person figure. */
   actorStrokeWidth: number;
   /** Dash pattern of the rule between a fragment's sections. */
   sectionDash: string;

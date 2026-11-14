@@ -87,7 +87,7 @@ const STATUSES: readonly string[] = [
 ];
 
 /** The switch that turns a step on and off. It takes its own presses
- *  (`data-drawsmith-interactive`), so the canvas never sees them and the
+ *  (`data-drawsmith-own-input`), so the canvas never sees them and the
  *  selection stays as it is; the change is one undo step. */
 function OnSwitch({
   node,
@@ -104,7 +104,7 @@ function OnSwitch({
       role='switch'
       aria-checked={on}
       aria-label={words.enabled(node.label ?? node.id)}
-      data-drawsmith-interactive
+      data-drawsmith-own-input
       data-switch={node.id}
       onClick={() =>
         store.run(patch, { id: node.id, set: { meta: { off: on || null } } })

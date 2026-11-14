@@ -130,9 +130,9 @@ describe('the theme', () => {
     const rules = css.split('}').filter(Boolean);
     expect(rules.map(r => r.slice(0, r.indexOf('{')))).toEqual([
       '[data-x="1"]',
-      ':is(.dark,[data-theme="dark"]) [data-x="1"]',
-      '[data-x="1"]:is(.light,[data-theme="light"])',
-      '[data-x="1"]:is(.dark,[data-theme="dark"])',
+      ':is(.dark,[data-theme="dark"],[data-drawsmith-mode="dark"]) [data-x="1"]',
+      '[data-x="1"]:is(.light,[data-theme="light"],[data-drawsmith-mode="light"])',
+      '[data-x="1"]:is(.dark,[data-theme="dark"],[data-drawsmith-mode="dark"])',
     ]);
     expect(rules[0]).toContain('--drawsmith-teal:#111111;');
     expect(rules[0]).toContain('--drawsmith-selection:#222222;');

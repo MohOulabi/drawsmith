@@ -119,7 +119,7 @@ export async function layout(
 type Tools = Awaited<ReturnType<typeof loadTools>>;
 
 /** The layout and measuring code, loaded only for this command, with the
- *  host's parts and theme as `renderDiagram` would draw with them. */
+ *  host's definitions and theme as `renderDiagram` would draw with them. */
 async function loadTools(given: Context['options']) {
   const [core, svg, text, faces, layoutEntry, validate, mermaid] =
     await Promise.all([

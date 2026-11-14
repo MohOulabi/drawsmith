@@ -604,7 +604,7 @@ try {
   const lightFill = await evaluate<string>(fillOf);
   await evaluate(`(() => {
     const g = document.querySelector('${PLAY} svg > g');
-    g.dataset.mark = 'before';
+    g.dataset.probe = 'before';
     window.__items = g.innerHTML;
     window.__statusBefore = document.querySelector('[data-testid=status]').textContent;
   })()`);
@@ -615,7 +615,7 @@ try {
   const darkFill = await evaluate<string>(fillOf);
   const same = await evaluate<boolean>(`(() => {
     const g = document.querySelector('${PLAY} svg > g');
-    return g.dataset.mark === 'before' && g.innerHTML === window.__items &&
+    return g.dataset.probe === 'before' && g.innerHTML === window.__items &&
       document.querySelector('[data-testid=status]').textContent === window.__statusBefore;
   })()`);
   check(
@@ -1110,7 +1110,7 @@ try {
     `at most ${still.animations} animations running at once over ${still.frames.length} frames`
   );
   await evaluate(
-    `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
+    `document.querySelector('${PLAY} [data-drawsmith-focus][tabindex="0"]').focus()`
   );
   const zoomKey: Key = { key: '+', code: 'Equal', keyCode: 187 };
   const transformNow = `document.querySelector('${PLAY} svg > g').getAttribute('transform')`;
@@ -1196,15 +1196,15 @@ try {
       // Fitted, 200 nodes are too small for their labels to be drawn;
       // drawn anyway, at this size, they still fit.
       const far = await evaluate<string | null>(
-        `document.querySelector('${PLAY} svg').getAttribute('data-far')`
+        `document.querySelector('${PLAY} svg').getAttribute('data-drawsmith-far')`
       );
       await evaluate(
-        `document.querySelector('${PLAY} svg').removeAttribute('data-far')`
+        `document.querySelector('${PLAY} svg').removeAttribute('data-drawsmith-far')`
       );
       const o = await overflowing(PLAY);
       if (far)
         await evaluate(
-          `document.querySelector('${PLAY} svg').setAttribute('data-far', '${far}')`
+          `document.querySelector('${PLAY} svg').setAttribute('data-drawsmith-far', '${far}')`
         );
       check(
         '200 nodes: no label overflows',
@@ -1302,7 +1302,7 @@ try {
     // The 1 key on a focused node shows it at 100%, with its neighbours
     // round it (the middle of a diagram this size may be empty).
     await evaluate(
-      `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
+      `document.querySelector('${PLAY} [data-drawsmith-focus][tabindex="0"]').focus()`
     );
     for (const type of ['down', 'up'] as const)
       await browser.key(type, { key: '1', code: 'Digit1', keyCode: 49 });
@@ -1463,7 +1463,7 @@ try {
       const r = svg.getBoundingClientRect();
       let i = 0;
       const step = () => {
-        if (svg.getAttribute('data-far') === '2' || i++ > 200) return done();
+        if (svg.getAttribute('data-drawsmith-far') === '2' || i++ > 200) return done();
         svg.dispatchEvent(new WheelEvent('wheel', {
           deltaY: 20, ctrlKey: true,
           clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
@@ -1482,7 +1482,7 @@ try {
       const svg = document.querySelector('${PLAY} svg');
       const shown = g => g ? getComputedStyle(g).display : 'absent';
       return {
-        level: svg.getAttribute('data-far') ?? '0',
+        level: svg.getAttribute('data-drawsmith-far') ?? '0',
         marked: shown(svg.querySelector('[data-drawsmith-id="${lone}"][data-drawsmith-kind="node"]')),
         plain: shown(svg.querySelector('[data-drawsmith-kind="node"]:not([data-drawsmith-mark]):not([tabindex="0"])')),
       };
@@ -1508,7 +1508,7 @@ try {
     const BLOCK_AT = FAR_BLOCK_PX / 56;
     const level = () =>
       evaluate<string>(
-        `document.querySelector('${PLAY} svg').getAttribute('data-far') ?? '0'`
+        `document.querySelector('${PLAY} svg').getAttribute('data-drawsmith-far') ?? '0'`
       );
     /** Zooms about the middle of the view with the wheel, a step a frame,
      *  until the zoom is `z`, passing through every zoom between. */
@@ -1548,7 +1548,7 @@ try {
         }
         const far = svg.querySelector('.drawsmith-far');
         const merged = far && getComputedStyle(far).display !== 'none';
-        return (svg.getAttribute('data-far') ?? '0') + (merged ? ' merged' : '') + '\\n' + out.sort().join('\\n');
+        return (svg.getAttribute('data-drawsmith-far') ?? '0') + (merged ? ' merged' : '') + '\\n' + out.sort().join('\\n');
       })()`);
     // Zooming out past every threshold and back gives the same picture,
     // and no frame on the way is long: the merged drawing is made ahead,
@@ -1574,7 +1574,7 @@ try {
             const ch = new MessageChannel();
             ch.port1.onmessage = () => {
               busy.push(performance.now() - start);
-              levels.push(svg.getAttribute('data-far') ?? '0');
+              levels.push(svg.getAttribute('data-drawsmith-far') ?? '0');
             };
             ch.port2.postMessage(0);
             requestAnimationFrame(tick);
@@ -1660,7 +1660,7 @@ try {
         const k = (c.getAttribute('class') || '') + (c.dataset.drawsmithPart ? ':' + c.dataset.drawsmithPart : '') + (c.getAttribute('transform') ? ':moved' : '');
         where[k] = (where[k] || 0) + 1;
       }
-      return { level: svg.getAttribute('data-far'), nodes, elements: shown.length, alone, where: JSON.stringify(where) };
+      return { level: svg.getAttribute('data-drawsmith-far'), nodes, elements: shown.length, alone, where: JSON.stringify(where) };
     })()`);
     check(
       'Fit shows all 2,000 services, merged into under 1,500 elements',
@@ -1675,7 +1675,7 @@ try {
     // The keyboard still walks the nodes: the one with focus is drawn as
     // itself over the merged drawing, with its ring.
     await evaluate(
-      `document.querySelector('${PLAY} [data-focus][tabindex="0"]').focus()`
+      `document.querySelector('${PLAY} [data-drawsmith-focus][tabindex="0"]').focus()`
     );
     const farWalk: string[] = [];
     let farShown = true;
@@ -1694,7 +1694,7 @@ try {
       const at = await evaluate<{ id: string | null; shown: boolean }>(`(() => {
         const el = document.activeElement;
         const item = el?.closest('[data-drawsmith-kind="node"]');
-        return { id: el?.getAttribute('data-focus') ?? null, shown: !!item && getComputedStyle(item).display !== 'none' && item.getBoundingClientRect().width > 0 && !!document.querySelector('${PLAY} .drawsmith-focus-ring') };
+        return { id: el?.getAttribute('data-drawsmith-focus') ?? null, shown: !!item && getComputedStyle(item).display !== 'none' && item.getBoundingClientRect().width > 0 && !!document.querySelector('${PLAY} .drawsmith-focus-ring') };
       })()`);
       farWalk.push(at.id ?? '-');
       farShown &&= at.shown;
@@ -1844,7 +1844,7 @@ try {
   };
   const focusedNode = () =>
     evaluate<string | null>(
-      "document.activeElement?.getAttribute('data-focus') ?? null"
+      "document.activeElement?.getAttribute('data-drawsmith-focus') ?? null"
     );
   // Tab from the editor into the playground's diagram.
   await evaluate("document.querySelector('textarea').focus()");

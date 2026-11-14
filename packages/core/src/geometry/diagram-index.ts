@@ -1,3 +1,4 @@
+import { backdropIds } from '../model/backdrop';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -15,7 +16,7 @@ import {
   edgePathData,
   midpoint,
 } from '../svg/scene/edge-path';
-import { visibility } from '../svg/visibility';
+import { beneathEdges, visibility } from '../svg/visibility';
 import { type BoxIndex, type BoxIndexFactory, packBoxes } from './box-index';
 import {
   boxesTouch,
@@ -167,6 +168,9 @@ interface Entry extends IndexedItem {
    *  box: one per stretch of an edge, so a long edge that bends round
    *  much of the diagram is found only near its line. */
   pieces?: Rect[];
+  /** A backdrop's body: a line or label near the point above it is taken
+   *  before the body the point is inside. */
+  beneath?: boolean;
 }
 
 function grow(r: Rect, d: number): Rect {
@@ -357,8 +361,9 @@ export function createDiagramIndex(
       ? geometry.bounds.y + geometry.bounds.h
       : 0;
 
-  // Built in the scene's paint order: frames (outer first) and collapsed
-  // groups, bands, stems, edges, frame titles, edge labels, nodes.
+  // Built in the scene's paint order: frames (outer first), collapsed
+  // groups and backdrops, bands, stems, edges, frame titles, edge labels,
+  // nodes.
   const frames: Entry[] = [];
   const titles: Entry[] = [];
   const bands: Entry[] = [];
@@ -368,10 +373,16 @@ export function createDiagramIndex(
   const nodes: Entry[] = [];
   const done = new Set<Id>();
 
-  const groups = (doc.groups ?? [])
-    .map((g, i) => ({ g, i, depth: vis.depth.get(g.id) ?? 0 }))
-    .sort((a, b) => a.depth - b.depth || a.i - b.i);
-  for (const { g } of groups) {
+  for (const b of beneathEdges(doc, vis, backdropIds(doc))) {
+    if (b.kind === 'node') {
+      const n = b.node;
+      const box = nodeBoxes.get(n.id);
+      if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
+      done.add(n.id);
+      nodeEntries(n, box, frames);
+      continue;
+    }
+    const g = b.group;
     const box = groupBoxes.get(g.id);
     if (!box || done.has(g.id)) continue;
     done.add(g.id);
@@ -476,7 +487,8 @@ export function createDiagramIndex(
       });
   }
 
-  function nodeEntries(n: DiagramNode, box: NodeBox): void {
+  /** The parts of a node; a backdrop's go into `into`, with the frames. */
+  function nodeEntries(n: DiagramNode, box: NodeBox, into?: Entry[]): void {
     const shape = n.compartments !== undefined ? 'rect' : n.shape;
     const def = options.shapes.get(shape);
     const sw = n.style?.strokeWidth ?? th.nodeStrokeWidth;
@@ -521,13 +533,14 @@ export function createDiagramIndex(
         poly.map(p => ({ x: p.x + box.x, y: p.y + box.y }))
       )
     );
-    nodes.push({
+    (into ?? nodes).push({
       kind: 'node',
       id: n.id,
       part: 'node',
       box: grow(box, half),
       half,
       shape: outlineShape(polygons),
+      ...(into && { beneath: true }),
     });
   }
 
@@ -627,7 +640,7 @@ export function createDiagramIndex(
       for (const i of found) {
         const e = entries[i] as Entry;
         const d = e.shape.distance(p) - e.half;
-        if (d <= 0) return hitOf(i);
+        if (d <= 0) return hitOf(e.beneath && near !== undefined ? near : i);
         if (d < nearest && d <= t) {
           near = i;
           nearest = d;

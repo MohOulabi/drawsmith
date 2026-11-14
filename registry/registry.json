@@ -898,6 +898,7 @@
       "registryDependencies": [
         "@lineweight/context-menu",
         "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
         "@lineweight/swatch-picker",
         "@lineweight/utils"
       ]
@@ -1012,7 +1013,7 @@
       "name": "export-dialog",
       "type": "registry:component",
       "title": "Export dialog",
-      "description": "JSON, Mermaid and SVG in the canvas's colours, and any format a host adds, of the whole diagram or the selection, to download or copy.",
+      "description": "JSON, Mermaid and SVG, and any format a host adds, of the whole diagram or the selection; for a picture the background, the colours, the size and the live states, with a preview of the file and its size; to download or copy.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {

@@ -121,3 +121,108 @@ describe("the import dialog's reader", () => {
     });
   });
 });
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Limits {
+  maxPixels?: number;
+  maxSide?: number;
+}
+interface Choices {
+  background: boolean;
+  colors: 'canvas' | 'light' | 'dark';
+  scale: number;
+  marks: boolean;
+}
+interface ExportModule {
+  DEFAULT_EXPORT_CHOICES: Choices;
+  choicesFor(
+    exporter: { options?: readonly string[] } | undefined,
+    chosen: Choices,
+    canvas: 'light' | 'dark',
+    marked: boolean
+  ): {
+    background: boolean;
+    colorMode: 'light' | 'dark';
+    scale: number;
+    marks: boolean;
+  };
+  pictureSize(
+    box: Box,
+    scale: number
+  ): { units: { w: number; h: number }; pixels: { w: number; h: number } };
+  fitsLimits(box: Box, scale: number, exporter: Limits): boolean;
+  largestFittingScale(box: Box, exporter: Limits): number | null;
+}
+
+describe("the export dialog's choices", () => {
+  const chosen: Choices = {
+    background: false,
+    colors: 'dark',
+    scale: 3,
+    marks: false,
+  };
+
+  it('gives an exporter only the choices it takes, the rest as before', async () => {
+    const { choicesFor, DEFAULT_EXPORT_CHOICES } =
+      await load<ExportModule>('export-dialog.tsx');
+    expect(choicesFor({}, chosen, 'light', true)).toEqual({
+      background: true,
+      colorMode: 'light',
+      scale: 1,
+      marks: true,
+    });
+    expect(
+      choicesFor(
+        { options: ['background', 'colors', 'scale', 'marks'] },
+        chosen,
+        'light',
+        true
+      )
+    ).toEqual({ background: false, colorMode: 'dark', scale: 3, marks: false });
+    // Live states are drawn when the canvas has none to leave out.
+    expect(
+      choicesFor({ options: ['marks'] }, chosen, 'light', false).marks
+    ).toBe(true);
+    // As on the canvas follows the canvas.
+    expect(
+      choicesFor(
+        { options: ['colors'] },
+        { ...chosen, colors: 'canvas' },
+        'dark',
+        false
+      ).colorMode
+    ).toBe('dark');
+    expect(DEFAULT_EXPORT_CHOICES).toEqual({
+      background: true,
+      colors: 'canvas',
+      scale: 2,
+      marks: true,
+    });
+  });
+
+  it('sizes a picture as the SVG writes it and a PNG entry rounds it up', async () => {
+    const { pictureSize } = await load<ExportModule>('export-dialog.tsx');
+    expect(pictureSize({ x: -20, y: -20, w: 300.004, h: 120.5 }, 3)).toEqual({
+      units: { w: 300, h: 120.5 },
+      pixels: { w: 900, h: 362 },
+    });
+  });
+
+  it('names the largest scale within the limits, or none', async () => {
+    const { fitsLimits, largestFittingScale } =
+      await load<ExportModule>('export-dialog.tsx');
+    const box = { x: 0, y: 0, w: 3000, h: 2000 };
+    const png = { maxPixels: 40_000_000, maxSide: 16_384 };
+    expect(fitsLimits(box, 2, png)).toBe(true);
+    expect(fitsLimits(box, 3, png)).toBe(false);
+    expect(largestFittingScale(box, png)).toBe(2);
+    expect(largestFittingScale({ ...box, w: 9000 }, png)).toBe(1);
+    expect(largestFittingScale({ ...box, w: 17_000 }, png)).toBeNull();
+    expect(largestFittingScale(box, {})).toBe(3);
+  });
+});

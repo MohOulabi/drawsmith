@@ -41,6 +41,8 @@ const layouts = [{ name: 'custom:column', run: columnLayout }];
 
 Names are `custom:<name>`; the built-in shapes and commands are always there. Keep each array the same between renders: it is checked and made ready once, and a new one draws again. A list that cannot be used (a definition that is not valid, a built-in name, a name twice) does not draw, and the message names each problem. Nothing is registered anywhere, so two diagrams or editors on a page never share what they were given.
 
+A node with `backdrop: true` is drawn beneath the lines, with the frames, so lines pass over it; layout leaves it where it is. Your own content (`renderNode`) is HTML above the whole drawing and could only hide those lines, so it is never asked for a backdrop: a backdrop is always drawn as its shape and label. Which nodes are backdrops is `backdropIds(doc)` from `@drawsmith/core/svg` (none in a sequence diagram). In the editor, the `setBackdrop` command sends nodes behind the lines and brings them back, and `useElementList` lists backdrops first, as they are painted.
+
 To build your own component, `useDiagramScene({ source })` returns the status, the scene and the warnings, and `<SceneSvg scene={scene} />` (or `<SceneItems>` inside your own `<svg>`) draws it. `drawDiagram` is the same chain with no React.
 
 ## Editing
@@ -63,7 +65,7 @@ function Duplicate() {
 </EditorRoot>;
 ```
 
-`EditorRoot` holds the document's store and gives it to the hooks inside it (`useCommand`, `useSelection`, `useStyle`, `useLayers`, `useViewport`, `useEditorSession` and the rest); `Canvas` is the editing surface. `bindings` on `EditorRoot` replaces or changes the default keys. `createEditor` is the same session with no React. A page that imports only `@drawsmith/react` ships none of this.
+`EditorRoot` holds the document's store and gives it to the hooks inside it (`useCommand`, `useSelection`, `useStyle`, `useElementList`, `useViewport`, `useEditorSession` and the rest); `Canvas` is the editing surface. `bindings` on `EditorRoot` replaces or changes the default keys. `createEditor` is the same session with no React. A page that imports only `@drawsmith/react` ships none of this.
 
 The complete editor (a document bar, a tool rail with the shape palette, an inspector, an element list, a history list, a context menu, a minimap, a zoom control, a command palette, and import and export dialogs) is built only from those hooks, in Lineweight, the design system kept in the repository's `registry/` as a shadcn registry. A host copies it with the shadcn command line and owns it from then on; see `registry/README.md`.
 

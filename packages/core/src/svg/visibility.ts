@@ -1,4 +1,4 @@
-import type { DiagramDoc, DiagramGroup, Id } from '../model/types';
+import type { DiagramDoc, DiagramGroup, DiagramNode, Id } from '../model/types';
 
 /**
  * What of a document is drawn. Sizing and the scene both read this, so they
@@ -92,4 +92,49 @@ export function visibility(doc: DiagramDoc): Visibility {
     edges.add(e.id);
   }
   return { nodes, frames, collapsed, edges, depth };
+}
+
+/** One thing drawn beneath the edges: a group, or a backdrop node. */
+export type Beneath =
+  | { kind: 'group'; group: DiagramGroup }
+  | { kind: 'node'; node: DiagramNode };
+
+/**
+ * The groups of `doc` and the nodes in `backdrops`, in the order they are
+ * painted beneath the edges: by depth, outer first, and at each depth the
+ * groups in `groups` order and then the backdrops in `nodes` order. A
+ * backdrop's depth is that of the group it belongs to, so it lies on that
+ * group's frame and beneath the frames inside it; a backdrop in no group
+ * comes before every group. The scene and the diagram index both follow
+ * this order.
+ * @internal
+ */
+export function beneathEdges(
+  doc: DiagramDoc,
+  vis: Visibility,
+  backdrops: ReadonlySet<Id>
+): Beneath[] {
+  const keyed: { b: Beneath; depth: number; rank: number; i: number }[] = (
+    doc.groups ?? []
+  ).map((group, i) => ({
+    b: { kind: 'group', group },
+    depth: vis.depth.get(group.id) ?? 0,
+    rank: 0,
+    i,
+  }));
+  if (backdrops.size > 0)
+    doc.nodes.forEach((node, i) => {
+      if (!backdrops.has(node.id)) return;
+      const at =
+        node.group === undefined ? undefined : vis.depth.get(node.group);
+      keyed.push({
+        b: { kind: 'node', node },
+        depth: at ?? -1,
+        rank: 1,
+        i,
+      });
+    });
+  return keyed
+    .sort((a, b) => a.depth - b.depth || a.rank - b.rank || a.i - b.i)
+    .map(k => k.b);
 }

@@ -100,11 +100,9 @@ async function pngImage(
   mode: 'light' | 'dark',
   scale: number
 ): Promise<{ native: Image; wasm: Image }> {
-  const native = decodePng(
-    (await renderPng(svg, { colorMode: mode, scale })).png
-  );
+  const native = decodePng((await renderPng(svg, { colors: mode, scale })).png);
   const wasm = decodePng(
-    (await renderWasm(svg, { colorMode: mode, scale, fonts: wasmFonts })).png
+    (await renderWasm(svg, { colors: mode, scale, fonts: wasmFonts })).png
   );
   return { native, wasm };
 }

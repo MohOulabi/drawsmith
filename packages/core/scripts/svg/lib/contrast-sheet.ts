@@ -5,7 +5,12 @@
 // The contrast check reads it beside the corpus.
 import { fromMermaid } from '../../../src/mermaid/index.ts';
 import { PALETTE_KEYS } from '../../../src/model/constants.ts';
-import type { Color, DiagramDoc, HexColor } from '../../../src/model/types.ts';
+import type {
+  Color,
+  DiagramDoc,
+  HexColor,
+  NodeStyle,
+} from '../../../src/model/types.ts';
 
 const FLOW = `flowchart LR
   subgraph outer [Outer frame title]
@@ -135,6 +140,37 @@ function filled(doc: DiagramDoc, c: Color): DiagramDoc {
   };
 }
 
+/** Labels and hollow heads on the backdrop itself, and a frame on it. */
+const ON_BACKDROP = `flowchart LR
+  a[Start] -->|on the backdrop| b([Next])
+  b -.->|dashed on it| c{Check}
+  c --o|round end| f((Round))
+  subgraph inner [A frame on it]
+    d[Inside] -->|in the frame| e[(Store)]
+  end
+  c --> d`;
+
+const FLOW_DOC: DiagramDoc = read(ON_BACKDROP);
+
+/** `doc` drawn over one large backdrop that covers all of it. */
+function onBackdrop(doc: DiagramDoc, style: NodeStyle): DiagramDoc {
+  return {
+    ...doc,
+    nodes: [
+      {
+        id: 'backdrop',
+        x: -2000,
+        y: -2000,
+        w: 6000,
+        h: 6000,
+        backdrop: true,
+        style,
+      },
+      ...doc.nodes,
+    ],
+  };
+}
+
 /** The sheet's diagrams, by name. */
 export function sheetDocs(): { name: string; doc: DiagramDoc }[] {
   const templates: [string, DiagramDoc][] = [
@@ -163,6 +199,25 @@ export function sheetDocs(): { name: string; doc: DiagramDoc }[] {
     for (const c of colours)
       out.push({ name: `sheet/${name}/${c}`, doc: recolour(doc, c) });
   }
+  /* Backdrops under a flowchart: in each colour's own tint, as a solid
+     fill, and translucent hex fills, with edge labels, hollow heads and a
+     frame on them. */
+  for (const c of colours) {
+    out.push({
+      name: `sheet/backdrop/${c}`,
+      doc: onBackdrop(FLOW_DOC, { color: c }),
+    });
+    out.push({
+      name: `sheet/backdrop/filled/${c}`,
+      doc: onBackdrop(FLOW_DOC, { color: c, fill: c }),
+    });
+  }
+  for (const c of SHEET_HEX)
+    for (const alpha of ['40', 'a0'])
+      out.push({
+        name: `sheet/backdrop/glass/${c}${alpha}`,
+        doc: onBackdrop(FLOW_DOC, { fill: `${c}${alpha}` as HexColor }),
+      });
   /* Solid fills on the kinds whose text sits on a node or a frame. */
   for (const [name, doc] of templates.slice(0, 3))
     for (const c of colours)

@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { copyFor, type Lang } from './copy';
 import { DiagramSection } from './diagram-section';
 import { IconsSection } from './icons-section';
-import { Mark } from './mark';
+import { Logo } from './logo';
 import { OpenSection } from './open-section';
 import { PickerSection } from './picker-section';
 import { StatesSection } from './states-section';
@@ -59,7 +59,7 @@ export function App(): React.JSX.Element {
       <TooltipProvider>
         <header className='sticky top-0 z-40 flex h-[60px] items-center gap-6 border-b-(length:--lw-stroke-line) border-ink bg-ground-raised px-6'>
           <span className='flex items-center gap-2.5 text-lead font-semibold leading-none'>
-            <Mark />
+            <Logo />
             {t.title}
           </span>
           <span className='hidden border-s border-rule ps-4 text-ui text-ink-soft sm:inline'>

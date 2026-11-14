@@ -165,6 +165,157 @@ export function overlapPairs(
   return [...out].sort().map(k => k.split('\n') as [string, string]);
 }
 
+/** Two stretches of different edges that run side by side. */
+export interface CloseParallel {
+  a: string;
+  b: string;
+  /** How far apart they are across their direction. */
+  gap: number;
+  /** How far they run beside each other. */
+  length: number;
+}
+
+/**
+ * Stretches of different edges that run the same way beside each other
+ * for more than a unit, closer than `spacing` less half a unit but not on
+ * one line (that is `overlapPairs`' business). Points are rounded to 0.01
+ * as a drawing rounds them. One entry per pair of edges, the closest.
+ */
+export function closeParallels(
+  routes: RoutedEdge[],
+  spacing = 8
+): CloseParallel[] {
+  interface S {
+    id: string;
+    c: number;
+    lo: number;
+    hi: number;
+  }
+  const near = spacing - 0.5;
+  const best = new Map<string, CloseParallel>();
+  for (const horiz of [true, false]) {
+    const segs: S[] = [];
+    for (const r of routes)
+      for (let i = 1; i < r.points.length; i++) {
+        const a = rounded(r.points[i - 1] as Point);
+        const b = rounded(r.points[i] as Point);
+        if (horiz ? a.y !== b.y : a.x !== b.x) continue;
+        const lo = horiz ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+        const hi = horiz ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+        if (hi > lo) segs.push({ id: r.id, c: horiz ? a.y : a.x, lo, hi });
+      }
+    segs.sort((s, t) => s.c - t.c || s.lo - t.lo);
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i] as S;
+      for (let j = i + 1; j < segs.length; j++) {
+        const t = segs[j] as S;
+        const gap = t.c - s.c;
+        if (gap >= near) break;
+        if (gap <= 0.02 || t.id === s.id) continue;
+        const length = Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo);
+        if (length <= 1) continue;
+        const [a, b] = s.id < t.id ? [s.id, t.id] : [t.id, s.id];
+        const key = `${a}\n${b}`;
+        const was = best.get(key);
+        if (!was || gap < was.gap)
+          best.set(key, { a, b, gap: Math.round(gap * 100) / 100, length });
+      }
+    }
+  }
+  return [...best.keys()].sort().map(k => best.get(k) as CloseParallel);
+}
+
+/** Two ends on one side of one box, closer than the spacing. */
+export interface CrowdedEnd {
+  box: string;
+  side: 'right' | 'bottom' | 'left' | 'top';
+  a: string;
+  b: string;
+  gap: number;
+}
+
+/**
+ * Ends of different edges on one side of one box that are closer than
+ * `spacing` less half a unit, on a side whose straight part had room for
+ * every end there at the spacing, with half a gap at each corner. The
+ * side an end uses is the way its first stretch leaves the box (into it
+ * for a frame's edge to what it holds); ends at an exact port are left
+ * out, since their place is given.
+ */
+export function crowdedEnds(
+  input: RouteInput,
+  routes: RoutedEdge[],
+  spacing = 8
+): CrowdedEnd[] {
+  const SIDES = ['right', 'bottom', 'left', 'top'] as const;
+  const things = new Map<string, Box & { outline?: Point[][] }>();
+  for (const o of input.obstacles) things.set(o.id, o);
+  for (const f of input.frames ?? []) things.set(f.id, f);
+  for (const t of input.targets ?? []) things.set(t.id, t);
+  const reqs = new Map(input.edges.map(e => [e.id, e]));
+  const sides = new Map<string, { id: string; at: number }[]>();
+  for (const r of routes) {
+    const e = reqs.get(r.id);
+    const n = r.points.length;
+    if (!e || r.failed || n < 2) continue;
+    for (const end of [0, 1]) {
+      const req = end ? e.to : e.from;
+      const b = things.get(req.id);
+      if (!b || req.port) continue;
+      const p0 = r.points[end ? n - 1 : 0] as Point;
+      const p1 = r.points[end ? n - 2 : 1] as Point;
+      let s = p1.x > p0.x ? 0 : p1.y > p0.y ? 1 : p1.x < p0.x ? 2 : 3;
+      const inside =
+        p1.x > b.x && p1.x < b.x + b.w && p1.y > b.y && p1.y < b.y + b.h;
+      if (inside) s = (s + 2) & 3;
+      const key = `${req.id}\n${s}`;
+      const at = s & 1 ? p0.x : p0.y;
+      const list = sides.get(key);
+      if (list) list.push({ id: r.id, at });
+      else sides.set(key, [{ id: r.id, at }]);
+    }
+  }
+  const out: CrowdedEnd[] = [];
+  for (const [key, list] of [...sides].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0
+  )) {
+    const [id, sv] = key.split('\n') as [string, string];
+    const s = Number(sv);
+    const b = things.get(id) as Box & { outline?: Point[][] };
+    // The straight part of the side: where the outline lies on the box.
+    const line =
+      s === 0 ? b.x + b.w : s === 1 ? b.y + b.h : s === 2 ? b.x : b.y;
+    let lo = s & 1 ? b.x : b.y;
+    let hi = s & 1 ? b.x + b.w : b.y + b.h;
+    if (b.outline) {
+      lo = Number.POSITIVE_INFINITY;
+      hi = Number.NEGATIVE_INFINITY;
+      for (const poly of b.outline)
+        for (const p of poly)
+          if (Math.abs((s & 1 ? p.y : p.x) - line) < 0.01) {
+            lo = Math.min(lo, s & 1 ? p.x : p.y);
+            hi = Math.max(hi, s & 1 ? p.x : p.y);
+          }
+    }
+    if (hi - lo < (list.length + 1) * spacing) continue;
+    list.sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1));
+    for (let i = 1; i < list.length; i++) {
+      const p = list[i - 1] as { id: string; at: number };
+      const q = list[i] as { id: string; at: number };
+      const gap = q.at - p.at;
+      if (p.id !== q.id && gap < spacing - 0.5)
+        out.push({
+          box: id,
+          side: SIDES[s] as CrowdedEnd['side'],
+          a: p.id,
+          b: q.id,
+          gap: Math.round(gap * 100) / 100,
+        });
+    }
+  }
+  return out;
+}
+
 /** Proper crossings between segments of different edges. */
 export function crossings(routes: RoutedEdge[]): number {
   const h: [string, number, number, number][] = [];

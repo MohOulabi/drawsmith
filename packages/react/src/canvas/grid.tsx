@@ -38,7 +38,7 @@ export function useGrid(store: DiagramStore): EditorGrid {
 }
 
 /** Places a drawn grid for a view: the pattern follows the pan and zoom,
- *  its marks stay one pixel wide, and it fades out when cells get small. */
+ *  its ticks stay one pixel wide, and it fades out when cells get small. */
 export function placeGrid(
   layer: SVGElement | null,
   grid: EditorGrid,
@@ -46,19 +46,19 @@ export function placeGrid(
 ): void {
   if (!layer || grid.style === 'none') return;
   const pattern = layer.querySelector('pattern');
-  const mark = layer.querySelector('[data-grid-mark]');
+  const tick = layer.querySelector('[data-drawsmith-grid-tick]');
   const fill = layer.querySelector('rect');
-  if (!pattern || !mark || !fill) return;
+  if (!pattern || !tick || !fill) return;
   const z = view.zoom;
   const half = grid.size / 2;
-  // The pattern's marks sit in the middle of its tile, so they are never
+  // The pattern's ticks sit in the middle of its tile, so they are never
   // cut at its edge; the tile is moved back by half a cell.
   pattern.setAttribute(
     'patternTransform',
     `translate(${view.x} ${view.y}) scale(${z}) translate(${-half} ${-half})`
   );
-  if (grid.style === 'dots') mark.setAttribute('r', String(1 / z));
-  else mark.setAttribute('stroke-width', String(1 / z));
+  if (grid.style === 'dots') tick.setAttribute('r', String(1 / z));
+  else tick.setAttribute('stroke-width', String(1 / z));
   const cell = grid.size * z;
   const fade = Math.min(1, Math.max(0, (cell - FADE_BELOW) / FADE_BELOW));
   fill.setAttribute('opacity', String(fade));
@@ -91,7 +91,7 @@ export function GridLayer(props: {
         >
           {grid.style === 'dots' ? (
             <circle
-              data-grid-mark=''
+              data-drawsmith-grid-tick=''
               cx={half}
               cy={half}
               r={1}
@@ -100,7 +100,7 @@ export function GridLayer(props: {
             />
           ) : (
             <path
-              data-grid-mark=''
+              data-drawsmith-grid-tick=''
               d={`M${half} 0V${grid.size}M0 ${half}H${grid.size}`}
               fill='none'
               stroke='var(--drawsmith-muted)'

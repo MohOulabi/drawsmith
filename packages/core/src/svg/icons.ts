@@ -54,6 +54,16 @@ export interface IconSet {
   has(name: string): boolean;
   /** The glyph for a name the set has; undefined for any other. */
   get(name: string): IconGlyph | undefined;
+  /** What an icon picker shows for the set. Absent: a picker names it as
+   *  it likes. */
+  readonly label?: string | undefined;
+  /** The icon names a picker offers, in order. Absent: none are offered,
+   *  though every name the set has is still drawn. */
+  names?(): readonly string[];
+  /** The sets this one was combined from, in order, so a picker can list
+   *  them apart (`combineIcons` in `@drawsmith/react/edit` sets it).
+   *  Drawing reads only `has` and `get`. */
+  readonly sets?: readonly IconSet[] | undefined;
 }
 
 /** Most paths one glyph may have. */

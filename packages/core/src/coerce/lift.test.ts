@@ -441,3 +441,37 @@ describe('the tree layout, a value added to the closed list of layouts', () => {
     expect(now.notes.map(n => n.code)).toEqual(['lifted-kept-value']);
   });
 });
+
+describe('backdrop, a field added to nodes', () => {
+  const written = {
+    version: 1,
+    nodes: [
+      { id: 'a', x: 0, y: 0, w: 400, h: 300, backdrop: true },
+      { id: 'b' },
+    ],
+    edges: [{ id: 'e', from: 'b', to: 'a' }],
+  };
+  const BEFORE_BACKDROP = { forget: ['node.backdrop'] };
+
+  it('is kept under meta by a release from before it, which draws an ordinary node', () => {
+    const old = asReader(BEFORE_BACKDROP, () => coerceDoc(written));
+    const a = (old.doc.nodes as unknown as Obj[])[0] as Obj;
+    expect(a.backdrop).toBeUndefined();
+    expect(a.meta).toEqual({ $drawsmith: { backdrop: true } });
+  });
+
+  it('comes back through an older release unchanged', () => {
+    const old = asReader(BEFORE_BACKDROP, () => coerceDoc(written));
+    const now = coerceDoc(old.doc);
+    expect(now.doc).toEqual(written);
+    expect(now.notes.map(n => n.code)).toEqual(['lifted-kept-value']);
+  });
+
+  it('drops a value that is not a boolean', () => {
+    const r = coerceDoc({ ...written, nodes: [{ id: 'a', backdrop: 'yes' }] });
+    expect((r.doc.nodes[0] as unknown as Obj).backdrop).toBeUndefined();
+    expect(
+      validateDoc({ ...written, nodes: [{ id: 'a', backdrop: 1 }] }).ok
+    ).toBe(false);
+  });
+});

@@ -19,7 +19,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 
 | Item | What it is |
 | --- | --- |
-| `lineweight` | The tokens (`--lw-*`) for the light theme Galley and the dark theme Lampblack, wired into Tailwind, into the variables shadcn's components read, and into the engine's `--drawsmith-*` colours. |
+| `lineweight` | The tokens (`--lw-*`) for the light mode Galley and the dark mode Lampblack, wired into Tailwind, into the variables shadcn's components read, and into the engine's `--drawsmith-*` colours. |
 | `utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
 | `icons` | The icon set, one module per icon. |
 | `alert`, `breadcrumb`, `button`, `collapsible`, `command`, `context-menu`, `dialog`, `direction`, `dropdown-menu`, `input`, `kbd`, `label`, `menu-styles`, `popover`, `portal-container`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `table`, `tabs`, `toggle-group`, `toggle`, `toolbar`, `tooltip` | The primitives, started from shadcn's own and redrawn. |
@@ -36,7 +36,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `element-list` | `ElementList`, every element as a tree. |
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
-| `export-dialog`, `import-dialog` | `ExportDialog`, `ImportDialog`. |
+| `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
 | `whole-editor` | `Editor`: the shell with every part in place. |
 
@@ -48,7 +48,7 @@ A host that has copied a part can change anything in it. One that only wants to 
 - Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
-- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram.
+- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and fit selection on anything drawn.
 
 ### Slots and states
 
@@ -93,7 +93,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `Inspector` | `inspector` | `data-empty`, `data-multiple` | |
 | `Inspector` | `inspector-heading` | | |
 | `Inspector` | `inspector-title` | | |
-| `Inspector` | `inspector-section` | | `data-section` |
+| `Inspector` | `inspector-section` | `data-kind=frame\|group` (the section of one group or frame) | `data-section` |
 | `Inspector`, `TextField`, `NumberField`, `ChoiceField` | `inspector-field` | `data-mixed`, `data-refused` (text it will not set) | `data-field` |
 | `FieldProblem` | `field-problem` | | |
 | `Inspector` | `shape-picker` | | |
@@ -114,12 +114,13 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ElementList` | `element-list` | | |
 | `ElementList` | `element-count` | | |
 | `ElementList` | `element-tree` | | |
-| `ElementList` | `element-row` | `data-state=open\|closed` (a frame or group), `data-selected`, `data-active`, `data-hidden`, `data-locked`, `data-renaming` | `data-id`, `data-kind` |
+| `ElementList` | `element-row` | `data-state=open\|closed` (a frame or group), `data-selected`, `data-active`, `data-hidden`, `data-locked`, `data-backdrop`, `data-renaming` | `data-id`, `data-kind` |
 | `ElementList` | `element-disclosure` | | |
 | `ElementList` | `element-picture` | | |
 | `ElementList` | `element-name` | | |
 | `ElementList` | `element-toggle` | `data-state=on\|off` | `data-toggle`: `hidden`, `locked` |
 | `ElementList` | `rename` | | |
+| `ElementList` | `element-section` | | |
 | `ElementList` | `drop-line` | | |
 | `ElementList` | `element-empty` | | |
 | `HistoryList` | `history-list` | | |
@@ -136,6 +137,12 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ExportDialog` | `export-body` | `data-busy` | |
 | `ExportDialog` | `export-format` | | |
 | `ExportDialog` | `export-scope` | | |
+| `ExportDialog` | `export-scope-note` | | |
+| `ExportDialog` | `export-option` | | `data-option`: `scope`, `background`, `colors`, `scale`, `marks` |
+| `ExportDialog` | `export-preview` | `data-clear` (the ground left out) | |
+| `ExportDialog` | `export-preview-image` | | |
+| `ExportDialog` | `export-facts` | | |
+| `ExportDialog` | `export-limit` | | |
 | `ExportDialog` | `export-name` | | |
 | `ExportDialog` | `export-text` | | |
 | `ExportDialog` | `export-warnings` | | |

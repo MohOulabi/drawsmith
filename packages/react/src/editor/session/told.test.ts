@@ -139,7 +139,7 @@ describe('the selection in words', () => {
 });
 
 describe('the theme the canvas draws with', () => {
-  it('is the nearest data-theme, else the page class, else light', async () => {
+  it('is the nearest data-drawsmith-mode or data-theme, else the page class, else light', async () => {
     const { editor } = await open();
     expect(editor.getColorMode()).toBe('light');
     document.documentElement.classList.add('dark');
@@ -148,6 +148,10 @@ describe('the theme the canvas draws with', () => {
     expect(editor.getColorMode()).toBe('light');
     host.setAttribute('data-theme', 'dark');
     document.documentElement.classList.replace('dark', 'light');
+    expect(editor.getColorMode()).toBe('dark');
+    // The mode the engine writes on its own roots is read the same way.
+    host.removeAttribute('data-theme');
+    host.setAttribute('data-drawsmith-mode', 'dark');
     expect(editor.getColorMode()).toBe('dark');
   });
 });

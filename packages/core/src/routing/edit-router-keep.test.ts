@@ -346,4 +346,61 @@ describe('an editing router given the picture from before an edit', () => {
       expect(changedIds(g.edges, r.paths())).toEqual([id]);
     }
   });
+
+  it('places the labels of a line being reshaped where they are after the drop', async () => {
+    // A decision whose two ways out are labelled near it.
+    const read = fromMermaid(`flowchart LR
+  cart[Cart] --> checkout[Checkout]
+  checkout --> paid{Paid?}
+  pick[Pick and pack] --> ship[Ship]
+  release[Release stock] --> email[Email buyer]
+  paid -->|yes| pick
+  paid -->|no| release
+`);
+    if (read.status !== 'ok') throw new Error('not read');
+    const sizes = testSizes(read.doc);
+    const out = await layoutDoc(read.doc, sizes, {});
+    if (!out.ok) throw new Error('not laid out');
+    const g = out.geometry;
+    const at = new Map(g.nodes.map(n => [n.id, n]));
+    const doc = {
+      ...read.doc,
+      nodes: read.doc.nodes.map(n => {
+        const b = at.get(n.id);
+        return b ? { ...n, x: b.x, y: b.y } : n;
+      }),
+    };
+    const edge = doc.edges.find(e => e.label === 'no');
+    if (!edge) throw new Error('no labelled edge');
+    const was = g.edges.find(p => p.id === edge.id) as EdgePath;
+    const s = was.points[0] as Point;
+    const e = was.points.at(-1) as Point;
+    const moved: boolean[] = [];
+    // A step put in the line past its label, as a middle handle makes one:
+    // the label stays, and the drop gives what the drag showed.
+    for (const [x, by] of [
+      [620, 16],
+      [620, 30],
+    ] as const) {
+      const r = createEditRouter(doc, g, sizes, {
+        drawn: { doc, boxes: g, paths: g.edges },
+      });
+      const points = [
+        s,
+        { x, y: s.y },
+        { x, y: e.y + by },
+        { x: e.x, y: e.y + by },
+      ];
+      const live = r.labelled(edge.id, points) as EdgePath;
+      r.reshape([{ ...edge, waypoints: points.slice(1, -1) }]);
+      for (let i = 0; i < 50 && !r.step().done; i++);
+      r.settle();
+      const after = r.paths().find(p => p.id === edge.id) as EdgePath;
+      expect(after.points).toEqual(live.points);
+      expect(after.label).toEqual(live.label);
+      moved.push(JSON.stringify(live.label) !== JSON.stringify(was.label));
+      r.commit();
+    }
+    expect(moved).toEqual([false, false]);
+  });
 });

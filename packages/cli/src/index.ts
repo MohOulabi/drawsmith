@@ -5,12 +5,12 @@
 
 import { readFileSync } from 'node:fs';
 import { type Parsed, parseCommandLine, UsageError } from './args';
-import type { RunOptions } from './commands/context';
+import type { CliRunOptions } from './commands/context';
 import { type CliIo, collectInputs } from './files';
 import { Printer } from './printer';
 import { exitCodeOf, type FileReport, jsonReport } from './report';
 
-export type { RunOptions } from './commands/context';
+export type { CliRunOptions } from './commands/context';
 export type { CliIo } from './files';
 export type {
   FileReport,
@@ -82,7 +82,7 @@ function writesToStdout(parsed: Parsed, stdin: boolean): boolean {
 export async function run(
   argv: readonly string[],
   io: CliIo = processIo(),
-  options: RunOptions = {}
+  options: CliRunOptions = {}
 ): Promise<number> {
   const verbose = argv.includes('--verbose');
   const json = argv.includes('--json');
@@ -110,14 +110,14 @@ export async function run(
   }
 }
 
-/** Refuses lists of the host's parts that cannot be used, before any
+/** Refuses lists of the host's definitions that cannot be used, before any
  *  input is read, naming each problem. The engine is loaded only when a
  *  list is given. */
-async function checkParts(options: RunOptions): Promise<void> {
+async function checkParts(options: CliRunOptions): Promise<void> {
   if (!options.shapes && !options.layouts && !options.rules) return;
-  const { partsOf } = await import('@drawsmith/core');
+  const { registriesOf } = await import('@drawsmith/core');
   try {
-    partsOf(options);
+    registriesOf(options);
   } catch (error) {
     throw new UsageError(
       error instanceof Error ? error.message : String(error)
@@ -128,7 +128,7 @@ async function checkParts(options: RunOptions): Promise<void> {
 async function runParsed(
   parsed: Parsed,
   io: CliIo,
-  options: RunOptions
+  options: CliRunOptions
 ): Promise<number> {
   if (parsed.command === 'help') {
     io.stdout(parsed.text);
@@ -139,6 +139,14 @@ async function runParsed(
     return 0;
   }
   await checkParts(options);
+  // A --font-set module wins over the font set given from code.
+  const setModule =
+    parsed.command === 'render' || parsed.command === 'layout'
+      ? parsed.fontSet
+      : undefined;
+  const fontSet = setModule
+    ? await (await import('./font-set')).readFontSet(setModule, io.cwd)
+    : undefined;
 
   const { inputs, unmatched } = await collectInputs(parsed.files, io);
   const stdin = inputs.some(i => i.shown === '-');
@@ -179,7 +187,12 @@ async function runParsed(
     contentOnStdout: toStdout,
   });
   for (const report of unmatched) printer.file(report);
-  const ctx = { io, printer, inputs, options };
+  const ctx = {
+    io,
+    printer,
+    inputs,
+    options: fontSet ? { ...options, fontSet } : options,
+  };
 
   let reports: FileReport[];
   switch (parsed.command) {

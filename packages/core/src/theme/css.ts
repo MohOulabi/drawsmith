@@ -70,7 +70,8 @@ function block(selector: string, vars: [string, string][]): string {
  * The stylesheet published as `@drawsmith/core/theme.css`: light on `:root`
  * (and on `.light` or `[data-theme="light"]`), dark on `.dark` or
  * `[data-theme="dark"]`, so a page switches mode by setting a class on any
- * ancestor of the diagram, followed by the rules that draw the theme's
+ * ancestor of the diagram; the same on `data-drawsmith-mode`, which the
+ * engine writes on its own roots for a mode given as `colors`; followed by the rules that draw the theme's
  * marks, if it has any (see `markCss`). One rule per line, so a diff of
  * the generated file reads well.
  */
@@ -89,8 +90,11 @@ export function themeCss(theme: Theme): string {
   return (
     '/* Drawsmith theme: colours and fonts as CSS variables. Generated from\n' +
     '   the default theme in @drawsmith/core; do not edit by hand. */\n' +
-    lines(':root,\n.light,\n[data-theme="light"]', light) +
-    lines('.dark,\n[data-theme="dark"]', dark) +
+    lines(
+      ':root,\n.light,\n[data-theme="light"],\n[data-drawsmith-mode="light"]',
+      light
+    ) +
+    lines('.dark,\n[data-theme="dark"],\n[data-drawsmith-mode="dark"]', dark) +
     markCss(theme)
   );
 }
@@ -99,8 +103,8 @@ export function themeCss(theme: Theme): string {
  * A theme's variables for the elements `scope` selects (a selector such as
  * `[data-drawsmith-theme="x"]`), so a page can show diagrams in several
  * themes at once. Light is set on the scope itself; dark when the scope or
- * an ancestor has the `dark` class or `data-theme="dark"`, as `theme.css`
- * reads them; light again when the scope itself says so. Each rule outranks
+ * an ancestor has the `dark` class, `data-theme="dark"` or
+ * `data-drawsmith-mode="dark"`, as `theme.css` reads them; light again when the scope itself says so. Each rule outranks
  * the one of `theme.css` on the same element, whatever the order of the two
  * stylesheets. An ancestor saying light inside one saying dark is read as
  * dark. The rules that draw the theme's marks follow, under the same
@@ -111,11 +115,14 @@ export function scopedThemeCss(theme: Theme, scope: string): string {
     ...themeVariables(theme, m),
     ...editorVariables(theme, m),
   ];
-  const dark = ':is(.dark,[data-theme="dark"])';
+  const dark = ':is(.dark,[data-theme="dark"],[data-drawsmith-mode="dark"])';
   return (
     block(scope, [...fontVariables(theme), ...mode('light')]) +
     block(`${dark} ${scope}`, mode('dark')) +
-    block(`${scope}:is(.light,[data-theme="light"])`, mode('light')) +
+    block(
+      `${scope}:is(.light,[data-theme="light"],[data-drawsmith-mode="light"])`,
+      mode('light')
+    ) +
     block(`${scope}${dark}`, mode('dark')) +
     markCss(theme, scope)
   );

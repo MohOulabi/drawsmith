@@ -8,7 +8,7 @@
  * Every value the system has is a custom property here, by what it does:
  * ground, rule, ink, generated, hand and the eight named pigments for
  * colour; stroke, radius, space, type and motion for the rest. Galley is the
- * light theme and Lampblack the dark one. They are chosen as the engine's
+ * light mode and Lampblack the dark one. They are chosen as the engine's
  * own theme.css chooses its modes: light on the root, `.light` or
  * `data-theme="light"`; dark on `.dark` or `data-theme="dark"`, on any
  * ancestor.
@@ -203,7 +203,7 @@
   --drawsmith-violet-on: #191514;
 }
 
-/* ------------------------------------------- the same in both themes */
+/* ------------------------------------------- the same in both modes */
 :root {
   /* stroke: a line's weight says what it is. hair for structure read past
      (rules, frames, input borders); line for everything drawn (outlines,
@@ -268,7 +268,7 @@
 }
 
 /* The shadcn variables, so a component taken from the registry as it comes
-   already wears the system. They are set again wherever a theme is chosen,
+   already wears the system. They are set again wherever a mode is chosen,
    because a variable that names another is worked out where it is set.
    Errors are ink, never a second hue. */
 :root,

@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EditorRoot } from '../parts';
 import {
-  type LayerItem,
+  type ElementListItem,
   MIXED,
   useCommand,
+  useElementList,
   useHistory,
-  useLayers,
   useStyle,
 } from '.';
 import { doc } from './test-root';
@@ -66,8 +66,8 @@ function GroupButton() {
   );
 }
 
-function Rows(props: { items: readonly LayerItem[] }) {
-  const layers = useLayers();
+function Rows(props: { items: readonly ElementListItem[] }) {
+  const list = useElementList();
   return (
     <ul>
       {[...props.items].reverse().map(item => (
@@ -75,7 +75,7 @@ function Rows(props: { items: readonly LayerItem[] }) {
           <button
             type='button'
             aria-pressed={item.selected}
-            onClick={e => layers.select(item.id, { toggle: e.shiftKey })}
+            onClick={e => list.select(item.id, { toggle: e.shiftKey })}
           >
             {item.name}
           </button>
@@ -83,7 +83,7 @@ function Rows(props: { items: readonly LayerItem[] }) {
             <input
               type='checkbox'
               checked={!item.hidden}
-              onChange={() => layers.setHidden(item.id)}
+              onChange={() => list.setHidden(item.id)}
             />
             Show {item.name}
           </label>
@@ -94,8 +94,8 @@ function Rows(props: { items: readonly LayerItem[] }) {
   );
 }
 
-function LayersList() {
-  return <Rows items={useLayers().items} />;
+function ElementRows() {
+  return <Rows items={useElementList().items} />;
 }
 
 const D = doc({
@@ -113,7 +113,7 @@ function App() {
       <UndoButtons />
       <GroupButton />
       <FillPicker />
-      <LayersList />
+      <ElementRows />
     </EditorRoot>
   );
 }

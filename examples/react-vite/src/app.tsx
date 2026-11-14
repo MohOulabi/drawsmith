@@ -189,7 +189,7 @@ export function App({
     <>
       <header className='bar'>
         <div className='brand'>
-          <span className='mark' aria-hidden='true' />
+          <span className='logo' aria-hidden='true' />
           <h1>Drawsmith</h1>
           <span className='tagline'>Mermaid in, a well-drawn diagram out</span>
         </div>

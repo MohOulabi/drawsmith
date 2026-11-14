@@ -4,6 +4,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import type { FontSet } from '@drawsmith/core/font-set';
 import { UsageError } from './args';
 
 /** What `encode` is given: a drawn diagram. */
@@ -23,10 +24,13 @@ export interface EncodeOptions {
   /** For PNG: the colours to resolve an SVG that carries both light and
    *  dark, as `--colors system` writes it. An SVG drawn light or dark keeps
    *  its own. */
-  colorMode: 'light' | 'dark';
+  colors: 'light' | 'dark';
   /** For PNG: fonts to draw with after the bundled ones, as `readFonts`
    *  gives them. */
-  fonts?: readonly (string | Uint8Array)[];
+  fallbackFonts?: readonly (string | Uint8Array)[];
+  /** For PNG: the font set the SVG was drawn with, whose files it draws
+   *  with. */
+  fontSet?: FontSet | undefined;
 }
 
 /** Turns a drawn diagram into file contents. */
@@ -41,8 +45,9 @@ export type RenderPng = (
   svg: string,
   options: {
     scale: number;
-    colorMode: 'light' | 'dark';
-    fonts?: readonly (string | Uint8Array)[];
+    colors: 'light' | 'dark';
+    fallbackFonts?: readonly (string | Uint8Array)[];
+    fontSet?: FontSet;
   }
 ) => Promise<{ png: Uint8Array }>;
 
@@ -76,12 +81,13 @@ export async function loadEncoder(
       'PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --to svg.'
     );
   const run = toPng as RenderPng;
-  return async (drawn, { scale, colorMode, fonts }) =>
+  return async (drawn, { scale, colors, fallbackFonts, fontSet }) =>
     (
       await run(drawn.svg, {
         scale,
-        colorMode,
-        ...(fonts?.length ? { fonts } : {}),
+        colors,
+        ...(fallbackFonts?.length ? { fallbackFonts } : {}),
+        ...(fontSet ? { fontSet } : {}),
       })
     ).png;
 }
@@ -91,7 +97,7 @@ export async function loadEncoder(
 const FONT_TAGS = ['\0\x01\0\0', 'true', 'OTTO', 'ttcf', 'wOFF'];
 
 /**
- * The font files given with `--font`, read against `cwd` and checked to be
+ * The font files given with `--fallback-font`, read against `cwd` and checked to be
  * fonts before anything is drawn: a path for TrueType and OpenType, which
  * the renderer reads itself, and the bytes of a WOFF. A file that cannot
  * be read or is not such a font is a UsageError naming it.

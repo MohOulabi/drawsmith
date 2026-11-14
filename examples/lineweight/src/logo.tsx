@@ -1,8 +1,8 @@
 import * as React from 'react';
 
-/** The mark: a block with a D cut out of it, its stem a node and its bowl
+/** The logo: a block with a D cut out of it, its stem a node and its bowl
  *  one route back to it. */
-export function Mark({ size = 22 }: { size?: number }): React.JSX.Element {
+export function Logo({ size = 22 }: { size?: number }): React.JSX.Element {
   const id = React.useId();
   return (
     <svg width={size} height={size} viewBox='0 0 16 16' aria-hidden='true'>

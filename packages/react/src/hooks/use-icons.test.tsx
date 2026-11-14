@@ -2,9 +2,8 @@
 import type { IconGlyph, IconSet } from '@drawsmith/core/svg';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { IconLibrary } from './context';
 import { doc, withStore } from './test-root';
-import { useIcons } from './use-icons';
+import { combineIcons, useIcons } from './use-icons';
 import { MIXED } from './use-style';
 
 afterEach(cleanup);
@@ -21,29 +20,25 @@ const SERVER = glyph('M2 2h20v8H2z');
 const OTHER_SERVER = glyph('M4 4h16v8H4z');
 const CLOUD = glyph('M6 18h12');
 
-const LIBRARIES: readonly IconLibrary[] = [
+const ICONS: IconSet = combineIcons([
   {
-    id: 'basic',
+    ...set({ server: SERVER, database: glyph('M4 6h16') }),
     label: 'Basic',
-    set: set({ server: SERVER, database: glyph('M4 6h16') }),
-    names: ['server', 'database'],
+    names: () => ['server', 'database'],
   },
-  {
-    id: 'host',
-    // A host set that lists its own names.
-    set: Object.assign(set({ cloud: CLOUD, server: OTHER_SERVER }), {
-      names: () => ['cloud', 'server'],
-    }),
-  },
-  { id: 'bare', set: set({}) },
-];
+  // A host set that lists its own names and has no label.
+  Object.assign(set({ cloud: CLOUD, server: OTHER_SERVER }), {
+    names: () => ['cloud', 'server'],
+  }),
+  set({}),
+]);
 
 const D = doc({
   nodes: [{ id: 'a', icon: 'server' }, { id: 'b' }, { id: 'c', icon: 'cloud' }],
 });
 
 function setup(selection: string[]) {
-  const { store, wrapper } = withStore(D, { iconLibraries: LIBRARIES });
+  const { store, wrapper } = withStore(D, { icons: ICONS });
   store.select(selection);
   const { result } = renderHook(() => useIcons(), { wrapper });
   return { store, result };
@@ -52,11 +47,19 @@ function setup(selection: string[]) {
 describe('useIcons', () => {
   it('lists the sets with their names', () => {
     const { result } = setup([]);
-    expect(result.current.sets.map(s => [s.id, s.label, s.names])).toEqual([
-      ['basic', 'Basic', ['server', 'database']],
-      ['host', 'host', ['cloud', 'server']],
-      ['bare', 'bare', []],
+    expect(result.current.sets.map(s => [s.label, s.names])).toEqual([
+      ['Basic', ['server', 'database']],
+      [undefined, ['cloud', 'server']],
+      [undefined, []],
     ]);
+  });
+
+  it('lists one set that was not combined as itself', () => {
+    const one = set({ server: SERVER });
+    const { wrapper } = withStore(D, { icons: one });
+    const { result } = renderHook(() => useIcons(), { wrapper });
+    expect(result.current.sets.map(s => s.set)).toEqual([one]);
+    expect(result.current.combined).toBe(one);
   });
 
   it('finds a glyph in the first set that has it', () => {

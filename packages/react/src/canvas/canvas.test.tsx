@@ -35,7 +35,7 @@ describe('Canvas', () => {
     const ref = createRef<CanvasHandle>();
     const { container } = render(
       <StrictMode>
-        <Canvas store={store} ref={ref} label='Plan' />
+        <Canvas store={store} ref={ref} title='Plan' />
       </StrictMode>
     );
     await waitFor(() =>
@@ -127,7 +127,7 @@ describe('the grid', () => {
     expect(
       grid?.nextElementSibling?.querySelector('[data-drawsmith-kind]')
     ).not.toBeNull();
-    expect(svg.getAttribute('data-grid')).toBe('lines');
+    expect(svg.getAttribute('data-drawsmith-grid')).toBe('lines');
     const pattern = grid?.querySelector('pattern');
     expect(pattern?.getAttribute('width')).toBe('25');
     act(() =>
@@ -156,6 +156,6 @@ describe('the grid', () => {
       store.run(setGrid, { grid: 'none' });
     });
     expect(container.querySelector('.drawsmith-grid')).toBeNull();
-    expect(svg.hasAttribute('data-grid')).toBe(false);
+    expect(svg.hasAttribute('data-drawsmith-grid')).toBe(false);
   });
 });

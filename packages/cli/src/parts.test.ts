@@ -75,7 +75,7 @@ function world(dir: string): CliIo & { out: () => string; err: () => string } {
   };
 }
 
-describe("a host's parts given to run", () => {
+describe("a host's definitions given to run", () => {
   let dir: string;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'drawsmith-parts-'));

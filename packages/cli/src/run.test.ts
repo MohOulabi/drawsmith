@@ -215,7 +215,10 @@ describe('run', () => {
     const font = join(bundledFontDir(), 'InterArabicFallback-Bold.ttf');
     const io = world(dir);
     expect(
-      await run(['render', 'flow.mmd', '--to', 'png', '--font', font], io)
+      await run(
+        ['render', 'flow.mmd', '--to', 'png', '--fallback-font', font],
+        io
+      )
     ).toBe(0);
     expect([...readFileSync(join(dir, 'flow.png')).subarray(0, 4)]).toEqual([
       0x89, 0x50, 0x4e, 0x47,
@@ -230,11 +233,54 @@ describe('run', () => {
     ] as const) {
       const bad = world(dir);
       expect(
-        await run(['render', 'flow.mmd', '--to', 'png', '--font', given], bad)
+        await run(
+          ['render', 'flow.mmd', '--to', 'png', '--fallback-font', given],
+          bad
+        )
       ).toBe(2);
       expect(bad.err()).toBe(said);
       expect(bad.out()).toBe('');
     }
+  });
+
+  it('takes a font set from a module, and stops at one it cannot use', async () => {
+    writeFileSync(
+      join(dir, 'set.mjs'),
+      'export default { families: [], keys: {}, id: "none" };\n'
+    );
+    writeFileSync(
+      join(dir, 'named.mjs'),
+      'export const fontSet = { families: [], keys: {}, id: "none" };\n'
+    );
+    writeFileSync(join(dir, 'other.mjs'), 'export const size = 3;\n');
+    for (const module of ['set.mjs', 'named.mjs']) {
+      const io = world(dir, { stdin: FLOW });
+      expect(
+        await run(
+          ['render', '-', '--colors', 'light', '--font-set', module],
+          io
+        )
+      ).toBe(0);
+      expect(io.out()).toContain('<svg');
+    }
+    const io = world(dir);
+    expect(await run(['layout', 'flow.mmd', '--font-set', 'set.mjs'], io)).toBe(
+      0
+    );
+    const none = world(dir);
+    expect(
+      await run(['render', 'flow.mmd', '--font-set', 'other.mjs'], none)
+    ).toBe(2);
+    expect(none.err()).toBe(
+      'drawsmith: The module other.mjs exports no font set: export one made with createFontSet from @drawsmith/core/font-set, as its default or as fontSet.\n'
+    );
+    const missing = world(dir);
+    expect(
+      await run(['render', 'flow.mmd', '--font-set', 'nowhere.mjs'], missing)
+    ).toBe(2);
+    expect(missing.err()).toMatch(
+      /^drawsmith: Cannot load the font set nowhere\.mjs: /
+    );
   });
 
   it('draws in a theme given as a file, and stops at one it cannot use', async () => {

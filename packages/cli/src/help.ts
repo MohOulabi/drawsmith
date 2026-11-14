@@ -66,9 +66,14 @@ Options:
       --title <text>      The accessible name of each picture.
       --to <format>       svg (the default) or png.
       --scale <number>    For png: pixels per unit. Default: 1.
-      --font <file>       For png: a TrueType, OpenType or WOFF font to draw
+      --fallback-font <file>
+                          For png: a TrueType, OpenType or WOFF font to draw
                           with after the bundled ones, for Chinese, Japanese
                           or Korean text or a font of your own. Repeatable.
+      --font-set <module> A module whose default export (or fontSet export)
+                          is a font set made with createFontSet: labels are
+                          measured and drawn with its faces, and a PNG
+                          draws with their files.
       --theme <file>      A JSON file of theme overrides: sizes, weights and
                           colours to draw with in place of the defaults, such
                           as {"node": {"fontSize": 16}}.
@@ -151,6 +156,9 @@ Options:
                         a single input is written to standard output.
       --fresh           Ignore the positions in the document and lay out every
                         node again.
+      --font-set <module>
+                        A module whose default export (or fontSet export) is
+                        a font set made with createFontSet, to measure with.
 
 Examples:
   drawsmith layout 'diagrams/**/*.drawsmith.json' --write

@@ -14,7 +14,7 @@ import { BUILTIN_DEFINITIONS, type ShapeBox } from './index';
 
 /** Glyphs with no room inside for a label: junctions, fork and final marks,
  *  interface and robustness markers, the collate bow tie and the star. Their
- *  names belong beside the mark, which is the scene's to place. */
+ *  names belong beside the figure, which is the scene's to place. */
 const GLYPHS = new Set<BuiltinShape>([
   'icon',
   'bar',

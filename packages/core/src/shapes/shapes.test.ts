@@ -92,20 +92,20 @@ describe('the built-in catalogue', () => {
     }
   });
 
-  it('puts every built-in in one of the five palette groups', () => {
-    const groups = new Set(BUILTIN_DEFINITIONS.map(d => d.group));
-    expect([...groups].sort()).toEqual([
+  it('puts every built-in in one of the five palette categories', () => {
+    const categories = new Set(BUILTIN_DEFINITIONS.map(d => d.category));
+    expect([...categories].sort()).toEqual([
       'basic',
       'flowchart',
       'general',
       'state',
       'uml',
     ]);
-    expect(builtin('rect').group).toBe('basic');
-    expect(builtin('delay').group).toBe('flowchart');
-    expect(builtin('final').group).toBe('state');
-    expect(builtin('package').group).toBe('uml');
-    expect(builtin('cloud').group).toBe('general');
+    expect(builtin('rect').category).toBe('basic');
+    expect(builtin('delay').category).toBe('flowchart');
+    expect(builtin('final').category).toBe('state');
+    expect(builtin('package').category).toBe('uml');
+    expect(builtin('cloud').category).toBe('general');
   });
 
   it('is what a new registry holds', () => {

@@ -224,7 +224,10 @@ describe('one step in paint order', () => {
       'c',
       'k',
     ]);
-    expect(pure(FRAMES, sendBackward, { ids: ['a'] }).ops).toEqual([]);
+    // At the back already: one more press sends it behind the lines.
+    expect(pure(FRAMES, sendBackward, { ids: ['a'] }).ops).toEqual([
+      { op: 'update', id: 'a', set: { backdrop: true } },
+    ]);
     undoable(FRAMES, sendBackward, {}, ['b']);
   });
 

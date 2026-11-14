@@ -103,7 +103,7 @@ describe('sequence diagrams', () => {
     expect(outline?.stroke).toBe('var(--drawsmith-amber)');
   });
 
-  it('draws an actor as a person mark above its name, with no box', () => {
+  it('draws an actor as a person figure above its name, with no box', () => {
     const actor = items('user').find(i => i.part === 'node');
     const paths = flat(actor?.elements ?? []).filter(
       (e): e is ScenePath => e.type === 'path'

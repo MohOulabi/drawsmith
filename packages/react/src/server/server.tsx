@@ -34,7 +34,7 @@ import type { PreparedDiagram } from '../diagram/use-diagram-scene';
  * Options for drawing on a server: the drawing's (see `ShowingOptions`).
  * Give `Diagram` the same theme, font set and `stackLeaves`, which the
  * fingerprint holds, so it knows the drawing made here as its own. The
- * host's own parts and functions (`shapes`, `layouts`, `icons`,
+ * host's own definitions and functions (`shapes`, `layouts`, `icons`,
  * `nodeSize`, `transformScene`) are used here and not sent: the browser
  * shows the drawing as made here, and a host gives `Diagram` the same ones
  * for the drawings it makes later. `colors: 'system'` also prepares the
@@ -110,14 +110,14 @@ export async function prepareDiagram(
 
 /** Props of `ServerDiagram`: those of `Diagram` that a server can send,
  *  which leaves out the callbacks and the ref, every drawing option, and
- *  the host's marks. The host's own parts and functions are drawn with
+ *  the host's marks. The host's own definitions and functions are drawn with
  *  here and not sent to the browser; see `PrepareDiagramOptions`. Marks
  *  are sent as they stand (a store is read once), written on the server's
  *  markup as `data-drawsmith-mark` and drawn by the theme's stylesheet, so
  *  the first paint shows them and hydration finds what was drawn. */
 export type ServerDiagramProps = Pick<
   DiagramProps,
-  'source' | 'doc' | 'mode' | 'interactive' | 'className' | 'style' | 'label'
+  'source' | 'doc' | 'mode' | 'interactive' | 'className' | 'style' | 'title'
 > &
   PrepareDiagramOptions &
   MarkOptions;
@@ -144,7 +144,7 @@ export async function ServerDiagram(
     interactive,
     className,
     style,
-    label,
+    title,
     marks: givenMarks,
     ...options
   } = props;
@@ -152,7 +152,7 @@ export async function ServerDiagram(
   const prepared = await prepareDiagram(input, options);
   const marks = marksOf(givenMarks);
   // What the fingerprint holds and the page can take goes to the browser;
-  // the host's parts and functions stay here.
+  // the host's definitions and functions stay here.
   const { colors, theme, stackLeaves, fontSet } = options;
   const sent: DiagramProps = {
     ...(source !== undefined ? { source } : {}),
@@ -161,7 +161,7 @@ export async function ServerDiagram(
     ...(interactive !== undefined ? { interactive } : {}),
     ...(className !== undefined ? { className } : {}),
     ...(style !== undefined ? { style } : {}),
-    ...(label !== undefined ? { label } : {}),
+    ...(title !== undefined ? { title } : {}),
     ...(colors !== undefined ? { colors } : {}),
     ...(theme !== undefined ? { theme } : {}),
     ...(stackLeaves !== undefined ? { stackLeaves } : {}),
@@ -195,7 +195,7 @@ export interface StaticDiagramProps extends PrepareDiagramOptions, MarkOptions {
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram. */
-  label?: string;
+  title?: string;
 }
 
 /**
@@ -212,7 +212,7 @@ export async function StaticDiagram(
     doc,
     className: _c,
     style: _s,
-    label: _l,
+    title: _t,
     marks,
     ...options
   } = props;
@@ -236,7 +236,7 @@ export async function StaticDiagram(
             : 'drawsmith-static'
         }
         style={root}
-        data-theme={colorMode}
+        data-drawsmith-mode={colorMode}
         data-drawsmith-theme={own?.scope}
         data-drawsmith-status={p.status}
       >
@@ -256,7 +256,7 @@ export async function StaticDiagram(
           : 'drawsmith-static'
       }
       style={root}
-      data-theme={colorMode}
+      data-drawsmith-mode={colorMode}
       data-drawsmith-theme={own?.scope}
       data-drawsmith-status='ok'
     >
@@ -267,7 +267,7 @@ export async function StaticDiagram(
         className='drawsmith-diagram'
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         role='img'
-        aria-label={props.label ?? p.scene.title}
+        aria-label={props.title ?? p.scene.title}
         aria-describedby={`${id}-desc`}
         style={{
           display: 'block',

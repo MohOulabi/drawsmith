@@ -2,7 +2,7 @@
 
 import type { HistoryStep as EngineStep } from '@drawsmith/core/edit';
 import {
-  stepTitle,
+  stepLabel,
   useAbilities,
   useHistory,
   useLabels,
@@ -23,7 +23,7 @@ export interface HistoryStep {
   /** Unique among the steps. */
   readonly id: string;
   /** What the step did, in a few words. */
-  readonly title: React.ReactNode;
+  readonly label: React.ReactNode;
   /** A line under it: who and when, say. */
   readonly note?: React.ReactNode;
   /** Whether the step was undone and can be redone. */
@@ -47,9 +47,9 @@ export interface HistoryListProps
   /** Classes for every row, after its own: read its state from its
    *  `data-*` attributes (`data-[current]:`, `data-[undone]:`). */
   rowClassName?: string;
-  /** What a row of the editor's own history shows as its title, in place
-   *  of the step's name in the editor's words; its mark and its note stay.
-   *  A host's `steps` carry titles of their own. */
+  /** What a row of the editor's own history shows as its label, in place
+   *  of the step's name in the editor's words; its glyph and its note
+   *  stay. A host's `steps` carry labels of their own. */
   renderRow?: (row: HistoryRow, state: HistoryRowState) => React.ReactNode;
 }
 
@@ -57,8 +57,8 @@ export interface HistoryListProps
 export interface HistoryRow {
   /** The step, or null for the row before every step kept. */
   readonly step: EngineStep | null;
-  /** Its title in the editor's words. */
-  readonly title: string;
+  /** Its label in the editor's words. */
+  readonly label: string;
 }
 
 /** How a history row stands, for `renderRow`. Each that holds is also on
@@ -89,12 +89,12 @@ interface Entry {
   readonly place: Place;
   /** Whether the document stands just after this row. */
   readonly here: boolean;
-  readonly title: string;
+  readonly label: string;
 }
 
-/** The mark at the start of a row: the place now in ink, steps before it
+/** The glyph at the start of a row: the place now in ink, steps before it
  *  as hairline squares, steps undone as dashed ones. */
-function Mark({ place }: { place: Place }): React.JSX.Element {
+function PlaceGlyph({ place }: { place: Place }): React.JSX.Element {
   return (
     <span
       aria-hidden='true'
@@ -110,7 +110,7 @@ function Mark({ place }: { place: Place }): React.JSX.Element {
   );
 }
 
-/** The mark of a host's own row. */
+/** The glyph of a host's own row. */
 function HostRow({
   step,
   onJump,
@@ -131,7 +131,7 @@ function HostRow({
       )}
     >
       <span className='mt-[5px]'>
-        <Mark place={step.undone ? 'redoable' : 'undoable'} />
+        <PlaceGlyph place={step.undone ? 'redoable' : 'undoable'} />
       </span>
       <span className={cn(step.undone ? 'text-generated-ink' : 'text-ink')}>
         {onJump ? (
@@ -140,10 +140,10 @@ function HostRow({
             className='cursor-pointer rounded-soft text-start outline-none hover:text-hand-ink focus-visible:focus-ring'
             onClick={() => onJump(step.id)}
           >
-            {step.title}
+            {step.label}
           </button>
         ) : (
-          step.title
+          step.label
         )}
       </span>
       <span
@@ -160,8 +160,8 @@ function HostRow({
  * The history list, for the lists column under the element list, newest
  * first: the steps you undid above the diagram as it is now, in a quieter
  * tone, the step the diagram stands at marked, and the earlier steps
- * below it, down to the diagram as it was opened. Each step is titled in
- * the editor's words (`stepTitle`), and a press on a row, or Enter on it,
+ * below it, down to the diagram as it was opened. Each step is labelled in
+ * the editor's words (`stepLabel`), and a press on a row, or Enter on it,
  * takes the diagram there in one change. It is one tab stop: Up and Down
  * move between rows, Home and End go to the ends, and the row reached is
  * said. Only the rows in view are in the page. When the history limit has
@@ -195,24 +195,24 @@ export function HistoryList({
 
   const rows = React.useMemo<Entry[]>(() => {
     const out: Entry[] = [];
-    const title = (s: EngineStep) => stepTitle(s.name, labels);
+    const labelOf = (s: EngineStep) => stepLabel(s.name, labels);
     for (let i = redoSteps.length - 1; i >= 0; i--) {
       const step = redoSteps[i] as EngineStep;
-      out.push({ step, place: 'redoable', here: false, title: title(step) });
+      out.push({ step, place: 'redoable', here: false, label: labelOf(step) });
     }
     undoSteps.forEach((step, i) => {
       out.push({
         step,
         place: i === 0 ? 'now' : 'undoable',
         here: i === 0,
-        title: title(step),
+        label: labelOf(step),
       });
     });
     out.push({
       step: null,
       place: undoSteps.length === 0 ? 'now' : 'start',
       here: undoSteps.length === 0,
-      title: dropped > 0 ? words.historyEarliest : words.historyStart,
+      label: dropped > 0 ? words.historyEarliest : words.historyStart,
     });
     return out;
   }, [undoSteps, redoSteps, dropped, labels, words]);
@@ -261,7 +261,7 @@ export function HistoryList({
     setActive(i);
     if (readOnly) return;
     if (!row.here) history.goTo(row.step ? row.step.id : null);
-    setSaid(words.historyWent(row.title));
+    setSaid(words.historyWent(row.label));
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -381,19 +381,19 @@ export function HistoryList({
                 style={{ top: i * rowHeight, height: rowHeight }}
                 onClick={() => jump(i)}
               >
-                <Mark place={row.here ? 'now' : row.place} />
+                <PlaceGlyph place={row.here ? 'now' : row.place} />
                 <span
                   data-slot='history-title'
                   className='min-w-0 flex-1 truncate'
                 >
                   {renderRow?.(
-                    { step: row.step, title: row.title },
+                    { step: row.step, label: row.label },
                     {
                       current: row.here,
                       undone: row.place === 'redoable',
                       active: i === at,
                     }
-                  ) ?? row.title}
+                  ) ?? row.label}
                 </span>
                 {row.here || row.place === 'redoable' ? (
                   <span

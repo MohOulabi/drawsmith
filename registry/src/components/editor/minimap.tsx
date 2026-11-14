@@ -1,7 +1,12 @@
 'use client';
 
 import type { Geometry } from '@drawsmith/core';
-import { useEditorSession, useViewport } from '@drawsmith/react/edit';
+import { backdropIds } from '@drawsmith/core/svg';
+import {
+  useDiagramStore,
+  useEditorSession,
+  useViewport,
+} from '@drawsmith/react/edit';
 import * as React from 'react';
 import { useEditorLabels } from '@/components/editor/labels';
 import { CloseIcon } from '@/components/icons/close';
@@ -70,7 +75,7 @@ function watchTheme(element: Element, onChange: () => void): () => void {
   for (let el = element.parentElement; el; el = el.parentElement)
     watch.observe(el, {
       attributes: true,
-      attributeFilter: ['class', 'data-theme', 'style'],
+      attributeFilter: ['class', 'data-theme', 'data-drawsmith-mode', 'style'],
     });
   const query =
     typeof matchMedia === 'function'
@@ -83,11 +88,14 @@ function watchTheme(element: Element, onChange: () => void): () => void {
   };
 }
 
-/** Draws `g` into a 2D context: frames as hairlines, edges as faint
- *  lines, nodes as small filled boxes, each kind as one path. */
+/** Draws `g` into a 2D context: backdrops as filled boxes beneath
+ *  everything, frames as hairlines, edges as faint lines, nodes as small
+ *  filled boxes, each kind as one path, so lines show over backdrops as
+ *  they do on the canvas. */
 function drawGeometry(
   ctx: CanvasRenderingContext2D,
   g: Geometry,
+  backdrops: ReadonlySet<string>,
   m: Mapping,
   colors: Colors,
   ratio: number,
@@ -105,6 +113,17 @@ function drawGeometry(
     m.y * ratio
   );
   const hair = 1 / m.scale;
+  const boxes = (behind: boolean): void => {
+    ctx.beginPath();
+    for (const b of g.nodes)
+      if (backdrops.has(b.id) === behind) ctx.rect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = colors.nodeFill;
+    ctx.fill();
+    ctx.lineWidth = hair;
+    ctx.strokeStyle = colors.node;
+    ctx.stroke();
+  };
+  if (backdrops.size > 0) boxes(true);
   if (g.groups.length) {
     ctx.beginPath();
     for (const b of g.groups) ctx.rect(b.x, b.y, b.w, b.h);
@@ -124,13 +143,7 @@ function drawGeometry(
     ctx.strokeStyle = colors.edge;
     ctx.stroke();
   }
-  ctx.beginPath();
-  for (const b of g.nodes) ctx.rect(b.x, b.y, b.w, b.h);
-  ctx.fillStyle = colors.nodeFill;
-  ctx.fill();
-  ctx.lineWidth = hair;
-  ctx.strokeStyle = colors.node;
-  ctx.stroke();
+  boxes(false);
 }
 
 /** What `Minimap` takes. */
@@ -165,6 +178,7 @@ export function Minimap({
 }: MinimapProps): React.JSX.Element {
   const words = useEditorLabels();
   const editor = useEditorSession();
+  const store = useDiagramStore();
   const view = useViewport();
   const [own, setOwn] = React.useState(true);
   const open = given ?? own;
@@ -221,7 +235,16 @@ export function Minimap({
         ctx.clearRect(0, 0, el.width, el.height);
         return;
       }
-      drawGeometry(ctx, g, mapping.current, colors, ratio, width, height);
+      drawGeometry(
+        ctx,
+        g,
+        backdropIds(store.getState().doc),
+        mapping.current,
+        colors,
+        ratio,
+        width,
+        height
+      );
     };
     const later = () => {
       if (!pending) pending = requestAnimationFrame(draw);
@@ -239,7 +262,7 @@ export function Minimap({
       offTheme();
       if (pending) cancelAnimationFrame(pending);
     };
-  }, [open, editor, width, height, placeFrame]);
+  }, [open, editor, store, width, height, placeFrame]);
 
   // The outline follows the view outside React.
   React.useLayoutEffect(() => {

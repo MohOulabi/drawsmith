@@ -1,4 +1,5 @@
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
+import { backdropIds } from '../../model/backdrop';
 import { layoutOf } from '../../model/layout-of';
 import type {
   ArrowHead,
@@ -12,9 +13,14 @@ import type {
   Point,
   Routing,
 } from '../../model/types';
+import {
+  flattenPath,
+  insideOutline,
+  type OutlinePolygon,
+} from '../../shapes/outline';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { withCorners } from '../../shapes/with-corners';
-import { isHexColor } from '../../theme/color';
+import { alphaOf, isHexColor } from '../../theme/color';
 import {
   DEFAULT_THEME,
   type FixedInk,
@@ -34,7 +40,7 @@ import type {
 } from '../measure/measure';
 import type { TextBlock, TextFont } from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
-import { visibility } from '../visibility';
+import { beneathEdges, visibility } from '../visibility';
 import { headInset, headPaths, headScale } from './arrows';
 import {
   BACKGROUND,
@@ -120,8 +126,12 @@ interface Ctx {
   edge: ColorResolver;
   frame: ColorResolver;
   fonts: Theme['fonts'];
-  /** Frames as drawn, innermost last for each point, with their fill. */
-  frames: { rect: Rect; depth: number; fill: string }[];
+  /** What text and arrowheads may lie on, in paint order: frames,
+   *  backdrops and sequence bands. */
+  surfaces: Surface[];
+  /** The ink for text on a backing mixed over a translucent backdrop, by
+   *  the backing as written. */
+  mixedInk: Map<string, string>;
   background: string;
   extent: Extent;
   /** Every node by id, the first holder of an id winning. */
@@ -244,13 +254,142 @@ function lines(
   return out;
 }
 
-/** The fill behind a point: the innermost frame holding it, or the
- *  background. */
-function behind(ctx: Ctx, p: Point): string {
-  let best: { depth: number; fill: string } | undefined;
-  for (const f of ctx.frames)
-    if (contains(f.rect, p) && (!best || f.depth >= best.depth)) best = f;
-  return best?.fill ?? ctx.background;
+/**
+ * Something drawn beneath the edges that a label backing or a hollow
+ * arrowhead takes its colour from. A frame or a band is its rectangle; a
+ * backdrop is its outline, with no fill when its shape draws none (what is
+ * beneath shows through) and a translucent fill when its colour has alpha.
+ */
+interface Surface {
+  rect: Rect;
+  /** The fill as drawn; absent when nothing is filled. */
+  fill?: string;
+  /** Backdrops: the outline, in canvas units. */
+  outline?: OutlinePolygon[];
+  /** Backdrops with a translucent hex fill: the fill without its alpha,
+   *  how much of it covers what is beneath, in per cent, and the ink text
+   *  on the fill takes (as a node's own label on it does), if any. */
+  blend?: { color: string; percent: number; ink?: string };
+}
+
+/**
+ * The fill behind a point: the topmost surface drawn there, or the
+ * background. A frame holds `p` by its rectangle; a backdrop holds `q`
+ * (by default `p`) by its outline, lets what is beneath show through
+ * where it has no fill, and is mixed over it where its fill is
+ * translucent, as the drawing composites it.
+ */
+function behind(ctx: Ctx, p: Point, q: Point = p): string {
+  return beneath(ctx, ctx.surfaces.length, p, q);
+}
+
+/** `behind`, looking only at the surfaces before `end`. */
+function beneath(ctx: Ctx, end: number, p: Point, q: Point): string {
+  for (let i = end - 1; i >= 0; i--) {
+    const s = ctx.surfaces[i] as Surface;
+    if (!s.outline) {
+      if (contains(s.rect, p)) return s.fill ?? ctx.background;
+      continue;
+    }
+    if (!contains(s.rect, q) || !insideOutline(s.outline, q)) continue;
+    if (s.blend) {
+      const mixed = `color-mix(in srgb, ${s.blend.color} ${s.blend.percent}%, ${beneath(ctx, i, p, q)})`;
+      if (s.blend.ink !== undefined) ctx.mixedInk.set(mixed, s.blend.ink);
+      return mixed;
+    }
+    if (s.fill !== undefined) return s.fill;
+  }
+  return ctx.background;
+}
+
+/** A hex colour without its alpha, as `#rrggbb`. */
+function opaque(hex: string): string {
+  const h = hex.slice(1);
+  if (h.length <= 4)
+    return `#${h
+      .slice(0, 3)
+      .split('')
+      .map(c => c + c)
+      .join('')}`;
+  return `#${h.slice(0, 6)}`;
+}
+
+/** Path data as polygons moved to `box`; none when it cannot be read. */
+function placedOutline(d: string, box: Rect): OutlinePolygon[] {
+  return flattenPath(d).map(poly =>
+    poly.map(pt => ({ x: pt.x + box.x, y: pt.y + box.y }))
+  );
+}
+
+/**
+ * What a backdrop node is to what lies on it: its outline with its fill,
+ * or, for a shape whose outline is not filled, the filled parts it draws
+ * (none at all for a shape that fills nothing, so what is beneath shows
+ * through).
+ */
+function backdropSurfaces(
+  ctx: Ctx,
+  node: DiagramNode,
+  box: Rect,
+  text: NodeText | undefined
+): Surface[] {
+  const def = ctx.shapes.get(
+    node.compartments !== undefined ? 'rect' : (text?.shape ?? node.shape)
+  );
+  const style = node.style ?? {};
+  const color: Color =
+    style.color ?? ctx.branch.get(node.id) ?? ctx.theme.node.color;
+  const body: Surface = { rect: box };
+  const fill = style.fill;
+  if (fill !== undefined && isHexColor(fill) && alphaOf(fill) < 1) {
+    const a = alphaOf(fill);
+    const ink = inkOnFill(ctx.theme, fill)?.ink;
+    if (a > 0)
+      body.blend = {
+        color: opaque(fill),
+        percent: Math.round(a * 1000) / 10,
+        ...(ink !== undefined && { ink }),
+      };
+  } else body.fill = fill ? ctx.node.solid(fill) : ctx.node.soft(color);
+  const paint = def.outlinePaint ?? 'body';
+  let outline: OutlinePolygon[] = [];
+  const parts: string[] = [];
+  try {
+    outline = placedOutline(def.outline(box.w, box.h, node), box);
+    if (paint !== 'body')
+      for (const part of def.parts?.(box.w, box.h, node) ?? [])
+        if (part.type === 'path' && part.paint === 'body') parts.push(part.d);
+  } catch {
+    // A host shape that fails is drawn as a rectangle.
+    outline = [];
+  }
+  if (outline.length === 0)
+    outline = [
+      [
+        { x: box.x, y: box.y },
+        { x: box.x + box.w, y: box.y },
+        { x: box.x + box.w, y: box.y + box.h },
+        { x: box.x, y: box.y + box.h },
+      ],
+    ];
+  if (paint === 'body') return [{ ...body, outline }];
+  if (paint === 'ink' || paint === 'solid')
+    return [{ rect: box, outline, fill: ctx.node.solid(color) }];
+  return parts
+    .map(d => ({ ...body, outline: placedOutline(d, box) }))
+    .filter(sf => sf.outline.length > 0);
+}
+
+/** A point a little way from `a` towards `b`: where a hollow arrowhead at
+ *  `a` is drawn, to tell which side of a backdrop's outline it is on. */
+function stepTowards(a: Point, b: Point | undefined): Point {
+  if (!b) return a;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d === 0) return a;
+  const k = Math.min(d, 3) / d;
+  return { x: a.x + dx * k, y: a.y + dy * k };
 }
 
 /** The backing of an edge's label over `ground`: the ground itself, so
@@ -289,6 +428,8 @@ const PALETTE_VAR = /^var\(--drawsmith-([a-z]+)\)$/;
  *  as a solid fill, on a highlighted band or a frame), the ink that reads
  *  on that fill; otherwise `fallback`. */
 function inkBehind(ctx: Ctx, backing: string, fallback: string): string {
+  const mixed = ctx.mixedInk.get(backing);
+  if (mixed !== undefined) return mixed;
   if (isHexColor(backing))
     return inkOnFill(ctx.theme, backing)?.ink ?? fallback;
   const key = PALETTE_VAR.exec(backing)?.[1];
@@ -311,8 +452,7 @@ function frameItem(
   ctx: Ctx,
   group: DiagramGroup,
   box: Rect,
-  text: GroupText | undefined,
-  depth: number
+  text: GroupText | undefined
 ): [SceneItem, SceneItem?] {
   const th = ctx.theme.frame;
   const style = group.style ?? {};
@@ -322,7 +462,7 @@ function frameItem(
     ? ctx.frame.solid(style.fill)
     : ctx.frame.faint(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
-  ctx.frames.push({ rect: box, depth, fill });
+  ctx.surfaces.push({ rect: box, fill });
   grow(ctx.extent, box);
   const elements: SceneElement[] = [
     {
@@ -508,10 +648,18 @@ function edgeItems(
       dirs.start,
       scale,
       color,
-      behind(ctx, first),
+      behind(ctx, first, stepTowards(first, points[1])),
       sw
     ),
-    ...headPaths(heads.to, last, dirs.end, scale, color, behind(ctx, last), sw),
+    ...headPaths(
+      heads.to,
+      last,
+      dirs.end,
+      scale,
+      color,
+      behind(ctx, last, stepTowards(last, points[points.length - 2])),
+      sw
+    ),
   ];
   const items: SceneItem[] = [
     { kind: 'edge', id: edge.id, part: 'edge', elements },
@@ -628,7 +776,7 @@ function nodeItem(
     style.color ?? owner?.style?.color ?? ctx.branch.get(node.id) ?? th.color;
   const stroke = ctx.node.solid(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
-  const actor = text?.mark === 'actor';
+  const actor = text?.figure === 'actor';
   /* A bar is narrow, so its corners stay small: rounded like a node's they
      would turn a short bar into a circle. Every other corner is the
      outline's, from the registry's corner scale. */
@@ -640,7 +788,7 @@ function nodeItem(
         }
       : node;
   const shape = shapeElements(def, drawn, box, {
-    /* An actor is its person mark and its name, with no box. */
+    /* An actor is its person figure and its name, with no box. */
     fill: actor
       ? 'none'
       : style.fill
@@ -756,7 +904,7 @@ function nodeItem(
       });
     } else if (text.placement === 'below') {
       const top = box.y + box.h + th.besideGap;
-      /* Below the mark the label sits on the canvas, not on the fill. */
+      /* Below the figure the label sits on the canvas, not on the fill. */
       const onCanvas = style.textColor ? ink : INK;
       elements.push(
         ...lines(label, box.x + box.w / 2, top, 'middle', onCanvas)
@@ -813,8 +961,8 @@ function nodeItem(
   }
   /* Every line of text drawn here is the node's label, for a mark's
      text colour: on its fill, or on the canvas when it is drawn under a
-     mark, a glyph or an actor's figure. An actor's box is drawn as nothing, so a mark must
-     not draw it either. */
+     shape's figure, an icon or an actor's figure. An actor's box is
+     drawn as nothing, so a mark must not draw it either. */
   const onCanvas =
     actor ||
     (def.name === 'icon' && text?.icon !== undefined) ||
@@ -874,7 +1022,7 @@ function stemElements(
 }
 
 /**
- * The person mark of an actor whose icon set has no `user` glyph: a stick
+ * The person figure of an actor whose icon set has no `user` glyph: a stick
  * figure centred at the top of the header, in the lifeline's colour, with
  * its name below (sizing keeps the room; see `../icons.ts`).
  */
@@ -1037,7 +1185,7 @@ function fragmentDrawing(
     const fill = style.fill
       ? ctx.node.solid(style.fill)
       : ctx.node.faint(color);
-    ctx.frames.push({ rect: box, depth: 1000 + ctx.frames.length, fill });
+    ctx.surfaces.push({ rect: box, fill });
     const item: SceneItem = {
       kind: 'node',
       id: node.id,
@@ -1198,7 +1346,8 @@ function draw(
     edge: colors(theme, theme.node.color),
     frame: colors(theme, theme.frame.color),
     fonts: theme.fonts,
-    frames: [],
+    surfaces: [],
+    mixedInk: new Map(),
     background: BACKGROUND,
     nodes: nodesById,
     branch: branchColors(doc),
@@ -1220,30 +1369,6 @@ function draw(
   const edgeTexts = new Map(measured.edges.map(t => [t.id, t]));
   const groupTexts = new Map(measured.groups.map(t => [t.id, t]));
 
-  const items: SceneItem[] = [];
-  const titles: SceneItem[] = [];
-  const groups = (doc.groups ?? [])
-    .map((g, i) => ({ g, i, depth: vis.depth.get(g.id) ?? 0 }))
-    .sort((a, b) => a.depth - b.depth || a.i - b.i);
-  const done = new Set<Id>();
-  for (const { g, depth } of groups) {
-    const box = groupBoxes.get(g.id);
-    if (!box || done.has(g.id)) continue;
-    done.add(g.id);
-    if (vis.frames.has(g.id)) {
-      const [frame, title] = frameItem(
-        ctx,
-        g,
-        box,
-        groupTexts.get(g.id),
-        depth
-      );
-      items.push(frame);
-      if (title) titles.push(title);
-    } else if (vis.collapsed.has(g.id))
-      items.push(collapsedItem(ctx, g, box, groupTexts.get(g.id)));
-  }
-
   /* Message rows, by message index, for fragments drawn without the rules
      layout placed. */
   const messageRows: (number | undefined)[] = [];
@@ -1251,14 +1376,45 @@ function draw(
     if (e.variant === 'message')
       messageRows.push(edgePaths.get(e.id)?.points[0]?.y);
   const messageY = (index: number): number | undefined => messageRows[index];
-
-  /* Nodes are drawn before edges are built, so a message label's backing
-     knows the band behind it; they are painted after them. */
   const bottom =
     geometry.bounds.w > 0 || geometry.bounds.h > 0
       ? geometry.bounds.y + geometry.bounds.h
       : 0;
-  const bands: SceneItem[] = [];
+
+  const items: SceneItem[] = [];
+  const titles: SceneItem[] = [];
+  const done = new Set<Id>();
+  let backdropCount = 0;
+  /* Frames and backdrops, in the order they are painted. A backdrop is a
+     backing for what lies over it, so, as a band, it is drawn even when
+     only other items are wanted. */
+  for (const b of beneathEdges(doc, vis, backdropIds(doc))) {
+    if (b.kind === 'node') {
+      const n = b.node;
+      const box = nodeBoxes.get(n.id);
+      if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
+      done.add(n.id);
+      const text = nodeTexts.get(n.id);
+      items.push(nodeItem(ctx, n, box, text, messageY, bottom).item);
+      ctx.surfaces.push(...backdropSurfaces(ctx, n, box, text));
+      backdropCount++;
+      continue;
+    }
+    const g = b.group;
+    const box = groupBoxes.get(g.id);
+    if (!box || done.has(g.id)) continue;
+    done.add(g.id);
+    if (vis.frames.has(g.id)) {
+      const [frame, title] = frameItem(ctx, g, box, groupTexts.get(g.id));
+      items.push(frame);
+      if (title) titles.push(title);
+    } else if (vis.collapsed.has(g.id))
+      items.push(collapsedItem(ctx, g, box, groupTexts.get(g.id)));
+  }
+
+  /* Nodes are drawn before edges are built, so a message label's backing
+     knows the band behind it; they are painted after them. */ const bands: SceneItem[] =
+    [];
   const stems: SceneItem[] = [];
   const nodeItems: SceneItem[] = [];
   for (const n of doc.nodes) {
@@ -1316,7 +1472,7 @@ function draw(
       },
     ],
   };
-  const nodeCount = nodeItems.length;
+  const nodeCount = nodeItems.length + backdropCount;
   const edgeCount = edgeLines.length;
   return {
     viewBox,

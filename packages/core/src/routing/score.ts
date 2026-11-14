@@ -31,6 +31,7 @@
    the choice is the same in every engine. */
 
 import type { EdgePath, NodeBox, Rect } from '../geometry/types';
+import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramEdge, Point } from '../model/types';
 import { besideBorder } from './frames';
 import { routingOf } from './input';
@@ -153,7 +154,12 @@ function crossings(edges: readonly EdgePath[]): number {
  *  @internal */
 export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   const byId = new Map<string, DiagramEdge>(doc.edges.map(e => [e.id, e]));
-  const nodeById = new Map(g.nodes.map(n => [n.id, n]));
+  // Lines and labels may lie on a backdrop: it is never counted against
+  // them.
+  const backdrops = backdropIds(doc);
+  const nodes =
+    backdrops.size === 0 ? g.nodes : g.nodes.filter(n => !backdrops.has(n.id));
+  const nodeById = new Map(nodes.map(n => [n.id, n]));
   let throughNodes = 0;
   let nearFrames = 0;
   let bends = 0;
@@ -169,7 +175,7 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
           nearFrames++;
           break;
         }
-    for (const n of g.nodes) {
+    for (const n of nodes) {
       if (n.id === e.from || n.id === e.to) continue;
       for (let i = 1; i < p.points.length; i++)
         if (through(p.points[i - 1] as Point, p.points[i] as Point, n, 0.5)) {

@@ -16,18 +16,18 @@
 // `gestures/`, each behind the one interface in `gestures/types.ts`.
 
 import {
+  type DefinitionsError,
   type DiagramDoc,
   type DiagramEdge,
+  definitionsError,
   type EdgePath,
   type Geometry,
   type Id,
   type NodeBox,
-  type PartsError,
   type Point,
-  partsError,
-  partsOf,
   type Rect,
   type Rule,
+  registriesOf,
   type ShapeRegistry,
   type TextMeasurer,
   withCorners,
@@ -38,6 +38,7 @@ import {
 } from '@drawsmith/core/diagram-index';
 import {
   type AutoLayoutArgs,
+  ancestors,
   autoLayout,
   autoLayoutRequest,
   autoLayoutSelection,
@@ -46,6 +47,7 @@ import {
   type CommandRegistry,
   commandRegistry,
   connectedSelection,
+  contentsSelection,
   contextFor,
   type DiagramStore,
   type EditPolicy,
@@ -95,7 +97,7 @@ import {
 import { attachClipboard, type ClipboardResult } from '../clipboard';
 import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
 import { isEditableTarget } from '../keys/chord';
-import { DEFAULT_LABELS, type Labels } from '../labels';
+import { DEFAULT_LABELS, type Labels, stepLabel } from '../labels';
 import {
   createViewport,
   fitView,
@@ -123,12 +125,12 @@ import { type Glide, planGlide } from './glide';
 import type { EditorAction, SessionKeymap } from './keymap';
 import {
   EMPTY_OVERLAY,
+  type GestureOverlay,
   type Overlay,
-  type OverlayParts,
   overlayOf,
   sameOverlay,
 } from './overlay';
-import type { EditorParts, SessionParts } from './parts';
+import type { EditorBaseOptions, SessionDefinitions } from './parts';
 import { boundsOf, type MeasureNode, Picture } from './picture';
 import { createRouteMemory } from './routes';
 import {
@@ -147,12 +149,12 @@ import {
 } from './touch';
 import { boxesOf, type WalkMove, walkSelection } from './walk';
 
-/** Options of `createEditor`: the parts every editing consumer takes
- *  (see `EditorParts`; `theme`, `fontSet`, `transformScene` and the parts
- *  in `SessionParts` can be changed later, in place), what a person may
+/** Options of `createEditor`: the options every editing consumer takes
+ *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
+ *  in `SessionDefinitions` can be changed later, in place), what a person may
  *  do (see `EditPolicy`: given here, it is written into the store, which
  *  holds it; absent, the store's stands), and the session's own. */
-export interface EditorOptions extends EditorParts, EditPolicy {
+export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   /** The document and its history. */
   store: DiagramStore;
   /** Measures label text. Absent: the default font tables, loaded on
@@ -308,7 +310,8 @@ export interface EditorSession {
    *  default is prevented when a listener returns anything but false. */
   onAction(name: string, listener: () => unknown): () => void;
   /** The colours the canvas draws with where its element sits: the
-   *  nearest `data-theme`, or `dark` or `light` class, else light, as
+   *  nearest `data-drawsmith-mode` (which the canvas writes for its
+   *  `colors`) or `data-theme`, or `dark` or `light` class, else light, as
    *  `theme.css` reads them. */
   getColorMode(): 'light' | 'dark';
   /** True while an auto layout is being laid out; the canvas stays live
@@ -334,13 +337,13 @@ export interface EditorSession {
   setMarks(marks: Marks): void;
   /** The host's own rules, as given; see `EditingOptions.rules`. */
   readonly rules: readonly Rule[];
-  /** Takes the host's parts again, in place: another list of shapes or
+  /** Takes the host's definitions again, in place: another list of shapes or
    *  layouts, or other icons, measures and lays the document out again
    *  as `setTheme` does, keeping the selection, the history and the view;
    *  other rules or commands change nothing drawn. The same values change
    *  nothing. Every list is checked first: one that cannot be used throws
    *  an error naming each problem, and nothing changes. */
-  setParts(parts: SessionParts): void;
+  setDefinitions(definitions: SessionDefinitions): void;
 }
 
 /** Room round the diagram when it is fitted, in pixels. */
@@ -349,8 +352,8 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 /** Slack round thin lines for the pointer, in screen pixels. */
 const HIT_TOLERANCE = 5;
-/** How long the mark of a long press stays, in milliseconds. */
-const HOLD_MARK_MS = 600;
+/** How long the ring of a long press stays, in milliseconds. */
+const HOLD_RING_MS = 600;
 /** A `dblclick` or `contextmenu` this soon after a finger lifted is the
  *  browser's own reading of that touch, which the session has read
  *  already, in milliseconds. */
@@ -378,9 +381,9 @@ const WALKS: Record<string, [WalkMove, boolean]> = {
 const REVEAL_MARGIN = 48;
 const DEFAULT_ROUTE_BUDGET = 6;
 const DEFAULT_ROUTE_LIMIT = 300;
-/** The registries for a host's parts, every list checked first: one that
+/** The registries for a host's definitions, every list checked first: one that
  *  cannot be used throws an error naming each problem in every list. */
-function usableParts(parts: SessionParts): {
+function usableDefinitions(definitions: SessionDefinitions): {
   shapes: ShapeRegistry;
   commands: CommandRegistry;
 } {
@@ -389,13 +392,13 @@ function usableParts(parts: SessionParts): {
     try {
       return make();
     } catch (error) {
-      problems.push(...((error as Partial<PartsError>).problems ?? []));
+      problems.push(...((error as Partial<DefinitionsError>).problems ?? []));
       return undefined;
     }
   };
-  const read = take(() => partsOf(parts));
-  const commands = take(() => commandRegistry(parts.commands));
-  if (!read || !commands) throw partsError(problems);
+  const read = take(() => registriesOf(definitions));
+  const commands = take(() => commandRegistry(definitions.commands));
+  if (!read || !commands) throw definitionsError(problems);
   return { shapes: read.shapes, commands };
 }
 
@@ -425,6 +428,14 @@ const REST_MS = 120;
  *  while it is edited: about the edges of a dozen nodes, a few frames of
  *  work at 2,000 nodes. More keep the routes they were carried with. */
 const REROUTE_LIMIT = 48;
+
+/** The arrange commands, whose step may take nodes across the lines. */
+const CROSSING_COMMANDS: ReadonlySet<string> = new Set([
+  'bringForward',
+  'sendBackward',
+  'bringToFront',
+  'sendToBack',
+]);
 
 /** Ops that only move things in `doc`: a drag, a nudge, or their undoing,
  *  which puts back the elements as they were. */
@@ -598,16 +609,16 @@ export function createEditor(
   options: EditorOptions
 ): EditorSession {
   const { store } = options;
-  /** The host's parts in hand: each list as given, and the registries
+  /** The host's definitions in hand: each list as given, and the registries
    *  made from them, all checked before anything starts. */
-  let given: SessionParts = {
+  let given: SessionDefinitions = {
     shapes: options.shapes,
     layouts: options.layouts,
     icons: options.icons,
     rules: options.rules,
     commands: options.commands,
   };
-  let { shapes: givenShapes, commands } = usableParts(given);
+  let { shapes: givenShapes, commands } = usableDefinitions(given);
   const keymap: SessionKeymap =
     options.keymap ??
     createKeymap(DEFAULT_BINDINGS, { platform: detectPlatform() });
@@ -698,8 +709,8 @@ export function createEditor(
   let lastTouchUp = Number.NEGATIVE_INFINITY;
   let lastTap: { at: Point; time: number } | null = null;
   let holdTimer = 0;
-  let holdMark: Point | null = null;
-  let holdMarkTimer = 0;
+  let holdRing: Point | null = null;
+  let holdRingTimer = 0;
   /** Where a pan by one finger last was, in client pixels. */
   let panLast: Point = { x: 0, y: 0 };
 
@@ -779,18 +790,18 @@ export function createEditor(
 
   /** Recomputes the overlay; true when it changed. */
   function refreshOverlay(): boolean {
-    let parts: OverlayParts = {};
+    let parts: GestureOverlay = {};
     for (const g of gestures) {
       const p = g.overlay?.();
       if (p) parts = { ...parts, ...p };
     }
-    const { selection } = store.getState();
+    const { selection, entered } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
     const next = overlayOf(
       picture,
       selection,
       hover,
-      { ...parts, focus: walkAt },
+      { ...parts, focus: walkAt, entered },
       viewport.get().zoom
     );
     if (sameOverlay(next, overlay)) return false;
@@ -906,15 +917,38 @@ export function createEditor(
     labels: () => labels,
     toCanvas: (x, y) => viewport.toCanvas(x, y),
     openContextMenu: (input, source) => openMenu(input, source),
+    routeAfter(doc, id) {
+      const p = picture;
+      if (!p?.editable || !routed) return null;
+      if (p.geometry.edges.length > limit) return null;
+      const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
+        shapes,
+        drawn: { doc: p.doc, boxes: p.geometry, paths: p.geometry.edges },
+      });
+      const path = r.paths().find(e => e.id === id);
+      return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
+    },
     drawPaths(paths) {
       if (!picture) return;
-      takePaths(paths);
+      const r = ensureRouter();
+      takePaths(r ? paths.map(p => r.labelled(p.id, p.points) ?? p) : paths);
       flush();
     },
     canConnect: () => store.getState().policy.canConnect,
     allows: ability => policyAllows(store.getState().policy, ability),
     refuse,
   };
+
+  /** Says once, in the status region, that the step just taken sent
+   *  nodes behind the lines or brought them in front, in the words its
+   *  history title uses, so a person who cannot see the canvas knows. */
+  function sayCrossing(): void {
+    const step = store.getState().history.undo[0]?.name;
+    if (!step || typeof step.value !== 'boolean') return;
+    if (!CROSSING_COMMANDS.has(step.command ?? '')) return;
+    announcement = stepLabel(step, labels);
+    notify();
+  }
 
   /** Keeps a refused connection for the host and says why. */
   function refuse(r: ConnectionRefusal): void {
@@ -927,7 +961,7 @@ export function createEditor(
   placed = () => placing.get();
   const marquee = gestures[GESTURES.indexOf(createMarquee)] as SessionGesture;
   /** One finger on what no gesture takes pans the view; this draws the
-   *  mark of a long press and says the last pointer was a finger. */
+   *  ring of a long press and says the last pointer was a finger. */
   const touchGesture: SessionGesture = {
     move(input) {
       viewport.panBy(input.client.x - panLast.x, input.client.y - panLast.y);
@@ -937,8 +971,8 @@ export function createEditor(
       if (!moved) selectionChange({ type: 'clear' });
     },
     overlay: () =>
-      pointerType === 'touch' || holdMark
-        ? { touch: pointerType === 'touch', hold: holdMark }
+      pointerType === 'touch' || holdRing
+        ? { touch: pointerType === 'touch', hold: holdRing }
         : null,
   };
   gestures.push(touchGesture);
@@ -993,7 +1027,8 @@ export function createEditor(
     announcement = describeSelection(
       store.getState().doc,
       event.selection,
-      labels
+      labels,
+      event.entered
     );
     refreshOverlay();
     notify();
@@ -1445,6 +1480,9 @@ export function createEditor(
           dirty.add(id);
     }
     if (m.ids.size === 0) return;
+    // Labels and hollow heads over a backdrop that moved take another
+    // colour: they are built again.
+    for (const id of m.over) dirty.add(id);
     if (r) {
       for (const id of m.ids) dirty.add(id);
       r.move(m.changes);
@@ -1932,13 +1970,13 @@ export function createEditor(
   }
 
   function showHold(at: Point): void {
-    holdMark = at;
-    if (holdMarkTimer) win.clearTimeout(holdMarkTimer);
-    holdMarkTimer = win.setTimeout(() => {
-      holdMarkTimer = 0;
-      holdMark = null;
+    holdRing = at;
+    if (holdRingTimer) win.clearTimeout(holdRingTimer);
+    holdRingTimer = win.setTimeout(() => {
+      holdRingTimer = 0;
+      holdRing = null;
       if (refreshOverlay()) notify();
-    }, HOLD_MARK_MS);
+    }, HOLD_RING_MS);
     if (refreshOverlay()) notify();
   }
 
@@ -2257,6 +2295,18 @@ export function createEditor(
         }
         commitNudge();
         if (st.selection.length === 0 && st.entered === null) return false;
+        if (st.entered !== null && lookup(st.doc, st.entered)) {
+          // Out one level: the entered group is selected, inside the
+          // group round it when that is one that is not drawn.
+          const up = ancestors(st.doc, st.entered)[0];
+          const found = up === undefined ? undefined : lookup(st.doc, up);
+          const into =
+            found?.kind === 'group' && found.el.frame === false
+              ? (up as Id)
+              : null;
+          store.select([st.entered], { entered: into });
+          return true;
+        }
         store.clearSelection();
         return true;
       case 'contextMenu':
@@ -2297,6 +2347,7 @@ export function createEditor(
         const out = store.run(entry.run as Command<unknown>, args, {
           command: action.name,
         });
+        if (out.ok && out.changed) sayCrossing();
         return out.ok && out.changed;
       }
       case 'host': {
@@ -2315,6 +2366,13 @@ export function createEditor(
         if (next.length === st.selection.length) return false;
         commitNudge();
         store.select(next, { entered: st.entered });
+        return true;
+      }
+      case 'selectContents': {
+        const next = contentsSelection(st.doc, st.selection, st.entered);
+        if (!next) return false;
+        commitNudge();
+        store.select(next.ids, { entered: next.entered });
         return true;
       }
       case 'copyStyle': {
@@ -2663,7 +2721,7 @@ export function createEditor(
       destroyed = true;
       endPress();
       clearHold();
-      if (holdMarkTimer) win.clearTimeout(holdMarkTimer);
+      if (holdRingTimer) win.clearTimeout(holdRingTimer);
       touchAbort?.abort();
       touches.clear();
       for (const k of TOUCH_STYLE) element.style.removeProperty(k);
@@ -2715,10 +2773,10 @@ export function createEditor(
     get rules() {
       return given.rules ?? NO_RULES;
     },
-    setParts(next) {
+    setDefinitions(next) {
       if (destroyed) return;
-      const merged: SessionParts = { ...given, ...next };
-      const usable = usableParts(merged);
+      const merged: SessionDefinitions = { ...given, ...next };
+      const usable = usableDefinitions(merged);
       const redraw =
         merged.shapes !== given.shapes ||
         merged.layouts !== given.layouts ||
@@ -2749,7 +2807,8 @@ export function createEditor(
         announcement = describeSelection(
           store.getState().doc,
           store.getState().selection,
-          labels
+          labels,
+          store.getState().entered
         );
       notify();
     },
@@ -2778,8 +2837,12 @@ export function createEditor(
       };
     },
     getColorMode: () => {
-      const near = element.closest('[data-theme], .dark, .light');
-      const named = near?.getAttribute('data-theme');
+      const near = element.closest(
+        '[data-drawsmith-mode], [data-theme], .dark, .light'
+      );
+      const named =
+        near?.getAttribute('data-drawsmith-mode') ??
+        near?.getAttribute('data-theme');
       if (named === 'dark' || named === 'light') return named;
       return near?.classList.contains('dark') ? 'dark' : 'light';
     },

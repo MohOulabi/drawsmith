@@ -19,15 +19,15 @@ import { writeFile } from 'node:fs/promises';
 
 const result = await renderDiagramPng('flowchart LR\n  A --> B', {
   scale: 2,
-  colorMode: 'dark',
+  colors: 'dark',
   background: false,
 });
 if (result.status === 'ok') await writeFile('diagram.png', result.png);
 ```
 
-`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `colors` and `background`) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `svgWidth` and `svgHeight` (the size in diagram units), the document, its description and the warnings; or `unsupported`, `empty` or `error`. It never throws: a picture over the size limit comes back as `error` with the reason as its `message`.
+`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `background`, with `colors` light or dark) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `svgWidth` and `svgHeight` (the size in diagram units), the document, its description and the warnings; or `unsupported`, `empty` or `error`. It never throws: a picture over the size limit comes back as `error` with the reason as its `message`.
 
-`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `colorMode`, `theme` and `variables` change nothing, `false` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
+`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `colors`, `theme` and `variables` change nothing, `false` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
 
 The same SVG and options give the same PNG bytes on one machine, run after run, in Node and in Bun. Another kind of processor may anti-alias an edge a level differently.
 
@@ -36,11 +36,11 @@ Options:
 | Option | What it does | Default |
 | --- | --- | --- |
 | `scale` | Pixels per diagram unit: 1, 2 or 3 for the usual screens, or any number above 0. | `1` |
-| `colorMode` | `'light'` or `'dark'`. | `'light'` |
+| `colors` | `'light'` or `'dark'`. | `'light'` |
 | `theme`, `variables` | As `flattenSvg` takes them (see below). | the default theme |
 | `background` | `true` as the diagram paints it, `false` for a PNG with an alpha channel, or any CSS colour. | `true` |
 | `maxPixels` | The most pixels the PNG may have. A larger picture is refused before anything is drawn. No side may pass 16,384 pixels, whatever this says. | 40 million (about 6,300 by 6,300) |
-| `fonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. | none |
+| `fallbackFonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. | none |
 | `families` | The family names written into the SVG, as `flattenSvg` takes them, for a font of your own. | `Fustat`, then `Inter Arabic` and `Noto Emoji` |
 | `systemFonts` | Also register the fonts installed on the machine, after all the others. Off by default, because the PNG then depends on what the machine has installed. | `false` |
 
@@ -66,40 +66,40 @@ It draws exactly as the server entry does (the tests hold the two to the same pi
 ```ts
 import { renderPng } from '@drawsmith/export/browser';
 
-const blob = await renderPng(svg, { scale: 2, colorMode: 'dark', background: false });
+const blob = await renderPng(svg, { scale: 2, colors: 'dark', background: false });
 ```
 
 In a page the browser already draws the diagram, so this entry has it draw the PNG too: the SVG is flattened, drawn into a canvas through an image at the scale asked for, and given back as a PNG `Blob`. It needs no dependency, and only works where there is a `document`; in a worker use the wasm entry.
 
-An SVG drawn as an image cannot see the page's stylesheets or web fonts, and loads nothing from the network, so the font faces it uses travel inside it, as data in a `<style>`. By default (`fonts: 'page'`) they are the faces the page declares with `@font-face` for the families the SVG names, such as those of `@drawsmith/core/fonts.css`, each fetched once. Pass a list of `{ family, weight, style, src }` to give them yourself, or `false` to embed none and let the reader's installed fonts draw the text. Only the weights and styles the diagram draws in are embedded. A typical diagram uses two or three of the bundled WOFF2 faces, about 195 kB each, so the SVG drawn while the PNG is made weighs about 0.5 to 0.8 MB. `svgForPng` gives that SVG, to look at.
+An SVG drawn as an image cannot see the page's stylesheets or web fonts, and loads nothing from the network, so the font faces it uses travel inside it, as data in a `<style>`. By default (`fonts: 'page'`) they are the faces the page declares with `@font-face` for the families the SVG names, such as those of `@drawsmith/core/fonts.css`, each fetched once. A variable face keeps its weight range (`font-weight: 200 800`) and a face split over files by script keeps each file's `unicode-range`, and only the files for the characters the picture draws are embedded, each once. Pass a list of `{ family, weight, style, src, unicodeRange }` to give them yourself (`weight` may be a variable face's range, `[100, 900]`), or `false` to embed none and let the reader's installed fonts draw the text. Only the weights and styles the diagram draws in are embedded. A typical diagram uses two or three of the bundled WOFF2 faces, about 195 kB each, so the SVG drawn while the PNG is made weighs about 0.5 to 0.8 MB. `svgForPng` gives that SVG, to look at.
 
 Emoji come from the reader's system in a page, in colour, as the canvas draws them.
 
 ### In an editor's export dialog
 
-`pngFormat(options)` makes a format for the export dialog of Lineweight's editor (the design system's, copied from the repository's shadcn registry). The editor does not depend on this package; you pass the format in through `exportFormats`:
+`pngExporter(options)` makes an exporter for the export dialog of Lineweight's editor (the design system's, copied from the repository's shadcn registry). The editor does not depend on this package; you pass the exporter in through `exporters`, as one `Exporter` among the defaults:
 
 ```tsx
-import { pngFormat } from '@drawsmith/export/browser';
+import { pngExporter } from '@drawsmith/export/browser';
 import { Editor } from '@/components/editor/editor';
 
 <Editor
   defaultDoc={doc}
-  exportFormats={d => [...d, pngFormat({ scale: 2, background: false })]}
+  exporters={d => [...d, pngExporter()]}
 />;
 ```
 
-It draws the canvas's scene in the colours the canvas draws with, unless `colorMode` says otherwise: the selection when anything is selected, else the whole diagram (`of: 'selection'` or `'diagram'` to choose), with `margin` diagram units round a selection. `label`, `id` and `emptyMessage` (what it says when there is nothing to draw) take your own words.
+It takes every choice the dialog offers a picture (`options`: the background, the colours, the scale and the live states) and draws the scene the dialog gives it, the whole diagram or the selection, at the scale, in the colours and with or without the ground chosen there, so the dialog's preview is the file itself. It states its limits as `maxPixels` (yours, or 40 million) and `maxSide`, and the dialog warns before a picture would pass them, naming a scale that fits. It takes what `renderPng` takes apart from those choices (`theme`, `variables`, `families`, `fonts`, `fontSet`, `maxPixels`), and `label`, `id` and `emptyMessage` (what it says when there is nothing to draw) take your own words.
 
 ## Part of a diagram
 
-`selectionScene(scene, doc, ids, { margin, geometry })`, from `@drawsmith/core/svg/selection`, gives the scene of just the elements named, with a view box round them and a margin (24 units by default), so `renderSvg` of it is the picture of the selection, drawn exactly as in the whole diagram. A selected frame brings everything inside it. An edge is drawn when both its ends are, or when it is selected itself: a selected edge whose ends are not selected is drawn alone, without the nodes at its ends. Pass the geometry the scene was built from to frame text exactly; without it, text is measured roughly. It gives null when nothing selected is drawn.
+`selectionScene(scene, doc, ids, { margin, geometry })`, from `@drawsmith/core/svg/selection`, gives the scene of just the elements named, with a view box round them and a margin (20 units by default, the default theme's canvas padding), so `renderSvg` of it is the picture of the selection, drawn exactly as in the whole diagram. A selected frame brings everything inside it. An edge is drawn when both its ends are, or when it is selected itself: a selected edge whose ends are not selected is drawn alone, without the nodes at its ends. Pass the geometry the scene was built from to frame text exactly; without it, text is measured roughly. It gives null when nothing selected is drawn.
 
 ## Emoji, Chinese, Japanese and Korean, and your own font
 
 - **Emoji** on a server and in a worker are drawn as black outlines from the bundled Noto Emoji face. resvg cannot draw colour emoji in any font format. In a page they come from the reader's system, in colour.
 - **Chinese, Japanese and Korean** text has no glyphs in the bundled family, so on a server and in a worker it draws as empty boxes unless you give a font for it. Such a font is too large to bundle. Pass one in `fonts` (Noto Sans CJK, for example) and any character the bundled fonts lack is drawn from it. In a page the reader's system draws it.
-- **Your own font** needs its file passed in `fonts` (or embedded in a page) and its family name written into the SVG with `families: { sans: 'Your Family' }`. Labels are sized with Fustat's measurements, so text in a font much wider or narrower than Fustat overflows its box or leaves room in it.
+- **Your own font** needs its file passed in `fallbackFonts` (or embedded in a page) and its family name written into the SVG with `families: { sans: 'Your Family' }`. Labels are sized with Fustat's measurements, so text in a font much wider or narrower than Fustat overflows its box or leaves room in it.
 
 ## Licences
 
@@ -124,14 +124,14 @@ import { renderSvg } from '@drawsmith/core/svg';
 import { flattenSvg } from '@drawsmith/export';
 
 const svg = renderSvg(scene); // any colors mode
-const flat = flattenSvg(svg, { colorMode: 'dark' });
+const flat = flattenSvg(svg, { colors: 'dark' });
 ```
 
 Options, all optional:
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `colorMode` | `'light'` or `'dark'`: which colours of an SVG drawn with `colors: 'system'` to use, or which of the theme's colours for one drawn with `colors: 'page'`. An SVG drawn with fixed colours keeps them. | `'light'` |
+| `colors` | `'light'` or `'dark'`: which colours of an SVG drawn with `colors: 'system'` to use, or which of the theme's colours for one drawn with `colors: 'page'`. An SVG drawn with fixed colours keeps them. | `'light'` |
 | `theme` | The theme you gave `renderSvg`, for an SVG that carries no colours of its own (`colors: 'page'`). | the default theme |
 | `variables` | Your page's own CSS variables, such as `{ '--drawsmith-ink': '#222' }`. They may use `var()` and `color-mix()`. The SVG's own colours win over them, as in a page. | none |
 | `background` | `true` keeps the SVG's background, `false` leaves it out so an image keeps its alpha, and a string is a colour to paint instead (it may name a theme variable, such as `'var(--drawsmith-surface)'`). | `true` |

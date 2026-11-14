@@ -54,9 +54,10 @@ export const PREVIOUS_REGION_ACTION = 'previousRegion';
  *  hold the same number. */
 export const EDITOR_NARROW = 720;
 
-/** A region the shell draws a part of its own in: absent for its part,
- *  false to leave it out, or an element to draw in its place. */
-export type ShellPart = React.ReactNode | false;
+/** What fills one of the shell's slots: absent for the shell's own
+ *  control, false to leave the slot empty, or an element to draw in its
+ *  place. */
+export type SlotContent = React.ReactNode | false;
 
 /** What `EditorShell` takes: what `EditorRoot` and `Canvas` take, passed
  *  through, the words, and the slots. */
@@ -89,9 +90,9 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The host's own header, above everything. */
   header?: React.ReactNode;
   /** The document bar along the top. */
-  toolbar?: ShellPart;
+  toolbar?: SlotContent;
   /** The tool rail and shapes, on the inline-start side. */
-  toolRail?: ShellPart;
+  toolRail?: SlotContent;
   /** What the shell's tool rail offers to add, in place of the shapes:
    *  `RailItem`s of the host's own. */
   railItems?: React.ReactNode;
@@ -104,12 +105,12 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The canvas's far corner, for a minimap. */
   minimap?: React.ReactNode;
   /** The zoom control, in the canvas's near corner. */
-  zoomControl?: ShellPart;
+  zoomControl?: SlotContent;
   /** The menu a right click, a long press, the ContextMenu key or
    *  Shift+F10 opens. */
-  contextMenu?: ShellPart;
+  contextMenu?: SlotContent;
   /** The command palette, opened by Mod+K and by its button in the bar. */
-  commandPalette?: ShellPart;
+  commandPalette?: SlotContent;
   /** The diagram as text, shown in the canvas's place while the bar's
    *  switch is on. Absent, the switch is not shown. */
   textView?: React.ReactNode;
@@ -117,9 +118,9 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
    *  shell keeps it. */
   showText?: boolean;
   onShowTextChange?: (shown: boolean) => void;
-  /** The host's mark, then the document's name and a few words on its
+  /** The host's logo, then the document's name and a few words on its
    *  state, at the start of the bar. */
-  mark?: React.ReactNode;
+  logo?: React.ReactNode;
   fileName?: React.ReactNode;
   fileState?: React.ReactNode;
   /** Opens the host's own export from the bar's button, in place of the
@@ -127,10 +128,10 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   onExport?: () => void;
   /** An export control in place of the bar's button; false for none. */
   exportButton?: React.ReactNode;
-  /** The formats the shell's export dialog offers: a list in place of
+  /** The exporters the shell's export dialog offers: a list in place of
    *  JSON, Mermaid and SVG, or a function from those to the list. A PNG
    *  format comes this way, from the host. */
-  exportFormats?: ExportDialogProps['formats'];
+  exporters?: ExportDialogProps['exporters'];
   /** The name an export is saved under, without its extension. Default
    *  `diagram`. */
   exportFileName?: string;
@@ -141,14 +142,14 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   importButton?: React.ReactNode;
   /** The host's one main action, at the bar's end. */
   primaryAction?: React.ReactNode;
-  /** A host's own parts, inside the same `EditorRoot`. */
+  /** A host's own controls, inside the same `EditorRoot`. */
   children?: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
 }
 
-/** The part to draw for a region: the host's, the shell's, or nothing. */
-function partOf(given: ShellPart | undefined, made: () => React.ReactNode) {
+/** What to draw in a slot: the host's, the shell's, or nothing. */
+function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   if (given === false || given === null) return null;
   if (given === undefined || given === true) return made();
   return given;
@@ -429,21 +430,21 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     />
   );
 
-  const rail = partOf(props.toolRail, () => (
+  const rail = slotOf(props.toolRail, () => (
     <ToolRail
       end={hasLists ? sideToggle('lists', 'beside') : undefined}
       items={props.railItems}
     />
   ));
-  const palette = partOf(props.commandPalette, () => (
+  const palette = slotOf(props.commandPalette, () => (
     <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
   ));
-  const toolbar = partOf(props.toolbar, () => (
+  const toolbar = slotOf(props.toolbar, () => (
     <EditorToolbar
       start={
         hasLists && rail === null ? sideToggle('lists', 'below') : undefined
       }
-      mark={props.mark}
+      logo={props.logo}
       fileName={props.fileName}
       fileState={props.fileState}
       {...(props.textView !== undefined
@@ -462,7 +463,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       end={hasPanels ? sideToggle('panels', 'below') : undefined}
     />
   ));
-  const zoom = partOf(props.zoomControl, () => <ZoomControl />);
+  const zoom = slotOf(props.zoomControl, () => <ZoomControl />);
 
   return (
     // Every region's keys bubble here; the regions themselves are the
@@ -605,7 +606,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           </section>
         ) : null}
       </div>
-      {partOf(props.contextMenu, () => (
+      {slotOf(props.contextMenu, () => (
         <EditorContextMenu />
       ))}
       {palette}
@@ -613,7 +614,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         <ExportDialog
           open={exportOpen}
           onOpenChange={setExportOpen}
-          {...(props.exportFormats ? { formats: props.exportFormats } : {})}
+          {...(props.exporters ? { exporters: props.exporters } : {})}
           {...(props.exportFileName ? { fileName: props.exportFileName } : {})}
         />
       ) : null}
@@ -635,7 +636,6 @@ const ROOT_PROPS = Object.keys({
   onChange: true,
   onOps: true,
   onSelectionChange: true,
-  iconLibraries: true,
   historyLimit: true,
   idFactory: true,
   platform: true,

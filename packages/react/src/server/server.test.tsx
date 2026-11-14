@@ -73,7 +73,7 @@ describe('drawing on a server', () => {
 
   it('renders a static diagram with no script and its description', async () => {
     const html = renderToStaticMarkup(
-      await StaticDiagram({ source: FLOW, label: 'How it goes' })
+      await StaticDiagram({ source: FLOW, title: 'How it goes' })
     );
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="How it goes"');

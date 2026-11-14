@@ -33,7 +33,7 @@ for (const { name, scene } of await allScenes())
         inputs.push({
           name: `${name} (${colors}, ${colorMode}, ${background})`,
           svg,
-          options: { colorMode, background },
+          options: { colors: colorMode, background },
         });
   }
 const inputsFile = join(OUT, 'flatten-inputs.json');
@@ -125,8 +125,8 @@ const pngInputs = (await allScenes())
   .filter((_, i) => i % 8 === 0)
   .flatMap(({ name, scene }) =>
     [
-      { colorMode: 'light', scale: 1 },
-      { colorMode: 'dark', scale: 2, background: false },
+      { colors: 'light', scale: 1 },
+      { colors: 'dark', scale: 2, background: false },
     ].map(options => ({ name, svg: svgOf(scene), options }))
   );
 const pngFile = join(OUT, 'png-inputs.json');

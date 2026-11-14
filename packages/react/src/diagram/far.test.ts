@@ -1,5 +1,13 @@
-import type { Geometry } from '@drawsmith/core';
-import type { Scene, SceneItem } from '@drawsmith/core/svg';
+import { type DiagramDoc, type Geometry, shapeRegistry } from '@drawsmith/core';
+import {
+  backdropIds,
+  buildScene,
+  measure,
+  type Scene,
+  type SceneItem,
+} from '@drawsmith/core/svg';
+import { createTableMeasurer } from '@drawsmith/core/text';
+import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { describe, expect, it } from 'vitest';
 import {
   createFarBuilder,
@@ -447,5 +455,108 @@ describe('createFarBuilder', () => {
     expect(b.prepare(fresh, 2)).toBe(false);
     expect(b.prepare(fresh, 2)).toBe(true);
     expect(b.prepare(fresh, 2)).toBe(true);
+  });
+});
+
+describe('backdrops from far away', () => {
+  const sheet = node('sheet', 0, 0, 'var(--drawsmith-rose-soft)');
+  const scene = sceneOf([sheet, FRAME, AB, TITLE, A, B, C]);
+
+  it('are merged as nodes when nothing says they are backdrops', () => {
+    const drawing = createFarBuilder().build(scene);
+    expect(
+      drawing.entries.some(e => e.type === 'item' && e.item.id === 'sheet')
+    ).toBe(false);
+  });
+
+  it('are drawn alone with the frames, beneath the merged lines, in scene order', () => {
+    const drawing = createFarBuilder().build(scene, new Set(['sheet']));
+    const order = drawing.entries.map(e =>
+      e.type === 'chunk'
+        ? e.chunk.key.split(':')[1]
+        : e.type === 'item'
+          ? `${e.item.part}:${e.item.id}`
+          : 'moved'
+    );
+    expect(order).toEqual([
+      'node:sheet',
+      'frame:f',
+      'edge',
+      'frame-title:f',
+      'node',
+      'node',
+    ]);
+  });
+
+  it('follow the function, not their place: one moved to the end of the scene stays beneath', () => {
+    const late = sceneOf([FRAME, AB, TITLE, A, B, C, sheet]);
+    const drawing = createFarBuilder().build(late, new Set(['sheet']));
+    const first = drawing.entries.findIndex(
+      e => e.type === 'item' && e.item.id === 'sheet'
+    );
+    const lines = drawing.entries.findIndex(
+      e => e.type === 'chunk' && e.chunk.part === 'edge'
+    );
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThan(lines);
+  });
+});
+
+describe('the far level and the scene', () => {
+  it('draw a document with backdrops in the same order', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      groups: [{ id: 'outer', label: 'Outer' }],
+      nodes: [
+        { id: 'a', label: 'A' },
+        { id: 'sheet', backdrop: true },
+        { id: 'b', label: 'B', group: 'outer' },
+        { id: 'pad', backdrop: true, group: 'outer', shape: 'circle' },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'x' }],
+    };
+    const geometry: Geometry = {
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 80, h: 40 },
+        { id: 'sheet', x: -50, y: -50, w: 700, h: 400 },
+        { id: 'b', x: 300, y: 0, w: 80, h: 40 },
+        { id: 'pad', x: 280, y: -20, w: 200, h: 200 },
+      ],
+      groups: [{ id: 'outer', x: 260, y: -40, w: 240, h: 240 }],
+      edges: [
+        {
+          id: 'ab',
+          points: [
+            { x: 80, y: 20 },
+            { x: 300, y: 20 },
+          ],
+        },
+      ],
+      bounds: { x: -50, y: -50, w: 700, h: 400 },
+    };
+    const shapes = shapeRegistry();
+    const measured = measure(doc, {
+      shapes,
+      measurer: createTableMeasurer(DEFAULT_FACES),
+    });
+    const scene = buildScene(doc, measured, geometry, { shapes });
+    const drawing = createFarBuilder().build(scene, backdropIds(doc));
+    const alone = (id: string | undefined, part: string) =>
+      part === 'frame' || (id !== undefined && backdropIds(doc).has(id));
+    const fromScene = scene.items
+      .filter(i => alone(i.id, i.part))
+      .map(i => `${i.part}:${i.id}`);
+    expect(fromScene).toEqual(['node:sheet', 'frame:outer', 'node:pad']);
+    const fromFar = drawing.entries
+      .filter(e => e.type === 'item' && alone(e.item.id, e.item.part))
+      .map(e => (e.type === 'item' ? `${e.item.part}:${e.item.id}` : ''));
+    expect(fromFar).toEqual(fromScene);
+    const lastBeneath = drawing.entries.findIndex(
+      e => e.type === 'item' && e.item.id === 'pad'
+    );
+    const firstLine = drawing.entries.findIndex(
+      e => e.type === 'chunk' && e.chunk.part === 'edge'
+    );
+    expect(lastBeneath).toBeLessThan(firstLine);
   });
 });

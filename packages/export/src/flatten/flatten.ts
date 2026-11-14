@@ -38,7 +38,7 @@ export interface FlattenSvgOptions {
    * colours (`colors: 'light'` or `'dark'`) keeps them, as it does in a
    * page. Absent: `light`.
    */
-  colorMode?: 'light' | 'dark';
+  colors?: 'light' | 'dark';
   /** The theme whose colours stand in for the page's, for an SVG that
    *  carries none of its own (`colors: 'page'`). Pass the theme given to
    *  `renderSvg`. Absent: the default theme. */
@@ -370,7 +370,7 @@ export function flattenSvg(
   svg: string,
   options: FlattenSvgOptions = {}
 ): string {
-  const colorMode = options.colorMode ?? 'light';
+  const colorMode = options.colors ?? 'light';
   const theme = options.theme ?? DEFAULT_THEME;
   const fonts = options.families ?? {};
   const settings: Settings = {

@@ -154,7 +154,13 @@ export interface ContentInput {
   colorMode?: 'light' | 'dark' | undefined;
   /** The view's marks, told to each renderer as `state.mark`. */
   marks?: MarkStore | null | undefined;
+  /** The document's backdrops (`backdropIds`): content lies above the
+   *  whole drawing and cannot go beneath the lines, so `renderNode` is not
+   *  asked for them and they keep their shape and label. */
+  backdrops?: ReadonlySet<Id> | undefined;
 }
+
+const NO_IDS: ReadonlySet<Id> = new Set();
 
 /** What `resolveContent` gives. */
 export interface ContentOutput {
@@ -327,7 +333,9 @@ export function resolveContent(
           // Not in sight, so never asked: ask now.
           const { doc, geometry, renderNode, renderEdgeLabel } = m.input;
           const all = doc && byId(doc);
-          const node = all?.get(`node:${id}`) as DiagramNode | undefined;
+          const node = m.input.backdrops?.has(id)
+            ? undefined
+            : (all?.get(`node:${id}`) as DiagramNode | undefined);
           const edge = all?.get(`edge-label:${id}`) as DiagramEdge | undefined;
           const group = all?.get(`frame-title:${id}`) as
             | DiagramGroup
@@ -389,6 +397,9 @@ export function resolveContent(
     return m.output;
   }
   const all = byId(doc);
+  // A host's content lies above the whole drawing and cannot go beneath
+  // the lines, so a backdrop is always drawn as its shape and label.
+  const backdrops = input.backdrops ?? NO_IDS;
   const selected = new Set(input.selection);
   const kept = new Map<string, Kept>();
   const placed: PlacedContent[] = [];
@@ -470,6 +481,7 @@ export function resolveContent(
     if (id === undefined) continue;
     const at = (part: string): Box | undefined => boxes.get(`${part}:${id}`);
     if (item.part === 'node') {
+      if (backdrops.has(id)) continue;
       const box = at('node');
       if (box && renderNode) visit('node', id, box, renderNode);
     } else if (item.part === 'edge-label')
@@ -622,7 +634,7 @@ export function placeContent(
 /** Marked elements take their own pointer, and their text can be
  *  selected; everything else lets presses through to the drawing. */
 const RULES =
-  '.drawsmith-content [data-drawsmith-interactive]{pointer-events:auto;user-select:text;-webkit-user-select:text}';
+  '.drawsmith-content [data-drawsmith-own-input]{pointer-events:auto;user-select:text;-webkit-user-select:text}';
 
 /** One piece of content on its box. Drawn again when it moves, but the
  *  content is the same element, so the host's components are not. */
@@ -652,7 +664,7 @@ const Slot = memo(function Slot(props: {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (el.querySelector('[data-drawsmith-interactive]'))
+    if (el.querySelector('[data-drawsmith-own-input]'))
       el.removeAttribute('aria-hidden');
     else el.setAttribute('aria-hidden', 'true');
   }, [content]);

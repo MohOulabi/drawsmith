@@ -36,10 +36,10 @@ export interface ShapeOption {
    *  `vector-effect: non-scaling-stroke`, so that width holds at any size)
    *  and filled with `--drawsmith-surface`. */
   readonly preview: ShapePreview;
-  /** The group a palette lists it in: a built-in's `basic`, `flowchart`,
-   *  `state`, `uml` or `general`, the group a host shape names, else
+  /** The category a palette lists it under: a built-in's `basic`,
+   *  `flowchart`, `state`, `uml` or `general`, the category a host shape names, else
    *  `custom` for a host's own. */
-  readonly group: string;
+  readonly category: string;
   /** Whether a corner radius changes how it is drawn, so a corner field
    *  means something for it. */
   readonly hasRadius: boolean;
@@ -89,7 +89,7 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
               strokeWidth: theme.node.strokeWidth,
               textSize: theme.node.shapeTextSize,
             }),
-            group: definition.group ?? 'custom',
+            category: definition.category ?? 'custom',
             hasRadius: definition.radius === true,
             definition,
           };

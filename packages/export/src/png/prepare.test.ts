@@ -11,7 +11,7 @@ const SVG =
 
 describe('preparePng', () => {
   it('flattens for the mode and works out the size at the scale', () => {
-    const p = preparePng(SVG, { scale: 2, colorMode: 'dark' });
+    const p = preparePng(SVG, { scale: 2, colors: 'dark' });
     expect(p.width).toBe(400);
     expect(p.height).toBe(200);
     expect(p.svg).toContain('#111');
@@ -46,8 +46,8 @@ describe('preparePng', () => {
   });
 
   it('draws a flat SVG as it is, and its background as asked', () => {
-    const flat = flattenSvg(SVG, { colorMode: 'dark' });
-    expect(preparePng(flat, { colorMode: 'light' }).svg).toBe(flat);
+    const flat = flattenSvg(SVG, { colors: 'dark' });
+    expect(preparePng(flat, { colors: 'light' }).svg).toBe(flat);
     const none = preparePng(flat, { background: false });
     expect(none.svg).not.toContain('data-drawsmith-kind="background"');
     expect(none.fill).toBeUndefined();

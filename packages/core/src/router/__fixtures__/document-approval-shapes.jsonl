@@ -37,10 +37,10 @@
 {"edge":"link:4","from":{"id":"review","run":12},"to":{"id":"redlines","run":22},"current":[859,417,927,417]}
 {"edge":"link:5","from":{"id":"redlines","run":12},"to":{"id":"negotiate","run":22},"current":[1047,417,1127,417]}
 {"edge":"link:6","from":{"id":"negotiate","run":12},"to":{"id":"terms","run":22},"current":[1251,407.33,1435,407.33,1435,405.67,1464.33,405.67]}
-{"edge":"link:7","from":{"id":"terms","run":12},"to":{"id":"sign","run":26},"label":[32,23],"current":[1597.67,405.67,1696,405.67,1696,345.44,1793.31,345.44]}
+{"edge":"link:7","from":{"id":"terms","run":12},"to":{"id":"sign","run":26},"label":[32,23],"current":[1597.67,405.67,1696,405.67,1696,346,1793.07,346]}
 {"edge":"link:8","from":{"id":"terms","run":12},"to":{"id":"lost","run":23},"label":[70,23],"current":[1597.67,426.33,1764,426.33,1764,436,1787,436]}
 {"edge":"link:9","from":{"id":"terms","run":12},"to":{"id":"negotiate","run":21},"label":[86,23],"current":[1464.33,426.33,1445,426.33,1445,426.67,1243,426.67]}
-{"edge":"link:10","from":{"id":"autoapprove","run":12},"to":{"id":"sign","run":22},"current":[1056,329.44,1800.24,329.44]}
+{"edge":"link:10","from":{"id":"autoapprove","run":12},"to":{"id":"sign","run":22},"current":[1056,330,1800,330]}
 {"edge":"link:11","from":{"id":"sign","run":12},"to":{"id":"archive","run":22},"current":[1917.67,320,1979,320,1979,148,2024.75,148]}
 {"edge":"link:12","from":{"id":"sign","run":12},"to":{"id":"crm","run":22},"current":[1926.33,340,2004,340]}
 {"edge":"link:13","from":{"id":"archive","run":22},"to":{"id":"search","run":22},"current":[2097.75,109,2097.75,52,2238,52]}

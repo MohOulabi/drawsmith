@@ -34,8 +34,8 @@ export type AbilitiesInForce = { readonly [K in Ability]: boolean } & {
  * by field instead (see `PATCH_FIELDS`). Every other built-in command is
  * governed by none of the five: adding (`addNode`, `paste`, `duplicate`,
  * `insertTemplate`), structure (`group`, `ungroup`, `frameSelection`,
- * `setGroup`), paint order, style, hiding, locking, folding a frame and
- * the document's own settings. `readOnly` turns those off too.
+ * `setGroup`), paint order, style, hiding, locking, backdrops (`setBackdrop`),
+ * folding a frame and the document's own settings. `readOnly` turns those off too.
  */
 export const ABILITY_COMMANDS: {
   readonly [K in Ability]: readonly string[];

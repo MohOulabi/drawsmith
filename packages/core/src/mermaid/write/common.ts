@@ -312,7 +312,10 @@ const EDGE_FIELDS: [keyof DiagramEdge, string][] = [
 const GROUP_FIELDS: [keyof DiagramGroup, string][] = [
   ['x', 'A position'],
   ['w', 'A size'],
-  ['frame', 'An undrawn frame'],
+  [
+    'frame',
+    'A group not drawn as a frame (it is written as a subgraph, which Mermaid draws)',
+  ],
   ['collapsed', 'Collapsing'],
   ['hidden', 'Hiding'],
   ['name', 'A display name'],
@@ -338,6 +341,8 @@ export function nodeFields(
   keep: readonly (keyof DiagramNode)[] = []
 ): void {
   droppedFields(n, NODE_FIELDS, notes, keep);
+  // Absent and false mean the same: only a backdrop is lost.
+  if (n.backdrop === true) notes.dropped('A backdrop', n.id);
 }
 export function edgeFields(
   e: DiagramEdge,
@@ -351,7 +356,13 @@ export function groupFields(
   notes: Notes,
   keep: readonly (keyof DiagramGroup)[] = []
 ): void {
-  droppedFields(g, GROUP_FIELDS, notes, keep);
+  // `frame: true` is the default, which a subgraph says already.
+  droppedFields(
+    g,
+    GROUP_FIELDS,
+    notes,
+    g.frame === false ? keep : [...keep, 'frame']
+  );
 }
 
 /** Document-level fields no Mermaid type holds. */

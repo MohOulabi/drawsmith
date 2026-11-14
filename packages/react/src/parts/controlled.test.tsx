@@ -13,7 +13,7 @@ import {
   moveBy,
   type OpsEvent,
   relabel,
-  reorderLayer,
+  reorderElement,
   setHidden,
   styleSelection,
   ungroup,
@@ -138,7 +138,7 @@ function pick(next: () => number, ref: DiagramStore): Step {
       const id = node();
       const over = node();
       return s => {
-        s.run(reorderLayer, { id, over });
+        s.run(reorderElement, { id, over });
       };
     }
     case 12:

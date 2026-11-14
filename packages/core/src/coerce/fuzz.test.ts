@@ -78,7 +78,14 @@ describe('fuzz', { timeout: 60_000 }, () => {
 
   it('mutated valid documents', () => {
     for (let i = 0; i < 2_000; i++)
-      check(mutate(rand, rand() < 0.5 ? pick(rand, fixtures) : validDoc(rand)));
+      check(
+        mutate(
+          rand,
+          rand() < 0.5
+            ? pick(rand, fixtures)
+            : validDoc(rand, 12, { backdrops: true })
+        )
+      );
   });
 
   it('documents with colliding, missing and odd ids', () => {

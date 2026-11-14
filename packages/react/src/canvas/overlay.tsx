@@ -8,11 +8,11 @@
 import type { Rect } from '@drawsmith/core';
 import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import type {
-  BendMark,
-  ConnectMarks,
-  HandleMark,
+  BendHandle,
+  ConnectOverlay,
   Outline,
   Overlay,
+  ResizeHandle,
 } from '../editor/session';
 import type { SnapGuide } from '../snap';
 import { meets } from './items';
@@ -33,7 +33,7 @@ const TICK = 4;
 /** How much larger handles are drawn while the last pointer was a
  *  finger, which hides what it aims at. */
 const TOUCH_SCALE = 1.5;
-/** Radius of the mark where a long press took effect, in screen
+/** Radius of the ring where a long press took effect, in screen
  *  pixels. */
 const HOLD_RADIUS = 22;
 
@@ -117,6 +117,40 @@ const OutlineShape = memo(function OutlineShape(
     />
   );
 }, sameShape);
+
+/** Room between an entered group's members and its outline, in screen
+ *  pixels: wider than the selection's, so the two read apart. */
+const ENTERED_GAP = 8;
+
+/** The faint dashed outline round a group that is not drawn while the
+ *  selection is inside it, so a person can see what they are working
+ *  inside. */
+function EnteredGroup(props: {
+  outline: Outline;
+  zoom: number;
+}): ReactElement | null {
+  const { outline, zoom } = props;
+  if (outline.kind === 'edge') return null;
+  const gap = ENTERED_GAP / zoom;
+  const { box } = outline;
+  return (
+    <rect
+      className='drawsmith-entered'
+      data-drawsmith-outline={outline.id}
+      x={box.x - gap}
+      y={box.y - gap}
+      width={box.w + 2 * gap}
+      height={box.h + 2 * gap}
+      rx={RADIUS / zoom}
+      fill='none'
+      stroke='var(--drawsmith-selection)'
+      strokeOpacity={0.45}
+      strokeWidth={1}
+      strokeDasharray='4 3'
+      vectorEffect='non-scaling-stroke'
+    />
+  );
+}
 
 /** Room between the selection outline and the focus ring round it, and
  *  the ring's width, in screen pixels. */
@@ -251,14 +285,14 @@ function Guide(props: { guide: SnapGuide; zoom: number }): ReactElement {
 
 /** A resize handle: a small square, the same size on screen at every
  *  zoom, white with the selection colour round it. */
-function Handle(props: { mark: HandleMark; zoom: number }): ReactElement {
-  const { mark, zoom } = props;
+function Handle(props: { handle: ResizeHandle; zoom: number }): ReactElement {
+  const { handle, zoom } = props;
   const side = HANDLE / zoom;
   return (
     <rect
-      data-handle={mark.handle}
-      x={mark.x - side / 2}
-      y={mark.y - side / 2}
+      data-drawsmith-handle={handle.handle}
+      x={handle.x - side / 2}
+      y={handle.y - side / 2}
       width={side}
       height={side}
       rx={1.5 / zoom}
@@ -288,6 +322,9 @@ export function OverlayLayer(props: {
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: the overlay holds nothing that takes focus
     <g className='drawsmith-overlay' pointerEvents='none' aria-hidden='true'>
+      {overlay.entered ? (
+        <EnteredGroup outline={overlay.entered} zoom={zoom} />
+      ) : null}
       {overlay.hover ? (
         <OutlineShape outline={overlay.hover} zoom={zoom} hover />
       ) : null}
@@ -328,11 +365,11 @@ export function OverlayLayer(props: {
         </g>
       ) : null}
       {overlay.connect ? (
-        <ConnectLayer marks={overlay.connect} zoom={handleZoom} />
+        <ConnectLayer connect={overlay.connect} zoom={handleZoom} />
       ) : null}
       <g className='drawsmith-handles'>
         {overlay.handles.map(m => (
-          <Handle key={m.handle} mark={m} zoom={handleZoom} />
+          <Handle key={m.handle} handle={m} zoom={handleZoom} />
         ))}
       </g>
       {overlay.ghost ? (
@@ -349,10 +386,10 @@ export function OverlayLayer(props: {
         />
       ) : null}
       {overlay.bends.length > 0 ? (
-        <BendLayer marks={overlay.bends} zoom={handleZoom} />
+        <BendLayer handles={overlay.bends} zoom={handleZoom} />
       ) : null}
       {overlay.hold ? (
-        <HoldMark
+        <HoldRing
           key={`${overlay.hold.x} ${overlay.hold.y}`}
           x={overlay.hold.x}
           y={overlay.hold.y}
@@ -373,17 +410,17 @@ const BEND_MIDDLE = 8;
  *  ends and round a node, with a ring of the surface colour so they show
  *  on the line they sit on. */
 function BendLayer(props: {
-  marks: readonly BendMark[];
+  handles: readonly BendHandle[];
   zoom: number;
 }): ReactElement {
-  const { marks, zoom } = props;
+  const { handles, zoom } = props;
   return (
     <g className='drawsmith-bends'>
-      {marks.map(m => (
+      {handles.map(m => (
         <circle
           key={`${m.middle ? 'm' : 'b'}${m.index}`}
-          data-bend={m.middle ? 'middle' : 'bend'}
-          data-index={m.index}
+          data-drawsmith-bend={m.middle ? 'middle' : 'bend'}
+          data-drawsmith-bend-index={m.index}
           cx={m.x}
           cy={m.y}
           r={(m.middle ? BEND_MIDDLE : BEND) / 2 / zoom}
@@ -406,19 +443,19 @@ const HEAD_HALF = 6;
 /** What connecting draws: the line of the edge being drawn with its
  *  arrowhead, an outline round the node it would end at, the connection
  *  points shown (filled where the end snapped), and the handles at the
- *  ends of the selected edge. Over a node the host's rule refuses, the
+ *  ends of the selected edge. Over a node `canConnect` refuses, the
  *  line is dashed with no head, the node has a dashed outline, and the
  *  reason is written under it, in the same colours. Points and handles are
  *  the same size on screen at every zoom; nothing fades. */
 function ConnectLayer(props: {
-  marks: ConnectMarks;
+  connect: ConnectOverlay;
   zoom: number;
 }): ReactElement {
-  const { marks, zoom } = props;
-  const line = marks.preview;
-  const no = marks.refused;
+  const { connect, zoom } = props;
+  const line = connect.preview;
+  const no = connect.refused;
   let head = '';
-  if (line && marks.head && !no && line.length >= 2) {
+  if (line && connect.head && !no && line.length >= 2) {
     const tip = line[line.length - 1] as { x: number; y: number };
     const from = line[line.length - 2] as { x: number; y: number };
     const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
@@ -431,15 +468,15 @@ function ConnectLayer(props: {
   const r = HANDLE / 2 / zoom;
   return (
     <g className='drawsmith-connect'>
-      {marks.target ? (
+      {connect.target ? (
         <OutlineShape
-          outline={{ kind: 'node', id: '', box: marks.target }}
+          outline={{ kind: 'node', id: '', box: connect.target }}
           zoom={zoom}
           hover={false}
         />
       ) : null}
       {no ? (
-        <g className='drawsmith-refused' data-refused={no.id}>
+        <g className='drawsmith-refused' data-drawsmith-refused={no.id}>
           <rect
             x={no.box.x - GAP / zoom}
             y={no.box.y - GAP / zoom}
@@ -470,6 +507,19 @@ function ConnectLayer(props: {
           ) : null}
         </g>
       ) : null}
+      {connect.side ? (
+        <line
+          className='drawsmith-connect-side'
+          x1={connect.side.a.x}
+          y1={connect.side.a.y}
+          x2={connect.side.b.x}
+          y2={connect.side.b.y}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={STROKE * 2}
+          strokeLinecap='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
       {line ? (
         <g className='drawsmith-connect-preview'>
           <path
@@ -486,11 +536,11 @@ function ConnectLayer(props: {
           {head ? <path d={head} fill='var(--drawsmith-selection)' /> : null}
         </g>
       ) : null}
-      {marks.ports.map(p => (
+      {connect.ports.map(p => (
         <circle
           key={`${p.id}\n${p.port}`}
-          data-port={p.port}
-          data-node={p.id}
+          data-drawsmith-port={p.port}
+          data-drawsmith-port-node={p.id}
           cx={p.x}
           cy={p.y}
           r={r}
@@ -502,10 +552,10 @@ function ConnectLayer(props: {
           vectorEffect='non-scaling-stroke'
         />
       ))}
-      {marks.ends.map(m => (
+      {connect.ends.map(m => (
         <rect
           key={m.end}
-          data-end={m.end}
+          data-drawsmith-end={m.end}
           x={m.x - r}
           y={m.y - r}
           width={2 * r}
@@ -546,7 +596,7 @@ function DropTarget(props: { outline: Outline; zoom: number }): ReactElement {
 
 /** Where a long press took effect: a ring that fades in and out once,
  *  and is simply shown for a reader who prefers reduced motion. */
-function HoldMark(props: { x: number; y: number; zoom: number }): ReactElement {
+function HoldRing(props: { x: number; y: number; zoom: number }): ReactElement {
   const { x, y, zoom } = props;
   const ref = useRef<SVGCircleElement>(null);
   useLayoutEffect(() => {

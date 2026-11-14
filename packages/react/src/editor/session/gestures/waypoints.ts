@@ -30,7 +30,7 @@ import {
   type Snapper,
 } from '../../../snap';
 import { labeled, throughPath } from '../carry';
-import type { BendMark } from '../overlay';
+import type { BendHandle } from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
 import { shownGuides, snapOptions, stillBoxes } from './snapping';
@@ -134,13 +134,13 @@ function inside(r: Rect, p: Point, pad: number): boolean {
  * handle the edge's label would cover moves along its segment clear of
  * it, or is left out, so a double click on the label still edits it.
  */
-export function bendMarks(
+export function bendHandles(
   points: readonly Point[],
   routing: Routing,
   zoom: number,
   label?: Rect
-): BendMark[] {
-  const out: BendMark[] = [];
+): BendHandle[] {
+  const out: BendHandle[] = [];
   for (let i = 1; i < points.length - 1; i++) {
     const p = points[i] as Point;
     out.push({ index: i, middle: false, x: p.x, y: p.y });
@@ -334,8 +334,8 @@ export const createWaypoints: GestureFactory = ctx => {
   let dead = false;
   let alt = false;
   let guides: readonly SnapGuide[] = NO_GUIDES;
-  let marks: readonly BendMark[] = [];
-  let marksKey = '';
+  let handles: readonly BendHandle[] = [];
+  let handlesKey = '';
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
   /** The edge whose bends are shown: none while the policy keeps things
@@ -345,11 +345,11 @@ export const createWaypoints: GestureFactory = ctx => {
       ? bendable(ctx.picture(), doc(), ctx.store.getState().selection)
       : null;
 
-  function computeMarks(): BendMark[] {
+  function computeHandles(): BendHandle[] {
     const e = current();
     if (!e) return [];
     const label = ctx.picture()?.edge(e.edge.id)?.label;
-    return bendMarks(
+    return bendHandles(
       e.points,
       edgeRouting(doc(), e.edge),
       ctx.zoom(),
@@ -364,7 +364,7 @@ export const createWaypoints: GestureFactory = ctx => {
     const routing = edgeRouting(doc(), e.edge);
     const at = press.at;
     const from = at.middle
-      ? (bendMarks(e.points, routing, ctx.zoom()).find(
+      ? (bendHandles(e.points, routing, ctx.zoom()).find(
           m => m.middle && m.index === at.index
         ) ?? middleOf(e.points, at.index, routing))
       : (e.points[at.index] as Point);
@@ -498,7 +498,7 @@ export const createWaypoints: GestureFactory = ctx => {
     const reach = BEND_HIT / 2 / zoom;
     let best: Target | null = null;
     let far = Number.POSITIVE_INFINITY;
-    for (const m of computeMarks()) {
+    for (const m of computeHandles()) {
       const dx = Math.abs(at.x - m.x);
       const dy = Math.abs(at.y - m.y);
       if (dx > reach || dy > reach) continue;
@@ -607,15 +607,15 @@ export const createWaypoints: GestureFactory = ctx => {
       return true;
     },
     overlay() {
-      const next = computeMarks();
+      const next = computeHandles();
       const key = JSON.stringify(next);
-      if (key !== marksKey) {
-        marksKey = key;
-        marks = next;
+      if (key !== handlesKey) {
+        handlesKey = key;
+        handles = next;
       }
-      if (marks.length === 0 && guides.length === 0) return null;
+      if (handles.length === 0 && guides.length === 0) return null;
       return {
-        ...(marks.length > 0 ? { bends: marks } : {}),
+        ...(handles.length > 0 ? { bends: handles } : {}),
         ...(guides.length > 0 ? { guides } : {}),
       };
     },

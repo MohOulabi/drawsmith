@@ -152,6 +152,23 @@ export const LINE_CALLS: readonly NamedCall[] = [
   },
 ];
 
+/** Turning the selected groups into frames, and frames into groups that
+ *  are not drawn: `setFrame` with its way given, so each does one thing. */
+export const FRAME_CALLS: readonly NamedCall[] = [
+  {
+    id: 'turn-into-frame',
+    word: 'turnIntoFrame',
+    name: 'setFrame',
+    args: { frame: true },
+  },
+  {
+    id: 'turn-into-group',
+    word: 'turnIntoGroup',
+    name: 'setFrame',
+    args: { frame: false },
+  },
+];
+
 /** The align and distribute calls the document bar shows. */
 export const BAR_CALLS: readonly NamedCall[] = ALIGN_CALLS.filter(
   call => call.Icon !== undefined

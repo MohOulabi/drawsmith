@@ -1,5 +1,5 @@
 import { CUSTOM_NAME_RE } from '../schema/patterns';
-import { partsError } from '../shapes/registry';
+import { definitionsError } from '../shapes/registry';
 
 /** Anything a registry holds: an object with a name. */
 export interface Named {
@@ -7,7 +7,7 @@ export interface Named {
 }
 
 /**
- * The parts of one kind the engine looks up by name: layouts, rules or
+ * The definitions of one kind the engine looks up by name: layouts, rules or
  * commands. It is made whole from a list a host gives and never changes:
  * nothing reads a global one, so two editors on a page or two tenants on a
  * server each keep their own, and nothing can change them for everyone.
@@ -107,7 +107,7 @@ export function registryFor<E extends Named>(
     let registry = made.get(list);
     if (!registry) {
       const problems = listProblems(key, list, problem);
-      if (problems.length) throw partsError(problems);
+      if (problems.length) throw definitionsError(problems);
       registry = makeRegistry(builtins, list);
       made.set(list, registry);
     }

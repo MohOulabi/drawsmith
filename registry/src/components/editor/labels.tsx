@@ -8,14 +8,16 @@ import {
   type ColourPickerLabels,
 } from '@/components/colour-picker';
 
-/** The groups the shape popover sorts shapes into. */
-export type ShapeGroupName =
+/** The categories the shape popover sorts shapes into: the engine's
+ *  (`ShapeDefinition.category`), with `custom` for a host's own shapes
+ *  that name none. */
+export type ShapeCategoryName =
   | 'basic'
   | 'flowchart'
-  | 'states'
+  | 'state'
   | 'uml'
   | 'general'
-  | 'own';
+  | 'custom';
 
 /** The groups the command palette sorts what it offers into. */
 export type CommandGroupName =
@@ -28,8 +30,10 @@ export type CommandGroupName =
   | 'view'
   | 'more';
 
-/** The kinds of element the inspector names. */
-export type ElementKind = 'node' | 'edge' | 'frame' | 'group';
+/** The kinds of element the inspector names: a node, an edge, a frame
+ *  (a group drawn as a frame) or a group that is not drawn. The engine's
+ *  `ElementKind` has one `group` for the last two. */
+export type ElementKindName = 'node' | 'edge' | 'frame' | 'group';
 
 /** The engine's font keys. */
 export type FontKeyName = 'sans' | 'serif' | 'mono' | 'rounded';
@@ -43,7 +47,7 @@ export type RoutingName = 'straight' | 'orthogonal' | 'curved';
 /** Which way a diagram flows. */
 export type DirectionName = 'TB' | 'BT' | 'LR' | 'RL';
 
-/** The marks an edge can end in. */
+/** The heads an edge can end in. */
 export type HeadName =
   | 'none'
   | 'solid'
@@ -120,7 +124,7 @@ export interface EditorLabels {
   readonly searchShapes: string;
   readonly noShapes: string;
   shapesFound(count: number): string;
-  readonly shapeGroups: Readonly<Record<ShapeGroupName, string>>;
+  readonly shapeCategories: Readonly<Record<ShapeCategoryName, string>>;
   /** The zoom control. */
   readonly zoom: string;
   readonly zoomIn: string;
@@ -173,7 +177,7 @@ export interface EditorLabels {
   readonly inspector: string;
   /** What is selected, as the line over its name: its kind, and for a
    *  node its shape. */
-  kindLine(kind: ElementKind, shape?: string): string;
+  kindLine(kind: ElementKindName, shape?: string): string;
   /** The inspector's heading for several elements. */
   selectedCount(count: number): string;
   /** The line over that heading. */
@@ -233,6 +237,17 @@ export interface EditorLabels {
   readonly noIcon: string;
   readonly frame: string;
   readonly collapsed: string;
+  /** A group and a frame, told apart: the inspector's section for a
+   *  group that is not drawn, the field naming it (a name only lists
+   *  show), the switch that draws a group as a frame or stops, what each
+   *  is in one line, and the menu rows that turn one into the other. */
+  readonly group: string;
+  readonly groupName: string;
+  readonly drawAsFrame: string;
+  readonly groupNote: string;
+  readonly frameNote: string;
+  readonly turnIntoFrame: string;
+  readonly turnIntoGroup: string;
   readonly link: string;
   /** What a link field says when its text cannot be a link. */
   readonly linkUnusable: string;
@@ -248,12 +263,14 @@ export interface EditorLabels {
   readonly gridSize: string;
 
   /** The element list. */
-  readonly layers: string;
+  readonly elements: string;
   readonly hidden: string;
   readonly locked: string;
+  /** The element list's section of what is drawn behind the lines. */
+  readonly behindLines: string;
   /** The rename field's name, given the row's name. */
   rename(name: string): string;
-  readonly noLayers: string;
+  readonly noElements: string;
 
   /** The history list. */
   readonly history: string;
@@ -306,6 +323,36 @@ export interface EditorLabels {
   readonly copyText: string;
   readonly copied: string;
   readonly copyFailed: string;
+  /** The export dialog's choices for a picture, its preview and its
+   *  size. */
+  readonly exportScopeNote: string;
+  readonly exportBackground: string;
+  readonly backgroundKept: string;
+  readonly backgroundClear: string;
+  readonly exportColors: string;
+  readonly colorsCanvas: string;
+  readonly colorsLight: string;
+  readonly colorsDark: string;
+  readonly exportScale: string;
+  scaleLabel(scale: number): string;
+  readonly exportMarks: string;
+  readonly marksDrawn: string;
+  readonly marksLeftOut: string;
+  readonly exportPreview: string;
+  exportPixels(width: number, height: number): string;
+  exportUnits(width: number, height: number): string;
+  /** A picture too large for its format: the scale chosen, the size at
+   *  it in pixels, the most pixels the format takes, the longest side it
+   *  takes when a side is what is too long, and the largest scale that
+   *  fits (null for none). */
+  exportTooLarge(at: {
+    readonly scale: number;
+    readonly width: number;
+    readonly height: number;
+    readonly limit: number;
+    readonly side?: number;
+    readonly fits: number | null;
+  }): string;
   readonly close: string;
 
   /** The import dialog and its button. */
@@ -360,13 +407,13 @@ export const EDITOR_LABELS: EditorLabels = {
   noShapes: 'No shape has that name.',
   shapesFound: n =>
     n === 0 ? 'No shapes found' : n === 1 ? '1 shape' : `${n} shapes`,
-  shapeGroups: {
+  shapeCategories: {
     basic: 'Basic',
     flowchart: 'Flowchart',
-    states: 'States and activities',
+    state: 'States and activities',
     uml: 'UML',
     general: 'General',
-    own: 'Your shapes',
+    custom: 'Your shapes',
   },
   zoom: 'Zoom',
   zoomIn: 'Zoom in',
@@ -488,6 +535,15 @@ export const EDITOR_LABELS: EditorLabels = {
   noIcon: 'None',
   frame: 'Frame',
   collapsed: 'Collapsed',
+  group: 'Group',
+  groupName: 'Name',
+  drawAsFrame: 'Draw as a frame',
+  groupNote:
+    'Not drawn. It keeps what it holds together: a click selects it, a double click goes inside.',
+  frameNote:
+    'Drawn with its own border, fill and title. Its members are selected one by one.',
+  turnIntoFrame: 'Turn into frame',
+  turnIntoGroup: 'Turn into group without frame',
   link: 'Link',
   linkUnusable:
     'This cannot be a link. Start it with https://, mailto: or / for a page in this app, with no spaces.',
@@ -501,11 +557,12 @@ export const EDITOR_LABELS: EditorLabels = {
   gridStyle: 'Grid',
   gridStyles: { none: 'None', dots: 'Dots', lines: 'Lines' },
   gridSize: 'Grid size',
-  layers: 'Elements',
+  elements: 'Elements',
   hidden: 'Hidden',
   locked: 'Locked',
+  behindLines: 'Behind lines',
   rename: name => `Rename ${name}`,
-  noLayers: 'Nothing is drawn yet. Add a shape from the tools.',
+  noElements: 'Nothing is drawn yet. Add a shape from the tools.',
   history: 'History',
   newestFirst: 'newest first',
   historyRedoable: 'Changes you undid',
@@ -551,6 +608,27 @@ export const EDITOR_LABELS: EditorLabels = {
   copyText: 'Copy text',
   copied: 'Copied.',
   copyFailed: 'It could not be copied. Select the text and copy it yourself.',
+  exportScopeNote:
+    'A selected frame brings what is inside it; a line comes when both its ends do.',
+  exportBackground: 'Background',
+  backgroundKept: 'Kept',
+  backgroundClear: 'Transparent',
+  exportColors: 'Colours',
+  colorsCanvas: 'As on the canvas',
+  colorsLight: 'Light',
+  colorsDark: 'Dark',
+  exportScale: 'Size',
+  scaleLabel: n => `${n}×`,
+  exportMarks: 'Live states',
+  marksDrawn: 'Drawn',
+  marksLeftOut: 'Left out',
+  exportPreview: 'Preview of the picture',
+  exportPixels: (w, h) =>
+    `${w.toLocaleString('en')} × ${h.toLocaleString('en')} pixels`,
+  exportUnits: (w, h) =>
+    `${w.toLocaleString('en')} × ${h.toLocaleString('en')} units`,
+  exportTooLarge: t =>
+    `At ${t.scale}× the picture would be ${t.width.toLocaleString('en')} × ${t.height.toLocaleString('en')} pixels, more than this format takes (${t.side !== undefined ? `${t.side.toLocaleString('en')} pixels a side` : `${t.limit.toLocaleString('en')} pixels`}). ${t.fits !== null ? `It fits at ${t.fits}×.` : 'It fits at no size: export a selection, or SVG.'}`,
   close: 'Close',
   import: 'Import',
   importTitle: 'Import a diagram',
@@ -642,13 +720,13 @@ export const EDITOR_LABELS_AR: EditorLabels = {
           many: 'شكلًا',
           other: 'شكل',
         }),
-  shapeGroups: {
+  shapeCategories: {
     basic: 'أساسية',
     flowchart: 'المخطط الانسيابي',
-    states: 'الحالات والأنشطة',
+    state: 'الحالات والأنشطة',
     uml: 'UML',
     general: 'عامة',
-    own: 'أشكالك',
+    custom: 'أشكالك',
   },
   zoom: 'التكبير',
   zoomIn: 'تكبير',
@@ -804,6 +882,14 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   noIcon: 'بلا',
   frame: 'الإطار',
   collapsed: 'مطويّ',
+  group: 'المجموعة',
+  groupName: 'الاسم',
+  drawAsFrame: 'رسمها كإطار',
+  groupNote:
+    'غير مرسومة. تجمع ما فيها: نقرة تحددها، ونقرتان متتاليتان تدخلانها.',
+  frameNote: 'مرسوم بحدّه وتعبئته وعنوانه. تُحدَّد عناصره واحدًا واحدًا.',
+  turnIntoFrame: 'تحويل إلى إطار',
+  turnIntoGroup: 'تحويل إلى مجموعة بلا إطار',
   link: 'الرابط',
   linkUnusable:
     'لا يصلح هذا رابطًا. ابدأه بـ https:// أو mailto: أو بشرطة مائلة / لصفحة داخل هذا التطبيق، ومن غير مسافات.',
@@ -822,11 +908,12 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   gridStyle: 'الشبكة',
   gridStyles: { none: 'بلا', dots: 'نقاط', lines: 'خطوط' },
   gridSize: 'حجم الشبكة',
-  layers: 'العناصر',
+  elements: 'العناصر',
   hidden: 'مخفي',
   locked: 'مقفل',
+  behindLines: 'خلف الخطوط',
   rename: name => `إعادة تسمية ${name}`,
-  noLayers: 'لم يُرسم شيء بعد. أضف شكلًا من الأدوات.',
+  noElements: 'لم يُرسم شيء بعد. أضف شكلًا من الأدوات.',
   history: 'السجل',
   newestFirst: 'الأحدث أولًا',
   historyRedoable: 'تغييرات تراجعتَ عنها',
@@ -870,6 +957,27 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   copyText: 'نسخ النص',
   copied: 'نُسخ.',
   copyFailed: 'تعذّر النسخ. حدّد النص وانسخه بنفسك.',
+  exportScopeNote:
+    'الإطار المحدَّد يأتي بما بداخله، والخط يأتي حين يُحدَّد طرفاه كلاهما.',
+  exportBackground: 'الخلفية',
+  backgroundKept: 'تبقى',
+  backgroundClear: 'شفافة',
+  exportColors: 'الألوان',
+  colorsCanvas: 'كما على اللوحة',
+  colorsLight: 'فاتحة',
+  colorsDark: 'داكنة',
+  exportScale: 'الحجم',
+  scaleLabel: n => `${n.toLocaleString('ar')}×`,
+  exportMarks: 'الحالات الحيّة',
+  marksDrawn: 'تُرسم',
+  marksLeftOut: 'لا تُرسم',
+  exportPreview: 'معاينة الصورة',
+  exportPixels: (w, h) =>
+    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} بكسل`,
+  exportUnits: (w, h) =>
+    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} وحدة`,
+  exportTooLarge: t =>
+    `بحجم ${t.scale.toLocaleString('ar')}× تكون الصورة ${t.width.toLocaleString('ar')} × ${t.height.toLocaleString('ar')} بكسل، أكثر مما تقبله هذه الصيغة (${t.side !== undefined ? `${t.side.toLocaleString('ar')} بكسل للضلع` : `${t.limit.toLocaleString('ar')} بكسل`}). ${t.fits !== null ? `تتسع بحجم ${t.fits.toLocaleString('ar')}×.` : 'لا تتسع بأي حجم: صدّر جزءًا محدَّدًا، أو SVG.'}`,
   close: 'إغلاق',
   import: 'استيراد',
   importTitle: 'استيراد مخطط',

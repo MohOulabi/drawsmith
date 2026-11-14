@@ -237,6 +237,7 @@ export const NodeSchema: z.ZodMiniType<DiagramNode> = z.strictObject({
   link: z.optional(link),
   hidden: z.optional(z.boolean()),
   locked: z.optional(z.boolean()),
+  backdrop: z.optional(z.boolean()),
   stem: z.optional(size),
   createAt: z.optional(messageIndex),
   destroyAt: z.optional(messageIndex),

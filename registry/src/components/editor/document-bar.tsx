@@ -112,11 +112,11 @@ function GridToggle(): React.JSX.Element {
 /** What `EditorToolbar` takes. */
 export interface EditorToolbarProps
   extends Omit<React.ComponentProps<typeof Toolbar>, 'children'> {
-  /** Drawn before the document's name: a mark, or a toggle of the lists
+  /** Drawn before the document's name: a logo, or a toggle of the lists
    *  column. */
   start?: React.ReactNode;
-  /** The host's mark, before the document's name. */
-  mark?: React.ReactNode;
+  /** The host's logo, before the document's name. */
+  logo?: React.ReactNode;
   /** The document's name. */
   fileName?: React.ReactNode;
   /** A few words on the document's state, after its name. */
@@ -151,7 +151,7 @@ export interface EditorToolbarProps
  */
 export function EditorToolbar({
   start,
-  mark,
+  logo,
   fileName,
   fileState,
   textView,
@@ -180,14 +180,14 @@ export function EditorToolbar({
       {/* What does not fit a narrow editor scrolls; the toggles at the
           ends and the host's action stay in sight. */}
       <div className='flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]'>
-        {mark !== undefined ||
+        {logo !== undefined ||
         fileName !== undefined ||
         fileState !== undefined ? (
           <div
             data-slot='document-file'
             className='me-1 flex h-7 min-w-0 shrink items-center gap-2 border-e border-rule pe-3'
           >
-            {mark}
+            {logo}
             {fileName !== undefined ? (
               <span
                 data-slot='document-name'

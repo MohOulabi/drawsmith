@@ -56,7 +56,8 @@
 }
 
 [data-look='classic'][data-theme='dark'],
-[data-look='classic'] [data-theme='dark'] {
+[data-look='classic'] [data-theme='dark'],
+[data-look='classic'] [data-drawsmith-mode='dark'] {
   --drawsmith-bg: #0e1514;
   --drawsmith-surface: #16201f;
   --drawsmith-ink: #e7edec;

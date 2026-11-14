@@ -15,32 +15,36 @@ import type { ScenePath } from './types';
  * the tip the line stops, so it never shows through a hollow head.
  */
 
-/** How a mark is painted: filled in the edge colour, outlined and filled
+/** How a head's shape is painted: filled in the edge colour, outlined and filled
  *  with what is behind it (hollow), or stroked only. */
 type Paint = 'solid' | 'hollow' | 'line';
 
-type Mark =
+type HeadShape =
   | { kind: 'poly'; pts: [number, number][]; closed: boolean; paint: Paint }
   | { kind: 'circle'; u: number; r: number; paint: Paint };
 
 interface HeadDef {
-  marks: Mark[];
+  marks: HeadShape[];
   inset: number;
 }
 
-function poly(paint: Paint, closed: boolean, ...pts: [number, number][]): Mark {
+function poly(
+  paint: Paint,
+  closed: boolean,
+  ...pts: [number, number][]
+): HeadShape {
   return { kind: 'poly', pts, closed, paint };
 }
 
-function circle(paint: Paint, u: number, r: number): Mark {
+function circle(paint: Paint, u: number, r: number): HeadShape {
   return { kind: 'circle', u, r, paint };
 }
 
-function bar(u: number, half = 6): Mark {
+function bar(u: number, half = 6): HeadShape {
   return poly('line', false, [u, -half], [u, half]);
 }
 
-const CROW: Mark[] = [
+const CROW: HeadShape[] = [
   poly('line', false, [-12, 0], [0, -6]),
   poly('line', false, [-12, 0], [0, 6]),
 ];

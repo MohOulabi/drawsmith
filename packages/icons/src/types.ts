@@ -36,6 +36,12 @@ export interface IconSet {
   has(name: string): boolean;
   /** The glyph for a name the set has; undefined for any other. */
   get(name: string): IconGlyph | undefined;
+  /** What an icon picker shows for the set. */
+  readonly label?: string | undefined;
+  /** The icon names a picker offers, in order. */
+  names?(): readonly string[];
+  /** The sets this one was combined from, in order. */
+  readonly sets?: readonly IconSet[] | undefined;
 }
 
 /** Where a built-in icon's drawing comes from. */

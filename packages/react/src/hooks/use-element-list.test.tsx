@@ -4,7 +4,7 @@ import { patch } from '@drawsmith/core/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
-import { type LayerItem, useLayers } from './use-layers';
+import { type ElementListItem, useElementList } from './use-element-list';
 
 afterEach(cleanup);
 
@@ -30,17 +30,17 @@ const D = doc({
 });
 
 /** The tree as nested ids. */
-function shape(items: readonly LayerItem[]): unknown[] {
+function shape(items: readonly ElementListItem[]): unknown[] {
   return items.map(i => (i.children.length ? [i.id, shape(i.children)] : i.id));
 }
 
 function setup() {
   const { store, wrapper } = withStore(D);
-  const { result } = renderHook(() => useLayers(), { wrapper });
+  const { result } = renderHook(() => useElementList(), { wrapper });
   return { store, result };
 }
 
-describe('useLayers', () => {
+describe('useElementList', () => {
   it('lists the elements as a tree in paint order', () => {
     const { result } = setup();
     expect(shape(result.current.items)).toEqual([
@@ -81,7 +81,7 @@ describe('useLayers', () => {
         groups: [{ id: 'drawn' }, { id: 'plain', frame: false }],
       })
     );
-    const { result } = renderHook(() => useLayers(), { wrapper });
+    const { result } = renderHook(() => useElementList(), { wrapper });
     const [drawn, plain, a] = result.current.items;
     expect(drawn).toMatchObject({ id: 'drawn', frame: true });
     expect(plain).toMatchObject({ id: 'plain', frame: false });
@@ -102,7 +102,7 @@ describe('useLayers', () => {
     });
     expect(shape(result.current.items).slice(-2)).toEqual(['f', 'b']);
     act(() => {
-      result.current.move('e1', 'up');
+      result.current.reorderByOne('e1', 'up');
     });
     expect(store.getState().doc.edges.map(e => e.id)).toEqual(['e2', 'e1']);
     act(() => {
@@ -210,7 +210,7 @@ describe('useLayers', () => {
     const { wrapper } = withStore(D, {
       labels: { lineName: (from, to) => `${from} → ${to}` },
     });
-    const other = renderHook(() => useLayers(), { wrapper });
+    const other = renderHook(() => useElementList(), { wrapper });
     expect(other.result.current.items[3]?.name).toBe('B → Named C');
   });
 
@@ -247,5 +247,46 @@ describe('useLayers', () => {
     expect(selected[0]?.children[1]).toBe(after[0]?.children[1]);
     expect(selected[1]).toBe(after[1]);
     expect(selected[4]).toBe(after[4]);
+  });
+});
+
+describe('useElementList and backdrops', () => {
+  it('lists backdrops first, back to front as they are painted', () => {
+    const { store, result } = setup();
+    act(() => {
+      store.run(patch, { id: 'f', set: { backdrop: true } });
+      store.run(patch, { id: 'c', set: { backdrop: true } });
+    });
+    expect(shape(result.current.items)).toEqual([
+      'f',
+      ['outer', ['c', ['inner', ['a']]]],
+      ['side', ['d']],
+      'e1',
+      'e2',
+      'b',
+    ]);
+    const f = result.current.items[0];
+    expect(f).toMatchObject({ id: 'f', backdrop: true });
+    expect(result.current.items.at(-1)).toMatchObject({ backdrop: false });
+  });
+
+  it('sends a node behind the lines and back, one undo step each', () => {
+    const { store, result } = setup();
+    act(() => {
+      result.current.setBackdrop('b');
+    });
+    expect(store.getState().doc.nodes.find(n => n.id === 'b')?.backdrop).toBe(
+      true
+    );
+    act(() => {
+      result.current.setBackdrop('b', false);
+    });
+    expect(
+      store.getState().doc.nodes.find(n => n.id === 'b')?.backdrop
+    ).toBeUndefined();
+    act(() => {
+      store.undo();
+    });
+    expect(result.current.items[0]).toMatchObject({ id: 'b', backdrop: true });
   });
 });

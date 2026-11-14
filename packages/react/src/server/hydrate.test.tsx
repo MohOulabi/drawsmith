@@ -131,7 +131,7 @@ describe('hydrating a drawing made on a server', () => {
           source={FLOW}
           prepared={prepared}
           colors='system'
-          label='Other'
+          title='Other'
         />,
         { onRecoverableError: e => console.error(e) }
       );

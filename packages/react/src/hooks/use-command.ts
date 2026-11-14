@@ -11,12 +11,14 @@ import {
   autoLayout,
   autoLayoutRequest,
   autoLayoutSelection,
+  BUILTIN_COMMANDS,
   type Command,
   type CommandContext,
   type CommandEntry,
   canTidy,
   contextFor,
   type DiagramStore,
+  type Op,
   policyRefusal,
   type RunOptions,
   runUnderPolicy,
@@ -52,6 +54,11 @@ export interface CommandInfo {
   /** Whether it needs arguments, as it was given; undefined when it
    *  did not say. */
   readonly takesArgs: boolean | undefined;
+  /** Every label it may show, `label` first: for the arrange commands
+   *  (`sendBackward`, `sendToBack`, `bringForward`, `bringToFront`) also
+   *  the words they show when their next run would cross the lines, so a
+   *  search finds the command by either. */
+  readonly searchLabels: readonly string[];
 }
 
 /** What `useCommand` returns. */
@@ -62,12 +69,34 @@ export interface CommandValue extends CommandInfo {
    *  out, and no auto layout already being laid out; `tidy` and
    *  `tidySelection` when there is something free to move. */
   readonly enabled: boolean;
+  /** Which way running it now would take nodes across the lines: `behind`
+   *  when it would make some backdrops, `front` when it would make
+   *  backdrops ordinary nodes again, else undefined. When an arrange
+   *  command would cross, `label` says so too, in the words of the
+   *  dictionary's `crossing`. */
+  readonly crossing: Crossing | undefined;
   /** Runs the command on the current state, with `args` or else the
    *  arguments the hook was given, as one undo step: through the canvas's
    *  session when there is one and no run options are given, else on the
    *  store. */
   run(args?: unknown, options?: RunOptions): ApplyResult;
 }
+
+/** Which way a run takes nodes across the lines. */
+export type Crossing = 'behind' | 'front';
+
+/** What running a command now would do, as a control shows it: nothing,
+ *  something, or something that takes nodes across the lines. */
+type Outlook = 'off' | 'on' | Crossing;
+
+/** The commands whose label tells when their next run crosses the lines,
+ *  and which way they cross. */
+const CROSSING: Readonly<Record<string, Crossing>> = {
+  sendBackward: 'behind',
+  sendToBack: 'behind',
+  bringForward: 'front',
+  bringToFront: 'front',
+};
 
 /** The arguments of a command run with none: it acts on the selection. */
 const NO_ARGS: object = Object.freeze({});
@@ -104,14 +133,33 @@ export function commandEnabled(
   state: StoreState,
   args: unknown
 ): boolean {
+  return commandOutlook(entry, state, args) !== 'off';
+}
+
+/** What a command would do if run on `state` with `args`: nothing, a
+ *  change, or a change that takes nodes across the lines, which way. */
+function commandOutlook(
+  entry: CommandEntry,
+  state: StoreState,
+  args: unknown
+): Outlook {
+  let ops: readonly Op[];
   try {
-    return (
-      runUnderPolicy(contextOf(state), entry.run as Command<unknown>, args).ops
-        .length > 0
-    );
+    ops = runUnderPolicy(
+      contextOf(state),
+      entry.run as Command<unknown>,
+      args
+    ).ops;
   } catch {
-    return false;
+    return 'off';
   }
+  if (ops.length === 0) return 'off';
+  for (const op of ops) {
+    if (op.op !== 'update') continue;
+    if (op.set?.backdrop === true) return 'behind';
+    if (op.unset?.includes('backdrop')) return 'front';
+  }
+  return 'on';
 }
 
 /** The boxes of everything drawn, built once for each geometry. */
@@ -154,6 +202,20 @@ function layoutScope(entry: CommandEntry, args: unknown): boolean | null {
   if (typeof args === 'object' && args !== null && 'places' in args)
     return null;
   return entry.run === autoLayout;
+}
+
+/** What running `entry` with `args` now, through `editor` when there is
+ *  one, would do. */
+function outlookNow(
+  entry: CommandEntry,
+  state: StoreState,
+  args: unknown,
+  editor: EditorSession | null
+): Outlook {
+  const whole = layoutScope(entry, args);
+  if (whole !== null || entry.run === tidy || entry.run === tidySelection)
+    return enabledNow(entry, state, args, editor) ? 'on' : 'off';
+  return commandOutlook(entry, state, asSessionGives(args, editor));
 }
 
 /** Whether running `entry` with `args` now, through `editor` when there
@@ -239,12 +301,42 @@ function infoOf(
   args?: unknown
 ): CommandInfo {
   const keys = shortcut(entry.name, args);
+  const label = entry.label ?? commandLabel(entry.name, labels);
+  const side = builtinCrossing(entry);
   return {
     name: entry.name,
-    label: entry.title ?? commandLabel(entry.name, labels),
+    label,
     shortcut: keys,
     takesArgs: entry.takesArgs,
+    searchLabels: side ? [label, labels.crossing[side]] : [label],
   };
+}
+
+/** The way a built-in arrange command crosses the lines, when `entry` is
+ *  one. */
+function builtinCrossing(entry: CommandEntry): Crossing | undefined {
+  return Object.hasOwn(CROSSING, entry.name) &&
+    BUILTIN_COMMANDS[entry.name] === entry.run
+    ? CROSSING[entry.name]
+    : undefined;
+}
+
+/** `info` with what the command would do now: whether it is enabled,
+ *  which way it would cross, and for an arrange command that would cross,
+ *  the label that says so. */
+function withOutlook(
+  info: CommandInfo,
+  entry: CommandEntry,
+  outlook: Outlook,
+  labels: Labels
+): Omit<CommandValue, 'run'> {
+  const crossing =
+    outlook === 'behind' || outlook === 'front' ? outlook : undefined;
+  const label =
+    crossing && builtinCrossing(entry) === crossing
+      ? labels.crossing[crossing]
+      : info.label;
+  return { ...info, label, enabled: outlook !== 'off', crossing };
 }
 
 /**
@@ -263,9 +355,9 @@ export function useCommand(name: string, args?: unknown): CommandValue {
   const entry = commands.get(name);
   if (!entry) throw new Error(`useCommand: no command is named ${name}`);
   const given = args ?? NO_ARGS;
-  const enabled = useStoreSelector(
+  const outlook = useStoreSelector(
     store,
-    s => enabledNow(entry, s, given, editor),
+    s => outlookNow(entry, s, given, editor),
     [entry, given, editor, phase]
   );
   const info = useMemo(
@@ -274,12 +366,11 @@ export function useCommand(name: string, args?: unknown): CommandValue {
   );
   return useMemo(
     () => ({
-      ...info,
-      enabled,
+      ...withOutlook(info, entry, outlook, labels),
       run: (runArgs?: unknown, options?: RunOptions) =>
         runVia(store, editors.get(), entry, runArgs ?? given, options),
     }),
-    [info, enabled, entry, given, store, editors]
+    [info, outlook, labels, entry, given, store, editors]
   );
 }
 
@@ -291,7 +382,7 @@ export interface CommandCall {
   readonly args?: unknown;
 }
 
-function sameFlags(a: readonly boolean[], b: readonly boolean[]): boolean {
+function sameFlags(a: readonly Outlook[], b: readonly Outlook[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
@@ -322,15 +413,19 @@ export function useCommands(
   );
   const flags = useStoreSelector(
     store,
-    s => found.map(f => enabledNow(f.entry, s, f.args, editor)),
+    s => found.map(f => outlookNow(f.entry, s, f.args, editor)),
     [found, editor, phase],
     sameFlags
   );
   return useMemo(
     () =>
       found.map(({ entry, args }, i) => ({
-        ...infoOf(entry, shortcut, labels, calls ? args : undefined),
-        enabled: flags[i] === true,
+        ...withOutlook(
+          infoOf(entry, shortcut, labels, calls ? args : undefined),
+          entry,
+          flags[i] ?? 'off',
+          labels
+        ),
         run: (runArgs?: unknown, options?: RunOptions) =>
           runVia(store, editors.get(), entry, runArgs ?? args, options),
       })),

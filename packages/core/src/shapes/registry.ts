@@ -79,8 +79,8 @@ export function shapeDefinitionProblem(
       return `${k} must be a function`;
   if (d.radius !== undefined && typeof d.radius !== 'boolean')
     return 'radius must be true or false';
-  if (d.group !== undefined && typeof d.group !== 'string')
-    return 'group must be a string';
+  if (d.category !== undefined && typeof d.category !== 'string')
+    return 'category must be a string';
   const { w, h } = d.size as ShapeSize;
   const node: DiagramNode = {
     id: 'probe',
@@ -174,26 +174,28 @@ export function shapeRegistry(
   let made = MADE.get(list);
   if (!made) {
     const problems = shapeListProblems(list);
-    if (problems.length) throw partsError(problems);
+    if (problems.length) throw definitionsError(problems);
     made = makeShapeRegistry(list);
     MADE.set(list, made);
   }
   return made;
 }
 
-/** The error a host sees for parts that cannot be used. */
-export interface PartsError extends Error {
+/** The error a host sees for definitions that cannot be used. */
+export interface DefinitionsError extends Error {
   /** Every problem, each naming the list and the place in it, as
    *  `shapes[1]: outline must be a function`. */
   readonly problems: readonly string[];
 }
 
-/** The error for parts that cannot be used, naming every problem.
+/** The error for definitions that cannot be used, naming every problem.
  *  @internal */
-export function partsError(problems: readonly string[]): PartsError {
+export function definitionsError(
+  problems: readonly string[]
+): DefinitionsError {
   return Object.assign(
     new Error(
-      `These parts cannot be used, so none were: ${problems.join('; ')}.`
+      `These definitions cannot be used, so none were: ${problems.join('; ')}.`
     ),
     { problems }
   );

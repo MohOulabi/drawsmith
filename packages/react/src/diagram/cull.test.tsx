@@ -224,7 +224,9 @@ describe('Diagram on a large scene', () => {
       expect(count(container)).toBeLessThan(big.scene.items.length / 4)
     );
     // The first node in reading order stays drawn: it is the tab stop.
-    expect(container.querySelector('[data-focus="n0"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-drawsmith-focus="n0"]')
+    ).not.toBeNull();
     const far = 'n1199';
     expect(container.querySelector(`[data-drawsmith-id="${far}"]`)).toBeNull();
     let moved = false;
@@ -232,7 +234,9 @@ describe('Diagram on a large scene', () => {
       moved = ref.current?.focusNode(far) ?? false;
     });
     expect(moved).toBe(true);
-    expect(document.activeElement?.getAttribute('data-focus')).toBe(far);
+    expect(document.activeElement?.getAttribute('data-drawsmith-focus')).toBe(
+      far
+    );
   });
 });
 

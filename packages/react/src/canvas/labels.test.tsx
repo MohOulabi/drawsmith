@@ -112,8 +112,14 @@ describe('labels', () => {
 
     // Command titles, tool names and shape names.
     const builtins = Object.keys(DEFAULT_LABELS.commands);
+    // With Start selected, the rearmost node, the steps back read as
+    // crossing the lines, in the dictionary's words for that.
+    const crossing: Record<string, string> = {
+      sendBackward: `${MARK}behind`,
+      sendToBack: `${MARK}behind`,
+    };
     expect(commandLabels.slice(0, builtins.length)).toEqual(
-      builtins.map(k => `${MARK}${k}`)
+      builtins.map(k => crossing[k] ?? `${MARK}${k}`)
     );
     expect(toolLabels.every(l => l.startsWith(MARK))).toBe(true);
     expect(shapeLabel).toBe(`${MARK}shape`);

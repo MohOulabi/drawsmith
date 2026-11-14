@@ -14,6 +14,7 @@ import {
   useCommand,
   useCommands,
   useContextMenu,
+  useDoc,
   useEdge,
   useEditorSession,
   useKeymap,
@@ -22,6 +23,7 @@ import {
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
+import { FRAME_CALLS } from '@/components/editor/arrange';
 import { useEditorLabels } from '@/components/editor/labels';
 import { PIGMENTS } from '@/components/swatch-picker';
 import {
@@ -168,6 +170,47 @@ function ColourRows(): React.JSX.Element | null {
   );
 }
 
+/** For a selection that holds groups or frames: selecting what they
+ *  hold, turning each kind into the other, and ungrouping. A frame offers
+ *  "Turn into group without frame", a group "Turn into frame". */
+function GroupRows({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const { doc } = useDoc();
+  const registered = new Set(useCommands().map(c => c.name));
+  const groups = (doc.groups ?? []).filter(g => selection.includes(g.id));
+  if (groups.length === 0) return null;
+  const frames = groups.some(g => g.frame !== false);
+  const plain = groups.some(g => g.frame === false);
+  const [toFrame, toGroup] = FRAME_CALLS as [
+    (typeof FRAME_CALLS)[number],
+    (typeof FRAME_CALLS)[number],
+  ];
+  return (
+    <>
+      <ActionRow action='selectContents' />
+      {registered.has('setFrame') && plain ? (
+        <CommandRow
+          command={toFrame.name}
+          args={toFrame.args}
+          label={words[toFrame.word]}
+        />
+      ) : null}
+      {registered.has('setFrame') && frames ? (
+        <CommandRow
+          command={toGroup.name}
+          args={toGroup.args}
+          label={words[toGroup.word]}
+        />
+      ) : null}
+      {registered.has('ungroup') ? <CommandRow command='ungroup' /> : null}
+    </>
+  );
+}
+
 /** "Reset route", only for an edge that has bends. */
 function RouteRow({ id }: { id: string }): React.JSX.Element | null {
   const edge = useEdge(id);
@@ -186,16 +229,77 @@ function useSubject(
   return edge ? 'edge' : 'many';
 }
 
+/** Copy alone: the half of the clipboard rows that changes nothing. */
+function CopyRow(): React.JSX.Element {
+  const words = useEditorLabels();
+  const clip = useClipboard();
+  const { platform } = useKeymap();
+  return (
+    <ContextMenuItem
+      data-action='copy'
+      disabled={!clip.canCopy}
+      aria-keyshortcuts={ariaKeys('Mod+C', { platform })}
+      onSelect={() => {
+        void clip.copy();
+      }}
+    >
+      {words.copy}
+      <ContextMenuShortcut>
+        {formatKeys('Mod+C', { platform })}
+      </ContextMenuShortcut>
+    </ContextMenuItem>
+  );
+}
+
+/** The rows of a read-only editor: only what changes nothing, so a menu
+ *  of rows that could never be chosen is not offered. On empty canvas,
+ *  select all and fit; on anything drawn, copy, selecting what is
+ *  connected to it and fitting the view to it. */
+function ReadOnlyRows({
+  subject,
+}: {
+  subject: 'canvas' | 'edge' | 'many';
+}): React.JSX.Element {
+  const words = useEditorLabels();
+  const view = useViewport();
+  if (subject === 'canvas')
+    return (
+      <>
+        <ActionRow action='selectAll' />
+        <ContextMenuItem data-action='fit' onSelect={() => view.fit()}>
+          {words.fit}
+        </ContextMenuItem>
+      </>
+    );
+  return (
+    <>
+      <CopyRow />
+      <ContextMenuSeparator />
+      <ActionRow action='selectConnected' />
+      <ActionRow action='selectReachable' />
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        data-action='fit-selection'
+        onSelect={() => view.fitSelection()}
+      >
+        {words.fitSelection}
+      </ContextMenuItem>
+    </>
+  );
+}
+
 /** The rows for a request, by what it was asked about. */
 function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
   const words = useEditorLabels();
   const view = useViewport();
+  const { readOnly } = useAbilities();
   const registered = new Set(useCommands().map(c => c.name));
   const row = (name: string, args?: unknown) =>
     registered.has(name) ? (
       <CommandRow key={name} command={name} args={args} />
     ) : null;
   const subject = useSubject(request);
+  if (readOnly) return <ReadOnlyRows subject={subject} />;
   if (subject === 'canvas')
     return (
       <>
@@ -238,6 +342,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       <ActionRow action='pasteStyle' />
       {row('group')}
       {row('frameSelection')}
+      <GroupRows selection={request.selection} />
       {row('setLocked')}
       <ContextMenuSeparator />
       {row('deleteElements')}
@@ -281,8 +386,11 @@ export interface EditorContextMenuProps {
  * the pointer, or beside the selection when asked for by key. Its rows
  * follow what was asked about: an element, several, an edge or empty
  * canvas; each command row reads its label, state and keys from the same
- * hooks the bars do, and colour is a submenu of the pigments. Focus goes
- * into the menu as it opens and back to the canvas when it closes.
+ * hooks the bars do, and colour is a submenu of the pigments. A read-only
+ * editor's menu holds only what changes nothing: select all and fit on
+ * empty canvas, and copy, select connected, select all connected and fit
+ * selection on anything drawn. Focus goes into the menu as it opens and
+ * back to the canvas when it closes.
  */
 export function EditorContextMenu({
   children,

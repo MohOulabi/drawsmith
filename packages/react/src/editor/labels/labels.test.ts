@@ -5,7 +5,7 @@ import {
   type ElementCounts,
   type Labels,
   mergeLabels,
-  stepTitle,
+  stepLabel,
 } from './labels';
 
 const none: ElementCounts = { nodes: 0, edges: 0, groups: 0 };
@@ -48,7 +48,7 @@ describe('labels', () => {
   });
 
   it('turns a step’s name into words', () => {
-    const t = (s: Parameters<typeof stepTitle>[0]) => stepTitle(s);
+    const t = (s: Parameters<typeof stepLabel>[0]) => stepLabel(s);
     expect(t({ command: 'moveBy', ids: ['a', 'b', 'c'] })).toBe(
       'Moved 3 elements'
     );
@@ -76,10 +76,10 @@ describe('labels', () => {
     const own = mergeLabels({
       steps: { 'custom:load-balance': w => `Balanced ${w.count}` },
     });
-    expect(stepTitle({ command: 'custom:load-balance', ids: ['a'] }, own)).toBe(
+    expect(stepLabel({ command: 'custom:load-balance', ids: ['a'] }, own)).toBe(
       'Balanced 1'
     );
-    expect(stepTitle({ command: 'moveBy', ids: ['a', 'b'] }, own)).toBe(
+    expect(stepLabel({ command: 'moveBy', ids: ['a', 'b'] }, own)).toBe(
       'Moved 2 elements'
     );
   });

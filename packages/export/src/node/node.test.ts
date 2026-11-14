@@ -86,8 +86,8 @@ describe('renderPng on a server', () => {
 
   it('gives the same bytes for the same input, run after run', async () => {
     const svg = await svgOfText(FLOW);
-    const a = await renderPng(svg, { scale: 2, colorMode: 'dark' });
-    const b = await renderPng(svg, { scale: 2, colorMode: 'dark' });
+    const a = await renderPng(svg, { scale: 2, colors: 'dark' });
+    const b = await renderPng(svg, { scale: 2, colors: 'dark' });
     expect(Buffer.from(a.png).equals(Buffer.from(b.png))).toBe(true);
   });
 
@@ -107,7 +107,7 @@ describe('renderPng on a server', () => {
   it('draws in dark colours when asked', async () => {
     const svg = await svgOfText(FLOW);
     const light = decodePng((await renderPng(svg)).png);
-    const dark = decodePng((await renderPng(svg, { colorMode: 'dark' })).png);
+    const dark = decodePng((await renderPng(svg, { colors: 'dark' })).png);
     const lum = (p: number[]) => (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0);
     expect(lum(pixel(light, 1, 1))).toBeGreaterThan(600);
     expect(lum(pixel(dark, 1, 1))).toBeLessThan(150);
@@ -168,7 +168,9 @@ describe('renderPng on a server', () => {
     const brand = renameFont(new Uint8Array(bold), 'Test Brand');
     const svg = textSvg('Hello', "'Test Brand'");
     const plain = decodePng((await renderPng(svg)).png);
-    const own = decodePng((await renderPng(svg, { fonts: [brand] })).png);
+    const own = decodePng(
+      (await renderPng(svg, { fallbackFonts: [brand] })).png
+    );
     /* Without it the text falls back to the bundled Fustat Regular; with it
        Inter's bold outlines are drawn. */
     expect(ink(own)).toBeGreaterThan(ink(plain) * 1.15);
@@ -203,7 +205,7 @@ describe('renderPng on a server', () => {
     expect(drawn.warnings).toEqual([]);
     const svg = drawn.svg;
     expect(svg).toContain('font-family="Slanted Face"');
-    const own = await renderPng(svg, { fonts: [slanted], scale: 2 });
+    const own = await renderPng(svg, { fallbackFonts: [slanted], scale: 2 });
     // the same text in the bundled medium face, and in the bundled bold
     const bundled = await renderPng(svg, { scale: 2 });
     const asBold = await renderPng(
@@ -222,11 +224,11 @@ describe('renderPng on a server', () => {
   it('reads extra fonts as files and as WOFF', async () => {
     const path = INTER_BOLD;
     const svg = textSvg('Hi');
-    const a = await renderPng(svg, { fonts: [path] });
+    const a = await renderPng(svg, { fallbackFonts: [path] });
     expect(a.width).toBe(120);
     await expect(
       renderPng(svg, {
-        fonts: [new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0, 0])],
+        fallbackFonts: [new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0, 0])],
       })
     ).rejects.toThrow(/WOFF2/);
   });
@@ -323,7 +325,7 @@ describe('renderDiagramPng', () => {
   it('draws Mermaid text to a PNG with what renderDiagram gives', async () => {
     const r = await renderDiagramPng(FLOW, {
       scale: 2,
-      colorMode: 'dark',
+      colors: 'dark',
       background: false,
     });
     if (r.status !== 'ok') throw new Error(r.status);

@@ -25,7 +25,7 @@ type Extra = Omit<ShapeDefinition, 'name' | 'size' | 'outline'>;
 const RADIUS =
   'rect round lifeline bar predefined internalStorage component callout';
 
-/** Where each run of built-ins in one palette group starts: the catalogue
+/** Where each run of built-ins in one palette category starts: the catalogue
  *  lists them in runs, `basic` first. */
 const RUNS: Readonly<Record<string, string>> = {
   lifeline: 'uml',
@@ -51,7 +51,7 @@ function def(
     outline,
     ...(label && { label }),
     ...(RADIUS.split(' ').includes(name) && { radius: true }),
-    group: run,
+    category: run,
     ...extra,
   };
 }
@@ -60,7 +60,7 @@ function radius(node: DiagramNode, fallback: number): number {
   return node.style?.radius ?? fallback;
 }
 
-/** A rule (a stroked mark with no fill). */
+/** A rule (a stroked line with no fill). */
 function rule(d: string): ShapePart {
   return { type: 'path', d };
 }
@@ -84,7 +84,7 @@ function circleOutline(w: number, h: number): string {
   return ellipsePath(w / 2, h / 2, r, r);
 }
 
-/** A circle standing at the top of the box, for the UML glyphs whose mark
+/** A circle standing at the top of the box, for the UML glyphs whose figure
  *  hangs below it. */
 function topCircle(w: number, r: number): string {
   return ellipsePath(w / 2, r, r, r);

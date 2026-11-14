@@ -13,7 +13,7 @@ import { Direction } from 'radix-ui';
 import * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
 import {
-  type ShapeGroupName,
+  type ShapeCategoryName,
   useEditorLabels,
 } from '@/components/editor/labels';
 import { ShapePreview } from '@/components/editor/shape-preview';
@@ -44,24 +44,15 @@ export const RAIL_SHAPES: readonly (readonly [string, number])[] = [
   ['note', 22],
 ];
 
-/** The palette groups the engine names, by the names of this
- *  interface's dictionary; a host's own shapes (`custom`) are `own`. */
-const GROUP_NAMES: Readonly<Record<string, ShapeGroupName>> = {
-  basic: 'basic',
-  flowchart: 'flowchart',
-  state: 'states',
-  uml: 'uml',
-  general: 'general',
-  custom: 'own',
-};
-
-const GROUP_ORDER: readonly ShapeGroupName[] = [
+/** The engine's categories in the order the popover lists them; a
+ *  host's own shapes that name none (`custom`) come last. */
+const CATEGORY_ORDER: readonly ShapeCategoryName[] = [
   'basic',
   'flowchart',
-  'states',
+  'state',
   'uml',
   'general',
-  'own',
+  'custom',
 ];
 
 /** How far a press on a shape in the popover moves before it is a drag,
@@ -248,18 +239,19 @@ function MoreShapes({
     );
   }, [all, query]);
   const groups = React.useMemo(() => {
-    // The engine's groups in this order, then groups a host named for
-    // its own shapes, as they come, then the host's shapes with none.
+    // The engine's categories in this order, then categories a host
+    // named for its own shapes, as they come, then the host's shapes
+    // with none.
     const by = new Map<string, ShapeOption[]>();
-    for (const shape of shown) {
-      const group = GROUP_NAMES[shape.group] ?? shape.group;
-      by.set(group, [...(by.get(group) ?? []), shape]);
-    }
-    const named = (GROUP_ORDER as readonly string[]).filter(g => g !== 'own');
+    for (const shape of shown)
+      by.set(shape.category, [...(by.get(shape.category) ?? []), shape]);
+    const named = (CATEGORY_ORDER as readonly string[]).filter(
+      g => g !== 'custom'
+    );
     const order = [
       ...named,
-      ...[...by.keys()].filter(g => g !== 'own' && !named.includes(g)),
-      'own',
+      ...[...by.keys()].filter(g => g !== 'custom' && !named.includes(g)),
+      'custom',
     ];
     return order.flatMap(g => {
       const shapes = by.get(g);
@@ -373,7 +365,7 @@ function MoreShapes({
                 id={`${id}-g-${encodeURIComponent(group)}`}
                 className='px-2.5 pt-2 pb-1 text-meta text-ink-soft'
               >
-                {words.shapeGroups[group as ShapeGroupName] ?? group}
+                {words.shapeCategories[group as ShapeCategoryName] ?? group}
               </div>
               <div className='grid grid-cols-2 gap-px'>
                 {shapes.map(shape => (

@@ -43,7 +43,7 @@ describe('parseCommandLine', () => {
       direction: 'LR',
       title: 'Checkout',
       format: 'svg',
-      fonts: [],
+      fallbackFonts: [],
       strict: true,
     });
   });
@@ -77,26 +77,28 @@ describe('parseCommandLine', () => {
     ).toMatch(/^A PNG needs colours of its own/);
   });
 
-  it('reads fonts for png, one or more, and refuses them for svg', () => {
+  it('reads fallback fonts for png, one or more, and refuses them for svg', () => {
     expect(
       parseCommandLine([
         'render',
         'a.mmd',
         '--to',
         'png',
-        '--font',
+        '--fallback-font',
         'cjk.ttf',
-        '--font',
+        '--fallback-font',
         'brand.otf',
       ])
-    ).toMatchObject({ fonts: ['cjk.ttf', 'brand.otf'] });
-    expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({ fonts: [] });
-    expect(usage(['render', 'a.mmd', '--font', 'cjk.ttf'])).toBe(
-      '--font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
+    ).toMatchObject({ fallbackFonts: ['cjk.ttf', 'brand.otf'] });
+    expect(parseCommandLine(['render', 'a.mmd'])).toMatchObject({
+      fallbackFonts: [],
+    });
+    expect(usage(['render', 'a.mmd', '--fallback-font', 'cjk.ttf'])).toBe(
+      '--fallback-font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
     );
-    expect(usage(['render', 'a.mmd', '--to', 'png', '--font'])).toMatch(
-      /^The option --font <value> needs a value/
-    );
+    expect(
+      usage(['render', 'a.mmd', '--to', 'png', '--fallback-font'])
+    ).toMatch(/^The option --fallback-font <value> needs a value/);
   });
 
   it('reads the other commands', () => {

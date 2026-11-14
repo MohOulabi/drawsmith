@@ -7,8 +7,16 @@
 // undo and redo, Escape, the first layout of a Mermaid import, frame
 // times at 200 and 2,000 nodes with snapping on, two canvases on one
 // page, a host's connection rule refusing and allowing lines, marks changed
-// ten times a second on 200 nodes with nothing but the marks written, and
-// axe in light and dark.
+// ten times a second on 200 nodes with nothing but the marks written, a
+// large node sent behind the lines by one more Send to back, by the menu
+// and by key, and brought in front by Bring forward (lines and labels
+// above it, a click on a line over it, dragging it, a drop on its body,
+// Tidy up and Auto layout round it, undo, and a drag over it at the frame
+// bar), groups and frames (Group drawing nothing, a double click going
+// inside at the member under the pointer, Escape going out one level, a
+// frame's empty title reached from its title strip, a style staying on a
+// frame, and a background box grouped with the boxes on it and dragged by
+// it), and axe in light and dark.
 //
 // Chrome is found at CHROME_PATH or the standard paths; without the engine
 // asked for the check skips and says so. Screenshots go to the folder given
@@ -1076,7 +1084,7 @@ try {
       const ALT = 1;
       const farLevel = () =>
         evaluate<string | null>(
-          `document.querySelector('.edit-canvas svg').getAttribute('data-far')`
+          `document.querySelector('.edit-canvas svg').getAttribute('data-drawsmith-far')`
         );
       // The services are 56 units tall: 3 px on screen, merged and still
       // large enough to press.
@@ -1342,7 +1350,7 @@ try {
     await settle();
     const hovered = await marks();
     const drawnPoints = await evaluate<number>(
-      `document.querySelectorAll('.drawsmith-connect circle[data-node="${source}"]').length`
+      `document.querySelectorAll('.drawsmith-connect circle[data-drawsmith-port-node="${source}"]').length`
     );
     check(
       'hovering a node shows its connection points',
@@ -1462,6 +1470,151 @@ try {
         escaped?.preview == null
     );
 
+    // The preview is the route the drop gives, ends, sides and corners: on
+    // a side's point, on a body, on a point a shape names, and moving the
+    // end of a straight line.
+    {
+      const SIDES = ['top', 'right', 'bottom', 'left'];
+      const routeOf = (id: string) =>
+        evaluate<Point[] | null>(
+          `JSON.parse(JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.points ?? null))`
+        );
+      /** Within a unit point by point, as a settled route may slide. */
+      const alike = (a: Point[] | null | undefined, b: Point[] | null) =>
+        !!a &&
+        !!b &&
+        a.length === b.length &&
+        a.every(
+          (p, i) =>
+            Math.abs(p.x - (b[i] as Point).x) <= 1 &&
+            Math.abs(p.y - (b[i] as Point).y) <= 1
+        );
+      /** Drags from `at` to `onto`, and gives the preview on the last
+       *  frame, the side marked, and the route drawn after the drop. */
+      async function dropped(
+        at: Point,
+        onto: Point,
+        moving?: string
+      ): Promise<{
+        live: Point[] | null;
+        side: unknown;
+        drawn: Point[] | null;
+        id: string;
+      }> {
+        const d0 = JSON.parse(await doc()) as DiagramDoc;
+        const was = moving ? await routeOf(moving) : null;
+        await drag(at, onto, 16, { hold: true });
+        await settle();
+        const live = (await marks())?.preview ?? null;
+        const side = await evaluate(
+          `JSON.parse(JSON.stringify(${ED()}.getOverlay().connect?.side ?? null))`
+        );
+        await mouse('mouseReleased', onto);
+        const d1 = JSON.parse(await doc()) as DiagramDoc;
+        const id =
+          moving ??
+          d1.edges.find(e => !d0.edges.some(f => f.id === e.id))?.id ??
+          '';
+        await until(
+          `(() => { const p = ${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)}); return !!p && JSON.stringify(p.points) !== ${JSON.stringify(JSON.stringify(was))}; })()`
+        );
+        await settle();
+        await Bun.sleep(200);
+        return { live, side, drawn: await routeOf(id), id };
+      }
+      const g2 = await geometry();
+      const far = others.at(-1)?.id ?? '';
+      const cases: {
+        name: string;
+        run: () => Promise<Awaited<ReturnType<typeof dropped>>>;
+      }[] = [
+        {
+          name: "a side's point",
+          run: async () => {
+            await mouse('mouseMoved', await centerOf(source));
+            await settle();
+            return dropped(
+              (await facing(source, far)).at,
+              (await facing(far, source)).at
+            );
+          },
+        },
+        {
+          name: 'a body',
+          run: async () => {
+            await mouse('mouseMoved', await centerOf(source));
+            await settle();
+            return dropped((await facing(source, far)).at, await centerOf(far));
+          },
+        },
+      ];
+      // A point a shape names besides its sides, where one has one.
+      let named: { id: string; at: Point } | null = null;
+      for (const n of g2.nodes) {
+        if (n.id === source) continue;
+        await mouse('mouseMoved', await centerOf(n.id));
+        await settle();
+        const p = (
+          await evaluate<{ id: string; port: string; x: number; y: number }[]>(
+            `JSON.parse(JSON.stringify(${ED()}.getOverlay().connect?.ports ?? []))`
+          )
+        ).find(q => q.id === n.id && !SIDES.includes(q.port));
+        if (p) {
+          named = { id: n.id, at: await toScreen(p) };
+          break;
+        }
+      }
+      if (named) {
+        const n = named;
+        cases.push({
+          name: 'a point the shape names',
+          run: async () => {
+            await mouse('mouseMoved', await centerOf(source));
+            await settle();
+            return dropped((await facing(source, n.id)).at, n.at);
+          },
+        });
+      }
+      cases.push({
+        name: 'the end of a straight line moved to a side point',
+        run: async () => {
+          const line = d0.edges.find(
+            e => e.from === source
+          ) as DiagramDoc['edges'][number];
+          await evaluate(
+            `${STORE()}.apply([{ op: 'update', id: ${JSON.stringify(line.id)}, set: { routing: 'straight' } }])`
+          );
+          await settle();
+          await evaluate(`${STORE()}.select([${JSON.stringify(line.id)}])`);
+          await settle();
+          const end = (await marks())?.ends.find(e => e.end === 'to');
+          if (!end) throw new Error('no end handle');
+          return dropped(
+            await toScreen(end),
+            (await facing(far, source)).at,
+            line.id
+          );
+        },
+      });
+      for (const c of cases) {
+        const before2 = await doc();
+        const r = await c.run();
+        check(
+          `dropping on ${c.name}: the last frame's preview is the route drawn after the drop, its side marked`,
+          alike(r.live, r.drawn) && r.side !== null,
+          `${JSON.stringify(r.live)} -> ${JSON.stringify(r.drawn)}; side ${JSON.stringify(r.side)}`
+        );
+        await shot(`17b-preview-${c.name.replace(/[^a-z]+/g, '-')}`);
+        while ((await doc()) !== before2 && (await state()).canUndo) {
+          await evaluate(`${STORE()}.undo()`);
+          await settle();
+        }
+      }
+      // The built-in shapes name no points of their own, so on this page
+      // the case runs only for a host's shape; the session's tests hold it.
+      if (!named) console.log('     no shape here names a point of its own');
+    }
+
     // The connect tool, from a toolbar button.
     const button = await evaluate<Point>(
       "(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent === 'Connect'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
@@ -1514,7 +1667,7 @@ try {
     await settle();
     const ends = (await marks())?.ends ?? [];
     const drawnEnds = await evaluate<number>(
-      "document.querySelectorAll('.drawsmith-connect rect[data-end]').length"
+      "document.querySelectorAll('.drawsmith-connect rect[data-drawsmith-end]').length"
     );
     const path = (await geometry()).edges.find(p => p.id === moved.id);
     check(
@@ -2702,20 +2855,28 @@ try {
     await click(n3Locked);
     const pickedLocked = (await state()).selection.join(',');
     const n3Before = await nodeBox('n3');
-    await drag(n3Locked, { x: n3Locked.x + 80, y: n3Locked.y + 60 }, 8);
+    // A drag on a locked node draws the selection rectangle instead.
+    let rectangle = false;
+    await drag(n3Locked, { x: n3Locked.x + 80, y: n3Locked.y + 60 }, 8, {
+      each: async () => {
+        rectangle ||= await evaluate<boolean>(`!!${ED()}.getOverlay().marquee`);
+      },
+    });
+    await evaluate(`${STORE()}.select(['n3'])`);
     await key('Delete', 'Delete', 46);
     const n3After = await nodeBox('n3');
     const stillThere = (JSON.parse(await doc()) as DiagramDoc).nodes.some(
       n => n.id === 'n3'
     );
     check(
-      'the lock chord locks the selection: still selectable, not dragged or deleted',
+      'the lock chord locks the selection: still selectable, not dragged (a drag on it draws the selection rectangle) or deleted',
       lockedNow === true &&
         pickedLocked === 'n3' &&
+        rectangle &&
         n3Before?.x === n3After?.x &&
         n3Before?.y === n3After?.y &&
         stillThere,
-      `locked ${lockedNow}, selected ${pickedLocked}`
+      `locked ${lockedNow}, selected ${pickedLocked}, rectangle ${rectangle}`
     );
     await key('L', 'KeyL', 76, SHIFT | FMOD);
     check(
@@ -3247,7 +3408,7 @@ try {
         JSON.stringify(marks)
       );
       const drawnHandles = await evaluate<{ bends: number; middles: number }>(
-        `({ bends: document.querySelectorAll('.drawsmith-bends [data-bend=bend]').length, middles: document.querySelectorAll('.drawsmith-bends [data-bend=middle]').length })`
+        `({ bends: document.querySelectorAll('.drawsmith-bends [data-drawsmith-bend=bend]').length, middles: document.querySelectorAll('.drawsmith-bends [data-drawsmith-bend=middle]').length })`
       );
       check(
         'the canvas draws them',
@@ -3357,24 +3518,34 @@ try {
     }
 
     // A line drawn as one straight segment: its middle handle slides it
-    // and its ends along their nodes, and the drop keeps it there.
+    // and its ends along their nodes, and the drop keeps it there. The
+    // line taken is the one with the most room to slide while both its
+    // ends stay on the facing sides of their nodes, and it is slid that
+    // way: past a side's end the line rightly gains a step.
     {
       await evaluate(`${STORE()}.select([])`);
       await settle();
       const d1 = JSON.parse(await doc()) as DiagramDoc;
       const g1 = await geometry();
-      const one = g1.edges.find(p => {
+      const SLIDE = 8;
+      const CORNER = 14;
+      const lines = g1.edges.flatMap(p => {
         const e = d1.edges.find(x => x.id === p.id);
-        return (
-          e &&
-          !e.routing &&
-          !e.waypoints &&
-          p.points.length === 2 &&
-          Math.abs((p.points[0] as Point).y - (p.points[1] as Point).y) <
-            0.01 &&
-          Math.abs((p.points[0] as Point).x - (p.points[1] as Point).x) > 120
-        );
+        const a = e && g1.nodes.find(n => n.id === e.from);
+        const b = e && g1.nodes.find(n => n.id === e.to);
+        if (!e || !a || !b || e.routing || e.waypoints) return [];
+        if (p.points.length !== 2) return [];
+        const [p0, p1] = p.points as [Point, Point];
+        if (Math.abs(p0.y - p1.y) >= 0.01 || Math.abs(p0.x - p1.x) <= 120)
+          return [];
+        const lo = Math.max(a.y, b.y) + CORNER;
+        const hi = Math.min(a.y + a.h, b.y + b.h) - CORNER;
+        const up = p0.y - lo;
+        const down = hi - p0.y;
+        return [{ path: p, room: Math.max(up, down), by: up >= down ? -1 : 1 }];
       });
+      const best = lines.sort((x, y) => y.room - x.room)[0];
+      const one = best && best.room >= SLIDE + 1 ? best.path : undefined;
       check('the sample has a line of one straight segment', !!one);
       if (one) {
         const id = one.id;
@@ -3393,7 +3564,8 @@ try {
         );
         if (middle) {
           const from = await toScreen(middle);
-          await drag(from, { x: from.x, y: from.y - 16 }, 8);
+          const by = (best?.by ?? -1) * SLIDE;
+          await drag(from, { x: from.x, y: from.y + by * 1.6 }, 8);
           await Bun.sleep(300);
           await settle();
           const now = await routeOf(id);
@@ -3402,15 +3574,87 @@ try {
             'dragging it moves the line and the drop keeps it there, straight',
             now.length === 2 &&
               Math.abs((now[0] as Point).y - (now[1] as Point).y) < 0.01 &&
-              (now[0] as Point).y < was - 4 &&
+              ((now[0] as Point).y - was) * Math.sign(by) > 4 &&
               ((await waypointsOf(id))?.length ?? 0) > 0,
-            JSON.stringify(now)
+            JSON.stringify({ now, was, by })
           );
           await evaluate(`${STORE()}.undo()`);
           await settle();
         }
       }
     }
+
+    // A labelled line's labels stay on the last frame of a drag where they
+    // are after the drop: a middle and a bend handle, on a plain line and
+    // on a line leaving a decision.
+    for (const sample of ['architecture', 'checkout']) {
+      await chooseSample(sample);
+      await until(`${ED()}.getStatus() === 'ok'`);
+      await settle();
+      await Bun.sleep(300);
+      const d2 = JSON.parse(await doc()) as DiagramDoc;
+      const out = new Map<string, number>();
+      for (const e of d2.edges)
+        if (e.label) out.set(e.from, (out.get(e.from) ?? 0) + 1);
+      const line = d2.edges.find(e =>
+        e.label && sample === 'checkout'
+          ? (out.get(e.from) ?? 0) > 1
+          : e.label === 'order.created'
+      );
+      check(`the ${sample} sample has the labelled line to bend`, !!line);
+      if (!line) continue;
+      const id = line.id;
+      const labelNow = () =>
+        evaluate<Rect | null>(
+          `JSON.parse(JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.label ?? null))`
+        );
+      for (const middle of [true, false]) {
+        const g3 = await geometry();
+        const p0 = g3.edges.find(e => e.id === id)?.points ?? [];
+        const c = p0[Math.floor(p0.length / 2)] as Point;
+        await evaluate(
+          `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${c.x} * 1.4, y: r.height / 2 - ${c.y} * 1.4, zoom: 1.4 }); })()`
+        );
+        await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+        await settle();
+        const handle = (await bendMarks()).find(m => m.middle === middle);
+        if (!handle) {
+          check(
+            `the ${sample} line has a ${middle ? 'middle' : 'bend'} handle`,
+            false
+          );
+          continue;
+        }
+        const from = await toScreen(handle);
+        const to = { x: from.x + 50, y: from.y + 40 };
+        await drag(from, to, 10, { hold: true });
+        await settle();
+        const live = await labelNow();
+        if (middle && sample === 'checkout') await shot('16b-label-dragging');
+        await mouse('mouseReleased', to);
+        await settle();
+        await Bun.sleep(300);
+        await settle();
+        const after = await labelNow();
+        if (middle && sample === 'checkout') await shot('16c-label-dropped');
+        check(
+          `on the ${sample} line, a ${middle ? 'middle' : 'bend'} handle dragged: the label on the last frame is where it is after the drop`,
+          !!live && JSON.stringify(live) === JSON.stringify(after),
+          `${JSON.stringify(live)} -> ${JSON.stringify(after)}`
+        );
+        // The bend the middle handle made stays for the bend handle to
+        // drag; both are undone after it.
+        if (!middle) {
+          await evaluate(`${STORE()}.undo()`);
+          await settle();
+          await evaluate(`${STORE()}.undo()`);
+          await settle();
+        }
+      }
+    }
+    await chooseSample('architecture');
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
 
     // Frame times while bending at 200 nodes.
     await chooseSample('services-200');
@@ -4670,7 +4914,7 @@ try {
     await perform({ type: 'command', name: 'toggleGrid' });
     await settle();
     const drawn = await evaluate<{ grid: string | null; pattern: number }>(
-      `(() => { const svg = document.querySelector('${canvasSel}'); return { grid: svg.getAttribute('data-grid'), pattern: svg.querySelectorAll('.drawsmith-grid pattern').length }; })()`
+      `(() => { const svg = document.querySelector('${canvasSel}'); return { grid: svg.getAttribute('data-drawsmith-grid'), pattern: svg.querySelectorAll('.drawsmith-grid pattern').length }; })()`
     );
     check(
       'switching the grid on draws it behind the diagram',
@@ -5105,6 +5349,888 @@ try {
     );
   }
 
+  // Backdrops: a large node over the whole diagram, sent behind the lines.
+  // Every line and label is drawn above it and stays readable, a click on
+  // a line over it takes the line, dragging it does not lift it over the
+  // lines, a drop on its body makes no line, Tidy up and Auto layout leave
+  // it where it is, each step undoes on its own, and a drag over it still
+  // holds the frame bar.
+  console.log('\nbackdrops');
+  {
+    const errorsBefore = errors.length;
+    await browser.setScreen({
+      width: 1400,
+      height: 900,
+      scale: 1,
+      mobile: false,
+    });
+    await browser.goto(`${ORIGIN}/edit.html`);
+    await ready();
+    await evaluate('document.fonts.ready.then(() => true)');
+    await chooseSample('checkout');
+    check(
+      'the checkout sample is drawn for backdrops',
+      await until(
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().edges.length > 3`
+      )
+    );
+    await evaluate(`${ED()}.viewport.fit()`);
+    await Bun.sleep(400);
+    await settle();
+    const base = await geometry();
+    const b = base.bounds;
+    const SHEET = {
+      id: 'sheet',
+      label: 'Sheet',
+      x: Math.round(b.x - 40),
+      y: Math.round(b.y - 40),
+      w: Math.round(b.w + 80),
+      h: Math.round(b.h + 80),
+    };
+    const perform = (name: string, args: object = {}) =>
+      evaluate<boolean>(
+        `${ED()}.perform({ type: 'command', name: '${name}', args: ${JSON.stringify(args)} })`
+      );
+    /** Ids of the scene's items as painted, `part:id`. */
+    const painted = () =>
+      evaluate<string[]>(
+        `${ED()}.getScene().items.filter(i => i.id !== undefined).map(i => i.part + ':' + i.id)`
+      );
+    /** What a person sees at each edge label's middle: the id of the
+     *  element drawn topmost there. */
+    const atLabels = () =>
+      evaluate<(string | null)[]>(`(() => {
+        const ed = ${ED()};
+        return ed.getGeometry().edges.filter(e => e.label).map(e => {
+          const l = e.label;
+          const p = ed.viewport.toClient(l.x + l.w / 2, l.y + l.h / 2);
+          return document.elementFromPoint(p.x, p.y)?.closest('[data-drawsmith-kind]')?.getAttribute('data-drawsmith-id') ?? null;
+        });
+      })()`);
+
+    // By the menu and then by key: a large rectangle
+    // over the sample; Send to back leaves it over the lines; Send to back
+    // again, now reading "Send behind lines", sends it behind them and
+    // says so; Bring forward, reading "Bring in front of lines", brings it
+    // in front again.
+    const FMOD = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? 4
+      : CTRL;
+    const TO_BACK = FMOD === 4 ? ALT | FMOD : SHIFT | FMOD;
+    const sheetCorner = () =>
+      toScreen({ x: SHEET.x + 12, y: SHEET.y + SHEET.h - 12 });
+    /** The words of the context menu's rows, opened on the sheet. */
+    const menuRows = async (): Promise<string[]> => {
+      const at = await sheetCorner();
+      await mouse('mouseMoved', at);
+      await mouse('mousePressed', at, 0, false, { button: 'right' });
+      await mouse('mouseReleased', at, 0, false, { button: 'right' });
+      await until("!!document.querySelector('.edit-menu')");
+      return evaluate<string[]>(
+        "[...document.querySelectorAll('.edit-menu button')].map(b => b.textContent.trim())"
+      );
+    };
+    const choose = (words: string) =>
+      evaluate<boolean>(`(() => {
+        const b = [...document.querySelectorAll('.edit-menu button')].find(b => b.textContent.trim() === ${JSON.stringify(words)});
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+      })()`);
+    const over = async () => {
+      const now = await painted();
+      return (
+        now.indexOf('node:sheet') >
+        now.findLastIndex(p => p.startsWith('edge:'))
+      );
+    };
+    const sheetBehind = async () =>
+      (JSON.parse(await doc()) as DiagramDoc).nodes.find(n => n.id === 'sheet')
+        ?.backdrop === true;
+    const said = () => evaluate<string>(`${ED()}.getAnnouncement()`);
+    await perform('addNode', { node: SHEET });
+    await settle();
+    const firstRows = await menuRows();
+    const chose = await choose('Send to back');
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    check(
+      'by the menu: Send to back leaves the large node over the lines (as reported)',
+      firstRows.includes('Send to back') && chose && (await over()),
+      firstRows.join(' | ')
+    );
+    await shotBoth('backdrop-1-sent-to-back');
+    if (pictures) await shotPair('backdrop-1-sent-to-back');
+    const edgeRows = await menuRows();
+    await shot('backdrop-menu-at-the-edge');
+    const crossed = await choose('Send behind lines');
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    check(
+      'by the menu: at the back, the row reads "Send behind lines" and sends it behind them, said once',
+      edgeRows.includes('Send behind lines') &&
+        !edgeRows.includes('Send to back') &&
+        crossed &&
+        (await sheetBehind()) &&
+        !(await over()) &&
+        (await said()) === 'Sent Sheet behind the lines',
+      `${edgeRows.join(' | ')}; said ${await said()}`
+    );
+    const behindRows = await menuRows();
+    await shot('backdrop-menu-after-crossing');
+    const broughtBack = await choose('Bring in front of lines');
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    check(
+      'by the menu: behind the lines, Bring forward reads "Bring in front of lines" and brings it in front',
+      behindRows.includes('Bring in front of lines') &&
+        broughtBack &&
+        !(await sheetBehind()) &&
+        (await over()) &&
+        (await said()) === 'Brought Sheet in front of the lines',
+      behindRows.join(' | ')
+    );
+    // By key, from the start again: the sheet just added, in front,
+    // selected and the canvas focused.
+    for (let i = 0; i < 3; i++) await evaluate(`${STORE()}.undo()`);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await evaluate(`${STORE()}.select(['sheet'])`);
+    await evaluate("document.querySelector('.edit-canvas svg').focus()");
+    const bracket = (front: boolean, mods: number) =>
+      key(
+        front ? ']' : '[',
+        front ? 'BracketRight' : 'BracketLeft',
+        front ? 221 : 219,
+        mods
+      );
+    await bracket(false, TO_BACK);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const keyedOver = (await over()) && !(await sheetBehind());
+    await bracket(false, TO_BACK);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const keyedBehind =
+      (await sheetBehind()) &&
+      !(await over()) &&
+      (await said()) === 'Sent Sheet behind the lines';
+    await bracket(true, FMOD);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const keyedFront = !(await sheetBehind()) && (await over());
+    check(
+      'by key: Send to back keeps it over the lines, again sends it behind them, Bring forward brings it back',
+      keyedOver && keyedBehind && keyedFront,
+      `${keyedOver} ${keyedBehind} ${keyedFront}`
+    );
+    // Behind the lines again for what follows.
+    await bracket(false, FMOD);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    check(
+      'by key: Send backward at the back sends it behind',
+      await sheetBehind()
+    );
+    const order = await painted();
+    const sheetAt = order.indexOf('node:sheet');
+    check(
+      'sent behind the lines, every line and label is painted above it',
+      sheetAt >= 0 &&
+        order.every((p, i) => !(p.startsWith('edge') && i < sheetAt)) &&
+        order.filter(p => p.startsWith('edge-label:')).length > 0,
+      order.slice(0, 6).join(' ')
+    );
+    const seen = await atLabels();
+    check(
+      'each edge label is what shows at its middle, not the backdrop',
+      seen.length > 0 && seen.every(id => id !== null && id !== 'sheet'),
+      seen.join(', ')
+    );
+    const backings = await evaluate<string[]>(
+      `${ED()}.getScene().items.filter(i => i.part === 'edge-label').map(i => i.elements[0].fill)`
+    );
+    check(
+      'labels on it are backed by its fill, so they read on it',
+      backings.length > 0 &&
+        backings.every(f => f === 'var(--drawsmith-slate-soft)'),
+      [...new Set(backings)].join(', ')
+    );
+    await shotBoth('backdrop-2-behind-lines');
+    if (pictures) await shotPair('backdrop-2-behind-lines');
+    // Close, where the labels can be read.
+    const label = (await geometry()).edges.find(e => e.label)?.label;
+    if (label) {
+      await evaluate(
+        `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${label.x + label.w / 2}, y: r.height / 2 - ${label.y + label.h / 2}, zoom: 1.2 }); })()`
+      );
+      await shotBoth('backdrop-2-behind-lines-close');
+      await evaluate(`${ED()}.viewport.fit()`);
+      await Bun.sleep(400);
+      await settle();
+    }
+
+    // A click on a line over it takes the line.
+    const line = await evaluate<Point | null>(`(() => {
+      const ed = ${ED()};
+      for (const e of ed.getGeometry().edges)
+        for (let i = 1; i < e.points.length; i++) {
+          const a = e.points[i - 1], b = e.points[i];
+          if (Math.hypot(b.x - a.x, b.y - a.y) < 80) continue;
+          const q = ed.viewport.toClient((a.x + b.x) / 2, (a.y + b.y) / 2);
+          return { x: q.x, y: q.y, id: e.id };
+        }
+      return null;
+    })()`);
+    if (line) {
+      await click(line);
+      check(
+        'a click on a line over the backdrop selects the line',
+        (await state()).selection.join() ===
+          (line as Point & { id: string }).id,
+        (await state()).selection.join()
+      );
+      await click({ x: line.x + 2, y: line.y + 3 });
+      check(
+        'and so does a click just beside it, within reach',
+        (await state()).selection.join() === (line as Point & { id: string }).id
+      );
+    }
+
+    // Dragging it moves it, beneath the lines.
+    const undoDepth = () =>
+      evaluate<number>(`${STORE()}.getState().history.undo.length`);
+    const stepsBefore = await undoDepth();
+    const corner = await toScreen({ x: SHEET.x + 12, y: SHEET.y + 12 });
+    const dropAt = await toScreen({ x: SHEET.x + 42, y: SHEET.y + 32 });
+    let liftedOver = false;
+    await drag(corner, dropAt, 8, {
+      modifiers: ALT,
+      each: async () => {
+        const now = await painted();
+        const at = now.indexOf('node:sheet');
+        if (now.some((p, i) => p.startsWith('edge') && i < at))
+          liftedOver = true;
+      },
+    });
+    const movedSheet = (JSON.parse(await doc()) as DiagramDoc).nodes.find(
+      n => n.id === 'sheet'
+    );
+    check(
+      'dragging the backdrop moves it',
+      // Within a unit: the drop is a screen pixel, at a zoom under 1.
+      Math.abs((movedSheet?.x ?? 0) - SHEET.x - 30) <= 1 &&
+        Math.abs((movedSheet?.y ?? 0) - SHEET.y - 20) <= 1,
+      `from ${SHEET.x}, ${SHEET.y} to ${movedSheet?.x}, ${movedSheet?.y}`
+    );
+    check('while it is dragged it stays beneath the lines', !liftedOver);
+    await evaluate(`${STORE()}.undo()`);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    check(
+      'one undo puts it back',
+      (JSON.parse(await doc()) as DiagramDoc).nodes.find(n => n.id === 'sheet')
+        ?.x === SHEET.x && (await undoDepth()) === stepsBefore
+    );
+
+    // A line dropped on its body joins nothing.
+    const g1 = await geometry();
+    const first = g1.nodes.find(n => n.id !== 'sheet') as Rect & { id: string };
+    const edgesBefore = (JSON.parse(await doc()) as DiagramDoc).edges.length;
+    await mouse(
+      'mouseMoved',
+      await toScreen({ x: first.x + first.w / 2, y: first.y + first.h / 2 })
+    );
+    await settle();
+    const port = await evaluate<Point | null>(
+      `(() => { const p = ${ED()}.getOverlay().connect?.ports.find(q => q.id === ${JSON.stringify(first.id)}); return p ? { x: p.x, y: p.y } : null; })()`
+    );
+    const from = await toScreen(
+      port ?? { x: first.x + first.w / 2, y: first.y - 20 }
+    );
+    await drag(
+      from,
+      await toScreen({ x: SHEET.x + 20, y: SHEET.y + SHEET.h - 20 }),
+      8
+    );
+    check(
+      'a line dropped on the backdrop body makes no line',
+      (JSON.parse(await doc()) as DiagramDoc).edges.length === edgesBefore
+    );
+
+    // Tidy up and Auto layout leave it where it is, the diagram over it.
+    const sheetOf = async () =>
+      (JSON.parse(await doc()) as DiagramDoc).nodes.find(n => n.id === 'sheet');
+    const inside = (g: Geometry) => {
+      const s = g.nodes.find(n => n.id === 'sheet') as Rect;
+      return g.nodes
+        .filter(n => n.id !== 'sheet')
+        .every(
+          n =>
+            n.x >= s.x &&
+            n.y >= s.y &&
+            n.x + n.w <= s.x + s.w &&
+            n.y + n.h <= s.y + s.h
+        );
+    };
+    await evaluate(`(() => {
+      const s = ${STORE()};
+      const nodes = s.getState().doc.nodes.filter(n => n.id !== 'sheet' && n.x !== undefined);
+      s.apply(nodes.filter((_, i) => i % 2 === 0).map(n => ({ op: 'update', id: n.id, set: { x: n.x + 6, y: n.y - 5 } })), { source: 'user' });
+    })()`);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const tidySteps = await undoDepth();
+    await perform('tidy');
+    await settle();
+    check(
+      'Tidy up leaves the backdrop where it is',
+      JSON.stringify(await sheetOf()) ===
+        JSON.stringify({ ...SHEET, backdrop: true })
+    );
+    await evaluate(`${STORE()}.undo()`);
+    check('Tidy up undoes as one step', (await undoDepth()) === tidySteps);
+    await perform('autoLayout');
+    await until(`!${ED()}.isBusy()`, 20_000);
+    await Bun.sleep(450);
+    await settle();
+    const laid = await geometry();
+    check(
+      'Auto layout leaves the backdrop where it is',
+      JSON.stringify(await sheetOf()) ===
+        JSON.stringify({ ...SHEET, backdrop: true })
+    );
+    check('and the diagram is laid out over it', inside(laid));
+    await shotBoth('backdrop-3-auto-layout');
+    await evaluate(`${STORE()}.undo()`);
+    check('Auto layout undoes as one step', (await undoDepth()) === tidySteps);
+
+    // Undo gives back each step: the nudge, then behind the lines, then
+    // in front again.
+    await evaluate(`${STORE()}.undo()`);
+    await evaluate(`${STORE()}.undo()`);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const front = await painted();
+    check(
+      'undoing the send behind the lines puts it over the lines again',
+      (await sheetOf())?.backdrop === undefined &&
+        front.indexOf('node:sheet') >
+          front.findLastIndex(p => p.startsWith('edge'))
+    );
+    await evaluate(`${STORE()}.redo()`);
+    await until(`${ED()}.getStatus() === 'ok'`);
+
+    // A drag over a backdrop still holds the frame bar.
+    await chooseSample('services-200');
+    const big = await until(
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === 200`,
+      60_000
+    );
+    if (big) {
+      const g = await geometry();
+      await perform('addNode', {
+        node: {
+          id: 'sheet',
+          x: Math.round(g.bounds.x - 40),
+          y: Math.round(g.bounds.y - 40),
+          w: Math.round(g.bounds.w + 80),
+          h: Math.round(g.bounds.h + 80),
+          backdrop: true,
+        },
+      });
+      await until(`${ED()}.getStatus() === 'ok'`);
+      await Bun.sleep(300);
+      await evaluate(`${ED()}.viewport.zoomTo(1)`);
+      const target = g.nodes.find(n => n.id === 's4_10') as Rect;
+      await evaluate(
+        `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${target.x + target.w / 2}, y: r.height / 2 - ${target.y + target.h / 2}, zoom: 1 }); })()`
+      );
+      await settle();
+      await pace.sample(30);
+      const t = await holdFrames(pace, async () => {
+        const r = await timeDrag(
+          '200 nodes over a backdrop, dragging s4_10',
+          's4_10'
+        );
+        return { busy: r.busy };
+      });
+      check(
+        '60 frames a second dragging a node over a backdrop at 200 nodes (p95 at or under 16.7 ms)',
+        t.ok,
+        t.detail,
+        { timing: t.rest }
+      );
+    }
+    check(
+      'no console errors from backdrops',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // Groups and frames, as people know them from
+  // other editors. Group (Mod+G) makes a group that is not drawn: a click
+  // on any member selects it, a drag moves it whole, a double click goes
+  // inside at the member under the pointer, which then moves alone and
+  // stays in; Escape goes out one level and a click outside all the way.
+  // Frame selection makes a drawn frame whose title is always reachable,
+  // and a style given to a frame stays on the frame.
+  console.log('\ngroups and frames');
+  {
+    const errorsBefore = errors.length;
+    const MODG = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? META
+      : CTRL;
+    const BOARD: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'Order', x: 60, y: 140, w: 140, h: 60 },
+        { id: 'b', label: 'Pay', x: 330, y: 140, w: 140, h: 60 },
+        { id: 'c', label: 'Ship', x: 600, y: 140, w: 140, h: 60 },
+        { id: 'out', label: 'Outside', x: 330, y: 460, w: 140, h: 60 },
+      ],
+      edges: [
+        { id: 'ab', from: 'a', to: 'b' },
+        { id: 'bc', from: 'b', to: 'c' },
+        { id: 'bo', from: 'b', to: 'out' },
+      ],
+    };
+    const BACK = {
+      id: 'back',
+      label: 'Fulfilment',
+      x: 20,
+      y: 40,
+      w: 760,
+      h: 220,
+      backdrop: true,
+    };
+    async function load(d: DiagramDoc): Promise<void> {
+      await evaluate(`${STORE()}.load(${JSON.stringify(d)})`);
+      await until(
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().nodes.length === ${d.nodes.length}`
+      );
+      await evaluate(`${ED()}.viewport.fit()`);
+      await Bun.sleep(300);
+      await settle();
+    }
+    async function dbl(at: Point): Promise<void> {
+      await mouse('mouseMoved', at);
+      for (const clickCount of [1, 2])
+        for (const type of ['mousePressed', 'mouseReleased'] as const)
+          await mouse(type, at, 0, false, { clickCount });
+      await settle();
+    }
+    const now = () =>
+      evaluate<{ selection: string[]; entered: string | null }>(
+        `(() => { const s = ${STORE()}.getState(); return { selection: [...s.selection], entered: s.entered }; })()`
+      );
+    const current = async () => JSON.parse(await doc()) as DiagramDoc;
+    const nodeOf = async (id: string) =>
+      (await current()).nodes.find(n => n.id === id);
+    const groupItems = () =>
+      evaluate<number>(
+        `${ED()}.getScene().items.filter(i => i.kind === 'group').length`
+      );
+    const field = () =>
+      evaluate<string | null>(`${ED()}.getOverlay().field?.id ?? null`);
+    const at = (x: number, y: number) => toScreen({ x, y });
+    const sameSel = (
+      s: { selection: string[]; entered: string | null },
+      sel: string[],
+      entered: string | null
+    ) =>
+      JSON.stringify([...s.selection].sort()) ===
+        JSON.stringify([...sel].sort()) && s.entered === entered;
+    async function pictureBoth(name: string): Promise<void> {
+      if (!pictures) return;
+      await settle();
+      await Bun.write(
+        join(pictures, `${name}-light.${ENGINE}.png`),
+        await browser.screenshot()
+      );
+      await evaluate(
+        "document.documentElement.classList.add('dark'); document.documentElement.classList.remove('light')"
+      );
+      await settle();
+      await Bun.write(
+        join(pictures, `${name}-dark.${ENGINE}.png`),
+        await browser.screenshot()
+      );
+      await evaluate(
+        "document.documentElement.classList.remove('dark'); document.documentElement.classList.add('light')"
+      );
+      await settle();
+    }
+
+    // The first story: two elements grouped, then a double click.
+    await load(BOARD);
+    await evaluate(`${STORE()}.select(['a', 'b'])`);
+    await evaluate(`${ED()}.focus()`);
+    await key('g', 'KeyG', 71, MODG);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    const made = (await current()).groups?.[0];
+    check(
+      'Group makes a group that is not drawn, and draws nothing new',
+      made?.frame === false && (await groupItems()) === 0,
+      JSON.stringify(made)
+    );
+    const g = made?.id ?? '';
+    check(
+      'it is selected and outlined round what it holds, with no handles',
+      await evaluate<boolean>(`(() => {
+        const o = ${ED()}.getOverlay();
+        const a = ${ED()}.getGeometry().nodes.find(n => n.id === 'a');
+        const b = ${ED()}.getGeometry().nodes.find(n => n.id === 'b');
+        const box = o.selection[0]?.box;
+        return o.selection.length === 1 && o.handles.length === 0 && !!box &&
+          box.x === a.x && box.y === Math.min(a.y, b.y) && box.x + box.w === b.x + b.w;
+      })()`)
+    );
+    check(
+      'and said to be a group of two',
+      (await evaluate<string>(`${ED()}.getAnnouncement()`)) ===
+        'Group of 2 elements selected'
+    );
+    await pictureBoth('group-selected');
+    await dbl(await centerOf('b'));
+    check(
+      'a double click on a member goes inside at that member, with no text field yet',
+      sameSel(await now(), ['b'], g) && (await field()) === null,
+      JSON.stringify(await now())
+    );
+    check(
+      'and a faint outline shows the group while inside it',
+      await evaluate<boolean>(
+        `!!document.querySelector('.edit-canvas .drawsmith-entered[data-drawsmith-outline="${g}"]')`
+      )
+    );
+    await pictureBoth('group-entered');
+    await dbl(await centerOf('b'));
+    check('a second double click edits its text', (await field()) === 'b');
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape closes the field first',
+      (await field()) === null && sameSel(await now(), ['b'], g)
+    );
+    await key('Escape', 'Escape', 27);
+    check(
+      'then goes out one level, to the group',
+      sameSel(await now(), [g], null)
+    );
+    await key('Escape', 'Escape', 27);
+    check('then clears', sameSel(await now(), [], null));
+
+    // A frame's title, reached even when it has none.
+    await load(BOARD);
+    await evaluate(`${STORE()}.select(['a', 'b'])`);
+    await evaluate(`${ED()}.focus()`);
+    await key('g', 'KeyG', 71, MODG | ALT);
+    await until(
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().groups.length === 1`
+    );
+    await settle();
+    const frame = (await current()).groups?.[0];
+    check(
+      'Frame selection makes a titled frame',
+      frame?.label === 'Frame' && frame.frame === undefined
+    );
+    const fid = frame?.id ?? '';
+    await pictureBoth('frame-selected');
+    await key('Enter', 'Enter', 13);
+    check('Enter opens a selected frame’s title', (await field()) === fid);
+    await key('a', 'KeyA', 65, MODG);
+    await key('Backspace', 'Backspace', 8);
+    await key('Enter', 'Enter', 13);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    check(
+      'an empty title stays empty',
+      (await current()).groups?.[0]?.label === undefined
+    );
+    await evaluate(`${STORE()}.clearSelection()`);
+    const fb = (await geometry()).groups.find(x => x.id === fid);
+    const aBox = (await geometry()).nodes.find(n => n.id === 'a');
+    // Open canvas in the strip, between the members.
+    const strip = await at(
+      ((aBox?.x ?? 0) + (aBox?.w ?? 0) + 330) / 2,
+      (fb?.y ?? 0) + 8
+    );
+    await dbl(strip);
+    check(
+      'a double click in the title strip of a frame with no title opens it',
+      (await field()) === fid
+    );
+    await browser.insertText('Checkout');
+    await settle();
+    await pictureBoth('frame-title-typing');
+    await key('Enter', 'Enter', 13);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    check(
+      'and what is typed becomes its title',
+      (await current()).groups?.[0]?.label === 'Checkout'
+    );
+    const below = await at(
+      ((aBox?.x ?? 0) + (aBox?.w ?? 0) + 330) / 2,
+      (fb?.y ?? 0) + (fb?.h ?? 0) - 4
+    );
+    await dbl(below);
+    check(
+      'a double click lower in the frame does not',
+      (await field()) === null
+    );
+
+    // The second story: styling the container.
+    const titled = (await geometry()).groups.find(x => x.id === fid);
+    await click(await at((titled?.x ?? 0) + 24, (titled?.y ?? 0) + 12));
+    check(
+      'a click on the title selects the frame',
+      sameSel(await now(), [fid], null)
+    );
+    await evaluate(
+      `${ED()}.perform({ type: 'command', name: 'styleSelection', args: { style: { color: 'rose', fill: 'amber', shape: 'circle' } } })`
+    );
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const styled = await current();
+    check(
+      'a style given to a frame changes the frame alone',
+      styled.groups?.[0]?.style?.color === 'rose' &&
+        styled.nodes.every(n => n.style === undefined && n.shape === undefined),
+      JSON.stringify(styled.groups?.[0])
+    );
+    await evaluate(
+      `${ED()}.perform({ type: 'command', name: 'setFrame', args: { frame: false } })`
+    );
+    await until(
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().groups.length === 0`
+    );
+    check(
+      'turned into a group, nothing of it is drawn, as one undo step',
+      (await groupItems()) === 0 &&
+        (await current()).groups?.[0]?.frame === false
+    );
+    await click(await centerOf('a'));
+    check(
+      'a click on a member selects the group',
+      sameSel(await now(), [fid], null)
+    );
+    await evaluate(
+      `${ED()}.perform({ type: 'command', name: 'styleSelection', args: { style: { fill: 'teal' } } })`
+    );
+    await until(`${ED()}.getStatus() === 'ok'`);
+    const passed = await current();
+    check(
+      'a style given to a group that is not drawn reaches what it holds',
+      passed.nodes
+        .filter(n => n.group === fid)
+        .every(n => n.style?.fill === 'teal') &&
+        passed.groups?.[0]?.style?.fill === 'amber' &&
+        (await nodeOf('c'))?.style === undefined
+    );
+    await key('z', 'KeyZ', 90, MODG);
+    await key('z', 'KeyZ', 90, MODG);
+    await until(
+      `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry().groups.length === 1`
+    );
+    check(
+      'two undos give the frame back',
+      (await current()).groups?.[0]?.frame === undefined
+    );
+
+    // The third story: a background box and the boxes on it grouped.
+    await load({ ...BOARD, nodes: [BACK, ...BOARD.nodes] });
+    const tl = await at(BACK.x - 12, BACK.y - 12);
+    const br = await at(BACK.x + BACK.w + 12, BACK.y + BACK.h + 12);
+    await drag(tl, br, 6);
+    check(
+      'a rectangle round the background takes it and the boxes on it',
+      sameSel(await now(), ['back', 'a', 'b', 'c', 'ab', 'bc'], null),
+      JSON.stringify(await now())
+    );
+    await key('g', 'KeyG', 71, MODG);
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    const board = await current();
+    const bg = board.groups?.[0]?.id ?? '';
+    check(
+      'grouped, nothing new is drawn and the four are one group',
+      (await groupItems()) === 0 &&
+        board.groups?.length === 1 &&
+        board.groups[0]?.frame === false &&
+        ['back', 'a', 'b', 'c'].every(
+          id => board.nodes.find(n => n.id === id)?.group === bg
+        )
+    );
+    await click(await at(BACK.x + 20, BACK.y + 20));
+    check(
+      'a click on the background box selects the group',
+      sameSel(await now(), [bg], null)
+    );
+    const before = await current();
+    const from = await at(BACK.x + 20, BACK.y + 20);
+    await drag(from, { x: from.x + 60, y: from.y + 40 }, 8, { modifiers: ALT });
+    await until(`${ED()}.getStatus() === 'ok'`);
+    await settle();
+    const after = await current();
+    const moved = (id: string) => {
+      const p = before.nodes.find(n => n.id === id);
+      const q = after.nodes.find(n => n.id === id);
+      return { dx: (q?.x ?? 0) - (p?.x ?? 0), dy: (q?.y ?? 0) - (p?.y ?? 0) };
+    };
+    const d0 = moved('back');
+    check(
+      'a drag on the background box moves all four together',
+      d0.dx > 0 &&
+        d0.dy > 0 &&
+        ['a', 'b', 'c'].every(
+          id => JSON.stringify(moved(id)) === JSON.stringify(d0)
+        ) &&
+        JSON.stringify(moved('out')) === '{"dx":0,"dy":0}',
+      JSON.stringify({ back: d0, a: moved('a'), out: moved('out') })
+    );
+    const order = await evaluate<string[]>(
+      `${ED()}.getScene().items.filter(i => i.id !== undefined).map(i => i.part + ':' + i.id)`
+    );
+    check(
+      'with the lines still above the background box',
+      order.indexOf('node:back') >= 0 &&
+        order.indexOf('node:back') < order.indexOf('edge:ab') &&
+        after.nodes.find(n => n.id === 'back')?.backdrop === true
+    );
+    await pictureBoth('group-with-background');
+
+    // Working inside: the member under the pointer, alone, kept in.
+    const cAt = await centerOf('c');
+    await dbl(cAt);
+    check(
+      'a double click goes inside at the member under the pointer',
+      sameSel(await now(), ['c'], bg)
+    );
+    const c0 = await nodeOf('c');
+    await drag(cAt, { x: cAt.x + 30, y: cAt.y + 90 }, 6, { modifiers: ALT });
+    await settle();
+    const c1 = await nodeOf('c');
+    check(
+      'the next drag moves that member alone, and it stays in the group',
+      (c1?.y ?? 0) > (c0?.y ?? 0) &&
+        c1?.group === bg &&
+        JSON.stringify(await nodeOf('a')) ===
+          JSON.stringify(after.nodes.find(n => n.id === 'a'))
+    );
+    await click(await centerOf('a'));
+    check(
+      'inside, a click selects another member alone',
+      sameSel(await now(), ['a'], bg)
+    );
+    const backAt = await at(BACK.x + 70, BACK.y + 50);
+    await click(backAt);
+    check(
+      'and a click on the background box selects it alone',
+      sameSel(await now(), ['back'], bg)
+    );
+    const b0 = await nodeOf('back');
+    await drag(backAt, { x: backAt.x + 20, y: backAt.y + 10 }, 4, {
+      modifiers: ALT,
+    });
+    await settle();
+    const b1 = await nodeOf('back');
+    check(
+      'inside, the background box is dragged alone and stays behind the lines',
+      (b1?.x ?? 0) > (b0?.x ?? 0) &&
+        JSON.stringify(await nodeOf('a')) ===
+          JSON.stringify(after.nodes.find(n => n.id === 'a')) &&
+        b1?.backdrop === true &&
+        b1.group === bg
+    );
+    await click(await centerOf('out'));
+    check(
+      'a click outside the group leaves it',
+      sameSel(await now(), ['out'], null)
+    );
+
+    // Inside a group with open canvas round its members, the rectangle
+    // selects among them; nested groups go one level at a time, by pointer
+    // and by key.
+    await load({
+      ...BOARD,
+      groups: [
+        { id: 'outer', frame: false },
+        { id: 'inner', frame: false, group: 'outer' },
+      ],
+      nodes: BOARD.nodes.map(n =>
+        n.id === 'a' || n.id === 'b'
+          ? { ...n, group: 'inner' }
+          : n.id === 'c'
+            ? { ...n, group: 'outer' }
+            : n
+      ),
+    });
+    await click(await centerOf('a'));
+    check(
+      'nested: a click selects the outermost group',
+      sameSel(await now(), ['outer'], null)
+    );
+    await dbl(await centerOf('a'));
+    check(
+      'one double click goes one level in',
+      sameSel(await now(), ['inner'], 'outer')
+    );
+    await dbl(await centerOf('a'));
+    check('and another one level more', sameSel(await now(), ['a'], 'inner'));
+    const ga = (await geometry()).nodes.find(n => n.id === 'a');
+    await drag(
+      await at((ga?.x ?? 0) - 20, (ga?.y ?? 0) - 30),
+      await at((ga?.x ?? 0) + (ga?.w ?? 0) + 330, (ga?.y ?? 0) + 90),
+      5
+    );
+    check(
+      'inside, the rectangle selects among the members',
+      sameSel(await now(), ['a', 'b', 'ab'], 'inner'),
+      JSON.stringify(await now())
+    );
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape goes out one level',
+      sameSel(await now(), ['inner'], 'outer')
+    );
+    await key('Escape', 'Escape', 27);
+    check('and one more', sameSel(await now(), ['outer'], null));
+    await key('Enter', 'Enter', 13, ALT);
+    check(
+      'Alt+Enter goes inside as a double click does',
+      (await now()).entered === 'outer'
+    );
+    await key('Enter', 'Enter', 13, ALT | SHIFT);
+    check(
+      'Alt+Shift+Enter comes out to the group',
+      sameSel(await now(), ['outer'], null)
+    );
+    await dbl(await centerOf('a'));
+    await click(await at(520, 330));
+    check(
+      'a click on open canvas goes all the way out',
+      sameSel(await now(), [], null)
+    );
+    const ok = await evaluate<boolean>(
+      `${ED()}.perform({ type: 'selectContents' })`
+    );
+    check(
+      'selecting contents with nothing selected does nothing',
+      ok === false
+    );
+    await evaluate(`${STORE()}.select(['outer'])`);
+    await evaluate(`${ED()}.perform({ type: 'selectContents' })`);
+    check(
+      'select contents enters a group and selects what it holds',
+      sameSel(await now(), ['inner', 'c'], 'outer')
+    );
+
+    check(
+      'no console errors from groups and frames',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
   // Two canvases on one page.
   console.log('\ntwo canvases');
   await browser.goto(`${ORIGIN}/edit.html?two`);
@@ -5228,7 +6354,7 @@ try {
     for (const zoom of [0.5, 1, 2, 4]) {
       await viewOn('ORD', zoom);
       const r = await evaluate<{ n: number; w: number; h: number }>(
-        "(() => { const hs = [...document.querySelectorAll('.edit-canvas .drawsmith-handles rect[data-handle]')]; const r = hs.map(h => h.getBoundingClientRect()); return { n: hs.length, w: Math.max(...r.map(b => b.width)), h: Math.max(...r.map(b => b.height)) }; })()"
+        "(() => { const hs = [...document.querySelectorAll('.edit-canvas .drawsmith-handles rect[data-drawsmith-handle]')]; const r = hs.map(h => h.getBoundingClientRect()); return { n: hs.length, w: Math.max(...r.map(b => b.width)), h: Math.max(...r.map(b => b.height)) }; })()"
       );
       sides.push(
         `${zoom * 100}%: ${r.n} of ${r.w.toFixed(2)} by ${r.h.toFixed(2)}`
@@ -5251,7 +6377,7 @@ try {
       `${ED()}.perform({ type: 'command', name: 'setGrid', args: { grid: 'lines' } }); ${ED()}.perform({ type: 'command', name: 'setGridSize', args: { size: ${SIZE} } })`
     );
     await until(
-      `document.querySelector('.edit-canvas svg')?.dataset.grid === 'lines' && document.querySelector('.edit-canvas .drawsmith-grid pattern')?.getAttribute('width') === '${SIZE}'`
+      `document.querySelector('.edit-canvas svg')?.dataset.drawsmithGrid === 'lines' && document.querySelector('.edit-canvas .drawsmith-grid pattern')?.getAttribute('width') === '${SIZE}'`
     );
     await evaluate(`${STORE()}.clearSelection()`);
     const lines: string[] = [];
@@ -5326,7 +6452,7 @@ try {
     );
     await evaluate(`${STORE()}.undo(); ${STORE()}.undo()`);
     await until(
-      `!document.querySelector('.edit-canvas svg')?.dataset.grid || document.querySelector('.edit-canvas svg').dataset.grid === 'none'`,
+      `!document.querySelector('.edit-canvas svg')?.dataset.drawsmithGrid || document.querySelector('.edit-canvas svg').dataset.drawsmithGrid === 'none'`,
       3000
     );
     await evaluate(`${ED()}.viewport.fit()`);
@@ -5801,7 +6927,7 @@ try {
       check(
         'far away, with nodes merged, Alt+→ moves on and a ring 14 px or more across shows where',
         (await evaluate<string | null>(
-          `document.querySelector('${canvasSel}').getAttribute('data-far')`
+          `document.querySelector('${canvasSel}').getAttribute('data-drawsmith-far')`
         )) === '2' &&
           right.length === 1 &&
           right[0] !== node?.id &&
@@ -5887,7 +7013,7 @@ try {
       hold: true,
     });
     const offered = await evaluate<string[]>(
-      `Array.from(document.querySelectorAll('.drawsmith-connect circle[data-node="${third.id}"]'), c => c.getAttribute('data-port'))`
+      `Array.from(document.querySelectorAll('.drawsmith-connect circle[data-drawsmith-port-node="${third.id}"]'), c => c.getAttribute('data-drawsmith-port'))`
     );
     await mouse('mouseReleased', await centerOf(third.id));
     await settle();

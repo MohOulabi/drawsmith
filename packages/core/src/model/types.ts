@@ -309,7 +309,7 @@ export interface DiagramNode {
   /** A stereotype drawn as `«text»` above the title, such as `interface` or
    *  `table`. Absent: none. */
   stereotype?: string;
-  /** A display name for lists such as the layers panel. It does not change
+  /** A display name for lists such as the element list. It does not change
    *  what is drawn. Absent: the label. */
   name?: string;
   /** A link opened when the node is clicked in the viewer: an `http`, `https`
@@ -322,6 +322,12 @@ export interface DiagramNode {
    *  through direct manipulation until it is unlocked. Ops and host code are
    *  not restricted by it. Absent: false. */
   locked?: boolean;
+  /** A backdrop: drawn beneath the edges, with the frames, so edges pass
+   *  over it. It is never in an edge's way, layout leaves it where it is
+   *  and keeps nothing clear of it, and nothing is dropped into it. Edges
+   *  may still end on it. It needs a position of its own; one without is
+   *  placed at the origin. Ignored in sequence diagrams. Absent: false. */
+  backdrop?: boolean;
   /** Lifelines only: length of the dashed stem below the header box, in canvas
    *  units. Absent: layout sizes it to the last message. */
   stem?: number;
@@ -441,7 +447,7 @@ export interface DiagramEdge {
   waypoints?: Point[];
   /** How the edge looks. Absent: the theme's default look. */
   style?: EdgeStyle;
-  /** A display name for lists such as the layers panel. Absent: the label. */
+  /** A display name for lists such as the element list. Absent: the label. */
   name?: string;
   /** Hidden from the canvas and from exports, but kept and listed. Absent:
    *  false. */
@@ -508,7 +514,7 @@ export interface DiagramGroup {
   h?: number;
   /** How the frame looks. Absent: the theme's default look. */
   style?: GroupStyle;
-  /** A display name for lists such as the layers panel. Absent: the label. */
+  /** A display name for lists such as the element list. Absent: the label. */
   name?: string;
   /** Host data. Absent: none. */
   meta?: Meta;
@@ -538,8 +544,14 @@ export interface DiagramGroup {
  *   through every edit and never reads it to draw or lay out. The one
  *   convention is `meta.editor` on the document, where the editor's default
  *   UI keeps its view settings (the grid's style and size).
- * - **Array order is paint order.** Later nodes are drawn above earlier ones;
- *   groups are drawn beneath all nodes, outer groups beneath inner ones.
+ * - **Paint order.** Within a diagram, frames are drawn first, outer before
+ *   inner and, at one depth, in `groups` order; then edge lines; then frame
+ *   titles; then edge labels; then nodes in `nodes` order, later above
+ *   earlier. A backdrop node is drawn with the frames: above the frame it
+ *   belongs to and beneath everything else, so a top-level backdrop is
+ *   beneath every frame, and backdrops at one depth keep `nodes` order.
+ *   Sequence diagrams draw their bands and stems beneath the messages and
+ *   ignore `backdrop`.
  * - **Adding fields and values after v1.** Later 1.x releases may add new
  *   optional fields, and new values to the closed lists (a new shape or
  *   arrowhead), and `version` stays 1. Strict validation rejects a key or a

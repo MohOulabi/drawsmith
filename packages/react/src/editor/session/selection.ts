@@ -7,7 +7,7 @@
 
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
 import type { ElementRef } from '@drawsmith/core/diagram-index';
-import { ancestors, lookup, unitOf } from '@drawsmith/core/edit';
+import { ancestors, childrenOf, lookup, unitOf } from '@drawsmith/core/edit';
 import { countKinds, DEFAULT_LABELS, type Labels } from '../labels';
 
 /** How far a mouse or pen moves before a press becomes a drag, in
@@ -143,12 +143,22 @@ function wholly(
 }
 
 /** The selection in words, for a screen reader: "2 nodes selected",
- *  "1 node and 1 edge selected", "Nothing selected", or as `labels`
- *  says it. */
+ *  "1 node and 1 edge selected", "Nothing selected", one group that is
+ *  not drawn as one thing ("Group of 4 elements selected"), and inside an
+ *  entered group, the group first ("Inside a group of 4 elements: 1 node
+ *  selected"), or as `labels` says it. */
 export function describeSelection(
   doc: DiagramDoc,
   selection: readonly Id[],
-  labels: Labels = DEFAULT_LABELS
+  labels: Labels = DEFAULT_LABELS,
+  entered: Id | null = null
 ): string {
-  return labels.selection(countKinds(selection, id => lookup(doc, id)?.kind));
+  const only = selection.length === 1 ? lookup(doc, selection[0] as Id) : null;
+  const said =
+    only?.kind === 'group' && only.el.frame === false
+      ? labels.groupSelected(childrenOf(doc, only.el.id).length)
+      : labels.selection(countKinds(selection, id => lookup(doc, id)?.kind));
+  return entered !== null && lookup(doc, entered)
+    ? labels.groupEntered(childrenOf(doc, entered).length, said)
+    : said;
 }

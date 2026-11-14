@@ -2,6 +2,7 @@
 // SVG elements, and the hook that keeps it ready while the view is near
 // enough to need it.
 
+import type { Id } from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
 import {
   memo,
@@ -128,12 +129,13 @@ export type FarWant = 'off' | 'ahead' | 'now';
  * ahead of need never holds a frame up; each later scene of the diagram
  * shares most of them and is built at once, rebuilding only the chunks
  * whose items changed. Null while not wanted, and while still being worked
- * out ahead of need.
+ * out ahead of need. `backdrops` are the document's, from `backdropIds`.
  * @internal
  */
 export function useFarDrawing(
   scene: Scene | null,
-  want: FarWant
+  want: FarWant,
+  backdrops?: ReadonlySet<Id>
 ): FarDrawing | null {
   const builder = useRef<FarBuilder | null>(null);
   builder.current ??= createFarBuilder();
@@ -164,8 +166,8 @@ export function useFarDrawing(
   const [settled, settle] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: settled builds again
   const drawing = useMemo(
-    () => (shown ? b.build(shown) : null),
-    [shown, b, settled]
+    () => (shown ? b.build(shown, backdrops) : null),
+    [shown, b, settled, backdrops]
   );
   // Items drawn alone because they changed go back into their chunks once
   // the scene has rested a moment.

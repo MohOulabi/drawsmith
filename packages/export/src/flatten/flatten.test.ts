@@ -66,7 +66,7 @@ describe('variables', () => {
       '#d{--drawsmith-bg:#ffffff}@media (prefers-color-scheme:dark){#d{--drawsmith-bg:#000000}}';
     const body = '<path d="M0,0" fill="var(--drawsmith-bg)"/>';
     expect(flattenSvg(svg(body, '', css))).toContain('fill="#ffffff"');
-    expect(flattenSvg(svg(body, '', css), { colorMode: 'dark' })).toContain(
+    expect(flattenSvg(svg(body, '', css), { colors: 'dark' })).toContain(
       'fill="#000000"'
     );
   });
@@ -85,7 +85,7 @@ describe('variables', () => {
       svg('<text x="0" y="0" fill="var(--drawsmith-ink)">a</text>'),
       {
         theme,
-        colorMode: 'dark',
+        colors: 'dark',
       }
     );
     expect(out).toContain('fill="#fafafa"');

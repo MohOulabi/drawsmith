@@ -6,13 +6,13 @@ import {
   type DiagramStore,
 } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BendMark } from '../overlay';
+import type { BendHandle } from '../overlay';
 import {
   createEditor,
   type EditorOptions,
   type EditorSession,
 } from '../session';
-import { bendMarks, dragPlain, slideSegments, tidy } from './waypoints';
+import { bendHandles, dragPlain, slideSegments, tidy } from './waypoints';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.
@@ -152,7 +152,7 @@ function route(editor: EditorSession, id: string): Point[] {
   return p.points.map(q => ({ x: q.x, y: q.y }));
 }
 
-function bends(editor: EditorSession): readonly BendMark[] {
+function bends(editor: EditorSession): readonly BendHandle[] {
   return editor.getOverlay().bends;
 }
 
@@ -207,10 +207,10 @@ describe('the route as handles and segments', () => {
       { x: 10, y: 100 },
       { x: 10, y: 200 },
     ];
-    const marks = bendMarks(pts, 'orthogonal', 1);
-    expect(marks.filter(m => !m.middle).map(m => m.index)).toEqual([1, 2]);
+    const handles = bendHandles(pts, 'orthogonal', 1);
+    expect(handles.filter(m => !m.middle).map(m => m.index)).toEqual([1, 2]);
     // The 10-unit segment is too short for a middle handle.
-    expect(marks.filter(m => m.middle).map(m => m.index)).toEqual([0, 2]);
+    expect(handles.filter(m => m.middle).map(m => m.index)).toEqual([0, 2]);
   });
 
   it('keeps a middle handle off the label', () => {
@@ -219,7 +219,7 @@ describe('the route as handles and segments', () => {
       { x: 0, y: 200 },
     ];
     const label = { x: -20, y: 90, w: 40, h: 20 };
-    const [m] = bendMarks(pts, 'orthogonal', 1, label);
+    const [m] = bendHandles(pts, 'orthogonal', 1, label);
     expect(m?.middle).toBe(true);
     expect(m?.y).toBe(40);
   });
@@ -322,9 +322,9 @@ describe('bending an edge in the editor', () => {
     const { store, editor } = await open();
     expect(bends(editor)).toEqual([]);
     store.select(['ab']);
-    const marks = bends(editor);
-    expect(marks.some(m => !m.middle)).toBe(true);
-    expect(marks.some(m => m.middle)).toBe(true);
+    const handles = bends(editor);
+    expect(handles.some(m => !m.middle)).toBe(true);
+    expect(handles.some(m => m.middle)).toBe(true);
     store.select(['a']);
     expect(bends(editor)).toEqual([]);
     store.select(['ab', 'ac']);
@@ -337,7 +337,7 @@ describe('bending an edge in the editor', () => {
     const { store, editor } = await open();
     store.select(['ab']);
     const was = route(editor, 'ab');
-    const middle = bends(editor).find(m => m.middle) as BendMark;
+    const middle = bends(editor).find(m => m.middle) as BendHandle;
     expect(middle).toBeDefined();
     const a = was[middle.index] as Point;
     const b = was[middle.index + 1] as Point;
@@ -377,7 +377,7 @@ describe('bending an edge in the editor', () => {
     store.select(['ab']);
     const was = route(editor, 'ab');
     expect(was).toHaveLength(2);
-    const middle = bends(editor).find(m => m.middle) as BendMark;
+    const middle = bends(editor).find(m => m.middle) as BendHandle;
     expect(middle).toBeDefined();
     drag(editor, middle, { x: middle.x, y: middle.y - 22 });
     const wps = store.getState().doc.edges.find(e => e.id === 'ab')?.waypoints;
@@ -391,13 +391,63 @@ describe('bending an edge in the editor', () => {
     expect(store.getState().canUndo).toBe(true);
   });
 
+  it('shows each label while dragging where it is after the drop', async () => {
+    // A node with two labelled ways out, whose labels go near it as a
+    // decision's do, one of them bent. (A diamond's slanted side is not
+    // held by a dragged end, so its route is not compared here.)
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'q', label: 'Paid?', x: 0, y: 0 },
+        { id: 'y', label: 'Ship', x: 300, y: 0 },
+        { id: 'n', label: 'Release', x: 300, y: 240 },
+      ],
+      edges: [
+        { id: 'yes', from: 'q', to: 'y', label: 'yes' },
+        { id: 'no', from: 'q', to: 'n', label: 'no' },
+      ],
+    };
+    const { store, editor } = await open(doc);
+    const labelOf = () =>
+      editor.getGeometry()?.edges.find(e => e.id === 'no')?.label;
+    for (const middle of [true, false]) {
+      store.select(['no']);
+      const handle = bends(editor).find(b => b.middle === middle) as BendHandle;
+      expect(handle).toBeDefined();
+      const m = { index: handle.index, middle };
+      // Not a whole number of units from the handle, so that the bend is
+      // never dropped on a line the route already has, which would leave
+      // nothing to keep.
+      const to = { x: handle.x + 40.5, y: handle.y + 30.5 };
+      drag(editor, handle, to, { release: false });
+      const live = labelOf();
+      const liveRoute = route(editor, 'no');
+      pointer(window, 'pointerup', screen(editor, to));
+      runFrames();
+      expect(
+        store.getState().doc.edges.find(e => e.id === 'no')?.waypoints
+      ).toBeDefined();
+      runFrames();
+      expect([m, route(editor, 'no'), labelOf()]).toEqual([m, liveRoute, live]);
+      store.undo();
+      runFrames();
+      await vi.waitFor(() =>
+        expect(
+          store.getState().doc.edges.find(e => e.id === 'no')?.waypoints
+        ).toBeUndefined()
+      );
+      runFrames();
+    }
+  });
+
   it('drops the route it showed while dragging', async () => {
     const { store, editor } = await open();
     store.select(['ab']);
     const was = route(editor, 'ab');
-    const marks = bends(editor);
-    expect(marks.length).toBeGreaterThan(1);
-    for (const m of marks) {
+    const handles = bends(editor);
+    expect(handles.length).toBeGreaterThan(1);
+    for (const m of handles) {
       const to = { x: m.x + 37, y: m.y + 23 };
       drag(editor, m, to, { release: false });
       const live = tidy(route(editor, 'ab'));
@@ -416,7 +466,7 @@ describe('bending an edge in the editor', () => {
     const { store, editor } = await open();
     store.select(['ab']);
     const was = route(editor, 'ab');
-    const bend = bends(editor).find(m => !m.middle) as BendMark;
+    const bend = bends(editor).find(m => !m.middle) as BendHandle;
     drag(editor, bend, { x: bend.x + 50, y: bend.y + 20 }, { release: false });
     expect(route(editor, 'ab')).not.toEqual(was);
     window.dispatchEvent(
@@ -431,13 +481,13 @@ describe('bending an edge in the editor', () => {
   it('bends a straight edge, and a double click takes the bend away', async () => {
     const { store, editor } = await open();
     store.select(['ac']);
-    const middle = bends(editor).find(m => m.middle) as BendMark;
+    const middle = bends(editor).find(m => m.middle) as BendHandle;
     drag(editor, middle, { x: middle.x, y: middle.y + 150 });
     const doc = () => store.getState().doc.edges.find(e => e.id === 'ac');
     expect(doc()?.waypoints).toEqual([
       { x: Math.round(middle.x), y: Math.round(middle.y + 150) },
     ]);
-    const bend = bends(editor).find(m => !m.middle) as BendMark;
+    const bend = bends(editor).find(m => !m.middle) as BendHandle;
     expect(bend).toBeDefined();
     const bent = route(editor, 'ac');
     dblclick(editor, bend);
@@ -469,7 +519,7 @@ describe('bending an edge in the editor', () => {
     const { store, editor } = await open(DOC, { routeLimit: 0 });
     store.select(['ab']);
     const was = route(editor, 'ab');
-    const middle = bends(editor).find(m => m.middle) as BendMark;
+    const middle = bends(editor).find(m => m.middle) as BendHandle;
     drag(editor, middle, { x: middle.x + 30, y: middle.y + 30 });
     const now = route(editor, 'ab');
     expect(now).not.toEqual(was);

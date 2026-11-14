@@ -6,6 +6,9 @@
 // or in a locked frame), the fresh layout is carried so that the pinned
 // nodes are, on average, where they are; then the layout keeper puts them
 // back exactly and moves the others only as far as it must to make room.
+// Backdrops are pinned too, but a layout never moves them, so they say
+// nothing about where to carry it: with only backdrops pinned, the diagram
+// is put back centred where it was, which keeps it over them.
 // A selection is laid out on its own and put back where it was, centred
 // on the same point, so nothing else moves. When what is pinned leaves a
 // frame no room but over something it does not hold, nothing changes.
@@ -32,6 +35,7 @@ import {
   type LayoutWorkerFactory,
   layoutDoc,
 } from '@drawsmith/core/layout';
+import { backdropIds } from '@drawsmith/core/svg';
 import { boundsOf } from './picture';
 
 /** What an auto layout found. */
@@ -174,10 +178,21 @@ export async function layOutAgain(
   }
   const nodes = new Map(doc.nodes.map(n => [n.id, n]));
   const freshAt = new Map(fresh.geometry.nodes.map(b => [b.id, b]));
+  const backdrops = backdropIds(doc);
   let sx = 0;
   let sy = 0;
   let count = 0;
+  if (req.pinned.length > 0 && req.pinned.every(id => backdrops.has(id))) {
+    const was = around(req.nodes.map(o.box));
+    const now = around(req.nodes.map(id => freshAt.get(id)));
+    if (was && now) {
+      sx = was.x + was.w / 2 - (now.x + now.w / 2);
+      sy = was.y + was.h / 2 - (now.y + now.h / 2);
+      count = 1;
+    }
+  }
   for (const id of req.pinned) {
+    if (backdrops.has(id)) continue;
     const n = nodes.get(id);
     const b = freshAt.get(id);
     if (!b || n?.x === undefined || n.y === undefined) continue;
@@ -315,10 +330,13 @@ function framesOver(doc: DiagramDoc, g: Geometry): string[] {
       if (p === b) return true;
     return false;
   };
+  // A backdrop lies beneath frames: one over it is no fault.
+  const backdrops = backdropIds(doc);
   const out: string[] = [];
   for (const f of g.groups)
     for (const b of [...g.groups, ...g.nodes])
       if (
+        !backdrops.has(b.id) &&
         b.id !== f.id &&
         !within(f.id, b.id) &&
         !within(b.id, f.id) &&

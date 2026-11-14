@@ -48,6 +48,9 @@ export const LAYOUT_CODES = [
   /** Some visible nodes had no entry in the sizes given; the author's
    *  size, or the shape's default size, was used for them. */
   'missing-size',
+  /** Some backdrops had no position. A backdrop is never placed by layout,
+   *  so they were put at the origin. */
+  'backdrop-unplaced',
   /** A group drawn as a frame has no members and no bounds of its own, so
    *  there is nowhere to draw it; it was left out, in a fresh layout as in
    *  a drawing from positions, so the two agree. */

@@ -18,9 +18,9 @@ function prefersDark(): boolean | undefined {
 }
 
 /**
- * The `data-theme` value for a diagram's root. `theme.css` sets the light
- * variables on `[data-theme="light"]` and the dark ones on
- * `[data-theme="dark"]`, so the attribute scopes the diagram's colours
+ * The `data-drawsmith-mode` value for a diagram's root. `theme.css` sets
+ * the light variables on `[data-drawsmith-mode="light"]` and the dark ones
+ * on `[data-drawsmith-mode="dark"]`, so the attribute scopes the diagram's colours
  * whatever the page uses. `page` (or absent) leaves the attribute off, so
  * the page's own variables apply. `system` is unknown on the server and
  * during hydration, so it is left off until the page is live, rather than

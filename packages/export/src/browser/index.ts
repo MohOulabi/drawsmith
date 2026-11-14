@@ -8,9 +8,10 @@
 import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
 import { renderSvg, type Scene, type Theme } from '@drawsmith/core/svg';
-import { selectionScene } from '@drawsmith/core/svg/selection';
 import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
 import {
+  DEFAULT_MAX_PIXELS,
+  MAX_SIDE,
   type PngOptions,
   preparePng,
   sizedSvg,
@@ -138,7 +139,7 @@ export async function svgForPng(
 
 /**
  * Draws an SVG from `renderSvg` or `renderDiagram` as a PNG in the page:
- * flattened for `colorMode` and `background`, with the faces it uses embedded,
+ * flattened for `colors` and `background`, with the faces it uses embedded,
  * drawn into a canvas at `scale` and given back as a PNG `Blob`. Needs a
  * page (`document`); in a worker use `@drawsmith/export/wasm`.
  */
@@ -212,11 +213,11 @@ export async function renderPng(
   }
 }
 
-/** What a PNG format reads from an export: the shape of the context an
- *  editor's export dialog gives its formats (the registry's
- *  `ExportContext`), so the dialog can be given the format without this
- *  package knowing React. */
-export interface PngExportContext {
+/** What an exporter reads from an export: the context an editor's export
+ *  dialog gives its exporters, restated from the registry's
+ *  `ExportContext` (a test holds the two equal), so the dialog can be given
+ *  the exporter without this package knowing React. */
+export interface ExportContext {
   readonly doc: DiagramDoc;
   readonly session: {
     getScene(): Scene | null;
@@ -229,79 +230,87 @@ export interface PngExportContext {
       getState(): { readonly selection: readonly Id[] };
     };
   } | null;
+  /** The picture to draw, as the dialog chose it: the whole diagram or
+   *  the selection with its margin, with the canvas's live states drawn
+   *  in or not; null when there is nothing to draw. */
+  readonly scene: Scene | null;
+  /** The colours to draw in. */
   readonly colorMode: 'light' | 'dark';
+  /** True keeps the diagram's ground, false leaves it out. */
+  readonly background: boolean;
+  /** Pixels per diagram unit. */
+  readonly scale: number;
 }
 
-/** A PNG format, as an editor's export dialog takes it among its
- *  formats (the registry's `exportFormats`). */
-export interface PngExportFormat {
+/** The choices of an export dialog a picture exporter takes:
+ *  `background`, `colors`, `scale` and `marks` (the canvas's live states),
+ *  as the registry's `ExportOption`. */
+export type ExportOption = 'background' | 'colors' | 'scale' | 'marks';
+
+/** A PNG exporter, as an editor's export dialog takes it among its
+ *  exporters (the registry's `Exporter`, through `exporters`). */
+export interface PngExporter {
   readonly id: string;
   readonly label: string;
   readonly extension: string;
   readonly type: string;
-  create(context: PngExportContext): Promise<Blob>;
+  /** Every choice the dialog offers a picture. */
+  readonly options: readonly ExportOption[];
+  /** The most pixels the PNG may have, which the dialog warns of. */
+  readonly maxPixels: number;
+  /** The longest side the PNG may have, in pixels. */
+  readonly maxSide: number;
+  create(context: ExportContext): Promise<Blob>;
 }
 
-/** Options for `pngFormat`. */
-export interface PngFormatOptions extends BrowserPngOptions {
-  /** Unique among the dialog's formats. Absent: `png`. */
+/** Options for `pngExporter`: what `renderPng` takes apart from what the
+ *  dialog chooses (scale, colours, background), with the words it
+ *  shows. */
+export interface PngExporterOptions
+  extends Omit<BrowserPngOptions, 'scale' | 'colors' | 'background'> {
+  /** Unique among the dialog's exporters. Absent: `png`. */
   id?: string;
   /** What the dialog shows. Absent: `PNG picture`. */
   label?: string;
-  /**
-   * What to draw: `selection`, the whole `diagram`, or `auto`, the
-   * selection when anything is selected and else the whole diagram.
-   * Absent: `auto`.
-   */
-  of?: 'auto' | 'selection' | 'diagram';
-  /** Room round a selection, in diagram units. Absent: 24. */
-  margin?: number;
-  /** What the format says when there is nothing to draw. */
+  /** What the exporter says when there is nothing to draw. */
   emptyMessage?: string;
 }
 
 /**
- * A PNG format for an editor's export dialog, which a host passes in, as
+ * A PNG exporter for an editor's export dialog, which a host passes in, as
  * to the registry's editor:
  *
- *   <Editor exportFormats={d => [...d, pngFormat({ scale: 2 })]} />
+ *   <Editor exporters={d => [...d, pngExporter()]} />
  *
- * It draws the canvas's scene, the selection or the whole diagram, in the
- * colours the canvas draws with unless `colorMode` says otherwise.
+ * It draws the scene the dialog gives it (the whole diagram or the
+ * selection, with or without the live states) at the scale, in the
+ * colours and with or without the ground the dialog's choices say, so
+ * the dialog's preview is the file itself.
  */
-export function pngFormat(options: PngFormatOptions = {}): PngExportFormat {
-  const { id, label, of, margin, emptyMessage, ...png } = options;
+export function pngExporter(options: PngExporterOptions = {}): PngExporter {
+  const { id, label, emptyMessage, ...png } = options;
   return {
     id: id ?? 'png',
     label: label ?? 'PNG picture',
     extension: 'png',
     type: 'image/png',
-    async create(context: PngExportContext): Promise<Blob> {
-      const nothingHere = emptyMessage ?? 'There is nothing to draw.';
-      const session = context.session;
-      const whole = session?.getScene();
-      if (!session || !whole || whole.items.length <= 1)
-        throw new Error(nothingHere);
-      const selected = session.store.getState().selection;
-      const wantSelection =
-        of === 'selection' || (of !== 'diagram' && selected.length > 0);
-      let scene: Scene | null = whole;
-      if (wantSelection) {
-        const geometry = session.getGeometry();
-        scene = selectionScene(whole, context.doc, selected, {
-          ...(margin !== undefined ? { margin } : {}),
-          ...(geometry ? { geometry } : {}),
-        });
-      }
-      if (!scene) throw new Error(nothingHere);
-      const colorMode = png.colorMode ?? context.colorMode;
-      const theme = png.theme ?? session.theme;
-      const fontSet = png.fontSet ?? session.fontSet;
+    options: ['background', 'colors', 'scale', 'marks'],
+    maxPixels: png.maxPixels ?? DEFAULT_MAX_PIXELS,
+    maxSide: MAX_SIDE,
+    async create(context: ExportContext): Promise<Blob> {
+      const scene = context.scene;
+      if (!scene || scene.items.length <= 1)
+        throw new Error(emptyMessage ?? 'There is nothing to draw.');
+      const colorMode = context.colorMode;
+      const theme = png.theme ?? context.session?.theme;
+      const fontSet = png.fontSet ?? context.session?.fontSet;
       return renderPng(
         renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) }),
         {
           ...png,
-          colorMode,
+          colors: colorMode,
+          scale: context.scale,
+          background: context.background,
           ...(theme ? { theme } : {}),
           ...(fontSet ? { fontSet } : {}),
         }

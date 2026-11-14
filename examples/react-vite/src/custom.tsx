@@ -134,7 +134,7 @@ function Counter(props: { id: string }) {
       <div className='card-title'>Clicks</div>
       <button
         type='button'
-        data-drawsmith-interactive
+        data-drawsmith-own-input
         onClick={() => setClicks(c => c + 1)}
       >
         Clicked {clicks} {clicks === 1 ? 'time' : 'times'}
@@ -231,7 +231,7 @@ function App() {
     <>
       <header className='bar'>
         <div className='brand'>
-          <span className='mark' aria-hidden='true' />
+          <span className='logo' aria-hidden='true' />
           <h1>Content of your own</h1>
         </div>
         <a className='jump' href='./'>
@@ -245,7 +245,7 @@ function App() {
             <Diagram
               ref={diagram}
               className='custom-view custom-viewer'
-              label='Tables, read-only'
+              title='Tables, read-only'
               doc={shown}
               renderNode={renderNode}
               renderEdgeLabel={renderEdgeLabel}
@@ -258,7 +258,7 @@ function App() {
           ref={canvas}
           store={store}
           className='custom-view custom-editor'
-          label='Tables, editable'
+          title='Tables, editable'
           renderNode={renderNode}
           renderEdgeLabel={renderEdgeLabel}
           nodeSize={nodeSize}

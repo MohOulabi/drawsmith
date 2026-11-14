@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://drawsmith.dev/schema/v1/document.json",
   "title": "Drawsmith document, version 1",
-  "description": "A Drawsmith document, format version 1: a diagram as nodes, edges and groups.\n\nRules that hold for the whole document:\n\n- **Optional means defaulted.** Every optional field has the default its comment states, and leaving it out means exactly that default. Drawsmith never adds a field only to state its default, and keeps one an author wrote out, so a valid document passes through loading and saving unchanged.\n- **Missing positions mean \"lay me out\".** A node without `x` and `y` is placed by layout; a document without any positions is valid.\n- **One id namespace.** Node, group and edge ids are unique across the whole document, so an id names exactly one thing and ops, selection and links can address it without a type tag. Ids are kept verbatim and never encode what they name.\n- **Fields that apply only to some shapes are ignored elsewhere,** never an error, so changing a node's shape never makes a document invalid.\n- **`meta` is for hosts.** Any JSON value the schema does not know goes in `meta`, on the document, a node, an edge or a group. The engine carries it through every edit and never reads it to draw or lay out. The one convention is `meta.editor` on the document, where the editor's default UI keeps its view settings (the grid's style and size).\n- **Array order is paint order.** Later nodes are drawn above earlier ones; groups are drawn beneath all nodes, outer groups beneath inner ones.\n- **Adding fields and values after v1.** Later 1.x releases may add new optional fields, and new values to the closed lists (a new shape or arrowhead), and `version` stays 1. Strict validation rejects a key or a value it does not know, so a reader that may meet documents written by a newer Drawsmith loads them through `coerceDoc`. It keeps unknown fields under `meta` instead of failing, and for an unknown value it uses the field's default and keeps the original under `meta`. Only a change to the meaning of existing fields gets a new version and a `migrate()` step.",
+  "description": "A Drawsmith document, format version 1: a diagram as nodes, edges and groups.\n\nRules that hold for the whole document:\n\n- **Optional means defaulted.** Every optional field has the default its comment states, and leaving it out means exactly that default. Drawsmith never adds a field only to state its default, and keeps one an author wrote out, so a valid document passes through loading and saving unchanged.\n- **Missing positions mean \"lay me out\".** A node without `x` and `y` is placed by layout; a document without any positions is valid.\n- **One id namespace.** Node, group and edge ids are unique across the whole document, so an id names exactly one thing and ops, selection and links can address it without a type tag. Ids are kept verbatim and never encode what they name.\n- **Fields that apply only to some shapes are ignored elsewhere,** never an error, so changing a node's shape never makes a document invalid.\n- **`meta` is for hosts.** Any JSON value the schema does not know goes in `meta`, on the document, a node, an edge or a group. The engine carries it through every edit and never reads it to draw or lay out. The one convention is `meta.editor` on the document, where the editor's default UI keeps its view settings (the grid's style and size).\n- **Paint order.** Within a diagram, frames are drawn first, outer before inner and, at one depth, in `groups` order; then edge lines; then frame titles; then edge labels; then nodes in `nodes` order, later above earlier. A backdrop node is drawn with the frames: above the frame it belongs to and beneath everything else, so a top-level backdrop is beneath every frame, and backdrops at one depth keep `nodes` order. Sequence diagrams draw their bands and stems beneath the messages and ignore `backdrop`.\n- **Adding fields and values after v1.** Later 1.x releases may add new optional fields, and new values to the closed lists (a new shape or arrowhead), and `version` stays 1. Strict validation rejects a key or a value it does not know, so a reader that may meet documents written by a newer Drawsmith loads them through `coerceDoc`. It keeps unknown fields under `meta` instead of failing, and for an unknown value it uses the field's default and keeps the original under `meta`. Only a change to the meaning of existing fields gets a new version and a `migrate()` step.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -204,7 +204,7 @@
           "$ref": "#/$defs/EdgeStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -313,7 +313,7 @@
           "$ref": "#/$defs/GroupStyle"
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. Absent: the label.",
+          "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -398,7 +398,7 @@
           "maxLength": 10000
         },
         "name": {
-          "description": "A display name for lists such as the layers panel. It does not change what is drawn. Absent: the label.",
+          "description": "A display name for lists such as the element list. It does not change what is drawn. Absent: the label.",
           "type": "string",
           "maxLength": 10000
         },
@@ -414,6 +414,10 @@
         },
         "locked": {
           "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "type": "boolean"
+        },
+        "backdrop": {
+          "description": "A backdrop: drawn beneath the edges, with the frames, so edges pass over it. It is never in an edge's way, layout leaves it where it is and keeps nothing clear of it, and nothing is dropped into it. Edges may still end on it. It needs a position of its own; one without is placed at the origin. Ignored in sequence diagrams. Absent: false.",
           "type": "boolean"
         },
         "stem": {

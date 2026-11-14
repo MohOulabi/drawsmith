@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   useCommand,
   useDoc,
+  useElementList,
   useHistory,
-  useLayers,
   useNode,
   useSelection,
   useStyle,
@@ -19,7 +19,7 @@ function Summary() {
   const node = useNode('n1');
   const { ids } = useSelection();
   const { canUndo } = useHistory();
-  const { items } = useLayers();
+  const { items } = useElementList();
   const { values } = useStyle();
   const group = useCommand('group');
   return (

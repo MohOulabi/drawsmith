@@ -215,11 +215,13 @@ describe('Diagram', () => {
   it('scopes its colours when asked to, and inherits them otherwise', async () => {
     const view = render(<Diagram source={FLOW} worker={false} />);
     const root = view.container.firstElementChild as HTMLElement;
-    expect(root.hasAttribute('data-theme')).toBe(false);
+    expect(root.hasAttribute('data-drawsmith-mode')).toBe(false);
     view.rerender(<Diagram source={FLOW} worker={false} colors='dark' />);
-    expect(root.getAttribute('data-theme')).toBe('dark');
+    expect(root.getAttribute('data-drawsmith-mode')).toBe('dark');
     view.rerender(<Diagram source={FLOW} worker={false} colors='system' />);
-    expect(['light', 'dark']).toContain(root.getAttribute('data-theme'));
+    expect(['light', 'dark']).toContain(
+      root.getAttribute('data-drawsmith-mode')
+    );
   });
 
   it('reports its state and takes view commands from a ref', async () => {
@@ -272,7 +274,7 @@ describe('Diagram by keyboard', () => {
   ].join('\n');
 
   function focused(): string | null {
-    return document.activeElement?.getAttribute('data-focus') ?? null;
+    return document.activeElement?.getAttribute('data-drawsmith-focus') ?? null;
   }
 
   it('is one tab stop, with each node named for a screen reader', async () => {
@@ -280,12 +282,14 @@ describe('Diagram by keyboard', () => {
     await drawn(container);
     const stops = container.querySelectorAll('[tabindex="0"]');
     expect(stops).toHaveLength(1);
-    expect(stops[0]?.getAttribute('data-focus')).toBe('a');
+    expect(stops[0]?.getAttribute('data-drawsmith-focus')).toBe('a');
     expect(
-      container.querySelectorAll('[tabindex="-1"][data-focus]')
+      container.querySelectorAll('[tabindex="-1"][data-drawsmith-focus]')
     ).toHaveLength(3);
     expect(
-      container.querySelector('[data-focus="b"]')?.getAttribute('aria-label')
+      container
+        .querySelector('[data-drawsmith-focus="b"]')
+        ?.getAttribute('aria-label')
     ).toBe(
       'Ok? Leads to Ship (labelled “yes”) and Fix (labelled “no”). From Start and Fix. 2 of 4.'
     );
@@ -307,7 +311,9 @@ describe('Diagram by keyboard', () => {
     const svg = await drawn(container);
     const key = (k: string, shiftKey = false) =>
       fireEvent.keyDown(document.activeElement ?? svg, { key: k, shiftKey });
-    (container.querySelector('[data-focus="a"]') as SVGElement).focus();
+    (
+      container.querySelector('[data-drawsmith-focus="a"]') as SVGElement
+    ).focus();
     key('ArrowDown');
     expect(focused()).toBe('b');
     key('End');
@@ -329,7 +335,9 @@ describe('Diagram by keyboard', () => {
     expect(focused()).toBe('a');
     // The roving tab stop follows the focus.
     expect(
-      container.querySelector('[tabindex="0"]')?.getAttribute('data-focus')
+      container
+        .querySelector('[tabindex="0"]')
+        ?.getAttribute('data-drawsmith-focus')
     ).toBe('a');
   });
 
@@ -339,7 +347,9 @@ describe('Diagram by keyboard', () => {
       <Diagram source={ARCH} worker={false} onNodeClick={onNodeClick} />
     );
     await drawn(container);
-    const b = container.querySelector('[data-focus="b"]') as SVGElement;
+    const b = container.querySelector(
+      '[data-drawsmith-focus="b"]'
+    ) as SVGElement;
     expect(b.getAttribute('role')).toBe('button');
     b.focus();
     fireEvent.keyDown(b, { key: 'Enter' });
@@ -352,7 +362,7 @@ describe('Diagram by keyboard', () => {
     const { container } = render(<Diagram source={FLOW} worker={false} />);
     await drawn(container);
     const link = container.querySelector('[data-drawsmith-id="b"] a');
-    expect(link?.getAttribute('data-focus')).toBe('b');
+    expect(link?.getAttribute('data-drawsmith-focus')).toBe('b');
     expect(link?.getAttribute('aria-label')).toContain('End');
   });
 

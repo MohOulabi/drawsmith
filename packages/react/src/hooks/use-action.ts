@@ -6,6 +6,7 @@
 
 import {
   connectedSelection,
+  contentsSelection,
   elementStyle,
   type StoreState,
 } from '@drawsmith/core/edit';
@@ -21,8 +22,8 @@ type AnyActionName = SessionActionName | SessionKeyActionName;
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
   /** The action: `undo`, `redo`, `selectAll`, `escape`,
-   *  `selectConnected`, `selectReachable`, `copyStyle`, `pasteStyle`,
-   *  or one that walks the selection (`WalkActionName`). */
+   *  `selectConnected`, `selectReachable`, `selectContents`, `copyStyle`,
+   *  `pasteStyle`, or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
   /** Its name in the editor's words (`actions` in the labels). */
   readonly label: string;
@@ -60,6 +61,8 @@ function enabledFor(
         connectedSelection(s.doc, s.selection, name === 'selectReachable')
           .length > s.selection.length
       );
+    case 'selectContents':
+      return contentsSelection(s.doc, s.selection, s.entered) !== null;
     case 'copyStyle': {
       const only = s.selection.length === 1 ? s.selection[0] : undefined;
       return (
@@ -125,7 +128,10 @@ export function useAction(
         if (name === 'redo') return store.redo();
         if (name === 'selectAll') store.selectAll();
         else if (name === 'escape') store.clearSelection();
-        else
+        else if (name === 'selectContents') {
+          const next = contentsSelection(s.doc, s.selection, s.entered);
+          if (next) store.select(next.ids, { entered: next.entered });
+        } else
           store.select(
             connectedSelection(s.doc, s.selection, name === 'selectReachable'),
             { entered: s.entered }

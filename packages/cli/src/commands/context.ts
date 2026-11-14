@@ -11,7 +11,7 @@ export interface Context {
   /** The inputs, sorted, standard input first. */
   inputs: Input[];
   /** What `run` was given beyond the command line. */
-  options: RunOptions;
+  options: CliRunOptions;
 }
 
 /**
@@ -24,7 +24,7 @@ export interface Context {
  * reporting what they find as errors among its other problems. Lists that
  * cannot be used are a usage mistake (exit 2), named problem by problem.
  */
-export interface RunOptions extends DrawingOptions, MarkOptions {
+export interface CliRunOptions extends DrawingOptions, MarkOptions {
   /** The host's own checks on a document; see `Rule`. */
   rules?: readonly Rule[] | undefined;
 }

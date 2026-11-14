@@ -5,7 +5,7 @@ import type { ColorPickerProps } from '@/components/editor/colour-field';
 import {
   EditorShell,
   type EditorShellProps,
-  type ShellPart,
+  type SlotContent,
 } from '@/components/editor/editor-shell';
 import { ElementList } from '@/components/editor/element-list';
 import { HistoryList } from '@/components/editor/history-list';
@@ -18,25 +18,25 @@ export interface EditorProps
   extends Omit<EditorShellProps, 'lists' | 'panels' | 'minimap'> {
   /** The lists column: absent for the element list over the history
    *  list, false for none, or an element in its place. */
-  lists?: ShellPart;
+  lists?: SlotContent;
   /** The element list in the lists column: absent for the registry's,
    *  false for none, or an element. */
-  elementList?: ShellPart;
+  elementList?: SlotContent;
   /** The history list under it, likewise. */
-  historyList?: ShellPart;
+  historyList?: SlotContent;
   /** The panels column: absent for the inspector, false for none, or an
    *  element in its place. */
-  panels?: ShellPart;
+  panels?: SlotContent;
   /** The minimap in the canvas's far corner: absent for the registry's,
    *  false for none, or an element. */
-  minimap?: ShellPart;
+  minimap?: SlotContent;
   /** A host's own colour picker, which the inspector's colour fields draw
    *  under their swatches in place of the registry's. */
   colorPicker?: React.ComponentType<ColorPickerProps>;
 }
 
-/** The part for a region: the host's, the default, or nothing. */
-function part(given: ShellPart | undefined, made: () => React.ReactNode) {
+/** What to draw in a slot: the host's, the default, or nothing. */
+function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   if (given === false || given === null) return undefined;
   if (given === undefined || given === true) return made();
   return given;
@@ -60,13 +60,13 @@ export function Editor({
   colorPicker,
   ...props
 }: EditorProps): React.JSX.Element {
-  const elements = part(elementList, () => (
+  const elements = slotOf(elementList, () => (
     <ElementList className='min-h-[120px] flex-[3_1_0]' />
   ));
-  const history = part(historyList, () => (
+  const history = slotOf(historyList, () => (
     <HistoryList className='min-h-[96px] flex-[2_1_0] border-t border-rule' />
   ));
-  const column = part(lists, () =>
+  const column = slotOf(lists, () =>
     elements === undefined && history === undefined ? undefined : (
       <>
         {elements}
@@ -78,10 +78,10 @@ export function Editor({
     <EditorShell
       {...props}
       lists={column}
-      panels={part(panels, () => (
+      panels={slotOf(panels, () => (
         <Inspector {...(colorPicker ? { colorPicker } : {})} />
       ))}
-      minimap={part(minimap, () => <Minimap />)}
+      minimap={slotOf(minimap, () => <Minimap />)}
     />
   );
 }

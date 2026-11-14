@@ -148,7 +148,7 @@ export type DiagramResult =
 interface Engine {
   coerceDoc: typeof import('@drawsmith/core').coerceDoc;
   describeDoc: typeof import('@drawsmith/core').describeDoc;
-  partsOf: typeof import('@drawsmith/core').partsOf;
+  registriesOf: typeof import('@drawsmith/core').registriesOf;
   withCorners: typeof import('@drawsmith/core').withCorners;
   measure: typeof import('@drawsmith/core/svg').measure;
   buildScene: typeof import('@drawsmith/core/svg').buildScene;
@@ -170,7 +170,7 @@ function loadEngine(): Promise<Engine> {
     ]).then(([core, svg, layout, text, faces]) => ({
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
-      partsOf: core.partsOf,
+      registriesOf: core.registriesOf,
       withCorners: core.withCorners,
       measure: svg.measure,
       buildScene: svg.buildScene,
@@ -411,9 +411,9 @@ async function draw(
     options.fontSet
   );
   if (signal?.aborted) return null;
-  let parts: ReturnType<Engine['partsOf']>;
+  let parts: ReturnType<Engine['registriesOf']>;
   try {
-    parts = e.partsOf(options);
+    parts = e.registriesOf(options);
   } catch (error) {
     return {
       status: 'error',

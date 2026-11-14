@@ -194,12 +194,25 @@ function groupStyle(rand: Rand): Obj {
   });
 }
 
+/** What `validDoc` may also write. */
+export interface GenerateOptions {
+  /** Backdrops. Runs whose results are held to stored hashes leave them
+   *  out, so their random sequence stays the one the hashes were taken
+   *  from. */
+  backdrops?: boolean;
+}
+
 /**
  * A random valid version 1 document. Every field of the format appears with
- * some probability, values include the limits and explicit defaults, ids are
- * awkward strings, and keys come in random order.
+ * some probability (`backdrop` only when asked for), values include the
+ * limits and explicit defaults, ids are awkward strings, and keys come in
+ * random order.
  */
-export function validDoc(rand: Rand, scale = 12): DiagramDoc {
+export function validDoc(
+  rand: Rand,
+  scale = 12,
+  options: GenerateOptions = {}
+): DiagramDoc {
   let serial = 0;
   const newId = () => {
     const stem = pick(rand, STEMS);
@@ -264,6 +277,7 @@ export function validDoc(rand: Rand, scale = 12): DiagramDoc {
           ]),
         hidden: () => rand() < 0.5,
         locked: () => rand() < 0.5,
+        ...(options.backdrops ? { backdrop: () => rand() < 0.5 } : {}),
         stem: () => size(rand),
         createAt: () => index(rand),
         destroyAt: () => index(rand),

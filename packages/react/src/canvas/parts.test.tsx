@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/* A host's parts on a running editor: each new list of shapes, layouts,
+/* A host's definitions on a running editor: each new list of shapes, layouts,
    rules or commands, and new icons, reaches the session in hand, which
    keeps the selection, the history and the view. Extensions reach the
    session from the root as from the canvas. */
@@ -15,7 +15,7 @@ import type { IconSet } from '@drawsmith/core/svg';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactElement, type RefObject } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EditorExtension, EditorParts } from '../editor/session';
+import type { EditorBaseOptions, EditorExtension } from '../editor/session';
 import { EditorRoot } from '../parts';
 import { COLUMN, HEX, HEX_PATH } from '../test-parts';
 import { Canvas, type CanvasHandle } from './canvas';
@@ -37,7 +37,7 @@ const COMMANDS: readonly CommandEntry[] = [
   { name: 'custom:nothing', run: () => ({ ops: [] }) },
 ];
 
-/** What a running editor keeps across a change of its parts. */
+/** What a running editor keeps across a change of its definitions. */
 function kept(store: DiagramStore, ref: RefObject<CanvasHandle | null>) {
   const session = ref.current?.getSession();
   const state = store.getState();
@@ -49,10 +49,10 @@ function kept(store: DiagramStore, ref: RefObject<CanvasHandle | null>) {
   };
 }
 
-/** Edits, selects and zooms, then gives the parts one change at a time,
+/** Edits, selects and zooms, then gives the definitions one change at a time,
  *  finding the same session, selection, undo and view after each. */
 async function holdsAcross(
-  make: (parts: EditorParts) => ReactElement,
+  make: (parts: EditorBaseOptions) => ReactElement,
   ref: RefObject<CanvasHandle | null>,
   store: DiagramStore
 ): Promise<void> {
@@ -72,8 +72,8 @@ async function holdsAcross(
   expect(before.undo).toBe(1);
   expect(container.innerHTML).not.toContain(HEX_PATH);
 
-  let parts: EditorParts = {};
-  const steps: EditorParts[] = [
+  let parts: EditorBaseOptions = {};
+  const steps: EditorBaseOptions[] = [
     { shapes: [HEX] },
     { layouts: [COLUMN] },
     { icons: NO_ICONS },
@@ -99,7 +99,7 @@ async function holdsAcross(
   ).not.toThrow();
 }
 
-describe("a host's parts on a running editor", () => {
+describe("a host's definitions on a running editor", () => {
   it('reach the session in hand from EditorRoot', async () => {
     const store = createDiagramStore({ doc: DOC });
     const ref = createRef<CanvasHandle>();

@@ -27,11 +27,11 @@
    first spot on the line, just beside it or further off it that is. Only
    when every one of those covers a node does it stay at its first spot.
 
-   A label placed again only because its size changed (its text, font or
-   weight did, on a line that stayed) keeps its centre when that spot is
-   still free for its new size, whether it was on its line or beside it.
-   When it is not, the free spot nearest that centre is taken, from all
-   the spots above, before anything less free.
+   A label placed again because its size changed (its text, font or
+   weight did, on a line that stayed) or its line was reshaped by hand
+   keeps its centre when that spot is still on its line or just beside it
+   and free for its size. When it is not, the free spot nearest that
+   centre is taken, from all the spots above, before anything less free.
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
@@ -65,7 +65,8 @@ export interface MiddleLabel {
   /** Where the router found the label fits on its line, if it was asked:
    *  stretches of the route a label centre may slide along. */
   slots?: readonly { a: Point; b: Point }[];
-  /** The centre the label had, to keep while it is free for this size. */
+  /** The centre the label had, to keep while it is on or just beside the
+   *  line and free for this size. */
   keep?: Point;
 }
 
@@ -381,9 +382,24 @@ export function placeMiddleLabels(
       // over a node, on the line first.
       [...on, ...close, ...off].find(bare) ??
       (on[0] as Point);
+    /** Whether a label centred at `c` sits on its own line or just beside
+     *  it, as the spots on and beside the line do. */
+    function touches(c: Point): boolean {
+      const box = grow(centerd(c, label.size), GAP + 0.5);
+      const pts = (path as EdgePath).points;
+      for (let i = 0; i + 1 < pts.length; i++)
+        if (
+          cuts(
+            { a: pts[i] as Point, b: pts[i + 1] as Point, edge: label.id },
+            box
+          )
+        )
+          return true;
+      return false;
+    }
     function kept(at: Point, all: readonly Point[]): Point | undefined {
       const clear = (c: Point) => free(centerd(c, label.size), true);
-      if (clear(at)) return at;
+      if (touches(at) && clear(at)) return at;
       let best: Point | undefined;
       let far = Number.POSITIVE_INFINITY;
       for (const c of all) {

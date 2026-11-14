@@ -6,6 +6,8 @@
 
 import type { EdgePath, Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
+import { closeParallels, crowdedEnds } from '../router/test-checks';
+import type { EdgeRequest } from '../router/types';
 import { DEFAULT_STROKE, headRun, headsOf } from './ends';
 import { routingOf } from './input';
 
@@ -188,6 +190,48 @@ export function labelsOffLines(g: Geometry, tol = 0.5): string[] {
   return g.edges
     .filter(p => labelOffLine(p) > tol)
     .map(p => `label of ${p.id} is ${labelOffLine(p).toFixed(1)} off its line`);
+}
+
+/** The router's spacing between parallel lines, as routing leaves it. */
+const SPACING = 8;
+
+/** Pairs of different orthogonal edges with stretches that run beside each
+ *  other nearer than the spacing, but not on one line (see
+ *  `closeParallels` in the router's checks). */
+export function closeLines(doc: DiagramDoc, g: Geometry): string[] {
+  const routes = orthogonal(doc, g).map(([e, p]) => ({
+    id: e.id,
+    points: p.points,
+  }));
+  return closeParallels(routes, SPACING).map(
+    c => `edges ${c.a} and ${c.b} run ${c.gap} apart for ${c.length.toFixed(0)}`
+  );
+}
+
+const SIDE_NAMES = new Set(['top', 'right', 'bottom', 'left']);
+
+/** Ends of different orthogonal edges on one side of one box nearer than
+ *  the spacing, where the side had room for them all (see `crowdedEnds`
+ *  in the router's checks). The boxes are read without their outlines, and
+ *  an end at a named port of its shape is left out. */
+export function crowdedSides(doc: DiagramDoc, g: Geometry): string[] {
+  const pairs = orthogonal(doc, g);
+  const port = (p: string | undefined): boolean =>
+    p !== undefined && !SIDE_NAMES.has(p);
+  const edges: EdgeRequest[] = pairs.map(([e]) => ({
+    id: e.id,
+    from: {
+      id: e.from,
+      ...(port(e.fromPort) && { port: { x: 0, y: 0 } }),
+    },
+    to: { id: e.to, ...(port(e.toPort) && { port: { x: 0, y: 0 } }) },
+  }));
+  const routes = pairs.map(([e, p]) => ({ id: e.id, points: p.points }));
+  return crowdedEnds(
+    { obstacles: g.nodes, frames: g.groups, edges },
+    routes,
+    SPACING
+  ).map(c => `${c.box} ${c.side}: ends of ${c.a} and ${c.b} ${c.gap} apart`);
 }
 
 /** Every routing problem in `g`. */

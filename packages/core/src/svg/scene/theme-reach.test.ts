@@ -51,7 +51,7 @@ describe('values the theme carries', () => {
     expect(svgOf(name, overrides)).not.toBe(svgOf(name));
   });
 
-  it('the actor stroke reaches the person mark', () => {
+  it('the actor stroke reaches the person figure', () => {
     const doc = {
       version: 1 as const,
       kind: 'sequence' as const,

@@ -36,7 +36,7 @@ export async function render(
   ctx: Context
 ): Promise<FileReport[]> {
   const encode = await loadEncoder(options.format);
-  const fonts = await readFonts(options.fonts, ctx.io.cwd);
+  const fallbackFonts = await readFonts(options.fallbackFonts, ctx.io.cwd);
   const theme =
     (await readTheme(options.theme, ctx.io.cwd)) ?? ctx.options.theme;
   const marks =
@@ -53,7 +53,7 @@ export async function render(
       input,
       options,
       ctx,
-      { encode, fonts, prepareRender, writePrepared, theme, marks },
+      { encode, fallbackFonts, prepareRender, writePrepared, theme, marks },
       plan,
       base
     );
@@ -74,7 +74,7 @@ function drawingOf(
 
 interface Tools {
   encode: Encoder;
-  fonts: (string | Uint8Array)[];
+  fallbackFonts: (string | Uint8Array)[];
   theme: import('@drawsmith/core/svg').Theme | undefined;
   marks: Context['options']['marks'];
   prepareRender: typeof import('@drawsmith/core/render').prepareRender;
@@ -85,7 +85,7 @@ async function renderOne(
   input: Input,
   options: RenderOptions,
   ctx: Context,
-  { encode, fonts, prepareRender, writePrepared, theme, marks }: Tools,
+  { encode, fallbackFonts, prepareRender, writePrepared, theme, marks }: Tools,
   plan: OutputPlan,
   base: string | undefined
 ): Promise<FileReport> {
@@ -194,8 +194,9 @@ async function renderOne(
       bytes = await encode(result, {
         format: options.format,
         scale: options.scale ?? 1,
-        colorMode: colors === 'dark' ? 'dark' : 'light',
-        fonts,
+        colors: colors === 'dark' ? 'dark' : 'light',
+        fallbackFonts,
+        ...(ctx.options.fontSet ? { fontSet: ctx.options.fontSet } : {}),
       });
     } catch (error) {
       problems.push({

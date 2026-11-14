@@ -31,8 +31,8 @@
 {"edge":"link:2","from":{"id":"mongo","run":12},"to":{"id":"kafka","run":22},"current":[178,462,531,462,531,384]}
 {"edge":"link:3","from":{"id":"segment","run":12},"to":{"id":"kafka","run":22},"current":[178,264,252,264,252,306,531,306,531,328]}
 {"edge":"link:4","from":{"id":"s3raw","run":12},"to":{"id":"airbyte","run":22},"current":[178,166,206,166,206,256,280,256]}
-{"edge":"link:5","from":{"id":"kafka","run":12},"to":{"id":"bronze","run":22},"label":[171,23],"current":[600,353.49,929,353.49]}
-{"edge":"link:6","from":{"id":"airbyte","run":12},"to":{"id":"bronze","run":22},"label":[50,23],"current":[418,259,628,259,628,333.5,929,333.5]}
+{"edge":"link:5","from":{"id":"kafka","run":12},"to":{"id":"bronze","run":22},"label":[171,23],"current":[600,349.44,929,349.44]}
+{"edge":"link:6","from":{"id":"airbyte","run":12},"to":{"id":"bronze","run":22},"label":[50,23],"current":[418,259,628,259,628,333.44,929,333.44]}
 {"edge":"link:7","from":{"id":"bronze","run":12},"to":{"id":"silver","run":22},"label":[77,23],"current":[1061,343,1226,343]}
 {"edge":"link:8","from":{"id":"silver","run":12},"to":{"id":"gold","run":22},"label":[77,23],"current":[1348,343,1513,343]}
 {"edge":"link:9","from":{"id":"gold","run":12},"to":{"id":"looker","run":22},"current":[1553.67,304.73,1553.67,183,1749,183]}

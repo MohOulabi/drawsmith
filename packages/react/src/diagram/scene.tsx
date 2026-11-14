@@ -158,7 +158,7 @@ const Item = memo(
     const target = reach && {
       tabIndex: reach.tabIndex,
       'aria-label': reach.label,
-      'data-focus': item.id,
+      'data-drawsmith-focus': item.id,
       style: { outline: 'none' },
     };
     const groupProps = {

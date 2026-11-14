@@ -93,7 +93,9 @@ describe('useCommand', () => {
 
   it('is not enabled when the command throws on its arguments', () => {
     const { wrapper } = withStore(row(2));
-    const { result } = renderHook(() => useCommand('moveLayer'), { wrapper });
+    const { result } = renderHook(() => useCommand('reorderByOne'), {
+      wrapper,
+    });
     expect(result.current.enabled).toBe(false);
   });
 
@@ -110,7 +112,7 @@ describe('useCommand', () => {
         : [],
     });
     const commands: CommandEntry[] = [
-      { name: 'custom:tidy', run: tidy, title: 'Tidy up' },
+      { name: 'custom:tidy', run: tidy, label: 'Tidy up' },
     ];
     const { store, wrapper } = withStore(row(1), { commands });
     const { result } = renderHook(() => useCommand('custom:tidy'), {
