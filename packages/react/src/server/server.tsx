@@ -49,11 +49,14 @@ export type PrepareDiagramOptions = Omit<ShowingOptions, 'marks'>;
 
 let scopes = 0;
 
-/** A page-unique id for a diagram's scoped colours. A counter would repeat
- *  across requests in one process, so a random part is added. */
-function scopeId(): string {
+/** A page-unique id for a diagram's scoped colours and description: part
+ *  of the input's fingerprint and a count. Nothing random goes in, since a
+ *  host that prerenders (Next with `cacheComponents` on) refuses a page
+ *  whose render reads `Math.random()`; two diagrams on one page differ by
+ *  their input or their count. */
+function scopeId(key: string): string {
   scopes = (scopes + 1) % 1_000_000;
-  return `drawsmith-${scopes.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `drawsmith-${key.replace(/[^0-9a-z]/gi, '').slice(0, 8)}${scopes.toString(36)}`;
 }
 
 /**
@@ -99,7 +102,7 @@ export async function prepareDiagram(
       : {};
   if (options.colors !== 'system' || result.status !== 'ok')
     return { ...result, key, ...own };
-  const id = scopeId();
+  const id = scopeId(key);
   return {
     ...result,
     key,
@@ -245,7 +248,7 @@ export async function StaticDiagram(
       </div>
     );
   const vb = p.scene.viewBox;
-  const id = p.colorsCss?.id ?? scopeId();
+  const id = p.colorsCss?.id ?? scopeId(p.key);
   const d = p.description;
   return (
     <div

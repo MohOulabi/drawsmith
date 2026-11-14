@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "cd .. && bun install --frozen-lockfile",
+  "buildCommand": "cd .. && bun run build && cd site && bun run build",
+  "outputDirectory": "out",
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]"
+}

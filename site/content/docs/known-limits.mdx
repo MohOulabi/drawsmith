@@ -1,0 +1,33 @@
+---
+title: Known limits
+description: What each release is tested on, and what is not there yet, each in a sentence, so you meet none of it by surprise.
+---
+
+## Browsers and platforms
+
+- Every release is tested in Chromium and in WebKit, the engine behind Safari, by mouse, by touch and by keyboard, in light and dark and in right to left.
+- The viewer and the editor name what they show and say what they do to a screen reader, and every page of the examples passes automated accessibility checks.
+- The command line and the server entries run on Node 22 or later and on Bun.
+- The Markdown plugin is used by this site with Fumadocs and is tested with Astro. Docusaurus and plain unified take the same plugin.
+
+If something behaves differently in your browser or on your device, [open an issue](https://github.com/MohOulabi/drawsmith/issues). During the beta that is the most useful thing you can send.
+
+## Drawing and export
+
+- Gantt, pie and the other Mermaid types not listed on [What Drawsmith is](/docs) are recognised by their header and not drawn yet.
+- What Mermaid allows and the document cannot hold becomes a warning with a code and a line and column, and is left out of the drawing.
+- Chinese, Japanese and Korean text has no bundled font, so in a PNG drawn on a server it needs a font given (`fallbackFonts`, or `--fallback-font` on the command line). In a browser the page's fonts draw it.
+- Colour emoji come out as outlines in a PNG.
+- In a PNG drawn on a server, a variable font is drawn at its default weight, so each weight needs a static file of its own.
+- In a PNG drawn on a server, a family shipped as one file per script draws only one of its scripts and falls back for the others.
+- Digits inside Arabic lines are set slightly wider in a server PNG than in Chrome.
+- The same input gives the same PNG bytes on one kind of machine. The same bytes on every kind of machine are not promised.
+
+## Layout and editing
+
+- A fresh layout is not always where Tidy up would leave it: Tidy up straightens the few units the layout engine leaves nodes out of line.
+- Bends, ends and label places you set by hand are saved in the document and come back exactly. A line left automatic is routed when the document opens, so it may take a slightly different path than it had on screen when you saved.
+- ER diagrams that name their entities before filling them in move a few boxes more than once while the text arrives.
+- Shift, Alt and Cmd have no equivalent for a finger.
+- Without the two `optimizeDeps` lines in Vite's dev server, layout runs on the main thread. It still works.
+- On a very large diagram, around 2,000 nodes, zoomed out until all of it is on screen, dragging can drop from 60 frames a second to about 30 for moments. The engine's own work still fits in a frame. The time goes to the browser painting that many shapes. Zoomed in, where less is on screen, dragging stays smooth.

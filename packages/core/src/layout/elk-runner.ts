@@ -86,6 +86,82 @@ function startDefaultWorker(): LayoutWorker {
   );
 }
 
+/* What `inTurn` reads of elkjs's in-thread runner (pinned at 0.12.1): the
+   ELK instance's promise wrapper holds the stand-in worker, whose
+   dispatcher serves the worker protocol and answers through the
+   `postMessage` it was made with. */
+interface ElkDispatcher {
+  saveDispatch(event: { data: unknown }): void;
+}
+interface ElkInsides {
+  worker?: { worker?: { dispatcher?: ElkDispatcher } };
+}
+type ElkAnswer = { data?: unknown; error?: unknown };
+
+/* The algorithms elkjs registers by default; only `layered` is used. */
+const ELK_ALGORITHMS = ['layered'];
+
+/**
+ * ELK in this thread, answering in the same turn of the event loop.
+ *
+ * ELK's work is synchronous, but elkjs's in-thread runner hands every
+ * message and every answer through `setTimeout`, so a layout took two
+ * turns of the event loop. A host that renders on a server and gives a
+ * page one turn to finish (Next's prerender with `cacheComponents` on
+ * renders in one task and stops at the next) then took a drawing that was
+ * all but done for one still waiting, and refused to build. Here the
+ * runner's own dispatcher is driven directly, with an answer taken as it
+ * is given, so a layout ends within the turn it started in. Returns
+ * undefined when the runner is not shaped as expected, and ELK is then
+ * used through its own promises as before.
+ */
+function inTurn(elk: ElkInstance): ElkInstance | undefined {
+  const found = (elk as ElkInsides).worker?.worker?.dispatcher;
+  if (!found || typeof found.saveDispatch !== 'function') return undefined;
+  const Dispatcher = found.constructor as new (port: {
+    postMessage(message: ElkAnswer): void;
+  }) => ElkDispatcher;
+  let answer: ElkAnswer | undefined;
+  const dispatcher = new Dispatcher({
+    postMessage(message) {
+      answer = message;
+    },
+  });
+  const send = (data: Record<string, unknown>): ElkAnswer => {
+    answer = undefined;
+    dispatcher.saveDispatch({ data: { id: 0, ...data } });
+    return answer ?? { error: new Error('ELK gave no answer') };
+  };
+  /* Registering is global to the runner, and doing it again changes
+     nothing; it is done here so the first layout need not wait for the
+     instance's own registration, which comes on a timer. */
+  const registered = send({ cmd: 'register', algorithms: ELK_ALGORITHMS });
+  if (registered.error !== undefined) return undefined;
+  return {
+    layout(graph) {
+      const reply = send({
+        cmd: 'layout',
+        graph,
+        layoutOptions: {},
+        options: {},
+      });
+      if (reply.error !== undefined) {
+        const e = reply.error;
+        return Promise.reject(
+          e instanceof Error
+            ? e
+            : new Error(
+                typeof (e as { message?: unknown })?.message === 'string'
+                  ? (e as { message: string }).message
+                  : String(e)
+              )
+        );
+      }
+      return Promise.resolve(reply.data as ElkGraph);
+    },
+  };
+}
+
 let local: Promise<ElkInstance> | undefined;
 
 /** ELK in this thread, loaded on first use. */
@@ -108,7 +184,7 @@ function localElk(): Promise<ElkInstance> {
         if (had) scope.onmessage = before;
         else delete scope.onmessage;
       }
-      return elk;
+      return inTurn(elk) ?? elk;
     })();
     local.catch(() => {
       local = undefined;

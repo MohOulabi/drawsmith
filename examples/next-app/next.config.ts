@@ -8,6 +8,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const config: NextConfig = {
   reactStrictMode: true,
+  /* As Next's next major release has it everywhere: pages are prerendered
+     in one task, and anything still waiting then is refused unless it is
+     cached or under Suspense. The server-drawn and static pages hold
+     ServerDiagram and StaticDiagram to that with no wrapper of their own. */
+  cacheComponents: true,
+  partialPrefetching: true,
   // `next dev` would otherwise write instruction files into the example.
   agentRules: false,
   outputFileTracingRoot: root,

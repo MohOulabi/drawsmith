@@ -1,0 +1,45 @@
+{
+  "name": "@drawsmith/site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drawsmith's site: the docs under /docs, built statically with Next.js and Fumadocs (port 3147).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3147",
+    "build": "next build",
+    "type-check": "fumadocs-mdx && tsc --noEmit && tsc --noEmit -p scripts",
+    "check": "bun scripts/check.ts"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/markdown": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@drawsmith/registry": "workspace:*",
+    "@fontsource-variable/fustat": "^5.3.0",
+    "@fontsource/cascadia-mono": "^5.3.0",
+    "cmdk": "^1.1.1",
+    "flexsearch": "0.8.212",
+    "fumadocs-core": "16.18.4",
+    "fumadocs-mdx": "15.5.3",
+    "next": "^16.4.6",
+    "next-themes": "^0.4.6",
+    "radix-ui": "^1.8.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "shiki": "^4.6.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/bun": "^1.4.4",
+    "@types/mdx": "^2.0.14",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}

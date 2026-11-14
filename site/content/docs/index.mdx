@@ -1,0 +1,47 @@
+---
+title: What Drawsmith is
+description: A diagram engine that draws plain SVG from Mermaid or its own document, in React, on a server or in a script. Take as much of it as you need, from a whole editor down to the hooks alone.
+packages: ['@drawsmith/core', '@drawsmith/react']
+runs: Browsers, Node, Bun and workers
+---
+
+Drawsmith reads a diagram, lays it out and draws it. It draws flowcharts, sequence, class, ER and state diagrams, mind maps, org charts and network diagrams. Its input is Mermaid text, as people and models already write it, or the product's own JSON document, which keeps colours, shapes and every position a person gives.
+
+The engine has no React and no DOM. It runs in a browser, in Node, in Bun and in a worker, and the same input gives the same SVG in each. The React package puts it on a page and lets people edit it.
+
+## Three ways to use it
+
+Each way is built from the one below it, so you can start at the top and step down when you want more say over what people see.
+
+```mermaid title="The three ways, from the most made for you to the least"
+flowchart TB
+  editor[The ready-made editor, copied from the registry] --> parts[Diagram, Canvas and EditorRoot]
+  parts --> hooks[The hooks and renderDiagram]
+  hooks --> engine[The engine, @drawsmith/core]
+```
+
+1. **The ready-made editor.** A whole editor with a toolbar, a tool rail, an inspector, an element list, a history, a minimap, menus and import and export. It is built in Lineweight, Drawsmith's design system, and served as a [shadcn](https://ui.shadcn.com) registry. You copy it into your project and own its code from then on. [Let people edit it](/docs/start/editing) shows it working.
+2. **The components.** `Diagram` shows a diagram with pan, zoom and the keyboard. `EditorRoot` and `Canvas` make an editing surface, and you build the controls around it from the hooks. [Show it in React](/docs/start/react) starts here.
+3. **The hooks and functions alone.** `useDiagramScene` gives the drawing as plain records for a component of your own. `renderDiagram` gives an SVG string with no browser at all. Every hook the editor uses is public, so a toolbar of yours does what the ready-made one does.
+
+## How a diagram is drawn
+
+Each step is a plain function of the one before, and what passes between them is plain JSON.
+
+```mermaid title="From text to a picture"
+flowchart LR
+  text[Mermaid text] -->|fromMermaid| doc[Document]
+  json[JSON] -->|coerceDoc| doc
+  doc -->|measure| sizes[Sizes]
+  sizes -->|layoutDoc| geometry[Geometry]
+  geometry -->|buildScene| scene[Scene]
+  scene -->|renderSvg| svg[SVG]
+```
+
+Layout runs in a Web Worker in a browser and in the same thread on a server. Colours are CSS variables, so one drawing follows a page between light and dark. The diagrams on this site are drawn by the product, from the Mermaid in each page, when the site is built.
+
+## Where to go next
+
+- [Install](/docs/start/install) the packages.
+- [Draw your first diagram](/docs/start/first-diagram), on a server or in a script.
+- See what [stays stable](/docs/reference/compatibility) while the packages are before version 1, and what is [coming](/docs/coming-soon).

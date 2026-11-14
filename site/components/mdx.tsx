@@ -1,0 +1,150 @@
+import Link from 'next/link';
+import type { ComponentProps, ReactNode } from 'react';
+import { NoteIcon } from '@/components/icons/note';
+import { COMING_SOON } from '~/lib/coming-soon';
+import { readPackages } from '~/lib/packages';
+import type { DocsPage } from '~/lib/source';
+import {
+  CodeBlock,
+  CodeBlockTab,
+  CodeBlockTabs,
+  CodeBlockTabsList,
+  CodeBlockTabsTrigger,
+} from './code-block';
+import { Example, RenderedInScript } from './example';
+import { Source } from './source';
+
+/** An id for a heading made from words or a package name. */
+export function slugOf(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** A note to the reader: an ink frame, never the hand's colour. */
+export function Note({ children }: { children: ReactNode }) {
+  return (
+    <div className='callout' role='note'>
+      <NoteIcon />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** Every published package, its entries and their size budgets, read from
+ *  the packages themselves when the site is built. */
+export function PackageTable() {
+  return (
+    <>
+      {readPackages().map(pkg => (
+        <section key={pkg.name}>
+          <h2 id={slugOf(pkg.name)}>
+            <code>{pkg.name}</code>
+          </h2>
+          <p>{pkg.description}</p>
+          <div className='table-wrap'>
+            <table>
+              <thead>
+                <tr>
+                  <th scope='col'>Entry</th>
+                  <th scope='col'>What it holds</th>
+                  <th scope='col'>Budget, gzipped</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pkg.entries.map(entry => (
+                  <tr key={entry.name}>
+                    <td>
+                      <code>{entry.name}</code>
+                    </td>
+                    <td>
+                      {entry.internal
+                        ? 'Loaded by other entries when needed, not for hosts'
+                        : (entry.holds ?? '')}
+                    </td>
+                    <td>
+                      {entry.budgetKb !== undefined
+                        ? `${entry.budgetKb} kB`
+                        : 'not held to one'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** What is planned beyond this beta, from its one list. */
+export function ComingSoon() {
+  return (
+    <>
+      {COMING_SOON.map(group => (
+        <section key={group.title}>
+          <h2 id={slugOf(group.title)}>{group.title}</h2>
+          {group.today ? <p>{group.today}</p> : null}
+          <ul>
+            {group.plans.map(plan => (
+              <li key={plan}>{plan}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Links inside the site go through Next's router; others open as they
+ *  are. */
+function Anchor({ href = '', ...props }: ComponentProps<'a'>) {
+  if (href.startsWith('/') || href.startsWith('#'))
+    return <Link href={href} {...props} />;
+  return <a href={href} {...props} />;
+}
+
+/** A table that scrolls on its own on a narrow window. */
+function Table(props: ComponentProps<'table'>) {
+  return (
+    <div className='table-wrap'>
+      <table {...props} />
+    </div>
+  );
+}
+
+/** Shiki's block, framed. */
+function Pre({
+  title,
+  ...props
+}: ComponentProps<'pre'> & { 'data-language'?: string }) {
+  return (
+    <CodeBlock {...props} title={title} language={props['data-language']} />
+  );
+}
+
+/** What a page's MDX body takes as its components. */
+type PageComponents = NonNullable<
+  ComponentProps<DocsPage['data']['body']>['components']
+>;
+
+/** The components MDX pages are drawn with. */
+export function mdxComponents(): PageComponents {
+  return {
+    a: Anchor,
+    pre: Pre,
+    table: Table,
+    CodeBlockTabs,
+    CodeBlockTabsList,
+    CodeBlockTabsTrigger,
+    CodeBlockTab,
+    Note,
+    Example,
+    RenderedInScript,
+    Source,
+    PackageTable,
+    ComingSoon,
+  };
+}

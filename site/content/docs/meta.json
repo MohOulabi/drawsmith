@@ -1,0 +1,15 @@
+{
+  "title": "Docs",
+  "pages": [
+    "---Start---",
+    "index",
+    "...start",
+    "---Guides---",
+    "...guides",
+    "---Reference---",
+    "...reference",
+    "---Beyond the beta---",
+    "coming-soon",
+    "known-limits"
+  ]
+}

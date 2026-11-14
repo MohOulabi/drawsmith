@@ -1,6 +1,9 @@
 // Builds the Next example, starts it, and drives each page in a real,
 // headless Chrome over the DevTools protocol:
 //
+// - the app builds with `cacheComponents` on, and the server-drawn and
+//   static pages are prerendered whole, with no wrapper round
+//   `ServerDiagram` or `StaticDiagram`;
 // - the server-drawn and static diagrams are in the HTML before any script;
 // - pages load with no console errors and no hydration warnings;
 // - nothing moves when the page hydrates (no layout shift);
@@ -141,6 +144,18 @@ if (!DEV) {
   });
   if (build.exitCode !== 0) throw new Error('next build failed');
 }
+/* With `cacheComponents` on, a page whose drawing was still waiting when
+   the prerender stopped would fail the build or be left to the request;
+   these two must be in the prerendered pages, whole. */
+const PRERENDERED = DEV
+  ? []
+  : Object.keys(
+      (
+        JSON.parse(
+          readFileSync(join(HERE, '.next/prerender-manifest.json'), 'utf8')
+        ) as { routes: Record<string, unknown> }
+      ).routes
+    );
 const server = Bun.spawn(
   ['bunx', 'next', DEV ? 'dev' : 'start', '-p', String(PORT)],
   { cwd: HERE, stdout: 'ignore', stderr: 'inherit' }
@@ -175,6 +190,19 @@ function check(name: string, ok: boolean, detail = ''): void {
   if (!ok) failures++;
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`
+  );
+}
+
+if (!DEV) {
+  const config = readFileSync(join(HERE, 'next.config.ts'), 'utf8');
+  check(
+    'the app builds with cacheComponents on',
+    /^\s*cacheComponents: true,/m.test(config)
+  );
+  check(
+    'the server-drawn and static pages are prerendered at build time',
+    PRERENDERED.includes('/') && PRERENDERED.includes('/static'),
+    PRERENDERED.join(' ')
   );
 }
 

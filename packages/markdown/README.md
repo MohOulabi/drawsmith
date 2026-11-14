@@ -111,7 +111,7 @@ A diagram is drawn by `renderDiagram` from `@drawsmith/core/render`, which a bui
 
 ## Frameworks
 
-The Astro lines below have been run with Astro 7.4; the others are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
+The Astro lines below have been run with Astro 7.4, and the Fumadocs lines by the repository's own site (`site/`, Fumadocs 16 on Next.js 16); the others are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
 
 **Fumadocs** (`source.config.ts`, and the two stylesheets imported in `global.css`; dark mode is a `dark` class):
 

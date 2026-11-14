@@ -1,0 +1,24 @@
+/** What the site says about itself, in one place. */
+export const SITE: {
+  name: string;
+  /** Where the site will be served. Not known yet: this placeholder is the
+   *  one value to change, and every canonical address, the sitemap,
+   *  robots.txt and the share cards are made from it. */
+  url: string;
+  description: string;
+  repository: string;
+  /** The branch the "edit this page" links open files on. */
+  branch: string;
+} = {
+  name: 'Drawsmith',
+  url: 'https://drawsmith.example',
+  description:
+    'A headless SVG diagram engine for React that a model can write and people can edit. It draws flowcharts, sequence, class, ER and state diagrams, mind maps and more, from Mermaid or its own document, in the browser and on a server.',
+  repository: 'https://github.com/MohOulabi/drawsmith',
+  branch: 'main',
+};
+
+/** The address of a file of the repository, for links to the source. */
+export function sourceUrl(path: string): string {
+  return `${SITE.repository}/blob/${SITE.branch}/${path}`;
+}

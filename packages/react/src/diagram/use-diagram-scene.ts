@@ -424,14 +424,17 @@ export function useDiagramScene(
           setState({ ...result, pending, streaming });
         }
       }
-      if (next) go(next);
+      // What waited is started at the next frame, never in the same task:
+      // a drawing laid out in this thread finishes in the task it began
+      // in, and starting the next at once would leave the one just made
+      // unpainted, and the page unanswering, until both were done.
+      if (next) later(next);
     });
   };
 
   /** Starts `job` now, or for arriving text at the next frame, so text
    *  is read at most once a frame however fast it comes. */
   const go = (job: Job): void => {
-    const q = queue.current;
     if (job.key === shown.current && !job.force) {
       mark(false);
       return;
@@ -440,6 +443,13 @@ export function useDiagramScene(
       start(job);
       return;
     }
+    later(job);
+  };
+
+  /** Starts `job` at the next frame, replacing anything already waiting
+   *  for it. */
+  const later = (job: Job): void => {
+    const q = queue.current;
     q.waiting = job;
     mark(true);
     if (q.frame) return;

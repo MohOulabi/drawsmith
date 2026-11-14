@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "push", "label": "Push", "shape": "stadium" },
+    { "id": "build", "label": "Build" },
+    { "id": "test", "label": "Test" },
+    { "id": "lint", "label": "Lint" },
+    { "id": "deploy", "label": "Deploy" },
+    { "id": "live", "label": "Live", "shape": "stadium" }
+  ],
+  "edges": [
+    { "id": "push-build", "from": "push", "to": "build" },
+    { "id": "build-test", "from": "build", "to": "test" },
+    { "id": "build-lint", "from": "build", "to": "lint" },
+    { "id": "test-deploy", "from": "test", "to": "deploy" },
+    { "id": "lint-deploy", "from": "lint", "to": "deploy" },
+    { "id": "deploy-live", "from": "deploy", "to": "live" }
+  ]
+}

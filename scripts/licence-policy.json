@@ -38,13 +38,13 @@
       "package": "lightningcss*",
       "licence": "MPL-2.0",
       "scope": "not-shipped",
-      "reason": "CSS compiler used at build time by bunup, by vite (under vitest) and by Tailwind in the Lineweight gallery. Unmodified; never bundled into any package. Covers the platform binaries."
+      "reason": "CSS compiler used at build time by bunup, by vite (under vitest) and by Tailwind in the Lineweight gallery and the site. Unmodified; never bundled into any package. Covers the platform binaries."
     },
     {
       "package": "@img/sharp-libvips-*",
       "licence": "LGPL-3.0-or-later",
       "scope": "not-shipped",
-      "reason": "The native image library of sharp, an optional dependency of next, installed for the Next.js example only. Unmodified, never bundled into any package."
+      "reason": "The native image library of sharp, an optional dependency of next, installed for the Next.js example and the site. Unmodified, never bundled into any package."
     },
     {
       "package": "axe-core",
@@ -56,7 +56,7 @@
       "package": "caniuse-lite",
       "licence": "CC-BY-4.0",
       "scope": "not-shipped",
-      "reason": "Browser support data that next's build tooling reads, for the Next.js example only. Never bundled into any package."
+      "reason": "Browser support data that next's build tooling reads, for the Next.js example and the site. Never bundled into any package."
     }
   ]
 }

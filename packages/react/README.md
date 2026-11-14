@@ -219,4 +219,6 @@ Motion is not a style: animate a mark with CSS of your own, on the stable piece,
 
 `@drawsmith/react/server` has `ServerDiagram` (a Server Component), `prepareDiagram` (a drawing to pass to `Diagram` as `prepared`, so hydrating draws nothing again) and `StaticDiagram` (markup with no script). For the diagram as an SVG string, use `renderDiagram` from `@drawsmith/core/render`.
 
+Both components finish drawing within the task they start in and read nothing random, so a Next app with `cacheComponents` on prerenders a page that holds them with no `Suspense` or cached component round them; `examples/next-app` is built that way.
+
 Functions cannot travel from a server to the page, so your own `shapes`, `layouts`, `icons`, `nodeSize` and `transformScene` are drawn with on the server and never sent, and the fingerprint that matches a prepared drawing to its input leaves them out. A page that prepares on a server and draws in the browser gives both the same ones: the browser shows the drawing as the server made it, and draws later inputs with what `Diagram` was given.

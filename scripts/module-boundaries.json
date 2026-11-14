@@ -316,6 +316,22 @@
     {
       "folder": "registry/src",
       "reason": "the registry's components are copied into a host's project, where only the published entries exist, so they reach the engine as a host does"
+    },
+    {
+      "folder": "site/app",
+      "reason": "the site shows hosts how to use the packages, and its examples are read and copied, so it reaches the engine only by the published entries, as a host does"
+    },
+    {
+      "folder": "site/components",
+      "reason": "the site shows hosts how to use the packages, and its examples are read and copied, so it reaches the engine only by the published entries, as a host does"
+    },
+    {
+      "folder": "site/lib",
+      "reason": "the site shows hosts how to use the packages, and its examples are read and copied, so it reaches the engine only by the published entries, as a host does"
+    },
+    {
+      "folder": "site/examples",
+      "reason": "the site shows hosts how to use the packages, and its examples are read and copied, so it reaches the engine only by the published entries, as a host does"
     }
   ],
   "declared": [
@@ -330,6 +346,26 @@
     {
       "folder": "registry/src",
       "reason": "a host installs what the registry's package.json and registry.json declare and nothing else, so every import of its components must be declared"
+    },
+    {
+      "folder": "site/app",
+      "reason": "the site resolves the workspace packages and much else from the root install, so an import its own package.json does not declare works here and fails in a fresh install of the site"
+    },
+    {
+      "folder": "site/components",
+      "reason": "the site resolves the workspace packages and much else from the root install, so an import its own package.json does not declare works here and fails in a fresh install of the site"
+    },
+    {
+      "folder": "site/lib",
+      "reason": "the site resolves the workspace packages and much else from the root install, so an import its own package.json does not declare works here and fails in a fresh install of the site"
+    },
+    {
+      "folder": "site/examples",
+      "reason": "the site resolves the workspace packages and much else from the root install, so an import its own package.json does not declare works here and fails in a fresh install of the site"
+    },
+    {
+      "folder": "site/scripts",
+      "reason": "the site resolves the workspace packages and much else from the root install, so an import its own package.json does not declare works here and fails in a fresh install of the site"
     }
   ]
 }
