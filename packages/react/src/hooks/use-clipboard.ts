@@ -9,6 +9,7 @@
 import {
   contextFor,
   deleteElements,
+  runUnderPolicy,
   type StoreState,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
@@ -19,14 +20,15 @@ import { useRootContext, useStoreSelector } from './context';
 export interface ClipboardValue {
   /** True when something is selected, so there is something to copy. */
   readonly canCopy: boolean;
-  /** True when something selected can be deleted, so a cut removes it. */
+  /** True when something selected can be deleted, so a cut removes it;
+   *  false while the policy keeps it from being deleted. */
   readonly canCut: boolean;
   /** Writes the selection to the clipboard as text. Call it from a click
    *  or a key, which the browser requires; resolves to false when nothing
    *  was selected or the browser refused. */
   copy(): Promise<boolean>;
   /** Copies the selection and deletes it as one undo step once the
-   *  clipboard has it. */
+   *  clipboard has it; does nothing while `canCut` is false. */
   cut(): Promise<boolean>;
 }
 
@@ -40,15 +42,16 @@ function clipboard(): WritableClipboard | null {
     : ((navigator as { clipboard?: WritableClipboard }).clipboard ?? null);
 }
 
-/** Whether deleting the selection would remove anything (locked elements
- *  stay). */
+/** Whether deleting the selection would remove anything: locked elements
+ *  stay, and the policy may keep anything from being deleted. */
 export function deletable(s: StoreState): boolean {
   if (s.selection.length === 0) return false;
   const ctx = contextFor(s.doc, {
     selection: s.selection,
     entered: s.entered,
+    policy: s.policy,
   });
-  return deleteElements(ctx, {}).ops.length > 0;
+  return runUnderPolicy(ctx, deleteElements, {}).ops.length > 0;
 }
 
 /** Copy and cut of the selection for controls beside the canvas. Re-renders
@@ -75,10 +78,12 @@ export function useClipboard(): ClipboardValue {
       canCut,
       copy: write,
       cut: () =>
-        write().then(done => {
-          if (done) store.run(deleteElements, {});
-          return done;
-        }),
+        (deletable(store.getState()) ? write() : Promise.resolve(false)).then(
+          done => {
+            if (done) store.run(deleteElements, {});
+            return done;
+          }
+        ),
     };
   }, [store, canCopy, canCut]);
 }

@@ -17,7 +17,7 @@ export interface ThemeScope {
 /**
  * The variables of `theme` scoped to one element and what it holds, so
  * the colours the theme gives reach the parts drawn inside it (the canvas,
- * the kit's panels) and nothing else on the page. With a font set that
+ * the panels beside it) and nothing else on the page. With a font set that
  * gives theme keys, its families come first in their stacks. Undefined
  * without a theme or such keys. Equal themes give the same scope.
  */

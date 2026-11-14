@@ -3,11 +3,13 @@
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import {
   type ActionValue,
+  CONNECT_MANY_TOOL,
+  CONNECT_TOOL,
   type CommandCall,
   type CommandValue,
+  useAbilities,
   useAction,
   useCommands,
-  useCommandValues,
   useEditorSession,
   useKeyAction,
   useTool,
@@ -57,9 +59,9 @@ export interface PaletteEntry {
 }
 
 /** The built-in commands a person runs on the selection with no other
- *  arguments, by the group they are listed under. Delete is the
- *  session's own action, so its command is left out. */
+ *  arguments, by the group they are listed under. */
 const PLAIN: Readonly<Record<string, CommandGroupName>> = {
+  deleteElements: 'edit',
   duplicate: 'edit',
   group: 'arrange',
   ungroup: 'arrange',
@@ -85,7 +87,6 @@ const PLAIN: Readonly<Record<string, CommandGroupName>> = {
 const EDIT_ACTIONS: readonly string[] = [
   'undo',
   'redo',
-  'delete',
   'copyStyle',
   'pasteStyle',
 ];
@@ -113,7 +114,6 @@ function useActionEntries(): readonly PaletteEntry[] {
   const values: readonly ActionValue[] = [
     useAction('undo'),
     useAction('redo'),
-    useAction('delete'),
     useAction('copyStyle'),
     useAction('pasteStyle'),
     useAction('selectAll'),
@@ -151,6 +151,7 @@ function useEntries(): readonly PaletteEntry[] {
   const words = useEditorLabels();
   const listed = useCommands();
   const { tools, setTool } = useTool();
+  const can = useAbilities();
   const view = useViewport();
   const actions = useActionEntries();
 
@@ -167,7 +168,7 @@ function useEntries(): readonly PaletteEntry[] {
     const named = NAMED.filter(([c]) => registered.has(c.name)).map(([c]) => c);
     return [...plain, ...named];
   }, [listed]);
-  const values = useCommandValues(calls);
+  const values = useCommands(calls);
 
   return React.useMemo(() => {
     const named = new Map(NAMED.map(([c, g]) => [c, g]));
@@ -194,6 +195,10 @@ function useEntries(): readonly PaletteEntry[] {
           id: `tool:${t.name}`,
           label: t.label,
           group: 'tools',
+          // The connect tools are off while connecting is.
+          ...(t.name === CONNECT_TOOL || t.name === CONNECT_MANY_TOOL
+            ? { enabled: can.connect }
+            : {}),
           run: () => setTool(t.name),
         })
       ),
@@ -231,7 +236,7 @@ function useEntries(): readonly PaletteEntry[] {
       },
     ];
     return [...actions, ...commands, ...own];
-  }, [actions, values, calls, words, tools, setTool, view]);
+  }, [actions, values, calls, words, tools, setTool, view, can]);
 }
 
 /** Text as it is matched: accents and case ignored. */

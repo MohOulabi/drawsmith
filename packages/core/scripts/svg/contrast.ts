@@ -16,9 +16,17 @@
 // pigment, or on a fill the document names) is drawn as told, and text
 // on a fill where neither of the theme's two inks reaches the bar is drawn
 // in the better of them: both are listed, and do not fail.
+//
+// Marks are measured too: the sheet is drawn again with every node and
+// edge marked, in a theme whose marks fill nodes with each palette key and
+// a hex colour and draw lines in them. A label on a marked fill takes the
+// ink the engine chooses for it, so it fails under the bar as any other
+// such text does; a colour the mark names itself is the host's choice.
 // --all prints every reading under 7 to 1 as well, for looking.
 
+import { PALETTE_KEYS } from '../../src/model/constants.ts';
 import type { DiagramDoc } from '../../src/model/types.ts';
+import { markScene } from '../../src/svg/scene/marks.ts';
 import type { Scene } from '../../src/svg/scene/types.ts';
 import { samples } from '../../src/svg/test-docs.ts';
 import { contrast } from '../../src/theme/color.ts';
@@ -65,12 +73,34 @@ const PALE: Theme = createTheme({
   },
 });
 
+/** A host theme whose marks fill nodes with every palette key and a hex
+ *  colour, leaving their text to the engine, and draw lines in them; and
+ *  one word that names a text colour of its own. */
+const MARK_WORDS = [...PALETTE_KEYS, 'hex'] as const;
+const MARKED: Theme = createTheme({
+  marks: {
+    ...Object.fromEntries(
+      MARK_WORDS.map(k => [
+        k,
+        {
+          fill: k === 'hex' ? '#1f4f6f' : k,
+          color: k === 'hex' ? '#1f4f6f' : k,
+          strokeWidth: 2,
+        },
+      ])
+    ),
+    named: { textColor: 'violet' },
+  },
+});
+
 interface Drawn {
   name: string;
   scene: Scene;
   theme: Theme;
   doc?: DiagramDoc;
   corpus: boolean;
+  /** The marks drawn into the scene, when there are any. */
+  marks?: Record<string, string>;
 }
 
 const started = performance.now();
@@ -138,6 +168,29 @@ for (const [label, theme] of [
       });
   }
 
+for (const s of sheetDocs()) {
+  const out = await sceneOf(s.doc, undefined, MARKED);
+  if (!out.scene) continue;
+  const ids = [...s.doc.nodes, ...s.doc.edges].map(e => e.id);
+  for (const [i, word] of [...MARK_WORDS, 'named'].entries()) {
+    // Every element marked, a different word on each in turn.
+    const marks = Object.fromEntries(
+      ids.map((id, j) => [
+        id,
+        [...MARK_WORDS, 'named'][(i + j) % (MARK_WORDS.length + 1)] as string,
+      ])
+    );
+    drawn.push({
+      name: `${s.name} (marked from ${word})`,
+      scene: markScene(out.scene, marks, MARKED),
+      theme: MARKED,
+      doc: s.doc,
+      corpus: false,
+      marks,
+    });
+  }
+}
+
 /** A fill the document names: its own hex, or a palette colour used
  *  whole, as written in the scene. */
 const NAMED_FILL = /^(#|var\(--drawsmith-[a-z]+\)$)/;
@@ -154,7 +207,12 @@ function chosenByAuthor(d: Drawn, r: Reading): boolean {
       d.theme !== DEFAULT_THEME
     );
   if (!d.doc) return false;
-  const [kind, id] = r.item.split(':');
+  const [kind] = r.item.split(':');
+  // `kind:id:part`, where an id may hold colons itself (`link:0`).
+  const id = r.item.slice((kind?.length ?? 0) + 1, r.item.lastIndexOf(':'));
+  const mark = d.marks?.[id];
+  if (mark !== undefined && d.theme.marks?.[mark]?.textColor !== undefined)
+    return true;
   const list =
     kind === 'node'
       ? d.doc.nodes

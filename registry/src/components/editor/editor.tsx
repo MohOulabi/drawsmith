@@ -1,6 +1,7 @@
 'use client';
 
 import type * as React from 'react';
+import type { ColorPickerProps } from '@/components/editor/colour-field';
 import {
   EditorShell,
   type EditorShellProps,
@@ -8,10 +9,7 @@ import {
 } from '@/components/editor/editor-shell';
 import { ElementList } from '@/components/editor/element-list';
 import { HistoryList } from '@/components/editor/history-list';
-import {
-  type ColorPickerProps,
-  Inspector,
-} from '@/components/editor/inspector';
+import { Inspector } from '@/components/editor/inspector';
 import { Minimap } from '@/components/editor/minimap';
 
 /** What `Editor` takes: everything `EditorShell` takes, with its columns
@@ -32,8 +30,8 @@ export interface EditorProps
   /** The minimap in the canvas's far corner: absent for the registry's,
    *  false for none, or an element. */
   minimap?: ShellPart;
-  /** A host's own colour picker, which the inspector draws after each row
-   *  of swatches. */
+  /** A host's own colour picker, which the inspector's colour fields draw
+   *  under their swatches in place of the registry's. */
   colorPicker?: React.ComponentType<ColorPickerProps>;
 }
 

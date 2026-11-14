@@ -27,6 +27,12 @@
    first spot on the line, just beside it or further off it that is. Only
    when every one of those covers a node does it stay at its first spot.
 
+   A label placed again only because its size changed (its text, font or
+   weight did, on a line that stayed) keeps its centre when that spot is
+   still free for its new size, whether it was on its line or beside it.
+   When it is not, the free spot nearest that centre is taken, from all
+   the spots above, before anything less free.
+
    Only `+ - * /` are used, so the result is the same in every engine. */
 
 import type {
@@ -59,6 +65,8 @@ export interface MiddleLabel {
   /** Where the router found the label fits on its line, if it was asked:
    *  stretches of the route a label centre may slide along. */
   slots?: readonly { a: Point; b: Point }[];
+  /** The centre the label had, to keep while it is free for this size. */
+  keep?: Point;
 }
 
 /** Room kept between a label and anything it must not touch. */
@@ -357,6 +365,7 @@ export function placeMiddleLabels(
     const { on, off, close } = spots(path.points, label);
     const beside = () => close.find(c => free(centerd(c, label.size), true));
     const pick =
+      (label.keep ? kept(label.keep, [...on, ...close, ...off]) : undefined) ??
       on.find(c => free(centerd(c, label.size), true)) ??
       // Just beside the line, hiding no other edge, reads as this edge's
       // better than on it over another edge's line.
@@ -372,6 +381,20 @@ export function placeMiddleLabels(
       // over a node, on the line first.
       [...on, ...close, ...off].find(bare) ??
       (on[0] as Point);
+    function kept(at: Point, all: readonly Point[]): Point | undefined {
+      const clear = (c: Point) => free(centerd(c, label.size), true);
+      if (clear(at)) return at;
+      let best: Point | undefined;
+      let far = Number.POSITIVE_INFINITY;
+      for (const c of all) {
+        const d = (c.x - at.x) * (c.x - at.x) + (c.y - at.y) * (c.y - at.y);
+        if (d < far && clear(c)) {
+          far = d;
+          best = c;
+        }
+      }
+      return best;
+    }
     const box = centerd(pick, label.size);
     path.label = box;
     solid.add(box, box);
@@ -395,6 +418,9 @@ export interface LabelPlan {
   only?: ReadonlySet<Id>;
   /** Keep labels on their own lines before trying just beside them. */
   onLine?: boolean;
+  /** Centres to keep, by edge id, for labels placed again on a line that
+   *  stayed: each is kept while it is free for the label's new size. */
+  keep?: ReadonlyMap<Id, Point>;
 }
 
 /** Places the middle label of every edge in `plan` that has one, on
@@ -423,11 +449,13 @@ export function placeLabels(
     if (!size || (plan.only && !plan.only.has(e.id))) continue;
     const branch = (labeledOut.get(e.from) ?? 0) > 1 && !boxes.has(e.from);
     const slots = plan.slots?.get(e.id);
+    const keep = plan.keep?.get(e.id);
     list.push({
       id: e.id,
       size,
       nearStart: branch,
       ...(slots ? { slots } : {}),
+      ...(keep ? { keep } : {}),
     });
   }
   if (list.length === 0) return;

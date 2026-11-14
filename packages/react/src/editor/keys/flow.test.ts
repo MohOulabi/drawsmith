@@ -30,14 +30,6 @@ function perform(store: DiagramStore, result: KeyResult): void {
     case 'escape':
       store.clearSelection();
       return;
-    case 'delete':
-      runCommand(store, [], 'deleteElements', {});
-      return;
-    case 'nudge':
-      runCommand(store, [], 'moveBy', {
-        by: { x: result.dx, y: result.dy },
-      });
-      return;
   }
 }
 

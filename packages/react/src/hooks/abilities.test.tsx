@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+import type { DiagramDoc, Id } from '@drawsmith/core';
+import {
+  ABILITIES,
+  ABILITY_COMMANDS,
+  type Abilities,
+  BUILTIN_COMMANDS,
+  type Command,
+  createDiagramStore,
+  type EditPolicy,
+} from '@drawsmith/core/edit';
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it } from 'vitest';
+import { EditorRoot } from '../parts';
+import { useCommands } from './use-command';
+import { useAbilities } from './use-diagram';
+
+/* Every built-in command as a control sees it: `useCommands` reports it
+   enabled exactly when running it would change the document, so with a
+   switch off, or read-only, every control built on it turns off by
+   itself. */
+
+const doc = (d: Record<string, unknown>): DiagramDoc =>
+  ({ version: 1, nodes: [], edges: [], ...d }) as DiagramDoc;
+
+const PICTURE = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40, label: 'A' },
+    { id: 'b', x: 200, y: 0, w: 100, h: 40, label: 'B' },
+    { id: 'c', x: 400, y: 10, w: 100, h: 40, label: 'C', group: 'g' },
+    {
+      id: 'k',
+      x: 10,
+      y: 200,
+      w: 120,
+      h: 80,
+      label: 'K',
+      compartments: [['field'], ['method()']],
+    },
+  ],
+  edges: [
+    {
+      id: 'e',
+      from: 'a',
+      to: 'b',
+      label: 'go',
+      waypoints: [{ x: 150, y: 100 }],
+    },
+  ],
+  groups: [{ id: 'g', label: 'G', x: 380, y: -20, w: 160, h: 100 }],
+});
+
+const SEQUENCE = doc({
+  kind: 'sequence',
+  nodes: [
+    { id: 'p', shape: 'lifeline', label: 'P' },
+    { id: 'q', shape: 'lifeline', label: 'Q' },
+  ],
+  edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 }],
+});
+
+const CROOKED = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+    { id: 'b', x: 200, y: 3, w: 100, h: 40 },
+  ],
+});
+
+/** A call of each built-in command that changes its document while
+ *  everything is allowed: [document, selection, arguments]. */
+const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
+  addNode: [PICTURE, [], { node: { label: 'New' } }],
+  addRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'more' }],
+  addWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 160, y: 100 } }],
+  align: [PICTURE, [], { ids: ['a', 'k'], edge: 'right' }],
+  autoLayout: [PICTURE, [], { places: { a: { x: 5, y: 5 } } }],
+  autoLayoutSelection: [
+    PICTURE,
+    [],
+    { ids: ['a', 'b'], places: { a: { x: 5, y: 5 }, b: { x: 9, y: 9 } } },
+  ],
+  bringForward: [PICTURE, [], { ids: ['a'] }],
+  bringToFront: [PICTURE, [], { ids: ['a'] }],
+  clearWaypoints: [PICTURE, [], { ids: ['e'] }],
+  connect: [PICTURE, [], { from: 'a', to: 'k' }],
+  connectSelected: [PICTURE, ['b', 'k'], {}],
+  deleteElements: [PICTURE, [], { ids: ['a'] }],
+  distribute: [PICTURE, [], { ids: ['a', 'b', 'k'], axis: 'h' }],
+  duplicate: [PICTURE, [], { ids: ['a'] }],
+  frameSelection: [PICTURE, [], { ids: ['a', 'b'] }],
+  group: [PICTURE, [], { ids: ['a', 'b'] }],
+  insertTemplate: [
+    PICTURE,
+    [],
+    { template: doc({ nodes: [{ id: 't', label: 'T' }] }) },
+  ],
+  moveBy: [PICTURE, [], { ids: ['a'], by: { x: 5, y: 0 } }],
+  moveGroup: [PICTURE, [], { id: 'g', over: 'a' }],
+  moveLayer: [PICTURE, [], { id: 'a', dir: 'up' }],
+  moveWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 150, y: 120 } }],
+  paste: [
+    PICTURE,
+    [],
+    { elements: { nodes: [{ id: 'p1', label: 'P' }], edges: [], groups: [] } },
+  ],
+  patch: [PICTURE, [], { id: 'a', set: { name: 'First' } }],
+  reconnect: [PICTURE, [], { id: 'e', end: 'to', target: 'k' }],
+  relabel: [PICTURE, [], { id: 'a', label: 'Z' }],
+  removeRow: [PICTURE, [], { id: 'k', section: 0, row: 0 }],
+  removeWaypoint: [PICTURE, [], { id: 'e', index: 0 }],
+  renameGroup: [PICTURE, [], { id: 'g', label: 'H' }],
+  reorderLayer: [PICTURE, [], { id: 'a', over: 'b' }],
+  resize: [PICTURE, [], { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } }],
+  sendBackward: [PICTURE, [], { ids: ['b'] }],
+  sendToBack: [PICTURE, [], { ids: ['b'] }],
+  setBackground: [PICTURE, [], { color: '#ff0000' }],
+  setCollapsed: [PICTURE, [], { ids: ['g'], collapsed: true }],
+  setDirection: [PICTURE, [], { direction: 'LR' }],
+  setGrid: [PICTURE, [], { grid: 'dots' }],
+  setGridSize: [PICTURE, [], { size: 20 }],
+  setGroup: [PICTURE, [], { ids: ['a'], group: 'g' }],
+  setHidden: [PICTURE, [], { ids: ['a'] }],
+  setLayout: [PICTURE, [], { layout: 'radial' }],
+  setLocked: [PICTURE, [], { ids: ['a'] }],
+  setMessageY: [SEQUENCE, [], { id: 'm', y: 80 }],
+  setRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'renamed' }],
+  setWaypoints: [PICTURE, [], { id: 'e', waypoints: [{ x: 1, y: 2 }] }],
+  styleSelection: [PICTURE, [], { ids: ['a'], style: { color: 'red' } }],
+  tidy: [CROOKED, [], {}],
+  tidySelection: [CROOKED, ['a', 'b'], {}],
+  toggleGrid: [PICTURE, [], {}],
+  ungroup: [PICTURE, [], { ids: ['g'] }],
+};
+
+const NAMES = Object.keys(BUILTIN_COMMANDS);
+
+/** Whether a control built on `useCommands` shows the sample of `name`
+ *  enabled under the root's `policy`, checked against what the store does
+ *  when it is run. */
+function shownEnabled(name: string, policy: EditPolicy): boolean {
+  const [d, selection, args] = SAMPLES[name] as [DiagramDoc, Id[], unknown];
+  const store = createDiagramStore({ doc: d });
+  store.select(selection);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <EditorRoot store={store} {...policy}>
+      {children}
+    </EditorRoot>
+  );
+  const calls = [{ name, args }];
+  const { result, unmount } = renderHook(() => useCommands(calls), {
+    wrapper,
+  });
+  const enabled = result.current[0]?.enabled === true;
+  const before = store.getState().doc;
+  act(() => {
+    store.run(BUILTIN_COMMANDS[name] as Command<unknown>, args);
+  });
+  // What the control said is what running it does.
+  expect([name, store.getState().doc !== before]).toEqual([name, enabled]);
+  unmount();
+  return enabled;
+}
+
+describe('a control built on useCommands', () => {
+  it('has a sample for every built-in command', () => {
+    expect(Object.keys(SAMPLES).sort()).toEqual([...NAMES].sort());
+  });
+
+  it('is enabled for every sample with everything allowed', () => {
+    for (const name of NAMES)
+      expect([name, shownEnabled(name, {})]).toEqual([name, true]);
+  });
+
+  for (const ability of ABILITIES)
+    it(`turns off by itself with ${ability} off, and only then`, () => {
+      const abilities: Abilities = { [ability]: false };
+      const governed = new Set(ABILITY_COMMANDS[ability]);
+      for (const name of NAMES)
+        expect([name, shownEnabled(name, { abilities })]).toEqual([
+          name,
+          !governed.has(name),
+        ]);
+    });
+
+  it('turns off for every command when read-only', () => {
+    for (const name of NAMES)
+      expect([name, shownEnabled(name, { readOnly: true })]).toEqual([
+        name,
+        false,
+      ]);
+  });
+});
+
+describe('useAbilities', () => {
+  it('says what the root gives, and follows a change in place', () => {
+    const store = createDiagramStore({ doc: PICTURE });
+    let policy: EditPolicy = { abilities: { resize: false } };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <EditorRoot store={store} {...policy}>
+        {children}
+      </EditorRoot>
+    );
+    const { result, rerender } = renderHook(() => useAbilities(), {
+      wrapper,
+    });
+    expect(result.current).toEqual({
+      move: true,
+      resize: false,
+      connect: true,
+      editText: true,
+      delete: true,
+      readOnly: false,
+    });
+    policy = { readOnly: true };
+    rerender();
+    expect(result.current).toEqual({
+      move: false,
+      resize: false,
+      connect: false,
+      editText: false,
+      delete: false,
+      readOnly: true,
+    });
+    policy = {};
+    rerender();
+    expect(result.current.readOnly).toBe(false);
+    expect(result.current.resize).toBe(true);
+  });
+
+  it('leaves a store’s own policy alone when the root is given none', () => {
+    const store = createDiagramStore({ doc: PICTURE, readOnly: true });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <EditorRoot store={store}>{children}</EditorRoot>
+    );
+    const { result } = renderHook(() => useAbilities(), { wrapper });
+    expect(result.current.readOnly).toBe(true);
+  });
+});

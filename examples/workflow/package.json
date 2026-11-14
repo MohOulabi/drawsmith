@@ -2,7 +2,7 @@
   "name": "@drawsmith/example-workflow",
   "version": "0.0.0",
   "private": true,
-  "description": "A small workflow builder on the Lineweight editor: steps as a host's own shapes and cards, connection rules, a simulated run shown with marks, and problems before a run (port 3145).",
+  "description": "A small workflow builder on the Lineweight editor: steps as a host's own shapes and cards, which lines connect, a simulated run shown with marks, and problems before a run (port 3145).",
   "license": "MIT",
   "type": "module",
   "scripts": {

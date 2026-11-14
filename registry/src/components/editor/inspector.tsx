@@ -7,7 +7,6 @@ import {
   type FontWeight,
   type Id,
   isUsableLink,
-  type PaletteKey,
   type Routing,
 } from '@drawsmith/core';
 import {
@@ -33,9 +32,10 @@ import {
 import {
   MIXED,
   type Mixed,
+  useAbilities,
   useBox,
   useCommand,
-  useCommandValues,
+  useCommands,
   useDiagramStore,
   useEdge,
   useFontFamilies,
@@ -51,6 +51,10 @@ import {
 import * as React from 'react';
 import { ALIGN_CALLS } from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
+import {
+  type ColorPickerProps,
+  ColourField,
+} from '@/components/editor/colour-field';
 import {
   composing,
   InspectorSection,
@@ -70,7 +74,6 @@ import { AlignBottomIcon } from '@/components/icons/align-bottom';
 import { AlignMiddleIcon } from '@/components/icons/align-middle';
 import { AlignTopIcon } from '@/components/icons/align-top';
 import { BringFrontIcon } from '@/components/icons/bring-front';
-import { ChevronIcon } from '@/components/icons/chevron';
 import { DashIcon } from '@/components/icons/dash';
 import { EyeIcon } from '@/components/icons/eye';
 import { EyeOffIcon } from '@/components/icons/eye-off';
@@ -82,12 +85,6 @@ import { TextCenterIcon } from '@/components/icons/text-center';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
 import { UnlockIcon } from '@/components/icons/unlock';
-import { PIGMENTS, SwatchPicker } from '@/components/swatch-picker';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -106,18 +103,6 @@ import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Toolbar } from '@/components/ui/toolbar';
 import { cn } from '@/lib/utils';
-
-/** What a host's own colour picker is given beside the swatches. */
-export interface ColorPickerProps {
-  /** The colour in force: a palette key or a hex colour, `null` for the
-   *  theme's default, or `MIXED`. */
-  value: Color | null | Mixed;
-  /** Sets the colour as one undo step; `null` gives it back to the
-   *  theme. */
-  onChange(value: Color | null): void;
-  /** The field's name, for the picker's own accessible name. */
-  label: string;
-}
 
 /** The shapes the shape picker offers as segments; every other shape is
  *  in the menu after them. */
@@ -216,25 +201,45 @@ function Heading({ ids }: { ids: readonly Id[] }): React.JSX.Element {
   );
 }
 
+/** The fields inside it turned off while `on` is false: a fieldset that
+ *  takes no room of its own, so the fields keep their places in the
+ *  layout. */
+function Allowed({
+  on,
+  children,
+}: {
+  on: boolean;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <fieldset disabled={!on} className='contents'>
+      {children}
+    </fieldset>
+  );
+}
+
 /** The label of one node or edge, or the title of a frame. */
 function LabelField({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
+  const { editText } = useAbilities();
   const kind = useRead(s => lookup(s.doc, id)?.kind);
   const label = useRead(s => lookup(s.doc, id)?.el.label ?? '');
   if (!kind) return null;
   return (
-    <TextField
-      data-field='label'
-      label={kind === 'group' ? words.frameTitle : words.label}
-      value={label}
-      multiline={kind === 'node'}
-      onCommit={text =>
-        kind === 'group'
-          ? run(renameGroup, { id, label: text })
-          : run(relabel, { id, label: text })
-      }
-    />
+    <Allowed on={editText}>
+      <TextField
+        data-field='label'
+        label={kind === 'group' ? words.frameTitle : words.label}
+        value={label}
+        multiline={kind === 'node'}
+        onCommit={text =>
+          kind === 'group'
+            ? run(renameGroup, { id, label: text })
+            : run(relabel, { id, label: text })
+        }
+      />
+    </Allowed>
   );
 }
 
@@ -423,6 +428,7 @@ const PLACE = ['x', 'y', 'w', 'h'] as const;
 function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
+  const can = useAbilities();
   const drawn = useBox(id);
   const kind = useRead(s => lookup(s.doc, id)?.kind);
   const found = useRead(s => lookup(s.doc, id)?.el);
@@ -435,12 +441,14 @@ function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   if (x === undefined || y === undefined || w === undefined || h === undefined)
     return null;
   const box: Box = { x, y, w, h };
+  // A place is moved where the element has one of its own, else given
+  // as a new box.
+  const moves = kind === 'group' || el.x !== undefined;
+  const allowed = (key: (typeof PLACE)[number]) =>
+    key === 'x' || key === 'y' ? (moves ? can.move : can.resize) : can.resize;
   const place = (key: (typeof PLACE)[number], v: number, more: boolean) => {
     const next = { ...box, [key]: v };
-    if (
-      (key === 'x' || key === 'y') &&
-      (kind === 'group' || el.x !== undefined)
-    )
+    if ((key === 'x' || key === 'y') && moves)
       run(moveBy, { ids: [id], by: { x: next.x - x, y: next.y - y } }, more);
     else run(resize, { id, box: next }, more);
   };
@@ -454,216 +462,71 @@ function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
     <InspectorSection title={words.placeAndSize} data-section='place'>
       <div className='grid grid-cols-2 gap-2'>
         {PLACE.map(key => (
-          <NumberField
-            key={key}
-            data-field={key}
-            label={names[key][0]}
-            axis={names[key][1]}
-            value={box[key]}
-            {...(key === 'w' || key === 'h' ? { min: 1 } : {})}
-            onCommit={(v, more) => {
-              if (v !== null) place(key, v, more);
-            }}
-          />
+          <Allowed key={key} on={allowed(key)}>
+            <NumberField
+              data-field={key}
+              label={names[key][0]}
+              axis={names[key][1]}
+              value={box[key]}
+              {...(key === 'w' || key === 'h' ? { min: 1 } : {})}
+              onCommit={(v, more) => {
+                if (v !== null) place(key, v, more);
+              }}
+            />
+          </Allowed>
         ))}
       </div>
     </InspectorSection>
   );
 }
 
-/** One colour: the pigments as swatches, the host's own picker after
- *  them, and a way back to the theme's colour. */
-function ColourField({
-  label,
-  field,
-  value,
-  onChange,
-  colorPicker: Picker,
-  heading = false,
-}: {
-  label: string;
-  field: string;
-  value: Color | null | Mixed;
-  onChange(value: Color | null): void;
-  colorPicker: React.ComponentType<ColorPickerProps> | undefined;
-  /** Whether the field's name is the section's own heading. */
-  heading?: boolean;
-}): React.JSX.Element {
-  const words = useEditorLabels();
-  const id = React.useId();
-  const { paletteNames } = useStyle();
-  const pigments = words.pigments ?? paletteNames;
-  const pigment =
-    typeof value === 'string' && (PIGMENTS as readonly string[]).includes(value)
-      ? (value as PaletteKey)
-      : null;
-  const named =
-    value === MIXED
-      ? words.mixed
-      : value === null
-        ? words.byDefault
-        : pigment
-          ? pigments[pigment]
-          : words.ownColour;
-  const name = (
-    <span className='flex items-center gap-2'>
-      <span
-        data-slot='pigment-name'
-        className={cn(
-          'text-meta',
-          pigment ? 'font-medium text-ink' : 'text-ink-soft'
-        )}
-      >
-        {named}
-      </span>
-      {value !== null && value !== MIXED ? (
-        <button
-          type='button'
-          data-action={`clear-${field}`}
-          className='cursor-pointer rounded-soft text-meta text-ink-soft underline decoration-rule-strong underline-offset-2 outline-none hover:text-hand-ink focus-visible:focus-ring'
-          onClick={() => onChange(null)}
-        >
-          {words.byDefault}
-          <span className='sr-only'>: {words.clearColour}</span>
-        </button>
-      ) : null}
-    </span>
-  );
-  return (
-    <div
-      data-slot='inspector-field'
-      data-field={field}
-      data-mixed={value === MIXED ? '' : undefined}
-      className='grid gap-1.5'
-    >
-      {heading ? null : (
-        <div className='flex items-center justify-between gap-2'>
-          <span id={id} className='text-meta leading-snug text-ink-soft'>
-            {label}
-          </span>
-          {name}
-        </div>
-      )}
-      <div className='flex flex-wrap items-center gap-2'>
-        <SwatchPicker
-          {...(heading ? { 'aria-label': label } : { 'aria-labelledby': id })}
-          value={pigment}
-          names={pigments}
-          onValueChange={onChange}
-        />
-        {Picker ? (
-          <Picker value={value} onChange={onChange} label={label} />
-        ) : null}
-      </div>
-      {heading ? <div className='sr-only'>{named}</div> : null}
-    </div>
-  );
-}
-
-/** The colours of the selection: the outline or line first, as drawn,
- *  then the fill and the text. */
+/** The colours of the selection, one row each: the outline (or an
+ *  edge's line), the fill and the text. */
 function ColourSection({
   colorPicker,
 }: {
   colorPicker: React.ComponentType<ColorPickerProps> | undefined;
 }): React.JSX.Element | null {
   const words = useEditorLabels();
-  const { values, paletteNames } = useStyle();
+  const { values } = useStyle();
   const set = useSetStyle();
-  if (!('color' in values) && !('fill' in values)) return null;
+  const lines = useRead(
+    s =>
+      s.selection.length > 0 &&
+      s.selection.every(id => lookup(s.doc, id)?.kind === 'edge')
+  );
+  if (!('color' in values) && !('fill' in values) && !('textColor' in values))
+    return null;
   const value = (key: 'color' | 'fill' | 'textColor') =>
     (values[key] ?? null) as Color | null | Mixed;
-  const pigment = value('color');
-  const name =
-    pigment === MIXED
-      ? words.mixed
-      : pigment === null
-        ? words.byDefault
-        : (PIGMENTS as readonly string[]).includes(pigment)
-          ? (words.pigments ?? paletteNames)[pigment as PaletteKey]
-          : words.ownColour;
   return (
-    <InspectorSection
-      title={words.colour}
-      data-section='colour'
-      aside={
-        'color' in values ? (
-          <span className='flex items-center gap-2'>
-            <span
-              data-slot='pigment-name'
-              className={cn(
-                'text-meta',
-                pigment === null || pigment === MIXED
-                  ? 'text-ink-soft'
-                  : 'font-medium text-ink'
-              )}
-            >
-              {name}
-            </span>
-            {pigment !== null && pigment !== MIXED ? (
-              <button
-                type='button'
-                data-action='clear-color'
-                className='cursor-pointer rounded-soft text-meta text-ink-soft underline decoration-rule-strong underline-offset-2 outline-none hover:text-hand-ink focus-visible:focus-ring'
-                onClick={() => set({ color: null })}
-              >
-                {words.byDefault}
-                <span className='sr-only'>: {words.clearColour}</span>
-              </button>
-            ) : null}
-          </span>
-        ) : undefined
-      }
-    >
+    <InspectorSection title={words.colour} data-section='colour'>
       {'color' in values ? (
         <ColourField
-          heading
           field='color'
-          label={words.colour}
-          value={pigment}
+          label={lines ? words.line : words.outline}
+          value={value('color')}
           colorPicker={colorPicker}
-          onChange={color => set({ color })}
+          onChange={(color, more) => set({ color }, more)}
         />
       ) : null}
-      {'fill' in values || 'textColor' in values ? (
-        <Collapsible
-          defaultOpen={
-            (values.fill ?? null) !== null ||
-            (values.textColor ?? null) !== null
-          }
-          className='grid gap-2.5'
-        >
-          <CollapsibleTrigger
-            data-action='more-colours'
-            className='group/more flex w-fit cursor-pointer items-center gap-1 rounded-soft text-meta text-ink-soft outline-none hover:text-hand-ink focus-visible:focus-ring'
-          >
-            <ChevronIcon
-              size={12}
-              className='transition-transform duration-(--lw-duration-state) ease-calm group-data-[state=open]/more:rotate-90 motion-reduce:transition-none rtl:group-data-[state=open]/more:-rotate-90'
-            />
-            {words.moreColours}
-          </CollapsibleTrigger>
-          <CollapsibleContent className='grid gap-2.5'>
-            {'fill' in values ? (
-              <ColourField
-                field='fill'
-                label={words.fill}
-                value={value('fill')}
-                colorPicker={colorPicker}
-                onChange={fill => set({ fill })}
-              />
-            ) : null}
-            {'textColor' in values ? (
-              <ColourField
-                field='textColor'
-                label={words.textColour}
-                value={value('textColor')}
-                colorPicker={colorPicker}
-                onChange={textColor => set({ textColor })}
-              />
-            ) : null}
-          </CollapsibleContent>
-        </Collapsible>
+      {'fill' in values ? (
+        <ColourField
+          field='fill'
+          label={words.fill}
+          value={value('fill')}
+          colorPicker={colorPicker}
+          onChange={(fill, more) => set({ fill }, more)}
+        />
+      ) : null}
+      {'textColor' in values ? (
+        <ColourField
+          field='textColor'
+          label={words.textColour}
+          value={value('textColor')}
+          colorPicker={colorPicker}
+          onChange={(textColor, more) => set({ textColor }, more)}
+        />
       ) : null}
     </InspectorSection>
   );
@@ -842,29 +705,57 @@ function TextAlign(): React.JSX.Element | null {
   );
 }
 
+/** The font choices that are drawn: the bundled family, then each family
+ *  of the font set, by the key it stands for when it stands for one, so a
+ *  document keeps naming the theme's keys. A font the document names that
+ *  draws as one of them reads as that one; one that draws in the default
+ *  font with no face of its own is added as itself, marked so. */
+function useFontChoices(value: unknown): {
+  options: { value: string; label: string }[];
+  shown: string | null | Mixed | undefined;
+} {
+  const words = useEditorLabels();
+  const families = useFontFamilies();
+  return React.useMemo(() => {
+    const options: { value: string; label: string }[] = [];
+    const same = new Map<string, string>();
+    for (const f of families) {
+      const key = f.bundled ? 'sans' : f.keys.find(k => k !== 'sans');
+      const v = key ?? f.value;
+      options.push({ value: v, label: f.family });
+      same.set(f.value.toLowerCase(), v);
+      for (const k of f.keys) if (!f.bundled || k === 'sans') same.set(k, v);
+    }
+    if (typeof value !== 'string') return { options, shown: value as Mixed };
+    const shown = same.get(value.toLowerCase()) ?? same.get(value);
+    if (shown !== undefined) return { options, shown };
+    const name = (FONT_KEYS as readonly string[]).includes(value)
+      ? words.fontKeys[value as (typeof FONT_KEYS)[number]]
+      : value;
+    return {
+      options: [...options, { value, label: words.fontInDefault(name) }],
+      shown: value,
+    };
+  }, [families, value, words]);
+}
+
 /** The font, size, weight and alignment of the selection's text. */
 function TextSection(): React.JSX.Element | null {
   const words = useEditorLabels();
   const { values } = useStyle();
   const defaults = useStyleDefaults();
   const set = useSetStyle();
-  const families = useFontFamilies().filter(f => !f.bundled);
+  const fonts = useFontChoices(values.font);
   if (!('font' in values) && !('fontSize' in values)) return null;
   return (
     <InspectorSection title={words.text} data-section='text'>
-      {'font' in values ? (
+      {'font' in values && fonts.options.length > 1 ? (
         <ChoiceField
           field='font'
           label={words.font}
-          value={values.font}
+          value={fonts.shown}
           byDefault={words.byDefault}
-          options={[
-            ...FONT_KEYS.map(k => ({
-              value: k as string,
-              label: words.fontKeys[k],
-            })),
-            ...families.map(f => ({ value: f.value, label: f.family })),
-          ]}
+          options={fonts.options}
           onChange={font => set({ font: font as StylePatch['font'] })}
         />
       ) : null}
@@ -1090,7 +981,7 @@ function allSelected(state: StoreState, key: 'locked' | 'hidden'): boolean {
  *  back, lock and hide: one small toolbar, one tab stop. */
 function ArrangeSection({ count }: { count: number }): React.JSX.Element {
   const words = useEditorLabels();
-  const values = useCommandValues(ALIGN_CALLS);
+  const values = useCommands(ALIGN_CALLS);
   const front = useCommand('bringToFront');
   const back = useCommand('sendToBack');
   const lock = useCommand('setLocked');
@@ -1211,14 +1102,13 @@ function DiagramSections({
           </ToggleGroup>
         </div>
       </InspectorSection>
-      <InspectorSection title={words.background} data-section='background'>
+      <InspectorSection data-section='background'>
         <ColourField
-          heading
           field='background'
           label={words.background}
           value={background}
           colorPicker={colorPicker}
-          onChange={color => run(setBackground, { color })}
+          onChange={(color, more) => run(setBackground, { color }, more)}
         />
       </InspectorSection>
       <InspectorSection title={words.gridStyle} data-section='grid'>
@@ -1266,8 +1156,8 @@ function DiagramSections({
 /** What `Inspector` takes. */
 export interface InspectorProps
   extends Omit<React.ComponentProps<'div'>, 'children'> {
-  /** A host's own colour picker, drawn after each row of swatches with
-   *  the colour's value and setter. The registry ships swatches only. */
+  /** A host's own colour picker, drawn in each colour field's popover
+   *  under the swatches in place of the registry's `ColourPicker`. */
   colorPicker?: React.ComponentType<ColorPickerProps>;
   /** The sections, in place of the ones for the selection. */
   children?: React.ReactNode;
@@ -1278,7 +1168,8 @@ export interface InspectorProps
  * the canvas, or for the diagram when nothing is. What is selected and
  * its kind are its heading; then each section and field shows only when
  * the selection has it: the label, the shape drawn from its own node, the
- * place and size, the colours with the pigment named, a node's link, the
+ * place and size, the colours (each a row that opens swatches and a
+ * picker), a node's link, the
  * text, the line with its arrowheads drawn, the corner radius where the
  * shape has one, a frame's fields, and arranging. With nothing selected, the
  * diagram's direction, background and grid. A value the selection does
@@ -1294,6 +1185,7 @@ export function Inspector({
   ...props
 }: InspectorProps): React.JSX.Element {
   const { ids } = useSelection();
+  const { readOnly } = useAbilities();
   return (
     <div
       data-slot='inspector'
@@ -1307,7 +1199,10 @@ export function Inspector({
       {...props}
     >
       <Heading ids={ids} />
-      {children ?? <InspectorSections colorPicker={colorPicker} />}
+      {/* A read-only editor shows every value and changes none. */}
+      <Allowed on={!readOnly}>
+        {children ?? <InspectorSections colorPicker={colorPicker} />}
+      </Allowed>
     </div>
   );
 }

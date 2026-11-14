@@ -3,7 +3,7 @@
 // component only hosts its element, draws the scene and the overlay it
 // hands out, and applies the view as a transform without rendering.
 
-import type { DiagramStore } from '@drawsmith/core/edit';
+import type { DiagramStore, EditPolicy } from '@drawsmith/core/edit';
 import type { Scene, ShowingOptions } from '@drawsmith/core/svg';
 import {
   CULL_ABOVE,
@@ -56,7 +56,6 @@ import {
   mergeLabels,
 } from '../editor/labels';
 import {
-  type ConnectionRule,
   type ContextMenuRequest,
   createEditor,
   type EditorAction,
@@ -67,6 +66,7 @@ import {
 import type { SessionKeymap } from '../editor/session/keymap';
 import type { Viewport } from '../editor/viewport';
 import { RootContext } from '../hooks/context';
+import { givesPolicy, usePolicy, useStorePolicy } from '../parts/policy';
 import { startGlide } from './glide';
 import { GridLayer, placeGrid, useGrid } from './grid';
 import { CanvasItems, type DrawnArea, inArea, planArea } from './items';
@@ -100,9 +100,12 @@ export interface CanvasHandle {
  * node is measured and `stackLeaves` at each layout. `extensions` are
  * read when the session starts. A theme's colours are given to the
  * canvas, scoped to it, in the mode `colors` says (or for `page`, the
- * mode the page sets on an ancestor).
+ * mode the page sets on an ancestor). What a person may do (see
+ * `EditPolicy`) is written into the canvas's store when it is given, and
+ * a change reaches the session in place; inside an `EditorRoot`, give it
+ * to the root, which holds the store every canvas inside shares.
  */
-export interface CanvasProps extends EditorParts, ShowingOptions {
+export interface CanvasProps extends EditorParts, ShowingOptions, EditPolicy {
   /** The document to edit, with its selection and history. Absent: the
    *  store of the `EditorRoot` the canvas is inside. */
   store?: DiagramStore;
@@ -144,9 +147,6 @@ export interface CanvasProps extends EditorParts, ShowingOptions {
    *  `renderNode` draws nodes. A title the content replaces has no text
    *  field, as a node's label has none. */
   renderFrameTitle?: RenderFrameTitle;
-  /** Which connections the interface may make; see `ConnectionRule`.
-   *  Absent: the `EditorRoot`'s, else every one. */
-  connectionRule?: ConnectionRule | undefined;
 }
 
 const ZOOM_STEP = 1.25;
@@ -244,9 +244,8 @@ export function Canvas(props: CanvasProps): ReactElement {
   const fontSetNow = useRef(fontSet);
   fontSetNow.current = fontSet;
   const scope = useThemeScope(theme, fontSet);
-  const rule = props.connectionRule ?? root?.connectionRule;
-  const ruleNow = useRef(rule);
-  ruleNow.current = rule;
+  const policy = usePolicy(props);
+  useStorePolicy(store, policy, givesPolicy(props));
   const [ownMarks] = useState<MarkStore>(() => createMarks());
   const givenMarks = props.marks;
   const marks: MarkStore =
@@ -320,7 +319,6 @@ export function Canvas(props: CanvasProps): ReactElement {
       ...(startTheme ? { theme: startTheme } : {}),
       ...(startTransform ? { transformScene: startTransform } : {}),
       ...(startFontSet ? { fontSet: startFontSet } : {}),
-      connectionRule: ruleNow.current,
       marks,
       ...(keymap ? { keymap } : {}),
       onClipboard: result => onClipboard.current?.(result),
@@ -415,10 +413,6 @@ export function Canvas(props: CanvasProps): ReactElement {
   useLayoutEffect(() => {
     editor?.setParts({ icons, shapes, layouts, rules, commands });
   }, [editor, icons, shapes, layouts, rules, commands]);
-
-  useLayoutEffect(() => {
-    editor?.setConnectionRule(rule);
-  }, [editor, rule]);
 
   useLayoutEffect(() => {
     if (givenMarks && !isMarkStore(givenMarks)) marks.set(givenMarks);

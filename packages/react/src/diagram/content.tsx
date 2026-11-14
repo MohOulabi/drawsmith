@@ -532,13 +532,16 @@ const STRIPPED = new WeakMap<SceneItem, Map<ContentUnder, SceneItem>>();
 function hollow(elements: SceneElement[]): SceneElement[] {
   const out: SceneElement[] = [];
   for (const el of elements)
-    if (el.type === 'path')
+    if (el.type === 'path') {
+      // Left untagged, so a mark's style never paints what is only there
+      // to be pressed.
+      const { 'data-drawsmith-piece': _piece, ...rest } = el;
       out.push({
-        ...el,
+        ...rest,
         fill: el.fill === 'none' ? 'none' : 'transparent',
         stroke: 'none',
       });
-    else if (el.type === 'g' && el.className !== 'drawsmith-icon')
+    } else if (el.type === 'g' && el.className !== 'drawsmith-icon')
       out.push({ ...el, children: hollow(el.children) });
   return out;
 }

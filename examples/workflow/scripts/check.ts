@@ -7,9 +7,11 @@
 // card working without changing the selection, a run to its end with the
 // log the seed gives and the marks seen on steps and lines, Stop, the
 // problems list, save and open giving the same document, and Auto layout;
-// nothing moving under reduced motion while the states still change; and
-// the frame bar held while a run marks a 200-step workflow. Pictures go to
-// the folder given with --pictures (or a temporary one).
+// nothing moving under reduced motion while the states still change, a
+// flowing line held in the theme's still form; an export made mid-run
+// showing the run's state as the canvas does, outside the cards and the
+// labels; and the frame bar held while a run marks a 200-step workflow.
+// Pictures go to the folder given with --pictures (or a temporary one).
 //
 //   bun scripts/check.ts                       (from examples/workflow)
 //   bun scripts/check.ts --pictures /some/folder
@@ -20,6 +22,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DiagramDoc } from '@drawsmith/core';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import {
   contrastProblems,
   focus as focusIn,
@@ -52,12 +55,23 @@ import {
   waitInPage,
 } from '../../react-vite/scripts/chrome.ts';
 import {
+  comparePictures,
+  describeCompared,
+  PICTURE_CHANNEL,
+  PICTURE_MEAN,
+  PICTURE_SHARE,
+  pageImagePng,
+  pngIntoPage,
+  svgIntoPage,
+} from '../../react-vite/scripts/pictures.ts';
+import {
   createPace,
   FRAME_START,
   holdFrames,
 } from '../../react-vite/scripts/timing.ts';
 import { WORDS } from '../src/words.ts';
 import { planRun } from '../src/workflow/run.ts';
+import { RUN_MARKS } from '../src/workflow/states.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -509,13 +523,13 @@ try {
         made.toPort === 'in',
       JSON.stringify(made)
     );
-    // Alt+C asks the rule too.
+    // Alt+C asks canConnect too.
     await evaluate(`${STORE}.select(['shipped', 'payment'])`);
     await evaluate(`${SESSION}.focus()`);
     const edgesBefore = (await doc()).edges.length;
     await press(C, ALT);
     check(
-      `${tag}: Alt+C is refused with the rule’s reason`,
+      `${tag}: Alt+C is refused with canConnect’s reason`,
       (await doc()).edges.length === edgesBefore &&
         (await status()).includes(w.reasons.endOutput),
       await status()
@@ -724,7 +738,7 @@ try {
     dash: string;
     width: string;
   }>(`(() => {
-    const p = document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing] path');
+    const p = document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing] [data-drawsmith-piece~=line]');
     const s = getComputedStyle(p);
     return { animation: s.animationName, dash: s.strokeDasharray, width: s.strokeWidth };
   })()`);
@@ -732,11 +746,14 @@ try {
   const doneSteps = await evaluate<number>(
     "document.querySelectorAll('.drawsmith-node[data-drawsmith-mark~=done]').length"
   );
+  const flowing = RUN_MARKS.flowing;
+  // Lineweight's dash, which is the default theme's.
+  const dash = DEFAULT_THEME.edge.dash;
   check(
-    'under reduced motion a flowing line holds still, drawn heavier, and the steps still change state',
+    "under reduced motion a flowing line holds still in the theme's still form, and the steps still change state",
     still.animation === 'none' &&
-      still.dash === 'none' &&
-      Number.parseFloat(still.width) >= 3 &&
+      still.dash.replace(/px|,/g, '') === dash &&
+      Number.parseFloat(still.width) === flowing?.strokeWidth &&
       doneSteps > 0,
     JSON.stringify({ ...still, doneSteps })
   );
@@ -744,6 +761,183 @@ try {
     "document.getAnimations().filter(a => a.playState === 'running').length"
   );
   check('and nothing on the page is animating', moving === 0, `${moving}`);
+
+  // An export made mid-run shows the run's state as the canvas does. Under
+  // reduced motion, so a flowing line holds its still form; the cards are
+  // HTML and the export draws plain steps, so they are left out, and so
+  // are labels, which the canvas sets in the page's family.
+  for (const theme of ['light', 'dark'] as const) {
+    console.log(`\n-- export mid-run, ${theme}`);
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await load(theme === 'dark' ? '?theme=dark' : '');
+    await setSeed(3);
+    await click(await centre('[data-run=start]'));
+    const midRun = await until(
+      "!!document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]') && !!document.querySelector('.drawsmith-node[data-drawsmith-mark~=done]')",
+      8000
+    );
+    await evaluate(`${PAGE}.runner.stop()`);
+    await evaluate(`${STORE}.select([])`);
+    await browser.mouse('move', { x: 2, y: 2 });
+    await evaluate(`(() => {
+      window.exported = null;
+      const make = URL.createObjectURL;
+      URL.createObjectURL = function (b) {
+        if (b instanceof Blob && b.type === 'image/svg+xml') window.exported = b;
+        return make.call(URL, b);
+      };
+    })()`);
+    await click(await centre('[data-action=export]'));
+    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    await click(await centre('[data-format=svg]'));
+    const download = '[data-dialog=export] [data-action=export-download]';
+    await until(`!document.querySelector(${js(download)})?.disabled`, 30_000);
+    await click(await centre(download));
+    const caught = await until('window.exported !== null', 30_000);
+    await press(KEYS.Escape);
+    await until('!document.querySelector("[data-dialog=export]")', 3000);
+    const svg = caught ? await evaluate<string>('window.exported.text()') : '';
+    writeFileSync(join(pictures, `workflow-export-${theme}.svg`), svg);
+    const flowingLine = await evaluate<string>(
+      "document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]')?.dataset.drawsmithId ?? ''"
+    );
+    check(
+      `${theme}: mid-run, the export dialog's SVG draws the steps done and the flowing line in the theme's styles`,
+      midRun &&
+        caught &&
+        flowingLine !== '' &&
+        svg.includes('stroke="var(--drawsmith-indigo)"') &&
+        svg.includes(`stroke-dasharray="${DEFAULT_THEME.edge.dash}"`) &&
+        !svg.includes('data-drawsmith-mark'),
+      `${svg.length} characters; flowing ${flowingLine}`
+    );
+
+    // The region round the flowing line, in diagram units, inside the
+    // drawing; the canvas shows it at twice the pixels (WebKit keeps the
+    // device scale it opened with, so its view is zoomed to 2 instead).
+    const SLACK = 2;
+    const zoom = ENGINE === 'chrome' ? 1 : 2;
+    // As much round the line as the canvas shows whole at that zoom.
+    const room = await evaluate<{ w: number; h: number }>(
+      `(() => { const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect(); return { w: Math.floor(r.width / ${zoom}) - 24, h: Math.floor(r.height / ${zoom}) - 24 }; })()`
+    );
+    const region = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      vx: number;
+      vy: number;
+    }>(`(() => {
+      const vb = ${SESSION}.getScene().viewBox;
+      const pts = ${SESSION}.getGeometry().edges.find(e => e.id === ${js(flowingLine)}).points;
+      const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      const b = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      const w = Math.min(b.w + 640, ${room.w}), h = Math.min(b.h + 400, ${room.h});
+      const x = Math.max(vb.x + 4, Math.floor(b.x + b.w / 2 - w / 2));
+      const y = Math.max(vb.y + 4, Math.floor(b.y + b.h / 2 - h / 2));
+      const right = Math.min(vb.x + vb.w - 4, x + w);
+      const bottom = Math.min(vb.y + vb.h - 4, y + h);
+      return { x, y, w: right - x, h: bottom - y, vx: vb.x, vy: vb.y };
+    })()`);
+    if (zoom === 1)
+      await browser.setScreen({
+        width: WIDTH,
+        height: HEIGHT,
+        scale: 2,
+        mobile: false,
+      });
+    await Bun.sleep(100);
+    const stage = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>(
+      "(() => { const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()"
+    );
+    const box = {
+      x: region.x - SLACK,
+      y: region.y - SLACK,
+      w: region.w + 2 * SLACK,
+      h: region.h + 2 * SLACK,
+    };
+    await evaluate(`(() => {
+      const ed = ${SESSION};
+      ed.viewport.set({ x: 0, y: 0, zoom: ${zoom} });
+      const at = ed.viewport.toClient(${box.x}, ${box.y});
+      const want = { x: Math.round(${stage.x + stage.w / 2 - (box.w * zoom) / 2}), y: Math.round(${stage.y + stage.h / 2 - (box.h * zoom) / 2}) };
+      ed.viewport.panBy(want.x - at.x, want.y - at.y);
+    })()`);
+    await evaluate(
+      'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
+    );
+    await Bun.sleep(300);
+    const at = await evaluate<Point>(
+      `(() => { const p = ${SESSION}.viewport.toClient(${box.x}, ${box.y}); return { x: p.x, y: p.y }; })()`
+    );
+    const shot = await browser.screenshot(
+      { x: at.x, y: at.y, width: box.w * zoom, height: box.h * zoom },
+      1
+    );
+    // The cards, the steps beneath them and every label, in the
+    // screenshot's pixels, with room for an outline's antialiasing.
+    const left = await evaluate<number[][]>(`(() => {
+      const f = ${2 / zoom};
+      const pad = (r, p) => [(r.left - ${at.x}) * f - p, (r.top - ${at.y}) * f - p, (r.right - ${at.x}) * f + p, (r.bottom - ${at.y}) * f + p];
+      const canvas = document.querySelector('[data-editor-region=canvas]');
+      return [
+        ...[...canvas.querySelectorAll('svg.drawsmith-diagram .drawsmith-node, [data-card]')].map(e => pad(e.getBoundingClientRect(), 8)),
+        ...[...canvas.querySelectorAll('svg.drawsmith-diagram text')].map(e => pad(e.getBoundingClientRect(), 6)),
+      ].filter(b => b[2] > 0 && b[3] > 0);
+    })()`);
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await pngIntoPage(evaluate, 'shotPixels', shot);
+    await svgIntoPage(
+      evaluate,
+      'exportedPixels',
+      'window.exported.text()',
+      {
+        x: region.x - region.vx,
+        y: region.y - region.vy,
+        w: region.w,
+        h: region.h,
+      },
+      2
+    );
+    writeFileSync(join(pictures, `workflow-mid-run-live-${theme}.png`), shot);
+    writeFileSync(
+      join(pictures, `workflow-mid-run-exported-${theme}.png`),
+      await pageImagePng(evaluate, 'exportedPixels')
+    );
+    const compared = await comparePictures(
+      evaluate,
+      'exportedPixels',
+      'shotPixels',
+      left,
+      2 * SLACK
+    );
+    check(
+      `${theme}: the export mid-run matches the canvas outside the cards and labels: drawn pixels within ${PICTURE_MEAN}/255 on average, ${PICTURE_SHARE}% or fewer off by more than ${PICTURE_CHANNEL}/255`,
+      compared.ok,
+      describeCompared(compared)
+    );
+    check(
+      `${theme}: no console errors while exporting mid-run`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
   await browser.emulateMedia({ reducedMotion: null });
 
   // The frame bar while a run marks 200 steps, 20 running side by side.

@@ -49,6 +49,8 @@ export interface RenderOptions extends CommonOptions {
   fonts: string[];
   /** A JSON file of theme overrides, as given. */
   theme?: string;
+  /** A JSON file of marks by element id, as given. */
+  marks?: string;
   strict: boolean;
 }
 
@@ -113,6 +115,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     scale: { type: 'string' },
     font: { type: 'string', multiple: true },
     theme: { type: 'string' },
+    marks: { type: 'string' },
     strict: { type: 'boolean' },
   },
   convert: {
@@ -281,6 +284,8 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       const title = str('title');
       const theme = str('theme');
       if (theme === '') throw new UsageError('--theme needs a file.');
+      const marks = str('marks');
+      if (marks === '') throw new UsageError('--marks needs a file.');
       return {
         command,
         ...common,
@@ -303,6 +308,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         ...(scale !== undefined ? { scale } : {}),
         fonts,
         ...(theme !== undefined ? { theme } : {}),
+        ...(marks !== undefined ? { marks } : {}),
         strict: flag('strict'),
       };
     }

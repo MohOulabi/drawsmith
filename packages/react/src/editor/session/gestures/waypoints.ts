@@ -338,8 +338,12 @@ export const createWaypoints: GestureFactory = ctx => {
   let marksKey = '';
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
+  /** The edge whose bends are shown: none while the policy keeps things
+   *  from moving, since bending an edge moves where it runs. */
   const current = () =>
-    bendable(ctx.picture(), doc(), ctx.store.getState().selection);
+    ctx.allows('move')
+      ? bendable(ctx.picture(), doc(), ctx.store.getState().selection)
+      : null;
 
   function computeMarks(): BendMark[] {
     const e = current();
@@ -470,7 +474,7 @@ export const createWaypoints: GestureFactory = ctx => {
       d.edit.cancel();
       return;
     }
-    const waypoints = route.slice(1, -1);
+    const waypoints = heldPoints(route);
     d.edit.run(setWaypoints, {
       id: d.id,
       waypoints: waypoints.length > 0 ? waypoints : null,
@@ -622,6 +626,21 @@ export const createWaypoints: GestureFactory = ctx => {
     },
   };
 };
+
+/**
+ * The waypoints that hold a dropped route: its bends, or for a route left
+ * with no bend (one segment slid square to itself, its ends sliding along
+ * their sides) the middle of that segment, which the router draws the line
+ * through with its ends in line, since a document cannot hold where an
+ * end sits on its side.
+ */
+function heldPoints(route: readonly Point[]): Point[] {
+  if (route.length > 2) return route.slice(1, -1);
+  const a = route[0];
+  const b = route[1];
+  if (!a || !b) return [];
+  return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
+}
 
 function sameRoute(a: readonly Point[], b: readonly Point[]): boolean {
   return a.length === b.length && a.every((p, i) => same(p, b[i] as Point));

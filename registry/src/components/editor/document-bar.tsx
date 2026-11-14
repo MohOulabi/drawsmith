@@ -2,9 +2,10 @@
 
 import { editorGrid } from '@drawsmith/core/edit';
 import {
+  useAbilities,
   useAction,
   useCommand,
-  useCommandValues,
+  useCommands,
   useDoc,
 } from '@drawsmith/react/edit';
 import type * as React from 'react';
@@ -55,7 +56,7 @@ function HistoryButtons(): React.JSX.Element {
  *  whole diagram. */
 function ArrangeButtons(): React.JSX.Element {
   const words = useEditorLabels();
-  const values = useCommandValues(BAR_CALLS);
+  const values = useCommands(BAR_CALLS);
   const whole = useCommand('tidy');
   const part = useCommand('tidySelection');
   const tidy = part.enabled ? part : whole;
@@ -166,6 +167,8 @@ export function EditorToolbar({
   ...props
 }: EditorToolbarProps): React.JSX.Element {
   const words = useEditorLabels();
+  // A read-only editor brings nothing in.
+  const { readOnly } = useAbilities();
   return (
     <Toolbar
       data-slot='document-bar'
@@ -268,6 +271,7 @@ export function EditorToolbar({
               label={words.import}
               icon={<ImportIcon />}
               aria-haspopup='dialog'
+              enabled={!readOnly}
               onClick={onImport}
             >
               <span className='@max-[720px]/editor:sr-only'>

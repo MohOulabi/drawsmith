@@ -1,3 +1,5 @@
+export type { PolicyRefusal } from './gate';
+export { policyRefusal, runUnderPolicy } from './gate';
 export type {
   ApplyOptions,
   ApplyResult,

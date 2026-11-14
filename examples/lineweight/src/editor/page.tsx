@@ -1,16 +1,23 @@
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, HexColor } from '@drawsmith/core';
+import * as edit from '@drawsmith/core/edit';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { pngFormat } from '@drawsmith/export/browser';
 import {
+  type KeyBinding,
   useDiagramStore,
   useDoc,
   useEditorSession,
   useHistory,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
+import type { ColorPickerProps } from '@/components/editor/colour-field';
 import { EditorContextMenu } from '@/components/editor/context-menu';
-import { Editor } from '@/components/editor/editor';
-import { EditorShell } from '@/components/editor/editor-shell';
+import { Editor, type EditorProps } from '@/components/editor/editor';
+import {
+  EditorShell,
+  NEXT_REGION_ACTION,
+  PREVIOUS_REGION_ACTION,
+} from '@/components/editor/editor-shell';
 import {
   ElementList,
   type ElementRowState,
@@ -25,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import type { Lang } from '../copy';
 import { Mark } from '../mark';
+import { EDITOR_FONTS } from './fonts/set';
 import { largeDoc, sampleDoc } from './sample';
 
 /** The page's own words, which the editor does not say. */
@@ -142,27 +150,119 @@ function TextView({ w }: { w: Words }): React.JSX.Element {
   );
 }
 
-/** What the page's checks read: the store and the canvas's session. */
+/** What the page's checks read of one editor: the store and the canvas's
+ *  session. */
+interface EditorForChecks {
+  store: ReturnType<typeof useDiagramStore>;
+  session: () => ReturnType<typeof useEditorSession>;
+}
+
+/** What the page's checks read: the first editor, and with `?two` each
+ *  editor in turn; with `?controlled`, the document the page holds. */
 declare global {
   interface Window {
-    lineweightEditor?: {
-      store: ReturnType<typeof useDiagramStore>;
-      session: () => ReturnType<typeof useEditorSession>;
+    lineweightEditor?: EditorForChecks;
+    lineweightEditors?: EditorForChecks[];
+    lineweightHost?: {
+      /** The document as the page last passed it to the editor. */
+      doc(): DiagramDoc;
+      /** How many documents the editor has reported. */
+      reported(): number;
+      /** The editing entry, so a check can run the same edits on a store
+       *  of its own beside the editor's. */
+      edit: typeof edit;
     };
   }
 }
 
 /** Hands the page's checks the store and the session, as a host's own
  *  part inside the editor would reach them. */
-function ForChecks(): null {
+function ForChecks({ index = 0 }: { index?: number }): null {
   const store = useDiagramStore();
   const session = useEditorSession();
   const now = React.useRef(session);
   now.current = session;
   React.useEffect(() => {
-    window.lineweightEditor = { store, session: () => now.current };
-  }, [store]);
+    const mine = { store, session: () => now.current };
+    window.lineweightEditors ??= [];
+    window.lineweightEditors[index] = mine;
+    if (index === 0) window.lineweightEditor = mine;
+  }, [store, index]);
   return null;
+}
+
+/* The pages a host's own choices are checked on: `?picker` gives the
+   inspector the host's colour picker, `?keys` moves between regions with
+   F8 in place of F6, `?two` puts two editors on the page, and
+   `?controlled` keeps the document in the page's own state. */
+
+/** A host's colour picker: the browser's own, for any colour. */
+function HostPicker({
+  value,
+  onChange,
+  label,
+}: ColorPickerProps): React.JSX.Element {
+  const hex =
+    typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+      ? value
+      : '#000000';
+  return (
+    <input
+      type='color'
+      data-host='picker'
+      aria-label={label}
+      value={hex}
+      onChange={e => onChange(e.currentTarget.value as HexColor)}
+      className='h-7 w-9 cursor-pointer rounded-soft border border-rule-strong bg-ground-raised'
+    />
+  );
+}
+
+/** The host's keys: F8 and Shift+F8 move between regions, so the shell
+ *  binds nothing of its own to F6. */
+function hostKeys(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
+  return [
+    ...defaults,
+    { keys: 'F8', action: { type: 'host', name: NEXT_REGION_ACTION } },
+    {
+      keys: 'Shift+F8',
+      action: { type: 'host', name: PREVIOUS_REGION_ACTION },
+    },
+  ];
+}
+
+/** The editor over a document the page keeps: each change reported is
+ *  passed back as `doc`. */
+function Controlled({
+  initial,
+  children,
+  ...props
+}: Omit<EditorProps, 'doc' | 'defaultDoc' | 'onChange'> & {
+  initial: DiagramDoc;
+}): React.JSX.Element {
+  const [doc, setDoc] = React.useState(initial);
+  const held = React.useRef(doc);
+  held.current = doc;
+  const count = React.useRef(0);
+  React.useEffect(() => {
+    window.lineweightHost = {
+      doc: () => held.current,
+      reported: () => count.current,
+      edit,
+    };
+  }, []);
+  return (
+    <Editor
+      {...props}
+      doc={doc}
+      onChange={next => {
+        count.current++;
+        setDoc(next);
+      }}
+    >
+      {children}
+    </Editor>
+  );
 }
 
 /** The diagram the address asks for: `?sample=large` is the 2,000
@@ -241,8 +341,9 @@ const HOOKS = {
 
 /** The editor page: the whole editor round the sample, in the theme and
  *  language the address asks for, with the host's PNG format beside the
- *  editor's own; `?bare` is the shell with no slot filled, and `?hooks`
- *  the editor with the host's own rows and shapes. */
+ *  editor's own; `?bare` is the shell with no slot filled, `?hooks` the
+ *  editor with the host's own rows and shapes, and `?readonly` the editor
+ *  read-only, where nothing a person does changes the diagram. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -264,9 +365,25 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('hooks'),
     []
   );
-  const words = rtl
-    ? { labels: EDITOR_AR, editorLabels: EDITOR_LABELS_AR }
-    : {};
+  const host = React.useMemo(() => {
+    const q = new URLSearchParams(location.search);
+    return {
+      picker: q.has('picker'),
+      keys: q.has('keys'),
+      two: q.has('two'),
+      controlled: q.has('controlled'),
+    };
+  }, []);
+  const readOnly = React.useMemo(
+    () => new URLSearchParams(location.search).has('readonly'),
+    []
+  );
+  // The page's fonts reach every editor on it, so its font field offers
+  // a serif and a monospace family as well as the bundled one.
+  const words = {
+    fontSet: EDITOR_FONTS,
+    ...(rtl ? { labels: EDITOR_AR, editorLabels: EDITOR_LABELS_AR } : {}),
+  };
   if (!doc)
     return (
       <main className='grid h-dvh place-items-center text-ui text-ink-soft'>
@@ -283,6 +400,48 @@ export function EditorPage(): React.JSX.Element {
         </EditorShell>
       </main>
     );
+  if (host.two)
+    return (
+      <main className='flex h-dvh flex-col'>
+        <h1 className='sr-only'>{w.title}</h1>
+        {[0, 1].map(index => (
+          <section
+            key={index}
+            data-host='editor'
+            aria-label={`${w.title} ${index + 1}`}
+            className='flex min-h-0 flex-1 flex-col border-b border-rule'
+          >
+            <Editor defaultDoc={doc} dir={rtl ? 'rtl' : 'ltr'} {...words}>
+              <ForChecks index={index} />
+            </Editor>
+          </section>
+        ))}
+      </main>
+    );
+  if (host.controlled)
+    return (
+      <main className='flex h-dvh flex-col'>
+        <h1 className='sr-only'>{w.title}</h1>
+        <Controlled initial={doc} dir={rtl ? 'rtl' : 'ltr'} {...words}>
+          <ForChecks />
+        </Controlled>
+      </main>
+    );
+  if (host.picker || host.keys)
+    return (
+      <main className='flex h-dvh flex-col'>
+        <h1 className='sr-only'>{w.title}</h1>
+        <Editor
+          defaultDoc={doc}
+          dir={rtl ? 'rtl' : 'ltr'}
+          {...words}
+          {...(host.picker ? { colorPicker: HostPicker } : {})}
+          {...(host.keys ? { bindings: hostKeys } : {})}
+        >
+          <ForChecks />
+        </Editor>
+      </main>
+    );
   return (
     <main className='flex h-dvh flex-col'>
       <h1 className='sr-only'>{w.title}</h1>
@@ -291,6 +450,7 @@ export function EditorPage(): React.JSX.Element {
         dir={rtl ? 'rtl' : 'ltr'}
         {...words}
         {...(hooks ? HOOKS : {})}
+        readOnly={readOnly}
         header={<HostHeader w={w} />}
         mark={<Mark size={20} />}
         fileName='checkout-flow.mmd'

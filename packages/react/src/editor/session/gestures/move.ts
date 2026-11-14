@@ -120,6 +120,8 @@ export const createMove: GestureFactory = ctx => {
   let drag: Drag | null = null;
   /** The press cannot move anything: its release does nothing. */
   let dead = false;
+  /** The press only selects: the policy keeps things from moving. */
+  let still = false;
   /** Alt held: no snapping. */
   let alt = false;
   /** Cmd (Ctrl) held: no change of frame. */
@@ -300,12 +302,15 @@ export const createMove: GestureFactory = ctx => {
       mod = input.mod;
       guides = NO_GUIDES;
       drop = null;
+      still = !ctx.allows('move');
       ctx.select(down.change);
       return true;
     },
     move(input) {
       if (dead) return;
       if (!drag) {
+        // The policy keeps things from moving: the press only selects.
+        if (still) return;
         const edit = ctx.edit();
         if (!edit) {
           dead = true;

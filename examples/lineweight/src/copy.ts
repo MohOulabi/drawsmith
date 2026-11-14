@@ -115,6 +115,15 @@ const EN = {
     intro:
       'What opens: a toolbar with its tooltip, a menu with a submenu, a popover and the command list, drawn open. The rest open from their triggers.',
   },
+  picker: {
+    title: 'Colour picker',
+    intro:
+      'Any colour beside the pigments: brightness and saturation across the area, the hue under it, and the hex typed or pasted. A drag or a run of arrow keys is reported as one change, so it is one undo step.',
+    live: 'Live',
+    changes: (n: number) => (n === 1 ? '1 change' : `${n} changes`),
+    grey: 'A grey keeps its hue',
+    disabled: 'Disabled',
+  },
   try: {
     title: 'Try them',
     intro:
@@ -374,6 +383,20 @@ const AR: typeof EN = {
     title: 'مفتوحة',
     intro:
       'ما يُفتح: شريط أدوات مع تلميحه، وقائمة بقائمة فرعية، ولوحة منبثقة، وقائمة الأوامر، مرسومة مفتوحة. والباقي يُفتح من مشغّله.',
+  },
+  picker: {
+    title: 'منتقي الألوان',
+    intro:
+      'أي لون إلى جانب الأصباغ: السطوع والتشبّع في المساحة، والصبغة تحتها، والرمز الست عشري كتابةً أو لصقًا. السحب أو تتابع مفاتيح الأسهم يُبلَّغ تغييرًا واحدًا، فهو خطوة تراجع واحدة.',
+    live: 'تجربة',
+    changes: (n: number) =>
+      n === 1
+        ? 'تغيير واحد'
+        : n === 2
+          ? 'تغييران'
+          : `${n.toLocaleString('ar')} تغييرات`,
+    grey: 'الرمادي يحفظ صبغته',
+    disabled: 'معطّل',
   },
   try: {
     title: 'جرّبها',

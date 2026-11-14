@@ -22,6 +22,7 @@
         "@drawsmith/registry": "workspace:*",
         "@fontsource-variable/fustat": "^5.3.0",
         "@fontsource/cascadia-mono": "^5.3.0",
+        "@fontsource/source-serif-4": "5",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
       },
@@ -405,6 +406,8 @@
     "@fontsource/cascadia-mono": ["@fontsource/cascadia-mono@5.3.0", "", {}, "sha512-50GR+UT8w92Gzg5QWHQWe7arIfogm6VrpEqUx9K/YK/MgbwS2GaBx/Dfd+sE8uAQu6btnbDFq9ezrOC41fgo0g=="],
 
     "@fontsource/noto-emoji": ["@fontsource/noto-emoji@5.3.2", "", {}, "sha512-N9CSzXJB04AVWYvFbuBgL2Dq964Zo91th/uOu/QLSuWBYuL9FWXGcEo6ZNwc/IJ7vmpm8KHaIKD7jF8pYm4taw=="],
+
+    "@fontsource/source-serif-4": ["@fontsource/source-serif-4@5.3.1", "", {}, "sha512-cWcTCXjYYrgF9A67fThVir1VSc0lPEYmwQ6jA4pPt01s2MSCi/maINUcZoCzaqnU8fyUReDO97eGcBUkHgOeug=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

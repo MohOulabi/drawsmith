@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ARROW_HEADS } from '../../model/constants';
 import type { DiagramDoc, Routing } from '../../model/types';
-import { DEFAULT_THEME, inkOnFill } from '../../theme/theme';
+import { themeVariables } from '../../theme/css';
+import { createTheme, DEFAULT_THEME, inkOnFill } from '../../theme/theme';
 import { measure } from '../measure/measure';
 import { samples } from '../test-docs';
 import { drawDoc, MEASURER, SHAPES } from '../test-setup';
@@ -85,6 +86,46 @@ describe('the scene', () => {
     const backing = label?.elements[0] as ScenePath;
     expect(backing.type).toBe('path');
     expect(backing.fill).toMatch(/^var\(--drawsmith-/);
+  });
+
+  it('backs a label in the ground it sits on, unless the theme says otherwise', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'on the ground' }],
+    };
+    const backingOf = (s: { items: readonly SceneItem[] }) =>
+      s.items
+        .find(i => i.part === 'edge-label')
+        ?.elements.find((e): e is ScenePath => e.type === 'path');
+    const plain = drawDoc(doc).scene;
+    const ground = plain.items.find(i => i.part === 'background')
+      ?.elements[0] as ScenePath;
+    expect(backingOf(plain)?.fill).toBe(ground.fill);
+    // A theme may give the backing a colour of its own, as a variable.
+    const own = createTheme({ light: { labelBackground: '#ffffff' } });
+    expect(backingOf(drawDoc(doc, { theme: own }).scene)?.fill).toBe(
+      'var(--drawsmith-label-bg)'
+    );
+    expect(themeVariables(own, 'light')).toContainEqual([
+      '--drawsmith-label-bg',
+      '#ffffff',
+    ]);
+    // The other mode takes its background.
+    expect(themeVariables(own, 'dark')).toContainEqual([
+      '--drawsmith-label-bg',
+      own.dark.background,
+    ]);
+    expect(
+      themeVariables(DEFAULT_THEME, 'light').map(([k]) => k)
+    ).not.toContain('--drawsmith-label-bg');
+    // Or draw no backing at all, the text over the line.
+    const bare = drawDoc(doc, {
+      theme: createTheme({ edge: { labelBacking: false } }),
+    }).scene;
+    const label = bare.items.find(i => i.part === 'edge-label');
+    expect(backingOf(bare)).toBeUndefined();
+    expect(texts(label)).toEqual(['on the ground']);
   });
 
   it('names theme colours as variables, never as resolved values', () => {

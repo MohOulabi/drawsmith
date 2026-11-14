@@ -24,6 +24,7 @@ export { DashIcon } from './dash';
 export { DeleteIcon } from './delete';
 export { DistributeAcrossIcon } from './distribute-across';
 export { DistributeDownIcon } from './distribute-down';
+export { DropperIcon } from './dropper';
 export { ExportIcon } from './export';
 export { ExternalIcon } from './external';
 export { EyeIcon } from './eye';

@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+
+import { createTheme } from '@drawsmith/core/svg';
 import { act } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Diagram } from '../diagram/diagram';
-import { prepareDiagram } from './server';
+import { prepareDiagram, ServerDiagram } from './server';
 
 const FLOW = 'flowchart LR\n  a[Start] -->|go| b{Ok?}\n  b --> c[Done]';
 
@@ -46,6 +48,56 @@ describe('hydrating a drawing made on a server', () => {
       /^translate/
     );
     expect(items).toContain('data-drawsmith-id="a"');
+  });
+
+  it('hydrates marks the server wrote, with the theme that styles them', async () => {
+    const theme = createTheme({
+      marks: { running: { color: 'indigo', strokeWidth: 2.5 } },
+    });
+    const marks = { a: 'running', b: 'unstyled' };
+    const prepared = await prepareDiagram({ source: FLOW }, { theme });
+    expect(prepared.themeCss?.css).toContain(
+      '[data-drawsmith-mark~="running"] [data-drawsmith-piece~="outline"]{stroke:var(--drawsmith-indigo);stroke-width:2.5}'
+    );
+    const html = renderToString(
+      <Diagram source={FLOW} prepared={prepared} theme={theme} marks={marks} />
+    );
+    expect(html).toContain('data-drawsmith-mark="running"');
+    expect(html).toContain('data-drawsmith-mark="unstyled"');
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => {
+      hydrateRoot(
+        container,
+        <Diagram
+          source={FLOW}
+          prepared={prepared}
+          theme={theme}
+          marks={marks}
+        />,
+        { onRecoverableError: e => console.error(e) }
+      );
+    });
+    await new Promise(r => setTimeout(r, 50));
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+    expect(
+      container
+        .querySelector('[data-drawsmith-id="a"]')
+        ?.getAttribute('data-drawsmith-mark')
+    ).toBe('running');
+  });
+
+  it('sends the marks ServerDiagram is given to the browser', async () => {
+    const element = await ServerDiagram({
+      source: FLOW,
+      marks: { a: 'running' },
+    });
+    expect((element.props as { marks?: unknown }).marks).toEqual({
+      a: 'running',
+    });
   });
 
   it('hydrates system colours and a mismatch is noticed', async () => {

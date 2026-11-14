@@ -33,7 +33,8 @@ if (!dir) {
   process.exit(1);
 }
 
-/** The widest a palette picture is drawn, as the kit's `ShapePicture`. */
+/** The widest a palette picture is drawn, about as an editor's shape
+ *  palette draws one. */
 const BOX = 28;
 const INK = '#334155';
 

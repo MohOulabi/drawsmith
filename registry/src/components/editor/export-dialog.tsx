@@ -33,6 +33,9 @@ import { cn } from '@/lib/utils';
  *  export is of (none for the whole diagram). The shape of the session's
  *  own methods, so a format written for the session reads it as is. */
 export interface ExportSession {
+  /** The picture to export: the canvas's scene with the marks it shows
+   *  drawn in, as the theme styles them, so an export made during a run
+   *  shows its state (the session's `getMarkedScene`). */
   getScene(): Scene | null;
   getGeometry(): Geometry | null;
   /** The theme the canvas draws with, when it was given one. */
@@ -222,7 +225,7 @@ function ExportBody({
     const selection = scope === 'selection' ? opened.ids : [];
     const view: ExportSession | null = session
       ? {
-          getScene: () => session.getScene(),
+          getScene: () => session.getMarkedScene(),
           getGeometry: () => session.getGeometry(),
           theme: session.theme,
           fontSet: session.fontSet,

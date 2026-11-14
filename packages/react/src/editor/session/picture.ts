@@ -609,6 +609,41 @@ export class Picture {
     this.scene = { ...this.scene, items: next };
   }
 
+  /** The item node `node` would be drawn as with `text` as its measured
+   *  text and `size` as its size, its box keeping its top left as a node
+   *  growing with its text does, without changing the picture: where a
+   *  label not written yet will be drawn. */
+  nodeItemWith(
+    node: DiagramNode,
+    text: NodeText,
+    size: Size
+  ): SceneItem | undefined {
+    const doc = {
+      ...this.doc,
+      nodes: this.doc.nodes.map(n => (n.id === node.id ? node : n)),
+    };
+    const has = this.measured.nodes.some(t => t.id === node.id);
+    const measured = {
+      ...this.measured,
+      nodes: has
+        ? this.measured.nodes.map(t => (t.id === node.id ? text : t))
+        : [...this.measured.nodes, text],
+    };
+    const geometry = {
+      ...this.geometry,
+      nodes: this.geometry.nodes.map(b =>
+        b.id === node.id ? { ...b, w: size.w, h: size.h } : b
+      ),
+    };
+    return buildSceneItems(
+      doc,
+      measured,
+      geometry,
+      new Set([node.id]),
+      this.options
+    ).find(i => i.id === node.id && i.part === 'node');
+  }
+
   /** Builds the whole scene again from the geometry as it is now, with
    *  the bounds and view box that go with it. */
   redrawAll(): void {

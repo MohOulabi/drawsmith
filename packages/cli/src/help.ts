@@ -72,6 +72,10 @@ Options:
       --theme <file>      A JSON file of theme overrides: sizes, weights and
                           colours to draw with in place of the defaults, such
                           as {"node": {"fontSize": 16}}.
+      --marks <file>      A JSON file of marks by element id, such as
+                          {"build": "running"}: each element is drawn in the
+                          style its words have in the theme's "marks", as a
+                          still picture of a live state.
       --strict            Count a Mermaid type that is not drawn yet as a
                           failure instead of skipping it with a warning.
 

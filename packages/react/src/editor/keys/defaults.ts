@@ -15,9 +15,12 @@ function nudges(prefix: string, step: number): KeyBinding[] {
     ['ArrowUp', 0, -1],
     ['ArrowDown', 0, 1],
   ];
+  // A run of presses is one undo step, and with the grid shown each step
+  // is a cell.
   return arrows.map(([key, x, y]) => ({
     keys: prefix + key,
-    action: { type: 'nudge', dx: x * step, dy: y * step },
+    command: 'moveBy',
+    args: { by: { x: x * step, y: y * step }, grid: true },
     repeat: true,
   }));
 }
@@ -28,8 +31,8 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Shift+Mod+Z', action: { type: 'redo' } },
   { keys: 'Mod+Y', action: { type: 'redo' } },
   { keys: 'Mod+A', action: { type: 'selectAll' } },
-  { keys: 'Delete', action: { type: 'delete' } },
-  { keys: 'Backspace', action: { type: 'delete' } },
+  { keys: 'Delete', command: 'deleteElements' },
+  { keys: 'Backspace', command: 'deleteElements' },
   { keys: 'Escape', action: { type: 'escape' }, when: 'always' },
   ...nudges('', NUDGE),
   ...nudges('Shift+', NUDGE_FAR),
@@ -61,8 +64,8 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
 
   // The basic keys read Cmd and Ctrl alike on every platform, and Delete,
   // Backspace and Escape work with Shift held too.
-  { keys: 'Shift+Delete', action: { type: 'delete' } },
-  { keys: 'Shift+Backspace', action: { type: 'delete' } },
+  { keys: 'Shift+Delete', command: 'deleteElements' },
+  { keys: 'Shift+Backspace', command: 'deleteElements' },
   { keys: 'Shift+Escape', action: { type: 'escape' }, when: 'always' },
   ...(['apple', 'other'] as const).flatMap(platform => {
     const other = platform === 'apple' ? 'Ctrl' : 'Meta';

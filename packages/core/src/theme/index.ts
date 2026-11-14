@@ -16,6 +16,18 @@ export {
   themeVariables,
 } from './css';
 export {
+  MARK_CSS,
+  MARK_PIECES,
+  type MarkAttribute,
+  type MarkLook,
+  type MarkPiece,
+  type MarkStyle,
+  markCss,
+  markLook,
+  markLooks,
+  PIECE_PAINT,
+} from './marks';
+export {
   type ColorMode,
   type CompartmentTheme,
   createTheme,

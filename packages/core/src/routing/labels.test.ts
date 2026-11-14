@@ -8,6 +8,8 @@ import { placeMiddleLabels } from './labels';
 
 const NONE = { nodes: [], frames: [], titles: [] };
 const SIZE = { w: 40, h: 20 };
+/** The placer tries spots 6 units apart along a line. */
+const STEP_SLACK = 6;
 
 function center(r: Rect | undefined) {
   return r && { x: r.x + r.w / 2, y: r.y + r.h / 2 };
@@ -67,6 +69,70 @@ describe('middle labels', () => {
     // blocked by the node and the end label, the right by the frame border.
     expect(box.x + box.w).toBeLessThanOrEqual(117);
     expect(box.x + box.w).toBeGreaterThan(100);
+  });
+
+  it('keep the centre they had beside the line while it is free for a new size', () => {
+    // Another edge runs 3 units above this one, so the label's spot on its
+    // own line would hide it; it was placed just under the line.
+    const paths = (): EdgePath[] => [
+      {
+        id: 'e',
+        points: [
+          { x: 0, y: 0 },
+          { x: 300, y: 0 },
+        ],
+      },
+      {
+        id: 'beside',
+        points: [
+          { x: 0, y: -3 },
+          { x: 300, y: -3 },
+        ],
+      },
+    ];
+    const keep = { x: 150, y: 13 };
+    const wider = paths();
+    placeMiddleLabels(
+      wider,
+      [{ id: 'e', size: { w: 44, h: 20 }, nearStart: false, keep }],
+      NONE,
+      true
+    );
+    expect(center(wider[0]?.label)).toEqual(keep);
+    // Without the centre to keep, the same placer puts it on its line.
+    const fresh = paths();
+    placeMiddleLabels(
+      fresh,
+      [{ id: 'e', size: { w: 44, h: 20 }, nearStart: false }],
+      NONE,
+      true
+    );
+    expect(center(fresh[0]?.label)).toEqual({ x: 150, y: 0 });
+  });
+
+  it('move a kept label only as far as the nearest free spot', () => {
+    const paths: EdgePath[] = [
+      {
+        id: 'e',
+        points: [
+          { x: 0, y: 0 },
+          { x: 300, y: 0 },
+        ],
+      },
+    ];
+    // A node now covers the spot the label had.
+    placeMiddleLabels(
+      paths,
+      [{ id: 'e', size: SIZE, nearStart: false, keep: { x: 150, y: 0 } }],
+      { nodes: [{ x: 140, y: -30, w: 20, h: 60 }], frames: [], titles: [] },
+      true
+    );
+    const c = center(paths[0]?.label) as { x: number; y: number };
+    expect(c.y).toBe(0);
+    // Just clear of the node on one side, not at the far end of the line.
+    expect(Math.min(Math.abs(c.x - 117), Math.abs(c.x - 183))).toBeLessThan(
+      STEP_SLACK
+    );
   });
 
   it('keep off a line of another edge when there is a choice', () => {

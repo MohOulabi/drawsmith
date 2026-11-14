@@ -4,10 +4,12 @@
 // selected so the inspector is full: no console errors, axe clean,
 // contrast, a ring in the hand on every tab stop, and F6 reaching the
 // filled columns; then, in English and in Arabic, the inspector changing a
-// label, a shape, a colour and a size by typing and by arrow keys, each
+// label, a shape, a colour (a pigment, a drag and a run of keys in the
+// picker, a hex typed, the default) and a size by typing and by arrow keys, each
 // with its number of undo steps, mixed values across two different nodes
-// never written back, an unusable link said to be so, and an input
-// method's Enter not committing; the element list selecting both ways,
+// never written back, an unusable link said to be so, an input method's
+// Enter not committing, and with nothing selected the direction and the
+// grid's style and size; the element list selecting both ways,
 // several at once, renaming, hiding and locking, reordering by key and by
 // drag, and opening and closing a frame; the history list by name in
 // both languages, going to a step in one change, redo rows, a new edit
@@ -16,7 +18,8 @@
 // showing the diagram in the theme's colours, moving the view by press and
 // by key, its outline following a pan with no React render, and hiding;
 // export of each format with the bytes checked (JSON reads back to the
-// same document, SVG is the canvas's picture, PNG is a PNG), of the
+// same document, Mermaid to the same diagram, SVG is the canvas's
+// picture, PNG is a PNG), of the
 // selection too; import of Mermaid and JSON pasted and dropped, each one
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
@@ -32,6 +35,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DiagramDoc } from '@drawsmith/core';
+import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
   ALT,
   CTRL,
@@ -140,6 +145,9 @@ const DIALOG = '[data-slot=dialog-content]';
 const INSPECTOR = '[data-slot=inspector]';
 const TREE = '[data-slot=element-list] [role=tree]';
 const STORE = 'window.lineweightEditor.store';
+/** What floats over the editor: menus, dialogs and popovers. */
+const FLOATING_ALL =
+  '[data-slot=context-menu-content], [data-slot=dialog-content], [data-slot=popover-content], [data-slot=dropdown-menu-content], [data-slot=select-content]';
 const SESSION = 'window.lineweightEditor.session()';
 
 const mac = await evaluate<boolean>(
@@ -184,6 +192,23 @@ async function drag(from: Point, to: Point): Promise<void> {
   }
   await browser.mouse('up', to, { clickCount: 1 });
   await Bun.sleep(120);
+}
+
+/** What Mermaid holds of a document, in a form two documents compare in:
+ *  nodes with their label, shape and frame; frames with their title and
+ *  parent; edges with their ends and label; and the direction. */
+function diagramOf(doc: DiagramDoc): unknown {
+  return {
+    direction: doc.direction ?? 'TB',
+    nodes: doc.nodes.map(n => [
+      n.id,
+      n.label ?? '',
+      n.shape ?? 'rect',
+      n.group ?? '',
+    ]),
+    groups: (doc.groups ?? []).map(g => [g.id, g.label ?? '', g.group ?? '']),
+    edges: doc.edges.map(e => [e.id, e.from, e.to, e.label ?? '']),
+  };
 }
 
 /** A field of the inspector, by the field it sets. */
@@ -271,8 +296,8 @@ const STATES = [
 ];
 
 const WORDS = {
-  en: { mixed: 'Mixed', madder: 'Madder' },
-  ar: { mixed: 'مختلطة', madder: 'فُوّة' },
+  en: { mixed: 'Mixed', madder: 'Madder', byDefault: 'Default' },
+  ar: { mixed: 'مختلطة', madder: 'فُوّة', byDefault: 'افتراضي' },
 };
 
 try {
@@ -428,23 +453,273 @@ try {
       `${shape}, ${shapePressed}`
     );
 
-    // A colour from the swatches, named by its pigment, one undo step.
-    await click(
-      await centreOf(`${INSPECTOR} [data-section=colour] [data-pigment=rose]`)
+    // The colour fields: each a row that opens a popover by pointer and
+    // by key, focus going back to it on close; a pigment chosen, named
+    // and one undo step; a drag in the picker's area one undo step with a
+    // hex on the node that the canvas draws; a run of arrow keys one
+    // step, mirrored in Arabic; a hex typed; the document's own colours
+    // offered; back to the default; axe, contrast and a ring on every
+    // stop with the popover open.
+    const COLOUR_POPOVER = '[data-slot=popover-content][data-colour-field]';
+    const trigger = (name: string) =>
+      `${field(name)} [data-slot=colour-trigger]`;
+    const focusOnTrigger = (name: string) =>
+      evaluate<boolean>(
+        `document.activeElement === document.querySelector(${js(trigger(name))})`
+      );
+    const closePopover = async () => {
+      await press(KEYS.Escape);
+      await until(`!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+      await Bun.sleep(80);
+    };
+    await click(await centreOf(trigger('color')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    const byPointer =
+      (await evaluate<boolean>(
+        `!!document.activeElement?.closest(${js(COLOUR_POPOVER)})`
+      )) &&
+      (await evaluate<string>(
+        `document.querySelector(${js(COLOUR_POPOVER)}).dataset.colourField`
+      )) === 'color';
+    await closePopover();
+    const backAfterPointer = await focusOnTrigger('color');
+    await focus(trigger('fill'));
+    await press(KEYS.Enter);
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    const openedByKey = await evaluate<string>(
+      `document.activeElement?.closest(${js(COLOUR_POPOVER)}) ? document.activeElement.dataset.colour : ''`
     );
+    await closePopover();
+    const backAfterKey = await focusOnTrigger('fill');
+    check(
+      `${tag}: a colour field opens its popover by pointer and by Enter, with focus inside on the colour in force, and Escape gives focus back to it`,
+      byPointer &&
+        backAfterPointer &&
+        openedByKey === 'default' &&
+        backAfterKey,
+      JSON.stringify({ byPointer, backAfterPointer, openedByKey, backAfterKey })
+    );
+
+    // A pigment from the swatches, named by its pigment, one undo step.
+    await click(await centreOf(trigger('color')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
     const colour = await nodeOf('cart', 'style?.color');
+    const checkedRose = await exists(
+      `${COLOUR_POPOVER} [data-colour=rose][data-state=checked]`
+    );
+    await closePopover();
     const named = await evaluate<string>(
-      `document.querySelector('${INSPECTOR} [data-section=colour] [data-slot=pigment-name]').textContent`
+      `document.querySelector(${js(`${field('color')} [data-slot=colour-name]`)}).textContent`
     );
     check(
-      `${tag}: a pigment is set, named, and taken back in one undo step`,
+      `${tag}: a pigment is set, shown chosen and named, and taken back in one undo step`,
       colour === 'rose' &&
+        checkedRose &&
         named === w.madder &&
         (await undoSteps(
           `doc.nodes.find(n => n.id === 'cart').style?.color === undefined`
         )) === 1,
-      `${colour}, ${named}`
+      `${colour}, ${checkedRose}, ${named}`
     );
+
+    // What the picker says while the element has no colour of its own:
+    // an empty hex field with a placeholder, the sliders' words, and
+    // whether the thumbs are drawn.
+    const unsetPicker = () =>
+      evaluate<{
+        hex: string;
+        placeholder: string;
+        areaText: string;
+        hueText: string;
+        thumbs: boolean;
+        swatch: string;
+      }>(`(() => {
+        const p = document.querySelector(${js(COLOUR_POPOVER)});
+        const hex = p.querySelector('[data-slot=colour-hex]');
+        const thumb = p.querySelector('[data-slot=colour-area-thumb]');
+        const checked = p.querySelector('[data-slot=colour-swatch][data-state=checked]');
+        const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        let swatch = '';
+        if (checked) {
+          c.fillStyle = getComputedStyle(checked).backgroundColor;
+          c.fillRect(0, 0, 1, 1);
+          swatch = '#' + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
+        }
+        return {
+          hex: hex.value,
+          placeholder: hex.placeholder,
+          areaText: p.querySelector('[data-slot=colour-area]').getAttribute('aria-valuetext'),
+          hueText: p.querySelector('[data-slot=colour-hue]').getAttribute('aria-valuetext'),
+          thumbs: !!thumb && !thumb.hidden && thumb.getBoundingClientRect().width > 0,
+          swatch,
+        };
+      })()`);
+
+    // The default and a pigment state no colour of their own: the hex
+    // field is empty, the default's thumbs are not drawn, and a pigment
+    // starts from its colour as drawn, its hex only the placeholder.
+    await click(await centreOf(trigger('fill')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    const byDefault = await unsetPicker();
+    await picture(`colour-unset-default-${tag}`);
+    await closePopover();
+    await click(await centreOf(trigger('color')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
+    await Bun.sleep(120);
+    const byPigment = await unsetPicker();
+    await picture(`colour-unset-pigment-${tag}`);
+    await closePopover();
+    await evaluate(`${STORE}.undo()`);
+    check(
+      `${tag}: with the default the picker sets out no colour (empty hex saying ${w.byDefault}, no thumbs, the sliders saying so), and with a pigment it starts from the pigment as drawn with only its hex as the placeholder`,
+      byDefault.hex === '' &&
+        byDefault.placeholder === w.byDefault &&
+        byDefault.areaText === w.byDefault &&
+        byDefault.hueText === w.byDefault &&
+        !byDefault.thumbs &&
+        byPigment.hex === '' &&
+        /^#[0-9a-f]{6}$/.test(byPigment.placeholder) &&
+        byPigment.placeholder === byPigment.swatch &&
+        byPigment.areaText === w.madder &&
+        byPigment.thumbs,
+      JSON.stringify({ byDefault, byPigment })
+    );
+
+    // A drag across the area: one undo step, a hex on the node, drawn.
+    await click(await centreOf(trigger('fill')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    const area = await evaluate<{ x: number; y: number; w: number; h: number }>(
+      `(() => { const r = document.querySelector(${js(`${COLOUR_POPOVER} [data-slot=colour-area]`)}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
+    );
+    const version0 = await evaluate<number>(`${STORE}.getState().version`);
+    await drag(
+      { x: area.x + area.w * 0.15, y: area.y + area.h * 0.1 },
+      { x: area.x + area.w * 0.7, y: area.y + area.h * 0.35 }
+    );
+    const dragged = await nodeOf('cart', 'style?.fill');
+    const changesMade = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    const drawnFill = await until(
+      `[...document.querySelectorAll(${js(`${NODES}[data-drawsmith-id="cart"] [fill]`)})].some(e => e.getAttribute('fill').toLowerCase() === ${js(String(dragged))})`,
+      3000
+    );
+    const shownHex = await evaluate<string>(
+      `document.querySelector(${js(`${COLOUR_POPOVER} [data-slot=colour-hex]`)}).value`
+    );
+    const draggedSteps = await undoSteps(
+      `doc.nodes.find(n => n.id === 'cart').style?.fill === undefined`
+    );
+    check(
+      `${tag}: a drag across the picker's area sets a hex fill the canvas draws, shown in the hex field, and is one undo step`,
+      typeof dragged === 'string' &&
+        /^#[0-9a-f]{6}$/.test(dragged) &&
+        drawnFill &&
+        shownHex === dragged &&
+        draggedSteps === 1 &&
+        (await evaluate<number>(`${STORE}.getState().version`)) > version0,
+      JSON.stringify({
+        dragged,
+        drawnFill,
+        shownHex,
+        draggedSteps,
+        changesMade,
+      })
+    );
+
+    // A run of arrow keys on the area: one undo step, and the key
+    // towards the end of the line adds saturation.
+    await focus(`${COLOUR_POPOVER} [data-slot=colour-area]`);
+    const sat0 = await evaluate<number>(
+      "Number(document.activeElement.getAttribute('aria-valuenow'))"
+    );
+    const towardsEnd = state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight;
+    for (let i = 0; i < 5; i++) await press(towardsEnd, SHIFT);
+    for (let i = 0; i < 3; i++) await press(KEYS.ArrowDown);
+    await Bun.sleep(120);
+    const sat1 = await evaluate<number>(
+      "Number(document.activeElement.getAttribute('aria-valuenow'))"
+    );
+    const stepped = await nodeOf('cart', 'style?.fill');
+    const keySteps = await undoSteps(
+      `doc.nodes.find(n => n.id === 'cart').style?.fill === undefined`
+    );
+    check(
+      `${tag}: a run of arrow keys on the area is one undo step, and ${towardsEnd.key} adds saturation`,
+      sat1 > sat0 &&
+        typeof stepped === 'string' &&
+        stepped.startsWith('#') &&
+        keySteps === 1,
+      JSON.stringify({ sat0, sat1, stepped, keySteps })
+    );
+
+    // A hex typed, set on Enter; the document's colours offered after.
+    await typeInto(`${COLOUR_POPOVER} [data-slot=colour-hex]`, '#2F6F8F');
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    const typedFill = await nodeOf('cart', 'style?.fill');
+    const offered = await until(
+      `!!document.querySelector(${js(`${COLOUR_POPOVER} [data-slot=colour-used] [data-colour="#2f6f8f"][data-state=checked]`)})`,
+      3000
+    );
+    const nameNow = await evaluate<string>(
+      `document.querySelector(${js(`${field('fill')} [data-slot=colour-name]`)}).textContent`
+    );
+    check(
+      `${tag}: a hex typed is set on Enter, named by its hex, and offered among the document's colours`,
+      typedFill === '#2f6f8f' && offered && nameNow === '#2f6f8f',
+      JSON.stringify({ typedFill, offered, nameNow })
+    );
+
+    // With the popover open: axe, contrast, and a ring on every stop.
+    await picture(`colour-${tag}`);
+    await browser.evaluate(AXE);
+    const openViolations = await evaluate<string[]>(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
+    );
+    const openContrast = await contrastProblems(browser);
+    // Focus given by a script shows no ring in WebKit, so the walk starts
+    // from the keys: on to the next stop and back.
+    await focus(`${COLOUR_POPOVER} [data-colour=default]`);
+    await press(KEYS.Tab, TAB_WALK[ENGINE]);
+    await press(KEYS.Tab, TAB_WALK[ENGINE] | SHIFT);
+    const openRings: string[] = [];
+    const openSeen = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const at = await evaluate<string>(
+        `(() => { const e = document.activeElement; return e?.closest(${js(COLOUR_POPOVER)}) ? (e.dataset.slot || e.tagName) + (e.dataset.colour || '') : ''; })()`
+      );
+      if (!at || openSeen.has(at)) break;
+      openSeen.add(at);
+      const ring = await ringOfFocused(browser);
+      if (!ring.ok) openRings.push(`${ring.name} (${ring.why})`);
+      await press(KEYS.Tab, TAB_WALK[ENGINE]);
+    }
+    check(
+      `${tag}: with a colour popover open, axe finds nothing, contrast holds, and its ${openSeen.size} stops each have a ring in the hand`,
+      openViolations.length === 0 &&
+        openContrast.length === 0 &&
+        openSeen.size >= 4 &&
+        openRings.length === 0,
+      `${openViolations.join('; ')} ${openContrast.slice(0, 4).join('; ')} ${[...openSeen].join(',')} ${openRings.join('; ')}`
+    );
+
+    // Back to the theme's colour.
+    await click(await centreOf(`${COLOUR_POPOVER} [data-colour=default]`));
+    const cleared = await nodeOf('cart', 'style?.fill');
+    await closePopover();
+    check(
+      `${tag}: the default swatch gives the fill back to the theme`,
+      cleared === undefined &&
+        (await evaluate<string>(
+          `document.querySelector(${js(`${field('fill')} [data-slot=colour-name]`)}).textContent`
+        )) === w.byDefault,
+      String(cleared)
+    );
+    await evaluate(`${STORE}.undo()`);
+    await evaluate(`${STORE}.undo()`);
 
     // A size typed, then a run of arrow keys, each one undo step.
     const w0 = await evaluate<number>(
@@ -475,21 +750,35 @@ try {
     // Two nodes that differ: mixed values, never written back by moving
     // through the fields.
     await select('cart');
-    await click(
-      await centreOf(`${INSPECTOR} [data-section=colour] [data-pigment=rose]`)
-    );
+    await click(await centreOf(trigger('color')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
+    await closePopover();
     await select('cart', 'paid');
+    await click(await centreOf(trigger('color')));
+    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const mixed = await evaluate<{
       name: string;
       checked: number;
       shapes: number;
       title: string;
     }>(`({
-      name: document.querySelector('${INSPECTOR} [data-section=colour] [data-slot=pigment-name]').textContent,
-      checked: document.querySelectorAll('${INSPECTOR} [data-section=colour] [data-slot=swatch][data-state=checked]').length,
+      name: document.querySelector('${field('color')} [data-slot=colour-name]').textContent,
+      checked: document.querySelectorAll('${COLOUR_POPOVER} [data-slot=colour-swatch][data-state=checked]').length,
       shapes: document.querySelectorAll('${INSPECTOR} [data-slot=shape-picker] [data-state=on]').length,
       title: document.querySelector('[data-slot=inspector-title]').textContent,
     })`);
+    const mixedPicker = await unsetPicker();
+    await picture(`colour-unset-mixed-${tag}`);
+    await closePopover();
+    check(
+      `${tag}: a mixed selection's picker sets out no colour: an empty hex saying ${w.mixed}, no thumbs, the sliders saying so`,
+      mixedPicker.hex === '' &&
+        mixedPicker.placeholder === w.mixed &&
+        mixedPicker.areaText === w.mixed &&
+        !mixedPicker.thumbs,
+      JSON.stringify(mixedPicker)
+    );
     const version = await evaluate<number>(`${STORE}.getState().version`);
     await focus(field('fontSize'));
     for (let i = 0; i < 6; i++) await press(KEYS.Tab, TAB_WALK[ENGINE]);
@@ -581,6 +870,238 @@ try {
         (await undoSteps(`doc.direction === ${js(dir0)}`)) === 1,
       `${dir0} > ${flip}`
     );
+
+    // The grid's style and size, each one undo step, the canvas drawing
+    // what the document says. The sample opens with dots every 20 units.
+    await settle();
+    const grid = () =>
+      evaluate<{ style: string; size: number; drawn: string; cell: string }>(
+        `(() => {
+          const meta = ${STORE}.getState().doc.meta?.editor ?? {};
+          const svg = document.querySelector('[data-editor-region=canvas] svg.drawsmith-diagram');
+          const pattern = svg?.querySelector('.drawsmith-grid pattern');
+          return { style: meta.grid ?? 'none', size: meta.gridSize ?? 10, drawn: (svg?.dataset.grid ?? 'none') + (pattern?.querySelector('path') ? ':path' : ''), cell: (pattern?.getAttribute('width') ?? '') + 'x' + (pattern?.getAttribute('height') ?? '') };
+        })()`
+      );
+    const grid0 = await grid();
+    await click(await centreOf(`${field('grid')} [data-value=lines]`));
+    await until(`${STORE}.getState().doc.meta?.editor?.grid === 'lines'`, 3000);
+    await Bun.sleep(120);
+    const lines = await grid();
+    await typeInto(field('gridSize'), '40');
+    await press(KEYS.Enter);
+    await until(`${STORE}.getState().doc.meta?.editor?.gridSize === 40`, 3000);
+    await Bun.sleep(120);
+    const sized = await grid();
+    const sizeBack = await undoSteps(
+      'doc.meta?.editor?.gridSize === 20 && doc.meta?.editor?.grid === "lines"'
+    );
+    const styleBack = await undoSteps('doc.meta?.editor?.grid === "dots"');
+    await Bun.sleep(120);
+    const gridBack = await grid();
+    check(
+      `${tag}: the grid's style and size are set from the inspector, one undo step each, and the canvas draws them`,
+      grid0.style === 'dots' &&
+        grid0.drawn === 'dots' &&
+        grid0.cell === '20x20' &&
+        lines.style === 'lines' &&
+        lines.drawn === 'lines:path' &&
+        sized.size === 40 &&
+        sized.cell === '40x40' &&
+        sizeBack === 1 &&
+        styleBack === 1 &&
+        gridBack.drawn === 'dots' &&
+        gridBack.cell === '20x20',
+      JSON.stringify({ grid0, lines, sized, sizeBack, styleBack, gridBack })
+    );
+
+    // Undo and redo from the panels: after a change made with an inspector
+    // control, with focus left on it, the editor's keys undo and redo the
+    // document with no press on the canvas; Ctrl as well as Cmd on a Mac,
+    // as on the canvas. Inside a text field they stay the field's own.
+    {
+      const Z = { key: 'z', code: 'KeyZ', keyCode: 90 };
+      const OTHER = mac ? CTRL : META;
+      const inPanel = () =>
+        evaluate<boolean>(
+          `!!document.activeElement?.closest(${js(INSPECTOR)})`
+        );
+      const kinds: {
+        name: string;
+        change: () => Promise<void>;
+        changed: string;
+      }[] = [
+        {
+          name: 'a picture button',
+          change: async () =>
+            click(
+              await centreOf(
+                `${INSPECTOR} [data-slot=shape-picker] [data-shape=round]`
+              )
+            ),
+          changed: "doc.nodes.find(n => n.id === 'cart').shape === 'round'",
+        },
+        {
+          name: 'a choice from a list',
+          change: async () => {
+            await click(await centreOf(`${field('fontWeight')} button`));
+            await until(
+              `!!document.querySelector('[data-slot=select-item][data-value="700"], [data-slot=select-item]')`,
+              3000
+            );
+            const items = await evaluate<string[]>(
+              "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent)"
+            );
+            await click(
+              await evaluate<Point>(`(() => {
+                const all = [...document.querySelectorAll('[data-slot=select-item]')];
+                const r = all[all.length - 1].getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+              })()`)
+            );
+            await Bun.sleep(150);
+            if (!items.length) throw new Error('the weight list did not open');
+          },
+          changed:
+            "doc.nodes.find(n => n.id === 'cart').style?.fontWeight === 700",
+        },
+        {
+          name: 'a toggle',
+          change: async () =>
+            click(await centreOf(`${field('align')} [data-value=left]`)),
+          changed:
+            "doc.nodes.find(n => n.id === 'cart').style?.align === 'left'",
+        },
+      ];
+      for (const kind of kinds) {
+        await select('cart');
+        await kind.change();
+        await Bun.sleep(120);
+        const made = await docValue<boolean>(kind.changed);
+        const focused = await inPanel();
+        await press(Z, MOD);
+        await Bun.sleep(150);
+        const undone = !(await docValue<boolean>(kind.changed));
+        await press(Z, MOD | SHIFT);
+        await Bun.sleep(150);
+        const redone = await docValue<boolean>(kind.changed);
+        await press(Z, OTHER);
+        await Bun.sleep(150);
+        const other = !(await docValue<boolean>(kind.changed));
+        check(
+          `${tag}: after ${kind.name} in the inspector, undo and redo work from it at once, by either modifier`,
+          made && focused && undone && redone && other,
+          JSON.stringify({ made, focused, undone, redone, other })
+        );
+        await settle();
+      }
+      // Typed into a text field, the keys are the field's.
+      await select('cart');
+      await click(
+        await centreOf(
+          `${INSPECTOR} [data-slot=shape-picker] [data-shape=round]`
+        )
+      );
+      await typeInto(field('label'), 'Basket');
+      await press(Z, MOD);
+      await Bun.sleep(150);
+      const kept = await docValue<boolean>(
+        "doc.nodes.find(n => n.id === 'cart').shape === 'round'"
+      );
+      await press(KEYS.Escape);
+      check(
+        `${tag}: undo typed in a text field of the inspector leaves the document alone`,
+        kept &&
+          (await undoSteps(
+            "(doc.nodes.find(n => n.id === 'cart').shape ?? 'rect') === 'rect'"
+          )) === 1
+      );
+      await settle();
+    }
+
+    // A line's label is backed in the ground it sits on, with the grid on
+    // and off: the line breaks for the label, and no lighter chip shows.
+    {
+      const backing = () =>
+        evaluate<{ label: string; ground: string; grid: string }>(`(() => {
+          const path = document.querySelector('[data-editor-region=canvas] .drawsmith-edge-label path');
+          const canvas = document.querySelector('[data-editor-region=canvas] .drawsmith-canvas');
+          const svg = canvas.querySelector('svg.drawsmith-diagram');
+          return { label: getComputedStyle(path).fill, ground: getComputedStyle(canvas).backgroundColor, grid: svg?.dataset.grid ?? 'none' };
+        })()`);
+      const on = await backing();
+      await click(await centreOf(`${field('grid')} [data-value=none]`));
+      await until(
+        `${STORE}.getState().doc.meta?.editor?.grid === 'none'`,
+        3000
+      );
+      await Bun.sleep(150);
+      const off = await evaluate<{ label: string; ground: string }>(`(() => {
+        const path = document.querySelector('[data-editor-region=canvas] .drawsmith-edge-label path');
+        const back = document.querySelector('[data-editor-region=canvas] .drawsmith-background path');
+        return { label: getComputedStyle(path).fill, ground: getComputedStyle(back).fill };
+      })()`);
+      await undoSteps('doc.meta?.editor?.grid === "dots"');
+      check(
+        `${tag}: a line's label is backed in the canvas's ground, with the grid on and off`,
+        on.grid === 'dots' &&
+          on.label === on.ground &&
+          off.label === off.ground &&
+          off.ground === on.ground,
+        JSON.stringify({ on, off })
+      );
+      await settle();
+    }
+
+    // The font field offers the bundled family and the page's two, and
+    // each draws the label in its face, measured again.
+    {
+      await select('pick');
+      await click(await centreOf(`${field('font')} button`));
+      await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+      const offered = await evaluate<string[]>(
+        "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent.trim())"
+      );
+      await press(KEYS.Escape);
+      await Bun.sleep(120);
+      const look = () =>
+        evaluate<{ family: string; text: number }>(`(() => {
+          const t = document.querySelector(${js(`${NODES}[data-drawsmith-id="pick"] text`)});
+          return { family: getComputedStyle(t).fontFamily, text: t.getComputedTextLength() };
+        })()`);
+      const sans = await look();
+      const drawn: Record<string, { family: string; text: number }> = {};
+      for (const font of ['serif', 'mono']) {
+        await evaluate(
+          `${STORE}.apply([{ op: 'update', id: 'pick', set: { style: { font: ${js(font)} } } }])`
+        );
+        await Bun.sleep(400);
+        drawn[font] = await look();
+        await evaluate(`${STORE}.undo()`);
+        await Bun.sleep(200);
+      }
+      const warned = await evaluate<string[]>(
+        `${SESSION}.getWarnings().map(w => w.code)`
+      );
+      // The faces the page placed, loaded for what was drawn in them.
+      const loaded = await evaluate<string[]>(
+        "document.fonts.ready.then(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/[\"']/g, '')))"
+      );
+      check(
+        `${tag}: the font field offers the families drawn, and each changes the drawn face`,
+        offered.length === 4 &&
+          offered.includes('Source Serif 4') &&
+          offered.includes('Cascadia Mono') &&
+          drawn.serif?.family.startsWith('"Source Serif 4"') === true &&
+          drawn.mono?.family.startsWith('"Cascadia Mono"') === true &&
+          Math.abs(drawn.mono.text - sans.text) > 1 &&
+          loaded.includes('Source Serif 4') &&
+          loaded.includes('Cascadia Mono') &&
+          !warned.includes('font-not-measured'),
+        JSON.stringify({ offered, sans, drawn, warned, loaded })
+      );
+      await settle();
+    }
 
     // The element list: a row selects on the canvas.
     await settle();
@@ -1057,12 +1578,22 @@ try {
         sameDoc,
       `${json.name}, ${json.type}, ${sameDoc}`
     );
+    // Read back, the Mermaid is the same diagram: every node with its
+    // label, shape and frame, every frame, every edge with its ends and
+    // label, and the direction (what Mermaid holds; places it does not).
+    const read = fromMermaid(mermaid.text);
+    const doc = await docValue<DiagramDoc>('doc');
+    const backDoc = read.status === 'ok' ? read.doc : undefined;
+    const sameMermaid =
+      backDoc !== undefined && js(diagramOf(backDoc)) === js(diagramOf(doc));
     check(
-      `${tag}: Mermaid exported is the diagram as Mermaid`,
+      `${tag}: Mermaid exported reads back to the same diagram`,
       mermaid.name === 'runbook.mmd' &&
         /^flowchart (LR|RL)/.test(mermaid.text) &&
-        mermaid.text.includes('subgraph'),
-      `${mermaid.name}: ${mermaid.text.split('\n')[0]}`
+        sameMermaid,
+      sameMermaid
+        ? `${mermaid.name}: ${mermaid.text.split('\n')[0]}`
+        : `${read.status}: ${js(backDoc && diagramOf(backDoc)).slice(0, 300)} / ${js(diagramOf(doc)).slice(0, 300)}`
     );
     check(
       `${tag}: SVG exported is the canvas's picture, in the colours it draws with`,
@@ -1274,6 +1805,230 @@ try {
     await Bun.sleep(200);
     check(
       `${tag}: no console errors or warnings while driven`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Read-only: every control that would change the diagram is off or not
+  // there, and nothing the check tries changes it.
+  console.log('\n-- read-only');
+  {
+    check('the read-only editor is drawn', await load('?readonly'));
+    const before = await evaluate<string>(
+      `JSON.stringify(${STORE}.getState().doc)`
+    );
+    const unchanged = async () =>
+      (await evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`)) ===
+      before;
+    // Controls that cannot change the diagram: choosing what is selected,
+    // the view, the panels, export and the host's own.
+    const VIEWING = [
+      '[data-tool=select]',
+      '[data-toggle]',
+      '[data-action=commands]',
+      '[data-action=export]',
+      '[data-action=fit]',
+      '[data-action=zoom-in]',
+      '[data-action=zoom-out]',
+      '[data-action=show-minimap]',
+      '[data-action=hide-minimap]',
+      '[data-action=selectAll]',
+      '[data-action=copy]',
+      '[data-slot=zoom-control] *',
+      '[data-slot=minimap] *',
+      '[data-slot=document-action] *',
+      '[role=treeitem]',
+      '[data-slot=element-disclosure]',
+      '[data-id^="action:select"]',
+      '[data-id^="action:extend"]',
+      '[data-id="action:followEdge"]',
+      '[data-id="action:escape"]',
+      '[data-id="action:copyStyle"]',
+      '[data-id="tool:select"]',
+      '[data-id^="view:"]',
+      '[data-slot=command-input] input',
+      '[cmdk-input]',
+    ].join(', ');
+    /** The controls in the editor's bar, rail, columns and anything
+     *  floating that are on and could change the diagram. */
+    const live = () =>
+      evaluate<string[]>(`(() => {
+        const roots = document.querySelectorAll('[data-editor-region=toolbar], [data-editor-region=rail], [data-editor-region=panels], [data-editor-region=lists], ${FLOATING_ALL}');
+        const CONTROL = 'button, input, textarea, select, [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], [role=radio], [role=switch], [role=checkbox], [role=slider], [contenteditable=true]';
+        const off = el => el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('data-disabled');
+        const out = [];
+        for (const root of roots)
+          for (const el of root.querySelectorAll(CONTROL)) {
+            if (off(el) || el.matches(${js(VIEWING)}) || !el.getClientRects().length) continue;
+            const data = [...el.attributes].filter(a => a.name.startsWith('data-') || a.name === 'aria-label').map(a => a.name + '=' + a.value).join(' ');
+            out.push(el.tagName.toLowerCase() + '[' + data + '] ' + (el.textContent ?? '').trim().slice(0, 30));
+          }
+        return out;
+      })()`);
+
+    // The bar, the rail and the columns, with nothing selected and with a
+    // node and an edge selected, so the inspector is full.
+    const seen: string[] = [];
+    for (const ids of [[], ['cart'], ['cart', 'paid']]) {
+      await select(...ids);
+      seen.push(...(await live()));
+    }
+    const edge = await docValue<string>('doc.edges[0].id');
+    await select(edge);
+    seen.push(...(await live()));
+    check(
+      'read-only: every control in the bar, rail, inspector and lists that would change the diagram is off or absent',
+      seen.length === 0,
+      [...new Set(seen)].slice(0, 8).join(' | ')
+    );
+    await picture('read-only');
+
+    // Pressing every control in the bar, the rail and the columns, and
+    // typing into every field, changes nothing.
+    await select('cart');
+    await evaluate(`(() => {
+      const roots = document.querySelectorAll('[data-editor-region=toolbar], [data-editor-region=rail], [data-editor-region=panels], [data-editor-region=lists]');
+      for (const root of roots)
+        for (const el of root.querySelectorAll('button, [role=option], [role=radio]'))
+          if (!el.matches('[data-action=export], [data-action=commands]')) el.click();
+    })()`);
+    await Bun.sleep(300);
+    for (let i = 0; i < 3; i++) {
+      await press(KEYS.Escape);
+      await Bun.sleep(80);
+    }
+    await select('cart');
+    for (const name of ['label', 'x', 'w']) {
+      const sel = field(name);
+      if (await exists(`${sel} input, ${sel} textarea`)) {
+        await evaluate(
+          `document.querySelector(${js(`${sel} input, ${sel} textarea`)}).focus()`
+        );
+        await browser.insertText('99');
+        await press(KEYS.Enter);
+      }
+    }
+    // Keys in the element list: rename, move a row, hide and lock.
+    await focus(TREE);
+    await press(KEYS.ArrowDown);
+    await press(MORE_KEYS.F2);
+    await browser.insertText('Renamed');
+    await press(KEYS.Enter);
+    await press(KEYS.ArrowDown, ALT);
+    await press({ key: 'H', code: 'KeyH', keyCode: 72 }, MOD | SHIFT);
+    await press({ key: 'L', code: 'KeyL', keyCode: 76 }, MOD | SHIFT);
+    const renameOpen = await exists('[data-slot=rename]');
+    // A drag of a row among its neighbours.
+    const rows = await evaluate<Point[]>(
+      `[...document.querySelectorAll('${TREE} [role=treeitem]')].slice(0, 3).map(r => { const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })`
+    );
+    if (rows[0] && rows[2]) await drag(rows[0], rows[2]);
+    // Going to a step in the history list.
+    await evaluate(
+      "document.querySelector('[data-slot=history-row]:not([data-current])')?.click()"
+    );
+    await Bun.sleep(200);
+    check(
+      'read-only: pressing every control, typing into the fields and the list keys change nothing',
+      (await unchanged()) && !renameOpen,
+      renameOpen ? 'a rename field opened' : ''
+    );
+
+    // The context menu on a node, on an edge and on empty canvas.
+    const menuSeen: string[] = [];
+    for (const target of ['cart', edge, null] as const) {
+      await select();
+      const at =
+        target === 'cart'
+          ? await nodeCentre('cart')
+          : target === edge
+            ? await evaluate<Point>(`(() => {
+                const e = document.querySelector('.drawsmith-diagram [data-drawsmith-kind=edge][data-drawsmith-id=${js(edge)}] path');
+                const l = e.getTotalLength();
+                const p = e.getPointAtLength(l / 2);
+                const m = e.getScreenCTM();
+                return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
+              })()`)
+            : await centreOf('[data-editor-region=canvas]');
+      await browser.mouse('move', at);
+      await browser.mouse('down', at, { button: 'right', clickCount: 1 });
+      await browser.mouse('up', at, { button: 'right', clickCount: 1 });
+      await until(
+        "!!document.querySelector('[data-slot=context-menu-content]')"
+      );
+      menuSeen.push(...(await live()).map(t => `${target ?? 'canvas'}: ${t}`));
+      // Every item it offers, chosen, changes nothing.
+      await evaluate(
+        `[...document.querySelectorAll('[data-slot=context-menu-content] [role=menuitem]')].filter(el => el.getAttribute('aria-disabled') !== 'true').forEach(el => el.click())`
+      );
+      await Bun.sleep(150);
+      await press(KEYS.Escape);
+      await Bun.sleep(150);
+    }
+    check(
+      'read-only: the context menu offers nothing that would change the diagram',
+      menuSeen.length === 0 && (await unchanged()),
+      menuSeen.slice(0, 6).join(' | ')
+    );
+
+    // The command palette.
+    await focus('.drawsmith-canvas svg');
+    await press({ key: 'k', code: 'KeyK', keyCode: 75 }, MOD);
+    await until("!!document.querySelector('[cmdk-item]')");
+    const paletteSeen = await live();
+    await settle();
+    check(
+      'read-only: the command palette offers only what changes nothing',
+      paletteSeen.length === 0,
+      paletteSeen.slice(0, 6).join(' | ')
+    );
+
+    // Keys, a drag, a double click and a paste on the canvas.
+    // Pressing every button above closed the columns and opened the text
+    // view over the canvas: open the page again as it was.
+    await load('?readonly');
+    await click(await nodeCentre('ship'));
+    await focus('.drawsmith-canvas svg');
+    for (const key of [
+      { key: 'Delete', code: 'Delete', keyCode: 46 },
+      KEYS.ArrowRight,
+      KEYS.Enter,
+    ])
+      await press(key);
+    await press({ key: 'd', code: 'KeyD', keyCode: 68 }, MOD);
+    await press({ key: 'z', code: 'KeyZ', keyCode: 90 }, MOD);
+    await drag(await nodeCentre('ship'), await nodeCentre('cart'));
+    const dragged = await evaluate<string>(
+      `${STORE}.getState().selection.join()`
+    );
+    await click(await nodeCentre('email'), 0, 2);
+    const doubled = await evaluate<string>(
+      `${STORE}.getState().selection.join()`
+    );
+    await evaluate(`(() => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'flowchart LR\\n  R1 --> R2');
+      document.querySelector('.drawsmith-canvas svg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    })()`);
+    await Bun.sleep(500);
+    const after = {
+      unchanged: await unchanged(),
+      field: await exists('.drawsmith-text-field'),
+      selection: await evaluate<string>(`${STORE}.getState().selection.join()`),
+      dragged,
+      doubled,
+    };
+    check(
+      'read-only: keys, a drag, a double click and a paste on the canvas change nothing, and a press still selects',
+      after.unchanged &&
+        !after.field &&
+        after.dragged === 'ship' &&
+        after.selection === 'email',
+      JSON.stringify(after)
+    );
+    check(
+      'read-only: no console errors',
       browser.errors.length === 0,
       browser.errors.slice(0, 3).join(' | ')
     );

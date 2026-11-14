@@ -1,7 +1,12 @@
 'use client';
 
 import type { HistoryStep as EngineStep } from '@drawsmith/core/edit';
-import { stepTitle, useHistory, useLabels } from '@drawsmith/react/edit';
+import {
+  stepTitle,
+  useAbilities,
+  useHistory,
+  useLabels,
+} from '@drawsmith/react/edit';
 import * as React from 'react';
 import { composing } from '@/components/editor/fields';
 import { useEditorLabels } from '@/components/editor/labels';
@@ -175,6 +180,8 @@ export function HistoryList({
   const words = useEditorLabels();
   const labels = useLabels();
   const history = useHistory();
+  // A read-only editor shows its steps and goes to none of them.
+  const { readOnly } = useAbilities();
   const { undoSteps, redoSteps, dropped } = history;
   const id = React.useId();
   const headingId = `${id}-heading`;
@@ -252,6 +259,7 @@ export function HistoryList({
     const row = rows[i];
     if (!row) return;
     setActive(i);
+    if (readOnly) return;
     if (!row.here) history.goTo(row.step ? row.step.id : null);
     setSaid(words.historyWent(row.title));
   };
@@ -356,6 +364,7 @@ export function HistoryList({
                 id={optionId(i)}
                 role='option'
                 aria-selected={row.here}
+                aria-disabled={readOnly || undefined}
                 data-slot='history-row'
                 data-history={row.place}
                 data-step={row.step ? row.step.id : undefined}

@@ -150,12 +150,17 @@ function basicKeys(e: KeyInput): EditorAction | null {
     if (key === 'a' && !e.shiftKey) return { type: 'selectAll' };
     return null;
   }
-  if (key === 'Delete' || key === 'Backspace') return { type: 'delete' };
+  if (key === 'Delete' || key === 'Backspace')
+    return { type: 'command', name: 'deleteElements' };
   if (key === 'Escape') return { type: 'escape' };
   const arrow = ARROWS[key];
   if (arrow) {
     const step = e.shiftKey ? NUDGE_FAR : NUDGE;
-    return { type: 'nudge', dx: arrow[0] * step, dy: arrow[1] * step };
+    return {
+      type: 'command',
+      name: 'moveBy',
+      args: { by: { x: arrow[0] * step, y: arrow[1] * step }, grid: true },
+    };
   }
   return null;
 }
@@ -212,8 +217,6 @@ describe('command registry', () => {
     setWaypoints: 'needs an edge and points',
     connect: 'needs two ends: a pointer gesture',
     reconnect: 'needs an edge end and a target: a pointer gesture',
-    deleteElements: 'Delete and Backspace reach it through the delete action',
-    moveBy: 'the arrows reach it through the nudge action',
     insertTemplate: 'needs a template',
     paste: 'needs elements from the clipboard, which binds its own keys',
     patch:
@@ -373,7 +376,7 @@ describe('text fields', () => {
     expect(keymap(press('Delete', 'other', { editable: true }))).toBeNull();
     expect(
       keymap(press('Delete', 'other', { editable: false, target }))
-    ).toEqual({ type: 'delete' });
+    ).toEqual({ type: 'command', name: 'deleteElements' });
   });
 
   it('lets a host binding work while typing', () => {
@@ -396,9 +399,9 @@ describe('repeat', () => {
 
   it('repeats held arrows only', () => {
     expect(keymap(press('Shift+ArrowUp', 'apple', { repeat: true }))).toEqual({
-      type: 'nudge',
-      dx: 0,
-      dy: -10,
+      type: 'command',
+      name: 'moveBy',
+      args: { by: { x: 0, y: -10 }, grid: true },
     });
     for (const keys of ['Mod+Z', 'Delete', 'Mod+D', 'Mod+G'])
       expect(keymap(press(keys, 'apple', { repeat: true })), keys).toBeNull();
@@ -498,7 +501,10 @@ describe('changing the list', () => {
     const list = unbindKeys(DEFAULT_BINDINGS, 'Backspace');
     const keymap = createKeymap(list, opts);
     expect(keymap(event('Backspace'))).toBeNull();
-    expect(keymap(event('Delete'))).toEqual({ type: 'delete' });
+    expect(keymap(event('Delete'))).toEqual({
+      type: 'command',
+      name: 'deleteElements',
+    });
     // `Ctrl+Y` is `Mod+Y` off Apple platforms only.
     const off = unbindKeys(DEFAULT_BINDINGS, 'Ctrl+Y', 'other');
     expect(createKeymap(off, opts)(press('Mod+Y', 'other'))).toBeNull();

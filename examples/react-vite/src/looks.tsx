@@ -1,37 +1,20 @@
-// The looks page: one candidate look at a time, in three views, with a thin
-// bar of the page's own to switch look, view, mode and language. Everything
-// it shows is in the address (`?look=`, `view=`, `mode=`, `lang=`,
-// `sample=`, `bare=1`), so a link, a screenshot script and a person flipping
-// with the keys 1, 2, 3... all see the same page. Looks are found by
-// src/looks/registry.ts; see src/looks/types.ts for what a look is.
+// The looks page: one look of the drawing at a time, in two views (every
+// diagram type, and diagrams inside an article), with a thin bar of the
+// page's own to switch look, view, mode and language. Everything it shows
+// is in the address (`?look=`, `view=`, `mode=`, `lang=`, `bare=1`), so a
+// link, a screenshot script and a person flipping with the keys 1, 2, 3...
+// all see the same page. Looks are found by src/looks/registry.ts; see
+// src/looks/types.ts for what a look is.
 
 import '@drawsmith/core/theme.css';
 import '@drawsmith/core/fonts.css';
-import '@drawsmith/react/ui.css';
 import './looks.css';
 
-import { createDiagramStore } from '@drawsmith/core/edit';
-import { fromMermaid } from '@drawsmith/core/mermaid';
-import { pngFormat } from '@drawsmith/export/browser';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { Diagram } from '@drawsmith/react';
-import { type CanvasHandle, useThemeScope } from '@drawsmith/react/edit';
-import {
-  Editor,
-  ExportButton,
-  type ExportFormat,
-  Inspector,
-} from '@drawsmith/react/ui';
-import {
-  type CSSProperties,
-  StrictMode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useThemeScope } from '@drawsmith/react/edit';
+import { type CSSProperties, StrictMode, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { EDIT_SAMPLES } from './edit-samples';
-import { EDITOR_AR, UI_AR } from './kit-ar';
 import { LOOKS } from './looks/registry';
 import type { Look } from './looks/types';
 import {
@@ -42,18 +25,14 @@ import {
   WORDS,
 } from './looks-words';
 
-const VIEWS = ['editor', 'types', 'page'] as const;
+const VIEWS = ['types', 'page'] as const;
 type View = (typeof VIEWS)[number];
 type Mode = 'light' | 'dark';
 
 const VIEW_NAMES: Record<View, string> = {
-  editor: 'Editor',
   types: 'Diagram types',
   page: 'In a page',
 };
-
-/** The samples the editor view can open. */
-const EDITOR_SAMPLES = ['architecture', 'k8s', 'services-200', 'large'];
 
 /** What the page shows; the address holds all of it. */
 interface Shown {
@@ -61,7 +40,6 @@ interface Shown {
   view: View;
   mode: Mode;
   lang: Language;
-  sample: string;
   bare: boolean;
 }
 
@@ -69,13 +47,11 @@ function fromAddress(): Shown {
   const q = new URLSearchParams(window.location.search);
   const look = q.get('look');
   const view = q.get('view') as View | null;
-  const sample = q.get('sample');
   return {
     look: LOOKS.some(l => l.id === look) ? (look as string) : 'today',
-    view: view && VIEWS.includes(view) ? view : 'editor',
+    view: view && VIEWS.includes(view) ? view : 'types',
     mode: q.get('mode') === 'dark' ? 'dark' : 'light',
     lang: q.get('lang') === 'ar' ? 'ar' : 'en',
-    sample: sample && EDITOR_SAMPLES.includes(sample) ? sample : 'architecture',
     bare: q.get('bare') === '1',
   };
 }
@@ -86,48 +62,18 @@ function toAddress(s: Shown): string {
   q.set('view', s.view);
   q.set('mode', s.mode);
   q.set('lang', s.lang);
-  if (s.view === 'editor') q.set('sample', s.sample);
   if (s.bare) q.set('bare', '1');
   return `${window.location.pathname}?${q}`;
 }
 
-async function sampleDoc(id: string) {
-  const sample = EDIT_SAMPLES.find(s => s.id === id) ?? EDIT_SAMPLES[0];
-  if (!sample) throw new Error('no samples');
-  const text =
-    typeof sample.text === 'string' ? sample.text : await sample.text();
-  const read = fromMermaid(text);
-  if (read.status !== 'ok') throw new Error(`${sample.name} did not import`);
-  return read.doc;
-}
-
-/** The kit's export formats with a PNG of the selection, or of the whole
- *  diagram, added. */
-const PNG_FORMATS: Record<
-  Language,
-  (defaults: readonly ExportFormat[]) => ExportFormat[]
-> = {
-  en: d => [...d, pngFormat({ scale: 2, background: false })],
-  ar: d => [
-    ...d,
-    pngFormat({ scale: 2, background: false, label: 'صورة PNG' }),
-  ],
-};
-
-/** Whether a key went to something that takes typed text: a field, a
- *  dialog, or the canvas while something is selected, where a typed
- *  character starts its label. */
-function typedInto(target: EventTarget | null, selecting: boolean): boolean {
-  if (!(target instanceof Element)) return false;
-  if (
+/** Whether a key went to something that takes typed text. */
+function typedInto(target: EventTarget | null): boolean {
+  return (
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
     (target instanceof HTMLElement && target.isContentEditable)
-  )
-    return true;
-  if (target.closest('[role="dialog"], dialog')) return true;
-  return selecting && target.closest('.drawsmith-canvas') !== null;
+  );
 }
 
 /** The look's page values, as the custom properties looks.css reads. */
@@ -151,11 +97,7 @@ function pageStyle(look: Look): CSSProperties {
 function LooksPage() {
   const [shown, setShown] = useState<Shown>(fromAddress);
   const look = LOOKS.find(l => l.id === shown.look) ?? (LOOKS[0] as Look);
-  const [store] = useState(() => createDiagramStore());
-  const [loaded, setLoaded] = useState<string | null>(null);
-  const canvas = useRef<CanvasHandle | null>(null);
   const scope = useThemeScope(look.theme);
-  const words = WORDS[shown.lang];
   const update = (change: Partial<Shown>) =>
     setShown(s => ({ ...s, ...change }));
 
@@ -163,28 +105,12 @@ function LooksPage() {
     window.history.replaceState(null, '', toAddress(shown));
   }, [shown]);
 
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    sampleDoc(shown.sample).then(doc => {
-      if (!live) return;
-      store.load(doc);
-      setLoaded(shown.sample);
-    });
-    return () => {
-      live = false;
-    };
-  }, [shown.sample, store]);
-
-  // 1, 2, 3... choose a look wherever focus is, but in a field, a dialog
-  // or a canvas with a selection, so two looks can be flipped in place.
-  // The page listens before the canvas does, so on this page those keys
-  // are the page's (the editor's 1 for 100% among them).
+  // 1, 2, 3... choose a look wherever focus is, but in a field, so two
+  // looks can be flipped in place.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-      const selecting = store.getState().selection.length > 0;
-      if (!/^[1-9]$/.test(e.key) || typedInto(e.target, selecting)) return;
+      if (!/^[1-9]$/.test(e.key) || typedInto(e.target)) return;
       const chosen = LOOKS[Number(e.key) - 1];
       if (!chosen) return;
       e.preventDefault();
@@ -193,7 +119,7 @@ function LooksPage() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [store]);
+  }, []);
 
   useEffect(() => {
     document.title = `${look.name}: ${VIEW_NAMES[shown.view]} (Drawsmith looks)`;
@@ -203,16 +129,13 @@ function LooksPage() {
   useEffect(() => {
     Object.assign(window, {
       looksPage: {
-        store,
-        canvas,
         looks: LOOKS.map(l => l.id),
         theme: look.theme,
-        ready: () => ready(shown.view, loaded === shown.sample, canvas.current),
+        ready,
       },
     });
-  }, [store, look, shown.view, shown.sample, loaded]);
+  }, [look]);
 
-  const kit = look.kit ?? {};
   const arabic = shown.lang === 'ar';
 
   return (
@@ -236,48 +159,7 @@ function LooksPage() {
         style={pageStyle(look)}
       >
         {scope ? <style>{scope.css}</style> : null}
-        {shown.view === 'editor' ? (
-          <div className='looks-editor'>
-            <h1 className='looks-hidden'>{words.editorName}</h1>
-            <Editor
-              store={store}
-              ref={canvas}
-              theme={look.theme}
-              {...(look.transformScene
-                ? { transformScene: look.transformScene }
-                : {})}
-              {...(arabic ? { labels: EDITOR_AR, uiLabels: UI_AR } : {})}
-              {...(kit.className ? { className: kit.className } : {})}
-              {...(kit.toolbar ? { toolbar: kit.toolbar } : {})}
-              {...(kit.palette ? { palette: kit.palette } : {})}
-              inspector={
-                kit.inspector ?? (
-                  <Inspector
-                    {...(kit.colorPicker
-                      ? { colorPicker: kit.colorPicker }
-                      : {})}
-                  />
-                )
-              }
-              {...(kit.layers ? { layers: kit.layers } : {})}
-              {...(kit.minimap ? { minimap: kit.minimap } : {})}
-              {...(kit.zoomControls ? { zoomControls: kit.zoomControls } : {})}
-              {...(kit.contextMenu ? { contextMenu: kit.contextMenu } : {})}
-              {...(kit.commandPalette
-                ? { commandPalette: kit.commandPalette }
-                : {})}
-              {...(kit.importButton ? { importButton: kit.importButton } : {})}
-              exportButton={
-                kit.exportButton ?? (
-                  <ExportButton
-                    buttonClassName='drawsmith-ui-editor-export'
-                    formats={PNG_FORMATS[shown.lang]}
-                  />
-                )
-              }
-            />
-          </div>
-        ) : shown.view === 'types' ? (
+        {shown.view === 'types' ? (
           <Gallery look={look} lang={shown.lang} />
         ) : (
           <Article look={look} lang={shown.lang} />
@@ -288,11 +170,7 @@ function LooksPage() {
 }
 
 /** Whether everything in the view is drawn, in its look, with its fonts. */
-function ready(
-  view: View,
-  sampleLoaded: boolean,
-  canvas: CanvasHandle | null
-): boolean {
+function ready(): boolean {
   const stage = document.querySelector('.looks-stage');
   if (!stage || document.fonts.status !== 'loaded') return false;
   for (const el of stage.querySelectorAll('.drawsmith-view')) {
@@ -304,14 +182,7 @@ function ready(
     )
       return false;
   }
-  if (view !== 'editor') return true;
-  const session = canvas?.getSession();
-  return (
-    sampleLoaded &&
-    session?.getStatus() === 'ok' &&
-    session.getGeometry() !== null &&
-    !session.isBusy()
-  );
+  return true;
 }
 
 function Gallery(props: { look: Look; lang: Language }) {
@@ -445,21 +316,6 @@ function Bar(props: {
         ]}
         onChange={v => update({ lang: v as Language })}
       />
-      {shown.view === 'editor' ? (
-        <label className='looks-bar-field'>
-          <span>Sample</span>
-          <select
-            value={shown.sample}
-            onChange={e => update({ sample: e.target.value })}
-          >
-            {EDITOR_SAMPLES.map(id => (
-              <option key={id} value={id}>
-                {EDIT_SAMPLES.find(s => s.id === id)?.name ?? id}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       <span className='looks-bar-hint'>
         Keys 1 to {Math.min(LOOKS.length, 9)} switch looks
       </span>

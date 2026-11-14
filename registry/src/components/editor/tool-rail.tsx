@@ -3,6 +3,7 @@
 import {
   type NodeSpec,
   type ShapeOption,
+  useAbilities,
   useCommand,
   usePlace,
   useShapes,
@@ -149,6 +150,8 @@ export function RailItem({
   const { placing } = usePlace();
   const armed = placing?.shape === spec.shape;
   const handlers = usePlaceHandlers(spec, armed);
+  // A read-only editor adds nothing.
+  const { readOnly } = useAbilities();
   return (
     <BarButton
       label={label}
@@ -157,8 +160,9 @@ export function RailItem({
       data-armed={armed ? '' : undefined}
       className={cn('h-9 w-[38px] touch-none', className)}
       icon={icon}
+      enabled={!readOnly}
       {...data}
-      {...handlers}
+      {...(readOnly ? {} : handlers)}
     />
   );
 }
@@ -190,7 +194,8 @@ function RailShape({
 }
 
 /** One tool, pressed while it is the tool in force. Pressing a connect
- *  tool that is on gives the pointer back to select. */
+ *  tool that is on gives the pointer back to select. The connect tools are
+ *  off while the editor keeps a person from connecting. */
 function RailTool({
   name,
   icon,
@@ -199,6 +204,7 @@ function RailTool({
   icon: React.ReactNode;
 }): React.JSX.Element | null {
   const { tool, setTool, tools } = useTool();
+  const { connect } = useAbilities();
   const info = tools.find(t => t.name === name);
   if (!info) return null;
   const on = tool === name;
@@ -210,6 +216,7 @@ function RailTool({
       pressed={on}
       className='h-9 w-[38px]'
       icon={icon}
+      enabled={name === 'select' || connect}
       onClick={() => setTool(on && name !== 'select' ? 'select' : name)}
     />
   );
@@ -264,6 +271,7 @@ function MoreShapes({
   const at = Math.min(active, Math.max(order.length - 1, 0));
   const optionId = (name: string) => `${id}-${name}`;
   const { add } = usePlace();
+  const { readOnly } = useAbilities();
 
   React.useEffect(() => {
     const shape = order[at];
@@ -275,7 +283,7 @@ function MoreShapes({
 
   return (
     <Popover
-      open={open}
+      open={open && !readOnly}
       onOpenChange={next => {
         setOpen(next);
         if (next) {
@@ -291,6 +299,7 @@ function MoreShapes({
           tooltip='beside'
           className='h-9 w-[38px]'
           icon={<MoreIcon />}
+          enabled={!readOnly}
         />
       </PopoverTrigger>
       <PopoverContent

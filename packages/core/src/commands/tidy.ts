@@ -15,6 +15,7 @@ import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import type { Box } from './geometry';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
+import { allows } from './policy';
 import { straighten, type TidyBox } from './straighten';
 import type { Command, CommandContext, CommandResult } from './types';
 
@@ -286,13 +287,14 @@ export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
 
 /** Whether a tidy of the whole diagram (`whole`) or of the selection (or
  *  `ids`) has anything it may move, without working out where: for a
- *  control to say whether it is enabled. */
+ *  control to say whether it is enabled. False while the policy keeps
+ *  things from moving. */
 export function canTidy(
   ctx: CommandContext,
   whole: boolean,
   ids?: readonly Id[]
 ): boolean {
-  if (placedByLayout(ctx.doc)) return false;
+  if (placedByLayout(ctx.doc) || !allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
   let free = 0;
   for (const n of ctx.doc.nodes) {

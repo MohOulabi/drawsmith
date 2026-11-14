@@ -75,15 +75,18 @@ An SVG drawn as an image cannot see the page's stylesheets or web fonts, and loa
 
 Emoji come from the reader's system in a page, in colour, as the canvas draws them.
 
-### In the kit's export dialog
+### In an editor's export dialog
 
-`pngFormat(options)` makes a format for the export dialog of `@drawsmith/react/ui`. The kit does not import this package; you pass the format in:
+`pngFormat(options)` makes a format for the export dialog of Lineweight's editor (the design system's, copied from the repository's shadcn registry). The editor does not depend on this package; you pass the format in through `exportFormats`:
 
 ```tsx
 import { pngFormat } from '@drawsmith/export/browser';
-import { ExportButton } from '@drawsmith/react/ui';
+import { Editor } from '@/components/editor/editor';
 
-<ExportButton formats={d => [...d, pngFormat({ scale: 2, background: false })]} />;
+<Editor
+  defaultDoc={doc}
+  exportFormats={d => [...d, pngFormat({ scale: 2, background: false })]}
+/>;
 ```
 
 It draws the canvas's scene in the colours the canvas draws with, unless `colorMode` says otherwise: the selection when anything is selected, else the whole diagram (`of: 'selection'` or `'diagram'` to choose), with `margin` diagram units round a selection. `label`, `id` and `emptyMessage` (what it says when there is nothing to draw) take your own words.

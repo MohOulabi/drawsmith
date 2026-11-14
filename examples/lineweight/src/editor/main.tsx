@@ -4,9 +4,17 @@ import '@drawsmith/core/fonts.css';
 import '@fontsource-variable/fustat';
 import '@fontsource/cascadia-mono/400.css';
 import '../gallery.css';
+import { fontFaceCss } from '@drawsmith/core/font-set';
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { EDITOR_FONTS } from './fonts/set';
 import { EditorPage } from './page';
+
+// The page's own fonts, which the editor measures with: a page places
+// their rules itself.
+const faces = document.createElement('style');
+faces.textContent = fontFaceCss(EDITOR_FONTS);
+document.head.append(faces);
 
 const element = document.getElementById('root');
 if (!element) throw new Error('no #root element');

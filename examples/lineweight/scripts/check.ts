@@ -502,6 +502,89 @@ try {
       after > before,
       `${before} to ${after}`
     );
+
+    // The colour picker: its area and hue grow with the key towards the
+    // end of the line, a run of keys and a drag are each one change, and
+    // a hex typed is set on Enter.
+    const picker = '#try-picker';
+    const nowOf = () =>
+      browser.evaluate<number>(
+        "Number(document.activeElement.getAttribute('aria-valuenow'))"
+      );
+    const changes = () =>
+      browser.evaluate<number>(
+        "Number(document.querySelector('#try-picker-steps').dataset.count)"
+      );
+    const changes0 = await changes();
+    await focus(`${picker} [data-slot=colour-area]`);
+    const s0 = await nowOf();
+    for (let i = 0; i < 4; i++) await press(back);
+    const s1 = await nowOf();
+    await focus(`${picker} [data-slot=colour-hue]`);
+    const h0 = await nowOf();
+    await press(next);
+    const h1 = await nowOf();
+    const changes1 = await changes();
+    const area = await browser.evaluate<{ x: number; y: number; w: number }>(
+      `(() => { const r = document.querySelector('${picker} [data-slot=colour-area]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; })()`
+    );
+    const from = { x: area.x + area.w * 0.2, y: area.y + 20 };
+    await browser.mouse('move', from);
+    await browser.mouse('down', from, { clickCount: 1 });
+    for (let i = 1; i <= 12; i++) {
+      await browser.mouse(
+        'move',
+        { x: from.x + area.w * 0.05 * i, y: from.y + 4 * i },
+        { pressed: true }
+      );
+      await Bun.sleep(16);
+    }
+    await browser.mouse(
+      'up',
+      { x: from.x + area.w * 0.6, y: from.y + 48 },
+      { clickCount: 1 }
+    );
+    await Bun.sleep(100);
+    const changes2 = await changes();
+    await focus(`${picker} [data-slot=colour-hex]`);
+    await browser.evaluate('document.activeElement.select()');
+    await browser.insertText('#2F6');
+    await press(KEYS.Enter);
+    const typed = await browser.evaluate<string>(
+      `document.querySelector('${picker} [data-slot=colour-hex]').value`
+    );
+    await browser.evaluate('document.activeElement.select()');
+    await browser.insertText('not a colour');
+    await press(KEYS.Enter);
+    const refused = await browser.evaluate<string | null>(
+      "document.activeElement.getAttribute('aria-invalid')"
+    );
+    await press(KEYS.Escape);
+    const putBack = await browser.evaluate<string>(
+      'document.activeElement.value'
+    );
+    check(
+      `${tag}: the colour picker's area and hue grow with ${next.key}, a run of keys and a drag are one change each, and a hex is typed, refused when it is not one, and put back by Escape`,
+      s1 < s0 &&
+        h1 > h0 &&
+        changes1 - changes0 === 2 &&
+        changes2 - changes1 === 1 &&
+        typed === '#22ff66' &&
+        refused === 'true' &&
+        putBack === '#22ff66',
+      JSON.stringify({
+        s0,
+        s1,
+        h0,
+        h1,
+        changes0,
+        changes1,
+        changes2,
+        typed,
+        refused,
+        putBack,
+      })
+    );
     check(
       `${tag}: no console errors or warnings while driven`,
       browser.errors.length === 0,

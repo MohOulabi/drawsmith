@@ -393,7 +393,8 @@ export class DocRouting {
     slots: Map<Id, LabelSlot[]>,
     only?: ReadonlySet<Id>,
     taken: readonly Rect[] = [],
-    onLine = false
+    onLine = false,
+    keep?: ReadonlyMap<Id, Point>
   ): void {
     const middle = new Map<Id, Size>();
     for (const [id, l] of this.labels) if (l.label) middle.set(id, l.label);
@@ -411,6 +412,7 @@ export class DocRouting {
       slots: roundedSlots,
       ...(only ? { only } : {}),
       onLine,
+      ...(keep ? { keep } : {}),
     };
     placeLabels(
       { nodes: this.nodes, groups: this.frames, edges: paths },

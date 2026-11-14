@@ -1,14 +1,14 @@
 // The workflow builder: the registry's whole editor, given the steps'
-// shapes and cards, the connection rule, a rail and an inspector of the
+// shapes and cards, which lines it allows (canConnect), a rail and an inspector of the
 // page's own, the problems and the run log beside the element list, and
 // Open, Save, Auto layout and Run in the bar. Everything about workflows
 // lives in ./workflow; this file only puts the parts in their places.
 
 import type { DiagramDoc } from '@drawsmith/core';
-import type { DiagramStore } from '@drawsmith/core/edit';
+import type { CanConnect, DiagramStore } from '@drawsmith/core/edit';
+import { createTheme } from '@drawsmith/core/svg';
 import type { RenderNode } from '@drawsmith/react';
 import {
-  type ConnectionRule,
   type EditorSession,
   useDiagramStore,
   useEditorSession,
@@ -18,6 +18,7 @@ import { Editor } from '@/components/editor/editor';
 import { ElementList } from '@/components/editor/element-list';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import {
   FileButtons,
   ProblemList,
@@ -28,12 +29,17 @@ import {
 import { StepCard } from './ui/step-card';
 import { StepInspector } from './ui/step-inspector';
 import { type Lang, WORDS } from './words';
-import { workflowRule } from './workflow/connections';
+import { workflowCanConnect } from './workflow/connections';
 import { kindOf, stepShapes } from './workflow/kinds';
 import { createRunner, type Runner } from './workflow/run';
 import { largeWorkflow, sampleWorkflow } from './workflow/sample';
+import { RUN_MARKS } from './workflow/states';
 
 const QUERY = new URLSearchParams(location.search);
+
+/** Lineweight, with the run's states as marks: the canvas and every
+ *  picture exported from it draw them alike. */
+const THEME = createTheme({ marks: RUN_MARKS }, LINEWEIGHT_THEME);
 const LANG: Lang = QUERY.get('lang') === 'ar' ? 'ar' : 'en';
 const RTL = LANG === 'ar';
 
@@ -70,8 +76,8 @@ export function WorkflowPage(): React.JSX.Element {
   const [runner] = React.useState(createRunner);
   const [seed, setSeed] = React.useState(1);
   const [said, say] = React.useState('');
-  const rule = React.useMemo<ConnectionRule>(
-    () => workflowRule(words.reasons),
+  const canConnect = React.useMemo<CanConnect>(
+    () => workflowCanConnect(words.reasons),
     [words]
   );
   // Each step is a card; anything else is drawn as the editor draws it.
@@ -91,7 +97,8 @@ export function WorkflowPage(): React.JSX.Element {
         dir={RTL ? 'rtl' : 'ltr'}
         {...(RTL ? { labels: EDITOR_AR, editorLabels: EDITOR_LABELS_AR } : {})}
         shapes={shapes}
-        connectionRule={rule}
+        theme={THEME}
+        canConnect={canConnect}
         renderNode={renderNode}
         fileName={words.fileName}
         exportFileName='workflow'

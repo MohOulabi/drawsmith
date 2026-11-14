@@ -41,20 +41,21 @@ import {
   autoLayout,
   autoLayoutRequest,
   autoLayoutSelection,
+  type CanConnect,
   type Command,
   type CommandRegistry,
   commandRegistry,
   connectedSelection,
-  connectSelected,
   contextFor,
   type DiagramStore,
-  deleteElements,
-  editorGrid,
+  type EditPolicy,
   elementStyle,
   type Gesture,
   lookup,
   moveBy,
   type Op,
+  policyAllows,
+  policyRefusal,
   type ReplaceOp,
   type StylePatch,
   styleSelection,
@@ -77,6 +78,7 @@ import {
   DEFAULT_THEME,
   type Measured,
   type MeasureOptions,
+  markScene,
   measure,
   type Scene,
   type SceneTransform,
@@ -102,11 +104,7 @@ import {
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
 import { carryPath, labeled, straightPath, throughPath } from './carry';
-import {
-  askRule,
-  type ConnectionRefusal,
-  type ConnectionRule,
-} from './connection-rule';
+import type { ConnectionRefusal } from './connection-refusal';
 import type { ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
@@ -151,9 +149,10 @@ import { boxesOf, type WalkMove, walkSelection } from './walk';
 
 /** Options of `createEditor`: the parts every editing consumer takes
  *  (see `EditorParts`; `theme`, `fontSet`, `transformScene` and the parts
- *  in `SessionParts` can be changed later, in place), and the session's
- *  own. */
-export interface EditorOptions extends EditorParts {
+ *  in `SessionParts` can be changed later, in place), what a person may
+ *  do (see `EditPolicy`: given here, it is written into the store, which
+ *  holds it; absent, the store's stands), and the session's own. */
+export interface EditorOptions extends EditorParts, EditPolicy {
   /** The document and its history. */
   store: DiagramStore;
   /** Measures label text. Absent: the default font tables, loaded on
@@ -179,15 +178,12 @@ export interface EditorOptions extends EditorParts {
   routeLimit?: number;
   /** What the editor says. Absent: the English defaults. */
   labels?: Labels;
-  /** Whether the text of an element may be edited where it is drawn. False
-   *  for an element whose label the host's own content replaces: there is
-   *  no drawn label to put a field over. Absent: every element's may. */
+  /** Whether the text of an element may be edited where it is drawn:
+   *  false for an element whose label the canvas's own content layer
+   *  replaced, since there is no drawn label to put a field over. It only
+   *  ever says no; `abilities.editText` is what a host gives.
+   *  @internal */
   textEditable?: (id: Id) => boolean;
-  /** Which connections the interface may make: asked while an edge is
-   *  dragged, on its drop, when an end is moved and by `connectSelected`;
-   *  see `ConnectionRule`. Ops the host applies itself are not asked
-   *  about. Absent: every connection, at no cost. */
-  connectionRule?: ConnectionRule | undefined;
 }
 
 /** A request for a context menu, for a host to draw one. */
@@ -227,6 +223,12 @@ export interface EditorSession {
   /** The scene to draw. A new object whenever anything in it changes;
    *  items that did not change are the same objects as before. */
   getScene(): Scene | null;
+  /** The picture an export draws: the scene `getScene` gives with the
+   *  current marks drawn into it in the theme's styles (see `markScene`
+   *  in `@drawsmith/core/svg`), so a picture made during a run shows the
+   *  state the person sees, as a still drawing. The scene itself when
+   *  nothing marked is styled. */
+  getMarkedScene(): Scene | null;
   /** Where everything is drawn, as the scene was built from it. */
   getGeometry(): Geometry | null;
   /** What to draw over the scene. */
@@ -318,12 +320,13 @@ export interface EditorSession {
   /** True once `copyStyle` has kept a style, which `pasteStyle` can
    *  give the selection. */
   hasCopiedStyle(): boolean;
-  /** Gives the session another connection rule (undefined: none). */
-  setConnectionRule(rule: ConnectionRule | undefined): void;
-  /** The last connection the rule refused at a drop or for
-   *  `connectSelected`, until the next press or connection; listeners are
-   *  told when it changes. */
-  getRefusal(): ConnectionRefusal | null;
+  /** Gives the store another `canConnect` (undefined: none), keeping the
+   *  rest of its policy. */
+  setCanConnect(canConnect: CanConnect | undefined): void;
+  /** The last connection `canConnect` refused at a drop or for a command,
+   *  until the next press or connection; listeners are told when it
+   *  changes. */
+  getConnectionRefusal(): ConnectionRefusal | null;
   /** The host's marks on drawn elements, which the canvas draws as
    *  `data-drawsmith-mark` without building the scene again. */
   readonly marks: MarkStore;
@@ -620,8 +623,18 @@ export function createEditor(
       ? keyedTheme(givenTheme ?? DEFAULT_THEME, fontSet)
       : givenTheme;
   let theme = themeOf();
-  let rule = options.connectionRule;
   let refusal: ConnectionRefusal | null = null;
+  // What a person may do is the store's; given here, it is written there.
+  if (
+    options.abilities !== undefined ||
+    options.readOnly !== undefined ||
+    options.canConnect !== undefined
+  )
+    store.setPolicy({
+      abilities: options.abilities,
+      readOnly: options.readOnly,
+      canConnect: options.canConnect,
+    });
   const givenMarks = options.marks;
   const marks =
     givenMarks && isMarkStore(givenMarks) ? givenMarks : createMarks();
@@ -898,7 +911,8 @@ export function createEditor(
       takePaths(paths);
       flush();
     },
-    rule: () => rule,
+    canConnect: () => store.getState().policy.canConnect,
+    allows: ability => policyAllows(store.getState().policy, ability),
     refuse,
   };
 
@@ -2158,16 +2172,25 @@ export function createEditor(
   function onKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented || destroyed) return;
     const action = keymap(e);
+    const nudging = isNudge(action);
     // A key may open a text field over what was just moved; arrows only
     // move it again.
-    if (action?.type !== 'nudge') tidyNow();
+    if (!nudging) tidyNow();
     if (offerKey(e, true)) return;
     if (action) {
       // A chord bound to a command is the editor's even when the command
-      // has nothing to do now; the others fall through when they do
-      // nothing, so an arrow with nothing selected pans.
-      // So is a walk, so Alt with an arrow never goes back a page.
-      if (perform(action) || action.type === 'command' || WALKS[action.type])
+      // has nothing to do now, except a nudge, which falls through when it
+      // moves nothing, so an arrow with nothing selected pans; the session's
+      // own actions fall through too, but for undo and redo, which are the
+      // editor's whatever the history holds. A walk is the editor's always,
+      // so Alt with an arrow never goes back a page.
+      if (
+        perform(action, true) ||
+        (action.type === 'command' && !nudging) ||
+        action.type === 'undo' ||
+        action.type === 'redo' ||
+        WALKS[action.type]
+      )
         e.preventDefault();
     } else if (e.repeat && !isEditableTarget(e.target) && keymap.find?.(e))
       e.preventDefault();
@@ -2183,37 +2206,42 @@ export function createEditor(
     commitNudge();
   }
 
-  function nudgeBy(dx: number, dy: number): boolean {
+  /** Whether a key runs `moveBy`: a nudge, which a run of presses makes
+   *  one undo step of. */
+  function isNudge(action: EditorAction | null): boolean {
+    return (
+      action?.type === 'command' && commands.get(action.name)?.run === moveBy
+    );
+  }
+
+  /** Runs `moveBy` as one press of a run of nudges, which ends as one
+   *  undo step once the keys rest. */
+  function nudgeWith(args: unknown): boolean {
     if (!picture?.editable || press) return false;
     if (store.getState().selection.length === 0) return false;
     if (!nudge) {
       ensureRouter();
       nudge = { gesture: store.gesture(), timer: 0 };
     }
-    runMine(nudge.gesture, moveBy, { by: { x: dx, y: dy } });
+    runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
     settleMoves();
     win.clearTimeout(nudge.timer);
     nudge.timer = win.setTimeout(commitNudge, NUDGE_RUN_MS);
     return true;
   }
 
-  function perform(action: EditorAction): boolean {
+  /** Does what `action` asks; `fromKey` when a key asked, so a run of
+   *  arrow keys moving the selection is one undo step. */
+  function perform(action: EditorAction, fromKey = false): boolean {
     if (destroyed) return false;
     const st = store.getState();
     switch (action.type) {
-      case 'delete':
-        if (st.selection.length === 0) return false;
-        commitNudge();
-        store.run(deleteElements, {});
-        return true;
       case 'undo':
         commitNudge();
-        store.undo();
-        return true;
+        return store.undo();
       case 'redo':
         commitNudge();
-        store.redo();
-        return true;
+        return store.redo();
       case 'selectAll':
         commitNudge();
         store.selectAll();
@@ -2231,19 +2259,31 @@ export function createEditor(
         if (st.selection.length === 0 && st.entered === null) return false;
         store.clearSelection();
         return true;
-      case 'nudge': {
-        // With the grid shown, an arrow moves by one cell.
-        const grid = editorGrid(st.doc);
-        const step = grid.style === 'none' ? 1 : grid.size;
-        return nudgeBy(action.dx * step, action.dy * step);
-      }
       case 'contextMenu':
         return keyMenu();
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
-        commitNudge();
         const args = withBoxes(action.args ?? NO_ARGS);
+        // The policy is asked first, so nothing starts that it refuses (a
+        // run of nudges, an auto layout), and a connection it refuses says
+        // why.
+        const no = policyRefusal(
+          contextFor(st.doc, {
+            selection: st.selection,
+            entered: st.entered,
+            policy: st.policy,
+          }),
+          entry.run,
+          args
+        );
+        if (no) {
+          if (no.by === 'canConnect')
+            refuse({ from: no.from, to: no.to, reason: no.reason });
+          return false;
+        }
+        if (entry.run === moveBy && fromKey) return nudgeWith(args);
+        commitNudge();
         if (
           (entry.run === autoLayout || entry.run === autoLayoutSelection) &&
           !(args as AutoLayoutArgs).places
@@ -2254,30 +2294,6 @@ export function createEditor(
           );
         if (entry.run === tidy || entry.run === tidySelection)
           return runTidy(entry.run as Command<TidyArgs>, args);
-        // Connecting two selected nodes asks the host's rule first, with
-        // the ports the command would record.
-        const [from, to] = st.selection;
-        if (
-          entry.run === connectSelected &&
-          rule &&
-          from &&
-          to &&
-          st.selection.length === 2 &&
-          lookup(st.doc, from)?.kind === 'node' &&
-          lookup(st.doc, to)?.kind === 'node'
-        ) {
-          const e = (args as { edge?: { fromPort?: string; toPort?: string } })
-            .edge;
-          const q = {
-            from: { id: from, port: e?.fromPort },
-            to: { id: to, port: e?.toPort },
-          };
-          const said = askRule(rule, { ...q, dragging: 'to', doc: st.doc });
-          if (said !== true) {
-            refuse({ ...q, reason: said || undefined });
-            return false;
-          }
-        }
         const out = store.run(entry.run as Command<unknown>, args, {
           command: action.name,
         });
@@ -2602,15 +2618,21 @@ export function createEditor(
     redraw();
   }
 
+  function getScene(): Scene | null {
+    let scene = picture?.shown() ?? null;
+    for (const g of gestures) if (scene && g.scene) scene = g.scene(scene);
+    return scene;
+  }
+
   return {
     store,
     viewport,
     getStatus: () => status,
     getError: () => error,
-    getScene: () => {
-      let scene = picture?.shown() ?? null;
-      for (const g of gestures) if (scene && g.scene) scene = g.scene(scene);
-      return scene;
+    getScene,
+    getMarkedScene: () => {
+      const scene = getScene();
+      return scene && markScene(scene, marks, theme);
     },
     getGeometry: () => picture?.geometry ?? null,
     getOverlay: () => overlay,
@@ -2764,10 +2786,10 @@ export function createEditor(
     isBusy: () => autoAbort !== null,
     getGlide: () => glide,
     hasCopiedStyle: () => copiedStyle !== null,
-    setConnectionRule(next) {
-      rule = next;
+    setCanConnect(canConnect) {
+      store.setPolicy({ ...store.getState().policy, canConnect });
     },
-    getRefusal: () => refusal,
+    getConnectionRefusal: () => refusal,
     marks,
     setMarks: next => marks.set(next),
   };

@@ -434,8 +434,7 @@ try {
     );
   }
 
-  // The menu, the bar, the palette and the lists, as the old kit's tests
-  // held them.
+  // The menu, the bar, the palette and the lists.
   console.log('\n-- menus, bar and lists');
   await browser.grantClipboard?.();
   await page.load('');

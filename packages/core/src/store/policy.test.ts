@@ -1,0 +1,411 @@
+import { describe, expect, it } from 'vitest';
+
+import { mulberry32, pick, type Rand, validDoc } from '../coerce/test-docs';
+import { contextFor } from '../commands/model';
+import {
+  ABILITIES,
+  ABILITY_COMMANDS,
+  type Abilities,
+  type Ability,
+  abilitiesOf,
+  type CanConnectQuestion,
+  type EditPolicy,
+} from '../commands/policy';
+import { doc } from '../commands/test-commands';
+import type { Command } from '../commands/types';
+import type { DiagramDoc, Id } from '../model/types';
+import { applyOps } from '../ops/apply';
+import { BUILTIN_COMMANDS } from '../parts/commands';
+import { policyRefusal, runUnderPolicy } from './gate';
+import { createDiagramStore } from './store';
+
+/* The editor's policy over every built-in command: each switch turns off
+   exactly the commands its table lists, read-only turns off every one,
+   `ignorePolicy` steps round both, and a program's ops still apply. */
+
+const PICTURE = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40, label: 'A' },
+    { id: 'b', x: 200, y: 0, w: 100, h: 40, label: 'B' },
+    { id: 'c', x: 400, y: 10, w: 100, h: 40, label: 'C', group: 'g' },
+    {
+      id: 'k',
+      x: 10,
+      y: 200,
+      w: 120,
+      h: 80,
+      label: 'K',
+      compartments: [['field'], ['method()']],
+    },
+  ],
+  edges: [
+    {
+      id: 'e',
+      from: 'a',
+      to: 'b',
+      label: 'go',
+      waypoints: [{ x: 150, y: 100 }],
+    },
+  ],
+  groups: [{ id: 'g', label: 'G', x: 380, y: -20, w: 160, h: 100 }],
+});
+
+const SEQUENCE = doc({
+  kind: 'sequence',
+  nodes: [
+    { id: 'p', shape: 'lifeline', label: 'P' },
+    { id: 'q', shape: 'lifeline', label: 'Q' },
+  ],
+  edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 }],
+});
+
+const CROOKED = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+    { id: 'b', x: 200, y: 3, w: 100, h: 40 },
+  ],
+});
+
+interface Sample {
+  doc?: DiagramDoc;
+  selection?: readonly Id[];
+  args: unknown;
+}
+
+/** A call of each built-in command that changes its document while
+ *  everything is allowed. */
+const SAMPLES: Record<string, Sample> = {
+  addNode: { args: { node: { label: 'New' } } },
+  addRow: { args: { id: 'k', section: 0, row: 0, text: 'more' } },
+  addWaypoint: { args: { id: 'e', index: 0, at: { x: 160, y: 100 } } },
+  align: { args: { ids: ['a', 'k'], edge: 'right' } },
+  autoLayout: { args: { places: { a: { x: 5, y: 5 } } } },
+  autoLayoutSelection: {
+    args: { ids: ['a', 'b'], places: { a: { x: 5, y: 5 }, b: { x: 9, y: 9 } } },
+  },
+  bringForward: { args: { ids: ['a'] } },
+  bringToFront: { args: { ids: ['a'] } },
+  clearWaypoints: { args: { ids: ['e'] } },
+  connect: { args: { from: 'a', to: 'k' } },
+  connectSelected: { selection: ['b', 'k'], args: {} },
+  deleteElements: { args: { ids: ['a'] } },
+  distribute: { args: { ids: ['a', 'b', 'k'], axis: 'h' } },
+  duplicate: { args: { ids: ['a'] } },
+  frameSelection: { args: { ids: ['a', 'b'] } },
+  group: { args: { ids: ['a', 'b'] } },
+  insertTemplate: {
+    args: { template: doc({ nodes: [{ id: 't', label: 'T' }] }) },
+  },
+  moveBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
+  moveGroup: { args: { id: 'g', over: 'a' } },
+  moveLayer: { args: { id: 'a', dir: 'up' } },
+  moveWaypoint: { args: { id: 'e', index: 0, at: { x: 150, y: 120 } } },
+  paste: {
+    args: {
+      elements: { nodes: [{ id: 'p1', label: 'P' }], edges: [], groups: [] },
+    },
+  },
+  patch: { args: { id: 'a', set: { name: 'First' } } },
+  reconnect: { args: { id: 'e', end: 'to', target: 'k' } },
+  relabel: { args: { id: 'a', label: 'Z' } },
+  removeRow: { args: { id: 'k', section: 0, row: 0 } },
+  removeWaypoint: { args: { id: 'e', index: 0 } },
+  renameGroup: { args: { id: 'g', label: 'H' } },
+  reorderLayer: { args: { id: 'a', over: 'b' } },
+  resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
+  sendBackward: { args: { ids: ['b'] } },
+  sendToBack: { args: { ids: ['b'] } },
+  setBackground: { args: { color: '#ff0000' } },
+  setCollapsed: { args: { ids: ['g'], collapsed: true } },
+  setDirection: { args: { direction: 'LR' } },
+  setGrid: { args: { grid: 'dots' } },
+  setGridSize: { args: { size: 20 } },
+  setGroup: { args: { ids: ['a'], group: 'g' } },
+  setHidden: { args: { ids: ['a'] } },
+  setLayout: { args: { layout: 'radial' } },
+  setLocked: { args: { ids: ['a'] } },
+  setMessageY: { doc: SEQUENCE, args: { id: 'm', y: 80 } },
+  setRow: { args: { id: 'k', section: 0, row: 0, text: 'renamed' } },
+  setWaypoints: { args: { id: 'e', waypoints: [{ x: 1, y: 2 }] } },
+  styleSelection: { args: { ids: ['a'], style: { color: 'red' } } },
+  tidy: { doc: CROOKED, args: {} },
+  tidySelection: { doc: CROOKED, selection: ['a', 'b'], args: {} },
+  toggleGrid: { args: {} },
+  ungroup: { args: { ids: ['g'] } },
+};
+
+const NAMES = Object.keys(BUILTIN_COMMANDS);
+
+function command(name: string): Command<unknown> {
+  return BUILTIN_COMMANDS[name] as Command<unknown>;
+}
+
+/** Whether the sample of `name` changes its document under `policy`, as a
+ *  pure command run and through a store, which must agree. */
+function changes(
+  name: string,
+  policy: EditPolicy,
+  ignorePolicy = false
+): boolean {
+  const s = SAMPLES[name] as Sample;
+  const before = s.doc ?? PICTURE;
+  const ctx = contextFor(before, {
+    selection: s.selection ?? [],
+    policy,
+    ignorePolicy,
+  });
+  const pure = runUnderPolicy(ctx, command(name), s.args).ops.length > 0;
+  const store = createDiagramStore({ doc: before, ...policy });
+  store.select(s.selection ?? []);
+  const out = store.run(command(name), s.args, { ignorePolicy });
+  expect(out.ok).toBe(true);
+  const stored = out.ok && out.changed;
+  expect(stored).toBe(pure);
+  return pure;
+}
+
+function off(ability: Ability): Abilities {
+  return { [ability]: false };
+}
+
+const GOVERNED = new Set(ABILITIES.flatMap(a => ABILITY_COMMANDS[a]));
+
+describe('the policy over every built-in command', () => {
+  it('has a sample for every built-in command, and the table names only built-ins', () => {
+    expect(Object.keys(SAMPLES).sort()).toEqual([...NAMES].sort());
+    for (const name of GOVERNED) expect(NAMES).toContain(name);
+    // No command is governed by two switches.
+    expect(GOVERNED.size).toBe(
+      ABILITIES.reduce((n, a) => n + ABILITY_COMMANDS[a].length, 0)
+    );
+  });
+
+  it('lets every sample change its document with everything allowed', () => {
+    for (const name of NAMES)
+      expect([name, changes(name, {})]).toEqual([name, true]);
+  });
+
+  for (const ability of ABILITIES)
+    it(`turns off exactly what ${ability} governs`, () => {
+      const listed = new Set(ABILITY_COMMANDS[ability]);
+      for (const name of NAMES)
+        expect([name, changes(name, { abilities: off(ability) })]).toEqual([
+          name,
+          !listed.has(name),
+        ]);
+    });
+
+  it('turns off every governed command with every switch off', () => {
+    const none: Abilities = Object.fromEntries(ABILITIES.map(a => [a, false]));
+    for (const name of NAMES)
+      expect([name, changes(name, { abilities: none })]).toEqual([
+        name,
+        !GOVERNED.has(name),
+      ]);
+  });
+
+  it('turns off every command when read-only, and ignorePolicy steps round it', () => {
+    for (const name of NAMES) {
+      expect([name, changes(name, { readOnly: true })]).toEqual([name, false]);
+      expect([name, changes(name, { readOnly: true }, true)]).toEqual([
+        name,
+        true,
+      ]);
+    }
+  });
+
+  it('governs patch field by field', () => {
+    const run = (set: Record<string, unknown>, abilities: Abilities) =>
+      runUnderPolicy(
+        contextFor(PICTURE, { policy: { abilities } }),
+        command('patch'),
+        { id: 'a', set }
+      ).ops.length > 0;
+    expect(run({ x: 3 }, off('move'))).toBe(false);
+    expect(run({ w: 3 }, off('resize'))).toBe(false);
+    expect(run({ label: 'Q' }, off('editText'))).toBe(false);
+    expect(run({ name: 'Q' }, off('editText'))).toBe(true);
+    expect(run({ x: 3 }, off('editText'))).toBe(true);
+  });
+
+  it('asks canConnect about connect, reconnect and connectSelected', () => {
+    const asked: CanConnectQuestion[] = [];
+    const canConnect = (q: CanConnectQuestion) => {
+      asked.push(q);
+      return { allowed: false, reason: 'not here' };
+    };
+    for (const name of ['connect', 'reconnect', 'connectSelected'])
+      expect(changes(name, { canConnect })).toBe(false);
+    expect(asked.map(q => [q.from.id, q.to.id, q.dragging])).toEqual([
+      ['a', 'k', 'to'],
+      ['a', 'k', 'to'],
+      ['a', 'k', 'to'],
+      ['a', 'k', 'to'],
+      ['b', 'k', 'to'],
+      ['b', 'k', 'to'],
+    ]);
+    const ctx = contextFor(PICTURE, { policy: { canConnect } });
+    expect(
+      policyRefusal(ctx, command('connect'), { from: 'a', to: 'b' })
+    ).toEqual({
+      by: 'canConnect',
+      from: { id: 'a', port: undefined },
+      to: { id: 'b', port: undefined },
+      reason: 'not here',
+    });
+    // Saying yes lets them through; a function that throws counts as yes.
+    expect(changes('connect', { canConnect: () => true })).toBe(true);
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      expect(
+        changes('connect', {
+          canConnect: () => {
+            throw new Error('broken');
+          },
+        })
+      ).toBe(true);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  it('keeps locks as they were with every switch on', () => {
+    const locked = doc({
+      ...PICTURE,
+      nodes: PICTURE.nodes.map(n =>
+        n.id === 'a' ? { ...n, locked: true } : n
+      ),
+    });
+    const store = createDiagramStore({ doc: locked });
+    expect(
+      store.run(command('moveBy'), { ids: ['a'], by: { x: 1, y: 0 } })
+    ).toMatchObject({ changed: false });
+    expect(
+      store.run(
+        command('moveBy'),
+        { ids: ['a'], by: { x: 1, y: 0 } },
+        {
+          ignorePolicy: true,
+        }
+      )
+    ).toMatchObject({ changed: true });
+  });
+});
+
+describe('the store holds the policy', () => {
+  it('takes it at creation and changes it in place, telling listeners', () => {
+    const store = createDiagramStore({ doc: PICTURE, abilities: off('move') });
+    expect(abilitiesOf(store.getState().policy).move).toBe(false);
+    let told = 0;
+    store.subscribe(() => told++);
+    const was = store.getState().policy;
+    store.setPolicy({ abilities: { move: false, resize: true } });
+    expect(told).toBe(0);
+    expect(store.getState().policy).toBe(was);
+    store.setPolicy({});
+    expect(told).toBe(1);
+    expect(abilitiesOf(store.getState().policy).move).toBe(true);
+  });
+
+  it('keeps undo and redo from a read-only editor', () => {
+    const store = createDiagramStore({ doc: PICTURE });
+    store.run(command('moveBy'), { ids: ['a'], by: { x: 1, y: 0 } });
+    store.setPolicy({ readOnly: true });
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.undo()).toBe(false);
+    expect(store.goTo(null)).toBe(false);
+    store.setPolicy({});
+    expect(store.getState().canUndo).toBe(true);
+    expect(store.undo()).toBe(true);
+  });
+});
+
+/** Arguments for `name` drawn from what `d` holds, valid or not. */
+function randomArgs(rand: Rand, name: string, d: DiagramDoc): unknown {
+  const ids = [
+    ...d.nodes.map(n => n.id),
+    ...d.edges.map(e => e.id),
+    ...(d.groups ?? []).map(g => g.id),
+    'missing',
+  ];
+  const id = () => pick(rand, ids);
+  const some = () => ids.filter(() => rand() < 0.4);
+  const at = () => ({
+    x: Math.round(rand() * 400),
+    y: Math.round(rand() * 400),
+  });
+  const base = SAMPLES[name]?.args as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...base };
+  for (const key of Object.keys(out))
+    if (
+      key === 'id' ||
+      key === 'from' ||
+      key === 'to' ||
+      key === 'target' ||
+      key === 'over'
+    )
+      out[key] = id();
+    else if (key === 'ids') out[key] = some();
+    else if (key === 'at') out[key] = at();
+    else if (key === 'by')
+      out[key] = { x: rand() * 20 - 10, y: rand() * 20 - 10 };
+  if (
+    name === 'tidy' ||
+    name === 'tidySelection' ||
+    name === 'align' ||
+    name === 'distribute'
+  )
+    out.ids = some();
+  return out;
+}
+
+describe('over random documents', () => {
+  it('no built-in command changes one with every switch off (governed ones) or read-only', () => {
+    const rand = mulberry32(20261114);
+    const none: Abilities = Object.fromEntries(ABILITIES.map(a => [a, false]));
+    let programs = 0;
+    for (let i = 0; i < 150; i++) {
+      const d = validDoc(rand);
+      const ids = [...d.nodes, ...d.edges].map(el => el.id);
+      const selection = ids.filter(() => rand() < 0.3);
+      for (const name of NAMES) {
+        const args = randomArgs(rand, name, d);
+        const text = JSON.stringify(d);
+        for (const policy of [{ abilities: none }, { readOnly: true }]) {
+          if (!policy.readOnly && !GOVERNED.has(name)) continue;
+          const store = createDiagramStore({ doc: d, ...policy });
+          store.select(selection);
+          let out: unknown;
+          try {
+            out = store.run(command(name), args);
+          } catch {
+            continue;
+          }
+          expect([name, out]).toMatchObject([name, { changed: false }]);
+          expect(JSON.stringify(store.getState().doc)).toBe(text);
+          // A program's own edit still goes through, both ways.
+          let given: readonly unknown[] = [];
+          try {
+            given = command(name)(
+              contextFor(d, { selection, ignorePolicy: true }),
+              args
+            ).ops;
+          } catch {
+            continue;
+          }
+          if (given.length === 0) continue;
+          const applied = applyOps(d, given);
+          if (!applied.ok) continue;
+          programs++;
+          const again = store.run(command(name), args, { ignorePolicy: true });
+          expect(again).toMatchObject({ ok: true, changed: true });
+          expect(
+            createDiagramStore({ doc: d, ...policy }).apply(given as never)
+          ).toMatchObject({ ok: true, changed: true });
+        }
+      }
+    }
+    expect(programs).toBeGreaterThan(200);
+  });
+});

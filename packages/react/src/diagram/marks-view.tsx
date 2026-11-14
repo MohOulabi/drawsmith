@@ -23,8 +23,9 @@ export const MarkContext: Context<MarkStore | null> =
 const NO_LISTENER = (): void => {};
 
 /** The mark of element `id` in `store`, read again only when that mark
- *  changes; undefined on a server and while hydrating, so the server's
- *  markup never holds one.
+ *  changes. On a server and while hydrating it is read the same way, from
+ *  the marks the view was given, so the server's markup carries them and
+ *  hydration finds what it drew.
  *  @internal */
 export function useMarkOf(
   store: MarkStore | null,
@@ -35,11 +36,9 @@ export function useMarkOf(
       store && id !== undefined ? store.subscribe(id, l) : NO_LISTENER,
     [store, id]
   );
-  return useSyncExternalStore(
-    subscribe,
-    () => (id === undefined ? undefined : store?.get(id)),
-    () => undefined
-  );
+  const read = (): string | undefined =>
+    id === undefined ? undefined : store?.get(id);
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /** An item's group carrying its element's mark, from the `MarkContext`

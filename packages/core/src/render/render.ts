@@ -15,6 +15,7 @@ import { withCorners } from '../shapes';
 import {
   buildScene,
   DEFAULT_THEME,
+  markScene,
   measure,
   renderSvg,
   type Scene,
@@ -112,16 +113,18 @@ export interface RenderOk {
 
 /** A diagram read, measured and laid out, not yet written. */
 export interface PreparedRender extends Omit<RenderOk, 'svg'> {
-  /** What to draw; `writePrepared` and `renderSvg` take it. */
+  /** What to draw, with the marks it was prepared with drawn in;
+   *  `writePrepared` and `renderSvg` take it. */
   scene: Scene;
   /** Where every node, frame and edge is. */
   geometry: Geometry;
 }
 
 /** What `writePrepared` takes: the options of `renderDiagram` that only
- *  the writing reads. */
+ *  the writing reads, and `marks`, drawn over the prepared scene. */
 export type WritePreparedOptions = Pick<
   RenderDiagramOptions,
+  | 'marks'
   | 'colors'
   | 'theme'
   | 'fontSet'
@@ -332,13 +335,17 @@ async function prepare(
       warnings,
     };
 
-  const scene = buildScene(doc, measured, laid.geometry, {
-    shapes,
-    ...(theme ? { theme } : {}),
-    ...(options.transformScene
-      ? { transformScene: options.transformScene }
-      : {}),
-  });
+  const scene = markScene(
+    buildScene(doc, measured, laid.geometry, {
+      shapes,
+      ...(theme ? { theme } : {}),
+      ...(options.transformScene
+        ? { transformScene: options.transformScene }
+        : {}),
+    }),
+    options.marks,
+    theme
+  );
   return {
     status: 'ok',
     scene,
@@ -395,16 +402,19 @@ export async function prepareRender(
 /**
  * The second half: writes a prepared diagram as a standalone SVG string.
  * Laying out is the slow part, so writing the same diagram in light and
- * in dark costs little more than writing it once.
+ * in dark costs little more than writing it once. `marks` are drawn over
+ * the scene as prepared: prepare without marks to write one layout in
+ * several states.
  */
 export function writePrepared(
   prepared: PreparedRender,
   options: WritePreparedOptions = {}
 ): string {
-  return renderSvg(prepared.scene, {
+  const theme = themeOf(options);
+  return renderSvg(markScene(prepared.scene, options.marks, theme), {
     colors: options.colors ?? 'system',
     description: options.description ?? prepared.description.text,
-    ...(themeOf(options) ? { theme: themeOf(options) } : {}),
+    ...(theme ? { theme } : {}),
     ...(options.title ? { title: options.title } : {}),
     ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
     ...(options.background === false ? { background: false } : {}),

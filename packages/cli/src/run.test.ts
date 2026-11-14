@@ -281,6 +281,57 @@ describe('run', () => {
     }
   });
 
+  it('draws marks given as a file or from code, and stops at marks it cannot use', async () => {
+    writeFileSync(
+      join(dir, 'state.theme.json'),
+      '{ "marks": { "running": { "color": "indigo", "strokeWidth": 2.5 } } }'
+    );
+    writeFileSync(join(dir, 'state.marks.json'), '{ "a": "running" }');
+    const args = [
+      'render',
+      'flow.mmd',
+      '--colors',
+      'light',
+      '--theme',
+      'state.theme.json',
+    ];
+    expect(await run([...args, '--out', 'plain'], world(dir))).toBe(0);
+    expect(
+      await run(
+        [...args, '--out', 'state', '--marks', 'state.marks.json'],
+        world(dir)
+      )
+    ).toBe(0);
+    expect(
+      await run([...args, '--out', 'coded'], world(dir), {
+        marks: { a: 'running' },
+      })
+    ).toBe(0);
+    const plain = readFileSync(join(dir, 'plain', 'flow.svg'), 'utf8');
+    const state = readFileSync(join(dir, 'state', 'flow.svg'), 'utf8');
+    expect(plain).not.toContain('var(--drawsmith-indigo)"');
+    expect(state).toContain('stroke="var(--drawsmith-indigo)"');
+    expect(state).toContain('stroke-width="2.5"');
+    expect(readFileSync(join(dir, 'coded', 'flow.svg'), 'utf8')).toBe(state);
+    writeFileSync(join(dir, 'list.marks.json'), '["running"]');
+    writeFileSync(join(dir, 'odd.marks.json'), '{ "a": "two  spaces" }');
+    for (const [given, said] of [
+      ['nowhere.json', 'drawsmith: Cannot read the marks nowhere.json.\n'],
+      [
+        'list.marks.json',
+        'drawsmith: The marks list.marks.json must be a JSON object of marks by element id, such as {"build": "running"}.\n',
+      ],
+      [
+        'odd.marks.json',
+        'drawsmith: The mark of "a" in odd.marks.json is not one to eight words of letters, digits and hyphens.\n',
+      ],
+    ] as const) {
+      const bad = world(dir);
+      expect(await run(['render', 'flow.mmd', '--marks', given], bad)).toBe(2);
+      expect(bad.err()).toBe(said);
+    }
+  });
+
   it('draws with a scene transform given from code', async () => {
     const io = world(dir);
     expect(

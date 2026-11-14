@@ -14,8 +14,6 @@ import { createRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas, type CanvasHandle } from '../canvas/canvas';
 import { prepareDiagram, ServerDiagram } from '../server/server';
-import { defaultExportFormats } from '../ui/export';
-import { DEFAULT_UI_LABELS } from '../ui/labels';
 import { Diagram } from './diagram';
 import type { DiagramSceneState } from './use-diagram-scene';
 
@@ -108,7 +106,7 @@ function marks(svg: string): number {
 }
 
 describe('one scene transform, every output', () => {
-  it('gives the same picture in the viewer, the editor, on a server, in renderDiagram and in the kit export', async () => {
+  it('gives the same picture in the viewer, the editor, on a server, in renderDiagram and in an export of what the editor shows', async () => {
     const one = await renderDiagram(DOC, {
       transformScene: OUTLINED,
       colors: 'light',
@@ -154,7 +152,9 @@ describe('one scene transform, every output', () => {
     if (seen?.status !== 'ok') throw new Error('not drawn');
     expect(marks(viewer.container.innerHTML)).toBe(2);
 
-    // In the editor, and the kit's SVG export of what it shows.
+    // In the editor, and an SVG export of what it shows: an export dialog
+    // writes the session's scene with core's SVG writer, in the session's
+    // theme and the colours the canvas draws with.
     const ref = createRef<CanvasHandle>();
     const canvas = render(
       <Canvas
@@ -170,19 +170,15 @@ describe('one scene transform, every output', () => {
     const edited = session?.getScene();
     if (!edited) throw new Error('nothing in the editor');
     expect(marks(canvas.container.innerHTML)).toBe(2);
-    const svgFormat = defaultExportFormats(DEFAULT_UI_LABELS).find(
-      f => f.id === 'svg'
-    );
-    const exported = await svgFormat?.create({
-      doc: DOC,
-      session,
-      colorMode: 'light',
+    const exported = renderSvg(edited, {
+      colors: session?.getColorMode() ?? 'light',
+      ...(session?.theme ? { theme: session.theme } : {}),
     });
 
     const expected = svgOf(prepared.scene);
     expect(svgOf(seen.scene)).toBe(expected);
     expect(svgOf(edited)).toBe(expected);
-    expect(exported).toBe(`${expected}\n`);
+    expect(exported).toBe(expected);
     expect(
       renderSvg(seen.scene, {
         colors: 'light',

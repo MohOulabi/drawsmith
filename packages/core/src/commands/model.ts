@@ -9,6 +9,7 @@ import type {
   DiagramNode,
   Id,
 } from '../model/types';
+import { OPEN_POLICY } from './policy';
 import type { CommandContext, ElementKind, IdFactory, NewId } from './types';
 
 /** An element of a document with its kind. */
@@ -113,9 +114,9 @@ export function unitOf(doc: DiagramDoc, id: Id, entered: Id | null): Id {
   return unit;
 }
 
-/** True when the element is locked and the context respects locks. */
+/** True when the element is locked and the context obeys the policy. */
 export function isLocked(ctx: CommandContext, id: Id): boolean {
-  if (ctx.ignoreLocked) return false;
+  if (ctx.ignorePolicy) return false;
   return lookup(ctx.doc, id)?.el.locked === true;
 }
 
@@ -173,6 +174,7 @@ export function contextFor(
     selection: options.selection ?? [],
     entered: options.entered ?? null,
     newId: options.newId ?? SEQUENTIAL_IDS(doc),
-    ignoreLocked: options.ignoreLocked ?? false,
+    policy: options.policy ?? OPEN_POLICY,
+    ignorePolicy: options.ignorePolicy ?? false,
   };
 }

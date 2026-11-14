@@ -160,25 +160,6 @@ body {
   min-block-size: calc(100dvh - 40px);
 }
 
-.looks-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The editor fills what is left of the window. */
-
-.looks-editor {
-  block-size: 100dvh;
-}
-
-.looks-bar ~ .looks-stage .looks-editor {
-  block-size: calc(100dvh - 40px);
-}
-
 /* The gallery: one card for each kind of diagram, one under another, each
    diagram at its natural size unless the column is narrower, so its labels
    read as they would on a page. */

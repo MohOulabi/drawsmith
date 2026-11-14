@@ -3,6 +3,7 @@
 import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
 import {
   MAX_PASTE_CHARS,
+  useAbilities,
   useImportDoc,
   useViewport,
 } from '@drawsmith/react/edit';
@@ -97,6 +98,8 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   const words = useEditorLabels();
   const bring = useImportDoc();
   const view = useViewport();
+  // A read-only editor brings nothing in, so neither choice is offered.
+  const { readOnly } = useAbilities();
   const id = React.useId();
   const [text, setText] = React.useState('');
   const [reading, setReading] = React.useState<ReadImportResult | null>(null);
@@ -286,14 +289,14 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
         <Button
           variant='plain'
           data-action='import-replace'
-          disabled={!found || busy}
+          disabled={!found || busy || readOnly}
           onClick={() => go('replace')}
         >
           {words.importReplace}
         </Button>
         <Button
           data-action='import-beside'
-          disabled={!found || busy}
+          disabled={!found || busy || readOnly}
           onClick={() => go('beside')}
         >
           {words.importBeside}

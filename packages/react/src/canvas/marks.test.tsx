@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
+import { createTheme, renderSvg, type Scene } from '@drawsmith/core/svg';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,6 +108,35 @@ describe('marks in the editor', () => {
     act(() => editor.setMarks({}));
     expect(markOf(container, 'a')).toBe(null);
     expect(chips.at(-1)).toBe('-');
+  });
+
+  it('gives an export the scene with its marks drawn in, in the theme', async () => {
+    const theme = createTheme({
+      marks: { flowing: { color: 'teal', strokeWidth: 2.5, dash: true } },
+    });
+    const ref = createRef<CanvasHandle>();
+    const { container } = render(
+      <EditorRoot defaultDoc={DOC} theme={theme}>
+        <Canvas ref={ref} marks={{ ab: 'flowing' }} />
+      </EditorRoot>
+    );
+    await waitFor(() => expect(markOf(container, 'ab')).toBe('flowing'));
+    const editor = ref.current?.getSession() as EditorSession;
+    const drawn = (scene: Scene | null): string => {
+      if (!scene) throw new Error('nothing drawn');
+      return renderSvg(scene);
+    };
+    const plain = drawn(editor.getScene());
+    const marked = drawn(editor.getMarkedScene());
+    expect(plain).not.toContain('stroke-width="2.5"');
+    expect(marked).toContain('stroke="var(--drawsmith-teal)"');
+    expect(marked).toContain('stroke-width="2.5"');
+    // The live view draws the same values from the theme's stylesheet.
+    expect(container.innerHTML).toContain(
+      '[data-drawsmith-mark~="flowing"] [data-drawsmith-piece~="line"]{stroke:var(--drawsmith-teal);stroke-width:2.5;stroke-dasharray:4 4}'
+    );
+    act(() => editor.setMarks({}));
+    expect(drawn(editor.getMarkedScene())).toBe(plain);
   });
 
   it('keeps marks while the scene is drawn again', async () => {

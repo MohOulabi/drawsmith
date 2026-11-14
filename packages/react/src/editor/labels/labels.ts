@@ -92,13 +92,8 @@ export interface StepWords {
 export type StepTitle = (step: StepWords) => string;
 
 /** The session's own actions a control can offer: what Undo, Redo,
- *  Delete, Select all and Escape do. */
-export type SessionActionName =
-  | 'undo'
-  | 'redo'
-  | 'delete'
-  | 'selectAll'
-  | 'escape';
+ *  Select all and Escape do. Delete is the `deleteElements` command. */
+export type SessionActionName = 'undo' | 'redo' | 'selectAll' | 'escape';
 
 /** The session's own actions that only keys and `EditorSession.perform` reach:
  *  growing the selection along its edges, copying the style of one
@@ -360,7 +355,6 @@ export const DEFAULT_LABELS: Labels = {
   actions: {
     undo: 'Undo',
     redo: 'Redo',
-    delete: 'Delete',
     selectAll: 'Select all',
     escape: 'Clear selection',
     selectConnected: 'Select connected',

@@ -49,7 +49,8 @@ const STATUS_ICONS: Record<Status, React.ComponentType<{ size?: number }>> = {
 };
 
 /** A status chip: an icon and a word, so the state never rests on a
- *  colour. Running is the one state in the hand colour. */
+ *  colour. Every state is in ink: the hand colour is kept for what a
+ *  person does, and a run is not that. */
 export function StatusChip({
   status,
   words,
@@ -63,14 +64,12 @@ export function StatusChip({
       data-status={status}
       className={cn(
         'inline-flex h-5 items-center gap-1 rounded-soft border px-1.5 text-key font-semibold leading-none',
-        status === 'running'
-          ? 'border-hand bg-hand text-on-hand'
-          : status === 'failed'
-            ? 'border-ink bg-ground-raised text-ink'
-            : status === 'done'
-              ? 'border-ink bg-ink text-ground-raised'
-              : 'border-rule-strong bg-ground-raised text-ink-soft',
-        status === 'skipped' && 'border-dashed'
+        status === 'running' || status === 'failed'
+          ? 'border-ink bg-ground-raised text-ink'
+          : status === 'done'
+            ? 'border-ink bg-ink text-ground-raised'
+            : 'border-rule-strong bg-ground-raised text-ink-soft',
+        (status === 'skipped' || status === 'failed') && 'border-dashed'
       )}
     >
       <Icon size={12} />

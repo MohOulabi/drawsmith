@@ -27,6 +27,18 @@ Each part is an entry of its own, so an app bundles only what it imports:
 
 Pages that draw need `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`. Entries under `@drawsmith/core/internal/` are loaded by other entries and are not for hosts.
 
+## What a person may do
+
+The store holds the editor's policy, given to `createDiagramStore` (and to every editor in React) under three names:
+
+- `abilities`, five switches, each on unless given as `false`: `move`, `resize`, `connect`, `editText` and `delete`. While a switch is off, the built-in commands `ABILITY_COMMANDS` lists under it give no ops (`patch` by the fields it sets, in `PATCH_FIELDS`), so every control built on them turns off by itself.
+- `readOnly`: every ability off, and nothing a person does changes the document. No command run through `store.run` gives ops, a host's included, and undo and redo do nothing.
+- `canConnect`, asked about each connection `connect`, `reconnect` and `connectSelected` would make, answering `true`, `false` or `{ allowed, reason }`.
+
+A locked element is one no ability applies to. `store.setPolicy` changes the policy in place.
+
+`store.run` obeys the editor's policy (`locked`, `abilities`, `readOnly`, and whatever it later includes); a program's own edits use `applyOps`, or `store.run` with `ignorePolicy`.
+
 ## Documents from other releases
 
 The format is at version 1, and later releases add optional fields to it without a new version. `coerceDoc` is how any release reads a document, so that one written by a newer release survives being opened, edited and saved by an older one:

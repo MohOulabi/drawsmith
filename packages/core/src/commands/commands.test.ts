@@ -227,7 +227,7 @@ describe('deleteElements', () => {
       locked,
       deleteElements,
       {},
-      { selection: ['e'], ignoreLocked: true }
+      { selection: ['e'], ignorePolicy: true }
     );
     expect(node(forced.doc, 'e')).toBeUndefined();
   });
@@ -478,7 +478,7 @@ describe('moveBy', () => {
         moveBy,
         { ids: ['g1'], by: { x: 1, y: 1 } },
         {
-          ignoreLocked: true,
+          ignorePolicy: true,
         }
       ).ops
     ).toHaveLength(1);

@@ -12,11 +12,14 @@ import {
   autoLayoutRequest,
   autoLayoutSelection,
   type Command,
+  type CommandContext,
   type CommandEntry,
   canTidy,
   contextFor,
   type DiagramStore,
+  policyRefusal,
   type RunOptions,
+  runUnderPolicy,
   type StoreState,
   type TargetArgs,
   tidy,
@@ -82,20 +85,30 @@ export function commandLabel(
     : wordsOf(name);
 }
 
+/** The context a command would run in on `state`, with the store's
+ *  policy. */
+function contextOf(state: StoreState): CommandContext {
+  return contextFor(state.doc, {
+    selection: state.selection,
+    entered: state.entered,
+    policy: state.policy,
+  });
+}
+
 /** Whether a command would change the document if run on `state` with
- *  `args`. Commands read only their context, so this runs it and looks at
- *  the ops; a command that throws on these arguments is not enabled. */
+ *  `args`. Commands read only their context, so this runs it as the store
+ *  would, under the store's policy, and looks at the ops; a command that
+ *  throws on these arguments is not enabled. */
 export function commandEnabled(
   entry: CommandEntry,
   state: StoreState,
   args: unknown
 ): boolean {
   try {
-    const ctx = contextFor(state.doc, {
-      selection: state.selection,
-      entered: state.entered,
-    });
-    return (entry.run as Command<unknown>)(ctx, args).ops.length > 0;
+    return (
+      runUnderPolicy(contextOf(state), entry.run as Command<unknown>, args).ops
+        .length > 0
+    );
   } catch {
     return false;
   }
@@ -154,10 +167,8 @@ function enabledNow(
   // Working out a tidy is cheap but not free: whether it has anything it
   // may move is enough for a control, which asks on every change.
   if (entry.run === tidy || entry.run === tidySelection) {
-    const ctx = contextFor(state.doc, {
-      selection: state.selection,
-      entered: state.entered,
-    });
+    const ctx = contextOf(state);
+    if (policyRefusal(ctx, entry.run, args)) return false;
     const ids =
       typeof args === 'object' && args !== null
         ? (args as TargetArgs).ids
@@ -169,10 +180,8 @@ function enabledNow(
     return commandEnabled(entry, state, asSessionGives(args, editor));
   if (!editor || editor.isBusy()) return false;
   try {
-    const ctx = contextFor(state.doc, {
-      selection: state.selection,
-      entered: state.entered,
-    });
+    const ctx = contextOf(state);
+    if (policyRefusal(ctx, entry.run, args)) return false;
     return (
       autoLayoutRequest(ctx, whole, args as AutoLayoutSelectionArgs) !== null
     );
@@ -274,20 +283,8 @@ export function useCommand(name: string, args?: unknown): CommandValue {
   );
 }
 
-/** Every command, built-ins first and then the `EditorRoot`'s own
- *  `commands`, as a menu or a command palette lists them. Read when the
- *  component renders: another list appears on its next render. */
-export function useCommands(): readonly CommandInfo[] {
-  const { commands, shortcut, labels } = useRootContext('useCommands');
-  // A registry never changes: another list of commands is another one.
-  return useMemo(
-    () => commands.list().map(entry => infoOf(entry, shortcut, labels)),
-    [commands, shortcut, labels]
-  );
-}
-
 /** A command by name with the arguments to run it with, as
- *  `useCommandValues` takes it. */
+ *  `useCommands` takes it. */
 export interface CommandCall {
   readonly name: string;
   /** Absent: `{}`, so it acts on the selection. */
@@ -300,24 +297,28 @@ function sameFlags(a: readonly boolean[], b: readonly boolean[]): boolean {
 
 /**
  * What `useCommand` gives, for many commands at once, as a command palette
- * lists them: one value for each request whose command exists, in
- * order (the others are left out). Re-renders only when one of them
- * becomes enabled or disabled. Pass a stable list.
+ * or a bar of buttons lists them: one value for each call whose command
+ * exists, in order (the others are left out), or with no calls every
+ * command, built-ins first and then the `EditorRoot`'s own `commands`,
+ * each with no arguments. Re-renders only when one of them becomes enabled
+ * or disabled, or another list of commands is given. Pass a stable list.
  */
-export function useCommandValues(
-  requests: readonly CommandCall[]
+export function useCommands(
+  calls?: readonly CommandCall[]
 ): readonly CommandValue[] {
   const { store, commands, shortcut, labels, editors } =
-    useRootContext('useCommandValues');
+    useRootContext('useCommands');
   const editor = useEditorSession();
   const phase = useEditorValue(editor, sessionPhase, 0);
   const found = useMemo(
     () =>
-      requests.flatMap(r => {
-        const entry = commands.get(r.name);
-        return entry ? [{ entry, args: r.args ?? NO_ARGS }] : [];
-      }),
-    [requests, commands]
+      calls
+        ? calls.flatMap(r => {
+            const entry = commands.get(r.name);
+            return entry ? [{ entry, args: r.args ?? NO_ARGS }] : [];
+          })
+        : commands.list().map(entry => ({ entry, args: NO_ARGS })),
+    [calls, commands]
   );
   const flags = useStoreSelector(
     store,
@@ -328,12 +329,12 @@ export function useCommandValues(
   return useMemo(
     () =>
       found.map(({ entry, args }, i) => ({
-        ...infoOf(entry, shortcut, labels, args),
+        ...infoOf(entry, shortcut, labels, calls ? args : undefined),
         enabled: flags[i] === true,
         run: (runArgs?: unknown, options?: RunOptions) =>
           runVia(store, editors.get(), entry, runArgs ?? args, options),
       })),
-    [found, flags, shortcut, labels, store, editors]
+    [found, flags, shortcut, labels, store, editors, calls]
   );
 }
 

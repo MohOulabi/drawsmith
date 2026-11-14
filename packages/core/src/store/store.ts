@@ -11,12 +11,13 @@ import {
   SEQUENTIAL_IDS,
   unitOf,
 } from '../commands/model';
+import { type EditPolicy, OPEN_POLICY, samePolicy } from '../commands/policy';
 import type { Command, IdFactory } from '../commands/types';
 import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { CreatedId, OpIssue } from '../ops/result';
 import type { Op } from '../ops/types';
-import { BUILTIN_COMMANDS } from '../parts/commands';
+import { builtinName, runUnderPolicy } from './gate';
 import type { Open, Packed } from './history';
 import { absorb, pack, unpack } from './history';
 
@@ -39,9 +40,11 @@ export interface StoreState {
   /** The group the user has entered, whose members are selected one by one;
    *  null when none is. */
   readonly entered: Id | null;
-  /** True when there is a step to undo. */
+  /** True when there is a step to undo; false while the policy is
+   *  read-only. */
   readonly canUndo: boolean;
-  /** True when there is a step to redo. */
+  /** True when there is a step to redo; false while the policy is
+   *  read-only. */
   readonly canRedo: boolean;
   /** True while a gesture is open. */
   readonly gesture: boolean;
@@ -49,6 +52,9 @@ export interface StoreState {
    *  until one of its lists changes, and each step the same object for its
    *  whole life, so a view selecting it re-renders only when it changes. */
   readonly history: HistoryList;
+  /** What a person may do, as last given; see `EditPolicy`. The same
+   *  object until it is set to something that says otherwise. */
+  readonly policy: EditPolicy;
 }
 
 /**
@@ -170,9 +176,11 @@ export interface ApplyOptions {
 
 /** How a command is run. */
 export interface RunOptions extends ApplyOptions {
-  /** Let commands that stand for direct manipulation change locked
-   *  elements too. */
-  ignoreLocked?: boolean;
+  /** Step round the editor's policy. `store.run` obeys the editor's
+   *  policy (`locked`, `abilities`, `readOnly`, and whatever it later
+   *  includes); a program's own edits use `applyOps`, or `store.run` with
+   *  `ignorePolicy`. */
+  ignorePolicy?: boolean;
   /** The name the command was run under, for its step's name. Absent: its
    *  built-in name, when it is a built-in command. */
   command?: string;
@@ -243,8 +251,9 @@ export interface Gesture {
   cancel(): boolean;
 }
 
-/** Options of `createDiagramStore`. */
-export interface StoreOptions {
+/** Options of `createDiagramStore`, with what a person may do (see
+ *  `EditPolicy`), which `setPolicy` changes later. */
+export interface StoreOptions extends EditPolicy {
   /** The first document; it must be valid, as `coerceDoc` returns. Absent:
    *  an empty document. */
   doc?: DiagramDoc;
@@ -276,15 +285,23 @@ export interface DiagramStore {
   /** Applies ops as one batch, and one undo step. A refused batch changes
    *  nothing and says why. */
   apply(ops: readonly Op[], options?: ApplyOptions): ApplyResult;
-  /** Runs a command on the current state and applies its batch. */
+  /** Runs a command on the current state and applies its batch. It obeys
+   *  the policy: a command the policy refuses gives no ops (see
+   *  `RunOptions.ignorePolicy`). */
   run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyResult;
+  /** Replaces what a person may do, in place: every view of the store
+   *  hears of it as of any change. A policy that says the same as the one
+   *  held changes nothing. */
+  setPolicy(policy: EditPolicy): void;
   /** Replaces the document with a valid one. A history boundary: both
    *  stacks are emptied, the selection is cleared. False when `ifVersion`
    *  is given and stale. */
   load(doc: DiagramDoc, options?: { ifVersion?: number }): boolean;
-  /** Undoes the last step and restores the selection before it. */
+  /** Undoes the last step and restores the selection before it. Does
+   *  nothing while the policy is read-only. */
   undo(): boolean;
-  /** Redoes the last undone step and restores the selection after it. */
+  /** Redoes the last undone step and restores the selection after it.
+   *  Does nothing while the policy is read-only. */
   redo(): boolean;
   /**
    * Undoes or redoes as many steps as it takes to stand just after the
@@ -292,7 +309,8 @@ export interface DiagramStore {
    * every step kept. The document changes once: listeners hear one batch,
    * from `undo` or `redo`, whose ops are every step's in order, and the
    * selection is the one the last step left. False, changing nothing, when
-   * no step has that id; true when it is the step now.
+   * no step has that id or the policy is read-only; true when it is the
+   * step now.
    */
   goTo(id: number | null): boolean;
   /**
@@ -360,16 +378,6 @@ const TOGGLED: Readonly<Record<string, string>> = {
   setLocked: 'locked',
   setCollapsed: 'collapsed',
 };
-
-let builtinNames: Map<unknown, string> | undefined;
-
-/** The built-in name of `command`, if it is one. */
-function builtinName(command: unknown): string | undefined {
-  builtinNames ??= new Map(
-    Object.entries(BUILTIN_COMMANDS).map(([name, run]) => [run, name])
-  );
-  return builtinNames.get(command);
-}
 
 /** A step's name, from what named it; `doc` is the document after it. */
 function describe(n: Naming, doc: DiagramDoc): StepName {
@@ -440,6 +448,18 @@ type Listener<E> = (event: E) => void;
 
 const EMPTY_DOC: DiagramDoc = { version: 1, nodes: [], edges: [] };
 
+/** The policy in `options`, as a record of its own. */
+function policyFrom(options: EditPolicy): EditPolicy {
+  const { abilities, readOnly, canConnect } = options;
+  if (abilities === undefined && readOnly === undefined && !canConnect)
+    return OPEN_POLICY;
+  return {
+    ...(abilities !== undefined ? { abilities: { ...abilities } } : {}),
+    ...(readOnly !== undefined ? { readOnly } : {}),
+    ...(canConnect ? { canConnect } : {}),
+  };
+}
+
 function same(a: readonly Id[], b: readonly Id[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
@@ -477,6 +497,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     canRedo: false,
     gesture: false,
     history: { undo: [], redo: [], dropped: 0 },
+    policy: policyFrom(options),
   };
   let undoStack: Step[] = [];
   let dropped = 0;
@@ -567,15 +588,19 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       dropped === was.dropped
         ? was
         : { undo, redo, dropped };
+    const policy = next.policy ?? prev.policy;
+    // Read-only: no step can be taken back or again.
+    const locked = policy.readOnly === true;
     state = {
       doc,
       version: next.version ?? prev.version,
       selection,
       entered,
-      canUndo: undoStack.length > 0,
-      canRedo: redoStack.length > 0,
+      canUndo: undoStack.length > 0 && !locked,
+      canRedo: redoStack.length > 0 && !locked,
       gesture: gesture !== null,
       history,
+      policy,
     };
     if (doc !== prev.doc && source)
       notice.change = {
@@ -594,6 +619,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       state.canUndo === prev.canUndo &&
       state.canRedo === prev.canRedo &&
       state.gesture === prev.gesture &&
+      state.policy === prev.policy &&
       history === was;
     if (quiet) state = prev;
     else queue.push(notice);
@@ -739,9 +765,10 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       selection: state.selection,
       entered: state.entered,
       newId: ids(state.doc),
-      ignoreLocked: opts.ignoreLocked ?? false,
+      policy: state.policy,
+      ignorePolicy: opts.ignorePolicy ?? false,
     });
-    const result = command(ctx, args);
+    const result = runUnderPolicy(ctx, command, args);
     const select = opts.select ?? result.select;
     return apply(
       result.ops,
@@ -761,6 +788,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     count = 1
   ): boolean {
     if (depth > 0) throw new Error(`Cannot ${source} inside a transaction.`);
+    if (readOnly()) return false;
     endGesture();
     const version = counter + 1;
     let doc = state.doc;
@@ -816,6 +844,10 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     commit({});
   }
 
+  function readOnly(): boolean {
+    return state.policy.readOnly === true;
+  }
+
   function setSelection(selection: readonly Id[], entered: Id | null): void {
     const next = unique(selection, state.doc);
     const keep =
@@ -840,6 +872,12 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
 
     run: (command, args, opts = {}) =>
       act(() => run(command, args, opts, opts.source ?? 'user')),
+
+    setPolicy: policy =>
+      act(() => {
+        const next = policyFrom(policy);
+        if (!samePolicy(next, state.policy)) commit({ policy: next });
+      }),
 
     load: (doc, opts = {}) =>
       act(() => {
@@ -866,6 +904,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
 
     goTo: id =>
       act(() => {
+        if (readOnly()) return false;
         // Inside a transaction, travel refuses.
         if (depth === 0) endGesture();
         const at = (stack: Step[]) => stack.findIndex(s => s.entry.id === id);

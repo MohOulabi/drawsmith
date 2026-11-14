@@ -134,8 +134,20 @@ try {
   await page.select();
   await page.select('cart');
   await evaluate(
-    `${SESSION}.perform({ type: 'command', name: 'styleSelection', args: { style: { color: 'rose' } } })`
+    `${SESSION}.perform({ type: 'command', name: 'styleSelection', args: { style: { color: 'rose', fill: '#e8d9b0' } } })`
   );
+  // A colour field's popover: the swatches with one chosen, the
+  // document's own colours, and the picker.
+  await click(
+    await centreOf(
+      '[data-slot=inspector] [data-field=fill] [data-slot=colour-trigger]'
+    )
+  );
+  await until(
+    '!!document.querySelector("[data-slot=colour-used] [data-slot=colour-swatch]")',
+    3000
+  );
+  await closeFloating();
   await page.select('cart', 'paid');
   const edge = await evaluate<string>(`${STORE}.getState().doc.edges[0].id`);
   await page.select(edge);

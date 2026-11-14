@@ -84,7 +84,7 @@ export interface DiagramHandle {
 }
 
 /** The content module, once loaded: every diagram on the page shares it. */
-let contentKit: typeof import('@drawsmith/react/internal/content') | null =
+let contentCode: typeof import('@drawsmith/react/internal/content') | null =
   null;
 
 /** The event that activated a node: a click, or Enter or Space on it. */
@@ -266,9 +266,12 @@ export function Diagram(props: DiagramProps): ReactElement {
   callbacks.current = props;
 
   // Plain marks are kept in a store of the view's own, so the items listen
-  // the same way whichever the host gives.
+  // the same way whichever the host gives. It starts with them, so a
+  // server's markup and the hydrating render draw them too.
   const givenMarks = props.marks;
-  const [ownMarks] = useState<MarkStore>(() => createMarks());
+  const [ownMarks] = useState<MarkStore>(() =>
+    createMarks(givenMarks && !isMarkStore(givenMarks) ? givenMarks : undefined)
+  );
   const marks = givenMarks
     ? isMarkStore(givenMarks)
       ? givenMarks
@@ -409,23 +412,23 @@ export function Diagram(props: DiagramProps): ReactElement {
   const [, seen] = useState(0);
   // The content code is loaded the first time a diagram is given a
   // renderer, so a page that never draws content never loads it.
-  const [kit, setKit] = useState(contentKit);
+  const [code, setCode] = useState(contentCode);
   useEffect(() => {
-    if (!custom || kit) return;
+    if (!custom || code) return;
     let on = true;
     import('@drawsmith/react/internal/content').then(
       m => {
-        contentKit = m;
-        if (on) setKit(m);
+        contentCode = m;
+        if (on) setCode(m);
       },
       () => {}
     );
     return () => {
       on = false;
     };
-  }, [custom, kit]);
+  }, [custom, code]);
   const contentMemory = useRef<unknown>(null);
-  const content = kit?.resolveContent(contentMemory, {
+  const content = code?.resolveContent(contentMemory, {
     renderNode,
     renderEdgeLabel,
     renderEndLabel,
@@ -463,7 +466,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   const apply = (v: Viewport): void => {
     groupRef.current?.setAttribute('transform', transformOf(v));
     leveled(v.zoom);
-    contentKit?.placeContent(contentRef.current, v);
+    contentCode?.placeContent(contentRef.current, v);
     const seen = viewport.current?.visibleRect();
     if (seen) cull.view({ x: seen.x, y: seen.y, w: seen.w, h: seen.h });
     callbacks.current.onViewportChange?.(v);
@@ -548,14 +551,14 @@ export function Diagram(props: DiagramProps): ReactElement {
     const svg = svgRef.current;
     if (!layer || !svg || !scene) return;
     const vp = viewport.current;
-    if (vp) return kit?.placeContent(layer, vp.get());
+    if (vp) return code?.placeContent(layer, vp.get());
     const vb = scene.viewBox;
     const settle = (): void => {
       const a = svg.getBoundingClientRect();
       const root = layer.parentElement as HTMLElement;
       const b = root.getBoundingClientRect();
       const k = a.width / vb.w || 1;
-      kit?.placeContent(layer, {
+      code?.placeContent(layer, {
         x: a.left - b.left - root.clientLeft - vb.x * k,
         y: a.top - b.top - root.clientTop - vb.y * k,
         zoom: k,
@@ -566,7 +569,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     const watch = new ResizeObserver(settle);
     watch.observe(svg);
     return () => watch.disconnect();
-  }, [kit, custom, mounted, live, scene?.viewBox]);
+  }, [code, custom, mounted, live, scene?.viewBox]);
 
   // A new diagram has new nodes: forget the way back and the ring. The
   // same diagram grown or rearranged keeps them, with the ring drawn
@@ -982,8 +985,8 @@ export function Diagram(props: DiagramProps): ReactElement {
             ) : null}
           </g>
         </svg>
-        {kit && content && custom && mounted ? (
-          <kit.ContentLayer
+        {code && content && custom && mounted ? (
+          <code.ContentLayer
             ref={contentRef}
             placed={content.placed}
             marks={marks}

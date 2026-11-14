@@ -5,6 +5,7 @@ import type { PreparedRender, RenderResult } from '@drawsmith/core/render';
 import type { RenderOptions } from '../args';
 import { type Encoder, loadEncoder, readFonts } from '../encode';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
+import { readMarks } from '../marks';
 import type { FileReport, Problem } from '../report';
 import {
   atPath,
@@ -38,6 +39,8 @@ export async function render(
   const fonts = await readFonts(options.fonts, ctx.io.cwd);
   const theme =
     (await readTheme(options.theme, ctx.io.cwd)) ?? ctx.options.theme;
+  const marks =
+    (await readMarks(options.marks, ctx.io.cwd)) ?? ctx.options.marks;
   // Loaded here, not at the top, so commands that draw nothing start fast.
   const { prepareRender, writePrepared } = await import(
     '@drawsmith/core/render'
@@ -50,7 +53,7 @@ export async function render(
       input,
       options,
       ctx,
-      { encode, fonts, prepareRender, writePrepared, theme },
+      { encode, fonts, prepareRender, writePrepared, theme, marks },
       plan,
       base
     );
@@ -60,12 +63,12 @@ export async function render(
   return reports;
 }
 
-/** The drawing options a host gave `run`, but the theme, which the
- *  writing takes, and the rules, which only `check` runs. */
+/** The drawing options a host gave `run`, but the theme and the marks,
+ *  which the writing takes, and the rules, which only `check` runs. */
 function drawingOf(
   options: Context['options']
-): Omit<Context['options'], 'theme' | 'rules'> {
-  const { theme: _theme, rules: _rules, ...drawing } = options;
+): Omit<Context['options'], 'theme' | 'marks' | 'rules'> {
+  const { theme: _theme, marks: _marks, rules: _rules, ...drawing } = options;
   return drawing;
 }
 
@@ -73,6 +76,7 @@ interface Tools {
   encode: Encoder;
   fonts: (string | Uint8Array)[];
   theme: import('@drawsmith/core/svg').Theme | undefined;
+  marks: Context['options']['marks'];
   prepareRender: typeof import('@drawsmith/core/render').prepareRender;
   writePrepared: typeof import('@drawsmith/core/render').writePrepared;
 }
@@ -81,7 +85,7 @@ async function renderOne(
   input: Input,
   options: RenderOptions,
   ctx: Context,
-  { encode, fonts, prepareRender, writePrepared, theme }: Tools,
+  { encode, fonts, prepareRender, writePrepared, theme, marks }: Tools,
   plan: OutputPlan,
   base: string | undefined
 ): Promise<FileReport> {
@@ -123,6 +127,7 @@ async function renderOne(
       background: options.background,
       ...(options.title !== undefined ? { title: options.title } : {}),
       ...(theme ? { theme } : {}),
+      ...(marks ? { marks } : {}),
       ...(ctx.options.fontSet ? { fontSet: ctx.options.fontSet } : {}),
     };
     let result: RenderResult;

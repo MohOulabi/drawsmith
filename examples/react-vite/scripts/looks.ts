@@ -14,7 +14,7 @@ import {
 } from './browser.ts';
 import { buildExample, waitInPage } from './chrome.ts';
 
-export const VIEWS = ['editor', 'types', 'page'] as const;
+export const VIEWS = ['types', 'page'] as const;
 export type View = (typeof VIEWS)[number];
 export type Mode = 'light' | 'dark';
 export type Language = 'en' | 'ar';
@@ -29,14 +29,13 @@ export interface Showing {
   mode: Mode;
   lang: Language;
   bare?: boolean;
-  sample?: string;
 }
 
 export interface LooksPage {
   driver: Driver;
   evaluate<T>(expression: string): Promise<T>;
-  /** Two frames and the length of the kit's fades, so nothing is
-   *  mid-fade. */
+  /** Two frames and a little more, so the page has drawn what it
+   *  loaded. */
   settle(): Promise<void>;
   /** Loads the page showing `s` and waits until it is drawn; false when
    *  it was not within the limit. */
@@ -55,7 +54,6 @@ export function addressOf(s: Showing): string {
     mode: s.mode,
     lang: s.lang,
   });
-  if (s.sample) q.set('sample', s.sample);
   if (s.bare) q.set('bare', '1');
   return `/looks.html?${q}`;
 }

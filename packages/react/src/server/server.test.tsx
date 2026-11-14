@@ -112,6 +112,22 @@ describe('drawing on a server', () => {
     expect(still).toContain('font-size="30"');
   });
 
+  it('draws marks into a static picture as plain values', async () => {
+    const theme = createTheme({
+      marks: { running: { color: 'indigo', strokeWidth: 2.5 } },
+    });
+    const plain = renderToStaticMarkup(
+      await StaticDiagram({ source: FLOW, theme })
+    );
+    const still = renderToStaticMarkup(
+      await StaticDiagram({ source: FLOW, theme, marks: { a: 'running' } })
+    );
+    expect(plain).not.toContain('stroke="var(--drawsmith-indigo)"');
+    expect(still).toContain('stroke="var(--drawsmith-indigo)"');
+    expect(still).toContain('stroke-width="2.5"');
+    expect(still).not.toContain('data-drawsmith-mark="');
+  });
+
   it('renders a quiet state for input it cannot draw', async () => {
     const html = renderToStaticMarkup(
       await StaticDiagram({ source: 'pie title Pets\n  "Dogs" : 3' })

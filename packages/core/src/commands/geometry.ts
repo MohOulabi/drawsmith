@@ -5,6 +5,7 @@
 import type { Rect } from '../geometry/types';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
+import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import {
   childrenOf,
@@ -72,6 +73,9 @@ function dropWaypoints(
 export interface MoveArgs extends TargetArgs {
   /** The offset. */
   by: Point;
+  /** When true and the document shows a grid, `by` counts grid cells, as
+   *  the arrow keys move by one. Absent: canvas units. */
+  grid?: boolean;
   /** Bend points of edges with one moved end. `drop` (the default) clears
    *  them, so the router draws the edge again; `keep` leaves them. Edges
    *  with both ends moved keep their shape either way. */
@@ -86,7 +90,10 @@ export interface MoveArgs extends TargetArgs {
 export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const ids = movable(ctx, targets(ctx, args.ids));
   if (ids.length === 0 || (args.by.x === 0 && args.by.y === 0)) return NOTHING;
-  const ops: Op[] = [{ op: 'move', ids, by: { x: args.by.x, y: args.by.y } }];
+  const grid = args.grid ? editorGrid(ctx.doc) : null;
+  const step = grid && grid.style !== 'none' ? grid.size : 1;
+  const by = { x: args.by.x * step, y: args.by.y * step };
+  const ops: Op[] = [{ op: 'move', ids, by }];
   if (args.waypoints !== 'keep')
     ops.push(...dropWaypoints(ctx, carried(ctx.doc, ids), false));
   return { ops };

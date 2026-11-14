@@ -1,6 +1,5 @@
-// What the looks page shows besides the editor: the diagrams of the
-// gallery, and the short article with a chat reply, in English and in
-// Arabic. The page's own bar stays in English; it is a tool, not a look.
+// What the looks page shows: the diagrams of the gallery, and the short
+// article with a chat reply, in English and in Arabic. The page's own bar stays in English; it is a tool, not a look.
 
 import { SAMPLES } from './samples';
 
@@ -154,7 +153,6 @@ export interface ArticleWords {
   answerAfter: string;
   galleryTitle: string;
   galleryLead: string;
-  editorName: string;
 }
 
 export const WORDS: Record<Language, ArticleWords> = {
@@ -176,7 +174,6 @@ export const WORDS: Record<Language, ArticleWords> = {
     galleryTitle: 'Diagram types',
     galleryLead:
       'One diagram of each kind the engine draws, read only, at the size of its card.',
-    editorName: 'Diagram editor',
   },
   ar: {
     eyebrow: 'دليل',
@@ -195,6 +192,5 @@ export const WORDS: Record<Language, ArticleWords> = {
       'السعر الذي يتغير خلال تلك الدقائق العشر يبقى قديمًا حتى تنتهي صلاحية النسخة المحفوظة. ويكفي حذف تلك الصفحة وحدها من الذاكرة المؤقتة عند تغيير السعر.',
     galleryTitle: 'أنواع المخططات',
     galleryLead: 'مخطط واحد من كل نوع يرسمه المحرك، للقراءة فقط، بحجم بطاقته.',
-    editorName: 'محرر المخططات',
   },
 };

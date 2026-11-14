@@ -29,6 +29,11 @@ export interface ScenePath {
   strokeDasharray?: string;
   strokeLinecap?: 'round' | 'butt';
   strokeLinejoin?: 'round';
+  /** Which pieces of its element this is, for a mark's style (see
+   *  `MarkPiece`): a stable attribute a live view writes as is, so a page
+   *  styles a piece without knowing where it sits in its item. `renderSvg`
+   *  does not write it. */
+  'data-drawsmith-piece'?: string;
 }
 
 /** A straight line. */
@@ -41,6 +46,11 @@ export interface SceneLine {
   stroke: string;
   strokeWidth?: number;
   strokeDasharray?: string;
+  /** Which pieces of its element this is, for a mark's style (see
+   *  `MarkPiece`): a stable attribute a live view writes as is, so a page
+   *  styles a piece without knowing where it sits in its item. `renderSvg`
+   *  does not write it. */
+  'data-drawsmith-piece'?: string;
 }
 
 /** One line of text, drawn at its baseline. */
@@ -58,6 +68,11 @@ export interface SceneText {
   /** Set for right-to-left text only; the diagram's default is `ltr`. */
   direction?: 'rtl';
   className?: string;
+  /** Which pieces of its element this is, for a mark's style (see
+   *  `MarkPiece`): a stable attribute a live view writes as is, so a page
+   *  styles a piece without knowing where it sits in its item. `renderSvg`
+   *  does not write it. */
+  'data-drawsmith-piece'?: string;
   text: string;
 }
 

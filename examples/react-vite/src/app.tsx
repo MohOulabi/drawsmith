@@ -199,9 +199,6 @@ export function App({
         <a className='jump' href='edit.html'>
           Edit a diagram
         </a>
-        <a className='jump' href='kit.html'>
-          Edit with the kit
-        </a>
         <a className='jump' href='custom.html'>
           Content of your own
         </a>

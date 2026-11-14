@@ -2,6 +2,11 @@
 
 import type { PaletteKey } from '@drawsmith/core';
 import * as React from 'react';
+import {
+  COLOUR_PICKER_LABELS,
+  COLOUR_PICKER_LABELS_AR,
+  type ColourPickerLabels,
+} from '@/components/colour-picker';
 
 /** The groups the shape popover sorts shapes into. */
 export type ShapeGroupName =
@@ -191,18 +196,22 @@ export interface EditorLabels {
   readonly axisY: string;
   readonly axisW: string;
   readonly axisH: string;
-  /** The colour fields; `colour` above names the outline or line. */
+  /** The colour fields: a node's or frame's outline (an edge's is
+   *  `line`), its fill and its text. `colour` above heads them. */
+  readonly outline: string;
   readonly fill: string;
   readonly textColour: string;
-  /** Opens the fill and text colours. */
-  readonly moreColours: string;
-  /** A colour of the document's own, not one of the pigments. */
-  readonly ownColour: string;
-  /** Clears a colour back to the theme's. */
-  readonly clearColour: string;
+  /** Over the hex colours a document already uses, in a colour field's
+   *  popover. */
+  readonly usedColours: string;
+  /** The words of the colour picker in a colour field's popover. */
+  readonly colourPicker: ColourPickerLabels;
   readonly text: string;
   readonly font: string;
   readonly fontKeys: Readonly<Record<FontKeyName, string>>;
+  /** A font the document names that no face is given for, so it is
+   *  drawn in the default font. */
+  fontInDefault: (name: string) => string;
   readonly fontSize: string;
   readonly fontWeight: string;
   readonly fontWeights: Readonly<Record<WeightName, string>>;
@@ -427,14 +436,15 @@ export const EDITOR_LABELS: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
+  outline: 'Outline',
   fill: 'Fill',
   textColour: 'Text colour',
-  moreColours: 'Fill and text colour',
-  ownColour: 'Own colour',
-  clearColour: 'Use the default colour',
+  usedColours: 'In this diagram',
+  colourPicker: COLOUR_PICKER_LABELS,
   text: 'Text',
   font: 'Font',
   fontKeys: { sans: 'Sans', serif: 'Serif', mono: 'Mono', rounded: 'Rounded' },
+  fontInDefault: name => `${name} (drawn in the default font)`,
   fontSize: 'Size',
   fontWeight: 'Weight',
   fontWeights: { 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold' },
@@ -737,11 +747,11 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
+  outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
   textColour: 'لون النص',
-  moreColours: 'التعبئة ولون النص',
-  ownColour: 'لون خاص',
-  clearColour: 'استخدم اللون الافتراضي',
+  usedColours: 'في هذا المخطط',
+  colourPicker: COLOUR_PICKER_LABELS_AR,
   text: 'النص',
   font: 'الخط',
   fontKeys: {
@@ -750,6 +760,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     mono: 'ثابت العرض',
     rounded: 'مدوّر',
   },
+  fontInDefault: name => `${name} (يُرسم بالخط الافتراضي)`,
   fontSize: 'الحجم',
   fontWeight: 'السماكة',
   fontWeights: { 400: 'عادي', 500: 'متوسط', 600: 'شبه عريض', 700: 'عريض' },

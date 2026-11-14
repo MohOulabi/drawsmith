@@ -19,12 +19,12 @@ export {
   type RunCommandValue,
   useCommand,
   useCommands,
-  useCommandValues,
   useKeymap,
   useRunCommand,
 } from './use-command';
 export {
   type DocValue,
+  useAbilities,
   useDiagramStore,
   useDoc,
   useEdge,

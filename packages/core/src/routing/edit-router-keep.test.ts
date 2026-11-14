@@ -314,4 +314,36 @@ describe('an editing router given the picture from before an edit', () => {
     });
     expect(r.paths()).toEqual(g.edges.filter(p => p.id !== 'link:4'));
   });
+
+  it('keeps a label where it was when only its size changes, while it fits there', async () => {
+    const { doc, sizes } = await architecture();
+    // The router's routes, in which order.created runs 3 units under
+    // another edge and its label sits just below its line.
+    const out = await layoutDoc(doc, sizes, { routes: 'router' });
+    if (!out.ok) throw new Error('not laid out');
+    const g = out.geometry;
+    const id = doc.edges.find(e => e.label === 'order.created')?.id as string;
+    const was = g.edges.find(p => p.id === id)?.label as Rect;
+    const centre = { x: was.x + was.w / 2, y: was.y + was.h / 2 };
+    for (const grow of [2, 30]) {
+      const bigger = {
+        ...sizes,
+        edgeLabels: sizes.edgeLabels.map(l =>
+          l.id === id && l.label
+            ? { ...l, label: { w: l.label.w + grow, h: l.label.h + 2 } }
+            : l
+        ),
+      };
+      const r = createEditRouter(doc, g, bigger, {
+        drawn: { doc, boxes: g, paths: g.edges },
+      });
+      const now = r.paths().find(p => p.id === id)?.label as Rect;
+      expect(now.w).toBe(was.w + grow);
+      // Centred on the same point, within the rounding of a box's corner.
+      expect(Math.abs(now.x + now.w / 2 - centre.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(now.y + now.h / 2 - centre.y)).toBeLessThanOrEqual(0.5);
+      // Every other path is as it was.
+      expect(changedIds(g.edges, r.paths())).toEqual([id]);
+    }
+  });
 });

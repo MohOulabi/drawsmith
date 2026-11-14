@@ -16,6 +16,7 @@ import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts';
 import { withStore } from './test-root';
 import { type ActionValue, useAction, useKeyAction } from './use-action';
+import { useCommand } from './use-command';
 import { useEditorSession } from './use-editor';
 
 afterEach(cleanup);
@@ -56,9 +57,9 @@ describe('useAction', () => {
     expect(store.getState().doc.nodes[0]?.label).toBe('Go');
   });
 
-  it('deletes the selection, and is off with nothing selected', () => {
+  it('deletes the selection as a command, and is off with nothing selected', () => {
     const { store, wrapper } = withStore(DOC, { platform: 'other' });
-    const del = renderHook(() => useAction('delete'), { wrapper });
+    const del = renderHook(() => useCommand('deleteElements'), { wrapper });
     expect(del.result.current.enabled).toBe(false);
     expect(del.result.current.label).toBe('Delete');
     expect(del.result.current.shortcut?.label).toBe('Del');

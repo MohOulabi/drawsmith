@@ -9,6 +9,7 @@ import {
   type EditorRootProps,
   formatKeys,
   type KeyBinding,
+  useDiagramStore,
   useEditorSession,
   useKeyAction,
   useKeymap,
@@ -235,6 +236,18 @@ function firstFocusable(region: Element): HTMLElement | null {
 /** Which side column is open over the canvas in a narrow editor. */
 type Over = 'lists' | 'panels' | null;
 
+/** The keys the session's keymap answers wherever focus is in the shell,
+ *  short of a text field, a dialog or an open menu or list: the document's
+ *  history, which no panel has keys of its own for. Everything else the
+ *  keymap binds acts on the canvas's selection, and a panel's own keys
+ *  (Delete in the element list, Mod+A in a field) mean something there. */
+const SHELL_ACTIONS: ReadonlySet<string> = new Set(['undo', 'redo']);
+
+/** The canvas's ground: the page's, as the drawing's own. */
+const CANVAS_GROUND = {
+  '--drawsmith-bg': 'var(--lw-ground)',
+} as React.CSSProperties;
+
 /** The order F6 moves through the regions. */
 const REGION_ORDER = ['toolbar', 'rail', 'lists', 'canvas', 'panels'];
 
@@ -242,6 +255,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const words = useEditorLabels();
   const labels = useLabels();
   const session = useEditorSession();
+  const store = useDiagramStore();
   const { keymap, platform } = useKeymap();
   const place = usePlace();
   const id = React.useId();
@@ -349,10 +363,20 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     // The canvas's keys are the session's; dialogs and menus keep theirs.
     if (
       target.closest(
-        '.drawsmith-diagram, [role="dialog"], [role="menu"], [data-slot=popover-content]'
+        '.drawsmith-diagram, [role="dialog"], [role="menu"], [role="listbox"], [data-slot=popover-content]'
       )
     )
       return;
+    // Undo and redo as the keymap binds them, so a host's own chords hold
+    // here too; a text field keeps the browser's undo of its typing.
+    const action = typesText(target) ? null : keymap(e.nativeEvent);
+    if (action && SHELL_ACTIONS.has(action.type)) {
+      e.preventDefault();
+      if (session) session.perform(action);
+      else if (action.type === 'undo') store.undo();
+      else store.redo();
+      return;
+    }
     const bound = keymap.find(e.nativeEvent);
     const name =
       bound && 'action' in bound && bound.action.type === 'host'
@@ -511,8 +535,12 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           <Canvas
             ref={props.ref}
             // The canvas sits on the page's ground, as paper on a desk; the
-            // diagram's own surfaces stay raised.
-            className='size-full bg-ground!'
+            // diagram's own surfaces stay raised. The drawing's ground is
+            // set to it, not painted over it, so what the engine draws in
+            // the ground's colour (the backing of a line's label, of a frame
+            // title) matches what is around it, with the grid on or off.
+            className='size-full'
+            style={CANVAS_GROUND}
             {...(props.icons ? { icons: props.icons } : {})}
             {...(props.onViewportChange
               ? { onViewportChange: props.onViewportChange }
@@ -612,7 +640,9 @@ const ROOT_PROPS = Object.keys({
   idFactory: true,
   platform: true,
   labels: true,
-  connectionRule: true,
+  abilities: true,
+  readOnly: true,
+  canConnect: true,
   marks: true,
   fontSet: true,
   icons: true,

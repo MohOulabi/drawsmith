@@ -212,9 +212,10 @@ export async function renderPng(
   }
 }
 
-/** What a PNG format reads from an export: the shape of the kit's
- *  `ExportContext`, so the kit's dialog can be given the format without
- *  this package knowing React. */
+/** What a PNG format reads from an export: the shape of the context an
+ *  editor's export dialog gives its formats (the registry's
+ *  `ExportContext`), so the dialog can be given the format without this
+ *  package knowing React. */
 export interface PngExportContext {
   readonly doc: DiagramDoc;
   readonly session: {
@@ -231,7 +232,8 @@ export interface PngExportContext {
   readonly colorMode: 'light' | 'dark';
 }
 
-/** A PNG format, as the kit's `ExportDialog` takes it in `formats`. */
+/** A PNG format, as an editor's export dialog takes it among its
+ *  formats (the registry's `exportFormats`). */
 export interface PngExportFormat {
   readonly id: string;
   readonly label: string;
@@ -259,9 +261,10 @@ export interface PngFormatOptions extends BrowserPngOptions {
 }
 
 /**
- * A PNG format for the kit's export dialog, which a host passes in:
+ * A PNG format for an editor's export dialog, which a host passes in, as
+ * to the registry's editor:
  *
- *   <ExportButton formats={d => [...d, pngFormat({ scale: 2 })]} />
+ *   <Editor exportFormats={d => [...d, pngFormat({ scale: 2 })]} />
  *
  * It draws the canvas's scene, the selection or the whole diagram, in the
  * colours the canvas draws with unless `colorMode` says otherwise.

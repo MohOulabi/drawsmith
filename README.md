@@ -33,13 +33,12 @@ export function Example() {
 - Bad input never throws. Other Mermaid diagram types are recognised and reported as not supported yet, with the cleaned source handed back to you.
 - The engine has no React and no DOM, so the same steps run in Node, Bun and workers and give the same SVG bytes.
 
-And an editor, in one element or built from your own controls:
+And an editor, in one element or built from your own controls. The complete editor is Lineweight's, the design system kept in `registry/` as a shadcn registry: you copy it into your project with the shadcn command line (`npx shadcn@latest add <where it is served>/r/whole-editor.json`; see `registry/README.md`) and own it from then on.
 
 ```tsx
-import { Editor } from '@drawsmith/react/ui';
+import { Editor } from '@/components/editor/editor';
 import '@drawsmith/core/theme.css';
 import '@drawsmith/core/fonts.css';
-import '@drawsmith/react/ui.css';
 
 export function Example({ doc, save }) {
   return (
@@ -54,7 +53,7 @@ export function Example({ doc, save }) {
 - Everything can be reached from the keyboard: Alt+. and Alt+, step through the elements, Alt with an arrow goes to the nearest one that way, Alt+Enter goes into a group and Alt+Shift+Enter out of it, Alt+E follows a line, and Tab leaves the canvas. The keys are a default you can rebind.
 - An edit changes only the lines it has to: every other edge keeps the route it had, and undo gives back the picture you had.
 - Everything the editor can do is a command or a hook. `EditorRoot` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
-- The kit in `@drawsmith/react/ui` is optional and built only from those hooks: `Editor`, or its toolbar, shape palette, inspector, layers panel, context menu, minimap, zoom controls, command palette, and import and export, each usable alone, restyled through CSS variables, or replaced.
+- Lineweight's editor is built only from those hooks: `Editor`, or its document bar, tool rail with the shape palette, inspector, element list, history list, context menu, minimap, zoom control, command palette, and import and export, each usable alone, restyled through its `data-slot` and `data-*` attributes, or replaced.
 - Your own React components inside nodes and on edge labels, with `renderNode` and `renderEdgeLabel`.
 - Keys you can remap, every word translatable (the example runs in English and Arabic, mirrored), and editing by touch.
 - A page that only shows diagrams ships none of the editing code.
@@ -71,7 +70,7 @@ bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the se
 bun run --cwd examples/workflow dev     # http://localhost:3145, a small workflow builder
 ```
 
-The Vite example has four pages: the viewer (`/`), the editor with the kit (`/kit.html`), an editor whose controls are built from the hooks (`/edit.html`), and nodes drawn with the page's own components (`/custom.html`). The workflow example builds a small workflow tool on the Lineweight editor: steps as the host's own shapes and cards, which connections are allowed, and a simulated run shown live with marks; `bun run --cwd examples/workflow check` drives it in headless Chrome.
+The Vite example has four pages: the viewer (`/`), an editor whose controls are built from the hooks (`/edit.html`), nodes drawn with the page's own components (`/custom.html`), and the looks of the drawing side by side (`/looks.html`). Lineweight's complete editor is on the gallery's editor page (`bun run --cwd examples/lineweight dev`, then `/editor.html`). The workflow example builds a small workflow tool on the Lineweight editor: steps as the host's own shapes and cards, which connections are allowed, and a simulated run shown live with marks; `bun run --cwd examples/workflow check` drives it in headless Chrome.
 
 ## Outside the browser
 
@@ -96,7 +95,7 @@ Org charts and network diagrams. PDF export. An MCP server and AI kit so models 
 | Package | What it holds |
 | --- | --- |
 | `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid |
-| `@drawsmith/react` | The `Diagram` view; editing in `@drawsmith/react/edit` (the canvas and the hooks); the optional kit in `@drawsmith/react/ui` |
+| `@drawsmith/react` | The `Diagram` view, and editing in `@drawsmith/react/edit` (the canvas and the hooks) |
 | `@drawsmith/export` | PNG from SVG, through resvg on servers and in workers and the canvas in browsers, and the flattener that makes an SVG any strict renderer can draw |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |
@@ -125,7 +124,7 @@ The checks CI runs after those, each a root script:
 | `bun run check:graph` | Declared dependencies between packages, and the boundaries of the modules inside them |
 | `bun run check:build` | That building over an old `dist` gives the same files and bytes as a clean build |
 
-The examples have browser checks of their own, run by hand: `bun run --cwd examples/react-vite check` drives the example pages in headless Chrome, and `bun run --cwd examples/react-vite check:webkit` runs the same checks, the editor's and the kit's included, in Playwright's WebKit build. That is Safari's engine in a test build, not Safari itself, which is still to be tried by hand.
+The examples have browser checks of their own, run by hand: `bun run --cwd examples/react-vite check` drives the example pages in headless Chrome, and `bun run --cwd examples/react-vite check:webkit` runs the same checks, the editor's included, in Playwright's WebKit build; `examples/lineweight` and `examples/workflow` have the same two commands for Lineweight's editor. That is Safari's engine in a test build, not Safari itself, which is still to be tried by hand.
 
 ## Licence
 

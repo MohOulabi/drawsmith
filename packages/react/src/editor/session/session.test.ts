@@ -755,7 +755,7 @@ describe('extension points', () => {
     expect(back.x).toBeCloseTo(10);
     expect(back.y).toBeCloseTo(20);
     store.select(['a']);
-    expect(c.perform({ type: 'delete' })).toBe(true);
+    expect(c.perform({ type: 'command', name: 'deleteElements' })).toBe(true);
     editor.destroy();
     expect(seen).toEqual(['on', 'off']);
   });

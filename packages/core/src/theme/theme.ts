@@ -1,6 +1,7 @@
 import type { FontKey, FontWeight, PaletteKey } from '../model/types';
 import { DEFAULT_CORNERS, type ShapeCorners } from '../shapes/corners';
 import { alphaOf, contrast, mixOklab, over } from './color';
+import type { MarkStyle } from './marks';
 
 /**
  * The theme: every value that sizing and drawing read, in one place. The
@@ -36,6 +37,12 @@ export interface ThemeColors {
   guide: string;
   /** The palette (`--drawsmith-<key>`). */
   palette: Record<PaletteKey, string>;
+  /** The backing behind an edge's label (`--drawsmith-label-bg`). Absent,
+   *  as in the default theme, a label's backing is the ground it sits on
+   *  (the background, or the fill of the frame it is in), so the line
+   *  simply breaks for it. Label text stays in the ink, so a backing given
+   *  here must be one the ink reads on. */
+  labelBackground?: string;
 }
 
 /** How one kind of text is set.
@@ -98,6 +105,9 @@ export interface EdgeTheme extends TextRole {
   labelPadY: number;
   /** Corner radius of a label's backing. */
   labelRadius: number;
+  /** Whether an edge's labels are drawn on a backing that hides the line
+   *  behind them; false draws the text over the line. */
+  labelBacking: boolean;
   /** Widest a label line may grow before it wraps. */
   maxLabelWidth: number;
   /** Widest a sequence message's label may grow before it wraps. Layout
@@ -194,6 +204,21 @@ export interface Theme {
    *  Nothing drawn reads it. Absent, or for a key it leaves out: the key
    *  itself. */
   paletteNames?: Partial<Record<PaletteKey, string>>;
+  /**
+   * How a host's marks look (see `Marks`), by word: a node or an edge
+   * marked `running` is drawn with the style given for `running`. An
+   * element with several words takes the styles of each, in the order
+   * listed here, a later one's fields over an earlier one's. The same
+   * values reach a live view, through the theme's stylesheet, and every
+   * picture made with marks, through the scene; a word with no style here
+   * is drawn as if unmarked, and is never in an export. Motion is not a
+   * style: a page animates a mark with CSS of its own. Absent: none.
+   *
+   * ```ts
+   * createTheme({ marks: { running: { color: 'indigo', strokeWidth: 2.5 } } });
+   * ```
+   */
+  marks?: Readonly<Record<string, MarkStyle>>;
 }
 
 /** The colour mode a theme is drawn in. */
@@ -246,6 +271,7 @@ export const DEFAULT_THEME: Theme = {
     labelPadX: 6,
     labelPadY: 3,
     labelRadius: 2,
+    labelBacking: true,
     maxLabelWidth: 160,
     maxMessageWidth: 260,
     arrowScale: 0.9,

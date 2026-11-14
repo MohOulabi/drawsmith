@@ -8,6 +8,7 @@ import {
   MIXED,
   type SessionActionName,
   type SessionKeyActionName,
+  useAbilities,
   useAction,
   useClipboard,
   useCommand,
@@ -136,13 +137,14 @@ function ClipboardRows(): React.JSX.Element {
 function ColourRows(): React.JSX.Element | null {
   const words = useEditorLabels();
   const style = useStyle();
+  const { readOnly } = useAbilities();
   if (!('color' in style.values) || style.count === 0) return null;
   const now = style.values.color;
   const value =
     now === MIXED || now === null || now === undefined ? '' : String(now);
   return (
     <ContextMenuSub>
-      <ContextMenuSubTrigger data-action='colour'>
+      <ContextMenuSubTrigger data-action='colour' disabled={readOnly}>
         {words.colour}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent className='min-w-44'>
@@ -218,7 +220,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         <ActionRow action='copyStyle' />
         <ActionRow action='pasteStyle' />
         <ContextMenuSeparator />
-        <ActionRow action='delete' />
+        {row('deleteElements')}
       </>
     );
   }
@@ -238,7 +240,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('frameSelection')}
       {row('setLocked')}
       <ContextMenuSeparator />
-      <ActionRow action='delete' />
+      {row('deleteElements')}
     </>
   );
 }

@@ -155,6 +155,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/dropper.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/eye-off.tsx",
           "type": "registry:component"
         },
@@ -704,7 +708,7 @@
       "name": "swatch-picker",
       "type": "registry:component",
       "title": "Swatch picker",
-      "description": "The inspector’s row of pigment swatches, as a radio group read out by name.",
+      "description": "The pigments as a row of swatches, a radio group read out by name, with their order, names and swatch classes, which the inspector’s colour fields and the context menu use.",
       "dependencies": ["@drawsmith/core", "radix-ui"],
       "registryDependencies": ["@lineweight/utils"],
       "files": [
@@ -712,6 +716,39 @@
           "path": "src/components/swatch-picker.tsx",
           "type": "registry:component"
         }
+      ]
+    },
+    {
+      "name": "colour",
+      "type": "registry:lib",
+      "title": "Colour sums",
+      "description": "Hex colours read as a document keeps them, and hue, saturation and value to and from hex, for the colour picker.",
+      "dependencies": ["@drawsmith/core"],
+      "files": [
+        {
+          "path": "src/lib/colour.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "colour-picker",
+      "type": "registry:component",
+      "title": "Colour picker",
+      "description": "Any colour: an area of saturation and brightness for the hue, a hue track and a hex field, with the browser’s eye dropper where it has one; every part by key, pointer and finger, and a gesture reported as one.",
+      "dependencies": ["@drawsmith/core", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/colour-picker.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/colour",
+        "@lineweight/icons",
+        "@lineweight/input",
+        "@lineweight/utils"
       ]
     },
     {
@@ -726,7 +763,7 @@
           "type": "registry:component"
         }
       ],
-      "registryDependencies": []
+      "registryDependencies": ["@lineweight/colour-picker"]
     },
     {
       "name": "editor-engine-labels-ar",
@@ -889,19 +926,25 @@
       "type": "registry:component",
       "title": "Inspector",
       "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, place and size, colour, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
-      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
       "files": [
         {
           "path": "src/components/editor/inspector.tsx",
           "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/colour-field.tsx",
+          "type": "registry:component"
         }
       ],
       "registryDependencies": [
-        "@lineweight/collapsible",
+        "@lineweight/colour",
+        "@lineweight/colour-picker",
         "@lineweight/dropdown-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
+        "@lineweight/popover",
         "@lineweight/select",
         "@lineweight/swatch-picker",
         "@lineweight/toggle",

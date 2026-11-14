@@ -1,5 +1,5 @@
 {
-  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A self-contained rule with `exact` names import specifiers, not packages, with `/*` for every subpath. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports. Give every rule its reason.",
+  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports. Give every rule its reason.",
   "selfContained": [
     {
       "folder": "packages/core/src/text",
@@ -25,19 +25,6 @@
       "folder": "packages/react/src/snap",
       "allow": ["rbush"],
       "reason": "Snapping and smart guides over an rbush index. Imports nothing else, so it can be published on its own."
-    },
-    {
-      "folder": "packages/react/src/ui",
-      "allow": [
-        "react",
-        "react-dom",
-        "@drawsmith/react",
-        "@drawsmith/react/edit",
-        "@drawsmith/core",
-        "@drawsmith/core/*"
-      ],
-      "exact": true,
-      "reason": "The optional UI kit, @drawsmith/react/ui. It imports only what any host could import, so it proves the public hooks are enough to build a toolbar, a palette, zoom controls and a context menu."
     }
   ],
   "forbidden": [

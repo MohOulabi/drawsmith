@@ -62,15 +62,18 @@ export function addedCounts(
  * (left in a right-to-left diagram), as one undo step that selects what it
  * added. Ids are kept where the diagram does not use them. Resolves to
  * null when `context.live` says the work is no longer wanted once layout
- * is done.
+ * is done, and when the store's policy is read-only, which nothing a person
+ * does changes.
  */
 export async function addBeside(
   store: DiagramStore,
   doc: DiagramDoc,
   context: InsertContext = {}
 ): Promise<InsertResult | null> {
+  if (readOnly(store)) return null;
   const laid = await layOut(doc, context);
   if (context.live && !context.live()) return null;
+  if (readOnly(store)) return null;
   if (typeof laid === 'string') return { status: 'error', message: laid };
   const before = store.getState().doc;
   const { nodes, edges, groups = [] } = laid.doc;
@@ -89,6 +92,14 @@ export async function addBeside(
   return { status: 'ok', ...addedCounts(store.getState().doc, before) };
 }
 
+/** What a read-only editor answers an import. */
+const READ_ONLY: InsertResult = { status: 'error', message: 'read-only' };
+
+/** Whether nothing a person does may change the store's document. */
+function readOnly(store: DiagramStore): boolean {
+  return store.getState().policy.readOnly === true;
+}
+
 /** Why the store refused a batch, in words. */
 function refusal(out: ApplyResult): string {
   if (out.ok) return '';
@@ -103,19 +114,22 @@ const DOC_FIELDS = ['kind', 'direction', 'layout', 'background', 'meta'];
  * brings the old diagram back: everything is removed, the document's own
  * fields (kind, direction, layout, background, meta) are taken from `doc`,
  * and its elements are added with their ids. A document whose nodes are not
- * all placed is laid out first.
+ * all placed is laid out first. While the store's policy is read-only it
+ * changes nothing and resolves to an error whose message is `read-only`.
  */
 export async function replaceDoc(
   store: DiagramStore,
   doc: DiagramDoc,
   context: InsertContext = {}
 ): Promise<InsertResult> {
+  if (readOnly(store)) return READ_ONLY;
   let next = doc;
   if (doc.nodes.some(n => n.x === undefined || n.y === undefined)) {
     const laid = await layOut(doc, context);
     if (typeof laid === 'string') return { status: 'error', message: laid };
     next = laid.doc;
   }
+  if (readOnly(store)) return READ_ONLY;
   let failed = '';
   store.transact(() => {
     const has = (id: string) => {

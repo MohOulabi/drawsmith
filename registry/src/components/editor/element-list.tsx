@@ -6,6 +6,7 @@ import {
   type LayerItem,
   type LayersValue,
   type ShapeOption,
+  useAbilities,
   useDiagramStore,
   useKeymap,
   useLayers,
@@ -104,6 +105,9 @@ interface RowControls {
     | ((item: LayerItem, state: ElementRowState) => React.ReactNode)
     | undefined;
   shapes: ReadonlyMap<string, ShapeOption>;
+  /** Whether a person may change the document here: false while the
+   *  editor is read-only, when hiding, locking and moving rows are off. */
+  editable: boolean;
   layers(): LayersValue;
   select(id: Id, extend: boolean): void;
   toggle(id: Id): void;
@@ -220,6 +224,7 @@ const ElementRow = React.memo(function ElementRow(
       data-state={pressed ? 'on' : 'off'}
       aria-label={words[name]}
       aria-pressed={pressed}
+      disabled={!c.editable}
       className={cn(
         'grid size-6 cursor-pointer place-items-center rounded-soft text-ink-soft outline-none',
         'hover:text-hand-ink aria-pressed:text-ink',
@@ -423,6 +428,9 @@ export function ElementList({
 }: ElementListProps): React.JSX.Element {
   const words = useEditorLabels();
   const layers = useLayers();
+  const can = useAbilities();
+  // Renaming changes a name or a label, which is text.
+  const renames = can.editText;
   const { ids } = useSelection();
   const store = useDiagramStore();
   const { keymap } = useKeymap();
@@ -565,6 +573,7 @@ export function ElementList({
       rowClassName,
       renderRow,
       shapes,
+      editable: !can.readOnly,
       layers: () => now.current.layers,
       select(key, extend) {
         if (dragged.current) {
@@ -596,13 +605,13 @@ export function ElementList({
       },
       startRename(key) {
         setActive(key);
-        setRenaming(key);
+        if (renames) setRenaming(key);
       },
       press(e, at) {
-        if (e.button === 0) drag(e, at);
+        if (e.button === 0 && !can.readOnly) drag(e, at);
       },
     };
-  }, [words, shapes, store, rowClassName, renderRow]);
+  }, [words, shapes, store, rowClassName, renderRow, can, renames]);
 
   const at = active === null ? -1 : (index.get(active) ?? -1);
   const go = (i: number) => {
@@ -640,7 +649,7 @@ export function ElementList({
     const command = bound && 'command' in bound ? bound.command : undefined;
     let handled = true;
     if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey) {
-      if (row) {
+      if (row && !can.readOnly) {
         layers.move(row.item.id, key === 'ArrowUp' ? 'up' : 'down');
         want.current = row.item.id;
       }

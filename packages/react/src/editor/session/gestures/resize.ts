@@ -217,7 +217,10 @@ export const createResize: GestureFactory = ctx => {
   let shift = false;
   let guides: readonly SnapGuide[] = NO_GUIDES;
 
+  /** What the handles are drawn round: none while the policy keeps
+   *  things from being resized. */
   function target(): { id: Id; box: Rect } | null {
+    if (!ctx.allows('resize')) return null;
     const st = ctx.store.getState();
     return resizable(ctx.picture(), st.doc, st.selection);
   }

@@ -1,9 +1,9 @@
-// Which lines a workflow allows, as one connection rule the editor asks
+// Which lines a workflow allows, as the one canConnect the editor asks
 // while a line is dragged, when an end is moved and for Alt+C. Each answer
 // names its reason, in the page's words, so the canvas can show it.
 
 import type { DiagramDoc, DiagramNode, Id } from '@drawsmith/core';
-import type { ConnectionRule } from '@drawsmith/react/edit';
+import type { CanConnect } from '@drawsmith/core/edit';
 import { INPUT, KIND_INFO, kindOf } from './kinds';
 
 /** Why a line is refused, one sentence each. */
@@ -49,12 +49,12 @@ const named = (port: string | undefined): boolean =>
   port !== undefined && !SIDES.includes(port);
 
 /**
- * The workflow's connection rule. A line leaves an output point and
+ * Which lines the workflow allows. A line leaves an output point and
  * arrives at an input point. When the person drops a line on a step's
- * body (no point), the rule says no without a reason, and the editor takes
- * the nearest point the rule allows on it.
+ * body (no point), it says no without a reason, and the editor takes the
+ * nearest point it allows on it.
  */
-export function workflowRule(reasons: Reasons): ConnectionRule {
+export function workflowCanConnect(reasons: Reasons): CanConnect {
   return ({ from, to, edge, doc, dragging }) => {
     const node = (id: Id): DiagramNode | undefined =>
       doc.nodes.find(n => n.id === id);

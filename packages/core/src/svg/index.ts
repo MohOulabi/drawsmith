@@ -22,6 +22,9 @@ export {
   type EdgeTheme,
   embeddedCss,
   type FrameTheme,
+  type MarkPiece,
+  type MarkStyle,
+  markCss,
   type NodeTheme,
   type SequenceTheme,
   scopedThemeCss,
@@ -34,6 +37,9 @@ export {
 } from '../theme';
 export type {
   DrawingOptions,
+  MarkOptions,
+  MarkStore,
+  Marks,
   NodeSizer,
   ShowingOptions,
 } from './drawing-options';
@@ -70,6 +76,7 @@ export {
   buildScene,
   buildSceneItems,
 } from './scene/build';
+export { markScene, marksOf } from './scene/marks';
 export {
   applySceneTransform,
   type SceneTransform,

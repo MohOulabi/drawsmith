@@ -349,6 +349,35 @@ export const createTextEdit: GestureFactory = ctx => {
     };
   }
 
+  /** Where the first line of a node's label will be drawn when it has
+   *  none yet: read from the node drawn with one letter, so the field
+   *  stands in the shape's own text area, aligned as its style says. */
+  function unwritten(
+    p: Picture,
+    node: DiagramNode,
+    kind: Kind
+  ): { at: Placed; backing: null } | null {
+    if (kind !== 'node' || node.label) return null;
+    const one = { ...node, label: 'x' };
+    const m = ctx.measureNode(one);
+    const item = m && p.nodeItemWith(one, m.text, m.size);
+    const b = m?.text.label;
+    const r = item && b ? findRun(item.elements, b) : null;
+    const t = r && item?.elements[r.at];
+    if (!b || t?.type !== 'text') return null;
+    return {
+      at: {
+        x: t.x,
+        top: t.y - b.baseline,
+        align: sideOf(t.textAnchor, t.direction === 'rtl'),
+        block: b,
+        color: t.fill,
+        family: t.fontFamily ?? null,
+      },
+      backing: null,
+    };
+  }
+
   /** Where text not drawn yet goes: the middle of a node, the middle of
    *  an edge's label (or of its line), the top left of a frame. */
   function fresh(p: Picture, id: Id, kind: Kind, b: TextBlock): Placed {
@@ -415,6 +444,7 @@ export const createTextEdit: GestureFactory = ctx => {
     const can =
       p &&
       !open &&
+      ctx.allows('editText') &&
       ctx.textEditable?.(id) !== false &&
       editablePart(st.doc, p, id);
     if (!p || !can || (typed !== null && can.kind !== 'node')) return false;
@@ -425,7 +455,7 @@ export const createTextEdit: GestureFactory = ctx => {
     const original = el.label ?? '';
     const node = can.kind === 'node' ? el : null;
     const block = drawnBlock(p, id, can.part);
-    const d = drawn(p, id, can.part, block);
+    const d = drawn(p, id, can.part, block) ?? unwritten(p, el, can.kind);
     const b = block ?? blockOf({ id, ...can, value: '', edit: null }, p);
     if (!b) return false;
     const frame = p.scene.items.find(it => it.id === id && it.part === 'frame')

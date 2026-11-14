@@ -133,7 +133,13 @@ export function headPaths(
         `${arc} ${at(m.u - m.r, 0)} Z`;
     }
     if (m.paint === 'solid')
-      out.push({ type: 'path', d, fill: color, stroke: 'none' });
+      out.push({
+        type: 'path',
+        d,
+        fill: color,
+        stroke: 'none',
+        'data-drawsmith-piece': 'solid',
+      });
     else
       out.push({
         type: 'path',
@@ -143,6 +149,7 @@ export function headPaths(
         strokeWidth: m.paint === 'hollow' ? outline : strokeWidth,
         strokeLinecap: 'round',
         strokeLinejoin: 'round',
+        'data-drawsmith-piece': 'stroke',
       });
   }
   return out;

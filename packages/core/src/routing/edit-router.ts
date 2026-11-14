@@ -302,7 +302,15 @@ export function createEditRouter(
     const all = r.edges
       .map(e => fresh.get(e.id) ?? current.get(e.id))
       .filter((p): p is EdgePath => p !== undefined);
-    r.placeLabels(all, slots, place, taken, true);
+    // A kept line whose label only changed size keeps the label's centre
+    // while that spot is still free for it.
+    const keep = new Map<Id, Point>();
+    for (const id of again) {
+      const l = current.get(id)?.label;
+      if (l && place.has(id))
+        keep.set(id, { x: l.x + l.w / 2, y: l.y + l.h / 2 });
+    }
+    r.placeLabels(all, slots, place, taken, true, keep);
     for (const [id, p] of fresh) {
       const was = current.get(id);
       if (was && !before.has(id)) before.set(id, was);

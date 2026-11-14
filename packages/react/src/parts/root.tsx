@@ -6,6 +6,7 @@ import {
   commandRegistry,
   createDiagramStore,
   type DiagramStore,
+  type EditPolicy,
   type IdFactory,
   type OpsEvent,
   type SelectionEvent,
@@ -30,7 +31,7 @@ import {
   type Platform,
 } from '../editor/keys';
 import { type LabelsInput, mergeLabels } from '../editor/labels';
-import type { ConnectionRule, EditorParts } from '../editor/session';
+import type { EditorParts } from '../editor/session';
 import {
   type IconLibrary,
   type KeymapValue,
@@ -39,6 +40,7 @@ import {
   type ShortcutLookup,
 } from '../hooks/context';
 import { createEditorSlot } from '../hooks/editor-slot';
+import { givesPolicy, usePolicy, useStorePolicy } from './policy';
 
 /**
  * Props of `EditorRoot`: the parts every editing consumer takes (see
@@ -50,9 +52,14 @@ import { createEditorSlot } from '../hooks/editor-slot';
  * `useMarks` changes without rendering anything but the marked elements.
  * Another list of shapes or layouts, other icons, rules or commands, or
  * another theme, font set or scene transform reach each canvas's session
- * in place, keeping the selection, the history and the view.
+ * in place, keeping the selection, the history and the view. What a
+ * person may do (see `EditPolicy`: `abilities`, `readOnly`, `canConnect`)
+ * is written into the store, which holds it for every canvas, hook and
+ * control inside, and a change reaches them in place; given none, the
+ * store's own stands. A new `canConnect` each render is fine: the one
+ * given last is asked.
  */
-export interface EditorRootProps extends EditorParts {
+export interface EditorRootProps extends EditorParts, EditPolicy {
   children?: ReactNode;
   /**
    * The document, held by the host: the editor shows it, and every change
@@ -102,10 +109,6 @@ export interface EditorRootProps extends EditorParts {
   /** What the editor says, in the host's words: any part of the
    *  dictionary, the rest in English. Pass a stable value. */
   labels?: LabelsInput;
-  /** Which connections the canvases inside may make; see
-   *  `ConnectionRule`. A new function each render is fine: the one given
-   *  last is asked. */
-  connectionRule?: ConnectionRule;
 }
 
 const NO_ICONS: readonly IconLibrary[] = [];
@@ -216,14 +219,8 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   useLayoutEffect(() => {
     if (givenMarks && !isMarkStore(givenMarks)) ownMarks.set(givenMarks);
   }, [ownMarks, givenMarks]);
-  // One function for the rule's presence, asking the latest one given.
-  const ruleNow = useRef(props.connectionRule);
-  ruleNow.current = props.connectionRule;
-  const ruled = props.connectionRule !== undefined;
-  const connectionRule = useMemo<ConnectionRule | undefined>(
-    () => (ruled ? q => ruleNow.current?.(q) ?? true : undefined),
-    [ruled]
-  );
+  const policy = usePolicy(props);
+  const givenPolicy = givesPolicy(props);
   const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
   const own = useRef<DiagramStore | null>(null);
   // The `doc` the store last took, so the same prop is not compared again.
@@ -236,10 +233,12 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
         ? {}
         : { historyLimit: props.historyLimit }),
       ...(props.idFactory === undefined ? {} : { idFactory: props.idFactory }),
+      ...policy,
     });
     synced.current = doc;
   }
   const store = given ?? (own.current as DiagramStore);
+  useStorePolicy(store, policy, givenPolicy);
 
   // A controlled document the host changed is loaded before the browser
   // paints, so nothing shows the old one. One equal to the store's is the
@@ -297,7 +296,6 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       theme,
       transformScene,
       fontSet,
-      connectionRule,
       marks,
     }),
     [
@@ -310,7 +308,6 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       theme,
       transformScene,
       fontSet,
-      connectionRule,
       marks,
     ]
   );

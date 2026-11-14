@@ -233,7 +233,6 @@ export const EDITOR_AR: Labels = {
   actions: {
     undo: 'تراجع',
     redo: 'إعادة',
-    delete: 'حذف',
     selectAll: 'تحديد الكل',
     escape: 'إلغاء التحديد',
     selectConnected: 'تحديد المتصل',

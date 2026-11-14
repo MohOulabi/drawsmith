@@ -23,7 +23,8 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
 | `icons` | The icon set, one module per icon. |
 | `alert`, `breadcrumb`, `button`, `collapsible`, `command`, `context-menu`, `dialog`, `direction`, `dropdown-menu`, `input`, `kbd`, `label`, `menu-styles`, `popover`, `portal-container`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `table`, `tabs`, `toggle-group`, `toggle`, `toolbar`, `tooltip` | The primitives, started from shadcn's own and redrawn. |
-| `swatch-picker` | The pigment swatches, as a radio group. |
+| `swatch-picker` | The pigment swatches, as a radio group, and the pigments' order, names and swatch classes. |
+| `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
 | `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, and the arrange calls. |
 | `editor-toolbar` | `EditorToolbar`, the document bar. |
@@ -31,7 +32,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `zoom-control` | `ZoomControl`. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `command-palette` | `CommandPalette`. |
-| `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`. |
+| `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. |
 | `element-list` | `ElementList`, every element as a tree. |
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
@@ -47,6 +48,7 @@ A host that has copied a part can change anything in it. One that only wants to 
 - Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
+- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram.
 
 ### Slots and states
 
@@ -95,9 +97,20 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `Inspector`, `TextField`, `NumberField`, `ChoiceField` | `inspector-field` | `data-mixed`, `data-refused` (text it will not set) | `data-field` |
 | `FieldProblem` | `field-problem` | | |
 | `Inspector` | `shape-picker` | | |
-| `Inspector` | `pigment-name` | | |
-| `SwatchPicker` | `swatch-picker` | | |
-| `SwatchPicker` | `swatch` | `data-state=checked\|unchecked` (Radix) | `data-pigment` |
+| `ColourField` (each colour in the inspector) | `colour-trigger` | `data-state=open\|closed` (Radix) | |
+| `ColourField` | `colour-chip` | | |
+| `ColourField` | `colour-name` | | |
+| `ColourField` (the primitive's) | `popover-content` | `data-state=open` (Radix) | `data-colour-field`: `color`, `fill`, `textColor`, `background` |
+| `ColourField` | `colour-swatches` | | |
+| `ColourField` | `colour-swatch` | `data-state=checked\|unchecked` (Radix) | `data-colour`: `default`, a pigment's palette key, or a hex colour |
+| `ColourField` | `colour-used` | | |
+| `ColourPicker` | `colour-picker` | | |
+| `ColourPicker` | `colour-area` | | |
+| `ColourPicker` | `colour-area-thumb` | | |
+| `ColourPicker` | `colour-hue` | | |
+| `ColourPicker` | `colour-hue-track` | | |
+| `ColourPicker` | `colour-hue-thumb` | | |
+| `ColourPicker` | `colour-hex` | | |
 | `ElementList` | `element-list` | | |
 | `ElementList` | `element-count` | | |
 | `ElementList` | `element-tree` | | |
@@ -132,3 +145,5 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ImportDialog` | `import-said` | `data-refused` | |
 | `ImportDialog` | `import-summary` | | |
 | `ImportDialog` | `import-warnings` | | |
+
+The colour picker's eye dropper (`colour-dropper`) is drawn only in a browser that has one (`EyeDropper`), so it is left out of the table the page checks hold.

@@ -31,6 +31,7 @@ Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inp
 | `--to <format>` | `svg` (the default) or `png`. See below. |
 | `--scale <number>` | For PNG: pixels per unit. Default: 1. |
 | `--font <file>` | For PNG: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option without `--to png` is a usage mistake (exit code 2). |
+| `--marks <file>` | A JSON file of marks by element id, such as `{"build": "running"}`: each marked element is drawn in the style its words have in the theme's `marks` (give the theme with `--theme`), as a still picture of a live state. A file that cannot be read, is not a JSON object, or holds a value that is not a mark is a usage mistake (exit code 2). |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
 
 The four colour modes, by the names `renderDiagram`'s `colors` option uses:
@@ -203,7 +204,7 @@ jobs:
 
 `run(argv, io)` runs a command line and gives its exit code, without exiting; `io` stands in for the working folder, the streams and the environment. To draw one diagram in code, use `renderDiagram` from `@drawsmith/core/render`, which this command draws with.
 
-`run(argv, io, options)` takes what a command line cannot: the drawing options `renderDiagram` takes (your own `shapes` and `layouts`, `icons`, `nodeSize`, `stackLeaves`, `transformScene`, a `theme` or a `fontSet`), which `render` draws with and `layout` lays out with (a `--theme` file wins over `theme`), and your own `rules`, which `check` runs over every file it reads. A rule's findings are errors among the file's problems, at the place its path names, with the rule's name after the message:
+`run(argv, io, options)` takes what a command line cannot: the drawing options `renderDiagram` takes (your own `shapes` and `layouts`, `icons`, `nodeSize`, `stackLeaves`, `transformScene`, a `theme` or a `fontSet`), which `render` draws with and `layout` lays out with (a `--theme` file wins over `theme`), the `marks` `render` draws (a `--marks` file wins over them), and your own `rules`, which `check` runs over every file it reads. A rule's findings are errors among the file's problems, at the place its path names, with the rule's name after the message:
 
 ```
 services.json:5:5: error: nodes[0]: api has no owner. (custom:owner) [no-owner]

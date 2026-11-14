@@ -1,9 +1,8 @@
 // Pictures of every look, for judging them side by side: for each look,
-// the editor in light and dark, in English and in Arabic, and the diagram
-// types and the article in light and dark, all in Chrome at a 1440 by 900
-// window (the gallery and the article as tall as their page), without the
-// page's bar. Files are `<look>-<view>-<mode>[-ar].png`, with views
-// `editor`, `types` and `page`.
+// the diagram types and the article in light and dark, in English, and the
+// diagram types in Arabic, all in Chrome at a 1440 by 900 window, as tall
+// as their page, without the page's bar. Files are
+// `<look>-<view>-<mode>[-ar].png`, with views `types` and `page`.
 //
 //   bun scripts/looks-shots.ts <folder>                (from examples/react-vite)
 //   bun scripts/looks-shots.ts <folder> --look today   (one look)
@@ -65,12 +64,11 @@ try {
 
   const plan: Showing[] = [];
   for (const look of looks) {
-    for (const lang of ['en', 'ar'] as const)
-      for (const mode of ['light', 'dark'] as const)
-        plan.push({ look, view: 'editor', mode, lang, bare: true });
     for (const view of ['types', 'page'] as const)
       for (const mode of ['light', 'dark'] as const)
         plan.push({ look, view, mode, lang: 'en', bare: true });
+    for (const mode of ['light', 'dark'] as const)
+      plan.push({ look, view: 'types', mode, lang: 'ar', bare: true });
   }
 
   for (const s of plan) {
@@ -81,14 +79,12 @@ try {
       console.log(`FAIL ${file}: the page was not drawn in time`);
       continue;
     }
-    if (s.view !== 'editor') {
-      // The whole page, as tall as it is.
-      const tall = await p.evaluate<number>(
-        'Math.ceil(document.documentElement.scrollHeight)'
-      );
-      await p.resize(Math.min(Math.max(tall, WINDOW.height), 12_000));
-      await p.settle();
-    }
+    // The whole page, as tall as it is.
+    const tall = await p.evaluate<number>(
+      'Math.ceil(document.documentElement.scrollHeight)'
+    );
+    await p.resize(Math.min(Math.max(tall, WINDOW.height), 12_000));
+    await p.settle();
     await Bun.write(file, await p.driver.screenshot());
     console.log(`ok   ${file}`);
   }

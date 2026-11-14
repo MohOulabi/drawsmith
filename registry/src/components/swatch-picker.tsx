@@ -42,9 +42,9 @@ export const PIGMENT_NAMES_AR: Readonly<Record<PaletteKey, string>> = {
   violet: 'أرجوان',
 };
 
-// The engine's palette keys drawn in the system's pigments, so a swatch
-// shows what the diagram will show in either theme.
-const SWATCH: Record<PaletteKey, string> = {
+/** Each palette key's background class: the system's pigment, so a swatch
+ *  shows what the diagram will show in either theme. */
+export const PIGMENT_SWATCH: Readonly<Record<PaletteKey, string>> = {
   slate: 'bg-pigment-graphite',
   rose: 'bg-pigment-madder',
   amber: 'bg-pigment-ochre',
@@ -82,9 +82,9 @@ export interface SwatchPickerProps
 }
 
 /**
- * The row of pigment swatches the inspector uses. It is a radio group: one
- * tab stop, the arrow keys move the choice (mirrored in a right-to-left
- * page), and each swatch is read out by its pigment's name. The chosen
+ * The pigments as a row of swatches, for a host that offers only them. It
+ * is a radio group: one tab stop, the arrow keys move the choice (mirrored
+ * in a right-to-left page), and each swatch is read out by its pigment's name. The chosen
  * swatch is marked by an ink ring standing off it, so it reads without
  * telling the colours apart; the hand's ring shows on hover and on focus.
  */
@@ -119,7 +119,7 @@ export function SwatchPicker({
           {...swatchProps?.[key]}
           className={cn(
             'size-6 cursor-pointer rounded-soft border border-rule p-0',
-            SWATCH[key],
+            PIGMENT_SWATCH[key],
             'outline-offset-1 transition-[outline-color] duration-(--lw-duration-state) ease-calm',
             'hover:outline-(length:--lw-stroke-hand) hover:outline-hand hover:outline-solid',
             'data-[state=checked]:outline-(length:--lw-stroke-hand) data-[state=checked]:outline-ink data-[state=checked]:outline-solid',

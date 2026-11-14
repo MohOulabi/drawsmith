@@ -7,13 +7,28 @@ import type {
   DiagramNode,
   Id,
 } from '@drawsmith/core';
-import { type DiagramStore, lookup } from '@drawsmith/core/edit';
+import {
+  type AbilitiesInForce,
+  abilitiesOf,
+  type DiagramStore,
+  lookup,
+} from '@drawsmith/core/edit';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
 /** The store `EditorRoot` provides, for hosts that need all of it. Reading it
  *  this way does not re-render on changes; subscribe, or use the hooks. */
 export function useDiagramStore(): DiagramStore {
   return useRootContext('useDiagramStore').store;
+}
+
+/** What a person may do now, from the store's policy: each of the five
+ *  switches as it stands (all off while read-only), and `readOnly`. For a
+ *  control that is not a command, such as a text field, to turn off with
+ *  them; a control built on `useCommand` turns off by itself. Re-renders
+ *  only when one of them changes. */
+export function useAbilities(): AbilitiesInForce {
+  const { store } = useRootContext('useAbilities');
+  return useStoreSelector(store, s => abilitiesOf(s.policy), [], shallowEqual);
 }
 
 /** What `useDoc` returns. */

@@ -66,7 +66,8 @@ export const FIELD = cn(
   'font-sans text-ui font-medium text-ink placeholder:font-normal placeholder:text-ink-soft',
   'transition-[border-color,box-shadow] duration-(--lw-duration-state) ease-calm',
   'hover:border-ink-soft outline-none focus:border-hand focus:shadow-[0_0_0_1px_var(--lw-hand)]',
-  'aria-invalid:edge-hand aria-invalid:border-ink aria-invalid:focus:border-hand'
+  'aria-invalid:edge-hand aria-invalid:border-ink aria-invalid:focus:border-hand',
+  'disabled:cursor-not-allowed disabled:border-rule disabled:bg-ground-sunk disabled:text-ink-soft'
 );
 
 /** A field's name above it, small and soft. */

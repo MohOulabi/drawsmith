@@ -194,13 +194,20 @@ describe('marks in a diagram', () => {
     );
   });
 
-  it('takes plain marks, and never puts them in the server markup or the SVG string', () => {
+  it('takes plain marks, writes them in the server markup, and never in the SVG string', () => {
     const { doc, prepared, scene } = row();
     const html = renderToString(
       <Diagram doc={doc} prepared={prepared} marks={{ a: 'running' }} />
     );
-    expect(html).not.toContain('data-drawsmith-mark');
+    expect(html.match(/data-drawsmith-mark="running"/g)?.length).toBe(1);
+    const server = document.createElement('div');
+    server.innerHTML = html;
+    expect(marked(server, 'svg [data-drawsmith-id="a"]')).toEqual(['running']);
+    // The pieces a mark's style reaches are named, never placed by order.
+    expect(html).toContain('data-drawsmith-piece="outline"');
+    expect(html).toContain('data-drawsmith-piece="line"');
     expect(renderSvg(scene)).not.toContain('data-drawsmith-mark');
+    expect(renderSvg(scene)).not.toContain('data-drawsmith-piece');
     const { container, rerender } = render(
       <Diagram doc={doc} prepared={prepared} marks={{ a: 'running' }} />
     );

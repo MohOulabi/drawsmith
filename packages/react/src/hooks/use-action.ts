@@ -1,4 +1,4 @@
-/* The session's own actions (undo, redo, delete, select all, escape,
+/* The session's own actions (undo, redo, select all, escape,
    growing the selection along its edges, copying and pasting a style,
    walking the selection from element to element) as
    a control offers them, in the same shape `useCommand` gives a command;
@@ -6,7 +6,6 @@
 
 import {
   connectedSelection,
-  deleteElements,
   elementStyle,
   type StoreState,
 } from '@drawsmith/core/edit';
@@ -14,7 +13,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import { ariaKeys, formatKeys } from '../editor/keys';
 import type { SessionActionName, SessionKeyActionName } from '../editor/labels';
 import { type Shortcut, useRootContext, useStoreSelector } from './context';
-import { deletable } from './use-clipboard';
 import { useEditorSession, useEditorValue } from './use-editor';
 
 /** An action `useAction` offers. */
@@ -22,7 +20,7 @@ type AnyActionName = SessionActionName | SessionKeyActionName;
 
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
-  /** The action: `undo`, `redo`, `delete`, `selectAll`, `escape`,
+  /** The action: `undo`, `redo`, `selectAll`, `escape`,
    *  `selectConnected`, `selectReachable`, `copyStyle`, `pasteStyle`,
    *  or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
@@ -51,8 +49,6 @@ function enabledFor(
       return s.canUndo;
     case 'redo':
       return s.canRedo;
-    case 'delete':
-      return deletable(s);
     case 'selectAll':
       return s.doc.nodes.length + s.doc.edges.length > 0;
     case 'escape':
@@ -73,7 +69,9 @@ function enabledFor(
       );
     }
     case 'pasteStyle':
-      return copied === true && s.selection.length > 0;
+      return (
+        copied === true && s.selection.length > 0 && s.policy.readOnly !== true
+      );
     default:
       // Walking the selection reads where things are drawn, so it needs
       // a canvas.
@@ -125,8 +123,7 @@ export function useAction(
         if (!enabledFor(name, s, null)) return false;
         if (name === 'undo') return store.undo();
         if (name === 'redo') return store.redo();
-        if (name === 'delete') store.run(deleteElements, {});
-        else if (name === 'selectAll') store.selectAll();
+        if (name === 'selectAll') store.selectAll();
         else if (name === 'escape') store.clearSelection();
         else
           store.select(

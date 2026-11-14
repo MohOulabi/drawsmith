@@ -361,6 +361,36 @@ describe('bending an edge in the editor', () => {
     ).toBeUndefined();
   });
 
+  it('holds a one-segment line slid along its nodes, which has no bend to keep', async () => {
+    // Two nodes side by side: the default routing draws one straight
+    // segment, whose middle handle slides it up and down their sides.
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 120, h: 80 },
+        { id: 'b', label: 'B', x: 300, y: 0, w: 120, h: 80 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const { store, editor } = await open(doc);
+    store.select(['ab']);
+    const was = route(editor, 'ab');
+    expect(was).toHaveLength(2);
+    const middle = bends(editor).find(m => m.middle) as BendMark;
+    expect(middle).toBeDefined();
+    drag(editor, middle, { x: middle.x, y: middle.y - 22 });
+    const wps = store.getState().doc.edges.find(e => e.id === 'ab')?.waypoints;
+    expect(wps).toEqual([{ x: middle.x, y: middle.y - 22 }]);
+    await vi.waitFor(() =>
+      expect(route(editor, 'ab').map(p => p.y)).toEqual([
+        middle.y - 22,
+        middle.y - 22,
+      ])
+    );
+    expect(store.getState().canUndo).toBe(true);
+  });
+
   it('drops the route it showed while dragging', async () => {
     const { store, editor } = await open();
     store.select(['ab']);

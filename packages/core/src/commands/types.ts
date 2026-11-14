@@ -1,5 +1,6 @@
 import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
+import type { EditPolicy } from './policy';
 
 /** The three kinds of element, which share one id namespace. */
 export type ElementKind = 'node' | 'edge' | 'group';
@@ -25,9 +26,13 @@ export interface CommandContext {
   readonly entered: Id | null;
   /** Names new elements. */
   readonly newId: NewId;
-  /** When true, commands that stand for direct manipulation also change
-   *  locked elements. False for the editor's own gestures. */
-  readonly ignoreLocked: boolean;
+  /** What a person may do: the editor's policy, which commands obey
+   *  (through `allows` and `isLocked`) unless `ignorePolicy` is set. */
+  readonly policy: EditPolicy;
+  /** When true, the policy does not apply: commands change locked
+   *  elements and do what a switch that is off names. A program's own
+   *  edits, never the interface's. */
+  readonly ignorePolicy: boolean;
 }
 
 /**

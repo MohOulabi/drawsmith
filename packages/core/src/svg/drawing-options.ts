@@ -1,13 +1,13 @@
 /* The options every consumer that draws a document takes, with one name,
    one type and one meaning everywhere: `renderDiagram` and its two halves,
    PNG export, the viewer and its hook, the server entry, the editing
-   session, the canvas, `EditorRoot`, the kit's and the registry's editors,
+   session, the canvas, `EditorRoot`, the registry's editor,
    the Markdown plugins and the command line. Each consumer's options extend
    these rather than restate them, so a consumer that lacks one fails to
    compile. Types only: nothing here is loaded. */
 
 import type { FontSet } from '../font-set';
-import type { DiagramNode } from '../model/types';
+import type { DiagramNode, Id } from '../model/types';
 import type { LayoutEngine } from '../parts/layouts';
 import type { ShapeDefinition } from '../shapes/types';
 import type { Colors, Theme } from '../theme';
@@ -67,9 +67,56 @@ export interface DrawingOptions {
   stackLeaves?: number | undefined;
 }
 
+/** Marks by element id: a host's own words on drawn elements, for live
+ *  state such as a step that is running or a line that data is passing
+ *  along. A mark is one to eight words of letters, digits and hyphens,
+ *  each at most 32 long, with one space between them, so CSS can match a
+ *  word with `[data-drawsmith-mark~="running"]`. Marks are never part of
+ *  the document. */
+export type Marks = Readonly<Record<Id, string>>;
+
+/** Marks that change, held outside the view; `createMarks` in
+ *  `@drawsmith/react` makes one. */
+export interface MarkStore {
+  /** The mark of one element, if it has one. */
+  get(id: Id): string | undefined;
+  /** Every mark, as one object that stays the same until a mark
+   *  changes. */
+  all(): Marks;
+  /** Replaces every mark: elements missing from `marks` lose theirs. */
+  set(marks: Marks): void;
+  /** Changes some marks; null or undefined takes an element's away. */
+  update(changes: Readonly<Record<Id, string | null | undefined>>): void;
+  /** Calls `listener` when the mark of element `id` changes. */
+  subscribe(id: Id, listener: () => void): () => void;
+  /** Calls `listener` after any mark changes. */
+  listen(listener: () => void): () => void;
+}
+
+/** The marks every consumer that can show them takes, with one type
+ *  everywhere: the live view, the canvas and the editors, and everything
+ *  that makes a picture. */
+export interface MarkOptions {
+  /**
+   * The host's words on drawn elements (see `Marks`), drawn as the
+   * theme's `marks` style each word. A live view puts them on the page as
+   * `data-drawsmith-mark` on the element's drawn groups and its content,
+   * and the theme's stylesheet draws them, with no new layout or scene: a
+   * store from `createMarks`, changed with `set` and `update`, renders
+   * only the elements whose mark changed, and plain marks are given to
+   * the view's own store whenever the object changes. Everything that
+   * makes a picture (`renderDiagram`, PNG export, `StaticDiagram`, the
+   * command line, the editors' exports) draws the marks it is given into
+   * the scene as plain values, so the picture shows the state as a still
+   * drawing; a store is read once, as it stands. A word the theme gives no
+   * style is never in a picture. Absent: no marks.
+   */
+  marks?: Marks | MarkStore | undefined;
+}
+
 /** What a consumer that shows a picture takes besides the drawing: the
- *  colours it carries. */
-export interface ShowingOptions extends DrawingOptions {
+ *  colours it carries, and the host's marks. */
+export interface ShowingOptions extends DrawingOptions, MarkOptions {
   /** `light` or `dark` fixes the colours; `system` follows the reader's
    *  system setting; `page` leaves every `var(--drawsmith-*)` to the page's
    *  `theme.css`, which follows a `.dark` class or `data-theme` on an

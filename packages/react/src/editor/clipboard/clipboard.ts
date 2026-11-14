@@ -8,10 +8,12 @@
 
 import { coerceDoc, type DiagramDoc, type Point } from '@drawsmith/core';
 import {
+  contextFor,
   type DiagramStore,
   deleteElements,
   type Elements,
   paste,
+  policyRefusal,
 } from '@drawsmith/core/edit';
 import { DEFAULT_LABELS } from '../labels';
 import type { Rect as ViewRect } from '../viewport';
@@ -135,7 +137,17 @@ export function attachClipboard(
     });
   const view = () => context.visibleRect?.() ?? null;
 
+  /** Whether the store's policy lets a person do `command` with no
+   *  arguments now: a cut that cannot delete, and a paste into a read-only
+   *  editor, change nothing and leave the event alone. */
+  function allowed(command: typeof deleteElements | typeof paste): boolean {
+    const s = store.getState();
+    const ctx = contextFor(s.doc, { selection: s.selection, policy: s.policy });
+    return policyRefusal(ctx, command, {}) === null;
+  }
+
   function write(event: ClipboardEvent, operation: 'copy' | 'cut'): void {
+    if (operation === 'cut' && !allowed(deleteElements)) return;
     const data = event.clipboardData;
     const { doc, selection } = store.getState();
     const fragment = copyFragment(doc, selection);
@@ -199,6 +211,7 @@ export function attachClipboard(
   }
 
   function onPaste(event: ClipboardEvent): void {
+    if (!allowed(paste)) return;
     const data = event.clipboardData;
     const own = data?.getData(CLIPBOARD_TYPE) ?? '';
     const plain = data?.getData('text/plain') ?? '';

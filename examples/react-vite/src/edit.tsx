@@ -224,7 +224,7 @@ function ContextMenu() {
 }
 
 /** The controls a host builds beside the canvas, from the public hooks
- *  alone; a designed kit replaces them. */
+ *  alone; the design system's editor is the designed form of them. */
 function Strip() {
   return (
     <div className='edit-strip'>

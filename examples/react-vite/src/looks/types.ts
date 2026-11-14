@@ -1,6 +1,9 @@
-// What a look is: one candidate for how Drawsmith looks, shown on the looks
-// page (looks.html) beside the others so they can be compared and one
-// chosen.
+// What a look is: one way for Drawsmith's drawing to look (a theme, and the
+// engine's colour variables for a page that leaves colours to CSS), shown
+// on the looks page (looks.html) beside the others so they can be
+// compared. The editor's interface is the design system's and does not
+// change with a look, so the page shows the drawing alone: every diagram
+// type, and diagrams inside an article.
 //
 // A look is a folder here, `src/looks/<id>/`, holding `look.ts`, which
 // exports `look` (a `Look`). The page finds every such folder by itself, so
@@ -27,10 +30,10 @@
 //   tables of the bundled family, Fustat (with Inter Arabic behind it for
 //   Greek, Cyrillic and some symbols), and only that family has tables, so
 //   `theme.fonts` must keep it first and a stylesheet must not
-//   set `font-family` on anything inside `.drawsmith-diagram`. The chrome
-//   around the diagram (the kit's panels, the page in the third view) may
-//   use any font the machine already has, or a CSS stack; no font file is
-//   downloaded (no `@font-face`, no `@import`, no `url()` to a font).
+//   set `font-family` on anything inside `.drawsmith-diagram`. The page
+//   around the diagrams may use any font the machine already has, or a CSS
+//   stack; no font file is downloaded (no `@font-face`, no `@import`, no
+//   `url()` to a font).
 // - The outlines of node shapes: they come from the shape registry. Their
 //   corner radii are the theme's (`node.radii`), and a scene transform may
 //   add marks to what is drawn, but neither may make a shape larger than
@@ -49,16 +52,13 @@
 //   look is chosen.
 
 import type { SceneTransform, Theme } from '@drawsmith/core/svg';
-import type { ColorPickerProps, EditorProps } from '@drawsmith/react/ui';
-import type { ComponentType, ReactElement } from 'react';
 
 /**
- * One look. The page gives `theme` to every diagram and to the editor, so
- * the engine measures and draws with it (its sizes change the layout), and
- * scopes its colours to the stage; it adds `css` to the page; it sets
+ * One look. The page gives `theme` to every diagram, so the engine
+ * measures and draws with it (its sizes change the layout), and scopes its
+ * colours to the stage; it adds `css` to the page; it sets
  * `data-look="<id>"` on the stage, with `data-theme` (`light` or `dark`),
- * `dir` (`ltr` or `rtl`) and `data-view` (`editor`, `types` or `page`)
- * beside it.
+ * `dir` (`ltr` or `rtl`) and `data-view` (`types` or `page`) beside it.
  */
 export interface Look {
   /** The folder's name: lower case letters, digits and hyphens. It is the
@@ -112,94 +112,30 @@ export interface Look {
    * The look's stylesheet, as text: `import css from './look.css?inline'`.
    * Every selector starts with `[data-look="<id>"]`. What it can style:
    *
-   * - The kit's own tokens, set on `[data-look="<id>"]`:
-   *   `--drawsmith-ui-radius`, `--drawsmith-ui-gap`, `--drawsmith-ui-target`
-   *   (the least size of anything pressed), `--drawsmith-ui-font-size`,
-   *   `--drawsmith-ui-fade` (the length of a fade) and
-   *   `--drawsmith-ui-layer`.
-   * - The kit's parts, by class: `drawsmith-ui-editor` (with `-frame`,
-   *   `-bar`, `-start`, `-end`, `-stage`, `-corner`, `-actions`, `-label`,
-   *   `-heading`, `-inspector`, `-layers`), `drawsmith-ui-toolbar`,
-   *   `-group`, `-separator`, `-button`, `-icon`, `-tooltip`,
-   *   `-tooltip-keys`, `drawsmith-ui-palette` (`-search`, `-search-field`,
-   *   `-search-icon`, `-list`, `-item`, `-shape`, `-label`, `-empty`),
-   *   `drawsmith-ui-inspector`, `-section`, `-section-title`, `-field`,
-   *   `-field-label`, `-field-note`, `-input`, `-check`, `-choices`,
-   *   `-choice`, `-swatches`, `-swatch`, `-color`, `-arrange`,
-   *   `drawsmith-ui-layers`, `-layer`, `-layer-name`, `-layer-kind`,
-   *   `-layer-toggle`, `-layer-twisty`, `-layer-rename`,
-   *   `drawsmith-ui-minimap` (`-panel`, `-frame`, `-view`, `-toggle`),
-   *   `drawsmith-ui-zoom-level`, `drawsmith-ui-menu`, `-menuitem`,
-   *   `-menuitem-icon`, `-menuitem-label`, `-menuitem-keys`,
-   *   `-menu-separator`, `drawsmith-ui-command-palette` (`-field`,
-   *   `-list`, `-item`, `-label`, `-keys`, `-empty`), `drawsmith-ui-dialog`
-   *   (`-head`, `-title`, `-close`, `-body`, `-label`, `-text`, `-said`,
-   *   `-summary`, `-notes`, `-error`, `-actions`, `-primary`),
-   *   `drawsmith-ui-file`, `drawsmith-ui-file-input`, `drawsmith-ui-place`.
-   * - Their states, as attributes: `data-active`, `data-pressed`,
-   *   `data-selected`, `data-checked`, `data-disabled`, `data-armed`,
-   *   `data-hidden`, `data-busy`, `data-touch`, `data-narrow`,
-   *   `data-collapsed`, `data-over`, `data-orientation`, `data-flip`, and
-   *   `data-drawsmith-region` and `data-drawsmith-side` on the editor's
-   *   regions.
-   * - The canvas and the viewer: `.drawsmith-canvas`, `.drawsmith-view`,
-   *   `.drawsmith-diagram` (the `<svg>`; colours only, never its fonts),
-   *   `.drawsmith-text-field` (the field a label is typed into), and
-   *   inside the drawing `[data-drawsmith-kind]` and `[data-drawsmith-part]`
-   *   for colours and strokes, though the theme is the better place.
+   * - The engine's colour variables (`--drawsmith-*`), set on
+   *   `[data-look="<id>"]`, for a page that leaves a diagram's colours to
+   *   CSS.
+   * - The viewer: `.drawsmith-view`, `.drawsmith-diagram` (the `<svg>`;
+   *   colours only, never its fonts), and inside the drawing
+   *   `[data-drawsmith-kind]` and `[data-drawsmith-part]` for colours and
+   *   strokes, though the theme is the better place.
    * - The page's own parts in each view: `.looks-stage` (the root),
-   *   `.looks-editor`, `.looks-gallery`, `.looks-card`, `.looks-card-title`,
+   *   `.looks-gallery`, `.looks-card`, `.looks-card-title`,
    *   `.looks-card-note`, `.looks-article`, `.looks-figure`,
    *   `.looks-caption`, `.looks-chat`, `.looks-message`, `.looks-reply`.
    */
   css?: string;
   /**
-   * A drawing of the look's own, given to every diagram and to the editor
-   * with the theme: a function from the built scene to the scene to draw
+   * A drawing of the look's own, given to every diagram with the theme: a function from the built scene to the scene to draw
    * (see `SceneTransform` in `@drawsmith/core/svg`), for what no theme
    * value and no stylesheet can say, such as a second outline or an
    * underline. Define it once in `look.ts`, not inside a component. Absent:
    * the scene as built; `today` has none.
    */
   transformScene?: SceneTransform;
-  /** Pieces of the kit the look fills itself, where the kit leaves a
-   *  slot. Absent: the kit's own parts. */
-  kit?: LookKit;
   /** The page around the diagrams in the gallery and the article. Absent:
    *  what the page uses for today's look. */
   page?: LookPage;
-}
-
-/**
- * The slots of the kit's `Editor` a look may fill. Each region takes an
- * element built from the kit's own parts (`Toolbar`, `Palette`, `Inspector`,
- * `LayersPanel`, `Minimap`, `ZoomControls`, `ContextMenu`, `CommandPalette`,
- * `ImportButton`, `ExportButton` from `@drawsmith/react/ui`), usually the
- * same part with a `className` (a string, or a function of the part's
- * state), or one of the look's own written with the hooks from
- * `@drawsmith/react/edit`. A region left out is the kit's own. Elements are
- * written in a `.tsx` file beside `look.ts`.
- */
-export interface LookKit {
-  /** Classes for the editor's root, a string or a function of its state
-   *  (`narrow`, `touch`). */
-  className?: EditorProps['className'];
-  toolbar?: ReactElement;
-  palette?: ReactElement;
-  inspector?: ReactElement;
-  layers?: ReactElement;
-  minimap?: ReactElement;
-  zoomControls?: ReactElement;
-  contextMenu?: ReactElement;
-  commandPalette?: ReactElement;
-  importButton?: ReactElement;
-  /** In place of the page's export button, which offers PNG besides the
-   *  kit's formats. */
-  exportButton?: ReactElement;
-  /** A colour picker of the look's own, which the inspector shows beside
-   *  the theme's swatches (`Inspector`'s `colorPicker` slot). Used only
-   *  when `inspector` is not given. */
-  colorPicker?: ComponentType<ColorPickerProps>;
 }
 
 /**

@@ -20,7 +20,6 @@ import {
 import type { MarkStore } from '../diagram/marks';
 import type { KeyBinding, Keymap, Platform } from '../editor/keys';
 import type { Labels } from '../editor/labels';
-import type { ConnectionRule } from '../editor/session/connection-rule';
 import type { EditorParts } from '../editor/session/parts';
 import type { EditorSlot } from './editor-slot';
 
@@ -91,8 +90,6 @@ export interface RootContextValue {
   /** The font set the canvases measure and draw with, when the host gave
    *  one. */
   readonly fontSet: FontSet | undefined;
-  /** The connection rule the canvases ask, when the host gave one. */
-  readonly connectionRule: ConnectionRule | undefined;
   /** The marks the canvases draw. */
   readonly marks: MarkStore;
 }

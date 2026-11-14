@@ -109,6 +109,27 @@ export {
   unitOf,
 } from './model';
 export type {
+  Abilities,
+  AbilitiesInForce,
+  Ability,
+  Answer,
+  CanConnect,
+  CanConnectQuestion,
+  ConnectionEnd,
+  EditPolicy,
+} from './policy';
+export {
+  ABILITIES,
+  ABILITY_COMMANDS,
+  abilitiesOf,
+  allows,
+  askCanConnect,
+  OPEN_POLICY,
+  PATCH_FIELDS,
+  policyAllows,
+  samePolicy,
+} from './policy';
+export type {
   GroupArgs,
   MoveLayerArgs,
   RenameGroupArgs,

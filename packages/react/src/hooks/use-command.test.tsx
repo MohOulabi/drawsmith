@@ -27,7 +27,6 @@ import {
   type RunCommandValue,
   useCommand,
   useCommands,
-  useCommandValues,
   useRunCommand,
 } from './use-command';
 import { useBusy, useEditorSession } from './use-editor';
@@ -148,10 +147,11 @@ describe('useCommands', () => {
     expect(names).toContain('group');
     expect(names).toContain('styleSelection');
     expect(names.at(-1)).toBe('custom:tidy');
-    expect(result.current.find(c => c.name === 'bringToFront')).toEqual({
+    expect(result.current.find(c => c.name === 'bringToFront')).toMatchObject({
       name: 'bringToFront',
       label: 'Bring to front',
       shortcut: { keys: 'Alt+Mod+]', label: '⌥⌘]', aria: 'Alt+Meta+]' },
+      enabled: false,
     });
     expect(result.current.find(c => c.name === 'align')?.shortcut?.keys).toBe(
       undefined
@@ -160,7 +160,7 @@ describe('useCommands', () => {
   });
 });
 
-describe('useCommandValues', () => {
+describe('useCommands with calls', () => {
   const CALLS: readonly CommandCall[] = [
     { name: 'group' },
     { name: 'align', args: { edge: 'left' } },
@@ -174,7 +174,7 @@ describe('useCommandValues', () => {
     const { result } = renderHook(
       () => {
         renders++;
-        return useCommandValues(CALLS);
+        return useCommands(CALLS);
       },
       { wrapper }
     );
@@ -324,7 +324,7 @@ function Probe(): null {
   got.editor = useEditorSession();
   got.auto = useCommand('autoLayout');
   got.tidy = useCommand('tidy');
-  got.values = useCommandValues(LINE_UP);
+  got.values = useCommands(LINE_UP);
   got.busy = useBusy();
   got.runner = useRunCommand();
   return null;

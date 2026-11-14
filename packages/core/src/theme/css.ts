@@ -1,4 +1,5 @@
 import { FONT_KEYS, PALETTE_KEYS } from '../model/constants';
+import { markCss } from './marks';
 import {
   type ColorMode,
   faintTint,
@@ -27,6 +28,10 @@ export function themeVariables(
     ['--drawsmith-muted', c.muted],
     ['--drawsmith-edge', c.edge],
   ];
+  // Only a theme that gives a label backing of its own has the variable;
+  // a mode that gives none takes the background.
+  if (theme.light.labelBackground || theme.dark.labelBackground)
+    out.push(['--drawsmith-label-bg', c.labelBackground ?? c.background]);
   for (const key of PALETTE_KEYS) {
     out.push([`--drawsmith-${key}`, c.palette[key]]);
     out.push([`--drawsmith-${key}-soft`, softTint(theme, mode, key)]);
@@ -65,8 +70,9 @@ function block(selector: string, vars: [string, string][]): string {
  * The stylesheet published as `@drawsmith/core/theme.css`: light on `:root`
  * (and on `.light` or `[data-theme="light"]`), dark on `.dark` or
  * `[data-theme="dark"]`, so a page switches mode by setting a class on any
- * ancestor of the diagram. One rule per line, so a diff of the generated
- * file reads well.
+ * ancestor of the diagram, followed by the rules that draw the theme's
+ * marks, if it has any (see `markCss`). One rule per line, so a diff of
+ * the generated file reads well.
  */
 export function themeCss(theme: Theme): string {
   const light = [
@@ -84,7 +90,8 @@ export function themeCss(theme: Theme): string {
     '/* Drawsmith theme: colours and fonts as CSS variables. Generated from\n' +
     '   the default theme in @drawsmith/core; do not edit by hand. */\n' +
     lines(':root,\n.light,\n[data-theme="light"]', light) +
-    lines('.dark,\n[data-theme="dark"]', dark)
+    lines('.dark,\n[data-theme="dark"]', dark) +
+    markCss(theme)
   );
 }
 
@@ -96,7 +103,8 @@ export function themeCss(theme: Theme): string {
  * reads them; light again when the scope itself says so. Each rule outranks
  * the one of `theme.css` on the same element, whatever the order of the two
  * stylesheets. An ancestor saying light inside one saying dark is read as
- * dark.
+ * dark. The rules that draw the theme's marks follow, under the same
+ * scope (see `markCss`).
  */
 export function scopedThemeCss(theme: Theme, scope: string): string {
   const mode = (m: ColorMode): [string, string][] => [
@@ -108,7 +116,8 @@ export function scopedThemeCss(theme: Theme, scope: string): string {
     block(scope, [...fontVariables(theme), ...mode('light')]) +
     block(`${dark} ${scope}`, mode('dark')) +
     block(`${scope}:is(.light,[data-theme="light"])`, mode('light')) +
-    block(`${scope}${dark}`, mode('dark'))
+    block(`${scope}${dark}`, mode('dark')) +
+    markCss(theme, scope)
   );
 }
 

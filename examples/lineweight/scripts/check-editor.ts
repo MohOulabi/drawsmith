@@ -7,7 +7,8 @@
 // equal in outline to its preview, undo and redo, align from the bar, the
 // zoom control and its menu, the context menu on a node, an edge and empty
 // canvas by right click and by Shift+F10 with focus given back, the command
-// palette by Mod+K, F6 round the regions, the arrow keys mirrored, and the
+// palette by Mod+K (what cannot run listed last and never run), F6 round
+// the regions, the arrow keys mirrored, and the
 // side columns over the canvas in a narrow editor; and nothing moving under
 // reduced motion. Pictures of the four states go to the folder given with
 // --pictures (or a temporary one).
@@ -21,6 +22,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ALT,
   CTRL,
   type Driver,
   ENGINE_NAME,
@@ -100,6 +102,7 @@ const evaluate = <T>(source: string): Promise<T> => browser.evaluate<T>(source);
 
 const NODES = '.drawsmith-diagram [data-drawsmith-kind=node]';
 const MENU = '[data-slot=context-menu-content]';
+const STORE = 'window.lineweightEditor.store';
 const DIALOG = '[data-slot=dialog-content]';
 
 /** The middle of what `selector` finds, in client pixels. */
@@ -747,6 +750,11 @@ try {
         beside = state.rtl
           ? placed.right <= box.left + 1
           : placed.left >= box.right - 1;
+        // Shift and Alt pressed alone while it is open leave it open.
+        await press({ key: 'Shift', code: 'ShiftLeft', keyCode: 16 }, SHIFT);
+        await press({ key: 'Alt', code: 'AltLeft', keyCode: 18 }, ALT);
+        await Bun.sleep(300);
+        beside &&= await exists(MENU);
       }
       await press(KEYS.Escape);
       await until(`!document.querySelector(${js(MENU)})`, 3000);
@@ -755,7 +763,7 @@ try {
         2000
       );
       check(
-        `${tag}: Shift+F10 with ${what} ${what === 'canvas' ? 'in view' : 'selected'} opens its menu${what === 'node' ? ' beside it' : ''}, and Escape gives focus back`,
+        `${tag}: Shift+F10 with ${what} ${what === 'canvas' ? 'in view' : 'selected'} opens its menu${what === 'node' ? ' beside it, open through Shift and Alt pressed alone' : ''}, and Escape gives focus back`,
         open &&
           placed.subject === (what === 'node' ? 'many' : what) &&
           beside &&
@@ -825,6 +833,77 @@ try {
     check(
       `${tag}: the palette opened from its button closes by Escape back to it`,
       await until("document.activeElement?.dataset.action === 'commands'", 2000)
+    );
+
+    // With nothing selected, what cannot run now is listed after what can
+    // in each group, and choosing it does nothing.
+    await settle();
+    await press(KEYS.K, MOD);
+    await until(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    const order = await evaluate<{
+      groups: number;
+      mixed: number;
+      out: string;
+    }>(
+      `(() => {
+        let mixed = 0, out = '';
+        const groups = [...document.querySelectorAll('[data-slot=command-group]')];
+        for (const g of groups) {
+          const off = [...g.querySelectorAll('[data-slot=command-item]')].map(i => i.getAttribute('data-disabled') === 'true');
+          if (off.includes(true) && off.includes(false)) mixed++;
+          const first = off.indexOf(true);
+          if (first >= 0 && off.slice(first).includes(false)) out += (g.querySelector('[cmdk-group-heading]')?.textContent ?? '?') + ' ';
+        }
+        return { groups: groups.length, mixed, out };
+      })()`
+    );
+    // Every move of the selection by key is listed, with its keys.
+    const walks = await evaluate<string[]>(
+      `['selectNext', 'selectPrevious', 'extendNext', 'extendPrevious', 'selectLeft', 'selectRight', 'selectUp', 'selectDown', 'selectInside', 'selectOutside', 'followEdge'].filter(a => !document.querySelector('[data-slot=command-item][data-id="action:' + a + '"] [data-slot=command-shortcut]'))`
+    );
+    const deleteLabel = await evaluate<string>(
+      "(() => { const i = document.querySelector('[data-slot=command-item][data-id=\"command:deleteElements\"]'); return i ? i.textContent.replace(i.querySelector('[data-slot=command-shortcut]')?.textContent ?? '', '') : ''; })()"
+    );
+    const versionBefore = await evaluate<number>(`${STORE}.getState().version`);
+    await click(
+      await centreOf(
+        '[data-slot=command-item][data-id="command:deleteElements"]'
+      )
+    );
+    const openAfterPress = await exists(DIALOG);
+    await focus('[data-slot=command-input]');
+    await browser.insertText(deleteLabel);
+    await Bun.sleep(150);
+    const onlyOff = await evaluate<boolean>(
+      "(items => items.length > 0 && items.every(i => i.getAttribute('data-disabled') === 'true'))([...document.querySelectorAll('[data-slot=command-item]')])"
+    );
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    const stillOpen = await exists(DIALOG);
+    const versionAfter = await evaluate<number>(`${STORE}.getState().version`);
+    await press(KEYS.Escape);
+    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    check(
+      `${tag}: the palette lists each move of the selection with its keys, and what cannot run last in each group, where a press or Enter on it runs nothing`,
+      walks.length === 0 &&
+        order.groups > 3 &&
+        order.mixed > 0 &&
+        order.out === '' &&
+        deleteLabel !== '' &&
+        openAfterPress &&
+        onlyOff &&
+        stillOpen &&
+        versionAfter === versionBefore,
+      JSON.stringify({
+        ...order,
+        deleteLabel,
+        openAfterPress,
+        onlyOff,
+        stillOpen,
+      })
     );
 
     // F6 round the regions, and Shift+F6 back.

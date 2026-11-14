@@ -11,55 +11,23 @@
 }
 
 /*
- * Live state, from the marks a run sets (see Marks in @drawsmith/react).
- * The engine's theme styles no mark: these rules are the page's own. A
- * step's outline says its state at the hand's weight, running in the hand
- * colour and every other state in ink; the card's chip says it again in
- * an icon and a word.
+ * Live state comes from the marks a run sets, drawn in the styles the
+ * editor's theme gives them (./workflow/states.ts), which exports draw
+ * too. The page adds only motion: data moving along a line, a slow and
+ * even shift of the theme's own dash along the line's stable piece. Under
+ * reduced motion it holds still, and the still form is the theme's.
  */
-.drawsmith-node[data-drawsmith-mark~='running'] path:first-of-type {
-  stroke: var(--lw-hand);
-  stroke-width: 2.5;
-}
-.drawsmith-node[data-drawsmith-mark~='done'] path:first-of-type {
-  stroke: var(--lw-ink);
-  stroke-width: 2;
-}
-.drawsmith-node[data-drawsmith-mark~='failed'] path:first-of-type {
-  stroke: var(--lw-ink);
-  stroke-width: 2;
-  stroke-dasharray: 6 3;
-}
-.drawsmith-node[data-drawsmith-mark~='skipped'] path:first-of-type {
-  stroke-dasharray: 2 3;
-}
-
-/* Data passing along a line: a dash that moves slowly and evenly, with no
-   bounce. Under reduced motion it holds still, drawn heavier. */
-.drawsmith-edge[data-drawsmith-mark~='flowing'] path:first-of-type {
-  stroke: var(--lw-hand);
-  stroke-width: 2;
-  stroke-dasharray: 6 6;
+.drawsmith-edge[data-drawsmith-mark~='flowing'] [data-drawsmith-piece~='line'] {
   animation: workflow-flowing 1.6s linear infinite;
-}
-.drawsmith-edge[data-drawsmith-mark~='flowing'] path:nth-of-type(2) {
-  fill: var(--lw-hand);
-}
-.drawsmith-edge[data-drawsmith-mark~='passed'] path:first-of-type {
-  stroke: var(--lw-ink);
-}
-.drawsmith-edge[data-drawsmith-mark~='passed'] path:nth-of-type(2) {
-  fill: var(--lw-ink);
 }
 @keyframes workflow-flowing {
   to {
-    stroke-dashoffset: -12;
+    stroke-dashoffset: -8;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .drawsmith-edge[data-drawsmith-mark~='flowing'] path:first-of-type {
+  .drawsmith-edge[data-drawsmith-mark~='flowing']
+    [data-drawsmith-piece~='line'] {
     animation: none;
-    stroke-dasharray: none;
-    stroke-width: 3;
   }
 }

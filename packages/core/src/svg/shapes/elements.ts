@@ -25,6 +25,9 @@ export interface SvgPath {
   stroke: string;
   strokeWidth?: number;
   strokeLinejoin?: 'round';
+  /** Which pieces of the node this is, for a mark's style; see
+   *  `MarkPiece`. */
+  'data-drawsmith-piece'?: string;
 }
 
 /** A straight line. */
@@ -36,6 +39,9 @@ export interface SvgLine {
   y2: number;
   stroke: string;
   strokeWidth?: number;
+  /** Which pieces of the node this is, for a mark's style; see
+   *  `MarkPiece`. */
+  'data-drawsmith-piece'?: string;
 }
 
 /** A run of text. */
@@ -47,6 +53,9 @@ export interface SvgText {
   fontSize: number;
   textAnchor: 'start' | 'middle' | 'end';
   className: string;
+  /** Which pieces of the node this is, for a mark's style; see
+   *  `MarkPiece`. */
+  'data-drawsmith-piece'?: string;
   text: string;
 }
 
@@ -87,18 +96,41 @@ function paintPath(d: string, paint: ShapePaint, s: ShapeStyle): SvgPath[] {
           stroke: s.stroke,
           strokeWidth: sw,
           strokeLinejoin: 'round',
+          'data-drawsmith-piece': 'outline',
         },
       ];
     case 'line':
       return [
-        { type: 'path', d, fill: 'none', stroke: s.stroke, strokeWidth: sw },
+        {
+          type: 'path',
+          d,
+          fill: 'none',
+          stroke: s.stroke,
+          strokeWidth: sw,
+          'data-drawsmith-piece': 'line',
+        },
       ];
     case 'ink':
       return [
-        { type: 'path', d, fill: s.stroke, stroke: s.stroke, strokeWidth: sw },
+        {
+          type: 'path',
+          d,
+          fill: s.stroke,
+          stroke: s.stroke,
+          strokeWidth: sw,
+          'data-drawsmith-piece': 'line solid',
+        },
       ];
     case 'solid':
-      return [{ type: 'path', d, fill: s.stroke, stroke: 'none' }];
+      return [
+        {
+          type: 'path',
+          d,
+          fill: s.stroke,
+          stroke: 'none',
+          'data-drawsmith-piece': 'solid',
+        },
+      ];
     default:
       return [];
   }
@@ -120,6 +152,7 @@ function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
           y2: part.y2,
           stroke: s.stroke,
           strokeWidth: s.strokeWidth ?? 1.6,
+          'data-drawsmith-piece': 'line',
         },
       ];
     case 'text':
@@ -132,6 +165,7 @@ function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
           fontSize: part.size ?? s.textSize ?? 12,
           textAnchor: part.anchor ?? 'middle',
           className: 'drawsmith-shape-text',
+          'data-drawsmith-piece': 'solid',
           text: String(part.text),
         },
       ];

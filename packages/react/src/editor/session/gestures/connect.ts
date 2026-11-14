@@ -20,11 +20,12 @@
 // side or port (`fromPort`, `toPort`); a press or a drop on a node's body
 // records none, so routing chooses.
 //
-// With a host's connection rule (see `connection-rule.ts`), each target in
-// reach is asked about at most once a frame: only the points it allows are
-// shown and snapped to; a body it refuses takes the nearest point on it the
-// rule allows, or else is shown as refused (`ConnectMarks.refused`), and a
-// drop there changes nothing and says the host's reason.
+// With `abilities.connect` off nothing here is shown or started. With the
+// store's `canConnect`, each target in reach is asked about at most once a
+// frame: only the points it allows are shown and snapped to; a body it
+// refuses takes the nearest point on it that is allowed, or else is shown
+// as refused (`ConnectMarks.refused`), and a drop there changes nothing and
+// says the host's reason.
 
 import {
   type DiagramDoc,
@@ -36,9 +37,14 @@ import {
   type Rect,
   type ShapeRegistry,
 } from '@drawsmith/core';
-import { connect, lookup, reconnect } from '@drawsmith/core/edit';
+import {
+  askCanConnect,
+  type ConnectionEnd,
+  connect,
+  lookup,
+  reconnect,
+} from '@drawsmith/core/edit';
 import { type SnapPort, snapPort } from '../../../snap';
-import { askRule, type ConnectionEnd } from '../connection-rule';
 import type { ConnectMarks, EndMark, PortMark, RefusedMark } from '../overlay';
 import type { Picture } from '../picture';
 import { HANDLE_HIT } from './resize';
@@ -75,8 +81,9 @@ export function isConnectTool(tool: string): boolean {
 
 /** Whether node `id` can give or take an edge drawn with the pointer: a
  *  drawn node, not locked, in a picture whose positions are the
- *  document's (not a sequence diagram or a mind map). */
-export function canConnect(
+ *  document's (not a sequence diagram or a mind map). The policy's switch
+ *  is the gesture's business. */
+export function connectable(
   picture: Picture | null,
   doc: DiagramDoc,
   id: Id
@@ -295,14 +302,22 @@ interface Run {
   drop: Drop | null;
   /** Nodes whose points are shown. */
   shown: Id[];
-  /** With a rule: the points of those nodes it allows. */
+  /** With `canConnect`: the points of those nodes it allows. */
   allowed?: PortPlace[] | undefined;
-  /** With a rule: the node under the pointer it refuses, and why. */
+  /** With `canConnect`: the node under the pointer it refuses, and why. */
   refused: RefusedMark | null;
   pending: boolean;
 }
 
 export const createConnect: GestureFactory = ctx => {
+  /** Whether node `id` can give or take an edge now: the switch is on and
+   *  the node is connectable. */
+  const can = (picture: Picture | null, d: DiagramDoc, id: Id): boolean =>
+    ctx.allows('connect') && connectable(picture, d, id);
+  /** The edge whose end handles are shown, while the switch is on. */
+  const endsNow: typeof endsEdge = (picture, d, selection) =>
+    ctx.allows('connect') ? endsEdge(picture, d, selection) : null;
+
   let run: Run | null = null;
   /** The node under the pointer, kept while it is near enough to reach
    *  its points. */
@@ -325,9 +340,9 @@ export const createConnect: GestureFactory = ctx => {
     const d = doc();
     const out: Id[] = [];
     const sel = ctx.store.getState().selection;
-    if (sel.length === 1 && canConnect(picture, d, sel[0] as Id))
+    if (sel.length === 1 && can(picture, d, sel[0] as Id))
       out.push(sel[0] as Id);
-    if (hovered && !out.includes(hovered) && canConnect(picture, d, hovered))
+    if (hovered && !out.includes(hovered) && can(picture, d, hovered))
       out.push(hovered);
     return out;
   }
@@ -365,8 +380,8 @@ export const createConnect: GestureFactory = ctx => {
    *  `answers` is emptied as each frame starts. */
   const answers = new Map<string, true | string>();
   function answer(r: Run, end: ConnectionEnd): true | string {
-    const rule = ctx.rule();
-    if (!rule) return true;
+    const asked = ctx.canConnect();
+    if (!asked) return true;
     const key = `${end.id}\n${end.port ?? ''}`;
     let a = answers.get(key);
     if (a === undefined) {
@@ -380,7 +395,7 @@ export const createConnect: GestureFactory = ctx => {
               ? r.edge?.fromPort
               : r.edge?.toPort,
       };
-      a = askRule(rule, {
+      a = askCanConnect(asked, {
         from: moving === 'to' ? fixed : end,
         to: moving === 'to' ? end : fixed,
         dragging: moving,
@@ -393,7 +408,7 @@ export const createConnect: GestureFactory = ctx => {
   }
 
   /** Where a drag would end with the pointer at `at`, the nodes whose
-   *  points to show, and with a rule the points it allows and the node it
+   *  points to show, and with `canConnect` the points it allows and the node it
    *  refuses. */
   function dropAt(
     r: Run,
@@ -403,12 +418,11 @@ export const createConnect: GestureFactory = ctx => {
     const index = ctx.index();
     if (!picture || !index)
       return { drop: null, shown: [], allowed: undefined, refused: null };
-    const ruled = ctx.rule() !== undefined;
+    const asking = ctx.canConnect() !== undefined;
     const d = doc();
     const zoom = ctx.zoom();
     const ok = (id: Id): boolean =>
-      canConnect(picture, d, id) &&
-      (r.kind === 'move' || id !== r.fixed || r.left);
+      can(picture, d, id) && (r.kind === 'move' || id !== r.fixed || r.left);
     const reach = (PORT_OFFSET + PORT_HIT) / zoom;
     const shown: Id[] = [];
     for (const el of index.inRect({
@@ -420,7 +434,7 @@ export const createConnect: GestureFactory = ctx => {
       if (el.kind === 'node' && ok(el.id) && near(el.id, at)) shown.push(el.id);
     const allows = (p: PortPlace): boolean =>
       answer(r, { id: p.id, port: p.port }) === true;
-    const allowed = ruled ? placesOf(shown).filter(allows) : undefined;
+    const allowed = asking ? placesOf(shown).filter(allows) : undefined;
     const ports: SnapPort[] = (allowed ?? placesOf(shown)).map(p => ({
       id: `${p.id}\n${p.port}`,
       x: p.x,
@@ -444,7 +458,7 @@ export const createConnect: GestureFactory = ctx => {
     const said = answer(r, { id: body.id });
     if (said === true)
       return { drop: { id: body.id }, shown, allowed, refused: null };
-    // The body is refused: the nearest point on the node the rule allows,
+    // The body is refused: the nearest point on the node that is allowed,
     // else the node is shown as refused, with the first reason given.
     const own = placesOf([body.id]);
     const open = own.filter(allows);
@@ -590,7 +604,7 @@ export const createConnect: GestureFactory = ctx => {
       active: false,
     }));
     const st = ctx.store.getState();
-    const e = endsEdge(picture, st.doc, st.selection);
+    const e = endsNow(picture, st.doc, st.selection);
     const first = e?.points[0];
     const last = e?.points.at(-1);
     const ends: EndMark[] =
@@ -710,7 +724,7 @@ export const createConnect: GestureFactory = ctx => {
       const picture = ctx.picture();
       if (!picture?.editable || run) return null;
       const st = ctx.store.getState();
-      const e = endsEdge(picture, st.doc, st.selection);
+      const e = endsNow(picture, st.doc, st.selection);
       if (e) {
         const reach = HANDLE_HIT / 2 / ctx.zoom();
         const ends = [
@@ -735,7 +749,7 @@ export const createConnect: GestureFactory = ctx => {
       const d = doc();
       if (t.kind === 'end') {
         const st = ctx.store.getState();
-        const e = endsEdge(picture, d, st.selection);
+        const e = endsNow(picture, d, st.selection);
         if (!e || e.edge.id !== t.id) return false;
         const pts = e.points;
         const fixedAt =
@@ -752,7 +766,7 @@ export const createConnect: GestureFactory = ctx => {
         return true;
       }
       if (t.kind === 'port') {
-        if (!canConnect(picture, d, t.id)) return false;
+        if (!can(picture, d, t.id)) return false;
         startRun({ kind: 'new', fixed: t.id, fixedPort: t.port, at: input.at });
         return true;
       }
@@ -760,7 +774,7 @@ export const createConnect: GestureFactory = ctx => {
         isConnectTool(tool) &&
         t.kind === 'element' &&
         t.hit.kind === 'node' &&
-        canConnect(picture, d, t.hit.id)
+        can(picture, d, t.hit.id)
       ) {
         startRun({ kind: 'new', fixed: t.hit.id, at: input.at });
         return true;
@@ -811,14 +825,10 @@ export const createConnect: GestureFactory = ctx => {
         else if (
           target.kind === 'element' &&
           target.hit.kind === 'node' &&
-          canConnect(picture, d, target.hit.id)
+          can(picture, d, target.hit.id)
         )
           next = target.hit.id;
-        else if (
-          hovered &&
-          canConnect(picture, d, hovered) &&
-          near(hovered, at)
-        )
+        else if (hovered && can(picture, d, hovered) && near(hovered, at))
           next = hovered;
       }
       if (next === hovered) return;
@@ -841,7 +851,7 @@ export const createConnect: GestureFactory = ctx => {
         t?.kind === 'element' &&
         t.hit.kind === 'node' &&
         isConnectTool(ctx.tool()) &&
-        canConnect(ctx.picture(), doc(), t.hit.id)
+        can(ctx.picture(), doc(), t.hit.id)
       )
         return 'crosshair';
       return null;

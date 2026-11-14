@@ -148,11 +148,13 @@ export async function contrastProblems(browser: Driver): Promise<string[]> {
       const r = ratio(over(rgba(s.borderTopColor), g), g);
       if (r < 3) out.push('border of ' + el.dataset.slot + ' ' + r.toFixed(2) + ' < 3');
     }
-    for (const el of document.querySelectorAll('[data-slot=swatch]')) {
+    // Pigment swatches, in the swatch picker and in a colour field's
+    // popover; a colour of the document's own is the document's choice.
+    for (const el of document.querySelectorAll('[data-slot=swatch], [data-slot=colour-swatch]:not([data-colour^="#"]):not([data-colour=default])')) {
       if (el.matches(DISABLED) || el.closest(DISABLED) || !shown(el)) continue;
       const g = ground(el.parentElement);
       const r = ratio(over(rgba(getComputedStyle(el).backgroundColor), g), g);
-      if (r < 3) out.push('swatch ' + el.dataset.pigment + ' ' + r.toFixed(2) + ' < 3');
+      if (r < 3) out.push('swatch ' + (el.dataset.pigment ?? el.dataset.colour) + ' ' + r.toFixed(2) + ' < 3');
     }
     return out;
   })()`);

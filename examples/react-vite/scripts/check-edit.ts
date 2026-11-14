@@ -22,7 +22,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DiagramDoc, Geometry, Point, Rect } from '@drawsmith/core';
+import {
+  BUILTIN_SHAPES,
+  type DiagramDoc,
+  type Geometry,
+  type Point,
+  type Rect,
+} from '@drawsmith/core';
 import { DEFAULT_BINDINGS } from '@drawsmith/react/edit';
 import {
   edgesThroughNodes,
@@ -2304,6 +2310,125 @@ try {
       await settle();
     }
 
+    // The field on every built-in shape stands where its text is drawn:
+    // with no text, its caret where the first letter typed appears and that
+    // letter where it is drawn once committed; with one line and with three,
+    // on the drawn text; at the shape's own size and resized, in the
+    // corners of the alignments the style allows.
+    {
+      const sample = await doc();
+      type Case = {
+        id: string;
+        label: string;
+        w?: number;
+        h?: number;
+        align?: 'left' | 'center' | 'right';
+        valign?: 'top' | 'middle' | 'bottom';
+      };
+      const VARIANTS: Omit<Case, 'id'>[] = [
+        { label: '' },
+        { label: 'One line' },
+        { label: 'Three\nline\nlabel' },
+        { label: '', w: 200, h: 150, align: 'left', valign: 'top' },
+        { label: 'One line', w: 200, h: 150, align: 'left', valign: 'top' },
+        { label: 'One line', w: 200, h: 150, align: 'right', valign: 'bottom' },
+      ];
+      const cases: (Case & { shape: string })[] = [];
+      for (const shape of BUILTIN_SHAPES)
+        for (const [i, v] of VARIANTS.entries())
+          cases.push({ ...v, shape, id: `${shape}-${i}` });
+      const d: DiagramDoc = {
+        version: 1,
+        kind: 'flowchart',
+        nodes: cases.map((c, i) => ({
+          id: c.id,
+          shape: c.shape as DiagramDoc['nodes'][number]['shape'],
+          label: c.label,
+          x: (i % 18) * 280,
+          y: Math.floor(i / 18) * 280,
+          ...(c.w ? { w: c.w, h: c.h } : {}),
+          ...(c.align ? { style: { align: c.align, valign: c.valign } } : {}),
+        })),
+        edges: [],
+      };
+      await evaluate(`${STORE()}.load(${JSON.stringify(d)})`);
+      await until(`${ED()}.getGeometry()?.nodes.length === ${cases.length}`);
+      await settle();
+      /** The caret of the field: the middle of its box, for a field with
+       *  nothing in it, aligned as its text will be. */
+      const caret = () =>
+        evaluate<{ x: number; y: number; align: string } | null>(`(() => {
+          const t = ${FIELD}; if (!t) return null;
+          const r = t.getBoundingClientRect(); const cs = getComputedStyle(t);
+          const pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+          const align = cs.textAlign;
+          const x = align === 'left' || align === 'start' ? r.left + pl : align === 'right' || align === 'end' ? r.right - pr : r.left + r.width / 2;
+          return { x, y: r.top + r.height / 2, align };
+        })()`);
+      const zoom = 1;
+      const misses: string[] = [];
+      let worst = { id: '', off: 0 };
+      for (const c of cases) {
+        await focusOn(c.id, zoom);
+        // Read before the field opens, which takes the drawn text away.
+        const before = c.label ? await drawnStart(nodeText(c.id)) : null;
+        await evaluate(`${STORE()}.select([${JSON.stringify(c.id)}])`);
+        await evaluate("document.querySelector('.edit-canvas svg').focus()");
+        await key('Enter', 'Enter', 13, 0, { text: '\r' });
+        let apart: number;
+        if (c.label) {
+          apart = off(await fieldStart(), before);
+          await key('Escape', 'Escape', 27);
+        } else {
+          const empty = await caret();
+          await type('W');
+          const typed = await fieldStart();
+          const width = await evaluate<number>(
+            `(() => { const t = ${FIELD}; const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(t); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; return c.measureText('W').width; })()`
+          );
+          await key('Enter', 'Enter', 13, 0, { text: '\r' });
+          await until(
+            `!!document.querySelector(${JSON.stringify(nodeText(c.id))})`
+          );
+          const drawn = await drawnStart(nodeText(c.id));
+          // The caret against where the letter's cell starts, by the side
+          // the text is aligned to; its middle against the letter's line.
+          const lead =
+            empty && typed
+              ? empty.align === 'center'
+                ? Math.abs(empty.x - (typed.x + width / 2))
+                : empty.align === 'right' || empty.align === 'end'
+                  ? Math.abs(empty.x - (typed.x + width))
+                  : Math.abs(empty.x - typed.x)
+              : Number.POSITIVE_INFINITY;
+          apart = Math.max(lead, off(typed, drawn));
+          await evaluate(`${STORE()}.undo()`);
+          await settle();
+        }
+        const canvas = apart / zoom;
+        // A fragment's title is centred in a tab that grows to the right
+        // with it, so its middle moves by half of what a letter adds.
+        const reach = c.shape === 'fragment' ? 4 : 1;
+        if (!(canvas <= reach)) misses.push(`${c.id} ${canvas.toFixed(2)}`);
+        if (canvas > worst.off) worst = { id: c.id, off: canvas };
+      }
+      check(
+        'on every built-in shape, empty, one line and three, at its own size and resized, the field stands within a unit of the drawn text',
+        misses.length === 0,
+        misses.slice(0, 12).join(', ')
+      );
+      if (worst.id) {
+        await focusOn(worst.id, 2);
+        await evaluate(`${STORE()}.select([${JSON.stringify(worst.id)}])`);
+        await evaluate("document.querySelector('.edit-canvas svg').focus()");
+        await key('Enter', 'Enter', 13, 0, { text: '\r' });
+        await shot('20b-text-field-worst-shape');
+        await key('Escape', 'Escape', 27);
+      }
+      await evaluate(`${STORE()}.load(${sample})`);
+      await settle();
+    }
+
     // axe, with the field open.
     {
       await focusOn('GW');
@@ -3229,6 +3354,62 @@ try {
         bent.length > 0 && (after?.length ?? 0) === bent.length - 1,
         `${bent.length} -> ${after?.length ?? 0}`
       );
+    }
+
+    // A line drawn as one straight segment: its middle handle slides it
+    // and its ends along their nodes, and the drop keeps it there.
+    {
+      await evaluate(`${STORE()}.select([])`);
+      await settle();
+      const d1 = JSON.parse(await doc()) as DiagramDoc;
+      const g1 = await geometry();
+      const one = g1.edges.find(p => {
+        const e = d1.edges.find(x => x.id === p.id);
+        return (
+          e &&
+          !e.routing &&
+          !e.waypoints &&
+          p.points.length === 2 &&
+          Math.abs((p.points[0] as Point).y - (p.points[1] as Point).y) <
+            0.01 &&
+          Math.abs((p.points[0] as Point).x - (p.points[1] as Point).x) > 120
+        );
+      });
+      check('the sample has a line of one straight segment', !!one);
+      if (one) {
+        const id = one.id;
+        const mid = one.points[0] as Point;
+        await evaluate(
+          `(() => { const v = ${ED()}.viewport; const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); v.set({ x: r.width / 2 - ${mid.x} * 1.6, y: r.height / 2 - ${mid.y} * 1.6, zoom: 1.6 }); })()`
+        );
+        await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+        await settle();
+        const marks = await bendMarks();
+        const middle = marks.find(m => m.middle);
+        check(
+          'it shows one handle, at the middle of its segment',
+          marks.length === 1 && !!middle,
+          JSON.stringify(marks)
+        );
+        if (middle) {
+          const from = await toScreen(middle);
+          await drag(from, { x: from.x, y: from.y - 16 }, 8);
+          await Bun.sleep(300);
+          await settle();
+          const now = await routeOf(id);
+          const was = (one.points[0] as Point).y;
+          check(
+            'dragging it moves the line and the drop keeps it there, straight',
+            now.length === 2 &&
+              Math.abs((now[0] as Point).y - (now[1] as Point).y) < 0.01 &&
+              (now[0] as Point).y < was - 4 &&
+              ((await waypointsOf(id))?.length ?? 0) > 0,
+            JSON.stringify(now)
+          );
+          await evaluate(`${STORE()}.undo()`);
+          await settle();
+        }
+      }
     }
 
     // Frame times while bending at 200 nodes.
@@ -4184,6 +4365,46 @@ try {
       redone.join(', ')
     );
     await shot('routes-4-undone');
+
+    // Restyling a line's label keeps it centred where it was while it
+    // fits there: weight and size change its box, colour changes nothing.
+    {
+      const p0 = await now();
+      const id = p0.doc.edges.find(e => e.label === 'order.created')?.id ?? '';
+      const was = p0.geometry.edges.find(e => e.id === id)?.label;
+      check('the sample has a labelled line to restyle', !!was);
+      const centre = (r?: Rect) => r && { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      for (const set of [
+        { fontWeight: 700 },
+        { fontSize: 16 },
+        { color: 'rose' },
+      ]) {
+        await evaluate(
+          `${STORE()}.apply([{ op: 'update', id: ${JSON.stringify(id)}, set: { style: ${JSON.stringify(set)} } }])`
+        );
+        await Bun.sleep(300);
+        const p1 = await now();
+        const box = p1.geometry.edges.find(e => e.id === id)?.label;
+        const a = centre(was);
+        const b = centre(box);
+        const name = Object.keys(set)[0];
+        check(
+          name === 'color'
+            ? 'a colour changed on a line leaves its label exactly where it was'
+            : `a ${name} changed on a line keeps its label centred where it was`,
+          !!a &&
+            !!b &&
+            (name === 'color'
+              ? sameRect(was, box)
+              : Math.abs(a.x - b.x) <= 0.5 && Math.abs(a.y - b.y) <= 0.5) &&
+            changedIn(p0, p1).every(e => e === id),
+          `${JSON.stringify(was)} -> ${JSON.stringify(box)}; changed ${changedIn(p0, p1).join(', ')}`
+        );
+        if (name === 'fontWeight') await shot('routes-5-label-restyled');
+        await evaluate(`${STORE()}.undo()`);
+        await settle();
+      }
+    }
   }
 
   // Auto layout, the grid, selecting connected and copying style.
@@ -5600,8 +5821,8 @@ try {
     );
   }
 
-  // A host's connection rule, and marks changed at speed.
-  console.log('\nconnection rules and marks');
+  // A host's canConnect, and marks changed at speed.
+  console.log('\ncanConnect and marks');
   {
     await browser.goto(`${ORIGIN}/edit.html`);
     check('the architecture sample is drawn again', await ready());
@@ -5623,7 +5844,7 @@ try {
       );
     // Nothing goes into the second node, with a reason.
     await evaluate(
-      `${ED()}.setConnectionRule(q => q.to.id === '${second.id}' ? { allowed: false, reason: 'takes no input' } : true)`
+      `${ED()}.setCanConnect(q => q.to.id === '${second.id}' ? { allowed: false, reason: 'takes no input' } : true)`
     );
     const before = await doc();
     await evaluate(`${STORE()}.select(['${first.id}'])`);
@@ -5647,7 +5868,7 @@ try {
         refused.drawn === 'takes no input',
       JSON.stringify(refused)
     );
-    await shot('rule-1-refused');
+    await shot('connect-1-refused');
     await mouse('mouseReleased', await centerOf(second.id));
     await settle();
     check(
@@ -5658,7 +5879,7 @@ try {
     );
     // Only the third node's left point is open; its body takes it.
     await evaluate(
-      `${ED()}.setConnectionRule(q => q.to.id !== '${third.id}' || q.to.port === 'left')`
+      `${ED()}.setCanConnect(q => q.to.id !== '${third.id}' || q.to.port === 'left')`
     );
     await evaluate(`${STORE()}.select(['${first.id}'])`);
     await settle();
@@ -5674,26 +5895,26 @@ try {
       e => e.from === first.id && e.to === third.id && e.toPort === 'left'
     );
     check(
-      'only the points the rule allows are offered, and a drop on the body takes one',
+      'only the points canConnect allows are offered, and a drop on the body takes one',
       offered.join() === 'left' && made !== undefined,
       `offered ${offered.join()}`
     );
     // Alt+C is asked too.
     await evaluate(
-      `${ED()}.setConnectionRule(() => ({ allowed: false, reason: 'not today' })); ${STORE()}.select(['${first.id}', '${second.id}']); document.querySelector('.edit-canvas svg').focus()`
+      `${ED()}.setCanConnect(() => ({ allowed: false, reason: 'not today' })); ${STORE()}.select(['${first.id}', '${second.id}']); document.querySelector('.edit-canvas svg').focus()`
     );
     const edgesBefore = (JSON.parse(await doc()) as DiagramDoc).edges.length;
     await key('c', 'KeyC', 67, ALT);
     check(
-      'Alt+C asks the rule and says its reason',
+      'Alt+C asks canConnect and says its reason',
       (JSON.parse(await doc()) as DiagramDoc).edges.length === edgesBefore &&
         (await status()) === 'Not connected: not today',
       await status()
     );
-    await evaluate(`${ED()}.setConnectionRule(undefined)`);
+    await evaluate(`${ED()}.setCanConnect(undefined)`);
     await key('c', 'KeyC', 67, ALT);
     check(
-      'without a rule Alt+C connects them',
+      'without canConnect Alt+C connects them',
       (JSON.parse(await doc()) as DiagramDoc).edges.length === edgesBefore + 1
     );
 
@@ -5803,7 +6024,228 @@ try {
       `${mr?.drawn} of ${mr?.expected}`
     );
     check(
-      'no console errors from connection rules and marks',
+      'no console errors from canConnect and marks',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // What a person may do: each switch, and read-only, as the store holds
+  // them. Each keeps its gesture and keys from starting; selecting and the
+  // view keep working, and the status region says nothing that did not
+  // happen.
+  console.log('\nwhat a person may do');
+  {
+    await browser.goto(`${ORIGIN}/edit.html`);
+    check('the editor draws the sample for the switches', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    await settle();
+    const errorsBefore = errors.length;
+    const status = () =>
+      evaluate<string>(
+        "document.querySelector('.drawsmith-canvas [role=status]').textContent"
+      );
+    const policy = (json: string) =>
+      evaluate(`${STORE()}.setPolicy(${json})`).then(settle);
+    const focusCanvas = () =>
+      evaluate("document.querySelector('.edit-canvas svg').focus()");
+    const g = await geometry();
+    const [first, second] = g.nodes;
+    if (!first || !second) throw new Error('too few nodes');
+    /** The right connection point of node `id` on screen. */
+    async function rightOf(id: string): Promise<Point> {
+      const b = (await geometry()).nodes.find(n => n.id === id) as Rect;
+      const zoom = await evaluate<number>(`${ED()}.viewport.get().zoom`);
+      return toScreen({ x: b.x + b.w + 20 / zoom, y: b.y + b.h / 2 });
+    }
+    const drawnHandles = () =>
+      evaluate<number>(
+        "document.querySelectorAll('.drawsmith-handles rect').length"
+      );
+    const drawnPoints = () =>
+      evaluate<number>(
+        "document.querySelectorAll('.drawsmith-connect circle').length"
+      );
+    const fieldOpen = () =>
+      evaluate<boolean>("!!document.querySelector('.drawsmith-text-field')");
+    /** Selects `id` by a click, so the status region says it. */
+    async function pick(id: string): Promise<string> {
+      await click(await centerOf(id));
+      await focusCanvas();
+      await settle();
+      return status();
+    }
+
+    // Resize off: a selected node shows no handles.
+    await policy('{ abilities: { resize: false } }');
+    await pick(first.id);
+    check(
+      'with resize off a selected node shows no resize handles',
+      (await drawnHandles()) === 0 &&
+        (await evaluate<number>(`${ED()}.getOverlay().handles.length`)) === 0
+    );
+    await policy('{}');
+    await evaluate(`${STORE()}.select([])`);
+    await pick(first.id);
+    check(
+      'and turned back on in place they are drawn again',
+      (await drawnHandles()) === 8
+    );
+
+    // Connect off: no points, and a drag from where one was adds no edge.
+    await pick(first.id);
+    const pointsOn = await drawnPoints();
+    await policy('{ abilities: { connect: false } }');
+    await pick(first.id);
+    const edges = (JSON.parse(await doc()) as DiagramDoc).edges.length;
+    const pointsShown = await drawnPoints();
+    await drag(await rightOf(first.id), await centerOf(second.id), 10);
+    check(
+      'with connect off no connection points are drawn and a drag draws no edge',
+      pointsOn > 0 &&
+        pointsShown === 0 &&
+        (JSON.parse(await doc()) as DiagramDoc).edges.length === edges,
+      `${pointsOn} points on, ${pointsShown} off`
+    );
+
+    // Move off: a drag only selects; arrows move nothing.
+    await policy('{ abilities: { move: false } }');
+    await evaluate(`${STORE()}.select([])`);
+    const before = await doc();
+    const from = await centerOf(second.id);
+    await drag(from, { x: from.x + 120, y: from.y + 60 }, 10);
+    const afterDrag = await state();
+    await focusCanvas();
+    await key('ArrowRight', 'ArrowRight', 39);
+    await key('ArrowDown', 'ArrowDown', 40, SHIFT);
+    await Bun.sleep(700);
+    check(
+      'with move off a drag only selects, and the arrows move nothing',
+      (await doc()) === before &&
+        afterDrag.selection.join() === second.id &&
+        !afterDrag.canUndo,
+      JSON.stringify(afterDrag)
+    );
+
+    // Edit text off: no field by double click, Enter or typing.
+    await policy('{ abilities: { editText: false } }');
+    const said = await pick(first.id);
+    await mouse('mousePressed', await centerOf(first.id), 0, false, {
+      clickCount: 2,
+    });
+    await mouse('mouseReleased', await centerOf(first.id), 0, false, {
+      clickCount: 2,
+    });
+    await settle();
+    const byDouble = await fieldOpen();
+    await focusCanvas();
+    await key('Enter', 'Enter', 13);
+    await key('x', 'KeyX', 88, 0, { text: 'x' });
+    check(
+      'with editText off no text field opens, by double click, Enter or typing',
+      !byDouble && !(await fieldOpen()) && (await doc()) === before
+    );
+
+    // Delete off: Delete and Backspace leave the selection where it is.
+    await policy('{ abilities: { delete: false } }');
+    const selected = await pick(first.id);
+    await key('Delete', 'Delete', 46);
+    await key('Backspace', 'Backspace', 8);
+    check(
+      'with delete off Delete and Backspace change nothing',
+      (await doc()) === before && (await state()).selection.join() === first.id
+    );
+    check(
+      'and the status region says only the selection',
+      (await status()) === selected && said === selected,
+      `${await status()} / ${selected}`
+    );
+
+    // Read-only: everything above, paste and undo too, while selecting
+    // and the view still answer.
+    await focusCanvas();
+    await evaluate(`${STORE()}.setPolicy({})`);
+    await evaluate(`${STORE()}.select(['${second.id}'])`);
+    await key('ArrowRight', 'ArrowRight', 39);
+    await Bun.sleep(700);
+    await key('Escape', 'Escape', 27);
+    const edited = await doc();
+    await policy('{ readOnly: true }');
+    await pick(first.id);
+    const ro = {
+      handles: await drawnHandles(),
+      points: await drawnPoints(),
+      canUndo: (await state()).canUndo,
+    };
+    const at = await centerOf(second.id);
+    await drag(at, { x: at.x + 100, y: at.y + 50 }, 10);
+    const roSelection = (await state()).selection.join();
+    await focusCanvas();
+    for (const [k, code, vk] of [
+      ['Delete', 'Delete', 46],
+      ['ArrowLeft', 'ArrowLeft', 37],
+      ['Enter', 'Enter', 13],
+      ['x', 'KeyX', 88],
+    ] as const)
+      await key(k, code, vk, 0, k === 'x' ? { text: 'x' } : {});
+    const apple = await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    );
+    await key('z', 'KeyZ', 90, apple ? META : CTRL);
+    await key('d', 'KeyD', 68, apple ? META : CTRL);
+    await evaluate(`(() => {
+      const svg = document.querySelector('.edit-canvas svg');
+      const data = new DataTransfer();
+      data.setData('text/plain', JSON.stringify({ version: 1, nodes: [{ id: 'pasted', label: 'Pasted', x: 0, y: 0 }], edges: [] }));
+      svg.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      const mermaid = new DataTransfer();
+      mermaid.setData('text/plain', 'flowchart LR\\n  R1 --> R2');
+      svg.dispatchEvent(new ClipboardEvent('paste', { clipboardData: mermaid, bubbles: true, cancelable: true }));
+    })()`);
+    await Bun.sleep(500);
+    check(
+      'read-only draws no handles or points and keeps undo off',
+      ro.handles === 0 && ro.points === 0 && !ro.canUndo,
+      JSON.stringify(ro)
+    );
+    check(
+      'and no drag, key, undo, duplicate or paste changes the document',
+      (await doc()) === edited && !(await fieldOpen())
+    );
+    check('while a press still selects', roSelection === second.id);
+    await evaluate(`${STORE()}.selectAll()`);
+    const view = await evaluate<{ x: number; y: number }>(
+      `(() => { const v = ${ED()}.viewport.get(); return { x: v.x, y: v.y }; })()`
+    );
+    await mouse('mouseMoved', at);
+    for (let i = 0; i < 5; i++) {
+      await browser.wheel(at, 0, 40);
+      await Bun.sleep(16);
+    }
+    await settle();
+    const moved = await evaluate<{ x: number; y: number }>(
+      `(() => { const v = ${ED()}.viewport.get(); return { x: v.x, y: v.y }; })()`
+    );
+    check(
+      'and selecting everything and panning still work',
+      (await state()).selection.length > 2 &&
+        (moved.x !== view.x || moved.y !== view.y),
+      `${JSON.stringify(view)} -> ${JSON.stringify(moved)}`
+    );
+    const words = await status();
+    check(
+      'and the status region says nothing was done',
+      !/deleted|moved|pasted|added|connected|undone/i.test(words),
+      words
+    );
+    await shot('abilities-read-only');
+    await policy('{}');
+    check(
+      'and turned off in place the editor edits again',
+      (await state()).canUndo
+    );
+    check(
+      'no console errors from the switches',
       errors.length === errorsBefore,
       errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
     );

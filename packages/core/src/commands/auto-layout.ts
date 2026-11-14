@@ -18,6 +18,7 @@ import type {
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
+import { allows } from './policy';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -126,7 +127,7 @@ function withoutBends(e: DiagramEdge): DiagramEdge {
  * What to lay out for an auto layout of the whole diagram (`whole`) or the selection
  * (`ids`, else the selection), in `direction` (else the document's).
  * Null when there is nothing to lay out: no node free to move, or fewer
- * than two in a selection.
+ * than two in a selection, or a policy that keeps things from moving.
  * @internal
  */
 export function autoLayoutRequest(
@@ -134,6 +135,7 @@ export function autoLayoutRequest(
   whole: boolean,
   args: AutoLayoutSelectionArgs = {}
 ): AutoLayoutRequest | null {
+  if (!allows(ctx, 'move')) return null;
   const { doc } = ctx;
   const s = scopeOf(ctx, whole, args.ids);
   if (s.nodes.size < (whole ? 1 : 2)) return null;

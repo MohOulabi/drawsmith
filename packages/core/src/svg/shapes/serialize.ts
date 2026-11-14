@@ -20,12 +20,20 @@ function attrName(key: string): string {
     : key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
 }
 
+/** Keys of a record that are not attributes of the markup: the piece a
+ *  mark styles is for a live view, as `renderSvg` leaves it out too. */
+const NOT_WRITTEN: ReadonlySet<string> = new Set([
+  'type',
+  'children',
+  'text',
+  'data-drawsmith-piece',
+]);
+
 /** One record, and its children, as SVG markup. */
 export function svgElementToString(el: SvgElement): string {
   let attrs = '';
   for (const [k, v] of Object.entries(el)) {
-    if (k === 'type' || k === 'children' || k === 'text' || v === undefined)
-      continue;
+    if (NOT_WRITTEN.has(k) || v === undefined) continue;
     const value = typeof v === 'number' ? num(v) : String(v);
     attrs += ` ${attrName(k)}="${escapeXml(value)}"`;
   }

@@ -54,16 +54,6 @@
         "default": "./dist/server.cjs"
       }
     },
-    "./ui": {
-      "import": {
-        "types": "./dist/ui.d.ts",
-        "default": "./dist/ui.js"
-      },
-      "require": {
-        "types": "./dist/ui.d.cts",
-        "default": "./dist/ui.cjs"
-      }
-    },
     "./internal/content": {
       "import": {
         "types": "./dist/content.d.ts",
@@ -74,7 +64,6 @@
         "default": "./dist/content.cjs"
       }
     },
-    "./ui.css": "./dist/ui.css",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -82,7 +71,7 @@
     "dev": "bunup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --build",
-    "check:package": "publint && attw --pack . --profile node16 --exclude-entrypoints ./ui.css",
+    "check:package": "publint && attw --pack . --profile node16",
     "demo:viewport": "bun scripts/viewport/build-demo.ts",
     "check:viewport": "bun scripts/viewport/check.ts"
   },

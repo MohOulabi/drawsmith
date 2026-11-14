@@ -1,0 +1,63 @@
+/* What a person may do, written from a component's props into the store
+   that holds it. `EditorRoot` and `Canvas` share this, so both take it
+   under the same names and a running editor follows a change in place. */
+
+import type {
+  CanConnect,
+  DiagramStore,
+  EditPolicy,
+} from '@drawsmith/core/edit';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+
+/** The policy in `given`, with one `canConnect` for as long as one is
+ *  given, which asks the latest: a new function each render is fine. */
+export function usePolicy(given: EditPolicy): EditPolicy {
+  const latest = useRef(given.canConnect);
+  latest.current = given.canConnect;
+  const asking = given.canConnect !== undefined;
+  const canConnect = useMemo<CanConnect | undefined>(
+    () => (asking ? q => latest.current?.(q) ?? true : undefined),
+    [asking]
+  );
+  const a = given.abilities;
+  const { readOnly } = given;
+  const move = a?.move;
+  const resize = a?.resize;
+  const connect = a?.connect;
+  const editText = a?.editText;
+  const remove = a?.delete;
+  return useMemo(
+    () => ({
+      abilities: { move, resize, connect, editText, delete: remove },
+      readOnly,
+      canConnect,
+    }),
+    [move, resize, connect, editText, remove, readOnly, canConnect]
+  );
+}
+
+/** Whether `given` says anything at all about what a person may do. */
+export function givesPolicy(given: EditPolicy): boolean {
+  return (
+    given.abilities !== undefined ||
+    given.readOnly !== undefined ||
+    given.canConnect !== undefined
+  );
+}
+
+/**
+ * Writes `policy` into `store` before the browser paints, and again
+ * whenever it changes, once the component has been given any of it; a
+ * component never given any leaves the store's own policy alone.
+ */
+export function useStorePolicy(
+  store: DiagramStore | null,
+  policy: EditPolicy,
+  given: boolean
+): void {
+  const ever = useRef(false);
+  if (given) ever.current = true;
+  useLayoutEffect(() => {
+    if (store && ever.current) store.setPolicy(policy);
+  }, [store, policy]);
+}

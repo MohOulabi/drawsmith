@@ -177,11 +177,15 @@ export function useBusy(): boolean {
   return useEditorValue(useEditorSession(), e => e.isBusy(), false);
 }
 
-/** The last connection the host's rule refused at a drop or for
- *  `connectSelected`, with its reason, until the next press; null when
- *  there is none. */
+/** The last connection the store's `canConnect` refused at a drop or for
+ *  a command such as `connectSelected`, with its reason, until the next
+ *  press; null when there is none. */
 export function useConnectionRefusal(): ConnectionRefusal | null {
-  return useEditorValue(useEditorSession(), e => e.getRefusal(), null);
+  return useEditorValue(
+    useEditorSession(),
+    e => e.getConnectionRefusal(),
+    null
+  );
 }
 
 /** The marks the canvases under this `EditorRoot` draw (see `Marks`): its

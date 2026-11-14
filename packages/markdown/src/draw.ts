@@ -46,9 +46,11 @@ export interface DiagramEvent {
  * functions (`shapes`, `layouts`, `icons`, `nodeSize`, `transformScene`)
  * are told apart in memory by identity, and in `cacheDir` not at all: a
  * site that gives any of them and keeps drawings in a folder sets
- * `cacheKey`.
+ * `cacheKey`. Marks are not taken: they are a page's live state, and a
+ * build draws a document as written.
  */
-export interface DrawsmithMarkdownOptions extends ShowingOptions {
+export interface DrawsmithMarkdownOptions
+  extends Omit<ShowingOptions, 'marks'> {
   /** The fence languages to draw. Absent: both, `mermaid` and `drawsmith`. */
   languages?: readonly DiagramLanguage[];
   /** The class of each `<figure>`; the note above a block that was not
@@ -97,10 +99,10 @@ const DRAWING_KEYS = Object.keys({
   transformScene: true,
   nodeSize: true,
   stackLeaves: true,
-} satisfies Record<Exclude<keyof ShowingOptions, 'colors'>, true>) as Exclude<
-  keyof ShowingOptions,
-  'colors'
->[];
+} satisfies Record<
+  Exclude<keyof ShowingOptions, 'colors' | 'marks'>,
+  true
+>) as Exclude<keyof ShowingOptions, 'colors' | 'marks'>[];
 
 /** The drawing options given, and no others. */
 function drawingOf(options: DrawsmithMarkdownOptions): RenderDiagramOptions {

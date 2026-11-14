@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Point } from '@drawsmith/core';
+import { BUILTIN_SHAPES, type DiagramDoc, type Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import type { TextBlock } from '@drawsmith/core/svg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -593,4 +593,85 @@ describe('typing and ending', () => {
     // Nothing open: events are passed over.
     expect(editor.field(input('x'))).toBe('pass');
   });
+});
+
+describe('the field of a node with no text yet', () => {
+  /** Where a field's first line is anchored: its side for the alignment,
+   *  and the top of its text. */
+  const anchor = (f: TextField) => ({
+    x:
+      f.align === 'center'
+        ? f.x + f.w / 2
+        : f.align === 'left'
+          ? f.x
+          : f.x + f.w,
+    y: f.y,
+  });
+
+  it('stands where its first letter is drawn, in every shape, size and alignment', async () => {
+    const ALIGNS = ['left', 'center', 'right'] as const;
+    const VALIGNS = ['top', 'middle', 'bottom'] as const;
+    const nodes: DiagramDoc['nodes'] = [];
+    for (const shape of BUILTIN_SHAPES)
+      for (const sized of [false, true])
+        for (const align of ALIGNS)
+          for (const valign of VALIGNS) {
+            // Resized, the corners and the middle are enough: the text area
+            // only grows.
+            const corner = ALIGNS.indexOf(align) === VALIGNS.indexOf(valign);
+            if (sized && !corner) continue;
+            nodes.push({
+              id: `${shape}-${sized ? 'sized' : 'auto'}-${align}-${valign}`,
+              shape,
+              label: '',
+              x: (nodes.length % 24) * 260,
+              y: Math.floor(nodes.length / 24) * 260,
+              ...(sized ? { w: 200, h: 150 } : {}),
+              style: { align, valign },
+            });
+          }
+    const { store, editor } = await open({
+      version: 1,
+      kind: 'flowchart',
+      nodes,
+      edges: [],
+    });
+    // At full size, so no field is scaled up to be read.
+    editor.viewport.set({ x: 0, y: 0, zoom: 1 });
+    const off: string[] = [];
+    const closed: string[] = [];
+    for (const n of nodes) {
+      store.select([n.id]);
+      keyDown('Enter');
+      const empty = field(editor);
+      if (!empty) {
+        closed.push(n.id);
+        continue;
+      }
+      editor.field(input('W'));
+      runFrames();
+      editor.field(press('Enter'));
+      runFrames();
+      if (drawnText(editor, n.id, 'node').join() !== 'W')
+        await vi.waitFor(() =>
+          expect(drawnText(editor, n.id, 'node')).toEqual(['W'])
+        );
+      // The field opened again on the letter as drawn.
+      keyDown('Enter');
+      const drawn = field(editor) as TextField;
+      const a = anchor(empty);
+      const b = anchor(drawn);
+      const d = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+      // A fragment's title is centred in a tab that grows to the right
+      // with it, so its middle moves by half of what the first letter
+      // adds; the field follows it as it is typed.
+      const reach = n.shape === 'fragment' ? 4 : 1;
+      if (d > reach) off.push(`${n.id}: ${d.toFixed(2)}`);
+      editor.field(press('Escape'));
+      store.undo();
+      runFrames();
+    }
+    expect(closed).toEqual([]);
+    expect(off.join('\n')).toBe('');
+  }, 120_000); // Some 550 fields opened, typed into, committed and opened again.
 });

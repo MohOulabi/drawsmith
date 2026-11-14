@@ -9,10 +9,12 @@
 // other browser code.
 
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { ShowingOptions } from '@drawsmith/core/svg';
+import type { MarkOptions, ShowingOptions } from '@drawsmith/core/svg';
 import {
   DEFAULT_THEME,
   embeddedCss,
+  markScene,
+  marksOf,
   scopedThemeCss,
 } from '@drawsmith/core/svg';
 import { Diagram, type DiagramProps } from '@drawsmith/react';
@@ -40,9 +42,10 @@ import type { PreparedDiagram } from '../diagram/use-diagram-scene';
  * (see `colorsCss` on `PreparedDiagram`); the theme's colours are sent as
  * `themeCss`, and a font set's files stay here. Nodes with content of the
  * host's own show their shape and label here, in the boxes `nodeSize`
- * gives.
+ * gives. Marks are not part of a prepared drawing: `ServerDiagram` sends
+ * them to the browser, and `StaticDiagram` draws them into its picture.
  */
-export type PrepareDiagramOptions = ShowingOptions;
+export type PrepareDiagramOptions = Omit<ShowingOptions, 'marks'>;
 
 let scopes = 0;
 
@@ -106,14 +109,18 @@ export async function prepareDiagram(
 }
 
 /** Props of `ServerDiagram`: those of `Diagram` that a server can send,
- *  which leaves out the callbacks and the ref, and every drawing option.
- *  The host's own parts and functions are drawn with here and not sent
- *  to the browser; see `PrepareDiagramOptions`. */
+ *  which leaves out the callbacks and the ref, every drawing option, and
+ *  the host's marks. The host's own parts and functions are drawn with
+ *  here and not sent to the browser; see `PrepareDiagramOptions`. Marks
+ *  are sent as they stand (a store is read once), written on the server's
+ *  markup as `data-drawsmith-mark` and drawn by the theme's stylesheet, so
+ *  the first paint shows them and hydration finds what was drawn. */
 export type ServerDiagramProps = Pick<
   DiagramProps,
   'source' | 'doc' | 'mode' | 'interactive' | 'className' | 'style' | 'label'
 > &
-  PrepareDiagramOptions;
+  PrepareDiagramOptions &
+  MarkOptions;
 
 /**
  * A React Server Component: draws the diagram on the server and renders
@@ -138,10 +145,12 @@ export async function ServerDiagram(
     className,
     style,
     label,
+    marks: givenMarks,
     ...options
   } = props;
   const input: DiagramInput = typeof source === 'string' ? { source } : { doc };
   const prepared = await prepareDiagram(input, options);
+  const marks = marksOf(givenMarks);
   // What the fingerprint holds and the page can take goes to the browser;
   // the host's parts and functions stay here.
   const { colors, theme, stackLeaves, fontSet } = options;
@@ -157,6 +166,7 @@ export async function ServerDiagram(
     ...(theme !== undefined ? { theme } : {}),
     ...(stackLeaves !== undefined ? { stackLeaves } : {}),
     ...(fontSet ? { fontSet: forPage(fontSet) } : {}),
+    ...(marks ? { marks } : {}),
   };
   return <Diagram {...sent} prepared={prepared} />;
 }
@@ -177,8 +187,9 @@ function forPage(set: FontSet): FontSet {
 
 /** Props of `StaticDiagram`: the input, the drawing's options (see
  *  `PrepareDiagramOptions`; `colors` is `page` when absent, and `system`
- *  follows the reader's setting with CSS of its own), and the root's. */
-export interface StaticDiagramProps extends PrepareDiagramOptions {
+ *  follows the reader's setting with CSS of its own), the host's marks,
+ *  drawn into the picture as the theme styles them, and the root's. */
+export interface StaticDiagramProps extends PrepareDiagramOptions, MarkOptions {
   source?: string;
   doc?: unknown;
   className?: string;
@@ -202,6 +213,7 @@ export async function StaticDiagram(
     className: _c,
     style: _s,
     label: _l,
+    marks,
     ...options
   } = props;
   const input: DiagramInput = typeof source === 'string' ? { source } : { doc };
@@ -267,7 +279,9 @@ export async function StaticDiagram(
           ...SCENE_STYLE,
         }}
       >
-        <SceneItems scene={p.scene} />
+        <SceneItems
+          scene={markScene(p.scene, marks, options.theme ?? DEFAULT_THEME)}
+        />
       </svg>
       <div id={`${id}-desc`} style={HIDDEN}>
         {d.text}

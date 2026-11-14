@@ -211,6 +211,9 @@ function fontFamily(font: TextFont): string | undefined {
 }
 
 /** Text lines of `block`, the first line's box top at `top`. */
+/** What an edge's label lines carry for a mark's `textColor`. */
+const LABEL: Partial<SceneText> = { 'data-drawsmith-piece': 'caption' };
+
 function lines(
   block: TextBlock,
   x: number,
@@ -248,6 +251,16 @@ function behind(ctx: Ctx, p: Point): string {
   for (const f of ctx.frames)
     if (contains(f.rect, p) && (!best || f.depth >= best.depth)) best = f;
   return best?.fill ?? ctx.background;
+}
+
+/** The backing of an edge's label over `ground`: the ground itself, so
+ *  the line breaks for the label, unless the theme gives a label backing
+ *  of its own. */
+function labelBacking(ctx: Ctx, ground: string): string {
+  const t = ctx.theme;
+  return t.light.labelBackground || t.dark.labelBackground
+    ? 'var(--drawsmith-label-bg)'
+    : ground;
 }
 
 /** Text colours for a fill the document names, when no text colour is
@@ -487,6 +500,7 @@ function edgeItems(
       strokeWidth: sw,
       ...(dash && { strokeDasharray: th.dash }),
       strokeLinejoin: 'round',
+      'data-drawsmith-piece': 'line',
     },
     ...headPaths(
       heads.from,
@@ -526,19 +540,21 @@ function edgeItems(
     }
     grow(ctx.extent, rect);
     const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-    const backing = behind(ctx, center);
-    labels.push({
-      type: 'path',
-      d: rectPath(
-        round2(center.x - w / 2),
-        round2(center.y - h / 2),
-        round2(w),
-        round2(h),
-        th.labelRadius
-      ),
-      fill: backing,
-      stroke: 'none',
-    });
+    const ground = behind(ctx, center);
+    const backing = th.labelBacking ? labelBacking(ctx, ground) : ground;
+    if (th.labelBacking)
+      labels.push({
+        type: 'path',
+        d: rectPath(
+          round2(center.x - w / 2),
+          round2(center.y - h / 2),
+          round2(w),
+          round2(h),
+          th.labelRadius
+        ),
+        fill: backing,
+        stroke: 'none',
+      });
     labels.push(
       ...lines(
         block,
@@ -547,7 +563,8 @@ function edgeItems(
         'middle',
         style.textColor
           ? ctx.edge.solid(style.textColor)
-          : inkBehind(ctx, backing, INK)
+          : inkBehind(ctx, backing, INK),
+        LABEL
       )
     );
   }
@@ -686,6 +703,7 @@ function nodeItem(
         y2: y,
         stroke,
         strokeWidth: 1,
+        'data-drawsmith-piece': 'stroke',
       });
       const keys = comp.rows.every(r =>
         KEY_CELL.test(r[0]?.lines.join(' ') ?? '')
@@ -793,6 +811,20 @@ function nodeItem(
       elements.push(...lines(label, x, top, anchorFor(align, label.rtl), ink));
     }
   }
+  /* Every line of text drawn here is the node's label, for a mark's
+     text colour: on its fill, or on the canvas when it is drawn under a
+     mark, a glyph or an actor's figure. An actor's box is drawn as nothing, so a mark must
+     not draw it either. */
+  const onCanvas =
+    actor ||
+    (def.name === 'icon' && text?.icon !== undefined) ||
+    text?.placement === 'below';
+  for (const el of elements)
+    if (el.type === 'text')
+      el['data-drawsmith-piece'] = onCanvas ? 'caption' : 'label';
+  if (actor)
+    for (const el of shape.children)
+      if (el.type !== 'g') delete el['data-drawsmith-piece'];
   const item: SceneItem = { kind: 'node', id: node.id, part: 'node', elements };
   return under ? { item, under } : { item };
 }
@@ -868,6 +900,7 @@ function actorMark(
       strokeWidth: seq.actorStrokeWidth,
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
+      'data-drawsmith-piece': 'stroke',
     },
     {
       type: 'path',
@@ -875,6 +908,7 @@ function actorMark(
       fill: ctx.node.soft(color),
       stroke,
       strokeWidth: seq.actorStrokeWidth,
+      'data-drawsmith-piece': 'stroke',
     },
   ];
 }

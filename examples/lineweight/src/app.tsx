@@ -10,6 +10,7 @@ import { DiagramSection } from './diagram-section';
 import { IconsSection } from './icons-section';
 import { Mark } from './mark';
 import { OpenSection } from './open-section';
+import { PickerSection } from './picker-section';
 import { StatesSection } from './states-section';
 import { TokensSections } from './tokens-section';
 import { TrySection } from './try-section';
@@ -104,6 +105,7 @@ export function App(): React.JSX.Element {
           <TokensSections t={t} lang={lang} />
           <IconsSection t={t} />
           <StatesSection t={t} lang={lang} />
+          <PickerSection t={t} lang={lang} />
           <OpenSection t={t} lang={lang} />
           <TrySection t={t} lang={lang} />
           <DiagramSection t={t} lang={lang} />

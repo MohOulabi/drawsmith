@@ -6,14 +6,11 @@ import type { WalkActionName } from '../labels';
 
 /** Something a key can ask the editor to do. */
 export type EditorAction =
-  | { type: 'delete' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'selectAll' }
   /** Cancels the gesture in progress, or else clears the selection. */
   | { type: 'escape' }
-  /** Moves the selection by (dx, dy) canvas units. */
-  | { type: 'nudge'; dx: number; dy: number }
   /** Runs the command registered as `name`, with `args` (absent: `{}`,
    *  so it acts on the selection), as one undo step. */
   | { type: 'command'; name: string; args?: unknown }
@@ -58,7 +55,9 @@ export type SessionKeymap = ((event: KeyInput) => EditorAction | null) & {
   find?(event: KeyInput): unknown;
 };
 
-/** How far an arrow key moves the selection, in canvas units. */
+/** How far an arrow key moves the selection, in canvas units, or grid
+ *  cells while the document shows a grid. */
 export const NUDGE = 1;
-/** How far an arrow key with Shift moves the selection, in canvas units. */
+/** How far an arrow key with Shift moves the selection, in canvas units,
+ *  or grid cells while the document shows a grid. */
 export const NUDGE_FAR = 10;
