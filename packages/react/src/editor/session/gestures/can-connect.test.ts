@@ -4,7 +4,7 @@ import type { CanConnect, CanConnectQuestion } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorSession } from '../session';
 import { setUpSessions } from '../test-session';
-import { PORT_OFFSET } from './connect';
+import { PORT_OFFSET } from './ports';
 
 const s = setUpSessions();
 

@@ -88,27 +88,107 @@ export interface LiveEdit {
   cancel(): void;
 }
 
-/** What the session offers a gesture. */
+/** The view a gesture works in. */
+export interface GestureView {
+  /** Screen pixels per canvas unit. */
+  zoom(): number;
+  /** The part of the canvas on screen, in canvas units. */
+  visible(): Rect;
+  /** A client point (as on a pointer event) in canvas units. */
+  toCanvas(clientX: number, clientY: number): Point;
+}
+
+/** What is drawn where, as a gesture asks it. */
+export interface GestureHits {
+  /** What is under a canvas point. */
+  targetAt(at: Point): Target;
+  /** What a click could select under a canvas point, topmost first: each
+   *  element drawn there as a click on it selects it, then the drawn
+   *  frames whose body holds the point, innermost first. */
+  stackAt(at: Point): Id[];
+  /** The picture's parts by place, for questions about a rectangle. */
+  index(): DiagramIndex | null;
+}
+
+/** Lines as a gesture draws them before the document has them. */
+export interface GestureRoutes {
+  /** Draws edges along these paths now, without routing them, until the
+   *  picture is drawn again; cancelling the live edit puts back the old
+   *  ones. Their labels are placed as they will be once the edges are
+   *  drawn through those points after the drop (`EditRouter.labelled`),
+   *  so nothing moves on release; labels the paths carry are not used
+   *  where there is a router, unless `labelsAsGiven` says to draw them
+   *  where they are (a label being dragged). */
+  drawPaths(paths: readonly EdgePath[], labelsAsGiven?: boolean): void;
+  /** The box of edge `id`'s middle label were the document `doc`, as the
+   *  picture drawn after such a change gives it, every other label kept:
+   *  where a label given back to the placer goes. Null when the edge draws
+   *  no middle label. */
+  labelAfter(doc: DiagramDoc, id: Id): Rect | null;
+  /** The route edge `id` would be drawn with were the document `doc`, as
+   *  the picture drawn after such a change gives it: every other route
+   *  kept, and that edge routed round them by the editing router. Null
+   *  where nothing is routed while editing (above the route limit), or
+   *  when `doc` does not draw the edge. For a preview that shows what a
+   *  drop will give. */
+  routeAfter(doc: DiagramDoc, id: Id): Point[] | null;
+}
+
+/** Connecting, and what is asked or told about it. */
+export interface GestureConnecting {
+  /** The store's `canConnect`, if it has one. */
+  canConnect(): CanConnect | undefined;
+  /** Says that a connection was refused at a drop: the session keeps it
+   *  for the host and says the reason in its announcement. */
+  refuse(refusal: ConnectionRefusal): void;
+  /** Tells whoever listens of a click on a connection point (see
+   *  `PortClickRequest`), once the press has ended; false, and nothing is
+   *  told, when nobody listens. */
+  portClicked(ask: Omit<PortClickRequest, 'side' | 'input'>): boolean;
+  /** Where a connected copy from point `port` of `from` would go; null
+   *  when it would make none, or when no listener asked for the ghost. */
+  portGhost(from: Id, port: string): Ghost | null;
+  /** Asks a host what node to make where a new line was dropped on empty
+   *  canvas: the request raised, or null, with nothing asked, when nobody
+   *  listens. `closed` is called once it is answered or let go. */
+  requestNode(
+    ask: Omit<NewNodeRequest, 'complete' | 'cancel' | 'input'>,
+    closed: () => void
+  ): NewNodeRequest | null;
+}
+
+/** Text edited where it is drawn, as other gestures reach it. */
+export interface GestureText {
+  /** Whether the text of an element may be edited where it is drawn, as
+   *  far as the canvas's own content layer knows: false where it replaced
+   *  the label. */
+  editable(id: Id): boolean;
+  /** Opens the text field of `id`, as Enter does with it selected. */
+  openField(id: Id): boolean;
+  /** Adds a node with its top-left at `at` and opens its text field once
+   *  it is drawn, the add and what is typed one undo step (see the text
+   *  gesture). The new node's id, or null when nothing was added. */
+  addWithField(node: NodeContent, at: Point): Id | null;
+}
+
+/** What the session offers a gesture: the store, the picture and the
+ *  session's own controls, with the view, hit tests, drawn lines,
+ *  connecting and text each in a part of their own. */
 export interface GestureContext {
   readonly store: DiagramStore;
   /** The element the session listens on. */
   readonly element: SVGSVGElement;
   /** The picture on screen, or null before the first is ready. */
   picture(): Picture | null;
-  /** Screen pixels per canvas unit. */
-  zoom(): number;
-  /** The part of the canvas on screen, in canvas units. */
-  view(): Rect;
-  /** What is under a canvas point. */
-  targetAt(at: Point): Target;
-  /** The picture's parts by place, for questions about a rectangle. */
-  index(): DiagramIndex | null;
+  readonly view: GestureView;
+  readonly hits: GestureHits;
+  readonly routes: GestureRoutes;
+  readonly connecting: GestureConnecting;
+  readonly text: GestureText;
   /** Measures one node as its document would, at the size it gives. */
   measureNode: MeasureNode;
-  /** Whether the text of an element may be edited where it is drawn, as
-   *  far as the canvas's own content layer knows: false where it replaced
-   *  the label. Absent: it may. @internal */
-  textEditable?(id: Id): boolean;
+  /** The measurer labels are measured with; null until it is loaded. */
+  measurer(): TextMeasurer | null;
   /** Whether the store's policy lets a person do what `ability` names.
    *  Asked when a press starts or a handle is drawn, never per frame per
    *  element. */
@@ -132,18 +212,12 @@ export interface GestureContext {
   /** Chooses the tool, as the host's `setTool` does. */
   setTool(tool: string): void;
   /** Draws what a live edit changed now, rather than in the next frame. */
-  draw(): void;
+  drawNow(): void;
   /** Draws the picture again from the document, as after a change the
    *  session did not make: for a live edit that added elements, which a
    *  frame's update does not draw. The new picture comes a little later
    *  (`picture()` then holds the store's document). */
-  redraw(): void;
-  /** What a click could select under a canvas point, topmost first: each
-   *  element drawn there as a click on it selects it, then the drawn
-   *  frames whose body holds the point, innermost first. */
-  stackAt(at: Point): Id[];
-  /** The measurer labels are measured with; null until it is loaded. */
-  measurer(): TextMeasurer | null;
+  drawFromDocument(): void;
   /** Says something in the session's polite announcement. */
   announce(text: string): void;
   /** Whether the keymap does something with a key, so a gesture leaves
@@ -151,58 +225,11 @@ export interface GestureContext {
   bound(event: KeyboardEvent): boolean;
   /** What the editor says, in the host's words. */
   labels(): Labels;
-  /** A client point (as on a pointer event) in canvas units. */
-  toCanvas(clientX: number, clientY: number): Point;
   /** Asks for a context menu at a pointer, as a right click does: what is
    *  under it is selected first unless it is selected already, empty
    *  canvas clears the selection. False, and nothing changes, when nobody
    *  listens for one. */
   openContextMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean;
-  /** Draws edges along these paths now, without routing them, until the
-   *  picture is drawn again; cancelling the live edit puts back the old
-   *  ones. Their labels are placed as they will be once the edges are
-   *  drawn through those points after the drop (`EditRouter.labelled`),
-   *  so nothing moves on release; labels the paths carry are not used
-   *  where there is a router, unless `labelsAsGiven` says to draw them
-   *  where they are (a label being dragged). */
-  drawPaths(paths: readonly EdgePath[], labelsAsGiven?: boolean): void;
-  /** The box of edge `id`'s middle label were the document `doc`, as the
-   *  picture drawn after such a change gives it, every other label kept:
-   *  where a label given back to the placer goes. Null when the edge draws
-   *  no middle label. */
-  labelAfter(doc: DiagramDoc, id: Id): Rect | null;
-  /** The route edge `id` would be drawn with were the document `doc`, as
-   *  the picture drawn after such a change gives it: every other route
-   *  kept, and that edge routed round them by the editing router. Null
-   *  where nothing is routed while editing (above the route limit), or
-   *  when `doc` does not draw the edge. For a preview that shows what a
-   *  drop will give. */
-  routeAfter(doc: DiagramDoc, id: Id): Point[] | null;
-  /** The store's `canConnect`, if it has one. */
-  canConnect(): CanConnect | undefined;
-  /** Says that a connection was refused at a drop: the session keeps it
-   *  for the host and says the reason in its announcement. */
-  refuse(refusal: ConnectionRefusal): void;
-  /** Tells whoever listens of a click on a connection point (see
-   *  `PortClickRequest`), once the press has ended; false, and nothing is
-   *  told, when nobody listens. */
-  portClicked(ask: Omit<PortClickRequest, 'side' | 'input'>): boolean;
-  /** Where a connected copy from point `port` of `from` would go; null
-   *  when it would make none, or when no listener asked for the ghost. */
-  portGhost(from: Id, port: string): Ghost | null;
-  /** Asks a host what node to make where a new line was dropped on empty
-   *  canvas: the request raised, or null, with nothing asked, when nobody
-   *  listens. `closed` is called once it is answered or let go. */
-  requestNode(
-    ask: Omit<NewNodeRequest, 'complete' | 'cancel' | 'input'>,
-    closed: () => void
-  ): NewNodeRequest | null;
-  /** Opens the text field of `id`, as Enter does with it selected. */
-  openField(id: Id): boolean;
-  /** Adds a node with its top-left at `at` and opens its text field once
-   *  it is drawn, the add and what is typed one undo step (see the text
-   *  gesture). The new node's id, or null when nothing was added. */
-  addWithField(node: NodeContent, at: Point): Id | null;
 }
 
 /**

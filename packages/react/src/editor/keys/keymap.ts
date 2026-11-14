@@ -2,6 +2,7 @@
 // extend or trim, and `createKeymap`, which turns the list into the function
 // from a key event to what to do that the session calls.
 
+import type { EditingModel } from '@drawsmith/core/edit';
 import type { EditorAction } from '../session/keymap';
 import {
   chordId,
@@ -34,11 +35,11 @@ interface BindingFields {
   readonly repeat?: boolean;
   /** Only on this platform. Absent: on both. */
   readonly platform?: Platform;
-  /** Only in this kind of diagram: `mindmap` for a mind map's own keys
-   *  (Tab adds a child there). In such a diagram it wins over a binding
-   *  for every diagram on the same chord that comes before it. Absent: in
-   *  every diagram. */
-  readonly diagram?: 'mindmap';
+  /** Only in diagrams with this model of editing, as `editingOf` names it:
+   *  `mindmap` for a mind map's own keys (Tab adds a child there). In such
+   *  a diagram it wins over a binding for every diagram on the same chord
+   *  that comes before it. Absent: in every diagram. */
+  readonly diagram?: EditingModel;
 }
 
 /** Runs a command in the registry, with `args` when given. */
@@ -127,20 +128,29 @@ export function createKeymap(
   options: KeymapOptions
 ): Keymap {
   const { platform } = options;
-  // The binding in force for each chord, everywhere and in a mind map: a
-  // later one wins, and a binding for every diagram is in force in a mind
-  // map too, until one of its own comes after it.
+  // The binding in force for each chord, everywhere and in each model of
+  // editing a binding names: a later one wins, and a binding for every
+  // diagram is in force in such a diagram too, until one of its own comes
+  // after it.
   const map = new Map<string, KeyBinding>();
-  const mindmap = new Map<string, KeyBinding>();
+  const own = new Map<EditingModel, Map<string, KeyBinding>>();
+  for (const b of bindings)
+    if (b.diagram !== undefined && applies(b, platform))
+      own.set(b.diagram, new Map());
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
     const id = chordId(b.keys, platform);
-    if (b.diagram === undefined) map.set(id, b);
-    mindmap.set(id, b);
+    if (b.diagram === undefined) {
+      map.set(id, b);
+      for (const m of own.values()) m.set(id, b);
+    } else own.get(b.diagram)?.set(id, b);
   }
+  /** The bindings in force in a diagram of model `diagram`. */
+  const mapIn = (diagram: EditingModel | undefined): Map<string, KeyBinding> =>
+    (diagram !== undefined && own.get(diagram)) || map;
   const results = new Map(bindings.map(b => [b, resultOf(b)]));
   const find = (e: KeyEventFields): KeyBinding | undefined => {
-    const m = e.diagram === 'mindmap' ? mindmap : map;
+    const m = mapIn(e.diagram);
     for (const id of eventIds(e)) {
       const b = m.get(id);
       if (b) return b;
@@ -157,8 +167,7 @@ export function createKeymap(
   };
   /** Whether `b` is the binding in force for its chord where it applies. */
   const inForce = (b: KeyBinding): boolean =>
-    (b.diagram === 'mindmap' ? mindmap : map).get(chordId(b.keys, platform)) ===
-    b;
+    mapIn(b.diagram).get(chordId(b.keys, platform)) === b;
   const shortcut = (command: string, args?: unknown): string | undefined =>
     bindings.find(
       b =>
@@ -264,7 +273,7 @@ export function findConflicts(
   const groups = new Map<string, KeyBinding[]>();
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
-    // A mind map's own binding meets only the others of a mind map.
+    // A binding for one model of editing meets only the others for it.
     const id = `${b.diagram ?? ''}|${chordId(b.keys, platform)}`;
     groups.set(id, [...(groups.get(id) ?? []), b]);
   }

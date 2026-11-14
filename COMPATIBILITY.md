@@ -169,7 +169,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `Outline.kind`, `EndHandle.end` | `packages/react/src/editor/session/overlay.ts` | May grow (`end` fixed) | Draw the outline as a node's. |
 | `EndSetting` | `packages/react/src/editor/session/ends.ts` | May grow | How an end of a line is held (`automatic`, `side`, `fixed`). Draw an end you do not know as `automatic`. |
 | `EdgeEndsValue.setPort(end)`, `EdgeEndsValue.setPlace(end)` | `packages/react/src/hooks/use-edge-ends.ts` | Fixed | Which end of the selected line a setter changes. |
-| `ContextMenuRequest.input` | `packages/react/src/editor/session/session.ts` | May grow | Treat it as `pointer`. |
+| `ContextMenuRequest.input` | `packages/react/src/editor/session/reports.ts` | May grow | Treat it as `pointer`. |
 | `DoubleClickRequest.input` | same | May grow | Treat it as `pointer`. |
 | `NewNodeRequest.input` | `packages/react/src/editor/session/connected.ts` | May grow | Treat it as `pointer`. |
 | `PortClickRequest.input` | same | May grow | Treat it as `pointer`. |
@@ -185,6 +185,8 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `ExportGrade` | `packages/export/src/browser/index.ts` | May grow | How much of a diagram a format keeps. Treat a grade you do not know as `nearest`: list what the exporter says it could not carry. |
 
 The overlay (`Overlay` in `@drawsmith/react/edit`) and a mark's look (`MarkStyle`) are records whose fields may grow in a minor release: a renderer draws the overlay fields it knows and leaves the rest, and a mark style field a release does not know leaves the element as drawn. Neither is a list of values, so the test below does not see them.
+
+A key binding's `diagram` (`ActionBinding.diagram`, `CommandBinding.diagram`, and `diagram` on the key a keymap reads, `KeyInput` and `KeyEventFields`) is an option you give: the model of editing `editingOf` names (`EditingModel` in `@drawsmith/core/edit`: `mindmap` today, `sequence`, or a host layout's `custom:` name), and it may grow with that type. A binding for a model no diagram has is never in force.
 
 ### Fonts, icons and the command line
 

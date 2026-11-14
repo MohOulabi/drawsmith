@@ -21,10 +21,10 @@ import {
 import { DEFAULT_LABELS } from '../labels';
 import type { Rect as ViewRect } from '../viewport';
 import {
-  boundsOf,
   CLIPBOARD_TYPE,
   copyFragment,
   MAX_PASTE_CHARS,
+  placedBounds,
   placeFragment,
   readElements,
 } from './fragment';
@@ -277,7 +277,7 @@ export function attachClipboard(
           : 0
         : (same && !same.at ? same.times : 0) + 1;
       last = { text, times: (same?.times ?? 0) + 1, at: at || null };
-      const box = boundsOf(elements);
+      const box = placedBounds(elements);
       add(
         elements,
         box ? placeFragment(box, { at, steps, view: view() }) : { x: 0, y: 0 },

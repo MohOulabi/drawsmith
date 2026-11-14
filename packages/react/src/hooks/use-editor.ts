@@ -256,8 +256,7 @@ export interface NewNodeRequestValue {
  */
 export function useNewNodeRequest(): NewNodeRequestValue {
   const editor = useEditorSession();
-  // Listening is what tells the session someone will answer.
-  useEffect(() => editor?.onNewNodeRequest(() => {}), [editor]);
+  useEffect(() => editor?.answerNewNodes(), [editor]);
   const request = useEditorValue(editor, e => e.getNewNodeRequest(), null);
   return useMemo(
     () => ({

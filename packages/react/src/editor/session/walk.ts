@@ -26,7 +26,7 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
-import { ancestors, lookup, unitOf } from '@drawsmith/core/edit';
+import { ancestors, editingOf, lookup, unitOf } from '@drawsmith/core/edit';
 
 /** A way the selection can move. */
 export type WalkMove =
@@ -174,7 +174,7 @@ export function readingOrder(
       ...inRows(stops.filter(id => !heads.has(id)).map(item), rtl),
     ];
   }
-  if (isMindMap(doc)) {
+  if (editingOf(doc).model === 'mindmap') {
     // The tree from each root, as the radial layout reads it.
     const drawn = new Set(g.edges.map(e => e.id));
     const leaving = new Map<Id, DiagramEdge[]>();
@@ -225,13 +225,6 @@ export function boxesOf(places: WalkPlaces): (id: Id) => Rect | undefined {
     const points = edges.get(id);
     return points ? edgeBox(id, points) : places.box(id);
   };
-}
-
-/** Whether `doc` is a mind map, drawn round its root: its own keys and
- *  gestures apply.
- *  @internal */
-export function isMindMap(doc: DiagramDoc): boolean {
-  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap');
 }
 
 /**
@@ -384,7 +377,10 @@ export function walkSelection(
     } else {
       const boxOf = boxesOf(places);
       const a = boxOf(here);
-      if (isMindMap(doc) && lookup(doc, here)?.kind === 'node')
+      if (
+        editingOf(doc).model === 'mindmap' &&
+        lookup(doc, here)?.kind === 'node'
+      )
         to = treeStep(doc, places, here, way);
       let best = to === undefined ? Number.POSITIVE_INFINITY : -1;
       for (const id of stops) {

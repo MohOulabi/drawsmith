@@ -1,18 +1,25 @@
 /* The editing hooks: each control a host builds (a toolbar button, a
    colour or icon picker, an element list, undo) reads a value and calls a
    setter from these, and needs nothing else. */
-export type {
-  KeymapValue,
-  Shortcut,
-  ShortcutLookup,
-} from './context';
+
 export {
   type ElementMatch,
   findElements,
   type MatchField,
   type TextMatch,
-  useFindElements,
-} from './find-elements';
+} from '../editor/elements/find';
+export {
+  type ElementListItem,
+  type ElementListMemory,
+  type ElementTreeOptions,
+  elementTree,
+} from '../editor/elements/tree';
+export type {
+  KeymapValue,
+  Shortcut,
+  ShortcutLookup,
+} from './context';
+export { useFindElements } from './find-elements';
 export { type ActionValue, useAction, useKeyAction } from './use-action';
 export {
   type AnchorOptions,
@@ -68,11 +75,7 @@ export {
   useTool,
 } from './use-editor';
 export {
-  type ElementListItem,
-  type ElementListMemory,
   type ElementListValue,
-  type ElementTreeOptions,
-  elementTree,
   useElementList,
 } from './use-element-list';
 export {

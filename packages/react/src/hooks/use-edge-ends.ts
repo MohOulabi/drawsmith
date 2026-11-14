@@ -15,17 +15,13 @@ import {
 } from '@drawsmith/core';
 import {
   abilitiesOf,
+  isSide,
   lookup,
   type RunOptions,
   reconnect,
 } from '@drawsmith/core/edit';
 import { useMemo } from 'react';
-import {
-  type EndSetting,
-  endFields,
-  endSetting,
-  isSideName,
-} from '../editor/session/ends';
+import { type EndSetting, endFields, endSetting } from '../editor/session/ends';
 import { useRootContext, useStoreSelector } from './context';
 
 /** One end of the selected line, as `useEdgeEnds` gives it. */
@@ -94,13 +90,13 @@ function endOf(
     found?.kind === 'node'
       ? nodeAnchors(shapes, found.el)
           .map(a => a.name)
-          .filter(n => !isSideName(n))
+          .filter(n => !isSide(n))
       : [];
   return {
     target,
     sided,
     port: port ?? null,
-    at: port !== undefined && isSideName(port) ? (at ?? null) : null,
+    at: port !== undefined && isSide(port) ? (at ?? null) : null,
     setting: endSetting(edge, end),
     ports,
   };
@@ -172,7 +168,7 @@ export function useEdgeEnds(): EdgeEndsValue {
       },
       setPlace(end, at, options) {
         const { port } = fields(end);
-        if (port === undefined || !isSideName(port)) return;
+        if (port === undefined || !isSide(port)) return;
         run(
           end,
           port,

@@ -3,8 +3,9 @@
 import { patch } from '@drawsmith/core/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ElementListItem } from '../editor/elements/tree';
 import { doc, withStore } from './test-root';
-import { type ElementListItem, useElementList } from './use-element-list';
+import { useElementList } from './use-element-list';
 
 afterEach(cleanup);
 

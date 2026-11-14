@@ -29,7 +29,7 @@ import type {
   Rect,
   Side,
 } from '@drawsmith/core';
-import { lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
+import { isSide, lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
 import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
 import {
   createSnap,
@@ -40,7 +40,9 @@ import {
 import { labeled, throughPath } from '../carry';
 import type { BendHandle } from '../overlay';
 import type { Picture } from '../picture';
-import { HANDLE_HIT } from './resize';
+import { holdsNear } from '../rects';
+import { sideOf } from '../sides';
+import { HANDLE_HIT } from './handles';
 import { shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureFactory, LiveEdit, PointerInput, Target } from './types';
 
@@ -57,11 +59,6 @@ const RUN = 36;
 const INSET = 12;
 
 export type Routing = 'orthogonal' | 'straight' | 'curved';
-
-/** How an edge is drawn, as the scene decides when it does not say. */
-export function edgeRouting(doc: DiagramDoc, e: DiagramEdge): Routing {
-  return routingOf(doc, e);
-}
 
 /** Which handle: a bend by its point's index, or the middle of the
  *  segment from point `index`. */
@@ -123,15 +120,6 @@ function middleOf(
   };
 }
 
-function inside(r: Rect, p: Point, pad: number): boolean {
-  return (
-    p.x >= r.x - pad &&
-    p.x <= r.x + r.w + pad &&
-    p.y >= r.y - pad &&
-    p.y <= r.y + r.h + pad
-  );
-}
-
 /**
  * The handles of a route drawn `routing`, at `zoom`: one at each bend,
  * and one at the middle of each segment long enough on screen. A middle
@@ -161,11 +149,11 @@ export function bendHandles(
     if (Math.hypot(b.x - a.x, b.y - a.y) * zoom < SHORT_SEGMENT) continue;
     const m = middleOf(points, i, routing);
     let at: Point | null = m;
-    if (label && inside(label, m, pad)) {
+    if (label && holdsNear(label, m, pad)) {
       at = null;
       for (const t of [0.2, 0.8]) {
         const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-        if (!inside(label, q, pad)) {
+        if (!holdsNear(label, q, pad)) {
           at = q;
           break;
         }
@@ -435,8 +423,8 @@ export const createWaypoints: GestureFactory = ctx => {
     const label = ctx.picture()?.edge(e.edge.id)?.label;
     return bendHandles(
       e.points,
-      edgeRouting(doc(), e.edge),
-      ctx.zoom(),
+      routingOf(doc(), e.edge),
+      ctx.view.zoom(),
       label ?? undefined,
       e.edge.waypoints
     );
@@ -446,10 +434,10 @@ export const createWaypoints: GestureFactory = ctx => {
     const picture = ctx.picture();
     const e = current();
     if (!picture || !press || !e || e.edge.id !== press.id) return null;
-    const routing = edgeRouting(doc(), e.edge);
+    const routing = routingOf(doc(), e.edge);
     const at = press.at;
     const from = at.middle
-      ? (bendHandles(e.points, routing, ctx.zoom()).find(
+      ? (bendHandles(e.points, routing, ctx.view.zoom()).find(
           m => m.middle && m.index === at.index
         ) ?? middleOf(e.points, at.index, routing))
       : (e.points[at.index] as Point);
@@ -476,8 +464,8 @@ export const createWaypoints: GestureFactory = ctx => {
       snap: createSnap(still, {
         ...snapOptions(doc()),
         spacing: false,
-        zoom: ctx.zoom(),
-        view: ctx.view(),
+        zoom: ctx.view.zoom(),
+        view: ctx.view.visible(),
       }),
       origin: press.origin,
       pending: null,
@@ -518,7 +506,7 @@ export const createWaypoints: GestureFactory = ctx => {
                 h: 0,
               }
             : { x: d.from.x, y: d.from.y, w: 0, h: 0 };
-      const r = d.snap.move([box], dx, dy, { zoom: ctx.zoom() });
+      const r = d.snap.move([box], dx, dy, { zoom: ctx.view.zoom() });
       const kinds = {
         x: slides === 'y' ? null : r.x,
         y: slides === 'x' ? null : r.y,
@@ -544,7 +532,7 @@ export const createWaypoints: GestureFactory = ctx => {
     const id = end === 'from' ? e.from : e.to;
     if (lookup(doc(), id)?.kind !== 'node') return true;
     const port = end === 'from' ? e.fromPort : e.toPort;
-    return port !== undefined && !isSideName(port);
+    return port !== undefined && !isSide(port);
   }
 
   function routeFor(d: Drag, to: Point): Point[] {
@@ -564,7 +552,7 @@ export const createWaypoints: GestureFactory = ctx => {
     d.route = route;
     const old = ctx.picture()?.edge(d.id);
     const path: EdgePath = { ...old, id: d.id, points: route };
-    ctx.drawPaths([labeled(path, d.label)]);
+    ctx.routes.drawPaths([labeled(path, d.label)]);
   }
 
   /** The side and place along it that hold the `end` of a dropped route
@@ -584,7 +572,10 @@ export const createWaypoints: GestureFactory = ctx => {
     const e = lookup(doc(), d.id);
     if (!box || same(p, was) || e?.kind !== 'edge') return null;
     const next = (end === 'from' ? route[1] : route.at(-2)) as Point;
-    const side = leavesBy(p, next);
+    // The side its first stretch leaves by; none for a stretch of no
+    // length.
+    const way = { x: next.x - p.x, y: next.y - p.y };
+    const side = way.x === 0 && way.y === 0 ? null : sideOf(way);
     const node = lookup(doc(), end === 'from' ? e.el.from : e.el.to);
     if (!side || node?.kind !== 'node') return null;
     // The place on that side in line with the slid end, where every
@@ -631,7 +622,7 @@ export const createWaypoints: GestureFactory = ctx => {
   function hitAt(at: Point): Target | null {
     const e = current();
     if (!e || drag) return null;
-    const zoom = ctx.zoom();
+    const zoom = ctx.view.zoom();
     // The end handles, which move the edge's ends, come first.
     const endReach = HANDLE_HIT / 2 / zoom;
     for (const p of [e.points[0], e.points[e.points.length - 1]])
@@ -666,7 +657,7 @@ export const createWaypoints: GestureFactory = ctx => {
   function cursorFor(id: Id, at: BendAt): string {
     const e = current();
     if (!at.middle || !e || e.edge.id !== id) return 'move';
-    if (edgeRouting(doc(), e.edge) !== 'orthogonal') return 'copy';
+    if (routingOf(doc(), e.edge) !== 'orthogonal') return 'copy';
     const points = drag ? drag.base : e.points;
     const a = points[at.index];
     const b = points[at.index + 1];
@@ -785,22 +776,6 @@ function heldPoints(route: readonly Point[]): Point[] {
   const b = route[1];
   if (!a || !b) return [];
   return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
-}
-
-const SIDE_NAMES: readonly string[] = ['top', 'right', 'bottom', 'left'];
-
-function isSideName(port: string): boolean {
-  return SIDE_NAMES.includes(port);
-}
-
-/** The side a route's end at `p` leaves its node by, from the way its
- *  first stretch runs to `next`; null for a stretch of no length. */
-function leavesBy(p: Point, next: Point): Side | null {
-  const dx = next.x - p.x;
-  const dy = next.y - p.y;
-  if (dx === 0 && dy === 0) return null;
-  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'right' : 'left';
-  return dy > 0 ? 'bottom' : 'top';
 }
 
 function sameRoute(a: readonly Point[], b: readonly Point[]): boolean {

@@ -19,7 +19,7 @@ import type {
   Rect,
   Size,
 } from '@drawsmith/core';
-import { type BoxChange, fixedEnd } from '@drawsmith/core/routing/edit';
+import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
   backdropIds,
@@ -32,7 +32,7 @@ import {
   type Scene,
   type SceneItem,
 } from '@drawsmith/core/svg';
-import { carryPath, withSetLabel } from './carry';
+import { carryPath, fixedEndShift, withSetLabel } from './carry';
 import {
   type FrameTree,
   fitFrame,
@@ -140,7 +140,7 @@ function edgesOver(g: Geometry, areas: readonly Rect[]): Id[] {
 }
 
 /** The box round everything drawn, as layout computes it. */
-export function boundsOf(g: Omit<Geometry, 'bounds'>): Rect {
+export function geometryBounds(g: Omit<Geometry, 'bounds'>): Rect {
   let x0 = Number.POSITIVE_INFINITY;
   let y0 = Number.POSITIVE_INFINITY;
   let x1 = Number.NEGATIVE_INFINITY;
@@ -289,6 +289,16 @@ export class Picture {
    *  not. */
   box(id: Id): Rect | undefined {
     return this.boxes.get(id);
+  }
+
+  /** The boxes of those of `ids` that are drawn, by id. */
+  boxesOf(ids: Iterable<Id>): Record<Id, Rect> {
+    const out: Record<Id, Rect> = {};
+    for (const id of ids) {
+      const b = this.boxes.get(id);
+      if (b) out[id] = b;
+    }
+    return out;
   }
 
   node(id: Id): NodeBox | undefined {
@@ -574,22 +584,23 @@ export class Picture {
   ) => Point | null {
     let nodes: Map<Id, DiagramNode> | undefined;
     return (e, path, end, d) => {
-      const port = end === 'from' ? e.fromPort : e.toPort;
-      if (!d || port === undefined) return d;
+      if (!d || (end === 'from' ? e.fromPort : e.toPort) === undefined)
+        return d;
       const id = end === 'from' ? e.from : e.to;
       const box = this.boxes.get(id);
       nodes ??= new Map(this.doc.nodes.map(n => [n.id, n]));
-      const at =
-        box &&
-        fixedEnd(
-          this.options.shapes,
-          nodes.get(id),
-          box,
-          port,
-          end === 'from' ? e.fromAt : e.toAt
-        );
-      const p = end === 'from' ? path.points[0] : path.points.at(-1);
-      return at && p ? { x: at.x - p.x, y: at.y - p.y } : d;
+      return (
+        (box &&
+          fixedEndShift(
+            this.options.shapes,
+            nodes.get(id),
+            box,
+            e,
+            path,
+            end
+          )) ??
+        d
+      );
     };
   }
 
@@ -749,7 +760,7 @@ export class Picture {
   /** Builds the whole scene again from the geometry as it is now, with
    *  the bounds and view box that go with it. */
   redrawAll(): void {
-    this.geometry = { ...this.geometry, bounds: boundsOf(this.geometry) };
+    this.geometry = { ...this.geometry, bounds: geometryBounds(this.geometry) };
     this.scene = buildScene(
       this.doc,
       this.measured,

@@ -37,14 +37,17 @@ import {
   connectedNodePlan,
   contextFor,
   type DiagramStore,
+  isSide,
   policyRefusal,
 } from '@drawsmith/core/edit';
 import type { Labels } from '../labels';
+import { shapeBoxes } from './boxes';
 import type { ConnectionRefusal } from './connection-refusal';
-import { portPlaces, sideFacing } from './gestures/connect';
-import type { NodeSpec } from './gestures/place';
+import { portPlaces } from './gestures/ports';
+import { type NodeSpec, specSize } from './node-spec';
 import type { Ghost } from './overlay';
 import type { MeasureNode, Picture } from './picture';
+import { sideFacing, sideOf } from './sides';
 
 /**
  * A line drawn from a node was dropped on empty canvas, and the session
@@ -163,6 +166,10 @@ export interface ConnectedNodes {
   /** Listens for requests; while anyone does, a drop on empty canvas
    *  raises one. */
   listen(listener: (request: NewNodeRequest) => void): () => void;
+  /** Says a host answers requests it reads itself, until the function
+   *  given back is called; while one does, a drop on empty canvas raises
+   *  one. */
+  answer(): () => void;
   /** A new picture is shown: the node just added is named now. */
   shown(): void;
   /** Names node `id`, just added some other way, once a picture draws
@@ -170,20 +177,12 @@ export interface ConnectedNodes {
   name(id: Id, typed?: string): void;
 }
 
-const SIDES: readonly string[] = ['top', 'right', 'bottom', 'left'];
-
 const FACING: Record<Side, Side> = {
   top: 'bottom',
   right: 'left',
   bottom: 'top',
   left: 'right',
 };
-
-/** The side a way out points along. */
-function sideOf(out: Point): Side {
-  if (Math.abs(out.x) >= Math.abs(out.y)) return out.x >= 0 ? 'right' : 'left';
-  return out.y >= 0 ? 'bottom' : 'top';
-}
 
 /** The named points of `node` drawn at `box` that face `side`. */
 function namedOn(
@@ -193,7 +192,7 @@ function namedOn(
   side: Side
 ): string[] {
   return portPlaces(shapes, node, box, 0)
-    .filter(p => !SIDES.includes(p.port) && sideOf(p.out) === side)
+    .filter(p => !isSide(p.port) && sideOf(p.out) === side)
     .map(p => p.port);
 }
 
@@ -205,6 +204,8 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
   let namingTyped: string | undefined;
   let open: { request: NewNodeRequest; closed: () => void } | null = null;
   const listeners = new Set<(request: NewNodeRequest) => void>();
+  /** How many hosts answer requests they read themselves. */
+  let answering = 0;
   /** Listeners for clicks on points, each with whether it wants the
    *  ghost. */
   const clickListeners = new Map<
@@ -213,24 +214,6 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
   >();
   let ghostKey = '';
   let ghostWas: Ghost | null = null;
-
-  /** Every drawn node and frame box. */
-  function boxesOf(p: Picture): Record<Id, Rect> {
-    const out: Record<Id, Rect> = {};
-    for (const b of [...p.geometry.nodes, ...p.geometry.groups])
-      out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
-    return out;
-  }
-
-  /** The size a spec with none of its own will be drawn at. */
-  function sizeOf(spec: NodeSpec): { w: number; h: number } {
-    const measured = deps.measureNode({ id: '', ...spec })?.size;
-    const shape = deps.shapes().get(spec.shape).size;
-    return {
-      w: spec.w ?? measured?.w ?? shape.w,
-      h: spec.h ?? measured?.h ?? shape.h,
-    };
-  }
 
   /** The arguments to try, in order, and the plan of the first. */
   function choices(ask: ConnectedAsk): {
@@ -245,13 +228,13 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     if (!p || !src || !box) return null;
     const shapes = deps.shapes();
     const named =
-      ask.port !== undefined && !SIDES.includes(ask.port)
+      ask.port !== undefined && !isSide(ask.port)
         ? portPlaces(shapes, src, box, 0).find(q => q.port === ask.port)
         : undefined;
     const side: Side =
       ask.side ??
-      (ask.port !== undefined && SIDES.includes(ask.port)
-        ? (ask.port as Side)
+      (isSide(ask.port)
+        ? ask.port
         : named
           ? sideOf(named.out)
           : ask.at
@@ -260,12 +243,12 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     const base: AddConnectedNodeArgs = {
       side,
       id: ask.from,
-      boxes: boxesOf(p),
+      boxes: shapeBoxes(p.geometry),
       ...(ask.node
         ? {
             node: ask.node,
             ...(ask.node.w === undefined || ask.node.h === undefined
-              ? { size: sizeOf(ask.node) }
+              ? { size: specSize(deps.measureNode, deps.shapes(), ask.node) }
               : {}),
           }
         : {}),
@@ -356,7 +339,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
 
   /** The side of `box` point `port` of `node` is on. */
   function sideOfPort(node: DiagramNode, box: Rect, port: string): Side {
-    if (SIDES.includes(port)) return port as Side;
+    if (isSide(port)) return port;
     const named = portPlaces(deps.shapes(), node, box, 0).find(
       q => q.port === port
     );
@@ -417,7 +400,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       return ghostWas;
     },
     request(ask, closed) {
-      if (listeners.size === 0) return null;
+      if (listeners.size === 0 && answering === 0) return null;
       close();
       const request: NewNodeRequest = Object.freeze({
         ...ask,
@@ -448,6 +431,15 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    answer() {
+      answering++;
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        answering--;
       };
     },
     shown() {

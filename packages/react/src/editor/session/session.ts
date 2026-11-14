@@ -43,9 +43,7 @@ import {
   addSibling,
   ancestors,
   autoLayout,
-  autoLayoutRequest,
   autoLayoutSelection,
-  BEND_COMMANDS,
   bendChangeOps,
   type CanConnect,
   type Command,
@@ -56,9 +54,11 @@ import {
   contextFor,
   type DiagramStore,
   type EditPolicy,
+  editingOf,
   editorGrid,
   elementStyle,
   type Gesture,
+  holds,
   kindSelection,
   lookup,
   type MovedBox,
@@ -72,7 +72,6 @@ import {
   resizeBy,
   type StylePatch,
   styleSelection,
-  type TidyArgs,
   tidy,
   tidySelection,
   unitOf,
@@ -86,7 +85,7 @@ import {
 import {
   createEditRouter,
   type EditRouter,
-  fixedEnd,
+  routingOf,
 } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
@@ -109,8 +108,7 @@ import {
 } from '../../diagram/marks';
 import { attachClipboard, type ClipboardResult } from '../clipboard';
 import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
-import { isEditableTarget } from '../keys/chord';
-import { DEFAULT_LABELS, type Labels, stepLabel } from '../labels';
+import { DEFAULT_LABELS, type Labels } from '../labels';
 import {
   createViewport,
   fitView,
@@ -118,9 +116,10 @@ import {
   type Viewport,
   type ViewportController,
 } from '../viewport';
-import { layOutAgain } from './auto-layout';
+import { drawnBoxes, withDrawnBoxes } from './boxes';
 import {
   carryPath,
+  fixedEndShift,
   labeled,
   straightPath,
   throughPath,
@@ -137,7 +136,7 @@ import type { ConnectionRefusal } from './connection-refusal';
 import type { EditorExtension, ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
-  GESTURES,
+  createGestures,
   type GestureContext,
   type LiveEdit,
   type PointerInput,
@@ -147,25 +146,15 @@ import {
 } from './gestures';
 import { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
 import { frameUnder } from './gestures/drop';
-import { createMarquee } from './gestures/marquee';
 import { PAN_TOOL } from './gestures/pan';
-import {
-  isPlace,
-  type NodeSpec,
-  PLACE_TOOL,
-  type PlaceControls,
-} from './gestures/place';
-import { leastSize } from './gestures/resize';
-import {
-  isTextEdit,
-  TEXT_TOOL,
-  type TextGesture,
-  typesCharacter,
-} from './gestures/text';
-import { edgeRouting } from './gestures/waypoints';
+import { PLACE_TOOL, type PlaceControls } from './gestures/place';
+import { TEXT_TOOL } from './gestures/text';
 import { type Glide, planGlide } from './glide';
 import { hintAt, hintKey } from './hints';
-import type { EditorAction, KeyInput, SessionKeymap } from './keymap';
+import { createKeyDispatch } from './key-dispatch';
+import type { EditorAction, SessionKeymap } from './keymap';
+import { leastSize } from './limits';
+import type { NodeSpec } from './node-spec';
 import {
   EMPTY_OVERLAY,
   type GestureOverlay,
@@ -174,24 +163,28 @@ import {
   sameOverlay,
 } from './overlay';
 import type { EditorBaseOptions, SessionDefinitions } from './parts';
-import { boundsOf, type MeasureNode, Picture } from './picture';
+import { geometryBounds, type MeasureNode, Picture } from './picture';
+import { createRearrange } from './rearrange';
+import { boxesBox, pointsBox } from './rects';
+import {
+  type ContextMenuRequest,
+  createReports,
+  type DoubleClickRequest,
+} from './reports';
 import { createRouteMemory } from './routes';
+import { createSaid } from './said';
 import {
   describeSelection,
   pastThreshold,
-  pressClick,
-  pressDown,
   type SelectionChange,
 } from './selection';
 import {
-  DOUBLE_TAP_MS,
-  DOUBLE_TAP_SLOP,
-  LONG_PRESS_MS,
+  createFingers,
   type PointerKind,
   TOUCH_SLOP,
   touchHandleAt,
 } from './touch';
-import { boxesOf, isMindMap, type WalkMove, walkSelection } from './walk';
+import { boxesOf, type WalkMove, walkSelection } from './walk';
 
 /** Options of `createEditor`: the options every editing consumer takes
  *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
@@ -230,46 +223,6 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
    *  ever says no; `abilities.editText` is what a host gives.
    *  @internal */
   textEditable?: (id: Id) => boolean;
-}
-
-/** A request for a context menu, for a host to draw one. */
-export interface ContextMenuRequest {
-  /** Where to open it on screen, in client pixels. */
-  readonly client: Point;
-  /** The same point in canvas units. */
-  readonly at: Point;
-  /** What is under it: for a key, the one selected element, else
-   *  nothing. */
-  readonly target: Target;
-  /** The selection the menu acts on, after the press that asked for it
-   *  changed it. */
-  readonly selection: readonly Id[];
-  /** How it was asked for: a right click, the ContextMenu key or
-   *  Shift+F10, or a long press. */
-  readonly input: 'pointer' | 'keyboard' | 'touch';
-  /** For a key, the selection's box on screen in client pixels, so a
-   *  menu can open beside what it acts on instead of over it. Absent for
-   *  a pointer, and when nothing drawn is selected. */
-  readonly anchor?: Rect;
-}
-
-/**
- * A double click, or a double tap, on empty canvas or a drawn frame's
- * body, which no gesture took: for a host to answer, as the design
- * system's editor does by placing a node there. Raised only with the
- * select tool, in a diagram whose nodes are placed where they are drawn
- * (not a sequence diagram or a mind map), and only while someone listens.
- */
-export interface DoubleClickRequest {
-  /** Where it was on screen, in client pixels. */
-  readonly client: Point;
-  /** The same point in canvas units. */
-  readonly at: Point;
-  /** The innermost drawn frame whose body it was on; absent on open
-   *  canvas. */
-  readonly frame?: Id;
-  /** A mouse or pen, or a finger. */
-  readonly input: 'pointer' | 'touch';
 }
 
 /** Whether there is anything to show yet. */
@@ -382,6 +335,11 @@ export interface EditorSession {
    *  dropped on empty canvas. Only while anyone listens is it asked for;
    *  with nobody listening, such a drop does nothing. */
   onNewNodeRequest(listener: (request: NewNodeRequest) => void): () => void;
+  /** Says the host answers the nodes asked for itself, reading them with
+   *  `getNewNodeRequest`, until the function given back is called: while
+   *  it does, a new line dropped on empty canvas asks for one, as it does
+   *  while anyone listens. */
+  answerNewNodes(): () => void;
   /** Calls `listener` with each click (or tap) on a node's connection
    *  point, once the press has ended. Only while anyone listens is it
    *  raised; with nobody listening, such a click does nothing. With
@@ -446,12 +404,6 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 /** Slack round thin lines for the pointer, in screen pixels. */
 const HIT_TOLERANCE = 5;
-/** How long the ring of a long press stays, in milliseconds. */
-const HOLD_RING_MS = 600;
-/** A `dblclick` or `contextmenu` this soon after a finger lifted is the
- *  browser's own reading of that touch, which the session has read
- *  already, in milliseconds. */
-const TOUCH_ECHO_MS = 800;
 /** Arrow presses closer together than this are one undo step. */
 const NUDGE_RUN_MS = 600;
 
@@ -498,21 +450,18 @@ function usableDefinitions(definitions: SessionDefinitions): {
   return { shapes: read.shapes, commands };
 }
 
-/** Whether a picture laid out this way can be edited, its places written
- *  into the document: a host's own layout's can. */
-function editableMethod(method: string): boolean {
-  return EDITABLE_METHODS.includes(method) || method.startsWith('custom:');
-}
-
 const NO_RULES: readonly Rule[] = [];
 
-const EDITABLE_METHODS: readonly string[] = [
-  'layered',
-  'arranged',
-  'positions',
-  'tree',
-];
 const NO_ARGS: object = Object.freeze({});
+
+/** How the session performs a command it does more for than run it (see
+ *  `PERFORMERS` in `createEditor`); each gives whether anything changed. */
+interface Performer {
+  first?(args: unknown): boolean;
+  byKey?(args: unknown): boolean;
+  perform?(args: unknown): boolean | undefined;
+  changed?(): void;
+}
 /** Scenes with more items than this draw what only moved by a transform
  *  while it is edited, and build it again afterwards; see
  *  `Picture.carryShifted`. The viewer's culling threshold. */
@@ -524,14 +473,6 @@ const REST_MS = 120;
  *  while it is edited: about the edges of a dozen nodes, a few frames of
  *  work at 2,000 nodes. More keep the routes they were carried with. */
 const REROUTE_LIMIT = 48;
-
-/** The arrange commands, whose step may take nodes across the lines. */
-const CROSSING_COMMANDS: ReadonlySet<string> = new Set([
-  'bringForward',
-  'sendBackward',
-  'bringToFront',
-  'sendToBack',
-]);
 
 /** Ops that only move things in `doc`: a drag, a nudge, or their undoing,
  *  which puts back the elements as they were. */
@@ -578,7 +519,7 @@ function rebent(was: DiagramDoc, doc: DiagramDoc): DiagramEdge[] {
 
 /** Whether an edge is drawn with square corners. */
 function isSquare(doc: DiagramDoc, e: DiagramEdge): boolean {
-  return edgeRouting(doc, e) === 'orthogonal';
+  return routingOf(doc, e) === 'orthogonal';
 }
 
 /** Whether a `replace` changes only where a node or frame is, or an
@@ -803,22 +744,7 @@ export function createEditor(
   /** The measurer, once loaded. */
   let measurer: TextMeasurer | null = options.measurer ?? null;
   let labels: Labels = options.labels ?? DEFAULT_LABELS;
-  let menu: ContextMenuRequest | null = null;
-  const menuListeners = new Set<(request: ContextMenuRequest) => void>();
-  const doubleListeners = new Set<(request: DoubleClickRequest) => void>();
   let pointerType: PointerKind = 'mouse';
-  /** Fingers down on the canvas, by pointer id, in client pixels. */
-  const touches = new Map<number, Point>();
-  let touchAbort: AbortController | null = null;
-  /** Two or more fingers went down: the view has them until all lift. */
-  let pinching = false;
-  let lastTouchUp = Number.NEGATIVE_INFINITY;
-  let lastTap: { at: Point; time: number } | null = null;
-  let holdTimer = 0;
-  let holdRing: Point | null = null;
-  let holdRingTimer = 0;
-  /** Where a pan by one finger last was, in client pixels. */
-  let panLast: Point = { x: 0, y: 0 };
 
   // Which of the store's events are the session's own.
   let mine = false;
@@ -853,7 +779,6 @@ export function createEditor(
   let warmId = 0;
 
   /** An auto layout being laid out: cancelled by the next one. */
-  let autoAbort: AbortController | null = null;
   /** The picture a tidy or an auto layout started from, while its
    *  result is drawn. */
   let glideFrom: Picture | null = null;
@@ -913,7 +838,7 @@ export function createEditor(
         : hintAt(store.getState().doc, hoverTarget, hintPoint, labels);
     // A finger panning the view moves nothing.
     const dragging =
-      press?.moved === true && !press.dead && press.gesture !== touchGesture;
+      press?.moved === true && !press.dead && press.gesture !== fingers.gesture;
     const next = overlayOf(
       picture,
       selection,
@@ -935,7 +860,7 @@ export function createEditor(
       if (next !== null) break;
       next = g.cursor?.(press ? null : hoverTarget) ?? null;
     }
-    const c = next ?? (autoAbort ? 'progress' : '');
+    const c = next ?? (rearrange.busy() ? 'progress' : '');
     if (c === cursor) return;
     cursor = c;
     element.style.cursor = c;
@@ -943,10 +868,18 @@ export function createEditor(
 
   // Keys first, so an arrow that nudges is taken before the viewport pans
   // with it.
-  element.addEventListener('keydown', onKeyDown, { signal: abort.signal });
-  element.addEventListener('keyup', onKeyUp, { signal: abort.signal });
-  element.addEventListener('blur', onBlur, { signal: abort.signal });
-  element.addEventListener('focus', onFocus, { signal: abort.signal });
+  element.addEventListener('keydown', e => keys.onKeyDown(e), {
+    signal: abort.signal,
+  });
+  element.addEventListener('keyup', e => keys.onKeyUp(e), {
+    signal: abort.signal,
+  });
+  element.addEventListener('blur', () => keys.onBlur(), {
+    signal: abort.signal,
+  });
+  element.addEventListener('focus', () => keys.onFocus(), {
+    signal: abort.signal,
+  });
   element.addEventListener('pointerdown', onPointerDown, {
     signal: abort.signal,
   });
@@ -993,20 +926,21 @@ export function createEditor(
       return shapes;
     },
     picture: () => picture,
-    zoom: () => viewport.get().zoom,
-    view() {
-      const r = element.getBoundingClientRect();
-      const a = viewport.toCanvas(r.left, r.top);
-      const b = viewport.toCanvas(r.left + r.width, r.top + r.height);
-      return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+    view: {
+      zoom: () => viewport.get().zoom,
+      visible() {
+        const r = element.getBoundingClientRect();
+        const a = viewport.toCanvas(r.left, r.top);
+        const b = viewport.toCanvas(r.left + r.width, r.top + r.height);
+        return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+      },
+      toCanvas: (x, y) => viewport.toCanvas(x, y),
     },
-    targetAt,
-    index: hitIndex,
+    hits: { targetAt, stackAt, index: hitIndex },
     measureNode,
     get theme() {
       return theme;
     },
-    textEditable: id => options.textEditable?.(id) !== false,
     edit: openEdit,
     select(change) {
       selectionChange(change);
@@ -1025,16 +959,15 @@ export function createEditor(
     },
     tool: () => tool,
     setTool,
-    draw: () => flush(),
-    redraw: () => redraw(),
-    stackAt,
+    drawNow: () => flush(),
+    drawFromDocument: () => redraw(),
     measurer: () => measurer,
     announce(text) {
       announcement = text;
       notify();
     },
     bound(e) {
-      const key = keyIn(e);
+      const key = keys.keyIn(e);
       const action = keymap(key);
       // A tool's key types into the one selected node instead, as typing
       // there always has.
@@ -1042,75 +975,75 @@ export function createEditor(
       return action !== null || keymap.find?.(key) != null;
     },
     labels: () => labels,
-    toCanvas: (x, y) => viewport.toCanvas(x, y),
-    openContextMenu: (input, source) => openMenu(input, source),
-    routeAfter(doc, id) {
-      const p = picture;
-      if (!p?.editable || !routed) return null;
-      if (p.geometry.edges.length > limit) return null;
-      const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
-        shapes,
-        drawn: { doc: p.doc, boxes: p.geometry, paths: p.geometry.edges },
-      });
-      const path = r.paths().find(e => e.id === id);
-      return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
-    },
-    drawPaths(paths, labelsAsGiven) {
-      if (!picture) return;
-      const r = labelsAsGiven ? null : ensureRouter();
-      takePaths(r ? paths.map(p => r.labelled(p.id, p.points) ?? p) : paths);
-      flush();
-    },
-    labelAfter(doc, id) {
-      const p = picture;
-      if (!p) return null;
-      if (!p.editable || !routed || p.geometry.edges.length > limit) {
-        // Nothing is routed: a label given back sits in the middle of its
-        // line, as a line drawn here afresh has it.
-        const path = p.edge(id);
-        const size = p.measured.sizes.edgeLabels.find(l => l.id === id)?.label;
-        return (path && labeled(path, size).label) ?? null;
-      }
-      // As `keepRoutes` will draw it.
-      const shown = memory.recall(doc) ?? { doc: p.doc, geometry: p.geometry };
-      const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
-        shapes,
-        drawn: {
-          doc: shown.doc,
-          boxes: shown.geometry,
-          paths: shown.geometry.edges,
-        },
-      });
-      return r.paths().find(e => e.id === id)?.label ?? null;
-    },
-    canConnect: () => store.getState().policy.canConnect,
+    openContextMenu: (input, source) => reports.openMenu(input, source),
     allows: ability => policyAllows(store.getState().policy, ability),
-    refuse,
-    portClicked: ask =>
-      connected.click({
-        ...ask,
-        input: pointerType === 'touch' ? 'touch' : 'pointer',
-      }),
-    portGhost: (from, port) => connected.ghost(from, port),
-    requestNode: (ask, closed) =>
-      connected.request(
-        { ...ask, input: pointerType === 'touch' ? 'touch' : 'pointer' },
-        closed
-      ),
-    openField: id => textGesture.open(id),
-    addWithField: (node, at) => textGesture.add(node, at),
+    routes: {
+      routeAfter(doc, id) {
+        const p = picture;
+        if (!p?.editable || !routed) return null;
+        if (p.geometry.edges.length > limit) return null;
+        const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
+          shapes,
+          drawn: { doc: p.doc, boxes: p.geometry, paths: p.geometry.edges },
+        });
+        const path = r.paths().find(e => e.id === id);
+        return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
+      },
+      drawPaths(paths, labelsAsGiven) {
+        if (!picture) return;
+        const r = labelsAsGiven ? null : ensureRouter();
+        takePaths(r ? paths.map(p => r.labelled(p.id, p.points) ?? p) : paths);
+        flush();
+      },
+      labelAfter(doc, id) {
+        const p = picture;
+        if (!p) return null;
+        if (!p.editable || !routed || p.geometry.edges.length > limit) {
+          // Nothing is routed: a label given back sits in the middle of its
+          // line, as a line drawn here afresh has it.
+          const path = p.edge(id);
+          const size = p.measured.sizes.edgeLabels.find(
+            l => l.id === id
+          )?.label;
+          return (path && labeled(path, size).label) ?? null;
+        }
+        // As `keepRoutes` will draw it.
+        const shown = memory.recall(doc) ?? {
+          doc: p.doc,
+          geometry: p.geometry,
+        };
+        const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
+          shapes,
+          drawn: {
+            doc: shown.doc,
+            boxes: shown.geometry,
+            paths: shown.geometry.edges,
+          },
+        });
+        return r.paths().find(e => e.id === id)?.label ?? null;
+      },
+    },
+    connecting: {
+      canConnect: () => store.getState().policy.canConnect,
+      refuse,
+      portClicked: ask =>
+        connected.click({
+          ...ask,
+          input: pointerType === 'touch' ? 'touch' : 'pointer',
+        }),
+      portGhost: (from, port) => connected.ghost(from, port),
+      requestNode: (ask, closed) =>
+        connected.request(
+          { ...ask, input: pointerType === 'touch' ? 'touch' : 'pointer' },
+          closed
+        ),
+    },
+    text: {
+      editable: id => options.textEditable?.(id) !== false,
+      openField: id => textGesture.open(id),
+      addWithField: (node, at) => textGesture.add(node, at),
+    },
   };
-
-  /** Says once, in the status region, that the step just taken sent
-   *  nodes behind the lines or brought them in front, in the words its
-   *  history title uses, so a person who cannot see the canvas knows. */
-  function sayCrossing(): void {
-    const step = store.getState().history.undo[0]?.name;
-    if (!step || typeof step.value !== 'boolean') return;
-    if (!CROSSING_COMMANDS.has(step.command ?? '')) return;
-    announcement = stepLabel(step, labels);
-    notify();
-  }
 
   /** Keeps a refused connection for the host and says why. */
   function refuse(r: ConnectionRefusal): void {
@@ -1118,8 +1051,9 @@ export function createEditor(
     announcement = labels.connectionRefused(r.reason);
     notify();
   }
-  const gestures: SessionGesture[] = GESTURES.map(make => make(context));
-  const textGesture = gestures.find(isTextEdit) as TextGesture;
+  const made = createGestures(context);
+  const gestures: SessionGesture[] = [...made.list];
+  const textGesture = made.text;
   /** Nodes added connected to another, by click, key or drop. */
   const connected = createConnectedNodes({
     store,
@@ -1133,37 +1067,119 @@ export function createEditor(
     openField: (id, typed) => textGesture.open(id, typed),
     changed: context.changed,
   });
-  const placing = gestures.find(isPlace)?.controls as PlaceControls;
-  placed = () => placing.get();
-  const marquee = gestures[GESTURES.indexOf(createMarquee)] as SessionGesture;
-  /** One finger on what no gesture takes pans the view; this draws the
-   *  ring of a long press and says the last pointer was a finger. */
-  const touchGesture: SessionGesture = {
-    move(input) {
-      viewport.panBy(input.client.x - panLast.x, input.client.y - panLast.y);
-      panLast = input.client;
+  /** The context menu and double click reports. */
+  const reports = createReports({
+    store,
+    viewport,
+    picture: () => picture,
+    destroyed: () => destroyed,
+    targetAt,
+    selectionChange,
+    visible: () => context.view.visible(),
+    boxOf,
+    notify,
+  });
+  /** Tidying and laying out again. */
+  const rearrange = createRearrange({
+    store,
+    sceneOptions,
+    picture: () => picture,
+    measurer: () => measurer,
+    destroyed: () => destroyed,
+    labels: () => labels,
+    measureOptions,
+    layoutOptions: () => ({
+      shapes,
+      routeLimit: limit,
+      ...(options.worker !== undefined ? { worker: options.worker } : {}),
+      ...(options.stackLeaves !== undefined
+        ? { stackLeaves: options.stackLeaves }
+        : {}),
+      ...(given.layouts ? { layouts: given.layouts } : {}),
+    }),
+    glideFrom(p) {
+      glideFrom = p;
     },
-    end(input, moved) {
-      if (moved) return;
-      // A tap on a frame's body selects the frame, as a click does.
-      const t = targetAt(input.at);
-      const frame = t.kind === 'empty' ? t.frame : undefined;
-      if (frame === undefined) {
-        selectionChange({ type: 'clear' });
-        return;
+    rerouteNext(ids) {
+      rerouteNext = ids;
+    },
+    writing(fn) {
+      writing = true;
+      try {
+        return fn();
+      } finally {
+        writing = false;
       }
-      const st = store.getState();
-      const down = pressDown(st.doc, st.selection, st.entered, frame, false);
-      selectionChange(down.change);
-      if (down.press.on === 'element')
-        selectionChange(pressClick(down.press, frame));
     },
-    overlay: () =>
-      pointerType === 'touch' || holdRing
-        ? { touch: pointerType === 'touch', hold: holdRing }
-        : null,
-  };
-  gestures.push(touchGesture);
+    adopt,
+    say(text) {
+      announcement = text;
+      notify();
+    },
+    busyChanged() {
+      refreshCursor();
+      notify();
+    },
+  });
+
+  /** What the session says of the steps taken. */
+  const said = createSaid({
+    store,
+    labels: () => labels,
+    destroyed: () => destroyed,
+    say(text) {
+      announcement = text;
+      notify();
+    },
+  });
+  const placing = made.place.controls;
+  placed = () => placing.get();
+  const marquee = made.marquee;
+  /** The keys on the canvas. */
+  const keys = createKeyDispatch({
+    store,
+    keymap,
+    gestures,
+    text: textGesture,
+    connected,
+    destroyed: () => destroyed,
+    press: () => press,
+    labels: () => labels,
+    say(text) {
+      announcement = text;
+      notify();
+    },
+    perform,
+    isNudge,
+    isWalk: type => WALKS[type] !== undefined,
+    commitNudge,
+    tidyNow,
+  });
+  /** Fingers, read by the session itself. */
+  const fingers = createFingers({
+    store,
+    viewport,
+    win,
+    reports,
+    marquee,
+    now,
+    destroyed: () => destroyed,
+    tool: () => tool,
+    pointerType: () => pointerType,
+    press: () => press,
+    dropPress() {
+      pressAbort?.abort();
+      pressAbort = null;
+      press = null;
+    },
+    targetAt,
+    selectionChange,
+    doubleAt,
+    refreshCursor,
+    refreshOverlay,
+    notify,
+  });
+  gestures.push(fingers.gesture);
 
   function pans(e: PointerEvent): boolean {
     return gestures.some(g => g.pans?.(e) === true);
@@ -1171,50 +1187,8 @@ export function createEditor(
 
   // The store.
 
-  /** The newest undo step last looked at, so a step is said once. */
-  let lastStep: unknown = store.getState().history.undo[0];
-  /** Says, once, that a group became a frame or a frame a group that is
-   *  not drawn, whoever ran it (a key, the inspector, a menu), so a
-   *  person whose container stops being drawn hears why. */
-  function sayFrameChange(): void {
-    const { undo, redo } = store.getState().history;
-    const top = undo[0];
-    if (top === lastStep) return;
-    lastStep = top;
-    // A step just taken, not one undo or redo uncovered.
-    if (redo.length > 0) return;
-    const step = top?.name;
-    if (step?.command !== 'setFrame' || typeof step.value !== 'boolean') return;
-    announcement = labels.frameChanged(step.value);
-    notify();
-  }
-
-  /** Whether a step moved or resized nodes and the session says the
-   *  bends it took off lines. Auto layout's history step says its own. */
-  const pruning = (command: string | undefined): boolean =>
-    command !== undefined &&
-    BEND_COMMANDS.has(command) &&
-    !command.startsWith('autoLayout');
-  /** The newest undo step looked at for bends taken off. */
-  let lastPruned: unknown = store.getState().history.undo[0];
-  /** Says, once, how many bends a move or a resize just took off lines
-   *  (a gesture's step is made when it ends, so this listens to every
-   *  change rather than to ops). */
-  const offPruned = store.subscribe(() => {
-    if (destroyed) return;
-    const { undo, redo } = store.getState().history;
-    const top = undo[0];
-    if (top === lastPruned) return;
-    lastPruned = top;
-    const step = top?.name;
-    if (redo.length > 0 || !step?.bends || !pruning(step.command)) return;
-    announcement = labels.bendsRemoved(step.bends, step.lines ?? 1);
-    notify();
-  });
-
   const offOps = store.onOps(event => {
     if (destroyed || writing || restoring) return;
-    sayFrameChange();
     if (mine) {
       if (picture) moved(event.doc);
       return;
@@ -1249,7 +1223,7 @@ export function createEditor(
     memory.clear();
     endPress();
     hover = null;
-    menu = null;
+    reports.dropMenu();
     redraw(true);
   });
   const offSelection = store.onSelectionChange(event => {
@@ -1303,7 +1277,7 @@ export function createEditor(
       if (laid.reason === 'aborted') return null;
       return laid.notes[0]?.message ?? labels.layoutFailed;
     }
-    const editable = editableMethod(laid.method);
+    const editable = editingOf(doc).byPosition;
     const positions: Op[] = [];
     if (editable) {
       const byId = new Map(doc.nodes.map(n => [n.id, n]));
@@ -1508,7 +1482,7 @@ export function createEditor(
         edges[i] = labeled(path, labels.get(path.id)?.label);
     }
     const g = { nodes, groups, edges };
-    return { ...g, bounds: boundsOf(g) };
+    return { ...g, bounds: geometryBounds(g) };
   }
 
   function redraw(fit = false): void {
@@ -1775,7 +1749,7 @@ export function createEditor(
   }
 
   /** What a click could select under `p`, topmost first (see
-   *  `GestureContext.stackAt`). */
+   *  `GestureHits.stackAt`). */
   function stackAt(p: Point): Id[] {
     const st = store.getState();
     const out: Id[] = [];
@@ -1797,13 +1771,7 @@ export function createEditor(
       frameBodyAt(p);
       const round = (bodies?.frames ?? []).filter(id => {
         const b = pic.box(id);
-        return (
-          b !== undefined &&
-          p.x >= b.x &&
-          p.x <= b.x + b.w &&
-          p.y >= b.y &&
-          p.y <= b.y + b.h
-        );
+        return b !== undefined && holds(b, p);
       });
       const depth = bodies?.depth;
       round.sort((a, b) => (depth?.get(b) ?? 0) - (depth?.get(a) ?? 0));
@@ -1878,18 +1846,16 @@ export function createEditor(
     b: Rect
   ): EdgePath {
     const by = (end: 'from' | 'to'): Point | null => {
-      const port = end === 'from' ? e.fromPort : e.toPort;
-      if (port === undefined) return null;
+      if ((end === 'from' ? e.fromPort : e.toPort) === undefined) return null;
       const id = end === 'from' ? e.from : e.to;
-      const at = fixedEnd(
+      return fixedEndShift(
         shapes,
         doc.nodes.find(n => n.id === id),
         end === 'from' ? a : b,
-        port,
-        end === 'from' ? e.fromAt : e.toAt
+        e,
+        path,
+        end
       );
-      const p = end === 'from' ? path.points[0] : path.points.at(-1);
-      return at && p ? { x: at.x - p.x, y: at.y - p.y } : null;
     };
     const from = by('from');
     const to = by('to');
@@ -2201,9 +2167,9 @@ export function createEditor(
       refusal = null;
       notify();
     }
-    if (kind === 'touch' && touchDown(e)) return;
+    if (kind === 'touch' && fingers.down(e)) return;
     if (press || !picture) return;
-    if (menu) closeMenu();
+    reports.closeMenu();
     connected.cancel();
     if (e.button !== 0 || pans(e)) return;
     commitNudge();
@@ -2219,7 +2185,7 @@ export function createEditor(
     const gesture =
       gestures.find(
         g => !(touch && g === marquee) && g.press?.(input) === true
-      ) ?? (touch ? touchGesture : undefined);
+      ) ?? (touch ? fingers.gesture : undefined);
     if (!gesture) return;
     press = {
       gesture,
@@ -2237,10 +2203,7 @@ export function createEditor(
           }
         : {}),
     };
-    if (touch) {
-      panLast = press.start;
-      if (tool === 'select') holdTimer = win.setTimeout(onHold, LONG_PRESS_MS);
-    }
+    if (touch) fingers.pressed(press);
     pressAbort = new AbortController();
     const signal = pressAbort.signal;
     win.addEventListener('pointermove', onPressMove, { signal });
@@ -2258,7 +2221,7 @@ export function createEditor(
       const slop = pr.touch ? TOUCH_SLOP : undefined;
       if (!pastThreshold(pr.start, { x: e.clientX, y: e.clientY }, slop))
         return;
-      clearHold();
+      fingers.clearHold();
       pr.moved = true;
       try {
         element.setPointerCapture(e.pointerId);
@@ -2276,14 +2239,14 @@ export function createEditor(
     pressAbort?.abort();
     pressAbort = null;
     press = null;
-    clearHold();
+    fingers.clearHold();
     if (frameId) {
       win.cancelAnimationFrame(frameId);
       frameId = 0;
     }
     const input = inputOf(e, viewport.toCanvas(e.clientX, e.clientY));
     if (!pr.dead) pr.gesture.end?.(input, pr.moved);
-    if (pr.touch) tapped(pr, input);
+    if (pr.touch) fingers.lifted(pr, input);
     // Edges still waiting for routes, or a hover that came meanwhile.
     if (waiting || hoverPending) schedule();
     refreshCursor();
@@ -2296,129 +2259,10 @@ export function createEditor(
     pressAbort?.abort();
     pressAbort = null;
     press = null;
-    clearHold();
+    fingers.clearHold();
     pr.gesture.cancel?.();
     refreshCursor();
     if (refreshOverlay()) notify();
-  }
-
-  // Touch.
-
-  /** A finger going down; true when it is not the first, which goes on
-   *  as a press. A second finger hands every finger to the view, which
-   *  pinches with them, and takes back what the first had begun, as
-   *  Escape does: fingers rarely land together, so the first finger's
-   *  drag is most often the start of the pinch rather than a move. */
-  function touchDown(e: PointerEvent): boolean {
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 1) {
-      touchAbort = new AbortController();
-      const signal = touchAbort.signal;
-      win.addEventListener(
-        'pointermove',
-        m => {
-          if (touches.has(m.pointerId))
-            touches.set(m.pointerId, { x: m.clientX, y: m.clientY });
-        },
-        { signal, passive: true }
-      );
-      win.addEventListener('pointerup', touchUp, { signal });
-      win.addEventListener('pointercancel', touchUp, { signal });
-      return false;
-    }
-    if (pinching) return true;
-    pinching = true;
-    lastTap = null;
-    const pr = press;
-    if (pr && pr.pointerId !== e.pointerId) {
-      pressAbort?.abort();
-      pressAbort = null;
-      press = null;
-      clearHold();
-      pr.dead = true;
-      pr.gesture.cancel?.();
-      // The selection a press made as it went down goes back too.
-      if (pr.touch)
-        store.select(pr.touch.selection, { entered: pr.touch.entered });
-      refreshCursor();
-      if (refreshOverlay()) notify();
-    }
-    for (const [id, p] of touches)
-      if (id !== e.pointerId) viewport.adoptPointer(id, p.x, p.y);
-    return true;
-  }
-
-  function touchUp(e: PointerEvent): void {
-    if (!touches.delete(e.pointerId)) return;
-    lastTouchUp = now();
-    if (touches.size > 0) return;
-    pinching = false;
-    touchAbort?.abort();
-    touchAbort = null;
-  }
-
-  function clearHold(): void {
-    if (holdTimer) win.clearTimeout(holdTimer);
-    holdTimer = 0;
-  }
-
-  /** A finger rested without moving: on empty canvas the selection
-   *  rectangle starts, on anything else the context menu is asked for. */
-  function onHold(): void {
-    holdTimer = 0;
-    const pr = press;
-    if (!pr?.touch || pr.moved || pr.dead || destroyed) return;
-    const input = pr.touch.down;
-    if (pr.gesture === touchGesture) {
-      if (!marquee.press?.({ ...input, target: { kind: 'empty' } })) return;
-      pr.gesture = marquee;
-      pr.moved = true;
-    } else {
-      // A finger resting on a connection point is still a tap there.
-      if (
-        input.target.kind === 'empty' ||
-        input.target.kind === 'port' ||
-        menuListeners.size === 0
-      )
-        return;
-      pr.dead = true;
-      pr.gesture.cancel?.();
-      openMenu(input, 'touch');
-    }
-    lastTap = null;
-    showHold(input.at);
-    refreshCursor();
-  }
-
-  function showHold(at: Point): void {
-    holdRing = at;
-    if (holdRingTimer) win.clearTimeout(holdRingTimer);
-    holdRingTimer = win.setTimeout(() => {
-      holdRingTimer = 0;
-      holdRing = null;
-      if (refreshOverlay()) notify();
-    }, HOLD_RING_MS);
-    if (refreshOverlay()) notify();
-  }
-
-  /** A finger lifted: a second tap close to the first, in time and on
-   *  screen, is a double tap. */
-  function tapped(pr: PressState, input: PointerInput): void {
-    if (pr.dead || pr.moved || pinching) {
-      lastTap = null;
-      return;
-    }
-    const t = now();
-    const was = lastTap;
-    lastTap = { at: input.client, time: t };
-    if (
-      !was ||
-      t - was.time > DOUBLE_TAP_MS ||
-      pastThreshold(was.at, input.client, DOUBLE_TAP_SLOP)
-    )
-      return;
-    lastTap = null;
-    doubleAt({ ...input, target: targetAt(input.at), tool }, 'touch');
   }
 
   function onPressKey(e: KeyboardEvent): void {
@@ -2450,7 +2294,7 @@ export function createEditor(
   function onDoubleClick(e: MouseEvent): void {
     if (destroyed || press || !picture || e.button !== 0) return;
     // A double tap was read as one already.
-    if (now() - lastTouchUp < TOUCH_ECHO_MS) return;
+    if (fingers.justLifted()) return;
     const at = viewport.toCanvas(e.clientX, e.clientY);
     if (doubleAt({ ...inputOf(e, at), target: targetAt(at), tool }))
       e.preventDefault();
@@ -2463,160 +2307,32 @@ export function createEditor(
     if (!picture) return false;
     tidyNow();
     if (gestures.some(g => g.doubleClick?.(input))) return true;
-    return askDoubleClick(input, source);
-  }
-
-  /** Tells whoever listens of a double click on empty canvas that no
-   *  gesture took; false, and nothing is told, when nobody listens. */
-  function askDoubleClick(
-    input: PressInput,
-    source: 'pointer' | 'touch'
-  ): boolean {
-    const t = input.target;
-    if (doubleListeners.size === 0 || t.kind !== 'empty') return false;
-    if (input.tool !== 'select' || !picture?.editable) return false;
-    const request: DoubleClickRequest = {
-      client: input.client,
-      at: input.at,
-      ...(t.frame === undefined ? {} : { frame: t.frame }),
-      input: source,
-    };
-    for (const fn of [...doubleListeners]) fn(request);
-    return true;
-  }
-
-  // Context menus.
-
-  function closeMenu(): void {
-    if (!menu) return;
-    menu = null;
-    notify();
-  }
-
-  function raiseMenu(request: ContextMenuRequest): void {
-    menu = request;
-    notify();
-    for (const fn of [...menuListeners]) fn(request);
-  }
-
-  /** A menu at a pointer: what is under it selected first unless it is
-   *  selected already, the selection cleared over empty canvas. */
-  function openMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean {
-    if (destroyed || menuListeners.size === 0 || !picture) return false;
-    const at = targetAt(input.at);
-    // On a frame's body the menu is the frame's, as a click selects it.
-    const target: Target =
-      at.kind === 'empty' && at.frame !== undefined
-        ? {
-            kind: 'element',
-            hit: { kind: 'group', id: at.frame, part: 'frame' },
-          }
-        : at;
-    const st = store.getState();
-    if (target.kind === 'empty') {
-      if (st.selection.length > 0 || st.entered !== null)
-        store.clearSelection();
-    } else {
-      const id = 'id' in target ? target.id : target.hit.id;
-      selectionChange(
-        pressDown(st.doc, st.selection, st.entered, id, false).change
-      );
-    }
-    raiseMenu({
-      client: input.client,
-      at: input.at,
-      target,
-      selection: store.getState().selection,
-      input: source,
-    });
-    return true;
+    return reports.askDoubleClick(input, source);
   }
 
   function onContextMenu(e: MouseEvent): void {
     // A finger asks for the menu by a long press of the session's own;
     // the browser's would put its callout over the canvas.
-    if (touches.size > 0 || now() - lastTouchUp < TOUCH_ECHO_MS) {
+    if (fingers.echo()) {
       e.preventDefault();
       return;
     }
-    if (destroyed || press || menuListeners.size === 0) return;
+    if (destroyed || press || !reports.wantsMenus()) return;
     e.preventDefault();
     const at = viewport.toCanvas(e.clientX, e.clientY);
-    openMenu(inputOf(e, at), 'pointer');
+    reports.openMenu(inputOf(e, at), 'pointer');
   }
 
   /** The box round the drawn elements among `ids`, in canvas units. */
   function boxOf(ids: readonly Id[]): Rect | null {
-    if (!picture) return null;
-    let x0 = Number.POSITIVE_INFINITY;
-    let y0 = Number.POSITIVE_INFINITY;
-    let x1 = Number.NEGATIVE_INFINITY;
-    let y1 = Number.NEGATIVE_INFINITY;
-    const take = (x: number, y: number, w = 0, h = 0) => {
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x + w);
-      y1 = Math.max(y1, y + h);
-    };
+    const pic = picture;
+    if (!pic) return null;
+    const boxes: Rect[] = [];
     for (const id of ids) {
-      const b = picture.box(id);
-      if (b) take(b.x, b.y, b.w, b.h);
-      else for (const p of picture.edge(id)?.points ?? []) take(p.x, p.y);
+      const b = pic.box(id) ?? pointsBox(pic.edge(id)?.points ?? []);
+      if (b) boxes.push(b);
     }
-    return Number.isFinite(x0)
-      ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-      : null;
-  }
-
-  /** A menu over the selection, for a key: at the middle of its box, or
-   *  of the view when nothing drawn is selected. */
-  function keyMenu(): boolean {
-    if (destroyed || menuListeners.size === 0) return false;
-    // A view still gliding (after a walk brought something into view)
-    // stops where it is, so the menu placed beside the selection now is
-    // not closed by the glide moving the view under it. A fitted view is
-    // left fitted.
-    if (!viewport.isFitted()) viewport.set(viewport.get());
-    const selection = store.getState().selection;
-    const box = boxOf(selection);
-    const view = context.view();
-    const at = box
-      ? { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-      : { x: view.x + view.w / 2, y: view.y + view.h / 2 };
-    const only = selection.length === 1 ? selection[0] : undefined;
-    const kind =
-      only === undefined ? undefined : lookup(store.getState().doc, only)?.kind;
-    const target: Target =
-      only !== undefined && kind && box
-        ? {
-            kind: 'element',
-            hit: {
-              kind,
-              id: only,
-              part: kind === 'group' ? 'frame' : kind,
-            },
-          }
-        : { kind: 'empty' };
-    const corner = box ? viewport.toClient(box.x, box.y) : null;
-    const zoom = viewport.get().zoom;
-    raiseMenu({
-      client: viewport.toClient(at.x, at.y),
-      at,
-      target,
-      selection,
-      input: 'keyboard',
-      ...(box && corner
-        ? {
-            anchor: {
-              x: corner.x,
-              y: corner.y,
-              w: box.w * zoom,
-              h: box.h * zoom,
-            },
-          }
-        : {}),
-    });
-    return true;
+    return boxesBox(boxes);
   }
 
   // The view.
@@ -2666,115 +2382,6 @@ export function createEditor(
     return true;
   }
 
-  // Keys.
-
-  /** Offers a key to the running gesture, then to every gesture. */
-  function offerKey(e: KeyboardEvent, down: boolean): boolean {
-    if (press?.gesture.key?.(e, down)) return true;
-    return gestures.some(g => g !== press?.gesture && g.key?.(e, down));
-  }
-
-  /** In a mind map, a key as the keymap reads it there, so the mind map's
-   *  own bindings apply; elsewhere the event itself. */
-  function keyIn(e: KeyboardEvent): KeyboardEvent | KeyInput {
-    if (!isMindMap(store.getState().doc)) return e;
-    // A plain record: a keyboard event's fields cannot be set over.
-    return {
-      key: e.key,
-      code: e.code,
-      shiftKey: e.shiftKey,
-      altKey: e.altKey,
-      ctrlKey: e.ctrlKey,
-      metaKey: e.metaKey,
-      repeat: e.repeat,
-      target: e.target,
-      diagram: 'mindmap',
-    } as KeyInput;
-  }
-
-  /** Whether the last key down was Escape: in a mind map, whose Tab adds
-   *  a child, Tab then leaves the canvas as it does elsewhere. */
-  let escaped = false;
-  /** Whether a mind map has said how its keys go since the session
-   *  began. */
-  let saidMindMap = false;
-
-  function onFocus(): void {
-    if (destroyed || saidMindMap || !isMindMap(store.getState().doc)) return;
-    saidMindMap = true;
-    announcement = labels.mindMapKeys;
-    notify();
-  }
-
-  /** In a mind map with no topics, a typed character adds the first one
-   *  with its text started, as typing on a selected node edits it. */
-  function startEmptyMap(e: KeyboardEvent): boolean {
-    const st = store.getState();
-    if (st.doc.nodes.length > 0 || press || !textGesture.types()) return false;
-    if (!typesCharacter(e) || isEditableTarget(e.target)) return false;
-    const out = store.run(addChild, {}, { command: 'addChild' });
-    const id = store.getState().selection[0];
-    if (!out.ok || !out.changed || id === undefined) return false;
-    connected.name(id, e.key);
-    return true;
-  }
-
-  function onKeyDown(e: KeyboardEvent): void {
-    if (e.defaultPrevented || destroyed) return;
-    const wasEscaped = escaped;
-    escaped = e.key === 'Escape';
-    if (
-      e.key === 'Tab' &&
-      wasEscaped &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      isMindMap(store.getState().doc)
-    )
-      return;
-    if (startEmptyMap(e)) {
-      e.preventDefault();
-      return;
-    }
-    const action = keymap(keyIn(e));
-    const nudging = isNudge(action);
-    // A key may open a text field over what was just moved; arrows only
-    // move it again.
-    if (!nudging) tidyNow();
-    if (offerKey(e, true)) return;
-    if (action) {
-      // A chord bound to a command is the editor's even when the command
-      // has nothing to do now, except a nudge, which falls through when it
-      // moves nothing, so an arrow with nothing selected pans; the session's
-      // own actions fall through too, but for undo and redo, which are the
-      // editor's whatever the history holds. A walk is the editor's always,
-      // so Alt with an arrow never goes back a page.
-      if (
-        perform(action, true) ||
-        (action.type === 'command' && !nudging) ||
-        action.type === 'undo' ||
-        action.type === 'redo' ||
-        WALKS[action.type]
-      )
-        e.preventDefault();
-    } else if (
-      e.repeat &&
-      !isEditableTarget(e.target) &&
-      keymap.find?.(keyIn(e))
-    )
-      e.preventDefault();
-  }
-
-  function onKeyUp(e: KeyboardEvent): void {
-    if (destroyed) return;
-    offerKey(e, false);
-  }
-
-  function onBlur(): void {
-    for (const g of gestures) g.blur?.();
-    commitNudge();
-  }
-
   /** Whether a key runs `moveBy` or `resizeBy`: a nudge, which a run of
    *  presses makes one undo step of. */
   function isNudge(action: EditorAction | null): boolean {
@@ -2820,6 +2427,40 @@ export function createEditor(
 
   /** Does what `action` asks; `fromKey` when a key asked, so a run of
    *  arrow keys moving the selection is one undo step. */
+  /** A text field opened on the topic a key or a control just added,
+   *  once it is drawn. */
+  function nameAdded(): void {
+    const made = store.getState().selection[0];
+    if (made !== undefined) connected.name(made);
+  }
+
+  /**
+   * The commands the session does more for than run them on the store,
+   * by command, as `perform` takes them. `first` performs it before the
+   * policy is asked or boxes are added; `byKey` performs it from a key,
+   * where a run of presses is one undo step; `perform` performs it, or
+   * gives undefined to run it as any other command; `changed` follows a
+   * run that changed the document.
+   */
+  const PERFORMERS = new Map<unknown, Performer>([
+    [addConnectedNode, { first: addConnectedBy }],
+    [moveBy, { byKey: args => nudgeWith(moveBy, args) }],
+    [resizeBy, { byKey: args => nudgeWith(resizeBy, args) }],
+    [autoLayout, { perform: args => layOutBy(true, args) }],
+    [autoLayoutSelection, { perform: args => layOutBy(false, args) }],
+    [tidy, { perform: args => rearrange.tidy(tidy, args) }],
+    [tidySelection, { perform: args => rearrange.tidy(tidySelection, args) }],
+    [addChild, { changed: nameAdded }],
+    [addSibling, { changed: nameAdded }],
+  ]);
+
+  /** Lays out afresh through the session, which finds the places first;
+   *  with places given, the command writes them as it is. */
+  function layOutBy(whole: boolean, args: unknown): boolean | undefined {
+    const a = args as AutoLayoutArgs;
+    return a.places ? undefined : rearrange.autoLayout(whole, a);
+  }
+
   function perform(action: EditorAction, fromKey = false): boolean {
     if (destroyed) return false;
     const st = store.getState();
@@ -2860,7 +2501,7 @@ export function createEditor(
         store.clearSelection();
         return true;
       case 'contextMenu':
-        return keyMenu();
+        return reports.keyMenu();
       case 'fitSelection':
         return fitSelection();
       case 'fit':
@@ -2871,9 +2512,10 @@ export function createEditor(
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
-        if (entry.run === addConnectedNode) {
+        const own = PERFORMERS.get(entry.run);
+        if (own?.first) {
           commitNudge();
-          return addConnectedBy(action.args);
+          return own.first(action.args);
         }
         const args = withBoxes(action.args ?? NO_ARGS);
         // The policy is asked first, so nothing starts that it refuses (a
@@ -2893,33 +2535,17 @@ export function createEditor(
             refuse({ from: no.from, to: no.to, reason: no.reason });
           return false;
         }
-        if ((entry.run === moveBy || entry.run === resizeBy) && fromKey)
-          return nudgeWith(entry.run, args);
+        if (own?.byKey && fromKey) return own.byKey(args);
         commitNudge();
-        if (
-          (entry.run === autoLayout || entry.run === autoLayoutSelection) &&
-          !(args as AutoLayoutArgs).places
-        )
-          return startAutoLayout(
-            entry.run === autoLayout,
-            args as AutoLayoutArgs
-          );
-        if (entry.run === tidy || entry.run === tidySelection)
-          return runTidy(entry.run as Command<TidyArgs>, args);
+        const done = own?.perform?.(args);
+        if (done !== undefined) return done;
         const out = store.run(entry.run as Command<unknown>, args, {
           command: action.name,
         });
-        if (out.ok && out.changed) sayCrossing();
-        // A topic added by key or control has its text opened once drawn.
-        const made = store.getState().selection[0];
-        if (
-          out.ok &&
-          out.changed &&
-          (entry.run === addChild || entry.run === addSibling) &&
-          made !== undefined
-        )
-          connected.name(made);
-        return out.ok && out.changed;
+        if (!out.ok || !out.changed) return false;
+        said.crossing();
+        own?.changed?.();
+        return true;
       }
       case 'host': {
         let handled = false;
@@ -3060,190 +2686,8 @@ export function createEditor(
    * not a plain record, are left as they are; other commands ignore them.
    */
   function withBoxes(args: unknown): unknown {
-    if (
-      !picture ||
-      typeof args !== 'object' ||
-      args === null ||
-      Array.isArray(args) ||
-      'boxes' in args
-    )
-      return args;
-    const boxes: Record<Id, Rect> = {};
-    for (const b of [...picture.geometry.nodes, ...picture.geometry.groups])
-      boxes[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
-    // Lines by the box round their paths, which a step in paint order
-    // compares them by.
-    for (const e of picture.geometry.edges) {
-      const ps = e.points;
-      if (ps.length === 0) continue;
-      let x0 = Number.POSITIVE_INFINITY;
-      let y0 = Number.POSITIVE_INFINITY;
-      let x1 = Number.NEGATIVE_INFINITY;
-      let y1 = Number.NEGATIVE_INFINITY;
-      for (const p of ps) {
-        x0 = Math.min(x0, p.x);
-        y0 = Math.min(y0, p.y);
-        x1 = Math.max(x1, p.x);
-        y1 = Math.max(y1, p.y);
-      }
-      boxes[e.id] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-    }
-    return { ...args, boxes };
-  }
-
-  /**
-   * Tidies the diagram or the selection where it is drawn: the boxes and
-   * frame titles as drawn go to the command, which works out the places
-   * at once; the picture is then drawn again from the document as after
-   * any edit, so only the edges at what moved, and those its new boxes
-   * cross, are routed again, and the nodes glide to their places.
-   */
-  function runTidy(run: Command<TidyArgs>, args: unknown): boolean {
     const p = picture;
-    if (!p?.editable || destroyed) return false;
-    const titles: Record<Id, { w: number; h: number }> = {};
-    for (const t of p.measured.sizes.groupTitles)
-      titles[t.id] = { w: t.w, h: t.h };
-    glideFrom = p;
-    const out = store.run(run as Command<unknown>, {
-      ...(args as object),
-      titles,
-    });
-    if (!out.ok || !out.changed) {
-      glideFrom = null;
-      return false;
-    }
-    // In a diagram too large to route while it is edited, the edges of
-    // what moved are routed once the picture is shown.
-    rerouteNext = p.geometry.nodes
-      .filter(b => {
-        const n = lookup(store.getState().doc, b.id);
-        return n?.kind === 'node' && (n.el.x !== b.x || n.el.y !== b.y);
-      })
-      .map(b => b.id);
-    return true;
-  }
-
-  /**
-   * Lays the diagram, or the selection, out again (see `auto-layout.ts`) and
-   * writes the places as one undo step. It runs in the layout worker and
-   * the canvas stays live meanwhile; a second request cancels the first.
-   * False when there is nothing to lay out.
-   */
-  function startAutoLayout(whole: boolean, args: AutoLayoutArgs): boolean {
-    const p = picture;
-    if (!p?.editable || !measurer || destroyed) return false;
-    const st = store.getState();
-    const ctx = contextFor(st.doc, {
-      selection: st.selection,
-      entered: st.entered,
-    });
-    if (!autoLayoutRequest(ctx, whole, args)) return false;
-    autoAbort?.abort();
-    const abort = new AbortController();
-    autoAbort = abort;
-    refreshCursor();
-    notify();
-    void runAutoLayout(whole, args, abort).finally(() => {
-      if (autoAbort !== abort) return;
-      autoAbort = null;
-      if (destroyed) return;
-      refreshCursor();
-      notify();
-    });
-    return true;
-  }
-
-  async function runAutoLayout(
-    whole: boolean,
-    args: AutoLayoutArgs,
-    abort: AbortController
-  ): Promise<void> {
-    for (;;) {
-      const p = picture;
-      const m = measurer;
-      if (!p || !m) return;
-      const st = store.getState();
-      const measured =
-        p.doc === st.doc ? p.measured : measure(st.doc, measureOptions(m));
-      const laid = await layOutAgain(
-        st.doc,
-        st.selection,
-        st.entered,
-        whole,
-        args,
-        measured.sizes,
-        {
-          shapes,
-          signal: abort.signal,
-          routeLimit: limit,
-          box: id => picture?.box(id),
-          drawn: p.geometry,
-          noRoom: whole ? labels.autoLayoutLocked : labels.autoLayoutNoRoom,
-          ...(options.worker !== undefined ? { worker: options.worker } : {}),
-          ...(options.stackLeaves !== undefined
-            ? { stackLeaves: options.stackLeaves }
-            : {}),
-          ...(given.layouts ? { layouts: given.layouts } : {}),
-        }
-      );
-      if (abort.signal.aborted || destroyed) return;
-      // The document changed while it was laid out: lay it out again.
-      if (store.getState().version !== st.version) continue;
-      if (typeof laid === 'string') {
-        announcement = laid;
-        notify();
-      }
-      if (!laid || typeof laid === 'string') return;
-      const run = { ...args, places: laid.places };
-      if (!laid.geometry) {
-        // A selection: drawn again from the document, which routes only
-        // the edges at what moved.
-        glideFrom = picture;
-        rerouteNext = Object.keys(laid.places);
-        const out = store.run(autoLayoutSelection, run);
-        if (!out.ok || !out.changed) glideFrom = rerouteNext = null;
-        return;
-      }
-      // The whole diagram: shown as laid out, with its own routes.
-      writing = true;
-      let out: ReturnType<DiagramStore['run']>;
-      try {
-        out = store.run(autoLayout, run);
-      } finally {
-        writing = false;
-      }
-      if (!out.ok || !out.changed) return;
-      const doc = store.getState().doc;
-      const geometry = laid.geometry;
-      const labelSizes = new Map(
-        measured.sizes.edgeLabels.map(l => [l.id, l.label])
-      );
-      const at = new Map(geometry.nodes.map(b => [b.id, b]));
-      for (const id of laid.unrouted ?? []) {
-        const e = doc.edges.find(x => x.id === id);
-        const a = e && at.get(e.from);
-        const b = e && at.get(e.to);
-        if (a && b)
-          geometry.edges.push(
-            labeled(straightPath(id, a, b), labelSizes.get(id))
-          );
-      }
-      const next = new Picture(doc, measured, geometry, sceneOptions, true);
-      next.carry(next.move(doc).deltas);
-      next.redrawAll();
-      glideFrom = picture;
-      if (laid.unrouted?.length) {
-        const ends = new Set<Id>();
-        for (const id of laid.unrouted) {
-          const e = doc.edges.find(x => x.id === id);
-          if (e) ends.add(e.from).add(e.to);
-        }
-        rerouteNext = [...ends];
-      }
-      adopt(next);
-      return;
-    }
+    return p ? withDrawnBoxes(args, () => drawnBoxes(p.geometry)) : args;
   }
 
   /** Listeners for the host's own actions, by name. */
@@ -3385,37 +2829,7 @@ export function createEditor(
       };
     },
     perform,
-    field(event) {
-      if (destroyed) return 'pass';
-      for (const g of gestures) {
-        const reply = g.field?.(event);
-        if (!reply) continue;
-        // In a mind map Tab commits the text and then does what Tab does
-        // there: adds a child, with its text open.
-        if (
-          reply === 'handled' &&
-          event.type === 'key' &&
-          event.key === 'Tab' &&
-          !event.shift &&
-          !event.alt &&
-          !event.mod &&
-          !event.composing &&
-          isMindMap(store.getState().doc)
-        ) {
-          const action = keymap({
-            key: 'Tab',
-            shiftKey: false,
-            altKey: false,
-            ctrlKey: false,
-            metaKey: false,
-            diagram: 'mindmap',
-          });
-          if (action) perform(action, true);
-        }
-        return reply;
-      }
-      return 'pass';
-    },
+    field: event => keys.field(event),
     destroy() {
       if (destroyed) return;
       for (const off of detach.reverse()) off();
@@ -3426,13 +2840,10 @@ export function createEditor(
       connected.cancel();
       destroyed = true;
       endPress();
-      clearHold();
-      if (holdRingTimer) win.clearTimeout(holdRingTimer);
-      touchAbort?.abort();
-      touches.clear();
+      fingers.destroy();
       for (const k of TOUCH_STYLE) element.style.removeProperty(k);
       layoutAbort.abort();
-      autoAbort?.abort();
+      rearrange.cancel();
       abort.abort();
       if (frameId) win.cancelAnimationFrame(frameId);
       frameId = 0;
@@ -3441,7 +2852,7 @@ export function createEditor(
       warmId = 0;
       offView();
       offOps();
-      offPruned();
+      said.destroy();
       offChange();
       offSelection();
       viewport.destroy();
@@ -3451,9 +2862,7 @@ export function createEditor(
       router = null;
       index = null;
       picture = null;
-      menu = null;
-      menuListeners.clear();
-      doubleListeners.clear();
+      reports.destroy();
     },
     get shapes() {
       return shapes;
@@ -3526,23 +2935,14 @@ export function createEditor(
     fitSelection,
     reveal,
     place: placing,
-    getContextMenu: () => menu,
-    openContextMenu: keyMenu,
-    closeContextMenu: closeMenu,
-    onContextMenu(listener) {
-      menuListeners.add(listener);
-      return () => {
-        menuListeners.delete(listener);
-      };
-    },
-    onDoubleClick(listener) {
-      doubleListeners.add(listener);
-      return () => {
-        doubleListeners.delete(listener);
-      };
-    },
+    getContextMenu: reports.menu,
+    openContextMenu: reports.keyMenu,
+    closeContextMenu: reports.closeMenu,
+    onContextMenu: reports.onContextMenu,
+    onDoubleClick: reports.onDoubleClick,
     getNewNodeRequest: () => connected.get(),
     onNewNodeRequest: listener => connected.listen(listener),
+    answerNewNodes: () => connected.answer(),
     onPortClick: (listener, opts) => connected.listenClicks(listener, opts),
     getPointerType: () => pointerType,
     focus: () => {
@@ -3566,7 +2966,7 @@ export function createEditor(
       if (named === 'dark' || named === 'light') return named;
       return near?.classList.contains('dark') ? 'dark' : 'light';
     },
-    isBusy: () => autoAbort !== null,
+    isBusy: () => rearrange.busy(),
     getGlide: () => glide,
     hasCopiedStyle: () => copiedStyle !== null,
     setCanConnect(canConnect) {

@@ -76,7 +76,7 @@ export function readElements(text: string): ReadElements | null {
 /** The box round the placed nodes and the groups with a box of their own.
  *  A node's size is `size(id)`, else its own, else an assumed 120 by 48.
  *  Null when nothing has a place. */
-export function boundsOf(
+export function placedBounds(
   elements: Pick<Elements, 'nodes' | 'groups'>,
   size?: (id: Id) => Size | undefined
 ): Rect | null {

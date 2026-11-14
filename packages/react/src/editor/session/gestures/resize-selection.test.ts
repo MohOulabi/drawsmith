@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Point } from '@drawsmith/core';
-import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DiagramStore } from '@drawsmith/core/edit';
+import { describe, expect, it, vi } from 'vitest';
 import { stepLabel } from '../../labels';
-import { createEditor, type EditorSession } from '../session';
+import type { EditorSession } from '../session';
+import { setUpSessions } from '../test-session';
 
 // One box of eight handles round several selected elements, which scales
 // them together. happy-dom lays nothing out, so the canvas is given a size
@@ -24,85 +25,17 @@ const DOC: DiagramDoc = {
   ],
 };
 
-let frames: Map<number, FrameRequestCallback>;
-let nextFrame: number;
-let svg: SVGSVGElement;
-let editors: EditorSession[];
+const sessions = setUpSessions();
+const { runFrames } = sessions;
 
-function runFrames(): void {
-  for (let i = 0; i < 100 && frames.size > 0; i++) {
-    const batch = [...frames.values()];
-    frames.clear();
-    for (const fn of batch) fn(performance.now());
-  }
-}
-
-beforeEach(() => {
-  frames = new Map();
-  nextFrame = 1;
-  editors = [];
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
-    const id = nextFrame++;
-    frames.set(id, fn);
-    return id;
-  });
-  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
-    frames.delete(id);
-  });
-  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  document.body.append(svg);
-  svg.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
-  Object.defineProperty(svg, 'clientWidth', { value: 1000 });
-  Object.defineProperty(svg, 'clientHeight', { value: 800 });
-  Object.defineProperty(svg, 'clientLeft', { value: 0 });
-  Object.defineProperty(svg, 'clientTop', { value: 0 });
-});
-
-afterEach(() => {
-  for (const e of editors) e.destroy();
-  svg.remove();
-  vi.restoreAllMocks();
-});
-
-async function open(
+function open(
   doc: DiagramDoc = DOC,
   options: { readOnly?: boolean; resize?: boolean } = {}
 ): Promise<{ store: DiagramStore; editor: EditorSession }> {
-  const store = createDiagramStore({
-    doc,
+  return sessions.open(doc, {
     ...(options.readOnly ? { readOnly: true } : {}),
     ...(options.resize === false ? { abilities: { resize: false } } : {}),
   });
-  const editor = createEditor(svg, { store, worker: false });
-  editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
-  runFrames();
-  return { store, editor };
-}
-
-function screen(editor: EditorSession, p: Point): Point {
-  return editor.viewport.toClient(p.x, p.y);
-}
-
-function pointer(
-  target: EventTarget,
-  type: string,
-  at: Point,
-  init: PointerEventInit = {}
-): void {
-  target.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX: at.x,
-      clientY: at.y,
-      pointerId: 1,
-      pointerType: 'mouse',
-      button: 0,
-      ...init,
-    })
-  );
 }
 
 interface DragOptions {
@@ -123,25 +56,16 @@ function drag(
   opts: DragOptions = {}
 ): void {
   const { steps = 5, release = true } = opts;
-  const init: PointerEventInit = {
-    shiftKey: opts.shift ?? false,
-    altKey: opts.alt ?? false,
-    ctrlKey: opts.mod ?? false,
-    pointerType: opts.touch ? 'touch' : 'mouse',
-  };
-  pointer(svg, 'pointerdown', screen(editor, from), init);
-  for (let i = 1; i <= steps; i++) {
-    const p = {
-      x: from.x + ((to.x - from.x) * i) / steps,
-      y: from.y + ((to.y - from.y) * i) / steps,
-    };
-    pointer(window, 'pointermove', screen(editor, p), init);
-    runFrames();
-  }
-  if (release) {
-    pointer(window, 'pointerup', screen(editor, to), init);
-    runFrames();
-  }
+  sessions.drag(editor, from, to, {
+    steps,
+    release,
+    init: {
+      shiftKey: opts.shift ?? false,
+      altKey: opts.alt ?? false,
+      ctrlKey: opts.mod ?? false,
+      pointerType: opts.touch ? 'touch' : 'mouse',
+    },
+  });
 }
 
 function handleAt(editor: EditorSession, handle: string): Point {
@@ -265,7 +189,7 @@ describe('the box of handles round several', () => {
     const e = handleAt(editor, 'e');
     drag(editor, e, { x: e.x + 396, y: e.y }, { release: false });
     expect(editor.getOverlay().guides.length).toBeGreaterThan(0);
-    pointer(window, 'pointerup', screen(editor, { x: e.x + 396, y: e.y }));
+    sessions.pointer(editor, window, 'pointerup', { x: e.x + 396, y: e.y });
     runFrames();
     const b = boxOf(store, 'b');
     expect((b.x ?? 0) + (b.w ?? 0)).toBe(700);

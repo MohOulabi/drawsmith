@@ -27,19 +27,18 @@ import {
   resizeParts,
   resizeSelection,
 } from '@drawsmith/core/edit';
+import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { ResizeHandle } from '../overlay';
 import type { Picture } from '../picture';
+import { boxesBox } from '../rects';
 import {
   alone,
-  frameLimits,
   HANDLE_HIT,
   HANDLE_OFFSET,
   handleGesture,
   handlesOf,
-  type Limits,
-  nodeLimits,
   sides,
-} from './resize';
+} from './handles';
 import type { GestureContext, GestureFactory } from './types';
 
 /** What the box of handles is drawn round. */
@@ -70,20 +69,18 @@ function shownFor(
   const parts = resizeParts(doc, selection);
   const first = parts.units[0];
   if (first === undefined) return null;
-  let x0 = Number.POSITIVE_INFINITY;
-  let y0 = Number.POSITIVE_INFINITY;
-  let x1 = Number.NEGATIVE_INFINITY;
-  let y1 = Number.NEGATIVE_INFINITY;
+  const boxes: Rect[] = [];
   for (const id of [...parts.scaled, ...parts.fitted]) {
     const b = picture.node(id) ?? picture.group(id);
-    if (!b) continue;
-    x0 = Math.min(x0, b.x);
-    y0 = Math.min(y0, b.y);
-    x1 = Math.max(x1, b.x + b.w);
-    y1 = Math.max(y1, b.y + b.h);
+    if (b) boxes.push(b);
   }
-  if (!(x1 > x0 && y1 > y0)) return null;
-  return { id: first, parts, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  const box = boxesBox(boxes);
+  if (!box || !(box.w > 0 && box.h > 0)) return null;
+  return {
+    id: first,
+    parts,
+    box: { x: box.x, y: box.y, w: box.w, h: box.h },
+  };
 }
 
 /** The handles of a box seen at `zoom`: side handles that would overlap a

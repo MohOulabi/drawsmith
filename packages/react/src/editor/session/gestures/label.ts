@@ -17,7 +17,7 @@
 // layout's, nor for end labels.
 
 import type { DiagramDoc, EdgePath, Id, Point, Rect } from '@drawsmith/core';
-import { layoutOf, lookup, setLabelAt } from '@drawsmith/core/edit';
+import { centre, editingOf, lookup, setLabelAt } from '@drawsmith/core/edit';
 import {
   type LabelPlace,
   labelCentre,
@@ -53,11 +53,11 @@ function draggableAt(ctx: GestureContext, id: Id, at: Point): Draggable | null {
   const found = lookup(doc, id);
   if (found?.kind !== 'edge') return null;
   const e = found.el;
-  if (e.locked || e.variant === 'message' || !placedByHand(doc)) return null;
+  if (e.locked || e.variant === 'message' || !editingOf(doc).bends) return null;
   const path = p.edge(id);
   const label = path?.label;
   if (!path || !label || path.points.length < 2) return null;
-  const pad = 2 / ctx.zoom();
+  const pad = 2 / ctx.view.zoom();
   if (
     at.x < label.x - pad ||
     at.x > label.x + label.w + pad ||
@@ -66,17 +66,6 @@ function draggableAt(ctx: GestureContext, id: Id, at: Point): Draggable | null {
   )
     return null;
   return { id, path, label };
-}
-
-/** Whether a person places labels in this document: not where layout
- *  places them (sequence diagrams, mind maps, trees). */
-function placedByHand(doc: DiagramDoc): boolean {
-  const layout = layoutOf(doc);
-  return doc.kind !== 'sequence' && layout !== 'radial' && layout !== 'tree';
-}
-
-function centreOf(r: Rect): Point {
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 
 function boxAt(c: Point, r: Rect): Rect {
@@ -125,7 +114,7 @@ export const createLabelDrag: GestureFactory = ctx => {
 
   /** Draws the line with its label at `box`. */
   function show(target: Draggable, box: Rect): void {
-    ctx.drawPaths([{ ...target.path, label: box }], true);
+    ctx.routes.drawPaths([{ ...target.path, label: box }], true);
   }
 
   function update(input: PointerInput): void {
@@ -135,7 +124,7 @@ export const createLabelDrag: GestureFactory = ctx => {
     if (e?.kind !== 'edge') return;
     const routing = routingOf(doc, e.el);
     const points = target.path.points;
-    const zoom = ctx.zoom();
+    const zoom = ctx.view.zoom();
     const reach = LABEL_SNAP / zoom;
     const want = {
       x: input.at.x + pressed.grab.x,
@@ -144,7 +133,7 @@ export const createLabelDrag: GestureFactory = ctx => {
     const size = { w: target.label.w, h: target.label.h };
     // Back to the placer, when it is dropped on its automatic spot.
     if (drag.auto && !input.mod) {
-      const a = centreOf(drag.auto);
+      const a = centre(drag.auto);
       if (Math.hypot(want.x - a.x, want.y - a.y) <= reach) {
         drag.place = null;
         drag.shown = drag.auto;
@@ -219,7 +208,7 @@ export const createLabelDrag: GestureFactory = ctx => {
         target.id,
         input.shift
       );
-      const c = centreOf(target.label);
+      const c = centre(target.label);
       pressed = {
         target,
         press: down.press,
@@ -245,7 +234,7 @@ export const createLabelDrag: GestureFactory = ctx => {
           target: pressed.target,
           doc,
           place: null,
-          auto: ctx.labelAfter(back, pressed.target.id),
+          auto: ctx.routes.labelAfter(back, pressed.target.id),
           shown: pressed.target.label,
         };
       }

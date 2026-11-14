@@ -702,4 +702,26 @@ describe("a mind map's keys", () => {
     expect(keymap.shortcut('addChild')).toBe('Tab');
     expect(findConflicts(DEFAULT_BINDINGS, { platform: 'apple' })).toEqual([]);
   });
+
+  it('are kept apart for each model of editing a binding names', () => {
+    const bindings: KeyBinding[] = [
+      ...DEFAULT_BINDINGS,
+      { keys: 'Tab', command: 'custom:step', diagram: 'custom:flow' },
+    ];
+    const keymap = createKeymap(bindings, { platform: 'apple' });
+    expect(keymap({ ...mind('Tab'), diagram: 'custom:flow' })).toEqual({
+      type: 'command',
+      name: 'custom:step',
+    });
+    expect(keymap({ ...mind('Tab'), diagram: 'mindmap' })).toEqual({
+      type: 'command',
+      name: 'addChild',
+    });
+    // A model with no bindings of its own has those for every diagram.
+    expect(keymap({ ...mind('Tab'), diagram: 'sequence' })).toBeNull();
+    expect(
+      keymap({ ...mind('z', { metaKey: true }), diagram: 'custom:flow' })
+    ).toEqual({ type: 'undo' });
+    expect(findConflicts(bindings, { platform: 'apple' })).toEqual([]);
+  });
 });

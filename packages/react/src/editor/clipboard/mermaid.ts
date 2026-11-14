@@ -13,7 +13,7 @@ import {
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { IconSet, Theme } from '@drawsmith/core/svg';
 import { DEFAULT_LABELS, type Labels } from '../labels';
-import { boundsOf } from './fragment';
+import { placedBounds } from './fragment';
 
 /** A line that is the header of a diagram `fromMermaid` reads, as its
  *  scanner reads one: a flowchart's keyword may take a direction, the others
@@ -102,7 +102,7 @@ export async function layOut(
       const sizes = new Map(
         measure(d, options).sizes.nodes.map(s => [s.id, s])
       );
-      return boundsOf({ nodes: d.nodes, groups: [] }, id => sizes.get(id));
+      return placedBounds({ nodes: d.nodes, groups: [] }, id => sizes.get(id));
     },
   };
 }

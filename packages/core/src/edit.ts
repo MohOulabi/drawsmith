@@ -1,6 +1,18 @@
 /* The `@drawsmith/core/edit` entry point: everything that changes a document.
    A page that only reads and draws a diagram never loads it. */
 export * from './commands';
+/** Sums over boxes and points the editor shares with the engine.
+ *  @internal */
+export {
+  boundsOf,
+  centre,
+  contains,
+  grow,
+  holds,
+  unionAll,
+} from './geometry/rect';
+/** Whether a port names one of the four sides. @internal */
+export { isSide } from './model/constants';
 /** How a document is edited: whether places count, which diagram's own
  *  commands and keys apply, and whether bends can be set. */
 export {

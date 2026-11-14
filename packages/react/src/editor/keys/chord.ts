@@ -1,6 +1,8 @@
 // Chords as people write them (`Shift+Mod+Z`), read into a form a key event
 // can be compared with, and written back for people to read.
 
+import type { EditingModel } from '@drawsmith/core/edit';
+
 /** Which keyboard a person has: `apple` makes `Mod` the Command key, and
  *  shows chords with the ⌘ ⇧ ⌥ ⌃ signs; `other` makes it Control. */
 export type Platform = 'apple' | 'other';
@@ -22,10 +24,11 @@ export interface KeyEventFields {
    *  `target`. */
   readonly editable?: boolean;
   readonly target?: unknown;
-  /** `mindmap` when the key went to a mind map, whose own bindings then
-   *  apply (`KeyBinding.diagram`). Absent: only the bindings for every
+  /** The model of editing of the diagram the key went to, as `editingOf`
+   *  names it (`mindmap` for a mind map), whose own bindings then apply
+   *  (`KeyBinding.diagram`). Absent: only the bindings for every
    *  diagram. */
-  readonly diagram?: 'mindmap';
+  readonly diagram?: EditingModel;
 }
 
 /** A chord read for one platform, with `Mod` turned into Ctrl or Meta. */
@@ -225,5 +228,15 @@ export function isEditableTarget(target: unknown): boolean {
   return (
     t.isContentEditable === true ||
     /^(input|textarea|select)$/i.test(String(t.tagName))
+  );
+}
+
+/** Whether a key types a character: one character or emoji, with no
+ *  modifier but Shift, not composed, and not Space, which pans. */
+export function typesCharacter(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+  if (e.keyCode === 229 || e.key === ' ') return false;
+  return (
+    Array.from(e.key).length === 1 || /\p{Extended_Pictographic}/u.test(e.key)
   );
 }

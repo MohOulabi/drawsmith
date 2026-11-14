@@ -8,6 +8,7 @@
 // exactly as the viewer draws them.
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
+import { contains, grow } from '@drawsmith/core/edit';
 import {
   fmt,
   type Scene,
@@ -20,16 +21,6 @@ import { itemShift } from '../editor/session/picture';
 
 /** The part of the canvas drawn, in canvas units; null for everything. */
 export type DrawnArea = Rect | null;
-
-function inside(a: Rect, b: Rect): boolean {
-  return (
-    a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
-  );
-}
-
-function grow(r: Rect, d: number): Rect {
-  return { x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d };
-}
 
 /**
  * What to draw for the view `view` of a scene whose view box is `all`,
@@ -48,11 +39,11 @@ export function planArea(
   const margin = Math.max(view.w, view.h) / 2;
   const area = grow(view, margin);
   if (drawn) {
-    const covered = inside(view, grow(drawn, -margin / 2));
+    const covered = contains(grow(drawn, -margin / 2), view);
     const tight = drawn.w * drawn.h <= 16 * area.w * area.h;
     if (covered && tight) return 'keep';
-  } else if (inside(all, grow(view, margin / 2))) return 'keep';
-  if (inside(all, area)) return drawn ? null : 'keep';
+  } else if (contains(grow(view, margin / 2), all)) return 'keep';
+  if (contains(area, all)) return drawn ? null : 'keep';
   return area;
 }
 

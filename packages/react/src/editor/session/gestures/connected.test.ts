@@ -6,21 +6,15 @@ import {
   type ShapeDefinition,
   shapeRegistry,
 } from '@drawsmith/core';
-import {
-  type CanConnect,
-  createDiagramStore,
-  type DiagramStore,
-} from '@drawsmith/core/edit';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CanConnect, DiagramStore } from '@drawsmith/core/edit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewNodeRequest, PortClickRequest } from '../connected';
 import { connectedCopy } from '../connected-copy';
 import type { EditorExtension } from '../extension';
-import {
-  createEditor,
-  type EditorOptions,
-  type EditorSession,
-} from '../session';
-import { CONNECT_TOOL, PORT_OFFSET } from './connect';
+import type { EditorOptions, EditorSession } from '../session';
+import { setUpSessions } from '../test-session';
+import { CONNECT_TOOL } from './connect';
+import { PORT_OFFSET } from './ports';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.
@@ -35,57 +29,18 @@ const DOC: DiagramDoc = {
   edges: [],
 };
 
-let frames: Map<number, FrameRequestCallback>;
-let nextFrame: number;
+const sessions = setUpSessions();
+const { runFrames } = sessions;
 let svg: SVGSVGElement;
-let editors: EditorSession[];
-
-function runFrames(): void {
-  for (let i = 0; i < 100 && frames.size > 0; i++) {
-    const batch = [...frames.values()];
-    frames.clear();
-    for (const fn of batch) fn(performance.now());
-  }
-}
-
 beforeEach(() => {
-  frames = new Map();
-  nextFrame = 1;
-  editors = [];
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
-    const id = nextFrame++;
-    frames.set(id, fn);
-    return id;
-  });
-  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
-    frames.delete(id);
-  });
-  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  document.body.append(svg);
-  svg.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
-  Object.defineProperty(svg, 'clientWidth', { value: 1000 });
-  Object.defineProperty(svg, 'clientHeight', { value: 800 });
-  Object.defineProperty(svg, 'clientLeft', { value: 0 });
-  Object.defineProperty(svg, 'clientTop', { value: 0 });
+  svg = sessions.svg();
 });
 
-afterEach(() => {
-  for (const e of editors) e.destroy();
-  svg.remove();
-  vi.restoreAllMocks();
-});
-
-async function open(
+function open(
   doc: DiagramDoc = DOC,
   options: Partial<EditorOptions> = {}
 ): Promise<{ store: DiagramStore; editor: EditorSession }> {
-  const store = createDiagramStore({ doc });
-  const editor = createEditor(svg, { store, worker: false, ...options });
-  editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
-  runFrames();
-  return { store, editor };
+  return sessions.open(doc, options);
 }
 
 /** Opens an editor with the connected copy attached. */
@@ -100,25 +55,7 @@ function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
-function pointer(
-  target: EventTarget,
-  type: string,
-  at: Point,
-  init: PointerEventInit = {}
-): void {
-  target.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX: at.x,
-      clientY: at.y,
-      pointerId: 1,
-      pointerType: 'mouse',
-      button: 0,
-      ...init,
-    })
-  );
-}
+const pointer = sessions.dispatch;
 
 function hover(editor: EditorSession, at: Point): void {
   pointer(svg, 'pointermove', screen(editor, at));
@@ -141,13 +78,7 @@ function click(
 }
 
 function drag(editor: EditorSession, from: Point, to: Point): void {
-  pointer(svg, 'pointerdown', screen(editor, from));
-  for (const p of [{ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, to]) {
-    pointer(window, 'pointermove', screen(editor, p));
-    runFrames();
-  }
-  pointer(window, 'pointerup', screen(editor, to));
-  runFrames();
+  sessions.drag(editor, from, to, { steps: 2 });
 }
 
 function box(editor: EditorSession, id: string) {
@@ -442,8 +373,9 @@ describe('a click on a connection point, with the connected copy', () => {
       reason: 'not here',
     });
     const { store, editor } = await copying(DOC, { canConnect });
+    const before = store.getState().doc;
     click(editor, onPoint(editor, 'a', 'right'));
-    expect(store.getState().doc).toBe(store.getState().doc);
+    expect(store.getState().doc).toBe(before);
     expect(store.getState().doc.nodes).toHaveLength(2);
     expect(editor.getConnectionRefusal()?.reason).toBe('not here');
     expect(editor.getOverlay().ghost).toBeNull();

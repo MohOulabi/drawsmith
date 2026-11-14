@@ -3,7 +3,8 @@
 import { patch } from '@drawsmith/core/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { findElements, useFindElements } from './find-elements';
+import { findElements } from '../editor/elements/find';
+import { useFindElements } from './find-elements';
 import { doc, withStore } from './test-root';
 
 afterEach(cleanup);

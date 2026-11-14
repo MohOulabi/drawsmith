@@ -8,11 +8,13 @@
 import type {
   DiagramDoc,
   DiagramEdge,
+  DiagramNode,
   EdgePath,
   Point,
   Rect,
+  ShapeRegistry,
 } from '@drawsmith/core';
-import { labelCentre, routingOf } from '@drawsmith/core/routing/edit';
+import { fixedEnd, labelCentre, routingOf } from '@drawsmith/core/routing/edit';
 import { round2 } from '@drawsmith/core/svg';
 
 function shift(p: Point, dx: number, dy: number): Point {
@@ -207,4 +209,30 @@ export function withSetLabel(
       h: l.h,
     },
   };
+}
+
+/**
+ * How far the `end` of line `e`, drawn as `path`, must go to sit on its
+ * fixed point (`fixedEnd`, the rule every drawer uses) at its node `node`
+ * drawn in `box`. Null when the end is not fixed, so it goes as its node
+ * does. The editor's carried lines, those of a picture drawn without
+ * routing and the preview all move fixed ends by this one rule.
+ */
+export function fixedEndShift(
+  shapes: ShapeRegistry,
+  node: DiagramNode | undefined,
+  box: Rect,
+  e: DiagramEdge,
+  path: EdgePath,
+  end: 'from' | 'to'
+): Point | null {
+  const at = fixedEnd(
+    shapes,
+    node,
+    box,
+    end === 'from' ? e.fromPort : e.toPort,
+    end === 'from' ? e.fromAt : e.toAt
+  );
+  const p = end === 'from' ? path.points[0] : path.points.at(-1);
+  return at && p ? { x: at.x - p.x, y: at.y - p.y } : null;
 }

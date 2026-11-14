@@ -12,13 +12,13 @@
 import type { DiagramDoc, DiagramNode, Id, Point, Rect } from '@drawsmith/core';
 import {
   contextFor,
+  editingOf,
   lookup,
   moveUnder,
   policyRefusal,
 } from '@drawsmith/core/edit';
 import type { Ghost, Outline } from '../overlay';
 import { type Press, pressClick, pressDown } from '../selection';
-import { isMindMap } from '../walk';
 import type { GestureFactory } from './types';
 
 /** The tree of what is drawn: each node's parent, and its children in
@@ -100,7 +100,7 @@ export const createReparent: GestureFactory = ctx => {
         };
       }
     }
-    const t = ctx.targetAt(at);
+    const t = ctx.hits.targetAt(at);
     if (t.kind !== 'element' || t.hit.kind !== 'node') return null;
     const under = t.hit.id;
     if (d.branch.has(under)) return null;
@@ -143,7 +143,8 @@ export const createReparent: GestureFactory = ctx => {
       if (t.kind !== 'element' || t.hit.kind !== 'node') return false;
       const st = ctx.store.getState();
       const p = ctx.picture();
-      if (!p || p.editable || !isMindMap(st.doc)) return false;
+      if (!p || p.editable || editingOf(st.doc).model !== 'mindmap')
+        return false;
       const id = t.hit.id;
       const found = lookup(st.doc, id);
       if (found?.kind !== 'node' || found.el.locked) return false;
@@ -211,7 +212,7 @@ export const createReparent: GestureFactory = ctx => {
         args
       );
       if (no?.by === 'canConnect')
-        ctx.refuse({ from: no.from, to: no.to, reason: no.reason });
+        ctx.connecting.refuse({ from: no.from, to: no.to, reason: no.reason });
       else if (!no) ctx.store.run(moveUnder, args);
     },
     cancel() {

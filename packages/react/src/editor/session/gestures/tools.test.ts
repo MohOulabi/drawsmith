@@ -3,11 +3,8 @@ import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FieldEvent, TextField } from '../field';
-import {
-  createEditor,
-  type DoubleClickRequest,
-  type EditorSession,
-} from '../session';
+import type { DoubleClickRequest } from '../reports';
+import { createEditor, type EditorSession } from '../session';
 import { PAN_TOOL } from './pan';
 import { PLACE_TOOL } from './place';
 import { TEXT_TOOL } from './text';

@@ -9,6 +9,7 @@ import type { Geometry, Id, Rect } from '@drawsmith/core';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { DURATION, EASE } from '../canvas/glide';
 import type { EditorSession, Outline, Overlay } from '../editor/session';
+import { boxesBox, pointsBox } from '../editor/session/rects';
 import { type AnchorSide, type ClientRect, placeBeside } from './anchor-place';
 import { useEditorSession } from './use-editor';
 
@@ -51,27 +52,12 @@ export interface AnchorValue {
 /** Nodes, frames and lines of a geometry by id, made once for each. */
 const INDEXES = new WeakMap<Geometry, Map<Id, Rect>>();
 
-function boundsOf(points: readonly { x: number; y: number }[]): Rect | null {
-  if (points.length === 0) return null;
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const p of points) {
-    x0 = Math.min(x0, p.x);
-    y0 = Math.min(y0, p.y);
-    x1 = Math.max(x1, p.x);
-    y1 = Math.max(y1, p.y);
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-}
-
 function indexOf(geometry: Geometry): Map<Id, Rect> {
   let index = INDEXES.get(geometry);
   if (!index) {
     index = new Map();
     for (const e of geometry.edges) {
-      const b = boundsOf(e.points);
+      const b = pointsBox(e.points);
       if (b) index.set(e.id, b);
     }
     for (const b of geometry.groups) index.set(b.id, b);
@@ -82,22 +68,7 @@ function indexOf(geometry: Geometry): Map<Id, Rect> {
 }
 
 function outlineBox(o: Outline): Rect | null {
-  return o.kind === 'edge' ? boundsOf(o.points) : o.box;
-}
-
-function union(boxes: readonly Rect[]): Rect | null {
-  if (boxes.length === 0) return null;
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const b of boxes) {
-    x0 = Math.min(x0, b.x);
-    y0 = Math.min(y0, b.y);
-    x1 = Math.max(x1, b.x + b.w);
-    y1 = Math.max(y1, b.y + b.h);
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return o.kind === 'edge' ? pointsBox(o.points) : o.box;
 }
 
 /** The box the part sits by, in canvas units, as drawn now. */
@@ -108,7 +79,7 @@ function boxOf(
 ): Rect | null {
   if (by === null) return null;
   if (by === 'selection')
-    return union(
+    return boxesBox(
       overlay.selection.flatMap(o => {
         const b = outlineBox(o);
         return b ? [b] : [];

@@ -39,6 +39,7 @@ import type {
 import {
   addNode,
   ancestors,
+  editingOf,
   lookup,
   type NodeContent,
   patch,
@@ -53,10 +54,10 @@ import {
   type SceneText,
   type TextBlock,
 } from '@drawsmith/core/svg';
+import { typesCharacter } from '../../keys/chord';
 import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
-import { isMindMap } from '../walk';
 import type {
   GestureContext,
   LiveEdit,
@@ -233,16 +234,6 @@ export function titleStrip(
   };
 }
 
-/** Whether a key types a character: one character or emoji, with no
- *  modifier but Shift, not composed, and not Space, which pans. */
-export function typesCharacter(e: KeyboardEvent): boolean {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
-  if (e.keyCode === 229 || e.key === ' ') return false;
-  return (
-    Array.from(e.key).length === 1 || /\p{Extended_Pictographic}/u.test(e.key)
-  );
-}
-
 /** What a key in the field does. Enter while an input method composes is
  *  the method's: it confirms what was composed. */
 export function fieldKey(
@@ -309,11 +300,6 @@ export interface TextGesture extends SessionGesture {
   /** Whether a typed character would start editing now: the one
    *  selected node's text, or the first topic of an empty mind map. */
   types(): boolean;
-}
-
-/** Whether a gesture is the text gesture. */
-export function isTextEdit(g: SessionGesture): g is TextGesture {
-  return 'open' in g;
 }
 
 export const createTextEdit = (ctx: GestureContext): TextGesture => {
@@ -492,7 +478,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   function fieldOf(o: Open): TextField | null {
     const p = ctx.picture();
     if (!p) return null;
-    const zoom = ctx.zoom();
+    const zoom = ctx.view.zoom();
     const key = `${o.serial}|${zoom}|${o.value}|${p.version}`;
     if (record?.key === key && record.scene === p.scene) return record.field;
     const at = place(o);
@@ -527,7 +513,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   function editable(id: Id): { kind: Kind; part: Part } | null {
     const p = ctx.picture();
     if (!p || open || !ctx.allows('editText')) return null;
-    if (ctx.textEditable?.(id) === false) return null;
+    if (!ctx.text.editable(id)) return null;
     return editablePart(ctx.store.getState().doc, p, id);
   }
 
@@ -624,7 +610,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     waiting = { id, edit, toolBack: back };
     // A frame's update draws only what moved: the new node is drawn by a
     // picture drawn again from the document, and its field opens then.
-    ctx.redraw();
+    ctx.drawFromDocument();
     return id;
   }
 
@@ -679,7 +665,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
           : Math.ceil(Math.max(o.fixedH, need?.size.h ?? 0));
       if (need && h !== node.h) edit.run(patch, { id: o.id, set: { h } });
     }
-    ctx.draw();
+    ctx.drawNow();
     ctx.schedule();
   }
 
@@ -785,7 +771,8 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     add: (node, at) => add(node, at),
     types() {
       const st = ctx.store.getState();
-      if (st.doc.nodes.length === 0 && isMindMap(st.doc)) return true;
+      if (st.doc.nodes.length === 0 && editingOf(st.doc).model === 'mindmap')
+        return true;
       const sel = st.selection;
       return sel.length === 1 && editable(sel[0] as Id)?.kind === 'node';
     },

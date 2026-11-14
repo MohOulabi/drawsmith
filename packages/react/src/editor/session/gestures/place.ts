@@ -17,9 +17,10 @@
 // middle of what is in view, for a key or a host button.
 
 import type { DiagramNode, Id, Point, Rect } from '@drawsmith/core';
-import { addNode, type NodeContent } from '@drawsmith/core/edit';
+import { addNode } from '@drawsmith/core/edit';
 import { visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../../snap';
+import { type NodeSpec, specSize } from '../node-spec';
 import type { Ghost, Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { pastThreshold } from '../selection';
@@ -29,10 +30,6 @@ import type { GestureContext, SessionGesture } from './types';
 
 /** The tool a press is read with while a node is armed. */
 export const PLACE_TOOL = 'place';
-
-/** A node to add: anything `addNode` takes (shape, label, size, style,
- *  icon), with its place and frame left to where it is put. */
-export type NodeSpec = Omit<NodeContent, 'x' | 'y' | 'group'>;
 
 /** Where and how `PlaceControls.add` adds a node. */
 export interface PlaceOptions {
@@ -73,11 +70,6 @@ export interface PlaceControls {
 /** The place gesture, with what the session hands a host. */
 export interface PlaceGesture extends SessionGesture {
   readonly controls: PlaceControls;
-}
-
-/** Whether a gesture is the place gesture. */
-export function isPlace(g: SessionGesture): g is PlaceGesture {
-  return 'controls' in g;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -121,18 +113,13 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
 
   /** The size the node will have: its own, else what its text needs. */
   function sizeOf(spec: NodeSpec): { w: number; h: number } {
-    const measured = ctx.measureNode({ id: '', ...spec })?.size;
-    const shape = ctx.shapes.get(spec.shape).size;
-    return {
-      w: spec.w ?? measured?.w ?? shape.w,
-      h: spec.h ?? measured?.h ?? shape.h,
-    };
+    return specSize(ctx.measureNode, ctx.shapes, spec);
   }
 
   /** Snapping over everything drawn, made again when the picture or the
    *  zoom changes. */
   function snapper(picture: Picture): Snapper {
-    const zoom = ctx.zoom();
+    const zoom = ctx.view.zoom();
     if (
       snap?.picture === picture &&
       snap.version === picture.version &&
@@ -148,7 +135,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     const made = createSnap(still, {
       ...snapOptions(doc),
       zoom,
-      view: ctx.view(),
+      view: ctx.view.visible(),
     });
     snap = { snapper: made, picture, version: picture.version };
     snapZoom = zoom;
@@ -164,7 +151,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     const picture = ctx.picture();
     if (picture && !exactly) {
       const r = snapper(picture).move([{ x, y, w, h }], 0, 0, {
-        zoom: ctx.zoom(),
+        zoom: ctx.view.zoom(),
       });
       x += r.dx;
       y += r.dy;
@@ -210,7 +197,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
   ): Id | null {
     const node = { ...spec, ...(frame === undefined ? {} : { group: frame }) };
     let id: Id | null;
-    if (field) id = ctx.addWithField(node, at);
+    if (field) id = ctx.text.addWithField(node, at);
     else {
       const out = ctx.store.run(addNode, { node, at });
       id =
@@ -275,7 +262,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       const aimFor = (e: PointerEvent, spec: NodeSpec) =>
         aimAt(
           spec,
-          ctx.toCanvas(e.clientX, e.clientY - lift),
+          ctx.view.toCanvas(e.clientX, e.clientY - lift),
           e.metaKey || e.ctrlKey
         );
       win.addEventListener(
@@ -337,7 +324,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     },
     add(spec, options = {}) {
       const { w, h } = sizeOf(spec);
-      const view = ctx.view();
+      const view = ctx.view.visible();
       const middle = options.at ?? {
         x: view.x + view.w / 2,
         y: view.y + view.h / 2,

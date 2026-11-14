@@ -36,7 +36,7 @@ import {
   layoutDoc,
 } from '@drawsmith/core/layout';
 import { backdropIds } from '@drawsmith/core/svg';
-import { boundsOf } from './picture';
+import { geometryBounds } from './picture';
 
 /** What an auto layout found. */
 export interface AutoLayoutResult {
@@ -246,7 +246,7 @@ export async function layOutAgain(
       else unrouted.push(e.id);
     }
     const g = { ...kept.geometry, edges };
-    geometry = { ...g, bounds: boundsOf(g) };
+    geometry = { ...g, bounds: geometryBounds(g) };
   }
   return { places: placesOf(geometry, req.nodes), geometry, unrouted };
 }

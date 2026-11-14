@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { Abilities, DiagramStore, EditPolicy } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
-import { PORT_OFFSET } from './gestures/connect';
+import { PORT_OFFSET } from './gestures/ports';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 

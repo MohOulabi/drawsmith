@@ -22,6 +22,13 @@ export interface Sessions {
     options?: Partial<EditorOptions>
   ): Promise<{ store: DiagramStore; editor: EditorSession }>;
   svg(): SVGSVGElement;
+  /** A pointer event at a point on screen, in client pixels. */
+  dispatch(
+    target: EventTarget,
+    type: string,
+    at: Point,
+    init?: PointerEventInit
+  ): void;
   /** A pointer event at a canvas point. */
   pointer(
     editor: EditorSession,
@@ -31,14 +38,21 @@ export interface Sessions {
     init?: PointerEventInit
   ): void;
   /** A press at `from` in canvas units moved in `steps` frames to `to`
-   *  and let go. */
+   *  and let go, with Ctrl held for `mod` and the fields of `init` on
+   *  every event; held unless `release` is false. */
   drag(
     editor: EditorSession,
     from: Point,
     to: Point,
-    options?: { steps?: number; mod?: boolean }
+    options?: {
+      steps?: number;
+      mod?: boolean;
+      init?: PointerEventInit;
+      release?: boolean;
+    }
   ): void;
-  key(k: string, init?: KeyboardEventInit): void;
+  /** A key pressed on the canvas, or let go when `down` is false. */
+  key(k: string, init?: KeyboardEventInit, down?: boolean): void;
 }
 
 /** Sets up a fresh canvas and frame queue for each test of the file. */
@@ -84,6 +98,26 @@ export function setUpSessions(): Sessions {
     }
   }
 
+  function dispatch(
+    target: EventTarget,
+    type: string,
+    at: Point,
+    init: PointerEventInit = {}
+  ): void {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: at.x,
+        clientY: at.y,
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        ...init,
+      })
+    );
+  }
+
   function pointer(
     editor: EditorSession,
     target: EventTarget,
@@ -91,19 +125,7 @@ export function setUpSessions(): Sessions {
     at: Point,
     init: PointerEventInit = {}
   ): void {
-    const p = editor.viewport.toClient(at.x, at.y);
-    target.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        clientX: p.x,
-        clientY: p.y,
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        ...init,
-      })
-    );
+    dispatch(target, type, editor.viewport.toClient(at.x, at.y), init);
   }
 
   return {
@@ -117,23 +139,31 @@ export function setUpSessions(): Sessions {
       runFrames();
       return { store, editor };
     },
+    dispatch,
     pointer,
-    drag(editor, from, to, { steps = 5, mod = false } = {}) {
-      pointer(editor, svg, 'pointerdown', from, { ctrlKey: mod });
+    drag(
+      editor,
+      from,
+      to,
+      { steps = 5, mod = false, init = {}, release = true } = {}
+    ) {
+      const fields = { ctrlKey: mod, ...init };
+      pointer(editor, svg, 'pointerdown', from, fields);
       for (let i = 1; i <= steps; i++) {
         const p = {
           x: from.x + ((to.x - from.x) * i) / steps,
           y: from.y + ((to.y - from.y) * i) / steps,
         };
-        pointer(editor, window, 'pointermove', p, { ctrlKey: mod });
+        pointer(editor, window, 'pointermove', p, fields);
         runFrames();
       }
-      pointer(editor, window, 'pointerup', to, { ctrlKey: mod });
+      if (!release) return;
+      pointer(editor, window, 'pointerup', to, fields);
       runFrames();
     },
-    key(k, init = {}) {
+    key(k, init = {}, down = true) {
       svg.dispatchEvent(
-        new KeyboardEvent('keydown', {
+        new KeyboardEvent(down ? 'keydown' : 'keyup', {
           key: k,
           bubbles: true,
           cancelable: true,

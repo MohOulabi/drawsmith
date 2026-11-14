@@ -4,7 +4,7 @@ import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOUCH_LIFT } from './gestures/place';
 import { EMPTY_OVERLAY } from './overlay';
-import type { ContextMenuRequest } from './session';
+import type { ContextMenuRequest } from './reports';
 import { createEditor, type EditorSession } from './session';
 import { LONG_PRESS_MS, touchHandleAt } from './touch';
 

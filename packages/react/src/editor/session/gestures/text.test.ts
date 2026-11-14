@@ -4,6 +4,7 @@ import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import type { TextBlock } from '@drawsmith/core/svg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKeymap, DEFAULT_BINDINGS } from '../../keys';
+import { typesCharacter } from '../../keys/chord';
 import type { FieldEvent, TextField } from '../field';
 import { createEditor, type EditorSession } from '../session';
 import {
@@ -14,7 +15,6 @@ import {
   MIN_FIELD_FONT,
   midpointOf,
   sideOf,
-  typesCharacter,
 } from './text';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and

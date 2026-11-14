@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Point } from '@drawsmith/core';
-import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditor, type EditorSession } from '../session';
+import type { DiagramStore } from '@drawsmith/core/edit';
+import { describe, expect, it, vi } from 'vitest';
+import type { EditorSession } from '../session';
+import { setUpSessions } from '../test-session';
 
 // The modifiers while dragging, as people bring them from other editors:
 // Alt drags copies, Shift keeps to one axis, Cmd or Ctrl puts things
@@ -32,93 +33,21 @@ const DOC: DiagramDoc = {
   ],
 };
 
-let frames: Map<number, FrameRequestCallback>;
-let nextFrame: number;
-let svg: SVGSVGElement;
-let editors: EditorSession[];
+const sessions = setUpSessions();
+const { runFrames, key } = sessions;
 
-function runFrames(): void {
-  for (let i = 0; i < 100 && frames.size > 0; i++) {
-    const batch = [...frames.values()];
-    frames.clear();
-    for (const fn of batch) fn(performance.now());
-  }
-}
-
-beforeEach(() => {
-  frames = new Map();
-  nextFrame = 1;
-  editors = [];
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
-    const id = nextFrame++;
-    frames.set(id, fn);
-    return id;
-  });
-  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
-    frames.delete(id);
-  });
-  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  document.body.append(svg);
-  svg.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
-  Object.defineProperty(svg, 'clientWidth', { value: 1000 });
-  Object.defineProperty(svg, 'clientHeight', { value: 800 });
-  Object.defineProperty(svg, 'clientLeft', { value: 0 });
-  Object.defineProperty(svg, 'clientTop', { value: 0 });
-});
-
-afterEach(() => {
-  for (const e of editors) e.destroy();
-  svg.remove();
-  vi.restoreAllMocks();
-});
-
-async function open(doc: DiagramDoc = DOC): Promise<{
+function open(doc: DiagramDoc = DOC): Promise<{
   store: DiagramStore;
   editor: EditorSession;
 }> {
-  const store = createDiagramStore({ doc });
-  const editor = createEditor(svg, { store, worker: false });
-  editors.push(editor);
-  await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
-  runFrames();
-  return { store, editor };
+  return sessions.open(doc);
 }
 
 function screen(editor: EditorSession, p: Point): Point {
   return editor.viewport.toClient(p.x, p.y);
 }
 
-function pointer(
-  target: EventTarget,
-  type: string,
-  at: Point,
-  init: PointerEventInit = {}
-): void {
-  target.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX: at.x,
-      clientY: at.y,
-      pointerId: 1,
-      pointerType: 'mouse',
-      button: 0,
-      ...init,
-    })
-  );
-}
-
-function key(k: string, init: KeyboardEventInit = {}, down = true): void {
-  svg.dispatchEvent(
-    new KeyboardEvent(down ? 'keydown' : 'keyup', {
-      key: k,
-      bubbles: true,
-      cancelable: true,
-      ...init,
-    })
-  );
-}
+const pointer = sessions.dispatch;
 
 /** Presses at `from` (canvas units) and moves in `steps` frames to `to`
  *  with the modifiers of `init`; lets go unless `release` is false. */
@@ -129,23 +58,11 @@ function drag(
   init: PointerEventInit = {},
   { steps = 6, release = true } = {}
 ): void {
-  pointer(svg, 'pointerdown', screen(editor, from), init);
-  for (let i = 1; i <= steps; i++) {
-    const p = {
-      x: from.x + ((to.x - from.x) * i) / steps,
-      y: from.y + ((to.y - from.y) * i) / steps,
-    };
-    pointer(window, 'pointermove', screen(editor, p), init);
-    runFrames();
-  }
-  if (release) {
-    pointer(window, 'pointerup', screen(editor, to), init);
-    runFrames();
-  }
+  sessions.drag(editor, from, to, { steps, release, init });
 }
 
 function click(editor: EditorSession, at: Point, init = {}): void {
-  pointer(svg, 'pointerdown', screen(editor, at), init);
+  pointer(sessions.svg(), 'pointerdown', screen(editor, at), init);
   pointer(window, 'pointerup', screen(editor, at), init);
   runFrames();
 }
@@ -445,7 +362,7 @@ describe('a frame’s body', () => {
 
   it('shows the frame as what a click there takes', async () => {
     const { editor } = await open();
-    pointer(svg, 'pointermove', screen(editor, body(editor)));
+    pointer(sessions.svg(), 'pointermove', screen(editor, body(editor)));
     runFrames();
     expect(editor.getOverlay().hover).toMatchObject({ id: 'f' });
   });
@@ -453,18 +370,14 @@ describe('a frame’s body', () => {
   it('selects the frame on a tap', async () => {
     const { store, editor } = await open();
     const at = screen(editor, body(editor));
-    pointer(svg, 'pointerdown', at, { pointerType: 'touch' });
+    pointer(sessions.svg(), 'pointerdown', at, { pointerType: 'touch' });
     pointer(window, 'pointerup', at, { pointerType: 'touch' });
     runFrames();
     expect(store.getState().selection).toEqual(['f']);
   });
 
   it('selects in a read-only editor too', async () => {
-    const store = createDiagramStore({ doc: DOC, readOnly: true });
-    const editor = createEditor(svg, { store, worker: false });
-    editors.push(editor);
-    await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
-    runFrames();
+    const { store, editor } = await sessions.open(DOC, { readOnly: true });
     click(editor, body(editor));
     expect(store.getState().selection).toEqual(['f']);
   });

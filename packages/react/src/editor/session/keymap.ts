@@ -2,8 +2,9 @@
 // keymap: one function from a key event to an action. `createKeymap`
 // makes one from bindings.
 
+import type { EditingModel } from '@drawsmith/core/edit';
 import type { WalkActionName } from '../labels';
-import type { NodeSpec } from './gestures/place';
+import type { NodeSpec } from './node-spec';
 
 /** Something a key can ask the editor to do. */
 export type EditorAction =
@@ -63,9 +64,9 @@ export interface KeyInput {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
-  /** `mindmap` when the key went to a mind map, whose own bindings then
-   *  apply. */
-  diagram?: 'mindmap';
+  /** The model of editing of the diagram the key went to, as `editingOf`
+   *  names it (`mindmap` for a mind map), whose own bindings then apply. */
+  diagram?: EditingModel;
 }
 
 /** What the session asks of a keymap: a key to an action, or to null to

@@ -12,7 +12,6 @@ export type { Target } from './gestures';
 export { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
 export { PAN_TOOL } from './gestures/pan';
 export {
-  type NodeSpec,
   PLACE_TOOL,
   type PlaceControls,
   type PlaceOptions,
@@ -25,6 +24,7 @@ export {
   NUDGE,
   NUDGE_FAR,
 } from './keymap';
+export type { NodeSpec } from './node-spec';
 export type { BendHandle, Ghost, LabelPlaceMark } from './overlay';
 export {
   type ConnectOverlay,
@@ -41,8 +41,8 @@ export {
   type SlideTick,
 } from './overlay';
 export type { EditorBaseOptions, SessionDefinitions } from './parts';
+export type { ContextMenuRequest, DoubleClickRequest } from './reports';
 export { describeSelection } from './selection';
-export type { ContextMenuRequest, DoubleClickRequest } from './session';
 export {
   createEditor,
   type EditorOptions,

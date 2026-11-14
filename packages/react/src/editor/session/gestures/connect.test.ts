@@ -16,14 +16,9 @@ import { fixedEnd } from '@drawsmith/core/routing/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PortHandle } from '../overlay';
 import { createEditor, type EditorSession } from '../session';
-import {
-  CONNECT_MANY_TOOL,
-  CONNECT_TOOL,
-  moveEndDrop,
-  newEdgeDrop,
-  PORT_OFFSET,
-  previewLine,
-} from './connect';
+import { CONNECT_MANY_TOOL, CONNECT_TOOL } from './connect';
+import { moveEndDrop, newEdgeDrop, previewLine } from './connect-drop';
+import { PORT_OFFSET } from './ports';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.

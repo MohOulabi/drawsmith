@@ -57,8 +57,10 @@ import {
 import { frameMinWidth } from '@drawsmith/core/routing/edit';
 import { backdropIds, visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../../snap';
+import { bentLineEnds } from '../boxes';
 import type { Outline } from '../overlay';
 import type { Picture } from '../picture';
+import { holdsNear } from '../rects';
 import { type Press, pressClick, pressDown } from '../selection';
 import { frameUnder } from './drop';
 import { movingUnits, shownGuides, snapOptions, stillBoxes } from './snapping';
@@ -138,15 +140,6 @@ interface Copying {
   edit: LiveEdit;
 }
 
-function contains(r: Rect, p: Point, pad = 0): boolean {
-  return (
-    p.x >= r.x - pad &&
-    p.x <= r.x + r.w + pad &&
-    p.y >= r.y - pad &&
-    p.y <= r.y + r.h + pad
-  );
-}
-
 /** `units` and every node and group nested in them. */
 function withNested(doc: DiagramDoc, units: readonly Id[]): Set<Id> {
   const out = new Set(units);
@@ -207,7 +200,11 @@ export const createMove: GestureFactory = ctx => {
         ? createSnap(
             // What a collapsed frame holds has a box but is not drawn.
             stillBoxes(picture, doc, ids).filter(b => shown(b.id)),
-            { ...snapOptions(doc), zoom: ctx.zoom(), view: ctx.view() }
+            {
+              ...snapOptions(doc),
+              zoom: ctx.view.zoom(),
+              view: ctx.view.visible(),
+            }
           )
         : null;
     const moving = withNested(doc, ids);
@@ -233,12 +230,7 @@ export const createMove: GestureFactory = ctx => {
       });
     }
     const targets = [...vis.frames].filter(id => !moving.has(id));
-    const ends = new Set<Id>();
-    for (const e of doc.edges)
-      if (e.waypoints && (moving.has(e.from) || moving.has(e.to))) {
-        ends.add(e.from);
-        ends.add(e.to);
-      }
+    const ends = bentLineEnds(doc, moving);
     picture?.lift(moving);
     return {
       edit,
@@ -261,12 +253,7 @@ export const createMove: GestureFactory = ctx => {
   function endBoxes(d: Drag): Record<Id, Rect> | undefined {
     const picture = ctx.picture();
     if (!picture || d.ends.length === 0) return undefined;
-    const out: Record<Id, Rect> = {};
-    for (const id of d.ends) {
-      const b = picture.box(id);
-      if (b) out[id] = b;
-    }
-    return out;
+    return picture.boxesOf(d.ends);
   }
 
   /** Starts the drag in `edit`: with Alt, by making the copies first. */
@@ -285,7 +272,7 @@ export const createMove: GestureFactory = ctx => {
       return;
     }
     copying = { edit };
-    ctx.redraw();
+    ctx.drawFromDocument();
     ctx.schedule();
   }
 
@@ -327,7 +314,7 @@ export const createMove: GestureFactory = ctx => {
    *  selected is under the pointer. */
   function beneathAt(at: Point): Id | null {
     const st = ctx.store.getState();
-    const stack = ctx.stackAt(at);
+    const stack = ctx.hits.stackAt(at);
     if (stack.length < 2) return null;
     const sel = new Set(st.selection);
     const i = stack.findIndex(id => sel.has(id));
@@ -345,7 +332,7 @@ export const createMove: GestureFactory = ctx => {
       const c = { x: u.center.x + d.applied.x, y: u.center.y + d.applied.y };
       const keep = u.frames.find(f => {
         const b = d.was.get(f);
-        return b !== undefined && contains(b, c, LEAVE_MARGIN);
+        return b !== undefined && holdsNear(b, c, LEAVE_MARGIN);
       });
       if (keep !== u.frames[0]) out.set(u.id, keep);
     }
@@ -382,7 +369,7 @@ export const createMove: GestureFactory = ctx => {
     if (axis === 'y') dx = 0;
     let next = NO_GUIDES;
     if (d.snap && !mod) {
-      const r = d.snap.move(d.boxes, dx, dy, { zoom: ctx.zoom() });
+      const r = d.snap.move(d.boxes, dx, dy, { zoom: ctx.view.zoom() });
       dx = axis === 'y' ? 0 : r.dx;
       dy = axis === 'x' ? 0 : r.dy;
       const kept = axis ? r.guides.filter(g => g.axis === axis) : r.guides;

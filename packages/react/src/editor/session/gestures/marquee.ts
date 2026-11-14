@@ -92,7 +92,8 @@ export const createMarquee: GestureFactory = ctx => {
       // Alt: what the rectangle touches, frames by their border or title.
       const touching = input.alt;
       const found =
-        ctx.index()?.inRect(r, { mode: touching ? 'touch' : 'inside' }) ?? [];
+        ctx.hits.index()?.inRect(r, { mode: touching ? 'touch' : 'inside' }) ??
+        [];
       const pic = ctx.picture();
       const ids = marqueeSelection(
         st.doc,

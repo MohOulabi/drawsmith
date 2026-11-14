@@ -4,20 +4,14 @@
 // a port the shape names). The overlay's end handles, the words a hover
 // shows and the hook a panel reads all ask this one file.
 
-import type { DiagramEdge, Side } from '@drawsmith/core';
+import type { DiagramEdge } from '@drawsmith/core';
+import { isSide } from '@drawsmith/core/edit';
 import type { Labels } from '../labels';
 
 /** How an end of a line is held: `automatic` with no side, `side` on a
  *  side with no place, `fixed` at a place along its side or at a port its
  *  shape names. */
 export type EndSetting = 'automatic' | 'side' | 'fixed';
-
-const SIDE_LIST: readonly string[] = ['top', 'right', 'bottom', 'left'];
-
-/** Whether a port name is one of the four sides. */
-export function isSideName(port: string): port is Side {
-  return SIDE_LIST.includes(port);
-}
 
 /** The port and place an end of `edge` is given, as the document holds
  *  them. */
@@ -35,7 +29,7 @@ export function endFields(
 export function endSetting(edge: DiagramEdge, end: 'from' | 'to'): EndSetting {
   const { port, at } = endFields(edge, end);
   if (port === undefined) return 'automatic';
-  if (!isSideName(port)) return 'fixed';
+  if (!isSide(port)) return 'fixed';
   return at === undefined ? 'side' : 'fixed';
 }
 
@@ -54,8 +48,7 @@ export function endWords(
   const words = labels.hints;
   const { port, at } = endFields(edge, end);
   if (port === undefined) return { text: words.automatic, back: null };
-  if (!isSideName(port))
-    return { text: words.port(port), back: words.sideBack };
+  if (!isSide(port)) return { text: words.port(port), back: words.sideBack };
   const side = words.sides[port];
   if (at === undefined)
     return { text: words.onSide(side), back: words.sideBack };
