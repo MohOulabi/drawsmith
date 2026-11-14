@@ -16,8 +16,9 @@ import { shapePreview } from './elements';
 const STYLE = { fill: 'white', stroke: 'black' };
 
 /** The shapes the scene draws by its own code, not from the definition
- *  alone: a fragment draws its tab and guard, an icon is its glyph. */
-const DRAWN_APART: readonly string[] = ['fragment', 'icon'];
+ *  alone: a fragment draws its tab and guard, an icon is its glyph, a
+ *  text element is only its words. */
+const DRAWN_APART: readonly string[] = ['fragment', 'icon', 'text'];
 
 function shapeGroup(els: readonly SceneElement[]): SceneElement[] {
   for (const el of els)

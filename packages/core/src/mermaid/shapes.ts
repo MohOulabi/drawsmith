@@ -42,8 +42,9 @@ const NAMES: [BuiltinShape, string][] = [
   ['rect', 'rect rectangle proc process'],
   [
     'rect',
-    '~text ~lin-rect ~lined-rectangle ~lin-proc ~lined-process ~shaded-process ~div-rect ~divided-rectangle ~div-proc ~divided-process ~tag-rect ~tagged-rectangle ~tag-proc ~tagged-process ~st-rect ~stacked-rectangle ~processes ~procs ~notch-pent ~notched-pentagon ~loop-limit ~bolt ~com-link ~lightning-bolt',
+    '~lin-rect ~lined-rectangle ~lin-proc ~lined-process ~shaded-process ~div-rect ~divided-rectangle ~div-proc ~divided-process ~tag-rect ~tagged-rectangle ~tag-proc ~tagged-process ~st-rect ~stacked-rectangle ~processes ~procs ~notch-pent ~notched-pentagon ~loop-limit ~bolt ~com-link ~lightning-bolt',
   ],
+  ['text', 'text'],
   ['round', 'rounded event'],
   ['stadium', 'stadium pill terminal'],
   ['predefined', 'fr-rect framed-rectangle subproc subprocess subroutine'],

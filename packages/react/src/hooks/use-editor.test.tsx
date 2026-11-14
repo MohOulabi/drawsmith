@@ -153,9 +153,21 @@ describe('useTool', () => {
     expect(seen.tool?.tool).toBe('select');
     expect(seen.tool?.tools.map(t => t.label)).toEqual([
       'Select',
+      'Pan',
+      'Text',
       'Connect',
       'Connect many',
     ]);
+    // Each with the key that chooses it, the connect many tool having
+    // none, and every one on in an editable flowchart.
+    expect(seen.tool?.tools.map(t => t.shortcut?.keys)).toEqual([
+      'V',
+      'H',
+      'T',
+      'L',
+      undefined,
+    ]);
+    expect(seen.tool?.tools.every(t => t.enabled)).toBe(true);
     act(() => seen.tool?.setTool('connect'));
     expect(seen.tool?.tool).toBe('connect');
   });

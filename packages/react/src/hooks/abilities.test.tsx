@@ -137,6 +137,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   setGroup: [PICTURE, [], { ids: ['a'], group: 'g' }],
   setBackdrop: [PICTURE, [], { ids: ['a'] }],
   setHidden: [PICTURE, [], { ids: ['a'] }],
+  setLabelAt: [PICTURE, [], { id: 'e', at: 0.3, offset: 6 }],
   setLayout: [PICTURE, [], { layout: 'radial' }],
   setLocked: [PICTURE, [], { ids: ['a'] }],
   setMessageY: [SEQUENCE, [], { id: 'm', y: 80 }],

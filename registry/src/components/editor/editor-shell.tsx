@@ -5,11 +5,14 @@ import {
   Canvas,
   type CanvasHandle,
   type CanvasProps,
+  type DoubleClickRequest,
   EditorRoot,
   type EditorRootProps,
   formatKeys,
   type KeyBinding,
+  type NodeSpec,
   useDiagramStore,
+  useDoubleClick,
   useEditorSession,
   useKeyAction,
   useKeymap,
@@ -118,6 +121,12 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The menu a right click, a long press, the ContextMenu key or
    *  Shift+F10 opens. */
   contextMenu?: SlotContent;
+  /** Whether a double click (or a double tap) on empty canvas, or on a
+   *  frame's body, places the shape last added in this editor (a
+   *  rectangle at first) centred there, in that frame, with its text field
+   *  open, as one undo step. Default true; false leaves such a double
+   *  click to the browser, as with no editor listening. */
+  placeOnDoubleClick?: boolean;
   /** What a new line dropped on empty canvas offers to make there.
    *  Absent: a `NodePicker` of the rail's shapes. False: none, and such a
    *  drop makes nothing. */
@@ -263,6 +272,54 @@ const CANVAS_GROUND = {
   '--drawsmith-bg': 'var(--lw-ground)',
 } as React.CSSProperties;
 
+/** The shape a double click places before any other has been added. */
+const FIRST_SHAPE = 'rect';
+
+/** The shapes a double click never repeats: a text element has the text
+ *  tool, and these mean something only in a kind of diagram. */
+const NOT_REPEATED: ReadonlySet<string> = new Set([
+  'text',
+  'icon',
+  'lifeline',
+  'fragment',
+]);
+
+/**
+ * Places the shape last added in this editor where empty canvas is double
+ * clicked, with its text field open, unless `on` is false. A read-only
+ * editor places nothing.
+ */
+function usePlaceOnDoubleClick(on: boolean): void {
+  const store = useDiagramStore();
+  const session = useEditorSession();
+  const last = React.useRef<NodeSpec['shape']>(FIRST_SHAPE);
+  // The shape of each node a person adds, by any way: a palette, a key,
+  // a paste, a double click.
+  React.useEffect(
+    () =>
+      store.onOps(event => {
+        if (event.source !== 'user') return;
+        for (const op of event.ops)
+          if (op.op === 'add' && op.node) {
+            const shape = op.node.shape ?? FIRST_SHAPE;
+            if (!NOT_REPEATED.has(shape)) last.current = shape;
+          }
+      }),
+    [store]
+  );
+  const place = React.useCallback(
+    (request: DoubleClickRequest) => {
+      if (store.getState().policy.readOnly) return;
+      session?.place.add(
+        { shape: last.current },
+        { at: request.at, field: true }
+      );
+    },
+    [store, session]
+  );
+  useDoubleClick(on ? place : undefined);
+}
+
 /** The order F6 moves through the regions. */
 const REGION_ORDER = ['toolbar', 'rail', 'lists', 'canvas', 'panels'];
 
@@ -273,6 +330,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const store = useDiagramStore();
   const { keymap, platform } = useKeymap();
   const place = usePlace();
+  usePlaceOnDoubleClick(props.placeOnDoubleClick !== false);
   const id = React.useId();
   const box = React.useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = React.useState(false);

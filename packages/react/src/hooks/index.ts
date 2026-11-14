@@ -38,6 +38,11 @@ export {
   useNode,
 } from './use-diagram';
 export {
+  type EdgeEndsValue,
+  type EdgeEndValue,
+  useEdgeEnds,
+} from './use-edge-ends';
+export {
   type ContextMenuValue,
   type NewNodeRequestValue,
   type PlaceValue,
@@ -46,6 +51,7 @@ export {
   useBusy,
   useConnectionRefusal,
   useContextMenu,
+  useDoubleClick,
   useEditorSession,
   useLabels,
   useMark,

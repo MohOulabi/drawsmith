@@ -60,7 +60,7 @@ Each list is named by its type or constant, or, where it is written in place, by
 
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
-| `BuiltinShape`, `BUILTIN_SHAPES` | `packages/core/src/model/types.ts`, `constants.ts` | May grow | Draw it as `rect`, which is what `coerceDoc` reads it as. A shape of a host's own is `custom:<name>` and is never in this list. |
+| `BuiltinShape`, `BUILTIN_SHAPES` | `packages/core/src/model/types.ts`, `constants.ts` | May grow | Draw it as `rect`, which is what `coerceDoc` reads it as. A shape of a host's own is `custom:<name>` and is never in this list. Added since the first release: `text`, words with no box, which a reader before it draws as a rectangle round the same words: the words still read, with a box the author did not draw. |
 | `ArrowHead`, `ARROW_HEADS` | same | May grow | Treat it as the field's default: `none` at `fromHead`; at `toHead`, `solid`, or `open` for async and return messages. |
 | `Routing`, `ROUTINGS` | same | May grow | Treat it as `orthogonal` (`curved` in a radial document). |
 | `EdgeVariant`, `EDGE_VARIANTS` | same | May grow | Treat it as `flow`. |
@@ -115,6 +115,7 @@ The command line's own problem codes (`unsupported-diagram` and the rest) are st
 | `ClipboardSummary.operation`, `ClipboardSummary.status` | `packages/react/src/editor/labels/labels.ts` | May grow | The same, as the editor's words are told it. |
 | `InsertResult.status` | `packages/react/src/editor/clipboard/insert.ts` | May grow | Treat it as nothing inserted. |
 | `FontFileFormat` | `packages/core/src/text/build/sfnt.ts` | May grow | A font file a newer release can read. |
+| `IgnoredEdge.reason` | `packages/core/src/graph/read-graph.ts` | May grow | An edge `readGraph` left out for a reason it did not have before: treat it as not part of the graph, as every value there is. |
 
 ### The scene and the drawing
 
@@ -162,7 +163,10 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `MatchField` | `packages/react/src/hooks/find-elements.ts` | May grow | Which of an element's words a find matched. Show the match's text and leave the field unsaid. |
 | `Target.kind`, `Target.end` | `packages/react/src/editor/session/gestures/types.ts` | May grow (`end` fixed) | What is under a point. Treat an unknown kind as `empty`. |
 | `Outline.kind`, `EndHandle.end` | `packages/react/src/editor/session/overlay.ts` | May grow (`end` fixed) | Draw the outline as a node's. |
+| `EndSetting` | `packages/react/src/editor/session/ends.ts` | May grow | How an end of a line is held (`automatic`, `side`, `fixed`). Draw an end you do not know as `automatic`. |
+| `EdgeEndsValue.setPort(end)`, `EdgeEndsValue.setPlace(end)` | `packages/react/src/hooks/use-edge-ends.ts` | Fixed | Which end of the selected line a setter changes. |
 | `ContextMenuRequest.input` | `packages/react/src/editor/session/session.ts` | May grow | Treat it as `pointer`. |
+| `DoubleClickRequest.input` | same | May grow | Treat it as `pointer`. |
 | `NewNodeRequest.input` | `packages/react/src/editor/session/connected.ts` | May grow | Treat it as `pointer`. |
 | `PointerKind` | `packages/react/src/editor/session/touch.ts` | May grow | Treat it as `mouse`. |
 | `FieldEvent.type`, `FieldReply`, `TextField.part`, `TextField.select` | `packages/react/src/editor/session/field.ts` | May grow | An event: pass it on to the session. A reply: `pass`. |
@@ -236,12 +240,15 @@ These are also the scene's tags: each `SceneItem` carries `kind`, `id` and `part
 | `data-drawsmith-grid` | the canvas's `<svg>` while the document shows a grid | `dots` or `lines` (a `GridStyle`). |
 | `drawsmith-grid` | the canvas's grid | |
 | `drawsmith-text-layer`, `drawsmith-text-field` | the layer and the field where text is edited | |
-| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-hold`, `drawsmith-entered` and `drawsmith-focus` | May grow. |
+| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-hold`, `drawsmith-entered`, `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
 | `data-drawsmith-outline` | an entered group's outline | The group's id. |
 | `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`). |
 | `data-drawsmith-bend`, `data-drawsmith-bend-index` | a bend handle | `bend` or `middle`; its place among the line's handles. |
+| `data-drawsmith-label-place` | the mark at a line's label placed by hand, and the label's automatic spot while it is dragged | `set` or `automatic`. |
+| `data-drawsmith-bend-set` | a bend handle at a bend a person set | `true`; absent on the router's own corners and the middles. |
+| `data-drawsmith-slide-tick` | a mark along a side an end slides on | `active` when the end is snapped to it, else `idle`. |
 | `data-drawsmith-port`, `data-drawsmith-port-node` | a connection point | The side or port; the node's id. |
-| `data-drawsmith-end` | an edge's end handle | `from` or `to`. |
+| `data-drawsmith-end`, `data-drawsmith-end-setting` | an edge's end handle | `from` or `to`; how the end is held, an `EndSetting`. |
 | `data-drawsmith-refused` | a node drawn refused while connecting | The node's id. |
 
 Two attributes are the engine's own markers and are not promised: `data-drawsmith-progress` (the words of a slow first drawing) and `data-drawsmith-grid-tick` (the grid's pattern).

@@ -39,6 +39,7 @@ import {
   setGrid,
   setGridSize,
   setHidden,
+  setLabelAt,
   setLayout,
   setMessageY,
   setRow,
@@ -683,6 +684,48 @@ describe('waypoints', () => {
     expect(edge(removed.doc, 'ab')?.waypoints).toBeUndefined();
     expect(pure(FLOW, removeWaypoint, { id: 'ab', index: 4 }).ops).toEqual([]);
     undoable(FLOW, addWaypoint, { id: 'bc', index: 0, at: { x: 1, y: 1 } });
+  });
+
+  it('sets a label place and gives it back', () => {
+    const set = pure(FLOW, setLabelAt, { id: 'bc', at: 0.25, offset: -8 });
+    expect(set.ops).toEqual([
+      { op: 'update', id: 'bc', set: { labelAt: 0.25, labelOffset: -8 } },
+    ]);
+    expect(edge(set.doc, 'bc')).toMatchObject({
+      labelAt: 0.25,
+      labelOffset: -8,
+    });
+    // On the line: no offset written, and an old one taken off.
+    const on = pure(set.doc, setLabelAt, { id: 'bc', at: 0.5 });
+    expect(on.ops).toEqual([
+      { op: 'update', id: 'bc', set: { labelAt: 0.5 }, unset: ['labelOffset'] },
+    ]);
+    // Past an end, held to it.
+    expect(
+      edge(pure(FLOW, setLabelAt, { id: 'bc', at: 1.4 }).doc, 'bc')?.labelAt
+    ).toBe(1);
+    // The same place again, or nothing to give back: nothing.
+    expect(
+      pure(set.doc, setLabelAt, { id: 'bc', at: 0.25, offset: -8 }).ops
+    ).toEqual([]);
+    expect(pure(FLOW, setLabelAt, { id: 'bc', at: null }).ops).toEqual([]);
+    const back = pure(set.doc, setLabelAt, { id: 'bc', at: null });
+    expect(back.ops).toEqual([
+      { op: 'update', id: 'bc', unset: ['labelAt', 'labelOffset'] },
+    ]);
+    expect(edge(back.doc, 'bc')?.labelAt).toBeUndefined();
+    // Not on a locked line, a node, a message or a number that is not one.
+    const locked = doc({
+      ...FLOW,
+      edges: FLOW.edges.map(e => (e.id === 'bc' ? { ...e, locked: true } : e)),
+    });
+    expect(pure(locked, setLabelAt, { id: 'bc', at: 0.3 }).ops).toEqual([]);
+    expect(pure(FLOW, setLabelAt, { id: 'a', at: 0.3 }).ops).toEqual([]);
+    expect(pure(FLOW, setLabelAt, { id: 'bc', at: Number.NaN }).ops).toEqual(
+      []
+    );
+    expect(pure(SEQ, setLabelAt, { id: 'm1', at: 0.3 }).ops).toEqual([]);
+    undoable(FLOW, setLabelAt, { id: 'bc', at: 0.6, offset: 4 });
   });
 
   it('gives the selected edges back to the router', () => {

@@ -85,7 +85,8 @@ export interface StepName {
    *  `sendToBack` that took nodes across the lines, `true` when they went
    *  behind them and `false` when they came in front. For `reconnect`
    *  that left the end on the same side of the same element and only
-   *  moved it along that side, `'along'`. */
+   *  moved it along that side, `'along'`. For `setLabelAt`, the place
+   *  set, or `null` when the label was given back. */
   readonly value?: string | number | boolean | null;
   /** For a step that moves, resizes or lays out nodes (`moveBy`,
    *  `resize`, `resizeBy`, `matchSize`, `align`, `distribute`, `tidy`,
@@ -519,6 +520,10 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
       out.value = 'along';
       return out;
     }
+  }
+  if (command === 'setLabelAt') {
+    out.value = typeof a.at === 'number' ? a.at : null;
+    return out;
   }
   for (const k of VALUE_KEYS) {
     let v = a[k];

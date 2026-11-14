@@ -664,8 +664,15 @@ describe('the field of a node with no text yet', () => {
       const d = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       // A fragment's title is centred in a tab that grows to the right
       // with it, so its middle moves by half of what the first letter
-      // adds; the field follows it as it is typed.
-      const reach = n.shape === 'fragment' ? 4 : 1;
+      // adds; the field follows it as it is typed. A text element with no
+      // width of its own is as wide as its words, from its left edge, so
+      // its middle and right edge move with them in the same way.
+      const reach =
+        n.shape === 'fragment'
+          ? 4
+          : n.shape === 'text' && n.w === undefined
+            ? 8
+            : 1;
       if (d > reach) off.push(`${n.id}: ${d.toFixed(2)}`);
       editor.field(press('Escape'));
       store.undo();

@@ -236,6 +236,8 @@ describe('command registry', () => {
     setGrid: 'a document setting with a value: a panel',
     setLayout: 'a document setting with a value: a panel',
     setMessageY: 'needs a message and a y: a pointer gesture',
+    setLabelAt:
+      'needs a place along a line: dragging the label; giving it back is the inspector, the context menu and the command palette',
     styleSelection: 'needs a style: a picker',
     setBackdrop:
       'no editor has a convention for it, and every free chord near the arrange keys is a browser or system one; the context menu and the command palette offer it',

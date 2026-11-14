@@ -14,7 +14,8 @@ import {
 } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
-import { useRootContext } from './context';
+import { ariaKeys, formatKeys, toolActionName } from '../editor/keys';
+import { type Shortcut, useRootContext } from './context';
 import { useEditorSession, useLabels } from './use-editor';
 
 /** One shape as a palette shows it. */
@@ -45,11 +46,15 @@ export interface ShapeOption {
   readonly hasRadius: boolean;
   /** The whole definition, for a host that draws more of it. */
   readonly definition: ShapeDefinition;
+  /** The key that arms it for placing, from the keymap given to
+   *  `EditorRoot` (`R` for a rectangle by default), when one is bound. */
+  readonly shortcut?: Shortcut;
 }
 
 /** Shapes that mean something only inside a kind of diagram, or with
- *  something else given: a lifeline, a sequence fragment, an icon. */
-const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon'];
+ *  something else given: a lifeline, a sequence fragment, an icon; and
+ *  text, which the text tool places. */
+const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon', 'text'];
 
 /**
  * The shapes a palette can offer, built-ins first and then the host's
@@ -77,7 +82,18 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
         .filter(n => registry.has(n))
         .map(name => {
           const definition = registry.get(name);
+          const { keymap, platform } = root.keys;
+          const keys = keymap.actionShortcut(toolActionName('place', name));
           return {
+            ...(keys === undefined
+              ? {}
+              : {
+                  shortcut: {
+                    keys,
+                    label: formatKeys(keys, { platform }),
+                    aria: ariaKeys(keys, { platform }),
+                  },
+                }),
             name: name as ShapeName,
             label: labels.shape(name),
             size: definition.size,
@@ -94,6 +110,6 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
             definition,
           };
         }),
-    [registry, theme, labels, key]
+    [registry, theme, labels, key, root.keys]
   );
 }

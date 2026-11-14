@@ -12,7 +12,7 @@
  */
 import type { DiagramDoc } from '../model/types';
 import { DEFAULT_THEME } from '../theme/theme';
-import { contentBox, resolvePadding } from './measure/fit';
+import { contentBox, nodePadding } from './measure/fit';
 import type { Measured } from './measure/measure';
 import { SHAPES } from './test-setup';
 
@@ -46,7 +46,11 @@ export function fitProblems(doc: DiagramDoc, m: Measured): string[] {
     if (!size || !text || text.placement === 'below') continue;
     const def = SHAPES.get(text.shape);
     if (def.fitLabel === false && !node.compartments) continue;
-    const pad = resolvePadding(node.style?.padding, DEFAULT_THEME.node.padding);
+    const pad = nodePadding(
+      def,
+      node.style?.padding,
+      DEFAULT_THEME.node.padding
+    );
     const where = `${node.id} (${def.name}, ${size.w}x${size.h})`;
     const over = (what: string, value: number, limit: number): void => {
       if (value > limit + SLACK)

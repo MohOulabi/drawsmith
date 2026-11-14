@@ -10,8 +10,11 @@ import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import type {
   BendHandle,
   ConnectOverlay,
+  EndHandle,
+  LabelPlaceMark,
   Outline,
   Overlay,
+  PointerHint,
   ResizeHandle,
 } from '../editor/session';
 import type { SnapGuide } from '../snap';
@@ -416,6 +419,10 @@ export function OverlayLayer(props: {
       {overlay.bends.length > 0 ? (
         <BendLayer handles={overlay.bends} zoom={handleZoom} />
       ) : null}
+      {overlay.labelPlace ? (
+        <LabelPlaceLayer mark={overlay.labelPlace} zoom={handleZoom} />
+      ) : null}
+      {overlay.hint ? <Hint hint={overlay.hint} zoom={zoom} /> : null}
       {overlay.hold ? (
         <HoldRing
           key={`${overlay.hold.x} ${overlay.hold.y}`}
@@ -433,10 +440,11 @@ export function OverlayLayer(props: {
 const BEND = 10;
 const BEND_MIDDLE = 8;
 
-/** The handles that bend the selected edge: round and filled with the
- *  selection colour, so they read apart from the white squares at its
- *  ends and round a node, with a ring of the surface colour so they show
- *  on the line they sit on. */
+/** The handles that bend the selected edge: round, so they read apart
+ *  from the squares at its ends and round a node, with a ring of the
+ *  surface colour so they show on the line they sit on. A bend a person
+ *  set is filled with the selection colour; the router's own corners are
+ *  hollow, and the middles of segments are filled faintly. */
 function BendLayer(props: {
   handles: readonly BendHandle[];
   zoom: number;
@@ -451,14 +459,68 @@ function BendLayer(props: {
           data-drawsmith-bend-index={m.index}
           cx={m.x}
           cy={m.y}
+          data-drawsmith-bend-set={m.set || undefined}
           r={(m.middle ? BEND_MIDDLE : BEND) / 2 / zoom}
-          fill='var(--drawsmith-selection)'
+          fill={
+            m.middle || m.set
+              ? 'var(--drawsmith-selection)'
+              : 'var(--drawsmith-surface)'
+          }
           fillOpacity={m.middle ? 0.8 : 1}
-          stroke='var(--drawsmith-surface)'
+          stroke={
+            m.middle || m.set
+              ? 'var(--drawsmith-surface)'
+              : 'var(--drawsmith-selection)'
+          }
           strokeWidth={1.5}
           vectorEffect='non-scaling-stroke'
         />
       ))}
+    </g>
+  );
+}
+
+/** Side of the mark at a label placed by hand, in screen pixels. */
+const LABEL_MARK = 7;
+
+/** A small diamond in the selection colour on the top corner of a label
+ *  placed by hand, clear of its words, and while it is dragged a dashed box where its automatic spot
+ *  is, filled faintly while the label is on it (a drop there gives it
+ *  back). */
+function LabelPlaceLayer(props: {
+  mark: LabelPlaceMark;
+  zoom: number;
+}): ReactElement {
+  const { mark, zoom } = props;
+  const r = LABEL_MARK / 2 / zoom;
+  const x = mark.box.x + mark.box.w;
+  const y = mark.box.y;
+  return (
+    <g className='drawsmith-label-place'>
+      {mark.auto ? (
+        <rect
+          data-drawsmith-label-place='automatic'
+          x={mark.auto.x}
+          y={mark.auto.y}
+          width={mark.auto.w}
+          height={mark.auto.h}
+          rx={2 / zoom}
+          fill='var(--drawsmith-selection)'
+          fillOpacity={mark.onAuto ? 0.16 : 0}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={STROKE}
+          strokeDasharray='3 3'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      <path
+        data-drawsmith-label-place='set'
+        d={`M${x},${y - r} L${x + r},${y} L${x},${y + r} L${x - r},${y} Z`}
+        fill='var(--drawsmith-selection)'
+        stroke='var(--drawsmith-surface)'
+        strokeWidth={1.5}
+        vectorEffect='non-scaling-stroke'
+      />
     </g>
   );
 }
@@ -589,22 +651,133 @@ function ConnectLayer(props: {
           vectorEffect='non-scaling-stroke'
         />
       ))}
+      {connect.slide ? (
+        <g className='drawsmith-slide'>
+          {connect.slide.ticks.map(t => {
+            const flat =
+              connect.slide?.side === 'top' || connect.slide?.side === 'bottom';
+            const half = (t.active ? SLIDE_TICK * 1.4 : SLIDE_TICK) / zoom;
+            return (
+              <line
+                key={`${t.x} ${t.y}`}
+                data-drawsmith-slide-tick={t.active ? 'active' : 'idle'}
+                x1={flat ? t.x : t.x - half}
+                y1={flat ? t.y - half : t.y}
+                x2={flat ? t.x : t.x + half}
+                y2={flat ? t.y + half : t.y}
+                stroke='var(--drawsmith-selection)'
+                strokeWidth={t.active ? 2.5 : 1.5}
+                strokeLinecap='round'
+                vectorEffect='non-scaling-stroke'
+              />
+            );
+          })}
+        </g>
+      ) : null}
       {connect.ends.map(m => (
-        <rect
-          key={m.end}
-          data-drawsmith-end={m.end}
-          x={m.x - r}
-          y={m.y - r}
-          width={2 * r}
-          height={2 * r}
-          rx={1.5 / zoom}
-          fill='var(--drawsmith-surface)'
-          stroke='var(--drawsmith-selection)'
-          strokeWidth={1.5}
-          vectorEffect='non-scaling-stroke'
-        />
+        <EndMark key={m.end} handle={m} zoom={zoom} />
       ))}
     </g>
+  );
+}
+
+/** Half the length of a mark along a side an end slides on, and of the
+ *  bar and the mark that show how an end is held, in screen pixels. */
+const SLIDE_TICK = 7;
+const SIDE_BAR = 9;
+const PLACE_TICK = 9;
+
+/** The way out of each side. */
+const OUTWARD: Readonly<Record<string, { x: number; y: number }>> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
+
+/** A handle at an end of the selected edge, showing how the end is held:
+ *  hollow when automatic; with a bar along its side when on a side; filled,
+ *  with a mark into the node at its place, when fixed. */
+function EndMark(props: { handle: EndHandle; zoom: number }): ReactElement {
+  const { handle: m, zoom } = props;
+  const r = HANDLE / 2 / zoom;
+  const out = m.side ? OUTWARD[m.side] : undefined;
+  const fixed = m.setting === 'fixed';
+  return (
+    <g>
+      {out && m.setting === 'side' ? (
+        <line
+          className='drawsmith-end-side'
+          x1={m.x - (out.y * SIDE_BAR) / zoom}
+          y1={m.y - (out.x * SIDE_BAR) / zoom}
+          x2={m.x + (out.y * SIDE_BAR) / zoom}
+          y2={m.y + (out.x * SIDE_BAR) / zoom}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={3}
+          strokeLinecap='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      {out && fixed ? (
+        <line
+          className='drawsmith-end-tick'
+          x1={m.x}
+          y1={m.y}
+          x2={m.x - (out.x * PLACE_TICK) / zoom}
+          y2={m.y - (out.y * PLACE_TICK) / zoom}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={2}
+          strokeLinecap='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      <rect
+        data-drawsmith-end={m.end}
+        data-drawsmith-end-setting={m.setting}
+        x={m.x - r}
+        y={m.y - r}
+        width={2 * r}
+        height={2 * r}
+        rx={1.5 / zoom}
+        fill={fixed ? 'var(--drawsmith-selection)' : 'var(--drawsmith-surface)'}
+        stroke={
+          fixed ? 'var(--drawsmith-surface)' : 'var(--drawsmith-selection)'
+        }
+        strokeWidth={1.5}
+        vectorEffect='non-scaling-stroke'
+      />
+    </g>
+  );
+}
+
+/** Room between the pointer and its hint, and the hint's text size, in
+ *  screen pixels. */
+const HINT_GAP = 14;
+const HINT_SIZE = 12;
+
+/** The words near the pointer over a handle: what it is, and its way
+ *  back in the muted ink, on one still line with a halo of the surface
+ *  colour so it reads over the drawing. */
+function Hint(props: { hint: PointerHint; zoom: number }): ReactElement {
+  const { hint, zoom } = props;
+  return (
+    <text
+      className='drawsmith-hint'
+      x={hint.x + HINT_GAP / zoom}
+      y={hint.y - HINT_GAP / zoom}
+      fontSize={HINT_SIZE / zoom}
+      fontFamily='var(--drawsmith-font)'
+      fill='var(--drawsmith-ink)'
+      stroke='var(--drawsmith-surface)'
+      strokeWidth={4 / zoom}
+      paintOrder='stroke'
+      unicodeBidi='plaintext'
+    >
+      <tspan>{hint.text}</tspan>
+      {hint.back ? (
+        <tspan fill='var(--drawsmith-muted)'>{` · ${hint.back}`}</tspan>
+      ) : null}
+    </text>
   );
 }
 

@@ -11,7 +11,7 @@ import {
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
-import { BarButton } from '@/components/editor/bar-button';
+import { BarButton, type BarButtonProps } from '@/components/editor/bar-button';
 import {
   type ShapeCategoryName,
   useEditorLabels,
@@ -21,8 +21,10 @@ import { ConnectManyIcon } from '@/components/icons/connect-many';
 import { ConnectorIcon } from '@/components/icons/connector';
 import { FrameIcon } from '@/components/icons/frame';
 import { MoreIcon } from '@/components/icons/more';
+import { PanIcon } from '@/components/icons/pan';
 import { SearchIcon } from '@/components/icons/search';
 import { SelectIcon } from '@/components/icons/select';
+import { TextIcon } from '@/components/icons/text';
 import {
   Popover,
   PopoverContent,
@@ -104,6 +106,8 @@ export interface RailItemProps {
   /** Its name, read out and shown in the tooltip. */
   label: string;
   icon: React.ReactNode;
+  /** The key that arms it, shown in the tooltip. */
+  shortcut?: BarButtonProps['shortcut'];
   className?: string;
   [data: `data-${string}`]: string | undefined;
 }
@@ -135,6 +139,7 @@ export function RailItem({
   spec,
   label,
   icon,
+  shortcut,
   className,
   ...data
 }: RailItemProps): React.JSX.Element {
@@ -151,6 +156,7 @@ export function RailItem({
       data-armed={armed ? '' : undefined}
       className={cn('h-9 w-[38px] touch-none', className)}
       icon={icon}
+      shortcut={shortcut}
       enabled={!readOnly}
       {...data}
       {...(readOnly ? {} : handlers)}
@@ -174,6 +180,7 @@ function RailShape({
     <RailItem
       spec={specOf(shape)}
       label={shape.label}
+      shortcut={shape.shortcut}
       data-shape={shape.name}
       icon={
         render?.(shape, { place: 'rail', armed, active: false }) ?? (
@@ -184,9 +191,11 @@ function RailShape({
   );
 }
 
-/** One tool, pressed while it is the tool in force. Pressing a connect
- *  tool that is on gives the pointer back to select. The connect tools are
- *  off while the editor keeps a person from connecting. */
+/** One tool, pressed while it is the tool in force, with its key in the
+ *  tooltip. Pressing a tool that is on gives the pointer back to select.
+ *  A tool is off while the editor keeps a person from using it: the
+ *  connect tools while connecting is not allowed, the text tool while text
+ *  may not be added or edited, or in a sequence diagram or a mind map. */
 function RailTool({
   name,
   icon,
@@ -195,7 +204,6 @@ function RailTool({
   icon: React.ReactNode;
 }): React.JSX.Element | null {
   const { tool, setTool, tools } = useTool();
-  const { connect } = useAbilities();
   const info = tools.find(t => t.name === name);
   if (!info) return null;
   const on = tool === name;
@@ -207,7 +215,8 @@ function RailTool({
       pressed={on}
       className='h-9 w-[38px]'
       icon={icon}
-      enabled={name === 'select' || connect}
+      shortcut={info.shortcut}
+      enabled={info.enabled}
       onClick={() => setTool(on && name !== 'select' ? 'select' : name)}
     />
   );
@@ -533,6 +542,8 @@ export function ToolRail({
       {...props}
     >
       <RailTool name='select' icon={<SelectIcon />} />
+      <RailTool name='pan' icon={<PanIcon />} />
+      <RailTool name='text' icon={<TextIcon />} />
       <ToolbarSeparator />
       {/* biome-ignore lint/a11y/useSemanticElements: buttons grouped in a toolbar */}
       <div

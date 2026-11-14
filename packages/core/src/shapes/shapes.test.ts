@@ -211,12 +211,17 @@ const EARLIER = withCorners(shapeRegistry(), {
   fine: 1.5,
 });
 
+/** Shapes added since the earlier renderer, which never drew them: the
+ *  scene's goldens hold how they are drawn. */
+const LATER: readonly string[] = ['text'];
+const EARLIER_SHAPES = BUILTIN_SHAPES.filter(s => !LATER.includes(s));
+
 describe('the golden comparison', () => {
-  it('covers every built-in shape', () => {
-    expect(Object.keys(GOLDEN).sort()).toEqual([...BUILTIN_SHAPES].sort());
+  it('covers every built-in shape the earlier renderer drew', () => {
+    expect(Object.keys(GOLDEN).sort()).toEqual([...EARLIER_SHAPES].sort());
   });
 
-  it.each(BUILTIN_SHAPES)('%s matches the earlier renderer', name => {
+  it.each(EARLIER_SHAPES)('%s matches the earlier renderer', name => {
     const g = GOLDEN[name];
     if (!g) throw new Error(`no golden for ${name}`);
     const def = EARLIER.get(name);

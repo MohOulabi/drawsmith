@@ -21,8 +21,7 @@
    round it is (or it is at the top and no frame is joined). */
 
 import { layerSpacing } from '../layout/spacing';
-import { backdropIds, isSequenceDoc } from '../model/backdrop';
-import { layoutOf } from '../model/layout-of';
+import { backdropIds } from '../model/backdrop';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -34,7 +33,13 @@ import type {
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
 import { kindEnds } from './elements';
 import type { Box } from './geometry';
-import { ancestors, childrenOf, isLocked, lookup } from './model';
+import {
+  ancestors,
+  childrenOf,
+  isLocked,
+  lookup,
+  placesByPosition,
+} from './model';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -237,7 +242,7 @@ export function connectedNodePlan(
   const found = lookup(doc, id);
   if (found?.kind !== 'node' || found.el.hidden || isLocked(ctx, id))
     return null;
-  if (isSequenceDoc(doc) || layoutOf(doc) === 'radial') return null;
+  if (!placesByPosition(doc)) return null;
   const source = boxOf(doc, args.boxes, id);
   if (!source) return null;
   const src = found.el;

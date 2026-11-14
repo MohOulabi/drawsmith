@@ -14,3 +14,9 @@ export { type EndPoint, fixedEnd } from './end-point';
 export { endRuns } from './ends';
 export { frameInsets, frameMinWidth } from './frames';
 export type { RoutingBoxes, RoutingOptions, RoutingSizes } from './input';
+export {
+  type LabelPlace,
+  labelCentre,
+  labelPlaceAt,
+} from './label-place';
+export { routingOf } from './routing-of';

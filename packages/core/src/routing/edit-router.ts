@@ -29,6 +29,7 @@ import {
   type Obstacle,
   type Router,
 } from '../router';
+import { busesOf, type EdgeBuses } from './bus';
 import {
   DocRouting,
   foldsOf,
@@ -186,9 +187,10 @@ function keptOf(
   r: DocRouting,
   drawn: DrawnRoutes,
   margin: number
-): { kept: Map<Id, EdgePath>; relabel: Set<Id> } {
+): { kept: Map<Id, EdgePath>; relabel: Set<Id>; replaced: Set<Id> } {
   const kept = new Map<Id, EdgePath>();
   const relabel = new Set<Id>();
+  const replaced = new Set<Id>();
   const was = new Map<Id, Rect>();
   for (const b of drawn.boxes.nodes) was.set(b.id, b);
   for (const b of drawn.boxes.groups) was.set(b.id, b);
@@ -218,6 +220,12 @@ function keptOf(
     }
   const paths = new Map(drawn.paths.map(p => [p.id, p]));
   const edges = new Map(drawn.doc.edges.map(e => [e.id, e]));
+  // A line whose bus gained or lost a member is drawn again with it.
+  const busesWas = busesOf(drawn.doc, r.shapes, fold);
+  const members: [Map<string, string>, Map<string, string>] = [
+    busMembers(busesWas),
+    busMembers(r.buses),
+  ];
   for (const e of r.edges) {
     const path = paths.get(e.id);
     const o = edges.get(e.id);
@@ -235,6 +243,7 @@ function keptOf(
       SHAPING.some(k => !ENDS.includes(k) && o[k] !== e[k]) ||
       o.style?.strokeWidth !== e.style?.strokeWidth ||
       routingOf(drawn.doc, o) !== routingOf(r.doc, e) ||
+      !sameBuses(busesWas, r.buses, members, e.id) ||
       !samePoints(o.waypoints, e.waypoints) ||
       !sameRect(was.get(e.from), r.boxes.get(e.from)) ||
       !sameRect(was.get(e.to), r.boxes.get(e.to)) ||
@@ -252,8 +261,40 @@ function keptOf(
       !sameSize(path.toLabel, l?.toLabel)
     )
       relabel.add(e.id);
+    // A label given a place by hand, or given back, goes where that says,
+    // not where it was.
+    if (o.labelAt !== e.labelAt || o.labelOffset !== e.labelOffset) {
+      relabel.add(e.id);
+      replaced.add(e.id);
+    }
   }
-  return { kept, relabel };
+  return { kept, relabel, replaced };
+}
+
+/** Each bus's members, by name, as one string. */
+function busMembers(buses: ReadonlyMap<Id, EdgeBuses>): Map<string, string> {
+  const lists = new Map<string, Id[]>();
+  for (const [id, b] of buses)
+    for (const name of [b.from, b.to])
+      if (name !== undefined) lists.set(name, [...(lists.get(name) ?? []), id]);
+  return new Map([...lists].map(([k, v]) => [k, v.sort().join('\n')]));
+}
+
+/** Whether a line's ends ride the same buses, with the same members, in
+ *  two readings of a document. */
+function sameBuses(
+  was: ReadonlyMap<Id, EdgeBuses>,
+  now: ReadonlyMap<Id, EdgeBuses>,
+  members: [Map<string, string>, Map<string, string>],
+  id: Id
+): boolean {
+  const a = was.get(id);
+  const b = now.get(id);
+  if (a?.from !== b?.from || a?.to !== b?.to) return false;
+  for (const name of [a?.from, a?.to])
+    if (name !== undefined && members[0].get(name) !== members[1].get(name))
+      return false;
+  return true;
 }
 
 /** Options for `createEditRouter`: routing's own, and the routes a
@@ -281,9 +322,13 @@ export function createEditRouter(
   const { drawn, ...routing } = options;
   const r = new DocRouting(doc, boxes, sizes, routing);
   const input = r.input();
-  const { kept, relabel } = drawn
+  const { kept, relabel, replaced } = drawn
     ? keptOf(r, drawn, (r.options.margin ?? 12) - 0.5)
-    : { kept: new Map<Id, EdgePath>(), relabel: new Set<Id>() };
+    : {
+        kept: new Map<Id, EdgePath>(),
+        relabel: new Set<Id>(),
+        replaced: new Set<Id>(),
+      };
   for (const req of input.edges) {
     const path = kept.get(req.id);
     if (path) req.route = path.points.map(p => ({ x: p.x, y: p.y }));
@@ -363,7 +408,7 @@ export function createEditRouter(
     const keep = new Map<Id, Point>();
     for (const id of again) {
       const c = centre(current.get(id)?.label);
-      if (c && place.has(id)) keep.set(id, c);
+      if (c && place.has(id) && !replaced.has(id)) keep.set(id, c);
     }
     // A line reshaped by hand is placed as `labelled` placed it while it
     // was dragged: from its label's centre before, with no slots, which
@@ -379,7 +424,7 @@ export function createEditRouter(
         onLine.add(id);
       }
     for (const id of place)
-      if (!keep.has(id)) {
+      if (!keep.has(id) && !replaced.has(id)) {
         const c = centre(current.get(id)?.label);
         if (c) {
           keep.set(id, c);
@@ -484,6 +529,7 @@ export function createEditRouter(
     },
     commit() {
       router.commit();
+      replaced.clear();
       before.clear();
       shaped.clear();
       carried.clear();

@@ -121,6 +121,21 @@ export function settingsOf(node: DiagramNode): Settings {
   return { ...out, ...metaOf(node).settings };
 }
 
+/** The name a new step of a kind starts with: the kind's own (`base`),
+ *  numbered from 2 when a step of that name is there already. */
+export function stepName(
+  base: string,
+  taken: readonly (string | undefined)[],
+  number: (n: number) => string = String
+): string {
+  const names = new Set(taken);
+  if (!names.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const name = `${base} ${number(n)}`;
+    if (!names.has(name)) return name;
+  }
+}
+
 /** A new step's node, as the rail places it. */
 export function newStep(kind: Kind, label: string): Omit<DiagramNode, 'id'> {
   return {

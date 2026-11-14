@@ -963,6 +963,7 @@
         }
       ],
       "registryDependencies": [
+        "@lineweight/button",
         "@lineweight/colour",
         "@lineweight/colour-picker",
         "@lineweight/dropdown-menu",

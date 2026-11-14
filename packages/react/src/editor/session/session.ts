@@ -61,6 +61,7 @@ import {
   type MovedBox,
   moveBy,
   type Op,
+  placesByPosition,
   policyAllows,
   policyRefusal,
   type ReplaceOp,
@@ -115,7 +116,13 @@ import {
   type ViewportController,
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
-import { carryPath, labeled, straightPath, throughPath } from './carry';
+import {
+  carryPath,
+  labeled,
+  straightPath,
+  throughPath,
+  withSetLabel,
+} from './carry';
 import {
   type ConnectedAsk,
   createConnectedNodes,
@@ -133,13 +140,21 @@ import {
   type SessionGesture,
   type Target,
 } from './gestures';
+import { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
 import { frameUnder } from './gestures/drop';
 import { createMarquee } from './gestures/marquee';
-import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
+import { PAN_TOOL } from './gestures/pan';
+import {
+  isPlace,
+  type NodeSpec,
+  PLACE_TOOL,
+  type PlaceControls,
+} from './gestures/place';
 import { leastSize } from './gestures/resize';
-import { isTextEdit, type TextGesture } from './gestures/text';
+import { isTextEdit, TEXT_TOOL, type TextGesture } from './gestures/text';
 import { edgeRouting } from './gestures/waypoints';
 import { type Glide, planGlide } from './glide';
+import { hintAt, hintKey } from './hints';
 import type { EditorAction, SessionKeymap } from './keymap';
 import {
   EMPTY_OVERLAY,
@@ -226,6 +241,25 @@ export interface ContextMenuRequest {
    *  menu can open beside what it acts on instead of over it. Absent for
    *  a pointer, and when nothing drawn is selected. */
   readonly anchor?: Rect;
+}
+
+/**
+ * A double click, or a double tap, on empty canvas or a drawn frame's
+ * body, which no gesture took: for a host to answer, as the design
+ * system's editor does by placing a node there. Raised only with the
+ * select tool, in a diagram whose nodes are placed where they are drawn
+ * (not a sequence diagram or a mind map), and only while someone listens.
+ */
+export interface DoubleClickRequest {
+  /** Where it was on screen, in client pixels. */
+  readonly client: Point;
+  /** The same point in canvas units. */
+  readonly at: Point;
+  /** The innermost drawn frame whose body it was on; absent on open
+   *  canvas. */
+  readonly frame?: Id;
+  /** A mouse or pen, or a finger. */
+  readonly input: 'pointer' | 'touch';
 }
 
 /** Whether there is anything to show yet. */
@@ -326,6 +360,11 @@ export interface EditorSession {
    *  listens, a right click is the editor's and the browser's own menu
    *  stays shut; with nobody listening, it is the browser's. */
   onContextMenu(listener: (request: ContextMenuRequest) => void): () => void;
+  /** Calls `listener` with each double click (or double tap) on empty
+   *  canvas that no gesture took. While anyone listens it is raised and
+   *  the browser's own reading of it is kept from the page; with nobody
+   *  listening, such a double click does what it did before. */
+  onDoubleClick(listener: (request: DoubleClickRequest) => void): () => void;
   /** The node asked for where a new line was dropped on empty canvas,
    *  and not answered yet, or null. */
   getNewNodeRequest(): NewNodeRequest | null;
@@ -744,6 +783,7 @@ export function createEditor(
   let labels: Labels = options.labels ?? DEFAULT_LABELS;
   let menu: ContextMenuRequest | null = null;
   const menuListeners = new Set<(request: ContextMenuRequest) => void>();
+  const doubleListeners = new Set<(request: DoubleClickRequest) => void>();
   let pointerType: PointerKind = 'mouse';
   /** Fingers down on the canvas, by pointer id, in client pixels. */
   const touches = new Map<number, Point>();
@@ -772,6 +812,10 @@ export function createEditor(
   let hover: Id | null = null;
   let hoverTarget: Target | null = null;
   let hoverPending: Point | null = null;
+  /** Where the pointer was when it came onto the handle under it, which
+   *  the hint is drawn by, and which handle that was. */
+  let hintPoint: Point | null = null;
+  let hintFor = '';
   let cursor = '';
   /** Items whose scene records must be built again. */
   const dirty = new Set<Id>();
@@ -841,11 +885,15 @@ export function createEditor(
     }
     const { selection, entered } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
+    const hint =
+      press || !hintFor
+        ? null
+        : hintAt(store.getState().doc, hoverTarget, hintPoint, labels);
     const next = overlayOf(
       picture,
       selection,
       hover,
-      { ...parts, focus: walkAt, entered },
+      { ...parts, focus: walkAt, entered, hint },
       viewport.get().zoom
     );
     if (sameOverlay(next, overlay)) return false;
@@ -959,7 +1007,13 @@ export function createEditor(
       announcement = text;
       notify();
     },
-    bound: e => keymap(e) !== null || keymap.find?.(e) != null,
+    bound(e) {
+      const action = keymap(e);
+      // A tool's key types into the one selected node instead, as typing
+      // there always has.
+      if (action?.type === 'tool' && textGesture.types()) return false;
+      return action !== null || keymap.find?.(e) != null;
+    },
     labels: () => labels,
     toCanvas: (x, y) => viewport.toCanvas(x, y),
     openContextMenu: (input, source) => openMenu(input, source),
@@ -974,11 +1028,33 @@ export function createEditor(
       const path = r.paths().find(e => e.id === id);
       return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
     },
-    drawPaths(paths) {
+    drawPaths(paths, labelsAsGiven) {
       if (!picture) return;
-      const r = ensureRouter();
+      const r = labelsAsGiven ? null : ensureRouter();
       takePaths(r ? paths.map(p => r.labelled(p.id, p.points) ?? p) : paths);
       flush();
+    },
+    labelAfter(doc, id) {
+      const p = picture;
+      if (!p) return null;
+      if (!p.editable || !routed || p.geometry.edges.length > limit) {
+        // Nothing is routed: a label given back sits in the middle of its
+        // line, as a line drawn here afresh has it.
+        const path = p.edge(id);
+        const size = p.measured.sizes.edgeLabels.find(l => l.id === id)?.label;
+        return (path && labeled(path, size).label) ?? null;
+      }
+      // As `keepRoutes` will draw it.
+      const shown = memory.recall(doc) ?? { doc: p.doc, geometry: p.geometry };
+      const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
+        shapes,
+        drawn: {
+          doc: shown.doc,
+          boxes: shown.geometry,
+          paths: shown.geometry.edges,
+        },
+      });
+      return r.paths().find(e => e.id === id)?.label ?? null;
     },
     canConnect: () => store.getState().policy.canConnect,
     allows: ability => policyAllows(store.getState().policy, ability),
@@ -991,6 +1067,7 @@ export function createEditor(
         closed
       ),
     openField: id => textGesture.open(id),
+    addWithField: (node, at) => textGesture.add(node, at),
   };
 
   /** Says once, in the status region, that the step just taken sent
@@ -1402,6 +1479,22 @@ export function createEditor(
         };
       edges.push(path);
     }
+    // Labels set by hand go where every drawer puts them on the line as
+    // it is now.
+    // One given back since sits in the middle of its line, as a line
+    // drawn afresh here has it.
+    const byId = new Map(doc.edges.map(e => [e.id, e]));
+    const wasSet = new Set(
+      before?.doc.edges.filter(e => e.labelAt !== undefined).map(e => e.id)
+    );
+    for (let i = 0; i < edges.length; i++) {
+      const path = edges[i] as EdgePath;
+      const e = byId.get(path.id);
+      if (e?.labelAt !== undefined)
+        edges[i] = withSetLabel(path, doc, e, nodes);
+      else if (wasSet.has(path.id))
+        edges[i] = labeled(path, labels.get(path.id)?.label);
+    }
     const g = { nodes, groups, edges };
     return { ...g, bounds: boundsOf(g) };
   }
@@ -1546,6 +1639,7 @@ export function createEditor(
     notify();
     warmUp();
     connected.shown();
+    for (const g of gestures) g.shown?.();
   }
 
   /** Gives the viewport the picture's bounds. Only the first picture of a
@@ -1814,7 +1908,14 @@ export function createEditor(
         a,
         b
       );
-      out.push(labeled(path, labels.find(l => l.id === e.id)?.label));
+      out.push(
+        withSetLabel(
+          labeled(path, labels.find(l => l.id === e.id)?.label),
+          p.doc,
+          e,
+          p.geometry.nodes
+        )
+      );
     }
     return out;
   }
@@ -1945,8 +2046,18 @@ export function createEditor(
       flush();
     }
     if (hoverPending && !press) {
-      const t = targetAt(hoverPending);
-      for (const g of gestures) g.hover?.(hoverPending, t);
+      // The pan tool takes every press, so nothing under the pointer is
+      // shown as something a press would take.
+      const panning = tool === PAN_TOOL;
+      const t: Target = panning ? { kind: 'empty' } : targetAt(hoverPending);
+      for (const g of gestures)
+        g.hover?.(panning ? null : hoverPending, panning ? null : t);
+      const key = hintKey(t);
+      const hinted = key !== hintFor;
+      if (hinted) {
+        hintFor = key;
+        hintPoint = hoverPending;
+      }
       hoverPending = null;
       hoverTarget = t;
       // A frame's body shows the frame as what a click there would take.
@@ -1957,7 +2068,7 @@ export function createEditor(
             ? (t.frame ?? null)
             : null;
       refreshCursor();
-      if (id !== hover) {
+      if (id !== hover || hinted) {
         hover = id;
         if (refreshOverlay()) notify();
       }
@@ -2293,7 +2404,7 @@ export function createEditor(
     )
       return;
     lastTap = null;
-    doubleAt({ ...input, target: targetAt(input.at), tool });
+    doubleAt({ ...input, target: targetAt(input.at), tool }, 'touch');
   }
 
   function onPressKey(e: KeyboardEvent): void {
@@ -2315,8 +2426,9 @@ export function createEditor(
     hoverPending = null;
     hoverTarget = null;
     refreshCursor();
-    if (hover !== null) {
+    if (hover !== null || hintFor) {
       hover = null;
+      hintFor = '';
       if (refreshOverlay()) notify();
     }
   }
@@ -2330,10 +2442,33 @@ export function createEditor(
       e.preventDefault();
   }
 
-  function doubleAt(input: PressInput): boolean {
+  function doubleAt(
+    input: PressInput,
+    source: 'pointer' | 'touch' = 'pointer'
+  ): boolean {
     if (!picture) return false;
     tidyNow();
-    return gestures.some(g => g.doubleClick?.(input));
+    if (gestures.some(g => g.doubleClick?.(input))) return true;
+    return askDoubleClick(input, source);
+  }
+
+  /** Tells whoever listens of a double click on empty canvas that no
+   *  gesture took; false, and nothing is told, when nobody listens. */
+  function askDoubleClick(
+    input: PressInput,
+    source: 'pointer' | 'touch'
+  ): boolean {
+    const t = input.target;
+    if (doubleListeners.size === 0 || t.kind !== 'empty') return false;
+    if (input.tool !== 'select' || !picture?.editable) return false;
+    const request: DoubleClickRequest = {
+      client: input.client,
+      at: input.at,
+      ...(t.frame === undefined ? {} : { frame: t.frame }),
+      input: source,
+    };
+    for (const fn of [...doubleListeners]) fn(request);
+    return true;
   }
 
   // Context menus.
@@ -2650,6 +2785,8 @@ export function createEditor(
         return keyMenu();
       case 'fitSelection':
         return fitSelection();
+      case 'tool':
+        return chooseTool(action.tool, action.node);
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
@@ -3022,6 +3159,31 @@ export function createEditor(
   /** Listeners for the host's own actions, by name. */
   const hostListeners = new Map<string, Set<() => unknown>>();
 
+  /** Chooses a tool as a key does: only one the policy and the diagram
+   *  let a person use, and an armed shape for the place tool. */
+  function chooseTool(next: string, node?: NodeSpec): boolean {
+    if (press || destroyed) return false;
+    const { policy, doc } = store.getState();
+    if (next === PLACE_TOOL) {
+      if (!node || policy.readOnly) return false;
+      placing.arm(node);
+      return true;
+    }
+    if (
+      next === TEXT_TOOL &&
+      (!policyAllows(policy, 'editText') || !placesByPosition(doc))
+    )
+      return false;
+    if (
+      (next === CONNECT_TOOL || next === CONNECT_MANY_TOOL) &&
+      !policyAllows(policy, 'connect')
+    )
+      return false;
+    placing.cancel();
+    setTool(next);
+    return true;
+  }
+
   function setTool(next: string): void {
     if (next === tool || destroyed) return;
     tool = next;
@@ -3155,6 +3317,7 @@ export function createEditor(
       picture = null;
       menu = null;
       menuListeners.clear();
+      doubleListeners.clear();
     },
     get shapes() {
       return shapes;
@@ -3232,6 +3395,12 @@ export function createEditor(
       menuListeners.add(listener);
       return () => {
         menuListeners.delete(listener);
+      };
+    },
+    onDoubleClick(listener) {
+      doubleListeners.add(listener);
+      return () => {
+        doubleListeners.delete(listener);
       };
     },
     getNewNodeRequest: () => connected.get(),

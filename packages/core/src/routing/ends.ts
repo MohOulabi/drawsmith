@@ -10,6 +10,7 @@
 import type { Rect } from '../geometry/types';
 import {
   type ArrowHead,
+  type DiagramDoc,
   type DiagramEdge,
   type DiagramNode,
   SIDES,
@@ -18,6 +19,7 @@ import {
 import { headHalfWidth, headLength, headOutline } from '../shapes/heads';
 import { resolvePort, shapePorts } from '../shapes/ports';
 import type { ShapeRegistry } from '../shapes/registry';
+import { routingOf } from './routing-of';
 
 /** The stroke the scene draws edges with when the edge names none. */
 export const DEFAULT_STROKE = 1.6;
@@ -127,4 +129,68 @@ export function anchorOf(
 /** Whether a port name is one of the four sides. */
 export function isSide(port: string | undefined): port is Side {
   return port !== undefined && (SIDES as readonly string[]).includes(port);
+}
+
+/** The heads whose ends at one point of a node ride a bus as tree heads:
+ *  a class diagram's generalisation and realisation, aggregation and
+ *  composition. */
+export const BUS_HEADS: readonly ArrowHead[] = [
+  'triangle',
+  'diamond',
+  'diamondFilled',
+];
+
+/**
+ * The name of the bus an end of `edge` may ride, from the document alone,
+ * or undefined when it rides none: ends with the same name are drawn as
+ * one line from their shared point until each turns off to its own end.
+ * An end may ride one when it is at a point its document names (the
+ * middle of a side with no place, a named port of its shape, or a place
+ * on a side) and it is the tail of an arrow (no head, with one at the
+ * other end), a tree head (`BUS_HEADS`), or a parent's `from` end in an
+ * org chart whose lines draw no head. Ends of one name also agree in
+ * dash, stroke width and how the line is drawn; colour is not read. An
+ * end with an end label there, a line bent by hand, a hidden line, a
+ * message, a self-loop and an end on a group never ride one. Whether a
+ * name has two ends that may ride it, and the rule for two lines to the
+ * same far node, are `busesOf`'s.
+ */
+export function busKey(
+  edge: DiagramEdge,
+  end: 'from' | 'to',
+  doc: DiagramDoc,
+  shapes: ShapeRegistry
+): string | undefined {
+  if (edge.hidden || edge.variant === 'message' || edge.from === edge.to)
+    return undefined;
+  if (edge.waypoints && edge.waypoints.length > 0) return undefined;
+  if ((end === 'from' ? edge.fromLabel : edge.toLabel) !== undefined)
+    return undefined;
+  const id = end === 'from' ? edge.from : edge.to;
+  const node = doc.nodes.find(n => n.id === id);
+  if (!node || node.hidden) return undefined;
+  const port = end === 'from' ? edge.fromPort : edge.toPort;
+  if (port === undefined) return undefined;
+  const at = end === 'from' ? edge.fromAt : edge.toAt;
+  let point: string;
+  if (isSide(port)) point = at === undefined ? port : `${port}@${at}`;
+  else if (portSide(shapes, node, port) !== undefined) point = `:${port}`;
+  else return undefined;
+  const heads = headsOf(edge);
+  const own = heads[end];
+  const other = heads[end === 'from' ? 'to' : 'from'];
+  let kind: string;
+  if (own === 'none' && other !== 'none') kind = 'tail';
+  else if (BUS_HEADS.includes(own)) kind = own;
+  else if (
+    doc.kind === 'org' &&
+    end === 'from' &&
+    own === 'none' &&
+    other === 'none'
+  )
+    kind = 'parent';
+  else return undefined;
+  const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
+  const dash = edge.dash === true ? 'dash' : 'line';
+  return `${id}\n${point}\n${kind}\n${dash}\n${stroke}\n${routingOf(doc, edge)}`;
 }

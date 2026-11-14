@@ -70,7 +70,7 @@ bun run --cwd examples/next-app dev     # http://localhost:3143, drawn on the se
 bun run --cwd examples/workflow dev     # http://localhost:3145, a small workflow builder
 ```
 
-The Vite example has four pages: the viewer (`/`), an editor whose controls are built from the hooks (`/edit.html`), nodes drawn with the page's own components (`/custom.html`), and the looks of the drawing side by side (`/looks.html`). Lineweight's complete editor is on the gallery's editor page (`bun run --cwd examples/lineweight dev`, then `/editor.html`). The workflow example builds a small workflow tool on the Lineweight editor: steps as the host's own shapes and cards, which connections are allowed, and a simulated run shown live with marks; `bun run --cwd examples/workflow check` drives it in headless Chrome.
+The Vite example has four pages: the viewer (`/`), an editor whose controls are built from the hooks (`/edit.html`), nodes drawn with the page's own components (`/custom.html`), and the looks of the drawing side by side (`/looks.html`). Lineweight's complete editor is on the gallery's editor page (`bun run --cwd examples/lineweight dev`, then `/editor.html`). The workflow example builds a small workflow tool on the Lineweight editor: steps as the host's own shapes and cards, which connections are allowed, and a run by a small runner with a handler per kind of step, shown live with marks; [Run what you drew](examples/workflow/README.md) says how a drawn workflow is run for real, and `bun run --cwd examples/workflow check` drives it in headless Chrome.
 
 ## Outside the browser
 

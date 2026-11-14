@@ -49,6 +49,7 @@ import type {
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
 import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
+import { busesOf, busRuns, type EdgeBuses } from './bus';
 import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
@@ -62,11 +63,12 @@ import {
   headWidth,
   isSide,
 } from './ends';
+import { foldsOf } from './folds';
 import { type LabelPlan, placeLabels } from './labels';
-import { plainEdge } from './plain-route';
+import { type PlainPlaces, plainEdge, plainPlaces } from './plain-route';
 import { routingOf } from './routing-of';
 
-export { routingOf };
+export { foldsOf, routingOf };
 
 /** The boxes of a document's visible parts: a `Geometry`'s nodes and
  *  groups, or boxes made from the document's own positions. */
@@ -133,35 +135,6 @@ function isBox(polys: OutlinePolygon[], box: Rect): boolean {
   );
 }
 
-/** For every node and group inside a collapsed group, the outermost
- *  collapsed group round it. */
-export function foldsOf(doc: DiagramDoc): Map<Id, Id> {
-  const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
-  const out = new Map<Id, Id>();
-  if (!(doc.groups ?? []).some(g => g.collapsed)) return out;
-  const outer = (start: Id | undefined): Id | undefined => {
-    let found: Id | undefined;
-    const seen = new Set<Id>();
-    for (let id = start; id !== undefined && !seen.has(id); ) {
-      seen.add(id);
-      const g = groups.get(id);
-      if (!g) break;
-      if (g.collapsed) found = g.id;
-      id = g.group;
-    }
-    return found;
-  };
-  for (const n of doc.nodes) {
-    const f = outer(n.group);
-    if (f !== undefined) out.set(n.id, f);
-  }
-  for (const g of groups.values()) {
-    const f = outer(g.group);
-    if (f !== undefined) out.set(g.id, f);
-  }
-  return out;
-}
-
 /** An edge with an end moved to the collapsed group it folds into; a
  *  port and a place mean nothing on that box, so they go. */
 function folded(e: DiagramEdge, from: Id, to: Id): DiagramEdge {
@@ -201,6 +174,8 @@ export class DocRouting {
   readonly labels: Map<Id, EdgeLabelSizes>;
   readonly titles: Map<Id, Size>;
   readonly options: RouterOptions;
+  /** The buses the ends of each line ride (`busesOf`). */
+  readonly buses: Map<Id, EdgeBuses>;
   private readonly nodeById: Map<Id, DiagramNode>;
   private readonly outlineOf: OutlineOf;
   private readonly vertical: boolean;
@@ -266,6 +241,7 @@ export class DocRouting {
       if (this.boxes.has(edge.from) && this.boxes.has(edge.to))
         this.edges.push(edge);
     }
+    this.buses = busesOf(doc, this.shapes, fold);
     this.routed = new Set(
       this.edges.filter(e => routingOf(doc, e) === 'orthogonal').map(e => e.id)
     );
@@ -341,6 +317,8 @@ export class DocRouting {
     const port = which === 'from' ? e.fromPort : e.toPort;
     const end: EdgeEnd = { id, run };
     if (width !== undefined) end.width = width;
+    const bus = this.buses.get(e.id)?.[which];
+    if (bus !== undefined) end.bus = bus;
     // Ports are ignored on an end at a group.
     if (!this.nodeById.has(id) || port === undefined) return end;
     const fixed = this.fixed(e, which);
@@ -411,8 +389,20 @@ export class DocRouting {
     };
   }
 
+  /** Where the ends of the plain lines on named sides sit, worked out
+   *  once. */
+  private plainPlaced: PlainPlaces | undefined;
+
   /** The plain line of an edge the router does not route. */
   plain(e: DiagramEdge): EdgePath | undefined {
+    this.plainPlaced ??= plainPlaces(
+      this.doc,
+      this.edges.filter(x => !this.routed.has(x.id)),
+      this.boxes,
+      this.nodeById,
+      this.shapes,
+      this.outlineOf
+    );
     const path = plainEdge(
       e,
       this.boxes,
@@ -421,7 +411,8 @@ export class DocRouting {
       this.vertical,
       this.labels.get(e.id),
       this.nodes,
-      this.outlineOf
+      this.outlineOf,
+      this.plainPlaced
     );
     if (path) path.points = path.points.map(roundPoint);
     return path;
@@ -475,12 +466,15 @@ export class DocRouting {
         id,
         list.map(s => ({ a: roundPoint(s.a), b: roundPoint(s.b) }))
       );
+    const runs = busRuns(this.doc, { edges: paths }, this.shapes);
     const plan: LabelPlan = {
+      ...(runs.size > 0 ? { runs } : {}),
       edges: this.edges,
       nodes: [...this.nodeById.values()],
       labels: middle,
       titles: this.titles,
       slots: roundedSlots,
+      routingOf: e => routingOf(this.doc, e),
       ...(only ? { only } : {}),
       onLine,
       ...(keep ? { keep } : {}),
@@ -525,6 +519,7 @@ export class DocRouting {
         this.doc,
         { nodes: this.nodes, groups: this.frames, edges: paths },
         groups,
+        this.shapes,
         (id, p) => {
           const box = this.boxes.get(id);
           const polys = box && this.outlineOf(id, box);
@@ -569,7 +564,7 @@ export function keepOffFrames(
   const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
   const outlineOf = outlinesFor(nodeById, shapes);
   const boxes = new Map(g.nodes.map(n => [n.id, n]));
-  clearDocOfFrames(doc, g, groups, (id, p) => {
+  clearDocOfFrames(doc, g, groups, shapes, (id, p) => {
     const box = boxes.get(id);
     const polys = box && outlineOf(id, box);
     return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;

@@ -34,7 +34,7 @@ import {
   growToFit,
   holds,
   type Insets,
-  resolvePadding,
+  nodePadding,
 } from './fit';
 import {
   type FontMeasurer,
@@ -578,9 +578,10 @@ function measureNode(
   );
   const theme = ctx.theme.node;
   const own = node.style ?? {};
-  const pad = resolvePadding(own.padding, theme.padding);
+  const pad = nodePadding(def, own.padding, theme.padding);
   if (node.compartments) return measureCompartments(ctx, node, pad);
   const font = fontFor(theme, own);
+  if (def.name === 'text') return measureTextNode(ctx, node, def, font, pad);
   const label = node.label ?? '';
   const start: Size = {
     w: node.w ?? def.size.w,
@@ -699,6 +700,62 @@ function measureNode(
   if (stereotype) out.stereotype = stereotype;
   if (actor) out.figure = 'actor';
   return { size, text: out };
+}
+
+/**
+ * A text element: words on the canvas with no box, sized by them. With no
+ * width of its own it is as wide as its words, wrapping at
+ * `maxLabelWidth`; a width the author set is where its words wrap, never
+ * narrower than its longest word. Its height always follows its lines, so
+ * a height in the document is not read. With no words it keeps the
+ * shape's size, so it can still be found and pressed.
+ */
+function measureTextNode(
+  ctx: Ctx,
+  node: DiagramNode,
+  def: ShapeDefinition,
+  font: TextFont,
+  pad: Insets
+): { size: Size; text: NodeText } {
+  const theme = ctx.theme.node;
+  const label = node.label ?? '';
+  const across = pad.l + pad.r;
+  let widestWord = 0;
+  if (node.w !== undefined)
+    for (const para of label.split(/\r?\n/))
+      for (const unit of breakUnits(para))
+        widestWord = Math.max(
+          widestWord,
+          ctx.measurer.measure(unit.trimEnd(), textStyle(font))
+        );
+  const wrapAt =
+    node.w === undefined
+      ? theme.maxLabelWidth
+      : Math.max(1, Math.ceil(widestWord), node.w - across);
+  const block = text(ctx, label, wrapAt, font, theme.lineHeight);
+  const stereotype = stereotypeBlock(ctx, node);
+  const words = stack(stereotype, block);
+  const min = minSizeOf(def);
+  const empty = label === '' && !stereotype;
+  const w =
+    node.w !== undefined
+      ? Math.max(node.w, Math.ceil(widestWord + across - 0.001), min.w)
+      : empty
+        ? def.size.w
+        : Math.max(min.w, Math.ceil(words.w + across - 0.001));
+  const h = Math.max(
+    min.h,
+    Math.ceil(Math.max(words.h, block.lineHeight) + pad.t + pad.b - 0.001)
+  );
+  const out: NodeText = {
+    id: node.id,
+    shape: def.name,
+    placement: 'inside',
+    label: block,
+    iconRoom: 0,
+  };
+  if (stereotype) out.stereotype = stereotype;
+  return { size: { w, h }, text: out };
 }
 
 /**

@@ -1,22 +1,27 @@
-// Builds the workflow example, serves it, and drives it in headless Chrome:
+// First the unit tests of the runner, the translation into a state
+// machine and the workflow's delete. Then it builds the workflow example,
+// serves it, and drives it in headless Chrome:
 // in each of its four states (Galley and Lampblack, English and Arabic) no
 // console errors, axe clean, contrast, a ring in the hand on every tab
-// stop, and a picture taken mid-run; then, in English and in Arabic, a step
-// added by each of the three ways, an allowed line and every rule's
-// refusal with its reason, a setting changed and undone, the switch in a
-// card working without changing the selection, a run to its end with the
-// log the seed gives and the marks seen on steps and lines, Stop, the
-// problems list, save and open giving the same document, and Auto layout;
-// nothing moving under reduced motion while the states still change, a
-// flowing line held in the theme's still form; an export made mid-run
-// showing the run's state as the canvas does, outside the cards and the
-// labels; a step of the same kind made from an output's point, and the
-// page's own picker of step kinds where a line is dropped on empty canvas;
-// a picture of the workflow, as PNG and as SVG, matching the canvas, cards
-// and all, outside the words, the shapes drawing each kind's icon as its
-// card does; the Mermaid export listing, in English and in Arabic, what it
-// will not keep of the steps; and the frame bar held while a run marks a
-// 200-step workflow.
+// stop, and pictures taken mid-run and at the run's end; then, in English
+// and in Arabic, a step added by each of the three ways, an allowed line
+// and every rule's refusal with its reason, a setting changed and undone,
+// the switch in a card working without changing the selection, a run to
+// its end with the log the seed gives and the marks seen on steps and
+// lines, the same file saved and run by `scripts/run.ts` printing the same
+// log and refused there when it breaks a rule, Stop, the problems list,
+// save and open giving the same document, and Auto layout; a step of the
+// same kind made from an output's point, starting with its kind's name and
+// the focus in its name field, and the page's own picker of step kinds
+// where a line is dropped on empty canvas; the workflow's own delete
+// joining the flow; nothing moving under reduced motion while the states
+// still change, a flowing line held in the theme's still form; an export
+// made mid-run showing the run's state as the canvas does, outside the
+// cards and the labels; a picture of the workflow, as PNG and as SVG,
+// matching the canvas, cards and all, outside the words, the shapes
+// drawing each kind's icon as its card does; the Mermaid export listing,
+// in English and in Arabic, what it will not keep of the steps; and the
+// frame bar held while a run marks a 200-step workflow.
 // Pictures go to the folder given with --pictures (or a temporary one).
 //
 //   bun scripts/check.ts                       (from examples/workflow)
@@ -77,7 +82,9 @@ import {
 } from '../../react-vite/scripts/timing.ts';
 import { WORDS } from '../src/words.ts';
 import { KIND_GLYPHS } from '../src/workflow/glyphs.ts';
-import { planRun } from '../src/workflow/run.ts';
+import { runWorkflow } from '../src/workflow/run.ts';
+import { logLines, START_LINE } from '../src/workflow/run-log.ts';
+import { createSimClock, simulatedHandlers } from '../src/workflow/simulate.ts';
 import { RUN_MARKS } from '../src/workflow/states.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -114,6 +121,19 @@ const stopWatchdog = startWatchdog('workflow check', async () => {
 const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
+
+{
+  const unit = Bun.spawnSync(['bun', 'run', 'test'], { cwd: HERE });
+  const said = `${unit.stdout.toString()}${unit.stderr.toString()}`;
+  check(
+    'the runner, the translation into a state machine and the delete pass their unit tests',
+    unit.exitCode === 0,
+    said
+      .split('\n')
+      .filter(l => /Tests|FAIL|×/.test(l))
+      .join(' | ')
+  );
+}
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 await browser.addInitScript(FRAME_START);
 
@@ -248,6 +268,49 @@ async function load(query: string): Promise<boolean> {
   return ready;
 }
 
+/** The log a run of `d` with `seed` gives, worked out here with the
+ *  page's own runner and handlers on a clock that does not wait. */
+async function expectedLog(d: DiagramDoc, seed: number): Promise<string[]> {
+  const clock = createSimClock(0);
+  const lines = [START_LINE];
+  await runWorkflow(d, simulatedHandlers(seed, clock), {
+    now: clock.now,
+    onEvent: e => lines.push(...logLines(d, e)),
+  }).done;
+  return lines.map(l => `${l.at}:${l.key}:${l.step ?? ''}`);
+}
+
+/** The log in the page's words, a line each: the time, two spaces, and
+ *  what it says, as the run script prints it. */
+const shownWords = (): Promise<string[]> =>
+  evaluate<string[]>(
+    "[...document.querySelectorAll('[data-list=log] li')].map(l => [...l.children].map(c => c.textContent).join('  '))"
+  );
+
+/** Runs the run script on `file` and gives what it printed and its exit
+ *  code. */
+function runScript(file: string, seed: number, lang: string) {
+  const out = Bun.spawnSync(
+    [
+      'bun',
+      join(HERE, 'scripts/run.ts'),
+      file,
+      '--seed',
+      String(seed),
+      '--lang',
+      lang,
+    ],
+    { cwd: HERE }
+  );
+  return {
+    code: out.exitCode,
+    lines: out.stdout
+      .toString()
+      .split('\n')
+      .filter(l => l !== ''),
+  };
+}
+
 /** Waits for the run to end, as the log says. */
 const runEnded = (ms = 20_000) => until(`!${PAGE}.runner.get().running`, ms);
 
@@ -298,6 +361,8 @@ const mac = await evaluate<boolean>(
 const MOD = mac ? META : CTRL;
 const Z = { key: 'z', code: 'KeyZ', keyCode: 90 };
 const C = { key: 'c', code: 'KeyC', keyCode: 67 };
+const DELETE = { key: 'Delete', code: 'Delete', keyCode: 46 };
+const BACKSPACE = { key: 'Backspace', code: 'Backspace', keyCode: 8 };
 const undo = async () => {
   await evaluate(`${SESSION}.focus()`);
   await press(Z, MOD);
@@ -374,7 +439,7 @@ try {
     );
     await Bun.sleep(250);
     writeFileSync(
-      join(pictures, `workflow-${state.name}.png`),
+      join(pictures, `workflow-${state.name}-running.png`),
       await browser.screenshot()
     );
     // And the running step's card up close, beside the one before it.
@@ -391,7 +456,14 @@ try {
       join(pictures, `workflow-${state.name}-close.png`),
       await browser.screenshot(near, 2)
     );
-    await click(await centre('[data-run=stop]'));
+    // And the same run at its end.
+    await runEnded();
+    await browser.mouse('move', { x: 2, y: 2 });
+    await Bun.sleep(250);
+    writeFileSync(
+      join(pictures, `workflow-${state.name}-finished.png`),
+      await browser.screenshot()
+    );
     check(
       `${state.name}: no console errors or warnings`,
       browser.errors.length === 0,
@@ -586,9 +658,7 @@ try {
     // A run to its end, with the log the seed gives, twice.
     await evaluate(`${STORE}.select([])`);
     await setSeed(5);
-    const expected = planRun(await doc(), 5)
-      .filter(e => e.log)
-      .map(e => `${e.log?.at}:${e.log?.key}:${e.log?.step ?? ''}`);
+    const expected = await expectedLog(await doc(), 5);
     const marks = await watchMarks(async () => {
       await click(await centre('[data-run=start]'));
       await runEnded();
@@ -627,6 +697,55 @@ try {
       words.includes(w.line({ at: 0, key: 'finished' })),
       words
     );
+    // The same file, saved and run by the script outside the page with the
+    // same seed, prints the log the page shows, line for line; a file that
+    // breaks a rule is refused there with its problems.
+    {
+      const folder = mkdtempSync(join(tmpdir(), 'workflow-run-'));
+      const file = join(folder, 'order.workflow.json');
+      writeFileSync(file, `${JSON.stringify(await doc(), null, 2)}\n`);
+      const lang = state.rtl ? 'ar' : 'en';
+      const script = runScript(file, 5, lang);
+      const page = await shownWords();
+      writeFileSync(
+        join(pictures, `run-logs-${tag}.txt`),
+        `The page's log, seed 5:\n${page.join('\n')}\n\n` +
+          `bun scripts/run.ts order.workflow.json --seed 5 --lang ${lang} (exit ${script.code}):\n${script.lines.join('\n')}\n`
+      );
+      check(
+        `${tag}: the saved file run from a script with the same seed prints the page's log, line for line`,
+        script.code === 0 &&
+          page.length > 3 &&
+          script.lines.join('\n') === page.join('\n'),
+        `page ${page.length} lines, script ${script.lines.length} (exit ${script.code}): ${script.lines.slice(0, 3).join(' | ')}`
+      );
+      const broken = await doc();
+      broken.edges = broken.edges.filter(e => e.id !== 'stock-restock');
+      writeFileSync(file, JSON.stringify(broken));
+      const refused = runScript(file, 5, lang);
+      rmSync(folder, { recursive: true, force: true });
+      check(
+        `${tag}: the script refuses a file that breaks a rule, exits with a failure and prints the problems`,
+        refused.code === 1 &&
+          refused.lines.some(l =>
+            l.endsWith(w.line({ at: 0, key: 'refused' }))
+          ) &&
+          refused.lines.some(l =>
+            l.endsWith(
+              w.line({
+                at: 0,
+                key: 'problem',
+                detail: 'branch-missing',
+                name: (broken.nodes.find(n => n.id === 'stock')?.label ??
+                  '') as string,
+                branch: 'no',
+              })
+            )
+          ),
+        refused.lines.join(' | ')
+      );
+    }
+
     // Stop ends a run where it is.
     await click(await centre('[data-run=start]'));
     await Bun.sleep(700);
@@ -738,6 +857,7 @@ try {
   // nothing.
   for (const state of [STATES[0], STATES[2]]) {
     console.log(`\n-- building a workflow, ${state.name}`);
+    const w = WORDS[state.rtl ? 'ar' : 'en'];
     await load(state.query);
     const errorsBefore = browser.errors.length;
     const PICKER = '[data-slot=node-picker]';
@@ -779,10 +899,30 @@ try {
     await Bun.sleep(300);
     const ids = async () => (await doc()).nodes.map(n => n.id);
     const ids0 = await ids();
+    const undoSteps = () =>
+      evaluate<number>(`${STORE}.getState().history.undo.length`);
+    const steps0 = await undoSteps();
     await click(await pointOf('ba', 'done'));
     await until(
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
       3000
+    );
+    // It starts with its kind's name, numbered once that name is taken,
+    // and the focus is in its name field, ready to type over.
+    const named = await until(
+      `${STORE}.getState().doc.nodes.at(-1)?.label === ${js(w.kinds.action)} && document.activeElement?.matches('[data-section=step] input[data-field=name]') && document.activeElement.selectionEnd > 0`,
+      3000
+    );
+    check(
+      `${state.name}: a step made from an output starts with its kind's name, selected, the focus in its name field, as one undo step`,
+      named && (await undoSteps()) === steps0 + 1,
+      JSON.stringify({
+        label: (await doc()).nodes.at(-1)?.label,
+        focus: await evaluate<string>(
+          'document.activeElement?.outerHTML.slice(0, 80) ?? ""'
+        ),
+        steps: (await undoSteps()) - steps0,
+      })
     );
     const d1 = await doc();
     const copy = d1.nodes.find(n => !ids0.includes(n.id));
@@ -795,6 +935,31 @@ try {
         line.toPort === 'in' &&
         (await selection()).join() === copy.id,
       JSON.stringify({ copy, line })
+    );
+    // A second copy of the same kind is numbered.
+    await click(await pointOf('ba', 'failed'));
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${ids0.length + 2}`,
+      3000
+    );
+    const second = `${w.kinds.action} ${w.number(2)}`;
+    const numbered = await until(
+      `${STORE}.getState().doc.nodes.at(-1)?.label === ${js(second)}`,
+      3000
+    );
+    await browser.insertText('Refund');
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    check(
+      `${state.name}: the next is numbered, and a name typed at once replaces it`,
+      numbered && (await doc()).nodes.at(-1)?.label === 'Refund',
+      `${(await doc()).nodes.at(-1)?.label}`
+    );
+    await undo();
+    await undo();
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
+      3000
     );
     // The middle of a side is not an output: refused, with the reason.
     const kept = JSON.stringify(await doc());
@@ -886,6 +1051,75 @@ try {
       `${state.name}: no console errors while building a workflow`,
       browser.errors.length === errorsBefore,
       browser.errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
+    );
+  }
+
+  // The workflow's own delete, on Delete and Backspace: a step with one
+  // line in and one out is taken out of the flow and the lines either side
+  // are joined, as one undo step; a chain of three joins across all three;
+  // where the rules would refuse the join, it deletes as plain delete does.
+  for (const state of [STATES[0], STATES[2]]) {
+    console.log(`\n-- deleting in a flow, ${state.name}`);
+    await load(state.query);
+    const size = { w: 216, h: 92 };
+    const flip = state.rtl ? -1 : 1;
+    const ids = ['t', 'a1', 'a2', 'a3', 'e'];
+    const chain = {
+      version: 1,
+      kind: 'flowchart',
+      direction: state.rtl ? 'RL' : 'LR',
+      nodes: ids.map((id, i) => ({
+        id,
+        shape: `custom:${id === 't' ? 'trigger' : id === 'e' ? 'end' : 'action'}`,
+        label: id,
+        x: flip * i * 300,
+        y: 0,
+        ...size,
+      })),
+      edges: ids.slice(1).map((id, i) => ({
+        id: `l${i}`,
+        from: ids[i],
+        fromPort: i === 0 ? 'next' : 'done',
+        to: id,
+        toPort: 'in',
+      })),
+    };
+    await evaluate(`${STORE}.load(${JSON.stringify(chain)})`);
+    await until(`${SESSION}.getGeometry()?.nodes.length === 5`, 5000);
+    const lines = async () =>
+      (await doc()).edges.map(e => `${e.id}:${e.from}>${e.to}`).join(' ');
+    const deleteWith = async (key: typeof DELETE, select: string[]) => {
+      await evaluate(`${STORE}.select(${JSON.stringify(select)})`);
+      await evaluate(`${SESSION}.focus()`);
+      await press(key);
+      await Bun.sleep(200);
+    };
+    await deleteWith(DELETE, ['a2']);
+    const joined = await lines();
+    await undo();
+    const back = await lines();
+    check(
+      `${state.name}: Delete takes a step out of the flow and joins the lines either side, as one undo step`,
+      joined === 'l0:t>a1 l1:a1>a3 l3:a3>e' &&
+        back === 'l0:t>a1 l1:a1>a2 l2:a2>a3 l3:a3>e',
+      `${joined} / after undo ${back}`
+    );
+    await deleteWith(BACKSPACE, ['a3', 'a1', 'a2']);
+    check(
+      `${state.name}: Backspace on a chain of three joins across all three`,
+      (await lines()) === 'l0:t>e',
+      await lines()
+    );
+    // Out of stock: the wait's lines would join the stock check to itself.
+    await load(state.query);
+    await deleteWith(DELETE, ['restock']);
+    const sample = await doc();
+    check(
+      `${state.name}: where the rules refuse the join, the step goes as plain delete takes it`,
+      !sample.nodes.some(n => n.id === 'restock') &&
+        !sample.edges.some(e => e.from === 'stock' && e.to === 'stock') &&
+        sample.edges.length === 4,
+      await lines()
     );
   }
 

@@ -4,7 +4,6 @@ import type { Geometry, Sizes } from '../geometry/types';
 import { layoutDoc } from '../layout/layout-doc';
 import type { DiagramDoc, Point } from '../model/types';
 import { createEditRouter } from '../routing/edit-router';
-import { DEFAULT_STROKE, headWidth } from '../routing/ends';
 import { measure } from '../svg/measure/measure';
 import { renderSvg } from '../svg/render/render-svg';
 import { DEFAULT_FACES } from '../text/faces/default';
@@ -163,9 +162,8 @@ describe('heads sharing the middle of a side', () => {
   });
 
   it.each([2, 3])(
-    'keeps %i triangles clear by their width, by ELK and by the router',
+    'draws %i triangles as one bus and plain ends spread, by ELK and by the router',
     async count => {
-      const width = headWidth('triangle', DEFAULT_STROKE) as number;
       for (const routes of ['elk', 'router'] as const) {
         for (const head of ['triangle', undefined] as const) {
           const out = await prepared(doc(count, head), routes);
@@ -175,10 +173,11 @@ describe('heads sharing the middle of a side', () => {
           expect(xs).toHaveLength(count);
           for (let k = 1; k < xs.length; k++) {
             const gap = (xs[k] as number) - (xs[k - 1] as number);
-            // Heads: half of each, then the spacing, so their drawn boxes
-            // keep 8 between them. Plain tails: the router's 16 as before,
-            // and ELK's own row, which is wider than the spacing.
-            if (head) expect(gap).toBeCloseTo(width + 8, 1);
+            // Triangles ride one bus: one point, one head drawn on top of
+            // the others. Lines with no head at either end ride none: the
+            // router's 16 as before, and ELK's own row, which is wider than
+            // the spacing.
+            if (head) expect(gap).toBeCloseTo(0, 2);
             else if (routes === 'router') expect(gap).toBeCloseTo(16, 1);
             else expect(gap).toBeGreaterThanOrEqual(8);
           }

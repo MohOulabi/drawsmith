@@ -107,7 +107,7 @@ export function sampleWorkflow(lang: 'en' | 'ar'): DiagramDoc {
 
 /** `chains` triggers, each heading a run of conditions, actions and waits
  *  `length` steps long, ending in an end: `chains * length` steps that
- *  run side by side. */
+ *  run side by side. Each condition's no goes to its chain's end. */
 export function largeWorkflow(chains = 20, length = 10): DiagramDoc {
   const nodes: DiagramNode[] = [];
   const edges: DiagramEdge[] = [];
@@ -140,6 +140,10 @@ export function largeWorkflow(chains = 20, length = 10): DiagramDoc {
                 : 'next';
         edges.push(line(`l${c}-${i}`, `s${c}-${i - 1}`, port, id));
       }
+      // A condition's other branch goes straight to the chain's end, so
+      // the rules find nothing missing and the workflow can run.
+      if (kind === 'condition')
+        edges.push(line(`n${c}-${i}`, id, 'no', `s${c}-${length - 1}`));
     }
   return { version: 1, kind: 'flowchart', direction: 'LR', nodes, edges };
 }

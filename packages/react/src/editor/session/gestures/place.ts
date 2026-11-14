@@ -34,6 +34,18 @@ export const PLACE_TOOL = 'place';
  *  icon), with its place and frame left to where it is put. */
 export type NodeSpec = Omit<NodeContent, 'x' | 'y' | 'group'>;
 
+/** Where and how `PlaceControls.add` adds a node. */
+export interface PlaceOptions {
+  /** The canvas point the node's middle goes on, in the innermost drawn
+   *  frame there, by the rule a moved node joins one. Absent: the middle
+   *  of what is in view. */
+  at?: Point;
+  /** Opens the node's text field at once, as a double click would once
+   *  it is drawn; the add and what is typed are one undo step, and a text
+   *  element left with no words goes again with no step. Absent: false. */
+  field?: boolean;
+}
+
 /** Adding nodes, as the session offers it to a host. */
 export interface PlaceControls {
   /** The node armed or being dragged in, or null. */
@@ -44,9 +56,11 @@ export interface PlaceControls {
    *  `pointerdown` on the host's own palette item. */
   begin(spec: NodeSpec, event: PointerEvent): void;
   /** Adds `spec` in the middle of what is in view, moved aside when a
-   *  node is exactly there, selects it and gives the canvas focus, so
-   *  typing then replaces its label. The new node's id, or null. */
-  add(spec: NodeSpec): Id | null;
+   *  node is exactly there, or centred on `options.at`, selects it and
+   *  gives the canvas focus, so typing then replaces its label; with
+   *  `options.field`, its text field opens at once. The new node's id, or
+   *  null. */
+  add(spec: NodeSpec, options?: PlaceOptions): Id | null;
   /** Lets go of an armed node or a drag in. */
   cancel(): void;
 }
@@ -298,13 +312,34 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         { signal, capture: true }
       );
     },
-    add(spec) {
-      const view = ctx.view();
+    add(spec, options = {}) {
       const { w, h } = sizeOf(spec);
-      const id = commit(spec, {
-        x: Math.round(view.x + view.w / 2 - w / 2),
-        y: Math.round(view.y + view.h / 2 - h / 2),
-      });
+      const view = ctx.view();
+      const middle = options.at ?? {
+        x: view.x + view.w / 2,
+        y: view.y + view.h / 2,
+      };
+      const at = {
+        x: Math.round(middle.x - w / 2),
+        y: Math.round(middle.y - h / 2),
+      };
+      const picture = ctx.picture();
+      const vis = picture && options.at ? visibility(picture.doc) : null;
+      const frame =
+        picture && vis && options.at
+          ? frameUnder(picture, vis.frames, vis.depth, options.at)
+          : undefined;
+      let id: Id | null;
+      if (options.field) {
+        id = ctx.addWithField(
+          { ...spec, ...(frame === undefined ? {} : { group: frame }) },
+          at
+        );
+        if (id !== null) {
+          const l = ctx.labels();
+          ctx.announce(l.added(l.shape(spec.shape ?? 'rect')));
+        }
+      } else id = commit(spec, at, frame);
       if (id !== null) ctx.element.focus({ preventScroll: true });
       return id;
     },

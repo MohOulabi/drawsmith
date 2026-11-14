@@ -518,7 +518,7 @@ describe('the nearest handle', () => {
   const overlay = {
     ...EMPTY_OVERLAY,
     handles: [{ handle: 'e' as const, x: 100, y: 50 }],
-    bends: [{ index: 1, middle: false, x: 130, y: 50 }],
+    bends: [{ index: 1, middle: false, x: 130, y: 50, set: false }],
   };
   const resolve = (p: Point) =>
     p.x === 100

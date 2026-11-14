@@ -1,4 +1,5 @@
 import { createConnect } from './connect';
+import { createLabelDrag } from './label';
 import { createMarquee } from './marquee';
 import { createMove } from './move';
 import { createPan } from './pan';
@@ -34,6 +35,9 @@ export const GESTURES: readonly GestureFactory[] = [
   // rather than starting a move; its handles also win over the edge's
   // body in `targetAt`, as every handle does.
   createWaypoints,
+  // Before moving, so a press on a line's middle label drags the label
+  // once it moves; a click still selects the line.
+  createLabelDrag,
   createMove,
   createMarquee,
   createConnect,

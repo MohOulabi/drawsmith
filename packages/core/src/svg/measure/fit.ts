@@ -29,6 +29,20 @@ export function resolvePadding(
   };
 }
 
+/** The padding round a text element's words, in canvas units: room for
+ *  a caret and a selection outline, with no box to keep text off. */
+export const TEXT_PADDING = 4;
+
+/** A node's padding: its own, else the theme's, or `TEXT_PADDING` for
+ *  the `text` shape, which has no box to keep its words in from. */
+export function nodePadding(
+  def: ShapeDefinition,
+  padding: number | Padding | undefined,
+  fallback: number
+): Insets {
+  return resolvePadding(padding, def.name === 'text' ? TEXT_PADDING : fallback);
+}
+
 /*
  * Shapes whose outline curves or slants across the whole box: the room a
  * block of text has inside them depends on how tall the block is. A single

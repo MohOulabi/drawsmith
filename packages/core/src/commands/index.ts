@@ -78,6 +78,7 @@ export type {
   ArrangeArgs,
   Box,
   DistributeArgs,
+  LabelAtArgs,
   MatchSizeArgs,
   MessageYArgs,
   MoveArgs,
@@ -97,6 +98,7 @@ export {
   removeWaypoint,
   resize,
   resizeBy,
+  setLabelAt,
   setMessageY,
   setWaypoints,
 } from './geometry';
@@ -121,6 +123,7 @@ export {
   childrenOf,
   contextFor,
   lookup,
+  placesByPosition,
   SEQUENTIAL_IDS,
   unitOf,
 } from './model';

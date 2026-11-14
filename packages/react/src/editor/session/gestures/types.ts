@@ -20,6 +20,7 @@ import type {
   CanConnect,
   Command,
   DiagramStore,
+  NodeContent,
 } from '@drawsmith/core/edit';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../../snap';
@@ -162,8 +163,14 @@ export interface GestureContext {
    *  ones. Their labels are placed as they will be once the edges are
    *  drawn through those points after the drop (`EditRouter.labelled`),
    *  so nothing moves on release; labels the paths carry are not used
-   *  where there is a router. */
-  drawPaths(paths: readonly EdgePath[]): void;
+   *  where there is a router, unless `labelsAsGiven` says to draw them
+   *  where they are (a label being dragged). */
+  drawPaths(paths: readonly EdgePath[], labelsAsGiven?: boolean): void;
+  /** The box of edge `id`'s middle label were the document `doc`, as the
+   *  picture drawn after such a change gives it, every other label kept:
+   *  where a label given back to the placer goes. Null when the edge draws
+   *  no middle label. */
+  labelAfter(doc: DiagramDoc, id: Id): Rect | null;
   /** The route edge `id` would be drawn with were the document `doc`, as
    *  the picture drawn after such a change gives it: every other route
    *  kept, and that edge routed round them by the editing router. Null
@@ -193,6 +200,10 @@ export interface GestureContext {
   ): NewNodeRequest | null;
   /** Opens the text field of `id`, as Enter does with it selected. */
   openField(id: Id): boolean;
+  /** Adds a node with its top-left at `at` and opens its text field once
+   *  it is drawn, the add and what is typed one undo step (see the text
+   *  gesture). The new node's id, or null when nothing was added. */
+  addWithField(node: NodeContent, at: Point): Id | null;
 }
 
 /**
@@ -237,6 +248,8 @@ export interface SessionGesture {
   /** Something happened in the text field this gesture shows; null when
    *  it shows none. */
   field?(event: FieldEvent): FieldReply | null;
+  /** A new picture is shown, drawn again from the document. */
+  shown?(): void;
 }
 
 /** Makes one gesture for one session. */

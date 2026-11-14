@@ -7,11 +7,13 @@
 
 import type { Geometry, NodeBox, Size, Sizes } from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
+import { busesOf } from '../routing/bus';
 import { outlinesFor } from '../routing/clip-ends';
 import { fixedEnd } from '../routing/end-point';
 import { DEFAULT_STROKE, headsOf, headWidth, isSide } from '../routing/ends';
 import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
+import { routingOf } from '../routing/routing-of';
 import type { ShapeRegistry } from '../shapes/registry';
 import { buildElkGraph, readElkGraph } from './elk-graph';
 import { runElk } from './elk-runner';
@@ -58,6 +60,13 @@ export async function layoutLayered(
       : failed(notes, `ELK failed: ${result.message}`);
 
   const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
+  // ELK's boxes are routed afresh; the document's waypoints belong to its
+  // old positions, which layered layout does not keep.
+  const fresh = {
+    ...doc,
+    edges: doc.edges.map(({ waypoints: _w, ...e }) => e),
+  };
+  const buses = busesOf(fresh, shapes);
   const nodeById = new Map(p.nodes.map(n => [n.id, n]));
   const outlineOf = outlinesFor(nodeById, shapes);
   const read = readElkGraph(
@@ -92,7 +101,12 @@ export async function layoutLayered(
       if (!isSide(port) || at !== undefined) return undefined;
       if (!nodeById.has(end === 'from' ? edge.from : edge.to)) return undefined;
       const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
-      return { side: port, width: headWidth(headsOf(edge)[end], stroke) ?? 0 };
+      const bus = buses.get(edge.id)?.[end];
+      return {
+        side: port,
+        width: headWidth(headsOf(edge)[end], stroke) ?? 0,
+        ...(bus !== undefined && { bus }),
+      };
     }
   );
   const mode = o.routes ?? 'auto';
@@ -102,12 +116,6 @@ export async function layoutLayered(
     mode === 'router' ||
     (mode === 'auto' && p.edges.length <= AUTO_ROUTE_LIMIT)
   ) {
-    // ELK's boxes, routed afresh; the document's waypoints belong to its
-    // old positions, which layered layout does not keep.
-    const fresh = {
-      ...doc,
-      edges: doc.edges.map(({ waypoints: _w, ...e }) => e),
-    };
     const routing = await import('../routing');
     if (o.signal?.aborted) return aborted(notes);
     const route = (borderCost: number) =>
@@ -137,22 +145,24 @@ export async function layoutLayered(
         byRouter = off;
     }
     // ELK's routes are a candidate only when every end on a group could
-    // be moved onto its fitted frame, and when no end is fixed: ELK keeps
-    // a fixed end to its side, and its route moved onto the point is
-    // never better than the router's to it.
+    // be moved onto its fitted frame, when no end is fixed and when no
+    // ends ride a bus: ELK keeps a fixed end to its side, and its route
+    // moved onto the point is never better than the router's to it, and
+    // ELK draws a bus's ends side by side.
     if (
       mode === 'auto' &&
       !read.broken &&
+      buses.size === 0 &&
       !hasFixedEnd(read.nodes, p, shapes)
     ) {
       // ELK's routes were drawn for its own frames: they are kept off the
       // borders of the fitted ones, as the router's are.
       routing.keepOffFrames(doc, read, read.ends, shapes);
-      placeLabelsOn(read, p);
+      placeLabelsOn(doc, read, p);
       routes = routing.chooseRoutes(fresh, finish(read), byRouter);
     }
   } else {
-    placeLabelsOn(read, p);
+    placeLabelsOn(doc, read, p);
     routes = 'elk';
   }
   const geometry = routes === 'router' ? (byRouter as Geometry) : finish(read);
@@ -189,7 +199,11 @@ function hasFixedEnd(
 
 /** Places the middle labels of ELK's routes, which ELK placed beside its
  *  lines, on their own lines instead. */
-function placeLabelsOn(g: Omit<Geometry, 'bounds'>, p: Prepared): void {
+function placeLabelsOn(
+  doc: DiagramDoc,
+  g: Omit<Geometry, 'bounds'>,
+  p: Prepared
+): void {
   const middle = new Map<Id, Size>();
   for (const [id, l] of p.labels) if (l.label) middle.set(id, l.label);
   placeLabels(g, {
@@ -197,5 +211,6 @@ function placeLabelsOn(g: Omit<Geometry, 'bounds'>, p: Prepared): void {
     nodes: p.nodes,
     labels: middle,
     titles: p.titles,
+    routingOf: e => routingOf(doc, e),
   });
 }

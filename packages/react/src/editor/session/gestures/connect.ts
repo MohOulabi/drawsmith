@@ -50,6 +50,7 @@ import {
   type Point,
   type Rect,
   type ShapeRegistry,
+  type Side,
 } from '@drawsmith/core';
 import {
   askCanConnect,
@@ -59,12 +60,15 @@ import {
   lookup,
   reconnect,
 } from '@drawsmith/core/edit';
+import { fixedEnd } from '@drawsmith/core/routing/edit';
 import { backdropIds } from '@drawsmith/core/svg';
 import { type SnapPort, snapPort } from '../../../snap';
 import type { NewNodeRequest } from '../connected';
+import { endFields, endSetting, isSideName } from '../ends';
 import type {
   ConnectOverlay,
   EndHandle,
+  EndSlide,
   Ghost,
   PortHandle,
   RefusedNode,
@@ -91,6 +95,13 @@ export const PORT_OFFSET = 20;
 /** How near a dragged end must come to a connection point to snap to it,
  *  in screen pixels. */
 const SNAP_REACH = 12;
+/** How near the side of its own node, in screen pixels, an end handle
+ *  slides along it: outside the side, and inside it up to a quarter of
+ *  the node. The connection points, 20 pixels out, are beyond it. */
+const SLIDE_REACH = 12;
+/** How far, in screen pixels, an end handle slid along its side must go
+ *  from where it was pressed before its drop changes anything. */
+const STILL = 4;
 /** How far the preview runs straight out of a side, in canvas units. */
 const STUB = 16;
 /** Above this many drawn edges the preview is a plain line, as the
@@ -232,10 +243,11 @@ export function previewLine(
 }
 
 /** Where a drag would end: a node, and the port on it when it snapped to
- *  one. */
+ *  one, with the place along that side when the end was slid along it. */
 export interface Drop {
   id: Id;
   port?: string;
+  at?: number;
 }
 
 /** What a drop does: the command to run, or nothing. */
@@ -247,6 +259,7 @@ export type DropAction =
       end: 'from' | 'to';
       target: Id;
       port?: string;
+      at?: number;
     }
   | { type: 'none' };
 
@@ -283,6 +296,7 @@ export function moveEndDrop(
     end,
     target: drop.id,
     ...(drop.port !== undefined ? { port: drop.port } : {}),
+    ...(drop.at !== undefined ? { at: drop.at } : {}),
   };
 }
 
@@ -339,6 +353,62 @@ interface Run {
   /** Cmd (Ctrl elsewhere) held: no snapping to a point, so the end lands
    *  on the body under the pointer, or nowhere. */
   exact: boolean;
+  /** Moving an end: the node it is on, when it may slide along that
+   *  node's sides. */
+  own?: Id | undefined;
+  /** Moving an end: where it was pressed. */
+  pressedAt?: Point | undefined;
+  /** The end sliding along a side of `own` now. */
+  slide: Slid | null;
+}
+
+/** An end slid along a side of its node: the side, the place (null on the
+ *  middle mark, which gives the place back), where it will be drawn, and
+ *  the marks it snaps to. */
+interface Slid {
+  side: Side;
+  at: number | null;
+  point: Point;
+  overlay: EndSlide;
+}
+
+const SIDE_ORDER: readonly Side[] = ['top', 'right', 'bottom', 'left'];
+
+function round4(v: number): number {
+  return Math.round(v * 10_000) / 10_000;
+}
+
+/** Whether `doc` is laid out as a tree, whose stems keep their own rule:
+ *  an org chart whose every visible node ends at most one visible edge,
+ *  or one that says `tree`. */
+function treeDoc(doc: DiagramDoc): boolean {
+  if (doc.layout) return doc.layout === 'tree';
+  if (doc.kind !== 'org') return false;
+  const shown = new Set<Id>();
+  for (const n of doc.nodes) if (!n.hidden) shown.add(n.id);
+  const ended = new Set<Id>();
+  for (const e of doc.edges) {
+    if (e.hidden || !shown.has(e.from) || !shown.has(e.to)) continue;
+    if (ended.has(e.to)) return false;
+    ended.add(e.to);
+  }
+  return true;
+}
+
+/** The node the `end` of `edge` may slide along the sides of: a drawn
+ *  node that is not locked, when the other end is on another element and
+ *  the diagram is not laid out as a tree. Undefined otherwise: an end on a
+ *  frame or a group has no side to slide along, and a loop's ends keep
+ *  their own rule. */
+export function slidesOn(
+  picture: Picture | null,
+  doc: DiagramDoc,
+  edge: DiagramEdge,
+  end: 'from' | 'to'
+): Id | undefined {
+  const id = end === 'from' ? edge.from : edge.to;
+  if (edge.from === edge.to || treeDoc(doc)) return undefined;
+  return connectable(picture, doc, id) ? id : undefined;
 }
 
 export const createConnect: GestureFactory = ctx => {
@@ -470,11 +540,17 @@ export const createConnect: GestureFactory = ctx => {
   function dropAt(
     r: Run,
     at: Point
-  ): Pick<Run, 'drop' | 'shown' | 'allowed' | 'refused'> {
+  ): Pick<Run, 'drop' | 'shown' | 'allowed' | 'refused' | 'slide'> {
     const picture = ctx.picture();
     const index = ctx.index();
     if (!picture || !index)
-      return { drop: null, shown: [], allowed: undefined, refused: null };
+      return {
+        drop: null,
+        shown: [],
+        allowed: undefined,
+        refused: null,
+        slide: null,
+      };
     const asking = ctx.canConnect() !== undefined;
     const d = doc();
     const zoom = ctx.zoom();
@@ -507,8 +583,23 @@ export const createConnect: GestureFactory = ctx => {
         shown,
         allowed,
         refused: null,
+        slide: null,
       };
     }
+    // Along a side of the node the end is on: that side, at that place.
+    const slide = slideAt(r, at);
+    if (slide)
+      return {
+        drop: {
+          id: r.own as Id,
+          port: slide.side,
+          ...(slide.at !== null ? { at: slide.at } : {}),
+        },
+        shown,
+        allowed,
+        refused: null,
+        slide,
+      };
     // A backdrop takes a line only at its connection points: a drop on
     // its body, which other nodes stand on, joins it to nothing.
     const backdrops = backdropIds(d);
@@ -521,11 +612,11 @@ export const createConnect: GestureFactory = ctx => {
           !backdrops.has(h.id) &&
           ok(h.id)
       );
-    if (!body) return { drop: null, shown, allowed, refused: null };
+    if (!body) return { drop: null, shown, allowed, refused: null, slide };
     if (!shown.includes(body.id)) shown.push(body.id);
     const said = answer(r, { id: body.id });
     if (said === true)
-      return { drop: { id: body.id }, shown, allowed, refused: null };
+      return { drop: { id: body.id }, shown, allowed, refused: null, slide };
     // The body is refused: the nearest point on the node that is allowed,
     // else the node is shown as refused, with the first reason given.
     const own = placesOf([body.id]);
@@ -544,6 +635,7 @@ export const createConnect: GestureFactory = ctx => {
         shown,
         allowed: [...(allowed ?? []).filter(p => p.id !== body.id), ...open],
         refused: null,
+        slide,
       };
     const box = picture.node(body.id);
     let reason = said;
@@ -562,7 +654,150 @@ export const createConnect: GestureFactory = ctx => {
             reason: reason || undefined,
           }
         : null,
+      slide,
     };
+  }
+
+  /**
+   * The side of the moving end's own node the pointer at `p` is beside,
+   * and the place along it, when the end may slide there: within reach of
+   * the side outside it, or inside it up to a quarter of the node. The
+   * place snaps to the side's middle (which gives the place back) and to
+   * the place that makes the line straight to the next point of its route
+   * beyond the side, unless Cmd or Ctrl is held. The end is shown where
+   * every drawer will draw it (`fixedEnd`).
+   */
+  function slideAt(r: Run, p: Point): Slid | null {
+    const own = r.own;
+    const picture = ctx.picture();
+    const box = own !== undefined ? picture?.node(own) : undefined;
+    const found = own !== undefined ? lookup(doc(), own) : undefined;
+    if (!box || found?.kind !== 'node' || own === undefined) return null;
+    const zoom = ctx.zoom();
+    const reach = SLIDE_REACH / zoom;
+    const inner = Math.min(reach, box.w / 4, box.h / 4);
+    let side: Side | null = null;
+    let off = Number.POSITIVE_INFINITY;
+    for (const s of SIDE_ORDER) {
+      const flat = s === 'top' || s === 'bottom';
+      const out =
+        s === 'top'
+          ? box.y - p.y
+          : s === 'bottom'
+            ? p.y - (box.y + box.h)
+            : s === 'left'
+              ? box.x - p.x
+              : p.x - (box.x + box.w);
+      if (out > reach || out < -inner) continue;
+      const along = flat ? p.x : p.y;
+      const lo = flat ? box.x : box.y;
+      const len = flat ? box.w : box.h;
+      if (along < lo - reach || along > lo + len + reach) continue;
+      if (Math.abs(out) < off) {
+        off = Math.abs(out);
+        side = s;
+      }
+    }
+    if (!side) return null;
+    if (
+      ctx.canConnect() !== undefined &&
+      answer(r, { id: own, port: side }) !== true
+    )
+      return null;
+    const flat = side === 'top' || side === 'bottom';
+    const lo = flat ? box.x : box.y;
+    const len = (flat ? box.w : box.h) || 1;
+    const t = Math.min(1, Math.max(0, ((flat ? p.x : p.y) - lo) / len));
+    // The marks: the middle, and where the line runs straight to the next
+    // point of its route when that lies beyond this side.
+    const marks: number[] = [0.5];
+    const beyond = straightPoint(r);
+    if (beyond) {
+      const c = flat ? beyond.x : beyond.y;
+      const outward =
+        side === 'top'
+          ? beyond.y < box.y
+          : side === 'bottom'
+            ? beyond.y > box.y + box.h
+            : side === 'left'
+              ? beyond.x < box.x
+              : beyond.x > box.x + box.w;
+      const s = round4((c - lo) / len);
+      if (outward && s >= 0 && s <= 1 && Math.abs(s - 0.5) * len >= 1)
+        marks.push(s);
+    }
+    let snapped = -1;
+    if (!r.exact) {
+      let near = SNAP_REACH / zoom;
+      marks.forEach((m, i) => {
+        const d = Math.abs(m - t) * len;
+        if (d <= near) {
+          near = d;
+          snapped = i;
+        }
+      });
+    }
+    const at =
+      snapped === 0
+        ? null
+        : snapped > 0
+          ? (marks[snapped] as number)
+          : round4(t);
+    const pointOf = (v: number): Point => {
+      const e = fixedEnd(ctx.shapes, found.el, box, side, v);
+      return e ? { x: e.x, y: e.y } : { x: box.x, y: box.y };
+    };
+    const x2 = box.x + box.w;
+    const y2 = box.y + box.h;
+    const corners =
+      side === 'top'
+        ? [
+            { x: box.x, y: box.y },
+            { x: x2, y: box.y },
+          ]
+        : side === 'bottom'
+          ? [
+              { x: box.x, y: y2 },
+              { x: x2, y: y2 },
+            ]
+          : side === 'left'
+            ? [
+                { x: box.x, y: box.y },
+                { x: box.x, y: y2 },
+              ]
+            : [
+                { x: x2, y: box.y },
+                { x: x2, y: y2 },
+              ];
+    return {
+      side,
+      at,
+      point: pointOf(at ?? 0.5),
+      overlay: {
+        side,
+        a: corners[0] as Point,
+        b: corners[1] as Point,
+        ticks: marks.map((m, i) => ({ ...pointOf(m), active: i === snapped })),
+      },
+    };
+  }
+
+  /** Whether an end handle let go along its side is where it was
+   *  pressed, give or take a hand's tremor: then nothing changes, so a
+   *  press on an automatic end does not set its side. */
+  function still(r: Run): boolean {
+    const p = r.pressedAt;
+    if (!p) return false;
+    return Math.hypot(r.at.x - p.x, r.at.y - p.y) * ctx.zoom() < STILL;
+  }
+
+  /** The next point of a moving end's route beyond it: its nearest bend
+   *  a person set, else where the other end is drawn. */
+  function straightPoint(r: Run): Point | null {
+    const w = r.edge?.waypoints;
+    if (w && w.length > 0)
+      return (r.end === 'from' ? w[0] : w[w.length - 1]) ?? null;
+    return r.anchor?.at ?? null;
   }
 
   /** The route a drop would give, by what it would drop on: worked out
@@ -588,6 +823,7 @@ export const createConnect: GestureFactory = ctx => {
         end: action.end,
         target: action.target,
         ...(action.port !== undefined ? { port: action.port } : {}),
+        ...(action.at !== undefined ? { at: action.at } : {}),
       });
       return { doc: scratch.getState().doc, id: action.id };
     }
@@ -618,6 +854,7 @@ export const createConnect: GestureFactory = ctx => {
       r.left ? 1 : 0,
       r.drop.id,
       r.drop.port ?? '',
+      r.drop.at ?? '',
     ].join('\n');
     if (routed?.key === key && routed.picture === picture) return routed.points;
     const next = afterDrop(r);
@@ -648,6 +885,10 @@ export const createConnect: GestureFactory = ctx => {
         : undefined;
     // Where the moving end goes, and the way into the node there.
     const endAt = (from: Point): { at: Point; into: Point | null } => {
+      if (r.slide) {
+        const out = SIDE_OUT[r.slide.side] as Point;
+        return { at: r.slide.point, into: { x: -out.x, y: -out.y } };
+      }
       if (targetPlace)
         return {
           at: targetPlace.at,
@@ -710,6 +951,7 @@ export const createConnect: GestureFactory = ctx => {
           side: null,
           head: settling.head,
           refused: null,
+          slide: null,
         };
       settling = null;
     }
@@ -723,6 +965,7 @@ export const createConnect: GestureFactory = ctx => {
         side: null,
         head: asking.head,
         refused: null,
+        slide: null,
       };
     if (run?.started) {
       const r = run;
@@ -737,14 +980,32 @@ export const createConnect: GestureFactory = ctx => {
       const box =
         r.drop && r.drop.port === undefined ? picture.node(r.drop.id) : null;
       const preview = previewOf(r);
+      const slid = r.slide;
+      // A slid end shows its handle where it will be drawn, held as the
+      // drop will hold it.
+      const ends: EndHandle[] =
+        slid && r.end
+          ? [
+              {
+                end: r.end,
+                x: slid.point.x,
+                y: slid.point.y,
+                setting: slid.at === null ? 'side' : 'fixed',
+                side: slid.side,
+              },
+            ]
+          : [];
       return {
         ports,
-        ends: [],
+        ends,
         preview,
         target: box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null,
-        side: sideOf(r, picture, preview),
+        side: slid
+          ? { a: slid.overlay.a, b: slid.overlay.b }
+          : sideOf(r, picture, preview),
         head: headOf(r),
         refused: r.refused,
+        slide: slid?.overlay ?? null,
       };
     }
     const ports: PortHandle[] = placesOf(shownNodes()).map(p => ({
@@ -760,10 +1021,10 @@ export const createConnect: GestureFactory = ctx => {
     const first = e?.points[0];
     const last = e?.points.at(-1);
     const ends: EndHandle[] =
-      first && last
+      e && first && last
         ? [
-            { end: 'from', x: first.x, y: first.y },
-            { end: 'to', x: last.x, y: last.y },
+            endHandle(picture, st.doc, e.edge, 'from', first),
+            endHandle(picture, st.doc, e.edge, 'to', last),
           ]
         : [];
     if (ports.length === 0 && ends.length === 0) return null;
@@ -775,7 +1036,33 @@ export const createConnect: GestureFactory = ctx => {
       side: null,
       head: false,
       refused: null,
+      slide: null,
     };
+  }
+
+  /** The handle at the `end` of `edge`, drawn at `p`, with how the end is
+   *  held. */
+  function endHandle(
+    picture: Picture,
+    d: DiagramDoc,
+    edge: DiagramEdge,
+    end: 'from' | 'to',
+    p: Point
+  ): EndHandle {
+    const setting = endSetting(edge, end);
+    const { port } = endFields(edge, end);
+    let side: Side | null = null;
+    if (port !== undefined && isSideName(port)) side = port;
+    else if (port !== undefined) {
+      // A named port: the side it leaves by.
+      const id = end === 'from' ? edge.from : edge.to;
+      const found = lookup(d, id);
+      const box = picture.node(id);
+      if (found?.kind === 'node' && box)
+        side =
+          fixedEnd(ctx.shapes, found.el, box, port, undefined)?.side ?? null;
+    }
+    return { end, x: p.x, y: p.y, setting, side };
   }
 
   /** The side of the dropped-on node that the preview's moving end lies
@@ -822,7 +1109,14 @@ export const createConnect: GestureFactory = ctx => {
   function startRun(
     r: Omit<
       Run,
-      'started' | 'left' | 'drop' | 'shown' | 'refused' | 'pending' | 'exact'
+      | 'started'
+      | 'left'
+      | 'drop'
+      | 'shown'
+      | 'refused'
+      | 'pending'
+      | 'exact'
+      | 'slide'
     >,
     exact = false
   ): void {
@@ -835,6 +1129,7 @@ export const createConnect: GestureFactory = ctx => {
       shown: [],
       refused: null,
       pending: false,
+      slide: null,
     };
     settling = null;
   }
@@ -852,7 +1147,8 @@ export const createConnect: GestureFactory = ctx => {
     let action: DropAction = { type: 'none' };
     if (r.kind === 'new')
       action = newEdgeDrop(r.fixed, r.fixedPort, r.drop, r.left);
-    else if (r.edge && r.end) action = moveEndDrop(r.edge, r.end, r.drop);
+    else if (r.edge && r.end && !(r.slide && still(r)))
+      action = moveEndDrop(r.edge, r.end, r.drop);
     const preview = action.type === 'none' ? null : previewOf(r);
     const head = headOf(r);
     run = null;
@@ -893,6 +1189,7 @@ export const createConnect: GestureFactory = ctx => {
         end: action.end,
         target: action.target,
         ...(action.port !== undefined ? { port: action.port } : {}),
+        ...(action.at !== undefined ? { at: action.at } : {}),
       });
       changed = out.ok && out.changed;
     }
@@ -974,6 +1271,8 @@ export const createConnect: GestureFactory = ctx => {
             end: t.end,
             anchor: { at: fixedAt, out: unit(fixedAt, next) },
             at: input.at,
+            own: slidesOn(picture, d, e.edge, t.end),
+            pressedAt: input.at,
           },
           input.mod
         );

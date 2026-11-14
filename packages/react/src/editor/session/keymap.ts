@@ -3,6 +3,7 @@
 // makes one from bindings.
 
 import type { WalkActionName } from '../labels';
+import type { NodeSpec } from './gestures/place';
 
 /** Something a key can ask the editor to do. */
 export type EditorAction =
@@ -41,6 +42,12 @@ export type EditorAction =
   | { type: 'pasteStyle' }
   /** Shows the selection whole, as `EditorSession.fitSelection` does. */
   | { type: 'fitSelection' }
+  /** Chooses the tool a press is read with (`select`, `pan`, `text`,
+   *  `connect`, `connectMany`), or, with `node`, arms the place tool with
+   *  that node, as `place.arm` does. A key bound to one is left to typing
+   *  while one element is selected that a typed character would start
+   *  editing. */
+  | { type: 'tool'; tool: string; node?: NodeSpec }
   /** Moves the selection by key from element to element: to the next or
    *  previous in reading order (`extendNext` and `extendPrevious` add it
    *  to the selection instead), to the nearest in a direction, into a

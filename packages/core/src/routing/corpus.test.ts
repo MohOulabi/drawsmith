@@ -155,7 +155,7 @@ describe('the router over the corpus', () => {
     for (const [, doc] of GIVEN) {
       const out = await layoutDoc(doc, sizesOf(doc, true));
       if (!out.ok) throw new Error('not laid out');
-      expect(labelsOnOtherLines(out.geometry)).toEqual([]);
+      expect(labelsOnOtherLines(out.geometry, doc)).toEqual([]);
     }
   });
 });

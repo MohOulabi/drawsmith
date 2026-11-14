@@ -5,7 +5,14 @@
 // upright, as the router would leave it. Nothing is routed, so this is
 // cheap at any size; the line may cross a node until the next layout.
 
-import type { EdgePath, Point, Rect } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  EdgePath,
+  Point,
+  Rect,
+} from '@drawsmith/core';
+import { labelCentre, routingOf } from '@drawsmith/core/routing/edit';
 import { round2 } from '@drawsmith/core/svg';
 
 function shift(p: Point, dx: number, dy: number): Point {
@@ -165,6 +172,39 @@ export function labeled(
       y: round2(m.y - size.h / 2),
       w: size.w,
       h: size.h,
+    },
+  };
+}
+
+/** `path` with its middle label put where every drawer puts a label set by
+ *  hand (`labelCentre`) when `e` sets one (`labelAt`), clear of `nodes`;
+ *  the path as it is otherwise. A carried line keeps its label at the
+ *  same fraction of its new length. */
+export function withSetLabel(
+  path: EdgePath,
+  doc: DiagramDoc,
+  e: DiagramEdge,
+  nodes: readonly Rect[]
+): EdgePath {
+  const l = path.label;
+  if (e.labelAt === undefined || !l) return path;
+  const c = labelCentre(
+    path.points,
+    routingOf(doc, e),
+    {
+      at: e.labelAt,
+      ...(e.labelOffset !== undefined ? { offset: e.labelOffset } : {}),
+    },
+    { w: l.w, h: l.h },
+    nodes
+  );
+  return {
+    ...path,
+    label: {
+      x: round2(c.x - l.w / 2),
+      y: round2(c.y - l.h / 2),
+      w: l.w,
+      h: l.h,
     },
   };
 }

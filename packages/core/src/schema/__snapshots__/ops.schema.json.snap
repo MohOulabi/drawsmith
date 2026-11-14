@@ -123,13 +123,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -303,13 +303,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -715,13 +715,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -1613,7 +1613,8 @@
             "queue",
             "arrowRight",
             "arrowLeft",
-            "arrowBi"
+            "arrowBi",
+            "text"
           ]
         },
         {

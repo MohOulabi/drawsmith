@@ -13,7 +13,8 @@
    enough length for a corner (and an end its run), no line is moved
    through a node or onto another edge's line, and no edge crossing or
    frame border crossing is added; the stretch slid must leave every
-   border, and one carried with it must not come to one.
+   border, and one carried with it must not come to one. The stretches of
+   a bus's shared run slide together or not at all.
 
    A route that leaves a frame and steps in only to run down beside the
    border leaves from further along instead, square to it. Only + - * /
@@ -21,7 +22,9 @@
 
 import type { EdgePath, GroupBox, NodeBox, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
+import type { ShapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
+import { type BusRun, busRuns, onBusRun } from './bus';
 import { besideBorder, FRAME_CLEARANCE } from './frames';
 import { routingOf } from './routing-of';
 
@@ -51,6 +54,9 @@ export interface ClearInput {
   /** Whether end 0 (from) or 1 (to) of an edge may sit at `p`: on its
    *  node's outline, where no port fixes it. Absent: ends never move. */
   endAt?: (edge: Id, end: 0 | 1, p: Point) => boolean;
+  /** Where lines run on a bus, by edge id (`busRuns`): a stretch on a
+   *  shared run slides with its kin there, or not at all. */
+  runs?: ReadonlyMap<Id, readonly BusRun[]>;
 }
 
 /** Room kept from another edge's line running the same way, and the step
@@ -268,12 +274,26 @@ function slide(
     const now = p[c] + d;
     const lo = Math.min(p[v], q[v]);
     const hi = Math.max(p[v], q[v]);
+    const mine = input.runs?.get(m.path.id);
+    const kin = mine?.filter(r => onBusRun([r], p, q)).map(r => r.bus) ?? [];
     for (const other of input.paths) {
       if (!input.orthogonal.has(other.id) || group.some(x => x.path === other))
         continue;
+      const theirs = kin.length ? input.runs?.get(other.id) : undefined;
       for (let k = 1; k + 2 < other.points.length; k++) {
         const s = other.points[k] as Point;
         const t = other.points[k + 1] as Point;
+        // A stretch of the same bus on the same line goes with it: a
+        // bus's shared run slides whole.
+        if (
+          theirs &&
+          s[c] === p[c] &&
+          t[c] === p[c] &&
+          theirs.some(r => kin.includes(r.bus) && onBusRun([r], s, t))
+        ) {
+          group.push({ path: other, i: k });
+          continue;
+        }
         if (s[c] !== t[c] || Math.abs(s[c] - now) >= SPACING) continue;
         // Only lines on the side it moves towards are in the way.
         if ((s[c] - p[c]) * d <= 0) continue;
@@ -433,6 +453,7 @@ export function clearDocOfFrames(
     edges: EdgePath[];
   },
   groups: readonly GroupBox[],
+  shapes: ShapeRegistry,
   onOutline?: (node: Id, p: Point) => boolean
 ): Cleared {
   const orthogonal = new Set<Id>();
@@ -443,9 +464,11 @@ export function clearDocOfFrames(
     byId.set(e.id, e);
     if (routingOf(doc, e) === 'orthogonal') orthogonal.add(e.id);
   }
+  const runs = busRuns(doc, g, shapes);
   return clearOfFrames({
     paths: g.edges,
     orthogonal,
+    ...(runs.size > 0 ? { runs } : {}),
     frames: g.groups,
     nodes: new Map(g.nodes.map(n => [n.id, n])),
     ends,

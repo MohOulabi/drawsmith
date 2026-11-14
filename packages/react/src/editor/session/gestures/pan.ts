@@ -1,10 +1,14 @@
-// Panning with a press: the middle button, or any button while Space is
-// held. The viewport does the panning; this gesture only says which
-// presses are the viewport's and shows the hand while Space is down. A
-// finger is read by the session itself, which pans with one over empty
-// canvas and hands two to the viewport to pinch.
+// Panning with a press: the middle button, any button while Space is
+// held, or any press with the pan tool. The viewport does the panning;
+// this gesture only says which presses are the viewport's and shows the
+// hand while Space is down or the tool is armed. A finger is read by the
+// session itself, which pans with one over empty canvas (over anything
+// with the pan tool) and hands two to the viewport to pinch.
 
 import type { GestureFactory } from './types';
+
+/** The tool with which every press pans the view and selects nothing. */
+export const PAN_TOOL = 'pan';
 
 export const createPan: GestureFactory = ctx => {
   let space = false;
@@ -14,8 +18,15 @@ export const createPan: GestureFactory = ctx => {
     ctx.changed();
   };
   return {
-    pans: e => e.button === 1 || space,
+    pans: e => e.button === 1 || space || ctx.tool() === PAN_TOOL,
     key(e, down) {
+      if (e.key === 'Escape' && down && ctx.tool() === PAN_TOOL) {
+        // Escape gives the pointer back to select, as it does for the
+        // other tools.
+        e.preventDefault();
+        ctx.setTool('select');
+        return true;
+      }
       if (e.key !== ' ') return false;
       if (!down) {
         release();
@@ -30,6 +41,6 @@ export const createPan: GestureFactory = ctx => {
       return true;
     },
     blur: release,
-    cursor: () => (space ? 'grab' : null),
+    cursor: () => (space || ctx.tool() === PAN_TOOL ? 'grab' : null),
   };
 };

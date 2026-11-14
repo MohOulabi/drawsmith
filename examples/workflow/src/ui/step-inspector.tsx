@@ -20,7 +20,13 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import type { Words } from '../words';
-import { type Field, KIND_INFO, kindOf, settingsOf } from '../workflow/kinds';
+import {
+  type Field,
+  KIND_INFO,
+  kindOf,
+  settingsOf,
+  stepName,
+} from '../workflow/kinds';
 
 /** One setting's field, which writes the step's whole settings back into
  *  its `meta` as one undo step. */
@@ -99,6 +105,7 @@ function StepForm({
     >
       <TextField
         data-field='name'
+        data-step={node.id}
         label={words.name}
         value={node.label ?? ''}
         onCommit={label => store.run(patch, { id: node.id, set: { label } })}
@@ -138,4 +145,66 @@ export function StepInspector({ words }: { words: Words }): React.JSX.Element {
       </Collapsible>
     </Inspector>
   );
+}
+
+/**
+ * A step made by a click on an output's point is a copy of its kind with
+ * no name, and its card is HTML, so there is no field to type into on the
+ * canvas. This gives it its kind's name (numbered where that name is taken)
+ * in the same undo step, and puts the focus in the name field of its
+ * panel, so the person can type its own name at once.
+ */
+export function NameNewSteps({ words }: { words: Words }): null {
+  const store = useDiagramStore();
+  React.useEffect(
+    () =>
+      store.onOps(event => {
+        if (event.transient || event.source !== 'user') return;
+        const added = event.ops.flatMap(op =>
+          op.op === 'add' && op.node?.id ? [op.node.id] : []
+        );
+        const made = event.doc.nodes.filter(
+          n => added.includes(n.id) && !n.label && kindOf(n)
+        );
+        const node = made[0];
+        const kind = kindOf(node);
+        if (made.length !== 1 || !node || !kind) return;
+        const id = node.id;
+        const label = stepName(
+          words.kinds[kind],
+          event.doc.nodes.map(n => n.label),
+          words.number
+        );
+        // After the change that made it is told to everyone, as its own
+        // batch joined to that undo step.
+        queueMicrotask(() => {
+          store.apply([{ op: 'update', id, set: { label } }], {
+            source: 'user',
+            merge: true,
+            ifVersion: event.version,
+          });
+          focusName(id, label);
+        });
+      }),
+    [store, words]
+  );
+  return null;
+}
+
+/** Puts the focus in the name field once the inspector shows the step,
+ *  with its words selected; gives up after a second. */
+function focusName(id: string, label: string): void {
+  const started = performance.now();
+  const look = () => {
+    const field = document.querySelector<HTMLInputElement>(
+      '[data-section=step] input[data-field=name]'
+    );
+    if (field && field.value === label && field.dataset.step === id) {
+      field.focus();
+      field.select();
+      return;
+    }
+    if (performance.now() - started < 1000) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
 }

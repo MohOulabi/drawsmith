@@ -71,16 +71,26 @@ export interface Keymap {
    *  several. */
   shortcut(command: string, args?: unknown): string | undefined;
   /** The keys of the binding in force for one of the session's actions
-   *  (`undo`), or a host action by its name, the first in the list when
+   *  (`undo`), a host action by its name, or a tool by the name
+   *  `toolActionName` gives it (`tool:text`), the first in the list when
    *  it has several. */
   actionShortcut(name: string): string | undefined;
 }
 
-/** The command a binding runs, its action's type, or the name of a host
- *  action. */
+/** The command a binding runs, its action's type, the name of a host
+ *  action, or a tool's name as `toolActionName` gives it. */
 export function bindingName(b: KeyBinding): string {
   if ('command' in b) return b.command;
-  return b.action.type === 'host' ? b.action.name : b.action.type;
+  const a = b.action;
+  if (a.type === 'tool') return toolActionName(a.tool, a.node?.shape);
+  return a.type === 'host' ? a.name : a.type;
+}
+
+/** The name a binding that chooses a tool goes by, for `actionShortcut`,
+ *  `removeBinding` and `rebind`: `tool:<tool>`, or `tool:place:<shape>`
+ *  for one that arms a shape for placing (`tool:place:rect`). */
+export function toolActionName(tool: string, shape?: string): string {
+  return tool === 'place' ? `tool:place:${shape ?? 'rect'}` : `tool:${tool}`;
 }
 
 function applies(b: KeyBinding, platform: Platform): boolean {

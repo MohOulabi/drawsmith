@@ -32,6 +32,13 @@ export interface Settling {
   slide: ([number, number] | null)[];
   /** The obstacles at the two ends, which end segments may enter. */
   ends: number[];
+  /** For each segment, by its index, the name of the kin it moves with:
+   *  the leads of one bus, or its bars. Segments of one name are put on
+   *  one line together, never spread apart; where their bounds share no
+   *  line, the largest runs of them that do take one each (a staggered
+   *  bus). A bar wishes to lie as near its node as the lead's run allows.
+   *  Absent: no segment has kin. */
+  kin?: (string | undefined)[];
 }
 
 export interface SettleContext {
@@ -279,8 +286,59 @@ function nudgeAxis(
       });
     }
   }
-  segs.sort((s, t) => s.c - t.c || s.key - t.key || s.n - t.n);
-  const up = segs.map((_, i) => i);
+  // Kin go together: one unit for the segments of one name whose lines
+  // lie near each other, which takes one value. Units of different names
+  // are never one, even on one line.
+  interface Unit {
+    segs: Seg[];
+    c: number;
+    lo: number;
+    hi: number;
+    cLo: number;
+    cHi: number;
+    key: number;
+    n: number;
+  }
+  const unitOf = (list: Seg[]): Unit => {
+    const first = list[0] as Seg;
+    const u: Unit = {
+      segs: list,
+      c: first.c,
+      lo: first.lo,
+      hi: first.hi,
+      cLo: first.cLo,
+      cHi: first.cHi,
+      key: first.key,
+      n: first.n,
+    };
+    for (const t of list) {
+      u.lo = Math.min(u.lo, t.lo);
+      u.hi = Math.max(u.hi, t.hi);
+      u.cLo = Math.min(u.cLo, t.cLo);
+      u.cHi = Math.max(u.cHi, t.cHi);
+      u.n = Math.min(u.n, t.n);
+    }
+    return u;
+  };
+  const units: Unit[] = [];
+  const byKin = new Map<string, Seg[]>();
+  for (const t of segs) {
+    const kin = t.r.kin?.[t.k];
+    if (kin === undefined) units.push(unitOf([t]));
+    else {
+      const list = byKin.get(kin);
+      if (list) list.push(t);
+      else byKin.set(kin, [t]);
+    }
+  }
+  for (const list of byKin.values()) units.push(unitOf(list));
+  units.sort((s, t) => s.c - t.c || s.key - t.key || s.n - t.n);
+  const shares = (s: Unit, t: Unit): boolean => {
+    for (const a of s.segs)
+      for (const b of t.segs) if (a.r === b.r) return true;
+    return false;
+  };
+  const up = units.map((_, i) => i);
   const find = (i: number): number => {
     while (up[i] !== i) {
       up[i] = up[up[i] as number] as number;
@@ -288,65 +346,75 @@ function nudgeAxis(
     }
     return i;
   };
-  for (let i = 0; i < segs.length; i++) {
-    const s = segs[i] as Seg;
-    for (let j = i + 1; j < segs.length; j++) {
-      const t = segs[j] as Seg;
+  for (let i = 0; i < units.length; i++) {
+    const s = units[i] as Unit;
+    for (let j = i + 1; j < units.length; j++) {
+      const t = units[j] as Unit;
       if (t.c >= s.cHi && t.c - s.c >= 0.5) break;
       const same = t.c - s.c < 0.5;
       // A route that doubles back on itself at a waypoint is left alone.
       if (
-        t.r !== s.r &&
         t.lo < s.hi - 0.5 &&
         s.lo < t.hi - 0.5 &&
-        (same || (s.c > t.cLo && t.c <= s.cHi))
+        (same || (s.c > t.cLo && t.c <= s.cHi)) &&
+        !shares(s, t)
       )
         up[find(j)] = find(i);
     }
   }
-  const comps = new Map<number, Seg[]>();
-  for (let i = 0; i < segs.length; i++) {
+  const comps = new Map<number, Unit[]>();
+  for (let i = 0; i < units.length; i++) {
     const root = find(i);
     const list = comps.get(root);
-    if (list) list.push(segs[i] as Seg);
-    else comps.set(root, [segs[i] as Seg]);
+    if (list) list.push(units[i] as Unit);
+    else comps.set(root, [units[i] as Unit]);
   }
   for (const comp of comps.values()) {
-    const cn = comp.length;
-    if (cn < 2) continue;
+    const lone = (comp[0] as Unit).segs[0] as Seg;
+    if (
+      comp.length < 2 &&
+      (comp[0] as Unit).segs.length < 2 &&
+      !lone.r.kin?.[lone.k]?.includes('\nbar')
+    )
+      continue;
     // Each segment's own bounds: inside its channel, a little off the
     // obstacles, and within what keeps its corners. When that leaves no
     // room, corners may get tighter (never turning back) while ends still
     // slide; when even that leaves none, the ends stay where spreading put
     // them and the rest fit around them as well as they go.
     let v: number[] | undefined;
-    let order = comp.map((_, i) => i);
+    let entries: Entry[] = [];
+    let order: number[] = [];
     for (const mode of [0, 1, 2]) {
-      const lo: number[] = [];
-      const hi: number[] = [];
-      for (const t of comp) {
-        const room = t.cHi > t.cLo ? Math.min(sep, (t.cHi - t.cLo) / 2) : 0;
-        let l = t.cLo + room;
-        let h = t.cHi - room;
-        if (t.pin || (mode === 2 && t.range)) l = h = t.c;
-        else {
-          if (t.range) {
-            l = Math.max(l, t.range[0]);
-            h = Math.min(h, t.range[1]);
+      const bounds = new Map<Seg, [number, number]>();
+      for (const u of comp)
+        for (const t of u.segs) {
+          const room = t.cHi > t.cLo ? Math.min(sep, (t.cHi - t.cLo) / 2) : 0;
+          let l = t.cLo + room;
+          let h = t.cHi - room;
+          if (t.pin || (mode === 2 && t.range)) l = h = t.c;
+          else {
+            if (t.range) {
+              l = Math.max(l, t.range[0]);
+              h = Math.min(h, t.range[1]);
+            }
+            for (const [far, need, isRun] of t.fars) {
+              // Corners may get tighter; an end's run, which may hold an
+              // arrowhead, never.
+              const keep = mode && !isRun ? Math.min(need, 1) : need;
+              if (far < t.c) l = Math.max(l, far + keep);
+              else h = Math.min(h, far - keep);
+            }
           }
-          for (const [far, need, isRun] of t.fars) {
-            // Corners may get tighter; an end's run, which may hold an
-            // arrowhead, never.
-            const keep = mode && !isRun ? Math.min(need, 1) : need;
-            if (far < t.c) l = Math.max(l, far + keep);
-            else h = Math.min(h, far - keep);
-          }
+          bounds.set(t, [Math.min(t.c, l), Math.max(t.c, h)]);
         }
-        lo.push(Math.min(t.c, l));
-        hi.push(Math.max(t.c, h));
-      }
+      entries = comp.flatMap(u => entriesOf(u.segs, bounds));
+      entries.sort((s, t) => s.c - t.c || s.key - t.key || s.n - t.n);
+      order = entries.map((_, i) => i);
+      const lo = entries.map(e => e.l);
+      const hi = entries.map(e => e.h);
       v = place(
-        comp.map(t => t.c),
+        entries.map(e => e.c),
         lo,
         hi,
         sep,
@@ -356,7 +424,7 @@ function nudgeAxis(
       if (mode < 2) continue;
       // Last, the order that avoids crossings may not fit the bounds at
       // all; the order of the bounds themselves might.
-      const by = comp
+      const by = entries
         .map((_, i) => i)
         .sort(
           (a, b) =>
@@ -365,7 +433,7 @@ function nudgeAxis(
               ((lo[b] as number) + (hi[b] as number)) || a - b
         );
       const w = place(
-        by.map(i => (comp[i] as Seg).c),
+        by.map(i => (entries[i] as Entry).c),
         by.map(i => lo[i] as number),
         by.map(i => hi[i] as number),
         sep,
@@ -378,14 +446,100 @@ function nudgeAxis(
       }
     }
     if (!v) continue;
-    for (let j = 0; j < cn; j++) {
-      const i = order[j] as number;
-      const t = comp[i] as Seg;
-      for (const p of [t.r.pts[t.k] as Point, t.r.pts[t.k + 1] as Point])
-        if (horiz) p.y = v[j] as number;
-        else p.x = v[j] as number;
+    for (let j = 0; j < entries.length; j++) {
+      const e = entries[order[j] as number] as Entry;
+      for (const t of e.segs)
+        for (const p of [t.r.pts[t.k] as Point, t.r.pts[t.k + 1] as Point])
+          if (horiz) p.y = v[j] as number;
+          else p.x = v[j] as number;
     }
   }
+}
+
+/** Whether segment `k` of `pts` runs across the page. */
+function horizOf(pts: Point[], k: number): boolean {
+  return (pts[k] as Point).y === (pts[k + 1] as Point).y;
+}
+
+/** What one value is placed for: a segment alone, or kin together, with
+ *  the bounds they share. */
+interface Entry {
+  segs: Seg[];
+  c: number;
+  l: number;
+  h: number;
+  key: number;
+  n: number;
+}
+
+/** The entries kin make: one, with the bounds every member allows, at a
+ *  pinned member's line, else at their mean; where their bounds share
+ *  nothing, the largest runs of them that share some, taken in the order
+ *  of their bounds, so that what is left over staggers cleanly. */
+function entriesOf(
+  segs: Seg[],
+  bounds: ReadonlyMap<Seg, [number, number]>
+): Entry[] {
+  const sorted =
+    segs.length < 2
+      ? segs
+      : [...segs].sort((s, t) => {
+          const a = bounds.get(s) as [number, number];
+          const b = bounds.get(t) as [number, number];
+          return a[0] + a[1] - (b[0] + b[1]) || s.n - t.n;
+        });
+  const out: Entry[] = [];
+  let cur: Seg[] = [];
+  let l = Number.NEGATIVE_INFINITY;
+  let h = Number.POSITIVE_INFINITY;
+  const close = (): void => {
+    if (!cur.length) return;
+    const pinned = cur.find(
+      t =>
+        (bounds.get(t) as [number, number])[0] ===
+        (bounds.get(t) as [number, number])[1]
+    );
+    const first = cur[0] as Seg;
+    let c = 0;
+    for (const t of cur) c += t.c;
+    c = pinned ? pinned.c : c / cur.length;
+    // A bar wishes to sit as near its node as its lead's run allows, so
+    // the lead is as long as the run and no longer.
+    const kin = first.r.kin?.[first.k] ?? '';
+    const bar = kin.endsWith('<') ? 0 : kin.endsWith('>') ? 1 : -1;
+    if (!pinned && bar >= 0) {
+      const p = first.r.pts;
+      const node = p[bar ? first.k + 2 : first.k - 1];
+      if (node) c = (horizOf(p, first.k) ? node.y : node.x) < first.c ? l : h;
+    }
+    let n = first.n;
+    for (const t of cur) n = Math.min(n, t.n);
+    out.push({
+      segs: cur,
+      c: Math.min(h, Math.max(l, c)),
+      l,
+      h,
+      key: first.key,
+      n,
+    });
+  };
+  for (const t of sorted) {
+    const [a, b] = bounds.get(t) as [number, number];
+    const nl = Math.max(l, a);
+    const nh = Math.min(h, b);
+    if (cur.length && nl > nh + 1e-9) {
+      close();
+      cur = [];
+      l = a;
+      h = b;
+    } else {
+      l = nl;
+      h = nh;
+    }
+    cur.push(t);
+  }
+  close();
+  return out;
 }
 
 /** Positions for one corridor's segments (or one side's ports), in order,

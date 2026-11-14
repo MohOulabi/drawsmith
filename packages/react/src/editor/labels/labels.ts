@@ -72,6 +72,7 @@ export type BuiltinCommandName =
   | 'setGridSize'
   | 'setGroup'
   | 'setHidden'
+  | 'setLabelAt'
   | 'setLayout'
   | 'setLocked'
   | 'setMessageY'
@@ -141,7 +142,13 @@ export type WalkActionName =
   | 'followEdge';
 
 /** The tools the session reads a press with. */
-export type ToolName = 'select' | 'connect' | 'connectMany' | 'place';
+export type ToolName =
+  | 'select'
+  | 'pan'
+  | 'text'
+  | 'connect'
+  | 'connectMany'
+  | 'place';
 
 /**
  * Everything the editor says. A host passes a part of it to `EditorRoot` (or to
@@ -236,12 +243,41 @@ export interface Labels {
   /** Said when a connection is dropped where `canConnect`
    *  refuses it, with the host's reason when it gave one. */
   connectionRefused(reason: string | undefined): string;
+  /** The words shown near the pointer over a line's end and bend
+   *  handles, naming how each is held and how to give it back. */
+  readonly hints: HintWords;
+}
+
+/** What the hint near the pointer says over a selected line's handles:
+ *  how an end is held, how many bends a person set, and the way back to
+ *  automatic beside each. */
+export interface HintWords {
+  /** The name of each side, as the other strings take it. */
+  readonly sides: Readonly<Record<'top' | 'right' | 'bottom' | 'left', string>>;
+  /** An end the router places. */
+  readonly automatic: string;
+  /** An end on a side, given the side's name. */
+  onSide(side: string): string;
+  /** An end fixed at a place along a side, given the place as a whole
+   *  percentage and the side's name. */
+  fixed(percent: number, side: string): string;
+  /** An end at a port its shape names, given the port's name. */
+  port(name: string): string;
+  /** How an end on a side or at a port goes back to automatic. */
+  readonly sideBack: string;
+  /** How a fixed end's place goes back to the middle of its side. */
+  readonly fixedBack: string;
+  /** How many bends a person set on the line. */
+  bends(count: number): string;
+  /** How bends go back to the router. */
+  readonly bendsBack: string;
 }
 
 /** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
 export type LabelsInput = Partial<
-  Omit<Labels, 'tools' | 'commands' | 'actions' | 'steps'>
+  Omit<Labels, 'tools' | 'commands' | 'actions' | 'steps' | 'hints'>
 > & {
+  readonly hints?: Partial<Labels['hints']>;
   readonly tools?: Partial<Labels['tools']>;
   readonly commands?: Partial<Labels['commands']>;
   readonly actions?: Partial<Labels['actions']>;
@@ -347,6 +383,8 @@ export const DEFAULT_LABELS: Labels = {
   added: shape => `${shape} added.`,
   tools: {
     select: 'Select',
+    pan: 'Pan',
+    text: 'Text',
     connect: 'Connect',
     connectMany: 'Connect many',
     place: 'Add',
@@ -399,6 +437,7 @@ export const DEFAULT_LABELS: Labels = {
     setGridSize: 'Set grid size',
     setGroup: 'Set group',
     setHidden: 'Hide or show',
+    setLabelAt: 'Place label',
     setLayout: 'Set layout',
     setLocked: 'Lock or unlock',
     setMessageY: 'Move message',
@@ -521,6 +560,10 @@ export const DEFAULT_LABELS: Labels = {
     setGridSize: w => `Set the grid to ${w.value}`,
     setGroup: w => `Changed the frame of ${els(w)}`,
     setHidden: w => `${w.value ? 'Hid' : 'Showed'} ${els(w)}`,
+    setLabelAt: w =>
+      w.value === null
+        ? `Gave the label of ${or(w.name, 'a line')} back`
+        : `Placed the label of ${or(w.name, 'a line')}`,
     setLayout: () => 'Changed the layout',
     setLocked: w => `${w.value ? 'Locked' : 'Unlocked'} ${els(w)}`,
     setMessageY: () => 'Moved a message',
@@ -535,6 +578,17 @@ export const DEFAULT_LABELS: Labels = {
   stepUnnamed: 'Edited',
   connectionRefused: reason =>
     reason ? `Not connected: ${reason}` : 'Not connected.',
+  hints: {
+    sides: { top: 'top', right: 'right', bottom: 'bottom', left: 'left' },
+    automatic: 'Automatic',
+    onSide: side => `On the ${side} side`,
+    fixed: (percent, side) => `Fixed at ${percent}% of the ${side} side`,
+    port: name => `At the port ${name}`,
+    sideBack: 'drop on the node to make it automatic',
+    fixedBack: 'drag to the middle mark to give the place back',
+    bends: n => `${many(n, 'bend', 'bends')} set by hand`,
+    bendsBack: 'Clear bends gives them back',
+  },
 };
 
 /**
@@ -576,6 +630,7 @@ export function mergeLabels(
     commands: { ...base.commands, ...input.commands },
     actions: { ...base.actions, ...input.actions },
     steps: { ...base.steps, ...input.steps },
+    hints: { ...base.hints, ...input.hints },
   } as Labels;
 }
 

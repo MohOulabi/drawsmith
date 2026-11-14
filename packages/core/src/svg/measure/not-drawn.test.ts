@@ -5,7 +5,7 @@ import { NOT_DRAWN, notDrawn, notDrawnNotes } from './not-drawn';
 
 /* A field read but not drawn only has to be listed in NOT_DRAWN: sizing
    then says so, and so does every caller that passes sizing's notes on.
-   Today the middle label's place is such a field. */
+   Today no field is such a field. */
 
 const DOC: DiagramDoc = {
   version: 1,
@@ -31,15 +31,14 @@ describe('not-drawn', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it("is said of a label's place, once per field", async () => {
+  it("is no longer said of a label's place, which is drawn", async () => {
     const placed: DiagramDoc = {
       ...DOC,
       edges: [{ id: 'e', from: 'a', to: 'b', labelAt: 0.3, labelOffset: 4 }],
     };
-    expect(notDrawnNotes(placed, NOT_DRAWN).map(n => n.message)).toEqual([
-      '"labelAt" on e is read and kept, but this release does not draw it yet.',
-      '"labelOffset" on e is read and kept, but this release does not draw it yet.',
-    ]);
+    expect(notDrawnNotes(placed, NOT_DRAWN)).toEqual([]);
+    const result = await renderDiagram(placed);
+    expect(result.warnings).toEqual([]);
   });
 
   it('names the element and the field', () => {

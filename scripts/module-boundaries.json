@@ -131,6 +131,22 @@
       "reason": "questions about where things are drawn need the geometry, the document and the shapes, never layout, Mermaid, sizing or the theme, so the entry stays small enough to load beside a viewer"
     },
     {
+      "entry": "packages/core/src/graph/index.ts",
+      "mustNotReach": [
+        "packages/core/src/ops",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/svg",
+        "packages/core/src/mermaid",
+        "packages/core/src/theme",
+        "zod",
+        "elkjs"
+      ],
+      "reason": "reading a document as a graph changes nothing and draws nothing, so it runs in a server or a worker beside a workflow with nothing else of the engine"
+    },
+    {
       "entry": "packages/core/src/routing/index.ts",
       "mustNotReach": [
         "packages/core/src/layout",

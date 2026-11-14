@@ -125,11 +125,132 @@ function rounded(p: Point): Point {
   return { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 };
 }
 
+/** Where a route runs on a bus: from its end on the bus, its points as
+ *  far as another route of that bus runs with it. */
+export interface SharedRun {
+  bus: string;
+  points: Point[];
+}
+
+/** The unit step from a to b, or undefined when they do not share an
+ *  axis. */
+function step(a: Point, b: Point): Point | undefined {
+  if (a.x === b.x && a.y !== b.y) return { x: 0, y: Math.sign(b.y - a.y) };
+  if (a.y === b.y && a.x !== b.x) return { x: Math.sign(b.x - a.x), y: 0 };
+  return undefined;
+}
+
+function len(a: Point, b: Point): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** How far `q` runs with `p` from their common point `p[i]`. */
+function runsWith(p: Point[], q: Point[], i: number): number {
+  const a = p[i] as Point;
+  const b = p[i + 1] as Point;
+  const c = q[i];
+  const d = q[i + 1];
+  if (!c || !d || c.x !== a.x || c.y !== a.y) return 0;
+  const u = step(a, b);
+  const v = step(c, d);
+  if (!u || !v || u.x !== v.x || u.y !== v.y) return 0;
+  return Math.min(len(a, b), len(c, d));
+}
+
+/**
+ * The shared runs of the routes whose ends ride a bus (`EdgeEnd.bus`),
+ * by edge: from the end on the bus, the lead as far as another member's
+ * lead runs with it, and, when the whole lead is shared, the bar as far
+ * as another member that turned at the same point runs the same way.
+ * Points are rounded to 0.01 as a drawing rounds them.
+ */
+export function sharedRuns(
+  input: RouteInput,
+  routes: RoutedEdge[]
+): Map<string, SharedRun[]> {
+  const reqs = new Map(input.edges.map(e => [e.id, e]));
+  const members = new Map<string, { id: string; pts: Point[] }[]>();
+  for (const r of routes) {
+    const e = reqs.get(r.id);
+    if (!e || r.failed || r.points.length < 2) continue;
+    for (const end of [0, 1]) {
+      const bus = (end ? e.to : e.from).bus;
+      if (bus === undefined) continue;
+      const pts = r.points.map(rounded);
+      if (end) pts.reverse();
+      const list = members.get(bus) ?? [];
+      list.push({ id: r.id, pts });
+      members.set(bus, list);
+    }
+  }
+  const out = new Map<string, SharedRun[]>();
+  for (const [bus, list] of members)
+    for (const m of list) {
+      const others = list.filter(o => o !== m);
+      const lead = Math.max(0, ...others.map(o => runsWith(m.pts, o.pts, 0)));
+      if (lead <= 0) continue;
+      const p0 = m.pts[0] as Point;
+      const p1 = m.pts[1] as Point;
+      const u = step(p0, p1) as Point;
+      let points: Point[];
+      if (lead < len(p0, p1))
+        points = [p0, { x: p0.x + u.x * lead, y: p0.y + u.y * lead }];
+      else {
+        const turned = others.filter(
+          o => o.pts[1]?.x === p1.x && o.pts[1]?.y === p1.y
+        );
+        const bar =
+          m.pts.length > 2
+            ? Math.max(0, ...turned.map(o => runsWith(m.pts, o.pts, 1)))
+            : 0;
+        const p2 = m.pts[2];
+        const v = p2 && step(p1, p2);
+        points =
+          bar > 0 && v
+            ? [p0, p1, { x: p1.x + v.x * bar, y: p1.y + v.y * bar }]
+            : [p0, p1];
+      }
+      const runs = out.get(m.id) ?? [];
+      runs.push({ bus, points });
+      out.set(m.id, runs);
+    }
+  return out;
+}
+
+/** Whether the stretch from `a` to `b`, on one line, lies on a run of
+ *  `mine` and on a run of the same bus in `theirs`. */
+function onOneBus(
+  mine: SharedRun[] | undefined,
+  theirs: SharedRun[] | undefined,
+  a: Point,
+  b: Point
+): boolean {
+  if (!mine || !theirs) return false;
+  const on = (r: SharedRun): boolean => {
+    for (let k = 1; k < r.points.length; k++) {
+      const c = r.points[k - 1] as Point;
+      const d = r.points[k] as Point;
+      const lx = Math.min(c.x, d.x) - 0.02;
+      const hx = Math.max(c.x, d.x) + 0.02;
+      const ly = Math.min(c.y, d.y) - 0.02;
+      const hy = Math.max(c.y, d.y) + 0.02;
+      if ([a, b].every(p => p.x >= lx && p.x <= hx && p.y >= ly && p.y <= hy))
+        return true;
+    }
+    return false;
+  };
+  return mine.some(r => on(r) && theirs.some(t => t.bus === r.bus && on(t)));
+}
+
 /** Pairs of edges that share a stretch of line longer than `min`, once
- *  their points are rounded to 0.01 as a drawing rounds them. */
+ *  their points are rounded to 0.01 as a drawing rounds them. Given the
+ *  input, two routes of one bus on their shared run are one line, not an
+ *  overlap; anywhere else, a member rejoining another after it parted
+ *  included, they are. */
 export function overlapPairs(
   routes: RoutedEdge[],
-  min = 1
+  min = 1,
+  input?: RouteInput
 ): [string, string][] {
   interface S {
     id: string;
@@ -137,6 +258,9 @@ export function overlapPairs(
     lo: number;
     hi: number;
   }
+  const runs = input
+    ? sharedRuns(input, routes)
+    : new Map<string, SharedRun[]>();
   const out = new Set<string>();
   for (const horiz of [true, false]) {
     const segs: S[] = [];
@@ -157,8 +281,13 @@ export function overlapPairs(
         const t = segs[j] as S;
         // Lines a rounding apart are drawn as one.
         if (t.c - s.c > 0.02) break;
-        if (t.id !== s.id && Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) > min)
-          out.add(s.id < t.id ? `${s.id}\n${t.id}` : `${t.id}\n${s.id}`);
+        const lo = Math.max(s.lo, t.lo);
+        const hi = Math.min(s.hi, t.hi);
+        if (t.id === s.id || hi - lo <= min) continue;
+        const at = (v: number): Point =>
+          horiz ? { x: v, y: s.c } : { x: s.c, y: v };
+        if (onOneBus(runs.get(s.id), runs.get(t.id), at(lo), at(hi))) continue;
+        out.add(s.id < t.id ? `${s.id}\n${t.id}` : `${t.id}\n${s.id}`);
       }
     }
   }
@@ -242,7 +371,8 @@ export interface CrowdedEnd {
  * for a frame's edge to what it holds). An end at an exact port is
  * counted against the ends beside it that may move; two exact ports
  * closer than that are drawn where they are given, and are
- * `crowdedFixedEnds`' business, not this check's.
+ * `crowdedFixedEnds`' business, not this check's. The ends of one bus
+ * (`EdgeEnd.bus`) at one point are one end.
  */
 export function crowdedEnds(
   input: RouteInput,
@@ -275,7 +405,10 @@ function endPairs(
   for (const f of input.frames ?? []) things.set(f.id, f);
   for (const t of input.targets ?? []) things.set(t.id, t);
   const reqs = new Map(input.edges.map(e => [e.id, e]));
-  const sides = new Map<string, { id: string; at: number; fixed: boolean }[]>();
+  const sides = new Map<
+    string,
+    { id: string; at: number; fixed: boolean; bus: string | undefined }[]
+  >();
   for (const r of routes) {
     const e = reqs.get(r.id);
     const n = r.points.length;
@@ -293,9 +426,10 @@ function endPairs(
       const key = `${req.id}\n${s}`;
       const at = s & 1 ? p0.x : p0.y;
       const fixed = req.port !== undefined;
+      const one = { id: r.id, at, fixed, bus: req.bus };
       const list = sides.get(key);
-      if (list) list.push({ id: r.id, at, fixed });
-      else sides.set(key, [{ id: r.id, at, fixed }]);
+      if (list) list.push(one);
+      else sides.set(key, [one]);
     }
   }
   const out: (CrowdedEnd & { fixed: boolean })[] = [];
@@ -320,13 +454,16 @@ function endPairs(
             hi = Math.max(hi, s & 1 ? p.x : p.y);
           }
     }
-    if (hi - lo < (list.length + 1) * spacing) continue;
+    // The ends of one bus are one end at one point.
+    const rows = new Set(list.map((p, i) => p.bus ?? i)).size;
+    if (hi - lo < (rows + 1) * spacing) continue;
     list.sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1));
     for (let i = 1; i < list.length; i++) {
       const p = list[i - 1] as (typeof list)[number];
       const q = list[i] as (typeof list)[number];
       const gap = q.at - p.at;
-      if (p.id !== q.id && gap < spacing - 0.5)
+      const kin = p.bus !== undefined && p.bus === q.bus && gap <= 0.02;
+      if (p.id !== q.id && !kin && gap < spacing - 0.5)
         out.push({
           box: id,
           side: SIDES[s] as CrowdedEnd['side'],

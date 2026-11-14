@@ -2115,6 +2115,105 @@ try {
     mobile: false,
   });
 
+  // A line's label place: the inspector's row says Automatic, or Set with
+  // a Reset button that gives it back; the line's menu offers Reset label
+  // place while it is set; axe with the row shown; pictures in light, dark
+  // and Arabic.
+  for (const state of [
+    { name: 'light', query: '', lang: 'en' },
+    { name: 'dark', query: '?theme=dark', lang: 'en' },
+    { name: 'ar', query: '?lang=ar', lang: 'ar' },
+  ] as const) {
+    const tag = `label place (${state.name})`;
+    console.log(`\n-- ${tag}`);
+    const words =
+      state.lang === 'ar'
+        ? {
+            automatic: 'تلقائي',
+            set: 'محدد يدويًا',
+            reset: 'إعادة مكان التسمية التلقائي',
+          }
+        : { automatic: 'Automatic', set: 'Set', reset: 'Reset label place' };
+    check(`${tag}: the editor is drawn`, await load(state.query));
+    const id = await docValue<string>(
+      "doc.edges.find(e => e.from === 'paid' && e.to === 'pick').id"
+    );
+    const placeOf = () =>
+      docValue<number | null>(
+        `doc.edges.find(e => e.id === ${js(id)}).labelAt ?? null`
+      );
+    const rowText = () =>
+      evaluate<string>(
+        `document.querySelector(${js(field('label-place'))})?.textContent ?? ''`
+      );
+    const RESET = `${field('label-place')} [data-action=reset-label-place]`;
+    await select(id);
+    check(
+      `${tag}: a selected line's row says its label is placed automatically, with nothing to give back`,
+      (await rowText()).includes(words.automatic) && !(await exists(RESET)),
+      await rowText()
+    );
+    await evaluate(
+      `${SESSION}.perform({ type: 'command', name: 'setLabelAt', args: { id: ${js(id)}, at: 0.35, offset: 18 } })`
+    );
+    await Bun.sleep(300);
+    check(
+      `${tag}: once placed by hand it says Set, with Reset`,
+      (await rowText()).includes(words.set) &&
+        (await evaluate<string>(
+          `document.querySelector(${js(RESET)})?.getAttribute('aria-label') ?? ''`
+        )) === words.reset,
+      await rowText()
+    );
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
+    );
+    check(
+      `${tag}: axe finds no violations with the row shown`,
+      violations.length === 0,
+      violations.join('; ')
+    );
+    await picture(`label-place-${state.name}`);
+    await click(await centreOf(RESET));
+    await Bun.sleep(300);
+    check(
+      `${tag}: Reset gives the label back, and the row says so`,
+      (await placeOf()) === null && (await rowText()).includes(words.automatic)
+    );
+    // The menu's row, offered only while the label is set.
+    await focus('.drawsmith-canvas svg');
+    await press(KEYS.F10, SHIFT);
+    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    const ROW = '[data-slot=context-menu-content] [data-command=setLabelAt]';
+    const offeredUnset = await exists(ROW);
+    await press(KEYS.Escape);
+    await Bun.sleep(150);
+    await evaluate(
+      `${SESSION}.perform({ type: 'command', name: 'setLabelAt', args: { id: ${js(id)}, at: 0.6 } })`
+    );
+    await Bun.sleep(300);
+    await select(id);
+    await focus('.drawsmith-canvas svg');
+    await press(KEYS.F10, SHIFT);
+    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    const named = await evaluate<string>(
+      `document.querySelector(${js(ROW)})?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`
+    );
+    if (named) await click(await centreOf(ROW));
+    await Bun.sleep(300);
+    check(
+      `${tag}: the line's menu offers "${words.reset}" only while it is set, and it gives the label back`,
+      !offeredUnset && named === words.reset && (await placeOf()) === null,
+      `${offeredUnset} ${named}`
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
   // Read-only, with a backdrop: the arrange rows are off, and a row
   // dragged into or out of the section changes nothing.
   {
@@ -2179,6 +2278,8 @@ try {
     // the view, the panels, export and the host's own.
     const VIEWING = [
       '[data-tool=select]',
+      // The pan tool moves the view and nothing else.
+      '[data-tool=pan]',
       '[data-toggle]',
       '[data-action=commands]',
       '[data-action=export]',
@@ -2202,6 +2303,7 @@ try {
       '[data-id="action:escape"]',
       '[data-id="action:copyStyle"]',
       '[data-id="tool:select"]',
+      '[data-id="tool:pan"]',
       '[data-id^="view:"]',
       '[data-slot=command-input] input',
       '[cmdk-input]',

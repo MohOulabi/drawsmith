@@ -330,7 +330,13 @@ export function Canvas(props: CanvasProps): ReactElement {
       get stackLeaves() {
         return stackLeaves.current;
       },
-      textEditable: id => content.current?.labelShown(id) !== false,
+      // Asked with the session's own document, which may hold a node the
+      // content layer has not been given yet, such as one just added.
+      textEditable: id =>
+        content.current?.labelShown(id, {
+          doc: store.getState().doc,
+          geometry: ed.getGeometry(),
+        }) !== false,
     });
     // A large diagram keeps only what is near the view in the page: the
     // view is checked as it moves, without rendering, and what is drawn

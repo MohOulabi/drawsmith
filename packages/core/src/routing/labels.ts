@@ -45,8 +45,16 @@ import type {
   Rect,
   Size,
 } from '../geometry/types';
-import type { DiagramEdge, DiagramNode, Id, Point } from '../model/types';
+import type {
+  DiagramEdge,
+  DiagramNode,
+  Id,
+  Point,
+  Routing,
+} from '../model/types';
+import type { BusRun } from './bus';
 import { titleCorners } from './frames';
+import { labelCentre } from './label-place';
 
 /** What labels must keep clear of. */
 export interface LabelObstacles {
@@ -75,6 +83,10 @@ export interface MiddleLabel {
    *  not, take the free spot on the line nearest it; else the centre is
    *  kept just beside the line too, and any spot may be the nearest. */
   keepOnLine?: boolean;
+  /** Where its line runs on a bus (`busRuns`): a label never sits there,
+   *  only on the line's own part, and the other lines of that bus there
+   *  are its own line, not another edge's. */
+  shared?: readonly BusRun[];
 }
 
 /** Room kept between a label and anything it must not touch. */
@@ -92,6 +104,8 @@ interface Seg {
   a: Point;
   b: Point;
   edge: Id;
+  /** The buses whose shared run the segment lies on. */
+  buses?: readonly string[];
 }
 
 /* A grid of boxes and segments, so each try looks only at what is near. */
@@ -169,6 +183,21 @@ function cuts(s: Seg, r: Rect): boolean {
     }
   }
   return true;
+}
+
+/** Whether the stretch from `a` to `b` lies on a run. */
+function onRun(r: BusRun, a: Point, b: Point): boolean {
+  const inside = (p: Point, c: Point, d: Point): boolean =>
+    p.x >= Math.min(c.x, d.x) - 0.02 &&
+    p.x <= Math.max(c.x, d.x) + 0.02 &&
+    p.y >= Math.min(c.y, d.y) - 0.02 &&
+    p.y <= Math.max(c.y, d.y) + 0.02;
+  for (let i = 1; i < r.points.length; i++) {
+    const c = r.points[i - 1] as Point;
+    const d = r.points[i] as Point;
+    if (inside(a, c, d) && inside(b, c, d)) return true;
+  }
+  return false;
 }
 
 function segBox(s: Seg): Rect {
@@ -323,7 +352,10 @@ export function placeMiddleLabels(
   obstacles: LabelObstacles,
   /** Keep each label on its own line, over another edge's line or a
    *  frame's border if it must, rather than beside it or away from it. */
-  onLine = false
+  onLine = false,
+  /** Where lines run on a bus, by edge id: a stretch of another line on a
+   *  bus with the label's own is not another edge's line. */
+  runs?: ReadonlyMap<Id, readonly BusRun[]>
 ): void {
   const solid = grid<Rect>();
   const nodes = grid<Rect>();
@@ -340,20 +372,27 @@ export function placeMiddleLabels(
   const frames = grid<Rect>();
   for (const f of obstacles.frames) frames.add(f, f);
   const lines = grid<Seg>();
-  for (const p of paths)
+  for (const p of paths) {
+    const own = runs?.get(p.id);
     for (let i = 0; i + 1 < p.points.length; i++) {
-      const s = {
-        a: p.points[i] as Point,
-        b: p.points[i + 1] as Point,
+      const a = p.points[i] as Point;
+      const b = p.points[i + 1] as Point;
+      const buses = own?.filter(r => onRun(r, a, b)).map(r => r.bus);
+      const s: Seg = {
+        a,
+        b,
         edge: p.id,
+        ...(buses?.length ? { buses } : {}),
       };
       lines.add(segBox(s), s);
     }
+  }
 
   const byId = new Map(paths.map(p => [p.id, p]));
   for (const label of labels) {
     const path = byId.get(label.id);
     if (!path) continue;
+    const mine = new Set(label.shared?.map(r => r.bus));
     const free = (box: Rect, strict: boolean, gap = GAP): boolean => {
       const room = grow(box, gap);
       for (const r of solid.near(room)) if (overlaps(room, r)) return false;
@@ -361,7 +400,12 @@ export function placeMiddleLabels(
         if (overlaps(room, f) && !contains(grow(f, -gap), box)) return false;
       if (strict)
         for (const s of lines.near(box))
-          if (s.edge !== label.id && cuts(s, box)) return false;
+          if (
+            s.edge !== label.id &&
+            !s.buses?.some(b => mine.has(b)) &&
+            cuts(s, box)
+          )
+            return false;
       return true;
     };
     // Clear of every node, whatever else it touches.
@@ -370,7 +414,30 @@ export function placeMiddleLabels(
       for (const r of nodes.near(box)) if (overlaps(box, r)) return false;
       return true;
     };
-    const { on, off, close } = spots(path.points, label);
+    const all = spots(path.points, label);
+    // A label sits on its line's own part, never on a bus it shares.
+    const ownPart = (c: Point): boolean => {
+      if (!label.shared) return true;
+      const box = centerd(c, label.size);
+      for (const r of label.shared)
+        for (let i = 1; i < r.points.length; i++)
+          if (
+            cuts(
+              {
+                a: r.points[i - 1] as Point,
+                b: r.points[i] as Point,
+                edge: '',
+              },
+              box
+            )
+          )
+            return false;
+      return true;
+    };
+    const on = all.on.filter(ownPart);
+    const close = all.close.filter(ownPart);
+    const off = all.off;
+    if (on.length === 0) on.push(...all.on);
     const beside = () => close.find(c => free(centerd(c, label.size), true));
     const pick =
       (label.keep
@@ -475,6 +542,11 @@ export interface LabelPlan {
    *  those of lines routed again because something moved, which stay on
    *  their lines. */
   keepOnLine?: ReadonlySet<Id>;
+  /** How each edge's line is drawn, for a label set along a curve.
+   *  Absent: the edge's own `routing`, else orthogonal. */
+  routingOf?: (edge: DiagramEdge) => Routing;
+  /** Where lines run on a bus, by edge id (`busRuns`). */
+  runs?: ReadonlyMap<Id, readonly BusRun[]>;
 }
 
 /** Places the middle label of every edge in `plan` that has one, on
@@ -491,6 +563,10 @@ export function placeLabels(
 ): void {
   const labeledOut = new Map<Id, number>();
   const list: MiddleLabel[] = [];
+  /* A label set by hand (`labelAt`) is drawn where the one rule puts it,
+     before any other, and is then ground the automatic labels keep off. */
+  const set: Rect[] = [];
+  const paths = new Map(g.edges.map(p => [p.id, p]));
   for (const e of plan.edges)
     if (plan.labels.has(e.id))
       labeledOut.set(e.from, (labeledOut.get(e.from) ?? 0) + 1);
@@ -501,6 +577,20 @@ export function placeLabels(
   for (const e of plan.edges) {
     const size = plan.labels.get(e.id);
     if (!size || (plan.only && !plan.only.has(e.id))) continue;
+    if (e.labelAt !== undefined) {
+      const path = paths.get(e.id);
+      if (!path) continue;
+      const c = labelCentre(
+        path.points,
+        plan.routingOf?.(e) ?? e.routing ?? 'orthogonal',
+        { at: e.labelAt, ...(e.labelOffset ? { offset: e.labelOffset } : {}) },
+        size,
+        g.nodes
+      );
+      path.label = centerd(c, size);
+      set.push(path.label);
+      continue;
+    }
     const branch = (labeledOut.get(e.from) ?? 0) > 1 && !boxes.has(e.from);
     const slots = plan.slots?.get(e.id);
     const keep = plan.keep?.get(e.id);
@@ -511,6 +601,9 @@ export function placeLabels(
       ...(slots ? { slots } : {}),
       ...(keep ? { keep } : {}),
       ...(keep && plan.keepOnLine?.has(e.id) ? { keepOnLine: true } : {}),
+      ...(plan.runs?.has(e.id)
+        ? { shared: plan.runs.get(e.id) as readonly BusRun[] }
+        : {}),
     });
   }
   if (list.length === 0) return;
@@ -522,7 +615,8 @@ export function placeLabels(
   placeMiddleLabels(
     g.edges,
     list,
-    { nodes: [...g.nodes, ...taken], frames: g.groups, titles },
-    plan.onLine
+    { nodes: [...g.nodes, ...taken, ...set], frames: g.groups, titles },
+    plan.onLine,
+    plan.runs
   );
 }

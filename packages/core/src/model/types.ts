@@ -441,12 +441,13 @@ export interface DiagramEdge {
    *  degrees. The stored value is never changed by that, and the line
    *  leaves square to the side. Such an end is fixed: nothing automatic
    *  moves it along its side. Ignored with a named port, without a port,
-   *  on an end at a group, and on messages. Absent: the end shares the
-   *  middle of its side evenly with the other ends there. */
+   *  on an end at a group, and on messages. Absent: the end is at the
+   *  middle of its side; how the ends there share it is the drawer's. */
   fromAt?: number;
   /** Flow edges: where along its side the `to` end sits, as `fromAt` says
-   *  for the `from` end, with `toPort`. Absent: the end shares the middle
-   *  of its side. */
+   *  for the `from` end, with `toPort`. Absent: the end is at the middle
+   *  of its side, shared with the other ends there as the drawer
+   *  decides. */
   toAt?: number;
   /** Where the middle label's centre sits along the line as it is drawn,
    *  before line jumps, by length: 0 at the `from` end, 1 at the `to` end.

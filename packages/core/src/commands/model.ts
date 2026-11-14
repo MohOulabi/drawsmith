@@ -2,6 +2,8 @@
    by kind, and through group nesting. Indexes are built once per document
    object and cached, since documents are never changed in place. */
 
+import { isSequenceDoc } from '../model/backdrop';
+import { layoutOf } from '../model/layout-of';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -177,4 +179,14 @@ export function contextFor(
     policy: options.policy ?? OPEN_POLICY,
     ignorePolicy: options.ignorePolicy ?? false,
   };
+}
+
+/**
+ * Whether a person places the nodes of `doc` where they are drawn: false
+ * for a sequence diagram and a mind map, whose layouts set every place
+ * themselves. Adding a node by a point (a connected node, a text element,
+ * a double click on the canvas) does nothing in those.
+ */
+export function placesByPosition(doc: DiagramDoc): boolean {
+  return !isSequenceDoc(doc) && layoutOf(doc) !== 'radial';
 }

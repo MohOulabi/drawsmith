@@ -22,6 +22,7 @@ Each part is an entry of its own, so an app bundles only what it imports:
 | `@drawsmith/core/layout` | `layoutDoc`: ELK, loaded on demand and run in the worker `@drawsmith/core/layout/elk-worker`, or the sequence, radial and keeper layouts, loaded on demand |
 | `@drawsmith/core/routing` | `routeDoc`, the orthogonal edge router over boxes already placed; `@drawsmith/core/routing/edit` keeps one router for an editing session |
 | `@drawsmith/core/diagram-index` | `createDiagramIndex`: what is under a point, inside a rectangle or in view |
+| `@drawsmith/core/graph` | `readGraph`: a document read as a graph, for a program that runs what is drawn: the edges at each node by the points they leave and arrive at, the starts and ends, what no start reaches, the edges that close loops and an order to walk (see [Run what you drew](../../examples/workflow/README.md)) |
 | `@drawsmith/core/mermaid` | `fromMermaid`, every Mermaid type read at once; `@drawsmith/core/mermaid/load` gives the same as a promise, loading one reader per type; `@drawsmith/core/mermaid/write` has `toMermaid` |
 | `@drawsmith/core/render` | `renderDiagram`: Mermaid text or a document to an SVG string in one call, for servers and build steps |
 

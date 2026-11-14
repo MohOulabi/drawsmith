@@ -9,9 +9,12 @@ import {
   type CommandValue,
   useAbilities,
   useAction,
+  useCommand,
   useCommands,
+  useEdge,
   useEditorSession,
   useKeyAction,
+  useSelection,
   useTool,
   useViewport,
 } from '@drawsmith/react/edit';
@@ -166,6 +169,12 @@ function useEntries(): readonly PaletteEntry[] {
   const view = useViewport();
   const actions = useActionEntries();
   const zoomToSelection = useAction('fitSelection');
+  // Giving a line's label back is offered only while the one selected
+  // line has a label placed by hand, as its menu offers it.
+  const { ids } = useSelection();
+  const line = ids.length === 1 ? (ids[0] as string) : '';
+  const placed = useEdge(line)?.labelAt !== undefined;
+  const resetPlace = useCommand('setLabelAt', { id: line, at: null });
 
   const calls = React.useMemo((): CommandCall[] => {
     const plain = listed
@@ -263,8 +272,20 @@ function useEntries(): readonly PaletteEntry[] {
         run: () => view.zoomOut(),
       },
     ];
+    if (placed)
+      own.push({
+        id: 'command:resetLabelPlace',
+        label: words.resetLabelPlace,
+        group: 'lines',
+        enabled: resetPlace.enabled,
+        run: () => {
+          resetPlace.run();
+        },
+      });
     return [...actions, ...offered, ...own];
   }, [
+    placed,
+    resetPlace,
     actions,
     values,
     calls,

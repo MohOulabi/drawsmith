@@ -399,6 +399,26 @@ try {
     })
   );
 
+  // With `placeOnDoubleClick` off, a double click on empty canvas adds
+  // nothing and opens nothing.
+  console.log('\n-- a double click with placing off');
+  await load('?nodouble');
+  {
+    const before = await nodeIds();
+    const spot = await emptyPoint();
+    await browser.mouse('move', spot);
+    for (const clickCount of [1, 2]) {
+      await browser.mouse('down', spot, { clickCount });
+      await browser.mouse('up', spot, { clickCount });
+    }
+    await Bun.sleep(400);
+    check(
+      'with placeOnDoubleClick off a double click on empty canvas adds nothing',
+      (await nodeIds()).length === before.length &&
+        !(await exists('.drawsmith-text-field'))
+    );
+  }
+
   // Safari does not focus a button on a click. Made so here in both
   // engines, by keeping every press from focusing a button: a dialog or
   // menu opened by a press, and closed by a press or by Escape, still
@@ -517,6 +537,137 @@ try {
         (await pressed('[role=toolbar] [data-shape=round]')) === 'false',
       `armed ${roundArmed}, focus ${await regionOfFocus()}`
     );
+
+    // The pan and text tools in the rail, by pointer and by key, each
+    // with its key in its tooltip and as aria-keyshortcuts.
+    const keysOf = await evaluate<Record<string, string | null>>(`(() => {
+      const of = s => document.querySelector(s)?.getAttribute('aria-keyshortcuts') ?? null;
+      return {
+        select: of('[data-tool=select]'),
+        pan: of('[data-tool=pan]'),
+        text: of('[data-tool=text]'),
+        connect: of('[data-tool=connect]'),
+        rect: of('[role=toolbar] [data-shape=rect]'),
+        ellipse: of('[role=toolbar] [data-shape=ellipse]'),
+        diamond: of('[role=toolbar] [data-shape=diamond]'),
+      };
+    })()`);
+    check(
+      `${tag}: the rail's tools and shapes carry their keys`,
+      keysOf.select === 'V' &&
+        keysOf.pan === 'H' &&
+        keysOf.text === 'T' &&
+        keysOf.connect === 'L' &&
+        keysOf.rect === 'R' &&
+        keysOf.ellipse === 'O' &&
+        keysOf.diamond === 'D',
+      JSON.stringify(keysOf)
+    );
+    // The pointer comes in from off the rail, a few steps at a time, so
+    // each engine sees it enter the button.
+    const textTool = await centreOf('[data-tool=text]');
+    for (const dx of [160, 80, 20, 0]) {
+      await browser.mouse('move', {
+        x: textTool.x + (state.rtl ? -dx : dx),
+        y: textTool.y,
+      });
+      await Bun.sleep(40);
+    }
+    const tip = await until(
+      "!!document.querySelector('[data-slot=tooltip-content] [data-slot=kbd]')",
+      3000
+    );
+    const tipText = await evaluate<string>(
+      "document.querySelector('[data-slot=tooltip-content]')?.textContent ?? ''"
+    );
+    writeFileSync(
+      join(pictures, `editor-text-tool-${tag}.png`),
+      await browser.screenshot()
+    );
+    check(
+      `${tag}: the text tool's tooltip names it and its key`,
+      tip &&
+        tipText.includes(state.rtl ? 'نص' : 'Text') &&
+        tipText.includes('T'),
+      tipText
+    );
+    await click(await centreOf('[data-tool=pan]'));
+    const panOn = await pressed('[data-tool=pan]');
+    await press(KEYS.Escape);
+    await click(await centreOf('[data-tool=text]'));
+    const textOn = await pressed('[data-tool=text]');
+    before = await nodeIds();
+    await click(await emptyPoint());
+    const opened = await until(
+      "!!document.querySelector('.drawsmith-text-field')",
+      3000
+    );
+    await browser.insertText(state.rtl ? 'عنوان' : 'Title');
+    await press(KEYS.Escape);
+    const textNode = await added(before);
+    const textShape = await evaluate<string | undefined>(
+      `${STORE}.getState().doc.nodes.find(n => n.id === ${js(textNode ?? '')})?.shape`
+    );
+    check(
+      `${tag}: the pan and text tools are chosen by pointer, and the text tool places text with its field open`,
+      panOn === 'true' &&
+        textOn === 'true' &&
+        opened &&
+        textShape === 'text' &&
+        (await pressed('[data-tool=select]')) === 'true',
+      `pan ${panOn}, text ${textOn}, opened ${opened}, ${textShape}`
+    );
+    await settle();
+    await press({ key: 't', code: 'KeyT', keyCode: 84 });
+    const textByKey = await pressed('[data-tool=text]');
+    await press({ key: 'h', code: 'KeyH', keyCode: 72 });
+    const panByKey = await pressed('[data-tool=pan]');
+    await press({ key: 'v', code: 'KeyV', keyCode: 86 });
+    check(
+      `${tag}: T, H and V on the canvas choose the text, pan and select tools`,
+      textByKey === 'true' &&
+        panByKey === 'true' &&
+        (await pressed('[data-tool=select]')) === 'true',
+      `text ${textByKey}, pan ${panByKey}`
+    );
+
+    // A double click on empty canvas places the shape last added, here
+    // the rectangle, with its field open, as one undo step.
+    await settle();
+    before = await nodeIds();
+    const undoBefore = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    const spot = await emptyPoint();
+    await browser.mouse('move', spot);
+    for (const clickCount of [1, 2]) {
+      await browser.mouse('down', spot, { clickCount });
+      await browser.mouse('up', spot, { clickCount });
+    }
+    const doubleOpened = await until(
+      "!!document.querySelector('.drawsmith-text-field')",
+      3000
+    );
+    await browser.insertText(state.rtl ? 'التالي' : 'Next');
+    await press(KEYS.Enter);
+    const doubled = await added(before);
+    const doubledNode = await evaluate<{ shape?: string; label?: string }>(
+      `${STORE}.getState().doc.nodes.find(n => n.id === ${js(doubled ?? '')}) ?? {}`
+    );
+    check(
+      `${tag}: a double click on empty canvas places the last shape with its field open, as one step`,
+      doubleOpened &&
+        (doubledNode.shape ?? 'rect') === 'rect' &&
+        doubledNode.label === (state.rtl ? 'التالي' : 'Next') &&
+        (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+          undoBefore + 1,
+      JSON.stringify(doubledNode)
+    );
+    writeFileSync(
+      join(pictures, `editor-double-click-${tag}.png`),
+      await browser.screenshot()
+    );
+    await settle();
 
     // Dragged in.
     before = await nodeIds();
@@ -1267,6 +1418,154 @@ try {
   // A frame's body: a click and a tap select the frame, a drag from it
   // still draws the rectangle; a line's menu; and draw.io's keys, off
   // unless the page asks for them.
+  // The ends of a line in the inspector: each end's side chosen from a
+  // list by pointer and by key, its place typed and stepped by arrow keys
+  // (a run of keys one undo step), emptied to give it back, and the bends
+  // set by hand counted with Clear bends; light, dark and Arabic, axe
+  // clean.
+  for (const state of [STATES[0], STATES[1], STATES[2]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    const ar = state.rtl;
+    console.log(`\n-- a line's ends in the inspector, ${tag}`);
+    await load(state.query);
+    const line = 'link:1';
+    const edgeOf = <T>(path: string): Promise<T> =>
+      evaluate<T>(
+        `${STORE}.getState().doc.edges.find(e => e.id === ${js(line)})?.${path}`
+      );
+    const steps = (): Promise<number> =>
+      evaluate<number>(`${STORE}.getState().history.undo.length`);
+    const ends = '[data-slot=inspector] [data-section=ends]';
+    const endField = (name: string): string => `${ends} [data-field="${name}"]`;
+    await evaluate(`${STORE}.select([${js(line)}])`);
+    check(
+      `${tag}: a selected line's inspector has a side for each end and no place while they are automatic`,
+      (await until(
+        `!!document.querySelector(${js(endField('fromPort'))})`,
+        3000
+      )) &&
+        (await exists(endField('toPort'))) &&
+        !(await exists(endField('fromAt'))) &&
+        !(await exists(endField('bends')))
+    );
+    // By pointer: the start's side.
+    const before = await steps();
+    await click(await centreOf(`${endField('fromPort')} button`));
+    await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+    const items = await evaluate<string[]>(
+      "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent.trim())"
+    );
+    const right = ar ? 'الأيمن' : 'Right';
+    await click(
+      await evaluate<Point>(`(() => {
+        const item = [...document.querySelectorAll('[data-slot=select-item]')].find(i => i.textContent.trim() === ${js(right)});
+        const r = item.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`)
+    );
+    await until(`!!document.querySelector(${js(endField('fromAt'))})`, 3000);
+    check(
+      `${tag}: the side list offers Automatic and the four sides, and choosing one is one undo step`,
+      items.length === 5 &&
+        (await edgeOf<string>('fromPort')) === 'right' &&
+        (await steps()) === before + 1,
+      items.join(', ')
+    );
+    // The place, typed, then stepped by arrow keys as one undo step, once
+    // the list has closed and given focus back to its button.
+    await until("!document.querySelector('[data-slot=select-content]')", 3000);
+    await Bun.sleep(300);
+    await focus(endField('fromAt'));
+    await evaluate(
+      `document.querySelector(${js(endField('fromAt'))}).select()`
+    );
+    await browser.insertText('30');
+    await press(KEYS.Enter);
+    await Bun.sleep(120);
+    const typed = await edgeOf<number>('fromAt');
+    const afterTyped = await steps();
+    await press(KEYS.ArrowUp);
+    await press(KEYS.ArrowUp);
+    await Bun.sleep(120);
+    check(
+      `${tag}: a place typed in percent is the end's place, and a run of arrow keys is one more undo step`,
+      typed === 0.3 &&
+        (await edgeOf<number>('fromAt')) === 0.32 &&
+        (await steps()) === afterTyped + 1,
+      `${typed} then ${await edgeOf<number>('fromAt')}`
+    );
+    const handle = await evaluate<string | null>(
+      "document.querySelector('[data-drawsmith-end=from]')?.dataset.drawsmithEndSetting ?? null"
+    );
+    check(
+      `${tag}: and the end's handle on the canvas shows it fixed`,
+      handle === 'fixed',
+      String(handle)
+    );
+    // Emptied, the place goes and the side stays.
+    await evaluate(
+      `document.querySelector(${js(endField('fromAt'))}).select()`
+    );
+    await press({ key: 'Backspace', code: 'Backspace', keyCode: 8 });
+    await press(KEYS.Enter);
+    await Bun.sleep(120);
+    check(
+      `${tag}: an emptied place gives it back and keeps the side`,
+      (await edgeOf<number | undefined>('fromAt')) === undefined &&
+        (await edgeOf<string>('fromPort')) === 'right'
+    );
+    // By key: the end's side, from the list opened and walked by arrows.
+    await focus(`${endField('toPort')} button`);
+    await press(KEYS.Enter);
+    await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+    await press(KEYS.ArrowDown);
+    await press(KEYS.Enter);
+    await Bun.sleep(150);
+    const byKey = await edgeOf<string | undefined>('toPort');
+    check(
+      `${tag}: the end's side is chosen by key too`,
+      typeof byKey === 'string' && byKey.length > 0,
+      String(byKey)
+    );
+    // Bends set by hand: counted, and Clear bends gives them back.
+    await evaluate(
+      `${STORE}.apply([{ op: 'update', id: ${js(line)}, set: { waypoints: [{ x: 0, y: 0 }, { x: 40, y: 0 }] } }])`
+    );
+    await until(`!!document.querySelector(${js(endField('bends'))})`, 3000);
+    const count = await evaluate<string>(
+      `document.querySelector(${js(endField('bends'))}).textContent`
+    );
+    await picture(`inspector-ends-${tag}`);
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      "axe.run(document.querySelector('[data-slot=inspector]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
+    );
+    check(
+      `${tag}: axe finds nothing in the inspector for a line's ends`,
+      violations.length === 0,
+      violations.join(', ')
+    );
+    const beforeClear = await steps();
+    await click(
+      await centreOf(`${endField('bends')} [data-command=clearWaypoints]`)
+    );
+    await Bun.sleep(150);
+    check(
+      `${tag}: the bends row counts them, and Clear bends gives them back as one undo step`,
+      count.includes(ar ? 'انحناءتان' : '2 bends') &&
+        (await edgeOf<unknown>('waypoints')) === undefined &&
+        (await steps()) === beforeClear + 1 &&
+        !(await exists(endField('bends'))),
+      count
+    );
+    check(
+      `${tag}: no console errors while the ends are set`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
   {
     console.log("\n-- frames by their body, a line's menu, draw.io keys");
     await load('');

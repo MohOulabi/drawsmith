@@ -324,14 +324,20 @@ function shareSides(
   sharing: (
     edge: DiagramEdge,
     end: 'from' | 'to'
-  ) => { side: Side; width: number } | undefined
+  ) => { side: Side; width: number; bus?: string } | undefined
 ): void {
   const sides = new Map<
     string,
     {
       id: Id;
       side: Side;
-      ends: { edge: Id; end: 'from' | 'to'; at: number; width: number }[];
+      ends: {
+        edge: Id;
+        end: 'from' | 'to';
+        at: number;
+        width: number;
+        bus?: string;
+      }[];
     }
   >();
   for (const [id, path] of routes) {
@@ -347,7 +353,13 @@ function shareSides(
       if (!p) continue;
       const key = `${node}\n${s.side}`;
       const at = s.side === 'top' || s.side === 'bottom' ? p.x : p.y;
-      const one = { edge: id, end, at, width: s.width };
+      const one = {
+        edge: id,
+        end,
+        at,
+        width: s.width,
+        ...(s.bus !== undefined && { bus: s.bus }),
+      };
       const list = sides.get(key);
       if (list) list.ends.push(one);
       else sides.set(key, { id: node, side: s.side, ends: [one] });
@@ -365,19 +377,37 @@ function shareSides(
       gap = Math.min(gap, b.at - a.at);
       if (b.at - a.at < (a.width + b.width) / 2 + SPACING - 1e-9) fits = false;
     }
-    if (fits) continue;
+    // The ends of one bus are one row, at the place of the first; these
+    // routes are ELK's, used only where the router is not (above
+    // `AUTO_ROUTE_LIMIT` edges), so a bus's lines meet at its one point
+    // and part from there as a fan, with no shared bar.
+    const rows: (typeof ends)[] = [];
+    const byBus = new Map<string, typeof ends>();
+    for (const x of ends) {
+      const row = x.bus === undefined ? undefined : byBus.get(x.bus);
+      if (row) {
+        row.push(x);
+        continue;
+      }
+      const fresh = [x];
+      if (x.bus !== undefined) byBus.set(x.bus, fresh);
+      rows.push(fresh);
+    }
+    if (fits && rows.length === ends.length) continue;
     const [lo, hi] = sideSpan(box, side);
     const places = sharedPlaces(
       lo,
       hi,
-      ends.map(x => x.width),
+      rows.map(r => Math.max(...r.map(x => x.width))),
       SPACING,
-      Math.min(gap, (hi - lo) / (ends.length + 1))
+      Math.min(gap, (hi - lo) / (rows.length + 1))
     );
-    ends.forEach((x, k) => {
-      const path = routes.get(x.edge) as EdgePath;
+    rows.forEach((row, k) => {
       const p = sideHit(box, outline(id), side, places[k] as number);
-      path.points = moveEndTo(path.points, x.end === 'from', { ...p, side });
+      for (const x of row) {
+        const path = routes.get(x.edge) as EdgePath;
+        path.points = moveEndTo(path.points, x.end === 'from', { ...p, side });
+      }
     });
   }
 }
@@ -415,7 +445,7 @@ export function readElkGraph(
   sharing: (
     edge: DiagramEdge,
     end: 'from' | 'to'
-  ) => { side: Side; width: number } | undefined
+  ) => { side: Side; width: number; bus?: string } | undefined
 ): Omit<Geometry, 'bounds'> & { ends: GroupBox[]; broken: boolean } {
   const nodeBoxes = new Map<Id, Rect>();
   const walk = (n: ElkGraph) => {

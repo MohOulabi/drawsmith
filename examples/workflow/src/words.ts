@@ -4,7 +4,7 @@
 import type { Reasons } from './workflow/connections';
 import type { Kind } from './workflow/kinds';
 import type { ProblemCode } from './workflow/problems';
-import type { LogLine } from './workflow/run';
+import type { LogLine } from './workflow/run-log';
 
 export type Lang = 'en' | 'ar';
 
@@ -17,6 +17,8 @@ export interface Words {
   kinds: Record<Kind, string>;
   /** What a new step of each kind is called. */
   newStep: Record<Kind, string>;
+  /** A number as the page writes it, for a step's name. */
+  number: (n: number) => string;
   status: Record<Status, string>;
   off: string;
   /** The switch in a card: turns the step on or off. */
@@ -51,6 +53,9 @@ export interface Words {
   exportNote: string;
   /** The PNG exporter's name in the export dialog. */
   png: string;
+  /** The workflow's delete, which keeps the flow joined, as a command
+   *  palette lists it. */
+  deleteSteps: string;
 }
 
 const EN: Words = {
@@ -70,6 +75,7 @@ const EN: Words = {
     wait: 'New wait',
     end: 'New end',
   },
+  number: String,
   status: {
     waiting: 'Waiting',
     running: 'Running',
@@ -143,10 +149,27 @@ const EN: Words = {
         return `${n}: the order ends in ${EN_CHOICE(l.detail)}.`;
       case 'nowhere':
         return `${n} has no line from ${l.detail}, so this way stops.`;
+      case 'threw':
+        return `${n} failed: ${l.detail}`;
+      case 'no-output':
+        return `${n} failed: it has no output named “${l.detail}”.`;
+      case 'no-handler':
+        return `${n} failed: nothing runs a step of its kind.`;
       case 'finished':
         return 'The run is over.';
+      case 'halted':
+        return 'The run stops at the failure.';
+      case 'limit':
+        return `The run stopped after ${l.detail} steps, the most one run takes.`;
       case 'stopped':
         return 'The run was stopped.';
+      case 'refused':
+        return 'The run cannot start until these are put right:';
+      case 'problem':
+        return EN.problem[l.detail as ProblemCode](
+          n,
+          EN.ports[l.branch ?? ''] ?? l.branch ?? ''
+        );
     }
   },
   seconds: ms => `${(ms / 1000).toFixed(1)} s`,
@@ -173,6 +196,7 @@ const EN: Words = {
   exportNote:
     "Pictures draw each step's icon and name; Mermaid lists what it cannot keep.",
   png: 'PNG picture',
+  deleteSteps: 'Delete, keeping the flow joined',
 };
 
 function EN_CHOICE(value: string | number | undefined): string {
@@ -191,7 +215,9 @@ const AR_CHOICES: Record<string, string> = {
 };
 const arChoice = (v: string | number | undefined) =>
   AR_CHOICES[String(v)] ?? String(v ?? '');
-const AR_NUMBER = new Intl.NumberFormat('ar');
+// Western digits, named rather than left to the runtime's locale data, so
+// a page and a script in any engine write a number alike.
+const AR_NUMBER = new Intl.NumberFormat('ar-u-nu-latn');
 const AR_PORTS: Record<string, string> = {
   next: 'التالي',
   done: 'تم',
@@ -217,6 +243,7 @@ const AR: Words = {
     wait: 'انتظار جديد',
     end: 'نهاية جديدة',
   },
+  number: n => AR_NUMBER.format(n),
   status: {
     waiting: 'بالانتظار',
     running: 'قيد التشغيل',
@@ -276,10 +303,24 @@ const AR: Words = {
         return `${n}: ينتهي الطلب بـ${arChoice(l.detail)}.`;
       case 'nowhere':
         return `${n}: لا خط عند «${AR_PORTS[l.detail ?? ''] ?? l.detail}»، فيتوقف هذا المسار.`;
+      case 'threw':
+        return `${n}: تعذّر: ${l.detail}`;
+      case 'no-output':
+        return `${n}: تعذّر، فلا مخرج باسم «${l.detail}».`;
+      case 'no-handler':
+        return `${n}: تعذّر، فلا شيء يشغّل خطوة من نوعها.`;
       case 'finished':
         return 'انتهى التشغيل.';
+      case 'halted':
+        return 'توقف التشغيل عند التعذّر.';
+      case 'limit':
+        return `توقف التشغيل بعد ${AR_NUMBER.format(Number(l.detail))} خطوة، وهو أقصى ما يبلغه تشغيل واحد.`;
       case 'stopped':
         return 'أُوقف التشغيل.';
+      case 'refused':
+        return 'لا يبدأ التشغيل حتى تُصلح هذه:';
+      case 'problem':
+        return AR.problem[l.detail as ProblemCode](n, l.branch ?? '');
     }
   },
   seconds: ms => `${AR_NUMBER.format(Number((ms / 1000).toFixed(1)))} ث`,
@@ -306,6 +347,7 @@ const AR: Words = {
   notOpened: 'هذا الملف ليس سير عمل.',
   exportNote: 'ترسم الصور أيقونة كل خطوة واسمها، وتذكر Mermaid ما لا تحفظه.',
   png: 'صورة PNG',
+  deleteSteps: 'حذف مع إبقاء التسلسل متصلًا',
 };
 
 export const WORDS: Record<Lang, Words> = { en: EN, ar: AR };

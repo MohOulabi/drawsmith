@@ -12,6 +12,7 @@ import type { RenderNode } from '@drawsmith/react';
 import {
   DEFAULT_LABELS,
   type EditorSession,
+  type KeyBinding,
   type Labels,
   useDiagramStore,
   useEditorSession,
@@ -32,11 +33,12 @@ import {
   StepPicker,
 } from './ui/panels';
 import { StepCard } from './ui/step-card';
-import { StepInspector } from './ui/step-inspector';
+import { NameNewSteps, StepInspector } from './ui/step-inspector';
 import { type Lang, WORDS } from './words';
 import { workflowCanConnect } from './workflow/connections';
+import { DELETE_STEPS, workflowCommands } from './workflow/delete';
 import { KINDS, type Kind, kindOf, stepShapes } from './workflow/kinds';
-import { createRunner, type Runner } from './workflow/run';
+import { createRunner, type Runner } from './workflow/player';
 import { largeWorkflow, sampleWorkflow } from './workflow/sample';
 import { RUN_MARKS } from './workflow/states';
 
@@ -47,6 +49,18 @@ const QUERY = new URLSearchParams(location.search);
 const THEME = createTheme({ marks: RUN_MARKS }, LINEWEIGHT_THEME);
 const LANG: Lang = QUERY.get('lang') === 'ar' ? 'ar' : 'en';
 const RTL = LANG === 'ar';
+
+/** The editor's keys, with every key that deletes running the workflow's
+ *  own delete, which keeps the flow joined. */
+function workflowBindings(
+  defaults: readonly KeyBinding[]
+): readonly KeyBinding[] {
+  return defaults.map(b =>
+    'command' in b && b.command === 'deleteElements'
+      ? { ...b, command: DELETE_STEPS }
+      : b
+  );
+}
 
 /** What the page's check reads. */
 declare global {
@@ -92,6 +106,10 @@ export function WorkflowPage(): React.JSX.Element {
       },
     };
   }, [words]);
+  const commands = React.useMemo(
+    () => workflowCommands(words.deleteSteps),
+    [words]
+  );
   const [runner] = React.useState(createRunner);
   const [seed, setSeed] = React.useState(1);
   const [said, say] = React.useState('');
@@ -127,12 +145,18 @@ export function WorkflowPage(): React.JSX.Element {
         shapes={shapes}
         theme={THEME}
         canConnect={canConnect}
+        commands={commands}
+        bindings={workflowBindings}
         renderNode={renderNode}
         fileName={words.fileName}
         exportFileName='workflow'
         exporters={exporters}
         railItems={<StepItems words={words} />}
         nodePicker={<StepPicker words={words} />}
+        // Every step is chosen by its kind and set up in the inspector, so
+        // a double click guessing a kind would add one to replace: steps
+        // come from the rail or from a line drawn out of another step.
+        placeOnDoubleClick={false}
         importButton={<FileButtons words={words} say={say} />}
         primaryAction={<RunButton runner={runner} seed={seed} words={words} />}
         lists={
@@ -157,6 +181,7 @@ export function WorkflowPage(): React.JSX.Element {
         }
       >
         <ForChecks runner={runner} />
+        <NameNewSteps words={words} />
         <p role='status' className='sr-only'>
           {said}
         </p>

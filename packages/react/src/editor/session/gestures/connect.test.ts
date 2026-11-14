@@ -518,8 +518,8 @@ describe('moving an edge end', () => {
     store.select(['ab']);
     const path = editor.getGeometry()?.edges.find(e => e.id === 'ab');
     expect(editor.getOverlay().connect?.ends).toEqual([
-      { end: 'from', ...path?.points[0] },
-      { end: 'to', ...path?.points.at(-1) },
+      { end: 'from', ...path?.points[0], setting: 'automatic', side: null },
+      { end: 'to', ...path?.points.at(-1), setting: 'automatic', side: null },
     ]);
     store.select(['fixed']);
     expect(editor.getOverlay().connect).toBe(null);

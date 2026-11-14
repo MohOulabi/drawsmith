@@ -69,6 +69,7 @@ const NAMED: Partial<Record<BuiltinShape, string>> = {
   bar: 'fork',
   cloud: 'cloud',
   note: 'brace',
+  text: 'text',
 };
 
 /** The `form` of an icon node for each shape Mermaid can draw it in. */

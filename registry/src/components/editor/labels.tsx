@@ -148,6 +148,15 @@ export interface EditorLabels {
   readonly fit: string;
   readonly fitSelection: string;
   readonly zoomActual: string;
+  /** The inspector's row for where a line's middle label sits: placed by
+   *  the editor (`labelPlaceAutomatic`) or by hand (`labelPlaceSet`), with
+   *  a button that gives it back (`resetLabelPlace`, also the context
+   *  menu's and the command palette's row). */
+  readonly labelPlace: string;
+  readonly labelPlaceAutomatic: string;
+  readonly labelPlaceSet: string;
+  readonly reset: string;
+  readonly resetLabelPlace: string;
   /** The context menu's name, given how many elements it acts on. */
   menu(count: number): string;
   readonly cut: string;
@@ -242,6 +251,21 @@ export interface EditorLabels {
   readonly dashed: string;
   readonly startHead: string;
   readonly endHead: string;
+  /** The rows of a line's ends: the section, each end's side and place,
+   *  the choices of side, the place left to the router, the bends set by
+   *  hand with their count, and the menu's row that gives both ends back. */
+  readonly lineEnds: string;
+  readonly startSide: string;
+  readonly endSide: string;
+  readonly startPlace: string;
+  readonly endPlace: string;
+  readonly endSides: Readonly<
+    Record<'automatic' | 'top' | 'right' | 'bottom' | 'left', string>
+  >;
+  readonly placeAutomatic: string;
+  readonly bends: string;
+  bendCount: (count: number) => string;
+  readonly giveEndsBack: string;
   readonly heads: Readonly<Record<HeadName, string>>;
   readonly cornerRadius: string;
   /** The icon field, and its choice of none. */
@@ -491,6 +515,11 @@ export const EDITOR_LABELS: EditorLabels = {
   fit: 'Fit to view',
   fitSelection: 'Zoom to selection',
   zoomActual: 'Actual size',
+  labelPlace: 'Label place',
+  labelPlaceAutomatic: 'Automatic',
+  labelPlaceSet: 'Set',
+  reset: 'Reset',
+  resetLabelPlace: 'Reset label place',
   menu: n =>
     n === 0
       ? 'Canvas'
@@ -581,6 +610,22 @@ export const EDITOR_LABELS: EditorLabels = {
   dashed: 'Dashed',
   startHead: 'Start',
   endHead: 'End',
+  lineEnds: 'Ends',
+  startSide: 'Start side',
+  endSide: 'End side',
+  startPlace: 'Start place, %',
+  endPlace: 'End place, %',
+  endSides: {
+    automatic: 'Automatic',
+    top: 'Top',
+    right: 'Right',
+    bottom: 'Bottom',
+    left: 'Left',
+  },
+  placeAutomatic: 'Automatic',
+  bends: 'Bends',
+  bendCount: n => (n === 1 ? '1 bend set by hand' : `${n} bends set by hand`),
+  giveEndsBack: 'Give the ends back',
   heads: {
     none: 'None',
     solid: 'Arrow',
@@ -846,6 +891,11 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   fit: 'ملاءمة العرض',
   fitSelection: 'تكبير إلى التحديد',
   zoomActual: 'الحجم الفعلي',
+  labelPlace: 'مكان التسمية',
+  labelPlaceAutomatic: 'تلقائي',
+  labelPlaceSet: 'محدد يدويًا',
+  reset: 'إعادة الضبط',
+  resetLabelPlace: 'إعادة مكان التسمية التلقائي',
   menu: n =>
     n === 0
       ? 'اللوحة'
@@ -970,6 +1020,31 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   dashed: 'متقطّع',
   startHead: 'البداية',
   endHead: 'النهاية',
+  lineEnds: 'الطرفان',
+  startSide: 'جانب البداية',
+  endSide: 'جانب النهاية',
+  startPlace: 'موضع البداية، ٪',
+  endPlace: 'موضع النهاية، ٪',
+  endSides: {
+    automatic: 'تلقائي',
+    top: 'الأعلى',
+    right: 'الأيمن',
+    bottom: 'الأسفل',
+    left: 'الأيسر',
+  },
+  placeAutomatic: 'تلقائي',
+  bends: 'الانحناءات',
+  bendCount: n =>
+    n === 0
+      ? 'لا انحناءات'
+      : `${arabic(n, {
+          one: 'انحناءة واحدة',
+          two: 'انحناءتان',
+          few: 'انحناءات',
+          many: 'انحناءة',
+          other: 'انحناءة',
+        })} بوضع يدوي`,
+  giveEndsBack: 'إعادة الطرفين تلقائيين',
   heads: {
     none: 'بلا',
     solid: 'سهم',

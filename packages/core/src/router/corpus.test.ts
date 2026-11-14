@@ -47,7 +47,7 @@ describe('routing the corpus', () => {
       expect(slanted(routes)).toEqual([]);
       expect(endsOff(f, routes, 0.01)).toEqual([]);
       // Parallel edges never lie on top of each other.
-      expect(overlapPairs(routes)).toEqual([]);
+      expect(overlapPairs(routes, 1, f)).toEqual([]);
       // Nor nearer each other than the spacing, where there is room.
       const spacing = f.options.spacing ?? 8;
       const close = closeParallels(routes, spacing);

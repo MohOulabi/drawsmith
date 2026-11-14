@@ -67,6 +67,16 @@
         "default": "./dist/geometry/query.cjs"
       }
     },
+    "./graph": {
+      "import": {
+        "types": "./dist/graph/index.d.ts",
+        "default": "./dist/graph/index.js"
+      },
+      "require": {
+        "types": "./dist/graph/index.d.cts",
+        "default": "./dist/graph/index.cjs"
+      }
+    },
     "./layout": {
       "import": {
         "types": "./dist/layout/index.d.ts",

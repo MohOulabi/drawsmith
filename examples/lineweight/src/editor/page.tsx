@@ -458,6 +458,11 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('readonly'),
     []
   );
+  // `?nodouble` turns off placing a shape by a double click.
+  const noDouble = React.useMemo(
+    () => new URLSearchParams(location.search).has('nodouble'),
+    []
+  );
   // `?drawio` adds draw.io's keys, which the registry leaves off.
   const drawio = React.useMemo(
     () => new URLSearchParams(location.search).has('drawio'),
@@ -545,6 +550,7 @@ export function EditorPage(): React.JSX.Element {
         {...(drawio ? { bindings: withDrawio } : {})}
         {...(hostShapes ? { shapes: HOST_SHAPES } : {})}
         readOnly={readOnly}
+        placeOnDoubleClick={!noDouble}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}
         fileName='checkout-flow.mmd'

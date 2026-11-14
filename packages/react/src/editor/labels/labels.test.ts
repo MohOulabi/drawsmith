@@ -80,6 +80,12 @@ describe('labels', () => {
     expect(t({ command: 'reconnect', ids: ['e'], names: [''] })).toBe(
       'Reconnected a line'
     );
+    expect(
+      t({ command: 'setLabelAt', ids: ['e'], names: ['go'], value: 0.3 })
+    ).toBe('Placed the label of go');
+    expect(
+      t({ command: 'setLabelAt', ids: ['e'], names: [''], value: null })
+    ).toBe('Gave the label of a line back');
     expect(t({})).toBe('Edited');
     expect(t({ label: 'Imported a sketch' })).toBe('Imported a sketch');
     expect(t({ command: 'custom:load-balance', ids: [] })).toBe('Load balance');

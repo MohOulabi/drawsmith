@@ -210,6 +210,8 @@ class Engine implements Router {
   /** While one edge is searched, the clearance kept from obstacles a
    *  fixed end's short run comes near (see `cutRun`). */
   private squeeze = new Map<number, number>();
+  /** How many ends name each bus. */
+  private riders = new Map<string, number>();
 
   constructor(input: RouteInput, options: RouterOptions = {}) {
     this.o = {
@@ -271,6 +273,10 @@ class Engine implements Router {
         else this.endsAt.set(i, [n]);
       }
     }
+    for (const e of this.edges)
+      for (const r of [e.req.from, e.req.to])
+        if (r.bus !== undefined)
+          this.riders.set(r.bus, (this.riders.get(r.bus) ?? 0) + 1);
     let across = 0;
     for (const e of this.edges) {
       const [gx, gy] = apart(
@@ -357,6 +363,8 @@ class Engine implements Router {
       /** The edge's place in `all`, and the stretch's in its route. */
       at: number;
       k: number;
+      /** The kin the stretch moves with, if any. */
+      kin: string | undefined;
       h: boolean;
       c: number;
       lo: number;
@@ -364,6 +372,7 @@ class Engine implements Router {
     }
     const segs: S[] = [];
     all.forEach((e, at) => {
+      const kin = this.kinOf(e, e.out);
       for (let k = 1; k < e.out.length; k++) {
         const a = e.out[k - 1] as Point;
         const b = e.out[k] as Point;
@@ -372,6 +381,7 @@ class Engine implements Router {
         segs.push({
           at,
           k,
+          kin: kin?.[k - 1],
           h,
           c: h ? a.y : a.x,
           lo: h ? Math.min(a.x, b.x) : Math.min(a.y, b.y),
@@ -393,6 +403,8 @@ class Engine implements Router {
         if (t.h !== s.h || t.c - s.c >= gap) break;
         if (s.at === t.at) continue;
         if (Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) <= 1) continue;
+        // Kin on their shared run are one line, not two squeezed together.
+        if (s.kin !== undefined && s.kin === t.kin) continue;
         for (const [f, e] of [
           [s, t],
           [t, s],
@@ -641,11 +653,15 @@ class Engine implements Router {
     return out;
   }
 
-  /** How wide what the end `ref` (edge * 2 + end) draws is, across the
-   *  line. */
-  private endWidth(ref: number): number {
-    const e = this.edges[ref >> 1] as Ed;
-    return (ref & 1 ? e.req.to : e.req.from).width ?? 0;
+  /** How wide what the ends `refs` (edge * 2 + end) draw is, across the
+   *  line: the widest, as the ends of one bus draw on top of each other. */
+  private rowWidth(refs: readonly number[]): number {
+    let w = 0;
+    for (const ref of refs) {
+      const e = this.edges[ref >> 1] as Ed;
+      w = Math.max(w, (ref & 1 ? e.req.to : e.req.from).width ?? 0);
+    }
+    return w;
   }
 
   /** Whether an end is at an exact port: a fixed end. */
@@ -1025,7 +1041,8 @@ class Engine implements Router {
     const refs = this.groups.get(key) ?? [];
     const item = this.items[key >> 2] as Item;
     const s = key & 3;
-    const all = refs.map(ref => {
+    const [lo0, hi0] = span(item, s);
+    const each = refs.map(ref => {
       const e = this.edges[ref >> 1] as Ed;
       const end = ref & 1;
       const r = end ? e.req.to : e.req.from;
@@ -1051,8 +1068,49 @@ class Engine implements Router {
         ? (e.t[1 - end] ?? lat(pts[1] as Point, s))
         : lat(pts[pts.length - 1] as Point, s);
       const fixed = r.port ? lat(r.port, s) : undefined;
-      return { ref, turn, depth, far, fixed, middle: r.middle === true };
+      return {
+        ref,
+        refs: [ref],
+        turn,
+        depth,
+        far,
+        fixed,
+        middle: r.middle === true,
+        bus: r.bus,
+      };
     });
+    // The ends of one bus on this side are one end: one row, as wide as
+    // the widest of them, at one place.
+    const all: typeof each = [];
+    const turns = new Map<string, [number, number]>();
+    for (const row of each)
+      if (row.bus !== undefined) {
+        const t = turns.get(row.bus) ?? [0, 0];
+        turns.set(row.bus, [t[0] + 1, t[1] + row.turn]);
+      }
+    const buses = new Map<string, (typeof each)[number]>();
+    for (const row of each) {
+      const count = row.bus === undefined ? undefined : turns.get(row.bus);
+      if (!count || count[0] < 2) {
+        all.push(row);
+        continue;
+      }
+      const name = row.bus as string;
+      const one = buses.get(name);
+      if (one) {
+        one.refs.push(row.ref);
+        continue;
+      }
+      const merged = {
+        ...row,
+        refs: [row.ref],
+        turn: Math.sign(count[1]),
+        depth: 0,
+        far: (lo0 + hi0) / 2,
+      };
+      buses.set(name, merged);
+      all.push(merged);
+    }
     let rows = all.filter(row => row.fixed === undefined);
     rows.sort(
       (a, b) =>
@@ -1084,7 +1142,12 @@ class Engine implements Router {
       n: number
     ): { wish: number; weight: number; line?: [number, number] } => {
       if (row.fixed !== undefined) return { wish: row.fixed, weight: 1 };
-      if (row.middle) return { wish: mid, weight: 20 };
+      if (row.middle)
+        return {
+          wish:
+            n === 1 && row.refs.length === 1 ? this.meet(row.ref, mid) : mid,
+          weight: 20,
+        };
       const e = this.edges[row.ref >> 1] as Ed;
       const end = row.ref & 1;
       const straight = e.base.length === 2 && !e.failed;
@@ -1143,11 +1206,19 @@ class Engine implements Router {
     // others go round them; where there is no room, the held end nearest
     // the trouble lets go, one at a time. A fixed end always holds.
     const fixed = rows.map(row => row.fixed !== undefined);
+    // A bus holds only when every end on it holds, at one place, and lets
+    // go only whole.
     const held = rows.map(row => {
       if (row.fixed !== undefined) return row.fixed;
-      const e = this.edges[row.ref >> 1] as Ed;
-      if (this.free.has(e.n)) return undefined;
-      return lat(e.out[row.ref & 1 ? e.out.length - 1 : 0] as Point, s);
+      let at: number | undefined;
+      for (const ref of row.refs) {
+        const e = this.edges[ref >> 1] as Ed;
+        if (this.free.has(e.n)) return undefined;
+        const v = lat(e.out[ref & 1 ? e.out.length - 1 : 0] as Point, s);
+        if (at !== undefined && Math.abs(v - at) > 1e-9) return undefined;
+        at = v;
+      }
+      return at;
     });
     // A straight edge's end whose line this side cannot reach will bend
     // whatever happens: it is spread as any other end, not held beside
@@ -1167,8 +1238,8 @@ class Engine implements Router {
       off = rows.map((row, k) => {
         if (k > 0) {
           const need =
-            (this.endWidth((rows[k - 1] as (typeof rows)[number]).ref) +
-              this.endWidth(row.ref)) /
+            (this.rowWidth((rows[k - 1] as (typeof rows)[number]).refs) +
+              this.rowWidth(row.refs)) /
               2 +
             this.o.spacing;
           o += Math.max(0, need - gap);
@@ -1222,29 +1293,76 @@ class Engine implements Router {
         if (typeof fit !== 'number') at = fit;
         else if (fit >= 0) {
           held[fit] = undefined;
-          this.free.add((rows[fit] as (typeof rows)[number]).ref >> 1);
+          for (const ref of (rows[fit] as (typeof rows)[number]).refs)
+            this.free.add(ref >> 1);
         } else if (off.some(o => o > 0)) off = rows.map(() => 0);
         else room = room > gap / 16 ? room / 2 : 0;
       }
     }
     at = at.map((v, k) => v + (off[k] as number));
     rows.forEach((row, k) => {
-      const e = this.edges[row.ref >> 1] as Ed;
-      const end = row.ref & 1;
-      if (row.fixed !== undefined) {
+      for (const ref of row.refs) {
+        const e = this.edges[ref >> 1] as Ed;
+        const end = ref & 1;
+        if (row.fixed !== undefined) {
+          e.placed[end] = true;
+          continue;
+        }
+        if (held[k] !== undefined) continue;
+        const base = lat(e.base[end ? e.base.length - 1 : 0] as Point, s);
+        const t = Math.abs((at[k] as number) - base) < 1e-9 ? undefined : at[k];
         e.placed[end] = true;
-        return;
-      }
-      if (held[k] !== undefined) return;
-      const base = lat(e.base[end ? e.base.length - 1 : 0] as Point, s);
-      const t = Math.abs((at[k] as number) - base) < 1e-9 ? undefined : at[k];
-      e.placed[end] = true;
-      if (e.t[end] !== t) {
-        e.t[end] = t;
-        changed.push(e.n);
+        if (e.t[end] !== t) {
+          e.t[end] = t;
+          changed.push(e.n);
+        }
       }
     });
     return changed;
+  }
+
+  /** Where an end alone on its side, wishing its middle `mid`, sits: the
+   *  middle, unless the edge's other end is alone too on the facing side
+   *  wishing its middle, and the two middles are out of line by less than
+   *  the smallest step the corners can draw (twice the corner radius);
+   *  then both give way by half and the edge is drawn straight. Facing a
+   *  bus that is all there is on its side, which keeps its middle, this
+   *  end gives way the whole step and the bus's lead goes on to it. */
+  private meet(ref: number, mid: number): number {
+    const e = this.edges[ref >> 1] as Ed;
+    const end = ref & 1;
+    const o = 1 - end;
+    const s = e.sides[end] as number;
+    const os = e.sides[o] as number;
+    const r = o ? e.req.to : e.req.from;
+    // Only a route that runs from one side to the other with one jog.
+    if (
+      os < 0 ||
+      os !== ((s + 2) & 3) ||
+      r.middle !== true ||
+      e.failed ||
+      e.base.length !== 4
+    )
+      return mid;
+    const x = this.items[e.ends[o] as number] as Item;
+    const theirs = this.groups.get((e.ends[o] as number) * 4 + os) ?? [];
+    // The other end alone, or riding a bus that is all there is on its
+    // side: a bus holds its middle, so this end alone gives way all of it.
+    const bus = this.busOf(e, o);
+    const onBus =
+      bus !== undefined &&
+      theirs.length > 1 &&
+      theirs.every(t => {
+        const f = this.edges[t >> 1] as Ed;
+        return (t & 1 ? f.req.to : f.req.from).bus === bus;
+      });
+    if (theirs.length !== 1 && !onBus) return mid;
+    const [lo, hi] =
+      reach(x, os, true) ?? (reach(x, os, false) as [number, number]);
+    const there = (lo + hi) / 2;
+    const d = there - mid;
+    if (d === 0 || Math.abs(d) >= 2 * this.o.cornerRadius) return mid;
+    return onBus ? there : mid + d / 2;
   }
 
   /** Where along side `s` the end `end` of a straight edge may sit and
@@ -1351,6 +1469,45 @@ class Engine implements Router {
 
   /* ---- Settling ---- */
 
+  /** `kin` for a settling of `pts`, when any segment has kin. */
+  private kinned(e: Ed, pts: Point[]): { kin?: (string | undefined)[] } {
+    const kin = this.kinOf(e, pts);
+    return kin ? { kin } : {};
+  }
+
+  /** The bus an end of `e` rides as it is routed now: its name when
+   *  another end names it too and the end has its side. */
+  private busOf(e: Ed, end: number): string | undefined {
+    const name = (end ? e.req.to : e.req.from).bus;
+    if (name === undefined || e.failed || (e.sides[end] as number) < 0)
+      return undefined;
+    return (this.riders.get(name) ?? 0) > 1 ? name : undefined;
+  }
+
+  /** For each segment of `pts`, a route of `e`, the kin it moves with
+   *  when settled: the lead of a bus at either end (the segment at the
+   *  end), else its bar (the next one). */
+  private kinOf(e: Ed, pts: Point[]): (string | undefined)[] | undefined {
+    const names = [this.busOf(e, 0), this.busOf(e, 1)];
+    if (names[0] === undefined && names[1] === undefined) return undefined;
+    const n = pts.length;
+    const out: (string | undefined)[] = [];
+    for (let k = 0; k + 1 < n; k++) out.push(undefined);
+    for (const end of [0, 1]) {
+      const name = names[end];
+      if (name !== undefined && n > 1) out[end ? n - 2 : 0] = `${name}\nlead`;
+    }
+    for (const end of [0, 1]) {
+      const name = names[end];
+      const k = end ? n - 3 : 1;
+      if (name === undefined || n < 3 || out[k] !== undefined) continue;
+      // The bar names which end its lead is at: before it for the `from`
+      // end, after it for the `to` end.
+      out[k] = `${name}\nbar${end ? '>' : '<'}`;
+    }
+    return out;
+  }
+
   /** Settles `list`, fitting it around `around`, which stays as it is. */
   private settleEdges(list: Ed[], around: Ed[] = []): void {
     // Of the edges that stay, only the segments that can share a corridor
@@ -1364,14 +1521,19 @@ class Engine implements Router {
       for (let k = 1; k < e.out.length && !e.failed; k++) {
         const a = e.out[k - 1] as Point;
         const b = e.out[k] as Point;
-        if (near.query(segBox(a, b)).length)
+        if (near.query(segBox(a, b)).length) {
+          // The piece keeps its kin, so a moving member of its bus is put
+          // on its line rather than spread from it.
+          const kin = this.kinOf(e, e.out)?.[k - 1];
           still.push({
             pts: [{ ...a }, { ...b }],
             runs: [0, 0],
             fixed: [0, 1],
             slide: [null, null],
             ends: [],
+            ...(kin !== undefined && { kin: [kin] }),
           });
+        }
       }
     const work: Settling[] = list.map(e => ({
       pts: e.raw.map(p => ({ x: p.x, y: p.y })),
@@ -1397,6 +1559,7 @@ class Engine implements Router {
         return [lo + inset, hi - inset];
       }) as Settling['slide'],
       ends: e.ends,
+      ...this.kinned(e, e.raw),
     }));
     nudge(this.ctx, [
       ...work.filter((_, i) => !(list[i] as Ed).failed),
@@ -1459,11 +1622,12 @@ class Engine implements Router {
       const moved = near.filter(e => inner.has(e.n) && !waiting(e));
       const still = near.filter(e => !moved.includes(e));
       this.settleEdges(moved, still);
-      const lines = new Map<string, [number, number][]>();
+      const lines = new Map<string, [number, number, string | undefined][]>();
       const each = (
         e: Ed,
-        f: (key: string, lo: number, hi: number) => void
+        f: (key: string, lo: number, hi: number, kin?: string) => void
       ) => {
+        const kin = this.kinOf(e, e.out);
         for (let k = 1; k < e.out.length; k++) {
           const a = e.out[k - 1] as Point;
           const b = e.out[k] as Point;
@@ -1471,24 +1635,30 @@ class Engine implements Router {
           f(
             `${h ? 'h' : 'v'}${h ? a.y : a.x}`,
             Math.min(h ? a.x : a.y, h ? b.x : b.y),
-            Math.max(h ? a.x : a.y, h ? b.x : b.y)
+            Math.max(h ? a.x : a.y, h ? b.x : b.y),
+            kin?.[k - 1]
           );
         }
       };
       for (const e of moved)
-        each(e, (key, lo, hi) => {
+        each(e, (key, lo, hi, kin) => {
           const list = lines.get(key);
-          if (list) list.push([lo, hi]);
-          else lines.set(key, [[lo, hi]]);
+          if (list) list.push([lo, hi, kin]);
+          else lines.set(key, [[lo, hi, kin]]);
         });
       // The edges that stayed, changed earlier in this edit, and now share
-      // a stretch of line with one that moved.
+      // a stretch of line with one that moved; kin on their shared run are
+      // meant to.
       const hit = still.filter(f => {
         if (!this.free.has(f.n)) return false;
         let on = false;
-        each(f, (key, lo, hi) => {
-          for (const [l, h] of lines.get(key) ?? [])
-            if (Math.min(h, hi) - Math.max(l, lo) > 0.5) on = true;
+        each(f, (key, lo, hi, kin) => {
+          for (const [l, h, k] of lines.get(key) ?? [])
+            if (
+              Math.min(h, hi) - Math.max(l, lo) > 0.5 &&
+              (kin === undefined || kin !== k)
+            )
+              on = true;
         });
         return on;
       });
@@ -1754,6 +1924,20 @@ class Engine implements Router {
     while (!this.advance(undefined, true)) {
       // Every marked edge, without a time limit.
     }
+    // The routes that ride a bus with a changed one settle with it, so a
+    // stagger left by a drag does not outlast the drop.
+    const kin = new Set<string>();
+    for (const n of this.free)
+      for (const end of [0, 1]) {
+        const name = this.busOf(this.edges[n] as Ed, end);
+        if (name !== undefined) kin.add(name);
+      }
+    if (kin.size)
+      for (const e of this.edges)
+        for (const end of [0, 1]) {
+          const name = this.busOf(e, end);
+          if (name !== undefined && kin.has(name)) this.free.add(e.n);
+        }
     this.settleFree(this.edges.filter(e => this.free.has(e.n)));
     this.unsettled = false;
     return this.routes();

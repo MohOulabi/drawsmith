@@ -26,7 +26,7 @@ import type {
 } from '../../geometry/types';
 import type { DiagramDoc, DiagramNode, Id, Point } from '../../model/types';
 import { outlinesFor } from '../../routing/clip-ends';
-import { plainEdge } from '../../routing/plain-route';
+import { plainEdge, plainPlaces } from '../../routing/plain-route';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { finish } from '../finish';
 import { frameInsets, frameMinWidth, type Prepared } from '../graph';
@@ -444,6 +444,17 @@ export function layoutSequence(
   const obstacles = m.others.map(n => boxes.get(n.id) as Rect);
   const vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
   const routed = new Set(p.edges.map(e => e.id));
+  // The stray flow edges share their named sides as every plain line does.
+  const places = plainPlaces(
+    doc,
+    doc.edges.filter(
+      e => !paths.has(e.id) && !e.hidden && e.variant !== 'message'
+    ),
+    ends2,
+    nodeById,
+    shapes,
+    outlineOf
+  );
   for (const e of doc.edges) {
     const path = paths.get(e.id);
     if (path) {
@@ -463,7 +474,8 @@ export function layoutSequence(
       vertical,
       p.labels.get(e.id),
       obstacles,
-      outlineOf
+      outlineOf,
+      places
     );
     if (r) edges.push(r);
   }

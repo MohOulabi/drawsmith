@@ -23,8 +23,8 @@ import { TidyIcon } from '@/components/icons/tidy';
 import { Button } from '@/components/ui/button';
 import type { Words } from '../words';
 import { KINDS, newStep } from '../workflow/kinds';
+import type { Runner } from '../workflow/player';
 import { findProblems } from '../workflow/problems';
-import type { Runner } from '../workflow/run';
 import { KIND_ICONS } from './step-card';
 
 /** The five kinds of step, for the rail: a click arms one, a drag brings

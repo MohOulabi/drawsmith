@@ -62,6 +62,18 @@ describe('the steps of a history', () => {
     expect(names(store).map(n => n.value)).toEqual([undefined, 'along']);
   });
 
+  it('says whether a label was placed or given back', () => {
+    const store = createDiagramStore({
+      doc: { ...FLOW, edges: [{ id: 'ab', from: 'a', to: 'b', label: 'go' }] },
+    });
+    store.run(C.setLabelAt, { id: 'ab', at: 0.3, offset: 4 });
+    store.run(C.setLabelAt, { id: 'ab', at: null });
+    expect(names(store).map(n => [n.command, n.ids, n.value])).toEqual([
+      ['setLabelAt', ['ab'], null],
+      ['setLabelAt', ['ab'], 0.3],
+    ]);
+  });
+
   it('says which way a flag was turned when the command was not told', () => {
     const store = createDiagramStore({ doc: FLOW });
     store.run(C.setHidden, { ids: ['a'] });

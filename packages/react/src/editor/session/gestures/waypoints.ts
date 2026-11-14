@@ -30,7 +30,7 @@ import type {
   Side,
 } from '@drawsmith/core';
 import { lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
-import { endRuns, fixedEnd } from '@drawsmith/core/routing/edit';
+import { endRuns, fixedEnd, routingOf } from '@drawsmith/core/routing/edit';
 import {
   createSnap,
   type SnapBox,
@@ -60,10 +60,7 @@ export type Routing = 'orthogonal' | 'straight' | 'curved';
 
 /** How an edge is drawn, as the scene decides when it does not say. */
 export function edgeRouting(doc: DiagramDoc, e: DiagramEdge): Routing {
-  if (e.routing) return e.routing;
-  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
-    ? 'curved'
-    : 'orthogonal';
+  return routingOf(doc, e);
 }
 
 /** Which handle: a bend by its point's index, or the middle of the
@@ -145,12 +142,17 @@ export function bendHandles(
   points: readonly Point[],
   routing: Routing,
   zoom: number,
-  label?: Rect
+  label?: Rect,
+  waypoints: readonly Point[] = []
 ): BendHandle[] {
   const out: BendHandle[] = [];
   for (let i = 1; i < points.length - 1; i++) {
     const p = points[i] as Point;
-    out.push({ index: i, middle: false, x: p.x, y: p.y });
+    // A corner at one of the line's waypoints is a bend a person set.
+    const set = waypoints.some(
+      w => Math.abs(w.x - p.x) <= 0.5 && Math.abs(w.y - p.y) <= 0.5
+    );
+    out.push({ index: i, middle: false, x: p.x, y: p.y, set });
   }
   const pad = BEND_HIT / 2 / zoom;
   for (let i = 0; i + 1 < points.length; i++) {
@@ -169,7 +171,7 @@ export function bendHandles(
         }
       }
     }
-    if (at) out.push({ index: i, middle: true, x: at.x, y: at.y });
+    if (at) out.push({ index: i, middle: true, x: at.x, y: at.y, set: false });
   }
   return out;
 }
@@ -435,7 +437,8 @@ export const createWaypoints: GestureFactory = ctx => {
       e.points,
       edgeRouting(doc(), e.edge),
       ctx.zoom(),
-      label ?? undefined
+      label ?? undefined,
+      e.edge.waypoints
     );
   }
 

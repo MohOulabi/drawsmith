@@ -1,3 +1,4 @@
+import { curvePieces } from '../../geometry/curve';
 import type { Point, Routing } from '../../model/types';
 import { fmtPoint } from '../format';
 
@@ -126,30 +127,9 @@ function rounded(points: readonly Point[], radius: number): string {
  *  axis the ends are furthest apart on. */
 function curve(points: readonly Point[]): string {
   const a = points[0] as Point;
-  if (points.length === 2) {
-    const b = points[1] as Point;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const horizontal = Math.abs(dx) >= Math.abs(dy);
-    const c1 = horizontal
-      ? { x: a.x + dx / 2, y: a.y }
-      : { x: a.x, y: a.y + dy / 2 };
-    const c2 = horizontal
-      ? { x: b.x - dx / 2, y: b.y }
-      : { x: b.x, y: b.y - dy / 2 };
-    return `M${fmtPoint(a.x, a.y)} C${fmtPoint(c1.x, c1.y)} ${fmtPoint(c2.x, c2.y)} ${fmtPoint(b.x, b.y)}`;
-  }
   let d = `M${fmtPoint(a.x, a.y)}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p1 = points[i] as Point;
-    const p2 = points[i + 1] as Point;
-    const p0 = points[i - 1] ?? p1;
-    const p3 = points[i + 2] ?? p2;
-    d +=
-      ` C${fmtPoint(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6)}` +
-      ` ${fmtPoint(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6)}` +
-      ` ${fmtPoint(p2.x, p2.y)}`;
-  }
+  for (const { c1, c2, to } of curvePieces(points))
+    d += ` C${fmtPoint(c1.x, c1.y)} ${fmtPoint(c2.x, c2.y)} ${fmtPoint(to.x, to.y)}`;
   return d;
 }
 

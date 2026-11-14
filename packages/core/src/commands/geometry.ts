@@ -313,6 +313,58 @@ export const clearWaypoints: Command<TargetArgs> = (ctx, args) => {
   return { ops };
 };
 
+/** Arguments of `setLabelAt`. */
+export interface LabelAtArgs {
+  /** The line. */
+  id: Id;
+  /** Where along the line its middle label's centre sits, by length: 0 at
+   *  the `from` end, 1 at the `to` end. `null` gives the label back to the
+   *  placer, unsetting its place and its offset. */
+  at: number | null;
+  /** How far to the side of the line, in canvas units, positive to the
+   *  left of the direction of travel. Absent or 0: on the line. */
+  offset?: number;
+}
+
+/** Sets the place of a line's middle label (`labelAt`, `labelOffset`), or
+ *  with `at: null` gives it back to the placer. Not for a locked line or a
+ *  sequence message, whose label's place is layout's. */
+export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
+  const found = lookup(ctx.doc, args.id);
+  if (found?.kind !== 'edge' || isLocked(ctx, args.id)) return NOTHING;
+  const e = found.el;
+  if (e.variant === 'message') return NOTHING;
+  if (args.at === null) {
+    const unset = (['labelAt', 'labelOffset'] as const).filter(
+      k => e[k] !== undefined
+    );
+    return unset.length === 0
+      ? NOTHING
+      : { ops: [{ op: 'update', id: args.id, unset }] };
+  }
+  if (!Number.isFinite(args.at)) return NOTHING;
+  const at = Math.max(0, Math.min(1, args.at));
+  const offset =
+    args.offset !== undefined && Number.isFinite(args.offset) ? args.offset : 0;
+  if (e.labelAt === at && (e.labelOffset ?? 0) === offset) return NOTHING;
+  return {
+    ops: [
+      offset === 0
+        ? {
+            op: 'update',
+            id: args.id,
+            set: { labelAt: at },
+            ...(e.labelOffset !== undefined ? { unset: ['labelOffset'] } : {}),
+          }
+        : {
+            op: 'update',
+            id: args.id,
+            set: { labelAt: at, labelOffset: offset },
+          },
+    ],
+  };
+};
+
 /** Arguments of `setMessageY`. */
 export interface MessageYArgs {
   /** The message edge. */

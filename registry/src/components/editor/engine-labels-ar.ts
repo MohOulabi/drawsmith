@@ -144,6 +144,7 @@ const SHAPE_NAMES: Readonly<Record<string, string>> = {
   document: 'مستند',
   note: 'ملاحظة',
   icon: 'أيقونة',
+  text: 'نص',
   lifeline: 'خط حياة',
   fragment: 'مقطع',
   bar: 'شريط',
@@ -224,6 +225,8 @@ export const EDITOR_AR: Labels = {
   added: shape => `أُضيف ${shape}.`,
   tools: {
     select: 'تحديد',
+    pan: 'تحريك العرض',
+    text: 'نص',
     connect: 'توصيل',
     connectMany: 'توصيل متتابع',
     place: 'إضافة',
@@ -274,6 +277,7 @@ export const EDITOR_AR: Labels = {
     setGridSize: 'تعيين حجم الشبكة',
     setGroup: 'تعيين المجموعة',
     setHidden: 'إخفاء أو إظهار',
+    setLabelAt: 'وضع التسمية',
     setLayout: 'تعيين التخطيط',
     setLocked: 'قفل أو إلغاء القفل',
     setMessageY: 'نقل الرسالة',
@@ -394,6 +398,10 @@ export const EDITOR_AR: Labels = {
       `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? NUMBER.format(w.value) : w.value}`,
     setGroup: w => `تغيير إطار ${els(w)}`,
     setHidden: w => `${w.value ? 'إخفاء' : 'إظهار'} ${els(w)}`,
+    setLabelAt: w =>
+      w.value === null
+        ? `إرجاع تسمية ${w.name || 'وصلة'} إلى مكانها التلقائي`
+        : `وضع تسمية ${w.name || 'وصلة'}`,
     setLayout: () => 'تغيير التخطيط',
     setLocked: w => `${w.value ? 'قفل' : 'إلغاء قفل'} ${els(w)}`,
     setMessageY: () => 'نقل رسالة',
@@ -408,4 +416,16 @@ export const EDITOR_AR: Labels = {
   stepUnnamed: 'تعديل',
   connectionRefused: reason =>
     reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
+  hints: {
+    sides: { top: 'العلوي', right: 'الأيمن', bottom: 'السفلي', left: 'الأيسر' },
+    automatic: 'تلقائي',
+    onSide: side => `على الجانب ${side}`,
+    fixed: (percent, side) =>
+      `مثبّت عند ${NUMBER.format(percent)}٪ من الجانب ${side}`,
+    port: name => `عند المنفذ ${name}`,
+    sideBack: 'أفلته على العقدة ليعود تلقائيًا',
+    fixedBack: 'اسحبه إلى علامة المنتصف ليعود موضعه تلقائيًا',
+    bends: n => `${count(n, BENDS)} بوضع يدوي`,
+    bendsBack: 'مسح الانحناءات يعيدها',
+  },
 };

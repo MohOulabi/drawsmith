@@ -1,14 +1,18 @@
 export type { NewNodeRequest } from './connected';
 export type { ConnectionRefusal } from './connection-refusal';
+export type { EndSetting } from './ends';
 export type { EditorExtension, ExtensionContext } from './extension';
 export type { FieldEvent, FieldReply, TextField } from './field';
 export type { Target } from './gestures';
 export { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
+export { PAN_TOOL } from './gestures/pan';
 export {
   type NodeSpec,
   PLACE_TOOL,
   type PlaceControls,
+  type PlaceOptions,
 } from './gestures/place';
+export { TEXT_TOOL } from './gestures/text';
 export type { Glide } from './glide';
 export {
   type EditorAction,
@@ -16,21 +20,24 @@ export {
   NUDGE,
   NUDGE_FAR,
 } from './keymap';
-export type { BendHandle, Ghost } from './overlay';
+export type { BendHandle, Ghost, LabelPlaceMark } from './overlay';
 export {
   type ConnectOverlay,
   EMPTY_OVERLAY,
   type EndHandle,
+  type EndSlide,
   type GestureOverlay,
   type Outline,
   type Overlay,
+  type PointerHint,
   type PortHandle,
   type RefusedNode,
   type ResizeHandle,
+  type SlideTick,
 } from './overlay';
 export type { EditorBaseOptions, SessionDefinitions } from './parts';
 export { describeSelection } from './selection';
-export type { ContextMenuRequest } from './session';
+export type { ContextMenuRequest, DoubleClickRequest } from './session';
 export {
   createEditor,
   type EditorOptions,

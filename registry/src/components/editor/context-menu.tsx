@@ -16,6 +16,7 @@ import {
   useContextMenu,
   useDoc,
   useEdge,
+  useEdgeEnds,
   useEditorSession,
   useKeymap,
   useStyle,
@@ -254,6 +255,42 @@ function BendsRow({ id }: { id: string }): React.JSX.Element | null {
   return <CommandRow command='clearWaypoints' />;
 }
 
+/** "Reset label place", only for a line whose label was placed by
+ *  hand. */
+function LabelPlaceRow({ id }: { id: string }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const edge = useEdge(id);
+  if (edge?.labelAt === undefined) return null;
+  return (
+    <CommandRow
+      command='setLabelAt'
+      args={{ id, at: null }}
+      label={words.resetLabelPlace}
+    />
+  );
+}
+
+/** "Give the ends back", only for a line with an end set to a side or a
+ *  port: both ends left to the router, as one undo step. */
+function EndsRow(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const ends = useEdgeEnds();
+  if (
+    !ends.id ||
+    (ends.from?.setting === 'automatic' && ends.to?.setting === 'automatic')
+  )
+    return null;
+  return (
+    <ContextMenuItem
+      data-action='giveEndsBack'
+      disabled={!ends.enabled}
+      onSelect={() => ends.giveBack()}
+    >
+      {words.giveEndsBack}
+    </ContextMenuItem>
+  );
+}
+
 /** What is asked about: nothing (empty canvas), one edge, or elements. */
 function useSubject(
   request: ContextMenuRequest | null
@@ -361,6 +398,8 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         {row('reverseEdge')}
         <ColourRows />
         <BendsRow id={only} />
+        <LabelPlaceRow id={only} />
+        <EndsRow />
         {row('bringForward')}
         {row('sendBackward')}
         <ContextMenuSeparator />

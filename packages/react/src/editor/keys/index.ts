@@ -24,5 +24,6 @@ export {
   type KeyResult,
   rebind,
   removeBinding,
+  toolActionName,
   unbindKeys,
 } from './keymap';

@@ -4,6 +4,7 @@
    `EditorRoot`, the one that last had focus is the one these see. */
 
 import type { Id } from '@drawsmith/core';
+import { placesByPosition, policyAllows } from '@drawsmith/core/edit';
 import { type MarkStore, useMarkOf } from '@drawsmith/react';
 import {
   useCallback,
@@ -12,18 +13,28 @@ import {
   useMemo,
   useSyncExternalStore,
 } from 'react';
+import { ariaKeys, formatKeys, toolActionName } from '../editor/keys';
 import { DEFAULT_LABELS, type Labels, type ToolName } from '../editor/labels';
 import {
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
   type ConnectionRefusal,
   type ContextMenuRequest,
+  type DoubleClickRequest,
   type EditorSession,
   type NewNodeRequest,
   type NodeSpec,
+  PAN_TOOL,
+  type PlaceOptions,
   type PointerKind,
+  TEXT_TOOL,
 } from '../editor/session';
-import { RootContext, useRootContext } from './context';
+import {
+  RootContext,
+  type Shortcut,
+  useRootContext,
+  useStoreSelector,
+} from './context';
 
 const NOTHING = (): (() => void) => () => {};
 
@@ -57,6 +68,14 @@ export interface ToolInfo {
   readonly name: string;
   /** Its name in the editor's words. */
   readonly label: string;
+  /** The key that chooses it, from the keymap given to `EditorRoot`, when
+   *  one is bound. */
+  readonly shortcut?: Shortcut;
+  /** Whether a person may use it now: select and pan always; the connect
+   *  tools while connecting is allowed; the text tool while text may be
+   *  edited, in a diagram whose nodes are placed where they are drawn
+   *  (not a sequence diagram or a mind map). */
+  readonly enabled: boolean;
 }
 
 /** What `useTool` returns. */
@@ -69,21 +88,61 @@ export interface ToolValue {
   readonly tools: readonly ToolInfo[];
 }
 
-const TOOLS: readonly ToolName[] = ['select', CONNECT_TOOL, CONNECT_MANY_TOOL];
+const TOOLS: readonly ToolName[] = [
+  'select',
+  PAN_TOOL,
+  TEXT_TOOL,
+  CONNECT_TOOL,
+  CONNECT_MANY_TOOL,
+];
 
 /** The tool in force on the canvas, and the tools there are. Re-renders
- *  only when the tool changes. */
+ *  only when the tool changes, or a tool is turned on or off. */
 export function useTool(): ToolValue {
+  const { store, keys } = useRootContext('useTool');
   const editor = useEditorSession();
   const labels = useLabels();
   const tool = useEditorValue(editor, e => e.getTool(), 'select');
+  const connect = useStoreSelector(
+    store,
+    s => policyAllows(s.policy, 'connect'),
+    []
+  );
+  const text = useStoreSelector(
+    store,
+    s => policyAllows(s.policy, 'editText') && placesByPosition(s.doc),
+    []
+  );
   const setTool = useCallback(
     (next: string) => editor?.setTool(next),
     [editor]
   );
   const tools = useMemo(
-    () => TOOLS.map(name => ({ name, label: labels.tools[name] })),
-    [labels]
+    () =>
+      TOOLS.map((name): ToolInfo => {
+        const { keymap, platform } = keys;
+        const bound = keymap.actionShortcut(toolActionName(name));
+        return {
+          name,
+          label: labels.tools[name],
+          ...(bound === undefined
+            ? {}
+            : {
+                shortcut: {
+                  keys: bound,
+                  label: formatKeys(bound, { platform }),
+                  aria: ariaKeys(bound, { platform }),
+                },
+              }),
+          enabled:
+            name === TEXT_TOOL
+              ? text
+              : name === CONNECT_TOOL || name === CONNECT_MANY_TOOL
+                ? connect
+                : true,
+        };
+      }),
+    [labels, keys, connect, text]
   );
   return useMemo(() => ({ tool, setTool, tools }), [tool, setTool, tools]);
 }
@@ -104,10 +163,11 @@ export interface PlaceValue {
     spec: NodeSpec,
     event: PointerEvent | { nativeEvent: PointerEvent }
   ): void;
-  /** Adds `spec` in the middle of what is in view without a pointer,
-   *  selects it and gives the canvas focus, so typing names it. The new
-   *  node's id, or null. */
-  add(spec: NodeSpec): Id | null;
+  /** Adds `spec` in the middle of what is in view without a pointer, or
+   *  centred on `options.at`, selects it and gives the canvas focus, so
+   *  typing names it; with `options.field` its text field opens at once.
+   *  The new node's id, or null. */
+  add(spec: NodeSpec, options?: PlaceOptions): Id | null;
   /** Lets go of an armed node or a drag in. */
   cancel(): void;
 }
@@ -126,7 +186,7 @@ export function usePlace(): PlaceValue {
           spec,
           'nativeEvent' in event ? event.nativeEvent : event
         ),
-      add: spec => editor?.place.add(spec) ?? null,
+      add: (spec, options) => editor?.place.add(spec, options) ?? null,
       cancel: () => editor?.place.cancel(),
     }),
     [editor, placing]
@@ -154,6 +214,23 @@ export function useContextMenu(): ContextMenuValue {
   return useMemo(
     () => ({ request, close: () => editor?.closeContextMenu() }),
     [editor, request]
+  );
+}
+
+/**
+ * Listens for a double click (or a double tap) on empty canvas that no
+ * gesture took, as `EditorSession.onDoubleClick` raises it: the design
+ * system's editor places a node there. Only while `listener` is given is
+ * it raised; give `undefined` to stop. Keep the function stable, or each
+ * new one listens afresh.
+ */
+export function useDoubleClick(
+  listener: ((request: DoubleClickRequest) => void) | undefined
+): void {
+  const editor = useEditorSession();
+  useEffect(
+    () => (listener ? editor?.onDoubleClick(listener) : undefined),
+    [editor, listener]
   );
 }
 

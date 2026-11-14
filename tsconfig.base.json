@@ -43,6 +43,7 @@
       "@drawsmith/core/diagram-index": [
         "./packages/core/src/geometry/query.ts"
       ],
+      "@drawsmith/core/graph": ["./packages/core/src/graph/index.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
       "@drawsmith/core/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"

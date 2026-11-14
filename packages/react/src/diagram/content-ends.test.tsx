@@ -129,6 +129,28 @@ describe('content on end labels and frame titles', () => {
     expect(out.labelShown('a')).toBe(true);
   });
 
+  it('answers for a node it has not been given yet, from the document in force', async () => {
+    const { doc, geometry, scene } = await drawn();
+    const memory: ContentMemory = { current: null };
+    const out = resolveContent(memory, {
+      renderNode: node => (node.id === 'c' ? <b>card</b> : undefined),
+      doc,
+      geometry,
+      scene,
+    });
+    // A node just added: in the session's document, not yet in the layer's.
+    const now = {
+      doc: { ...doc, nodes: [...doc.nodes, { id: 'c', x: 0, y: 200 }] },
+      geometry: {
+        ...geometry,
+        nodes: [...geometry.nodes, { id: 'c', x: 0, y: 200, w: 100, h: 40 }],
+      },
+    };
+    expect(out.labelShown('c')).toBe(true);
+    expect(out.labelShown('c', now)).toBe(false);
+    expect(out.labelShown('a', now)).toBe(true);
+  });
+
   it('draws them in a live viewer', async () => {
     const view = render(
       <Diagram

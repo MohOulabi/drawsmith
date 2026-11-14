@@ -4,6 +4,7 @@ export {
   countKinds,
   DEFAULT_LABELS,
   type ElementCounts,
+  type HintWords,
   type Labels,
   type LabelsInput,
   mergeLabels,

@@ -756,4 +756,14 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
   def('arrowRight', 132, 56, arrow(1)),
   def('arrowLeft', 132, 56, arrow(-1)),
   def('arrowBi', 152, 56, arrow(0)),
+
+  // Added after the first release, so last in the list; a palette lists
+  // it with the basic shapes. Words on the canvas with no box: sized by
+  // its words (measuring does that), and at this size while it has none,
+  // so it can still be found.
+  def('text', 48, 27, plainRect, {
+    outlinePaint: 'none',
+    minSize: { w: 16, h: 16 },
+    category: 'basic',
+  }),
 ];

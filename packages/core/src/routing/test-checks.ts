@@ -8,6 +8,8 @@ import type { EdgePath, Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import { closeParallels, crowdedEnds } from '../router/test-checks';
 import type { EdgeRequest } from '../router/types';
+import { shapeRegistry } from '../shapes/registry';
+import { type BusRun, busesOf, busRuns, onBusRun } from './bus';
 import { DEFAULT_STROKE, headRun, headsOf } from './ends';
 import { routingOf } from './input';
 
@@ -74,10 +76,29 @@ interface Seg {
   horizontal: boolean;
 }
 
+/** Whether the stretch from `a` to `b` lies on a bus run of each of two
+ *  lines, of one bus. */
+function onOneBus(
+  mine: readonly BusRun[] | undefined,
+  theirs: readonly BusRun[] | undefined,
+  a: Point,
+  b: Point
+): boolean {
+  if (!mine || !theirs) return false;
+  return mine.some(
+    r =>
+      onBusRun([r], a, b) &&
+      theirs.some(t => t.bus === r.bus && onBusRun([t], a, b))
+  );
+}
+
 /** Pairs of different edges whose segments lie on top of each other for
  *  more than a unit, ignoring stretches that both edges must share: the
- *  run into one exact port, or a run through a shared waypoint. */
+ *  run into one exact port, a run through a shared waypoint, or the
+ *  shared run of a bus (`busRuns`). An overlap outside the shared run,
+ *  a member rejoining another after it parted included, is reported. */
 export function overlappingSegments(doc: DiagramDoc, g: Geometry): string[] {
+  const runs = busRuns(doc, g, shapeRegistry());
   const segs: Seg[] = [];
   for (const [e, p] of orthogonal(doc, g))
     for (let i = 1; i < p.points.length; i++) {
@@ -100,7 +121,13 @@ export function overlappingSegments(doc: DiagramDoc, g: Geometry): string[] {
       const t = segs[j] as Seg;
       if (s.edge === t.edge || s.horizontal !== t.horizontal) continue;
       if (Math.abs(s.at - t.at) > SLACK) continue;
-      if (Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) <= 1) continue;
+      const lo = Math.max(s.lo, t.lo);
+      const hi = Math.min(s.hi, t.hi);
+      if (hi - lo <= 1) continue;
+      const at = (v: number): Point =>
+        s.horizontal ? { x: v, y: s.at } : { x: s.at, y: v };
+      if (onOneBus(runs.get(s.edge), runs.get(t.edge), at(lo), at(hi)))
+        continue;
       const [x, y] = s.edge < t.edge ? [s.edge, t.edge] : [t.edge, s.edge];
       found.add(`edges ${x} and ${y} overlap`);
     }
@@ -145,16 +172,27 @@ export function shortRuns(doc: DiagramDoc, g: Geometry): string[] {
   return out;
 }
 
-/** Middle labels that cover the line of another edge. */
-export function labelsOnOtherLines(g: Geometry): string[] {
+/** Middle labels that cover the line of another edge. Given the
+ *  document, a stretch of another line that runs on a bus with the
+ *  label's own line there is its own line too. */
+export function labelsOnOtherLines(g: Geometry, doc?: DiagramDoc): string[] {
   const out: string[] = [];
+  const runs = doc ? busRuns(doc, g, shapeRegistry()) : new Map<Id, BusRun[]>();
   for (const p of g.edges) {
     const l = p.label;
     if (!l) continue;
     for (const q of g.edges) {
       if (q.id === p.id) continue;
       for (let i = 1; i < q.points.length; i++)
-        if (through(q.points[i - 1] as Point, q.points[i] as Point, l, 0.5)) {
+        if (
+          through(q.points[i - 1] as Point, q.points[i] as Point, l, 0.5) &&
+          !onOneBus(
+            runs.get(p.id),
+            runs.get(q.id),
+            q.points[i - 1] as Point,
+            q.points[i] as Point
+          )
+        ) {
           out.push(`label of ${p.id} covers edge ${q.id}`);
           break;
         }
@@ -212,20 +250,30 @@ const SIDE_NAMES = new Set(['top', 'right', 'bottom', 'left']);
 
 /** Ends of different orthogonal edges on one side of one box nearer than
  *  the spacing, where the side had room for them all (see `crowdedEnds`
- *  in the router's checks). The boxes are read without their outlines, and
- *  an end at a named port of its shape is left out. */
+ *  in the router's checks). The boxes are read without their outlines, an
+ *  end at a named port of its shape is left out, and the ends of one bus
+ *  at one point are one end. */
 export function crowdedSides(doc: DiagramDoc, g: Geometry): string[] {
   const pairs = orthogonal(doc, g);
   const port = (p: string | undefined): boolean =>
     p !== undefined && !SIDE_NAMES.has(p);
-  const edges: EdgeRequest[] = pairs.map(([e]) => ({
-    id: e.id,
-    from: {
-      id: e.from,
-      ...(port(e.fromPort) && { port: { x: 0, y: 0 } }),
-    },
-    to: { id: e.to, ...(port(e.toPort) && { port: { x: 0, y: 0 } }) },
-  }));
+  const buses = busesOf(doc, shapeRegistry());
+  const edges: EdgeRequest[] = pairs.map(([e]) => {
+    const bus = buses.get(e.id);
+    return {
+      id: e.id,
+      from: {
+        id: e.from,
+        ...(port(e.fromPort) && { port: { x: 0, y: 0 } }),
+        ...(bus?.from !== undefined && { bus: bus.from }),
+      },
+      to: {
+        id: e.to,
+        ...(port(e.toPort) && { port: { x: 0, y: 0 } }),
+        ...(bus?.to !== undefined && { bus: bus.to }),
+      },
+    };
+  });
   const routes = pairs.map(([e, p]) => ({ id: e.id, points: p.points }));
   return crowdedEnds(
     { obstacles: g.nodes, frames: g.groups, edges },

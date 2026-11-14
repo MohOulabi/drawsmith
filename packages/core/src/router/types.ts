@@ -68,6 +68,12 @@ export interface EdgeEnd {
    *  its first corner, for an arrowhead and the corner's rounding. Absent:
    *  the router's `run` at the `to` end, its `margin` at the `from` end. */
   run?: number;
+  /** The bus the end rides: ends on the same side of the same box (or at
+   *  the same exact port) with the same name share one place, and their
+   *  routes are drawn as one line from it, a lead straight out and a bar
+   *  square to it, until each turns off to its own end. A name only one
+   *  end there gives is no bus. Absent: the end rides none. */
+  bus?: string;
 }
 
 /** An edge to route. */

@@ -38,6 +38,10 @@ export const LAYOUTS = ['layered', 'radial', 'tree'] as const;
  * group in v1, not a node), each pure geometry derived from the node's box.
  * Hosts give more as `shapes` and reference them as `custom:<name>`. Outlines, default sizes and ports live in the shape
  * registry, not here.
+ *
+ * `text` came after the first release: a reader from before it keeps the
+ * value under `meta` and draws the node as its default shape, a rectangle
+ * round the words, which still reads.
  */
 export const BUILTIN_SHAPES = [
   // basic
@@ -97,6 +101,8 @@ export const BUILTIN_SHAPES = [
   'arrowRight',
   'arrowLeft',
   'arrowBi',
+  // added after the first release
+  'text',
 ] as const;
 
 /** Theme palette keys. A key resolves to a theme colour (`--drawsmith-<key>`), so a

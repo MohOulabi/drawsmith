@@ -1,11 +1,12 @@
 import type * as React from 'react';
 import { Icon, type IconProps } from './icon';
 
-/** The pan icon: the pan tool. */
+/** The pan icon: an open hand, the pan tool. */
 export function PanIcon(props: IconProps): React.JSX.Element {
   return (
     <Icon {...props}>
-      <path d='M10 3V17M3 10H17M7.8 5.2L10 3L12.2 5.2M7.8 14.8L10 17L12.2 14.8M5.2 7.8L3 10L5.2 12.2M14.8 7.8L17 10L14.8 12.2' />
+      <path d='M7.6 17.5L4 12.9A1.15 1.15 0 0 1 5.8 11.45L7 12.9V5.8A1.15 1.15 0 0 1 9.3 5.8V4.4A1.15 1.15 0 0 1 11.6 4.4V5.2A1.15 1.15 0 0 1 13.9 5.2V7A1.15 1.15 0 0 1 16.2 7V12.5C16.2 15.3 14.5 17.5 11.6 17.5Z' />
+      <path d='M9.3 5.8V10M11.6 5.2V10M13.9 7V10' />
     </Icon>
   );
 }

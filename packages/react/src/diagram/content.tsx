@@ -171,8 +171,13 @@ export interface ContentOutput {
    *  what is replaced stays the same. */
   swap: ((item: SceneItem) => SceneItem) | undefined;
   /** Whether an element's label is drawn, so it can be edited where it is.
-   *  The same function for the component's life. */
-  labelShown: (id: Id) => boolean;
+   *  `now` is the document and geometry in force, for an element this
+   *  layer has not been given yet (one just added, before the next
+   *  render). The same function for the component's life. */
+  labelShown: (
+    id: Id,
+    now?: { doc: DiagramDoc; geometry: Geometry | null | undefined }
+  ) => boolean;
 }
 
 interface Kept {
@@ -324,14 +329,16 @@ export function resolveContent(
       output: {
         placed: [],
         swap: undefined,
-        labelShown: id => {
+        labelShown: (id, now) => {
           const k =
             m.kept.get(`node:${id}`) ??
             m.kept.get(`edge-label:${id}`) ??
             m.kept.get(`frame-title:${id}`);
           if (k) return !k.out || k.out.under === 'all';
-          // Not in sight, so never asked: ask now.
-          const { doc, geometry, renderNode, renderEdgeLabel } = m.input;
+          // Not in sight, or not rendered yet, so never asked: ask now.
+          const { renderNode, renderEdgeLabel } = m.input;
+          const doc = now?.doc ?? m.input.doc;
+          const geometry = now?.geometry ?? m.input.geometry;
           const all = doc && byId(doc);
           const node = m.input.backdrops?.has(id)
             ? undefined

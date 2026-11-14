@@ -134,6 +134,7 @@ const SAMPLES: Record<string, Sample> = {
   setGridSize: { args: { size: 20 } },
   setGroup: { args: { ids: ['a'], group: 'g' } },
   setHidden: { args: { ids: ['a'] } },
+  setLabelAt: { args: { id: 'e', at: 0.3, offset: 6 } },
   setLayout: { args: { layout: 'radial' } },
   setLocked: { args: { ids: ['a'] } },
   setMessageY: { doc: SEQUENCE, args: { id: 'm', y: 80 } },

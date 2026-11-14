@@ -278,7 +278,8 @@ export default defineConfig([
      layouts (`./layout/layered`, `./layout/sequence`, `./layout/radial`,
      `./layout/tree`). Hit testing and culling over a spatial index are
      their own entry (`./diagram-index`), so a page that shows a small diagram
-     loads them only when it needs them. Drawing a source to an SVG string
+     loads them only when it needs them. A document read as a graph, for a
+     program that runs what is drawn, is another (`./graph`). Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
      together, for servers and build steps, so it is an entry of its own. */
     entry: [
@@ -286,6 +287,7 @@ export default defineConfig([
       'src/edit.ts',
       'src/schema/index.ts',
       'src/geometry/query.ts',
+      'src/graph/index.ts',
       'src/layout/index.ts',
       'src/layout/elk-worker.ts',
       'src/layout/arranged.ts',

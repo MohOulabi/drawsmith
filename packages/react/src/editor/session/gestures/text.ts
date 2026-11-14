@@ -17,6 +17,16 @@
 // while they are typed: the field shows the text where it is drawn, and
 // the text is written when the edit ends, as one command, after which the
 // diagram is drawn again from the document.
+//
+// The text tool places text elements (nodes of the `text` shape): a click
+// on empty canvas adds one with its first line where the pointer is and
+// opens its field at once; a click on a node, a line or a frame edits its
+// text, as a double click does. A node added this way (by the text tool,
+// or by `place.add` asked to open its field) is added inside the live
+// edit its field grows in, so the add and what is typed are one undo
+// step; a text element still empty when its field closes is taken back
+// with no step at all. The tool goes back to select when the edit ends,
+// unless Shift was held for the click.
 
 import type {
   DiagramDoc,
@@ -26,7 +36,15 @@ import type {
   Id,
   Point,
 } from '@drawsmith/core';
-import { ancestors, lookup, patch, relabel } from '@drawsmith/core/edit';
+import {
+  addNode,
+  ancestors,
+  lookup,
+  type NodeContent,
+  patch,
+  placesByPosition,
+  relabel,
+} from '@drawsmith/core/edit';
 import {
   DEFAULT_THEME,
   measure,
@@ -38,11 +56,22 @@ import {
 import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
-import type { GestureContext, LiveEdit, SessionGesture, Target } from './types';
+import type {
+  GestureContext,
+  LiveEdit,
+  PressInput,
+  SessionGesture,
+  Target,
+} from './types';
 
 /** Below this size on screen, in pixels, the field's text stops getting
  *  smaller as the view zooms out, so what is typed can still be read. */
 export const MIN_FIELD_FONT = 12;
+/** The tool with which a click places a text element, or edits the text
+ *  of what it lands on. */
+export const TEXT_TOOL = 'text';
+/** The shape of a text element. */
+const TEXT_SHAPE = 'text';
 const INK = 'var(--drawsmith-ink)';
 
 type Kind = TextField['kind'];
@@ -81,6 +110,13 @@ interface Open {
   at: Placed;
   /** What is drawn behind an edge label or a frame title. */
   backing: string | null;
+  /** The node was added in this edit, which its field closes: kept with
+   *  what was typed, even on Escape, unless it is a text element left
+   *  empty, which goes. */
+  added: boolean;
+  /** The text tool chose this edit and goes back to select when it ends
+   *  (false when Shift kept it). */
+  toolBack: boolean;
 }
 
 /** The run of text elements that draws a block's lines that are not
@@ -263,6 +299,12 @@ export interface TextGesture extends SessionGesture {
   /** Opens the text field of `id`, as Enter does with it selected; false
    *  when it cannot be edited there or a field is open already. */
   open(id: Id): boolean;
+  /** Adds `node` with its top-left at `at` inside a live edit and opens
+   *  its field once it is drawn; see the comment at the top. The new
+   *  node's id, or null when nothing was added. */
+  add(node: NodeContent, at: Point): Id | null;
+  /** Whether a typed character would start editing the selection now. */
+  types(): boolean;
 }
 
 /** Whether a gesture is the text gesture. */
@@ -278,6 +320,11 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
    *  text does not show meanwhile. */
   let pending: { id: Id; part: Part; picture: Picture | null } | null = null;
   let record: { key: string; scene: Scene; field: TextField } | null = null;
+  /** A node added in a live edit, waiting to be drawn before its field
+   *  opens. */
+  let waiting: { id: Id; edit: LiveEdit; toolBack: boolean } | null = null;
+  /** A press with the text tool, acted on when it is let go. */
+  let pressed: PressInput | null = null;
   let shown: { from: Scene; key: string; scene: Scene } | null = null;
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
@@ -471,17 +518,26 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     return field;
   }
 
+  /** What of `id` a field could edit now: nothing while one is open, or
+   *  when its text cannot be edited where it is drawn. */
+  function editable(id: Id): { kind: Kind; part: Part } | null {
+    const p = ctx.picture();
+    if (!p || open || !ctx.allows('editText')) return null;
+    if (ctx.textEditable?.(id) === false) return null;
+    return editablePart(ctx.store.getState().doc, p, id);
+  }
+
   /** Starts editing the text of `id`, with `typed` in place of it when a
-   *  key started it; true when it did. */
-  function start(id: Id, typed: string | null): boolean {
+   *  key started it; true when it did. `edit` is the live edit the node
+   *  was just added in, which the field then grows it in. */
+  function start(
+    id: Id,
+    typed: string | null,
+    given: { edit?: LiveEdit; toolBack?: boolean } = {}
+  ): boolean {
     const p = ctx.picture();
     const st = ctx.store.getState();
-    const can =
-      p &&
-      !open &&
-      ctx.allows('editText') &&
-      ctx.textEditable?.(id) !== false &&
-      editablePart(st.doc, p, id);
+    const can = editable(id);
     if (!p || !can || (typed !== null && can.kind !== 'node')) return false;
     pending = null;
     if (st.selection.join() !== id)
@@ -503,10 +559,12 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       value: typed ?? original,
       serial: ++serial,
       name: fieldName(st.doc, id, ctx.labels()),
-      edit: node ? ctx.edit() : null,
+      edit: node ? (given.edit ?? ctx.edit()) : null,
       fixedH: node?.w !== undefined && node.h !== undefined ? node.h : null,
       at: d?.at ?? fresh(p, id, can.kind, b),
       backing: d?.backing ?? (frame?.type === 'path' ? frame.fill : null),
+      added: given.edit !== undefined && node !== null,
+      toolBack: given.toolBack === true,
     };
     open = o;
     record = null;
@@ -516,6 +574,86 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     ctx.announce(ctx.labels().fieldOpened(o.name));
     ctx.changed();
     return true;
+  }
+
+  /** Whether `node` is a text element with no words, which goes when its
+   *  first edit ends. */
+  function emptyText(id: Id, value?: string): boolean {
+    const node = lookup(doc(), id)?.el as DiagramNode | undefined;
+    return (
+      node?.shape === TEXT_SHAPE && (value ?? node.label ?? '').trim() === ''
+    );
+  }
+
+  /** Gives the pointer back to select after the text tool's edit. */
+  function toolBack(back: boolean): void {
+    if (back && ctx.tool() === TEXT_TOOL) ctx.setTool('select');
+  }
+
+  /** Ends the edit a node was added in before its field opened: kept,
+   *  unless it is a text element with no words. */
+  function letGo(): void {
+    const w = waiting;
+    if (!w) return;
+    waiting = null;
+    if (w.edit.open) {
+      if (emptyText(w.id)) w.edit.cancel();
+      else w.edit.commit();
+    }
+    toolBack(w.toolBack);
+  }
+
+  /** Adds `node` with its top-left at `at`, inside a live edit its field
+   *  will grow it in, and opens the field once the picture draws it. */
+  function add(node: NodeContent, at: Point, back = false): Id | null {
+    finish(true);
+    letGo();
+    const edit = ctx.edit();
+    if (!edit) return null;
+    const before = doc();
+    edit.run(addNode, { node, at });
+    const id = ctx.store.getState().selection[0];
+    if (doc() === before || id === undefined || !lookup(doc(), id)) {
+      edit.cancel();
+      return null;
+    }
+    waiting = { id, edit, toolBack: back };
+    // A frame's update draws only what moved: the new node is drawn by a
+    // picture drawn again from the document, and its field opens then.
+    ctx.redraw();
+    return id;
+  }
+
+  /** The element whose text a press with the text tool edits. */
+  function textOf(t: Target): Id | null {
+    if (t.kind === 'element') return t.hit.id;
+    if (t.kind === 'empty') return null;
+    return t.id;
+  }
+
+  /** A click with the text tool: on something drawn, edits its text; on
+   *  empty canvas or a frame's body, places a text element whose first
+   *  line is where the pointer is, in that frame. */
+  function click(input: PressInput): void {
+    const back = !input.shift;
+    const id = textOf(input.target);
+    if (id !== null) {
+      start(id, null, { toolBack: back });
+      return;
+    }
+    if (!ctx.allows('editText') || !placesByPosition(doc())) return;
+    // Where the words of a one-line text element start, from its corner:
+    // the field's caret is then where the pointer was.
+    const one = ctx.measureNode({ id: '', shape: TEXT_SHAPE, label: 'x' });
+    const h = one?.size.h ?? 0;
+    const pad = one ? Math.max(0, (h - one.text.label.h) / 2) : 0;
+    const t = input.target;
+    const frame = t.kind === 'empty' ? t.frame : undefined;
+    add(
+      { shape: TEXT_SHAPE, ...(frame === undefined ? {} : { group: frame }) },
+      { x: Math.round(input.at.x - pad), y: Math.round(input.at.y - h / 2) },
+      back
+    );
   }
 
   /** Writes the text into a live edit, growing a fixed size to hold it. */
@@ -547,6 +685,18 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     if (!o) return;
     open = null;
     record = null;
+    const l = ctx.labels();
+    if (o.added && o.edit) {
+      // What was just added is kept with what was typed, Escape or not;
+      // a text element left with no words goes, leaving no step.
+      const gone = emptyText(o.id, o.value);
+      if (gone) o.edit.cancel();
+      else o.edit.commit();
+      ctx.announce(gone ? l.fieldCanceled : l.fieldSaved);
+      toolBack(o.toolBack);
+      ctx.changed();
+      return;
+    }
     const changed = keep && o.value !== o.original;
     if (o.edit) {
       if (changed) o.edit.commit();
@@ -555,10 +705,10 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       pending = { id: o.id, part: o.part, picture: ctx.picture() };
       ctx.store.run(relabel, { id: o.id, label: o.value });
     }
-    const l = ctx.labels();
     ctx.announce(
       changed ? l.fieldSaved : keep ? l.fieldUnchanged : l.fieldCanceled
     );
+    toolBack(o.toolBack);
     ctx.changed();
   }
 
@@ -628,11 +778,48 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
 
   return {
     open: id => start(id, null),
-    press() {
+    add: (node, at) => add(node, at),
+    types() {
+      const sel = ctx.store.getState().selection;
+      return sel.length === 1 && editable(sel[0] as Id)?.kind === 'node';
+    },
+    press(input) {
       // A press anywhere on the canvas ends the edit first, keeping what
       // was typed, and then is what it would have been.
       finish(true);
-      return false;
+      letGo();
+      if (input.tool !== TEXT_TOOL) return false;
+      pressed = input;
+      return true;
+    },
+    end(_input, moved) {
+      const p = pressed;
+      pressed = null;
+      // A drag with the text tool places nothing.
+      if (p && !moved) click(p);
+    },
+    cancel() {
+      pressed = null;
+    },
+    shown() {
+      const w = waiting;
+      if (!w) return;
+      if (!w.edit.open) {
+        waiting = null;
+        return;
+      }
+      if (!ctx.picture()?.node(w.id)) return;
+      waiting = null;
+      if (!start(w.id, null, { edit: w.edit, toolBack: w.toolBack })) {
+        // Its text cannot be edited here: the node stays, as placing it
+        // with no field would leave it, but a text element with no words
+        // does not.
+        waiting = w;
+        letGo();
+      }
+    },
+    cursor() {
+      return ctx.tool() === TEXT_TOOL && !open ? 'text' : null;
     },
     doubleClick(input) {
       const t = input.target;
@@ -651,6 +838,13 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       );
     },
     key(e, down) {
+      if (down && !open && e.key === 'Escape' && ctx.tool() === TEXT_TOOL) {
+        // Escape gives the pointer back to select, as it does for the
+        // other tools.
+        e.preventDefault();
+        ctx.setTool('select');
+        return true;
+      }
       const sel = ctx.store.getState().selection;
       if (!down || open || sel.length !== 1 || ctx.bound(e)) return false;
       const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey);

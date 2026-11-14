@@ -32,7 +32,7 @@ import {
   type Scene,
   type SceneItem,
 } from '@drawsmith/core/svg';
-import { carryPath } from './carry';
+import { carryPath, withSetLabel } from './carry';
 import {
   type FrameTree,
   fitFrame,
@@ -548,7 +548,16 @@ export class Picture {
       const path = this.edge(e.id);
       if (path)
         paths.push(
-          carryPath(path, ends(e, path, 'from', from), ends(e, path, 'to', to))
+          withSetLabel(
+            carryPath(
+              path,
+              ends(e, path, 'from', from),
+              ends(e, path, 'to', to)
+            ),
+            this.doc,
+            e,
+            this.geometry.nodes
+          )
         );
     }
     return this.setPaths(paths);
@@ -609,7 +618,12 @@ export class Picture {
       const path = this.edge(e.id);
       if (!path) continue;
       paths.push(
-        carryPath(path, ends(e, path, 'from', from), ends(e, path, 'to', to))
+        withSetLabel(
+          carryPath(path, ends(e, path, 'from', from), ends(e, path, 'to', to)),
+          this.doc,
+          e,
+          this.geometry.nodes
+        )
       );
       // Both ends carried, by the same distance, with boxes that kept
       // their size: the line moved whole.

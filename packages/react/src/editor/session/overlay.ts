@@ -4,9 +4,10 @@
 // transformed group as the diagram; sizes that must stay the same on
 // screen are given in pixels with the zoom to divide them by.
 
-import type { Id, Point, Rect } from '@drawsmith/core';
+import type { Id, Point, Rect, Side } from '@drawsmith/core';
 import { childrenOf, lookup } from '@drawsmith/core/edit';
 import type { SnapGuide, SnapHandle } from '../../snap';
+import type { EndSetting } from './ends';
 import type { TextField } from './field';
 import type { Picture } from './picture';
 
@@ -65,6 +66,40 @@ export interface Overlay {
   /** The group that is not drawn the selection is inside, round what it
    *  holds, for a faint outline that shows where a person is working. */
   entered: Outline | null;
+  /** The middle label of the one selected line whose label is set by
+   *  hand, or of the line whose label is being dragged. */
+  labelPlace: LabelPlaceMark | null;
+  /** The words near the pointer over a selected line's end or bend
+   *  handle, while nothing is pressed. */
+  hint: PointerHint | null;
+}
+
+/** A small mark at a line's middle label placed by hand, and while it is
+ *  dragged, the automatic spot a drop gives it back on. */
+export interface LabelPlaceMark {
+  /** The line. */
+  id: Id;
+  /** The label's box as drawn, in canvas units; the mark is drawn at its
+   *  top corner on the inline-end side. */
+  box: Rect;
+  /** While dragging, the box of the label's automatic spot; null when it
+   *  has none or is not being dragged. */
+  auto: Rect | null;
+  /** The dragged label is on its automatic spot: a drop gives it back. */
+  onAuto: boolean;
+}
+
+/** A short line of words near the pointer naming how the handle under it
+ *  is held, with the way back to automatic beside it. Drawn still, the
+ *  same size on screen at every zoom. */
+export interface PointerHint {
+  /** The pointer, in canvas units. */
+  x: number;
+  y: number;
+  /** What the handle is: "On the right side". */
+  text: string;
+  /** How to give it back; null when it is automatic already. */
+  back: string | null;
 }
 
 /** A node about to be placed: its box in canvas units and its shape's
@@ -102,6 +137,10 @@ export interface GestureOverlay {
   focus?: Id | null;
   /** The entered group. */
   entered?: Id | null;
+  /** The mark at a label placed by hand. */
+  labelPlace?: LabelPlaceMark | null;
+  /** The words near the pointer. */
+  hint?: PointerHint | null;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -127,6 +166,8 @@ export const EMPTY_OVERLAY: Overlay = {
   hold: null,
   focus: null,
   entered: null,
+  labelPlace: null,
+  hint: null,
 };
 
 /** The outline of one element as it is drawn now, if it is drawn. */
@@ -200,6 +241,7 @@ export function overlayOf(
       ghost,
       touch: parts.touch ?? false,
       hold: parts.hold ?? null,
+      hint: null,
     };
   const outlines: Outline[] = [];
   for (const id of selection) {
@@ -229,6 +271,8 @@ export function overlayOf(
     hold: parts.hold ?? null,
     focus: parts.focus ? outlineOf(picture, parts.focus) : null,
     entered: parts.entered ? outlineOf(picture, parts.entered) : null,
+    labelPlace: parts.labelPlace ?? null,
+    hint: parts.hint ?? null,
   };
 }
 
@@ -255,9 +299,16 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
     return false;
   if (a.ghost !== b.ghost || a.touch !== b.touch || a.hold !== b.hold)
     return false;
+  if (a.labelPlace !== b.labelPlace) return false;
+  if (!sameHint(a.hint, b.hint)) return false;
   if (!sameOutline(a.focus, b.focus) || !sameOutline(a.entered, b.entered))
     return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
+}
+
+function sameHint(a: PointerHint | null, b: PointerHint | null): boolean {
+  if (!a || !b) return a === b;
+  return a.x === b.x && a.y === b.y && a.text === b.text && a.back === b.back;
 }
 
 function sameRect(a: Rect | null, b: Rect | null): boolean {
@@ -289,11 +340,38 @@ export interface PortHandle {
   hovered: boolean;
 }
 
-/** A handle at one end of the selected edge. */
+/** A handle at one end of the selected edge, where the end is drawn. */
 export interface EndHandle {
   end: 'from' | 'to';
   x: number;
   y: number;
+  /** How the end is held, for a renderer to show: hollow when automatic,
+   *  its side marked when on a side, filled with a mark at its place when
+   *  fixed. */
+  setting: EndSetting;
+  /** The side the end is on: the side it names, or the side a named port
+   *  leaves by; null when automatic. */
+  side: Side | null;
+}
+
+/** An end handle being slid along a side of its own node: the side, and
+ *  the marks along it the end snaps to. */
+export interface EndSlide {
+  side: Side;
+  /** The side's two corners, in canvas units. */
+  a: Point;
+  b: Point;
+  /** The marks: the side's middle, which gives the place back, and the
+   *  place that makes the line straight when there is one on the side. */
+  ticks: readonly SlideTick[];
+}
+
+/** A mark along a side that a slid end snaps to. */
+export interface SlideTick {
+  x: number;
+  y: number;
+  /** The end is snapped to it. */
+  active: boolean;
 }
 
 /** What connecting draws: the connection points shown, the handles at the
@@ -315,6 +393,9 @@ export interface ConnectOverlay {
   /** The node under the pointer that `canConnect` refuses,
    *  if any: a drop there changes nothing. */
   refused: RefusedNode | null;
+  /** While an end is slid along a side of its node: that side and its
+   *  marks. */
+  slide: EndSlide | null;
 }
 
 /** A node a connection may not be made to, with the host's reason. */
@@ -335,4 +416,7 @@ export interface BendHandle {
   middle: boolean;
   x: number;
   y: number;
+  /** A bend a person set (one of the line's waypoints), drawn solid; the
+   *  router's own corners and the middles are drawn hollow. */
+  set: boolean;
 }

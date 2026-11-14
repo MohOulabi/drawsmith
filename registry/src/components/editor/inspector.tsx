@@ -30,6 +30,7 @@ import {
   setFrame,
   setGrid,
   setGridSize,
+  setLabelAt,
   styleReach,
 } from '@drawsmith/core/edit';
 import {
@@ -41,6 +42,7 @@ import {
   useCommands,
   useDiagramStore,
   useEdge,
+  useEdgeEnds,
   useFontFamilies,
   useGroup,
   useIcons,
@@ -88,6 +90,7 @@ import { TextCenterIcon } from '@/components/icons/text-center';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
 import { UnlockIcon } from '@/components/icons/unlock';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -500,6 +503,48 @@ function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
             />
           </Allowed>
         ))}
+      </div>
+    </InspectorSection>
+  );
+}
+
+/** Where one line's middle label sits: placed by the editor, or set by
+ *  hand (dragged there) with a button that gives it back. Not for a
+ *  message, whose label layout places. */
+function LabelPlaceSection({ id }: { id: Id }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const run = useRun();
+  const can = useAbilities();
+  const edge = useEdge(id);
+  if (!edge?.label || edge.variant === 'message') return null;
+  const set = edge.labelAt !== undefined;
+  return (
+    <InspectorSection data-section='label-place'>
+      <div
+        data-slot='inspector-field'
+        data-field='label-place'
+        className='flex min-h-8 items-center justify-between gap-2'
+      >
+        <span className='grid gap-0.5'>
+          <span className='text-meta leading-snug text-ink-soft'>
+            {words.labelPlace}
+          </span>
+          <span className='text-body'>
+            {set ? words.labelPlaceSet : words.labelPlaceAutomatic}
+          </span>
+        </span>
+        {set ? (
+          <Button
+            variant='plain'
+            size='sm'
+            data-action='reset-label-place'
+            aria-label={words.resetLabelPlace}
+            disabled={!can.move || edge.locked === true}
+            onClick={() => run(setLabelAt, { id, at: null })}
+          >
+            {words.reset}
+          </Button>
+        ) : null}
       </div>
     </InspectorSection>
   );
@@ -934,6 +979,105 @@ function LineSection(): React.JSX.Element | null {
   );
 }
 
+const END_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+/** The ends of the one selected line: for each end its side (automatic,
+ *  one of the four, or a port the node's shape names) and, on a side, its
+ *  place along it as a percentage, empty for the middle; then the bends
+ *  set by hand with Clear bends. Each change is one undo step, a run of
+ *  arrow keys on a place one; the keyboard reaches all of it here. */
+function EndsSection(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const ends = useEdgeEnds();
+  const clear = useCommand('clearWaypoints');
+  const step = useUndoStep();
+  if (!ends.id || !ends.from || !ends.to) return null;
+  return (
+    <InspectorSection title={words.lineEnds} data-section='ends'>
+      <Allowed on={ends.enabled}>
+        <div className='grid grid-cols-2 gap-2'>
+          {(['from', 'to'] as const).map(end => {
+            const value = ends[end];
+            if (!value?.sided) return null;
+            const onSide =
+              value.port !== null &&
+              (END_SIDES as readonly string[]).includes(value.port);
+            return (
+              <div key={end} className='grid min-w-0 gap-2'>
+                <ChoiceField
+                  field={end === 'from' ? 'fromPort' : 'toPort'}
+                  label={end === 'from' ? words.startSide : words.endSide}
+                  value={value.port}
+                  byDefault={words.endSides.automatic}
+                  options={[
+                    ...END_SIDES.map(side => ({
+                      value: side as string,
+                      label: words.endSides[side],
+                    })),
+                    ...value.ports.map(port => ({ value: port, label: port })),
+                  ]}
+                  onChange={port => ends.setPort(end, port)}
+                />
+                {onSide ? (
+                  <NumberField
+                    data-field={end === 'from' ? 'fromAt' : 'toAt'}
+                    label={end === 'from' ? words.startPlace : words.endPlace}
+                    value={
+                      value.at === null ? null : Math.round(value.at * 100)
+                    }
+                    placeholder={words.placeAutomatic}
+                    min={0}
+                    max={100}
+                    step={1}
+                    clearable
+                    onCommit={(percent, more) =>
+                      step(more, options =>
+                        ends.setPlace(
+                          end,
+                          percent === null ? null : percent / 100,
+                          options
+                        )
+                      )
+                    }
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </Allowed>
+      {ends.bends > 0 ? (
+        <div
+          data-slot='inspector-field'
+          data-field='bends'
+          className='flex items-center justify-between gap-2'
+        >
+          <span className='grid gap-0.5'>
+            <span className='text-meta leading-snug text-ink-soft'>
+              {words.bends}
+            </span>
+            <span className='text-ui'>{words.bendCount(ends.bends)}</span>
+          </span>
+          <Toolbar
+            aria-label={words.bends}
+            className='h-auto min-h-0 border-0 bg-transparent p-0'
+          >
+            <BarButton
+              data-command='clearWaypoints'
+              label={clear.label}
+              shortcut={clear.shortcut}
+              enabled={clear.enabled}
+              onClick={() => clear.run()}
+            >
+              {clear.label}
+            </BarButton>
+          </Toolbar>
+        </div>
+      ) : null}
+    </InspectorSection>
+  );
+}
+
 /** A group's or a frame's own fields: whether it is a group (not drawn)
  *  or a frame (drawn), as a choice of two, each with what it means in one
  *  line and the chosen one marked, one undo step to change; and for a
@@ -1316,10 +1460,12 @@ export function InspectorSections({
       {/* What a group is comes first: drawn as a frame or not. */}
       {one ? <GroupSection id={one} /> : null}
       {one ? <PlaceSection key={`place:${one}`} id={one} /> : null}
+      {one ? <LabelPlaceSection key={`label-place:${one}`} id={one} /> : null}
       <ColourSection colorPicker={colorPicker} />
       {one ? <LinkSection key={`link:${one}`} /> : null}
       <TextSection />
       <LineSection />
+      {one ? <EndsSection /> : null}
       <ArrangeSection count={ids.length} />
     </>
   );

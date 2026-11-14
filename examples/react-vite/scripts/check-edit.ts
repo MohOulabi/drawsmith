@@ -16,7 +16,8 @@
 // inside at the member under the pointer, Escape going out one level, a
 // frame's empty title reached from its title strip, a style staying on a
 // frame, and a background box grouped with the boxes on it and dragged by
-// it), and axe in light and dark.
+// it), text elements and the text and pan tools with their keys, Space,
+// a double click a host answers, and axe in light and dark.
 //
 // Chrome is found at CHROME_PATH or the standard paths; without the engine
 // asked for the check skips and says so. Screenshots go to the folder given
@@ -33,10 +34,12 @@ import { join } from 'node:path';
 import {
   BUILTIN_SHAPES,
   type DiagramDoc,
+  type DiagramEdge,
   type Geometry,
   type Point,
   type Rect,
 } from '@drawsmith/core';
+import { labelCentre, labelPlaceAt } from '@drawsmith/core/routing/edit';
 import { DEFAULT_BINDINGS } from '@drawsmith/react/edit';
 import {
   edgesThroughNodes,
@@ -4032,6 +4035,287 @@ try {
     );
   }
 
+  // A line's middle label placed by hand: dragged along its line and off
+  // it, held through a move of a node and through undo and redo, given
+  // back by a drop on its automatic spot, put back by Escape, and dragged
+  // by a finger.
+  console.log("\nplacing a line's label");
+  {
+    await browser.goto(`${ORIGIN}/edit.html`);
+    check('the page is drawn for placing labels', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    const errorsBefore = errors.length;
+    const LABEL_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'la', label: 'Order', x: 0, y: 0 },
+        { id: 'lb', label: 'Ship', x: 460, y: 0 },
+        { id: 'lc', label: 'Bill', x: 460, y: 240 },
+      ],
+      edges: [
+        { id: 'lab', from: 'la', to: 'lb', label: 'when paid' },
+        { id: 'lbc', from: 'lb', to: 'lc', label: 'invoice' },
+      ],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(LABEL_DOC)})`);
+    await until(`${ED()}.getGeometry()?.nodes.length === 3`);
+    await evaluate(`${ED()}.viewport.set({ x: 360, y: 300, zoom: 1 })`);
+    await settle();
+    await Bun.sleep(100);
+    const labelOf = (id: string) =>
+      evaluate<Rect | null>(
+        `JSON.parse(JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.label ?? null))`
+      );
+    const pathOf = (id: string) =>
+      evaluate<Point[]>(
+        `JSON.parse(JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === ${JSON.stringify(id)})?.points ?? []))`
+      );
+    const edgeOf = (id: string) =>
+      evaluate<DiagramDoc['edges'][0]>(
+        `JSON.parse(JSON.stringify(${STORE()}.getState().doc.edges.find(e => e.id === ${JSON.stringify(id)})))`
+      );
+    const markOf = () =>
+      evaluate<{
+        at: Point;
+        auto: Rect | null;
+        onAuto: boolean;
+      } | null>(
+        `JSON.parse(JSON.stringify(${ED()}.getOverlay().labelPlace ?? null))`
+      );
+    const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+    const close = (p: Point, q: Point, by: number) =>
+      Math.abs(p.x - q.x) <= by && Math.abs(p.y - q.y) <= by;
+    const steps = () =>
+      evaluate<number>(`${STORE()}.getState().history.undo.length`);
+    const MOD_KEY = (await evaluate<boolean>(
+      '/Mac|iPhone|iPad/.test(navigator.platform)'
+    ))
+      ? META
+      : CTRL;
+
+    const l0 = await labelOf('lab');
+    check('the line has a label to drag', !!l0);
+    if (l0) {
+      const from = await toScreen(centre(l0));
+      const to = { x: from.x + 110, y: from.y - 36 };
+      const stepsBefore = await steps();
+      await drag(from, to, 12, { hold: true });
+      const dragging = await markOf();
+      check(
+        'while dragging, the label follows the pointer and its automatic spot is marked',
+        !!dragging?.auto &&
+          (await evaluate<number>(
+            "document.querySelectorAll('.drawsmith-label-place [data-drawsmith-label-place=automatic]').length"
+          )) === 1 &&
+          close(await toScreen(centre((await labelOf('lab')) as Rect)), to, 2),
+        JSON.stringify(dragging)
+      );
+      check(
+        'nothing else moves while the label is dragged',
+        JSON.stringify(await pathOf('lab')) !== '[]' &&
+          JSON.stringify(await labelOf('lbc')) !== 'null'
+      );
+      await shotPair('label-dragging');
+      await mouse('mouseReleased', to);
+      await settle();
+      await until(
+        `${STORE()}.getState().doc.edges.find(e => e.id === 'lab')?.labelAt !== undefined`
+      );
+      await Bun.sleep(150);
+      await settle();
+      const e1 = await edgeOf('lab');
+      const placed = (await labelOf('lab')) as Rect;
+      check(
+        'the drop sets its place along the line and its offset, as one undo step',
+        e1.labelAt !== undefined &&
+          e1.labelAt > 0 &&
+          e1.labelAt < 1 &&
+          e1.labelOffset === 36 &&
+          (await steps()) === stepsBefore + 1,
+        JSON.stringify(e1)
+      );
+      check(
+        'and the label stays where it was dropped',
+        close(await toScreen(centre(placed)), to, 2),
+        JSON.stringify(placed)
+      );
+      await evaluate(`${STORE()}.select(['lab'])`);
+      await settle();
+      check(
+        'a selected line whose label is set shows the mark at the label',
+        (await evaluate<number>(
+          "document.querySelectorAll('.drawsmith-label-place [data-drawsmith-label-place=set]').length"
+        )) === 1
+      );
+      await shotPair('label-placed');
+
+      // Through a move of the node at its end: the same fraction of the
+      // new line, the same offset.
+      const b = await centerOf('lb');
+      await drag(b, { x: b.x + 70, y: b.y + 90 }, 12);
+      await until(
+        `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === 'lab')?.label) !== ${JSON.stringify(JSON.stringify(placed))}`
+      );
+      await Bun.sleep(200);
+      await settle();
+      const moved = (await labelOf('lab')) as Rect;
+      // Where the one rule puts it on the new line, beside the moved node
+      // if it would cover it.
+      const g2 = await geometry();
+      const want = labelCentre(
+        await pathOf('lab'),
+        'orthogonal',
+        { at: e1.labelAt ?? 0, offset: e1.labelOffset ?? 0 },
+        { w: moved.w, h: moved.h },
+        g2.nodes
+      );
+      const back = labelPlaceAt(await pathOf('lab'), 'orthogonal', want);
+      check(
+        'a node moved: the label keeps its fraction of the line and its offset, by the one rule',
+        close(centre(moved), want, 0.05) &&
+          Math.abs(back.at - (e1.labelAt ?? -1)) < 0.01,
+        `${JSON.stringify(centre(moved))} ${JSON.stringify(want)}`
+      );
+      await evaluate(`${STORE()}.select(['lab'])`);
+      await settle();
+      await shotPair('label-after-move');
+      // Undo the move, then the place; redo the place.
+      await evaluate(`${STORE()}.undo()`);
+      await until(
+        `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === 'lab')?.label) === ${JSON.stringify(JSON.stringify(placed))}`
+      );
+      check(
+        'undoing the move puts the label back where it was dropped',
+        JSON.stringify(await labelOf('lab')) === JSON.stringify(placed)
+      );
+      await evaluate(`${STORE()}.undo()`);
+      await until(
+        `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === 'lab')?.label) === ${JSON.stringify(JSON.stringify(l0))}`
+      );
+      check(
+        'undoing the place gives the label back to the placer, where it was',
+        JSON.stringify(await labelOf('lab')) === JSON.stringify(l0) &&
+          (await edgeOf('lab')).labelAt === undefined
+      );
+      await evaluate(`${STORE()}.redo()`);
+      check(
+        'redo places it again',
+        await until(
+          `JSON.stringify(${ED()}.getGeometry().edges.find(e => e.id === 'lab')?.label) === ${JSON.stringify(JSON.stringify(placed))}`
+        )
+      );
+
+      // A drop on the automatic spot gives the label back.
+      await Bun.sleep(100);
+      const now = await toScreen(centre((await labelOf('lab')) as Rect));
+      await drag(now, { x: now.x - 20, y: now.y + 10 }, 6, { hold: true });
+      const spot = (await markOf())?.auto;
+      check('the automatic spot is known while dragging', !!spot);
+      if (spot) {
+        const s = await toScreen(centre(spot));
+        await mouse('mouseMoved', { x: s.x + 3, y: s.y - 2 }, 0, true);
+        await settle();
+        check(
+          'near the automatic spot the label snaps onto it',
+          (await markOf())?.onAuto === true &&
+            JSON.stringify(await labelOf('lab')) === JSON.stringify(spot)
+        );
+        await shotPair('label-on-automatic-spot');
+        await mouse('mouseReleased', { x: s.x + 3, y: s.y - 2 });
+        await settle();
+        check(
+          'a drop there gives the label back',
+          (await until(
+            `${STORE()}.getState().doc.edges.find(e => e.id === 'lab')?.labelAt === undefined`
+          )) && (await edgeOf('lab')).labelOffset === undefined
+        );
+      }
+
+      // Cmd or Ctrl turns the snap onto the line off.
+      await Bun.sleep(150);
+      const near = await toScreen(centre((await labelOf('lab')) as Rect));
+      await drag(near, { x: near.x + 60, y: near.y + 4 }, 8, {
+        modifiers: MOD_KEY,
+      });
+      await until(
+        `${STORE()}.getState().doc.edges.find(e => e.id === 'lab')?.labelAt !== undefined`
+      );
+      check(
+        'with Cmd or Ctrl held a label just off its line stays off it',
+        (await edgeOf('lab')).labelOffset === -4,
+        JSON.stringify(await edgeOf('lab'))
+      );
+      await Bun.sleep(150);
+      const near2 = await toScreen(centre((await labelOf('lab')) as Rect));
+      await drag(near2, { x: near2.x + 30, y: near2.y + 4 }, 8);
+      await until(
+        `${STORE()}.getState().doc.edges.find(e => e.id === 'lab')?.labelOffset === undefined`
+      );
+      check(
+        'without it, it snaps onto the line',
+        (await edgeOf('lab')).labelOffset === undefined &&
+          (await edgeOf('lab')).labelAt !== undefined
+      );
+
+      // Escape.
+      await Bun.sleep(150);
+      const was = await labelOf('lab');
+      const e2 = await edgeOf('lab');
+      const at = await toScreen(centre(was as Rect));
+      await drag(at, { x: at.x - 70, y: at.y + 50 }, 8, { hold: true });
+      const mid = await labelOf('lab');
+      await key('Escape', 'Escape', 27);
+      await mouse('mouseReleased', { x: at.x - 70, y: at.y + 50 });
+      await settle();
+      check(
+        'Escape mid-drag puts the label back and changes nothing',
+        JSON.stringify(mid) !== JSON.stringify(was) &&
+          JSON.stringify(await labelOf('lab')) === JSON.stringify(was) &&
+          JSON.stringify(await edgeOf('lab')) === JSON.stringify(e2)
+      );
+
+      // A finger drags it as a pointer does.
+      let touchId = 100;
+      const touch = async (type: 'start' | 'move' | 'end', points: Point[]) => {
+        const fingers: Finger[] = points.map((p, i) => ({
+          x: p.x,
+          y: p.y,
+          id: touchId + i,
+        }));
+        if (browser.touch) await browser.touch(type, fingers);
+        else await evaluate(pageTouch(type, fingers));
+      };
+      const f0 = await toScreen(centre((await labelOf('lbc')) as Rect));
+      const f1 = { x: f0.x + 40, y: f0.y + 50 };
+      touchId += 2;
+      await touch('start', [f0]);
+      for (let i = 1; i <= 12; i++) {
+        await touch('move', [
+          {
+            x: f0.x + ((f1.x - f0.x) * i) / 12,
+            y: f0.y + ((f1.y - f0.y) * i) / 12,
+          },
+        ]);
+        await Bun.sleep(16);
+      }
+      await touch('end', []);
+      await settle();
+      check(
+        'a finger drags a label along and off its line',
+        (await until(
+          `${STORE()}.getState().doc.edges.find(e => e.id === 'lbc')?.labelAt !== undefined`
+        )) && (await edgeOf('lbc')).labelOffset !== undefined,
+        JSON.stringify(await edgeOf('lbc'))
+      );
+    }
+    check(
+      'no console errors while placing labels',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
   // Editing a large diagram. Above the routing limit, edges are carried
   // with their nodes while they move; once a move ends, the edges of a
   // node that moved are routed round every box. Only what is near the view
@@ -4414,6 +4698,198 @@ try {
     );
     check(
       'no console errors while building a flow',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // A line's end slid along its node's side: the drop holds and undo
+  // gives it back, the middle mark gives the place back, each end's handle
+  // shows how it is held, and a finger slides one too.
+  {
+    console.log("\na line's end slid along its side");
+    await browser.goto(`${ORIGIN}/edit.html`);
+    await ready();
+    const errorsBefore = errors.length;
+    const SLIDE_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'sa', label: 'Alpha', x: 0, y: 0, w: 160, h: 100 },
+        { id: 'sb', label: 'Beta', x: 420, y: 30, w: 160, h: 100 },
+        { id: 'sc', label: 'Gamma', x: 0, y: 260, w: 160, h: 100 },
+      ],
+      edges: [
+        { id: 'sab', from: 'sa', to: 'sb' },
+        { id: 'sac', from: 'sa', to: 'sc', fromPort: 'bottom' },
+        { id: 'scb', from: 'sc', to: 'sb', fromPort: 'right', fromAt: 0.3 },
+      ],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(SLIDE_DOC)})`);
+    await until(`${ED()}.getGeometry()?.edges.length === 3`);
+    await evaluate(`${ED()}.viewport.set({ x: 200, y: 160, zoom: 1 })`);
+    await settle();
+    const edgeOf = async (id: string): Promise<DiagramEdge | undefined> =>
+      (JSON.parse(await doc()) as DiagramDoc).edges.find(e => e.id === id);
+    const boxOf = async (id: string): Promise<Rect> => {
+      const b = (await geometry()).nodes.find(n => n.id === id);
+      if (!b) throw new Error(`no node ${id}`);
+      return b;
+    };
+    const fromEnd = async (id: string): Promise<Point> => {
+      const p = (await geometry()).edges.find(e => e.id === id)?.points[0];
+      if (!p) throw new Error(`no route for ${id}`);
+      return p;
+    };
+    const settings = () =>
+      evaluate<string[]>(
+        "[...document.querySelectorAll('.drawsmith-connect rect[data-drawsmith-end]')].map(r => r.dataset.drawsmithEnd + ':' + r.dataset.drawsmithEndSetting)"
+      );
+
+    // The three ways an end is held, drawn on the handles.
+    const drawn: string[] = [];
+    for (const id of ['sab', 'sac', 'scb']) {
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await settle();
+      drawn.push(...(await settings()));
+    }
+    check(
+      "each end's handle shows whether it is automatic, on a side or fixed",
+      drawn.join() ===
+        'from:automatic,to:automatic,from:side,to:automatic,from:fixed,to:automatic' &&
+        (await evaluate<number>(
+          "document.querySelectorAll('.drawsmith-connect .drawsmith-end-tick').length"
+        )) === 1,
+      drawn.join()
+    );
+    await evaluate(`${STORE()}.select(['sac'])`);
+    await settle();
+    await shotPair('end-states-side');
+    await evaluate(`${STORE()}.select(['scb'])`);
+    await settle();
+    await shotPair('end-states-fixed');
+
+    // Slid along its side: ticks while sliding, the drop holds, undo.
+    const before = await doc();
+    await evaluate(`${STORE()}.select(['sab'])`);
+    await settle();
+    await shotPair('end-states-automatic');
+    const a = await boxOf('sa');
+    const from = await toScreen(await fromEnd('sab'));
+    const along = await toScreen({ x: a.x + a.w, y: a.y + 0.2 * a.h });
+    await drag(from, along, 10, { hold: true });
+    await settle();
+    const sliding = await evaluate<{
+      side: string | null;
+      ticks: number;
+      drawnTicks: number;
+    }>(
+      `(() => { const s = ${ED()}.getOverlay().connect?.slide; return { side: s?.side ?? null, ticks: s?.ticks.length ?? 0, drawnTicks: document.querySelectorAll('[data-drawsmith-slide-tick]').length }; })()`
+    );
+    await shotPair('end-slide-ticks');
+    await mouse('mouseReleased', along);
+    await settle();
+    const slid = await edgeOf('sab');
+    check(
+      'an end slid along its side shows the marks while sliding, and the drop holds that side and place',
+      sliding.side === 'right' &&
+        sliding.ticks === 2 &&
+        sliding.drawnTicks === 2 &&
+        slid?.fromPort === 'right' &&
+        Math.abs((slid.fromAt ?? -1) - 0.2) < 0.02,
+      JSON.stringify({ sliding, slid })
+    );
+    await until(
+      `(() => { const p = ${ED()}.getGeometry().edges.find(e => e.id === 'sab')?.points[0]; return !!p && Math.abs(p.y - ${a.y + 0.2 * a.h}) < 1; })()`
+    );
+    const shown = await fromEnd('sab');
+    check(
+      'and the line is drawn from that place',
+      Math.abs(shown.x - (a.x + a.w)) < 1 &&
+        Math.abs(shown.y - (a.y + 0.2 * a.h)) < 1,
+      JSON.stringify(shown)
+    );
+    await evaluate(`${STORE()}.undo()`);
+    await settle();
+    check('and undo gives it back', (await doc()) === before);
+
+    // Onto the middle mark: the place goes, the side stays.
+    await evaluate(`${STORE()}.select(['scb'])`);
+    await settle();
+    const c = await boxOf('sc');
+    const cFrom = await toScreen(await fromEnd('scb'));
+    await drag(
+      cFrom,
+      await toScreen({ x: c.x + c.w, y: c.y + c.h / 2 + 4 }),
+      10
+    );
+    const middle = await edgeOf('scb');
+    check(
+      'an end dropped on the middle mark gives its place back and keeps its side',
+      middle?.fromPort === 'right' && middle.fromAt === undefined,
+      JSON.stringify(middle)
+    );
+
+    // Hovering an end names how it is held.
+    await evaluate(`${STORE()}.undo()`);
+    await evaluate(`${STORE()}.select(['scb'])`);
+    await settle();
+    await mouse('mouseMoved', await toScreen(await fromEnd('scb')));
+    await until(`${ED()}.getOverlay().hint !== null`, 2000);
+    const hint = await evaluate<string>(
+      "document.querySelector('.drawsmith-hint')?.textContent ?? ''"
+    );
+    check(
+      'hovering an end handle names it with its way back',
+      hint.startsWith('Fixed at 30% of the right side'),
+      hint
+    );
+    await shotPair('end-hint');
+    await mouse('mouseMoved', { x: 5, y: 5 });
+    await settle();
+
+    // A finger slides an end.
+    let touchId = 600;
+    const touch = async (
+      type: 'start' | 'move' | 'end',
+      points: Point[]
+    ): Promise<void> => {
+      const fingers: Finger[] = points.map(p => ({
+        x: p.x,
+        y: p.y,
+        id: touchId,
+      }));
+      if (browser.touch) await browser.touch(type, fingers);
+      else await evaluate(pageTouch(type, fingers));
+    };
+    await evaluate(`${STORE()}.select(['sab'])`);
+    await settle();
+    const fFrom = await toScreen(await fromEnd('sab'));
+    // Clear of the marks: the middle, and the straight place, which is
+    // within the common stretch of the two facing sides.
+    const fTo = await toScreen({ x: a.x + a.w, y: a.y + 0.9 * a.h });
+    touchId += 2;
+    await touch('start', [fFrom]);
+    for (let i = 1; i <= 12; i++) {
+      await touch('move', [
+        {
+          x: fFrom.x + ((fTo.x - fFrom.x) * i) / 12,
+          y: fFrom.y + ((fTo.y - fFrom.y) * i) / 12,
+        },
+      ]);
+      await Bun.sleep(16);
+    }
+    await touch('end', []);
+    await settle();
+    const byFinger = await edgeOf('sab');
+    check(
+      'a finger slides an end along its side',
+      byFinger?.fromPort === 'right' &&
+        Math.abs((byFinger.fromAt ?? -1) - 0.9) < 0.02,
+      JSON.stringify(byFinger)
+    );
+    check(
+      "no console errors while sliding a line's end",
       errors.length === errorsBefore,
       errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
     );
@@ -9080,6 +9556,269 @@ try {
     );
     check(
       'no console errors from the switches',
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
+    );
+  }
+
+  // Text a person places, the pan tool, Space, the tools' keys against
+  // typing, and a double click on empty canvas a host answers. T and a
+  // click place a text element with its field open, typing and Escape
+  // leave it, and an empty one goes again with no undo step; H and a drag
+  // over a node pans and selects nothing; Space and a drag does the same
+  // from the select tool; V gives the pointer back, and over one selected
+  // node a letter types instead.
+  console.log('\ntext and the tools');
+  {
+    const TOOLS_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      groups: [{ id: 'tf', label: 'Billing' }],
+      nodes: [
+        { id: 'ta', label: 'Orders', x: 0, y: 0 },
+        { id: 'tb', label: 'Invoices', x: 260, y: 0 },
+        { id: 'tc', label: 'Ledger', x: 520, y: 220, group: 'tf' },
+      ],
+      edges: [{ id: 'tab', from: 'ta', to: 'tb', label: 'bills' }],
+    };
+    await browser.goto(`${ORIGIN}/edit.html`);
+    check('the editor draws the sample for the tools', await ready());
+    await evaluate('document.fonts.ready.then(() => true)');
+    await evaluate(`${STORE()}.load(${JSON.stringify(TOOLS_DOC)})`);
+    await until(`${ED()}.getGeometry()?.nodes.some(n => n.id === 'tc')`);
+    await evaluate(`${ED()}.viewport.fit()`);
+    await settle();
+    await Bun.sleep(400);
+    const errorsBefore = errors.length;
+    const focusCanvas = () =>
+      evaluate("document.querySelector('.edit-canvas svg').focus()");
+    const fieldOpen = () =>
+      evaluate<boolean>("!!document.querySelector('.drawsmith-text-field')");
+    const tool = () => evaluate<string>(`${ED()}.getTool()`);
+    const nodes = async () => (JSON.parse(await doc()) as DiagramDoc).nodes;
+    const steps = () =>
+      evaluate<number>(`${STORE()}.getState().history.undo.length`);
+    const view = () =>
+      evaluate<{ x: number; y: number }>(
+        `(() => { const v = ${ED()}.viewport.get(); return { x: v.x, y: v.y }; })()`
+      );
+    // Open canvas below the nodes, left of the frame, inside the view.
+    const open = await toScreen({ x: 40, y: 170 });
+    const press = (k: string, code: string, vk: number) =>
+      key(k, code, vk, 0, { text: k });
+
+    await evaluate(`${STORE()}.select([])`);
+    await focusCanvas();
+    await press('t', 'KeyT', 84);
+    const toolT = await tool();
+    const before = await steps();
+    await click(open);
+    await until(`!!document.querySelector('.drawsmith-text-field')`);
+    const field = await evaluate<{ x: number; y: number; h: number }>(
+      `(() => { const r = document.querySelector('.drawsmith-text-field').getBoundingClientRect(); return { x: r.left, y: r.top, h: r.height }; })()`
+    );
+    await browser.insertText('Quarterly review');
+    await key('Escape', 'Escape', 27);
+    await until(
+      `${STORE()}.getState().doc.nodes.some(n => n.label === 'Quarterly review')`
+    );
+    await settle();
+    const placed = (await nodes()).find(n => n.label === 'Quarterly review');
+    check(
+      'T and a click on empty canvas open a field where the pointer is',
+      toolT === 'text' &&
+        Math.abs(field.x - open.x) <= 8 &&
+        Math.abs(field.y + field.h / 2 - open.y) <= 8,
+      `${JSON.stringify(field)} at ${JSON.stringify(open)}`
+    );
+    check(
+      'typing and Escape leave a text element, as one undo step, and the tool goes back to select',
+      placed?.shape === 'text' &&
+        (await steps()) === before + 1 &&
+        (await tool()) === 'select' &&
+        !(await fieldOpen()),
+      JSON.stringify(placed)
+    );
+    check(
+      'it is drawn as words with no outline',
+      await evaluate<boolean>(
+        `(() => { const g = document.querySelector('.edit-canvas [data-drawsmith-id="${placed?.id}"]'); return !!g && g.textContent.includes('Quarterly review') && [...g.querySelectorAll('path')].every(p => p.getAttribute('fill') === 'none' || p.getAttribute('stroke') === 'none'); })()`
+      )
+    );
+    await shotPair('text-element');
+
+    // An empty one goes again, leaving no step.
+    const count = (await nodes()).length;
+    const stepsEmpty = await steps();
+    // The new text element is selected, and T over it would type: clear
+    // the selection first.
+    await evaluate(`${STORE()}.select([])`);
+    await focusCanvas();
+    await press('t', 'KeyT', 84);
+    await click(await toScreen({ x: 40, y: 250 }));
+    await until(`!!document.querySelector('.drawsmith-text-field')`);
+    await key('Escape', 'Escape', 27);
+    await settle();
+    check(
+      'a text element left empty is removed, leaving no undo step',
+      (await nodes()).length === count &&
+        (await steps()) === stepsEmpty &&
+        !(await evaluate<boolean>(`${STORE()}.getState().canRedo`))
+    );
+
+    // H and a drag over a node pans and selects nothing.
+    await focusCanvas();
+    await press('h', 'KeyH', 72);
+    const toolH = await tool();
+    const cursor = await evaluate<string>(
+      "getComputedStyle(document.querySelector('.edit-canvas svg')).cursor"
+    );
+    const docBefore = await doc();
+    const viewBefore = await view();
+    const over = await centerOf('ta');
+    await drag(over, { x: over.x + 120, y: over.y + 80 }, 10);
+    const viewAfter = await view();
+    check(
+      'H and a drag over a node pan the view and select nothing',
+      toolH === 'pan' &&
+        cursor.includes('grab') &&
+        viewAfter.x !== viewBefore.x &&
+        (await state()).selection.length === 0 &&
+        (await doc()) === docBefore,
+      `${toolH} ${cursor} ${JSON.stringify(viewBefore)} -> ${JSON.stringify(viewAfter)}`
+    );
+    await focusCanvas();
+    await key('Escape', 'Escape', 27);
+    check(
+      'Escape gives the pointer back to select',
+      (await tool()) === 'select'
+    );
+
+    // Space held and a drag, with a node selected: a pan, no space typed.
+    await evaluate(`${STORE()}.select(['tb'])`);
+    await focusCanvas();
+    const spaceKey: Key = { key: ' ', code: 'Space', keyCode: 32 };
+    const viewSpace = await view();
+    await browser.key('down', spaceKey, 0, { text: ' ' });
+    const from = await centerOf('ta');
+    await drag(from, { x: from.x - 90, y: from.y + 60 }, 10);
+    await browser.key('up', spaceKey, 0);
+    await settle();
+    check(
+      'Space and a drag pan the view, move nothing and type no space',
+      (await view()).x !== viewSpace.x &&
+        (await doc()) === docBefore &&
+        !(await fieldOpen()),
+      JSON.stringify(await view())
+    );
+
+    // The tool keys, and typing over one selected node.
+    await evaluate(`${STORE()}.select([])`);
+    await focusCanvas();
+    await press('l', 'KeyL', 76);
+    const toolL = await tool();
+    await press('r', 'KeyR', 82);
+    const armed = await evaluate<string | undefined>(
+      `${ED()}.place.get()?.shape`
+    );
+    await press('v', 'KeyV', 86);
+    check(
+      'L chooses connect, R arms a rectangle and V gives the pointer back',
+      toolL === 'connect' && armed === 'rect' && (await tool()) === 'select',
+      `${toolL} ${armed}`
+    );
+    await evaluate(`${STORE()}.select(['ta'])`);
+    await focusCanvas();
+    await press('v', 'KeyV', 86);
+    const typed = await evaluate<string>(
+      "document.querySelector('.drawsmith-text-field')?.value ?? ''"
+    );
+    check(
+      'with one node selected a tool letter types into it',
+      (await tool()) === 'select' && typed === 'v',
+      typed
+    );
+    await key('Escape', 'Escape', 27);
+    await settle();
+
+    // A double click with a listener: a host places a node there.
+    await evaluate(`(() => {
+      window.__doubles = [];
+      window.__offDouble = ${ED()}.onDoubleClick(r => {
+        window.__doubles.push({ at: r.at, frame: r.frame ?? null });
+        ${ED()}.place.add({ shape: 'ellipse' }, { at: r.at, field: true });
+      });
+    })()`);
+    const stepsDouble = await steps();
+    const dbl = await toScreen({ x: 250, y: 180 });
+    await mouse('mouseMoved', dbl);
+    for (const n of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased'] as const)
+        await mouse(type, dbl, 0, false, { clickCount: n });
+    await until(`!!document.querySelector('.drawsmith-text-field')`);
+    await browser.insertText('Ship');
+    await key('Enter', 'Enter', 13, 0, { text: '\r' });
+    await until(
+      `${STORE()}.getState().doc.nodes.some(n => n.label === 'Ship')`
+    );
+    await settle();
+    const ship = (await nodes()).find(n => n.label === 'Ship');
+    const shipBox = (await geometry()).nodes.find(n => n.id === ship?.id);
+    check(
+      'a double click with a listener places its node there with the field open, as one step',
+      ship?.shape === 'ellipse' &&
+        !!shipBox &&
+        Math.abs(shipBox.x + shipBox.w / 2 - 250) <= 2 &&
+        Math.abs(shipBox.y + shipBox.h / 2 - 180) <= 2 &&
+        (await steps()) === stepsDouble + 1 &&
+        (await evaluate<number>('window.__doubles.length')) === 1,
+      JSON.stringify(shipBox)
+    );
+    await evaluate('window.__offDouble()');
+    const without = await doc();
+    const dbl2 = await toScreen({ x: 250, y: 260 });
+    await mouse('mouseMoved', dbl2);
+    for (const n of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased'] as const)
+        await mouse(type, dbl2, 0, false, { clickCount: n });
+    await settle();
+    check(
+      'and with nobody listening a double click on empty canvas changes nothing',
+      (await doc()) === without && !(await fieldOpen())
+    );
+    // A diagram with a title and a caption as text elements, to look at
+    // in light and dark.
+    await evaluate(
+      `${STORE()}.load(${JSON.stringify({
+        ...TOOLS_DOC,
+        nodes: [
+          ...TOOLS_DOC.nodes,
+          {
+            id: 'title',
+            shape: 'text',
+            label: 'Billing, end to end',
+            x: 0,
+            y: -90,
+            style: { fontSize: 22, fontWeight: 700 },
+          },
+          {
+            id: 'caption',
+            shape: 'text',
+            label:
+              'Orders become invoices once a day; the ledger keeps every one of them.',
+            x: 0,
+            y: 110,
+            w: 220,
+          },
+        ],
+      })})`
+    );
+    await until(`${ED()}.getGeometry()?.nodes.some(n => n.id === 'caption')`);
+    await evaluate(`${ED()}.viewport.fit()`);
+    await Bun.sleep(400);
+    await shotBoth('text-title-caption');
+    check(
+      'no console errors from text and the tools',
       errors.length === errorsBefore,
       errors.slice(errorsBefore, errorsBefore + 5).join(' | ')
     );

@@ -54,6 +54,7 @@ export const ABILITY_COMMANDS: {
     'removeWaypoint',
     'setWaypoints',
     'clearWaypoints',
+    'setLabelAt',
   ],
   resize: ['resize', 'resizeSelection', 'resizeBy', 'matchSize'],
   connect: [

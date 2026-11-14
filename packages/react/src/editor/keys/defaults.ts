@@ -127,6 +127,29 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
     return legacy;
   }),
 
+  // The tools by one letter, as Figma, tldraw and Excalidraw have them:
+  // V selects, H is the hand that pans, T places text, L draws a line (C
+  // is Figma's comment), and R, O and D arm a rectangle, an ellipse and
+  // a diamond for placing. Typing into one selected node comes first: a
+  // letter that would start editing its text types it (see the tool
+  // action).
+  { keys: 'V', action: { type: 'tool', tool: 'select' } },
+  { keys: 'H', action: { type: 'tool', tool: 'pan' } },
+  { keys: 'T', action: { type: 'tool', tool: 'text' } },
+  { keys: 'L', action: { type: 'tool', tool: 'connect' } },
+  {
+    keys: 'R',
+    action: { type: 'tool', tool: 'place', node: { shape: 'rect' } },
+  },
+  {
+    keys: 'O',
+    action: { type: 'tool', tool: 'place', node: { shape: 'ellipse' } },
+  },
+  {
+    keys: 'D',
+    action: { type: 'tool', tool: 'place', node: { shape: 'diamond' } },
+  },
+
   // A context menu without a pointer, where someone listens for one.
   { keys: 'ContextMenu', action: { type: 'contextMenu' } },
   { keys: 'Shift+F10', action: { type: 'contextMenu' } },

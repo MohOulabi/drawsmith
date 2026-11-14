@@ -29,7 +29,7 @@ import {
 } from '../../theme/theme';
 import { fmt, fmtPoint, round2 } from '../format';
 import { writePath } from '../glyph-path';
-import { contentBox, fitsOutline, resolvePadding } from '../measure/fit';
+import { contentBox, fitsOutline, nodePadding } from '../measure/fit';
 import { firstFamily, isFontKey, quotedFamily } from '../measure/fonts';
 import type {
   EdgeText,
@@ -828,7 +828,7 @@ function nodeItem(
   /* Secondary text (stereotypes, key columns) is muted unless the author
      chose a text colour, which was chosen against the node's own fill. */
   const muted = style.textColor ? ink : (fixed?.muted ?? MUTED);
-  const pad = resolvePadding(style.padding, th.padding);
+  const pad = nodePadding(def, style.padding, th.padding);
   if (text?.compartments) {
     const tc = ctx.theme.compartment;
     let top = box.y + tc.padY;
@@ -920,12 +920,19 @@ function nodeItem(
       const c = contentBox(def, node, box.w, box.h, pad, text.iconRoom, blockH);
       const left = box.x + c.x;
       /* Text inside a curved or slanted outline is always centred: only
-         there does it have the room it was fitted to. */
+         there does it have the room it was fitted to. A text element's
+         words start where they are read from, as a paragraph's do: at
+         the left, or at the right for right-to-left words, and at the
+         top. */
       const round = fitsOutline(def);
-      const align = round ? 'center' : (style.align ?? 'center');
+      const words = def.name === 'text';
+      const align = round
+        ? 'center'
+        : (style.align ?? (words ? (label.rtl ? 'right' : 'left') : 'center'));
       const valign = round
         ? 'middle'
-        : (style.valign ?? (text.iconRoom > 0 ? 'bottom' : 'middle'));
+        : (style.valign ??
+          (words ? 'top' : text.iconRoom > 0 ? 'bottom' : 'middle'));
       let top = box.y + c.y;
       if (valign === 'middle') top += (c.h - blockH) / 2;
       else if (valign === 'bottom') top += c.h - blockH;
@@ -956,7 +963,16 @@ function nodeItem(
         );
         top += text.stereotype.h;
       }
-      elements.push(...lines(label, x, top, anchorFor(align, label.rtl), ink));
+      elements.push(
+        ...lines(
+          label,
+          x,
+          top,
+          anchorFor(align, label.rtl),
+          // Words with no box are on the canvas, not on a fill.
+          words && !style.textColor ? INK : ink
+        )
+      );
     }
   }
   /* Every line of text drawn here is the node's label, for a mark's
@@ -966,6 +982,7 @@ function nodeItem(
   const onCanvas =
     actor ||
     (def.name === 'icon' && text?.icon !== undefined) ||
+    def.name === 'text' ||
     text?.placement === 'below';
   for (const el of elements)
     if (el.type === 'text')

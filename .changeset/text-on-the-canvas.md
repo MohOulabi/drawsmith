@@ -1,0 +1,17 @@
+---
+'@drawsmith/core': minor
+'@drawsmith/react': minor
+---
+
+Text a person can place, tools by key, a pan tool, and a double click on empty canvas a host can answer.
+
+**Adds.**
+
+- The built-in shape `text`: words on the canvas with no outline and no fill, sized by its words (its width, when set, is where they wrap; its height always follows its lines), never narrower than its longest word, and 48 by 27 while empty so it can be found. Its words start at the left, or the right for right-to-left words, and at the top, unless its style says otherwise. It is last in `BUILTIN_SHAPES`, listed with the basic shapes; a reader from before it draws a rectangle round the same words. Mermaid's `text` shape reads as it and it is written as that, with nothing lost.
+- `placesByPosition(doc)` in `@drawsmith/core/edit`: whether a person places a document's nodes where they are drawn (false for sequence diagrams and mind maps), which a connected node, a text element and a double click ask.
+- The tools `text` and `pan` (`ToolName`, `TEXT_TOOL`, `PAN_TOOL`, with their labels). With the text tool a click on empty canvas places a text element with its first line where the pointer is and its field open, and a click on a node, a line or a frame edits its text; the tool goes back to select when the edit ends (Shift keeps it). With the pan tool every drag pans and nothing is selected; Space held pans from any tool, as before.
+- `PlaceControls.add(spec, options)` takes `PlaceOptions`: `at`, the point the node's middle goes on (in the frame under it), and `field`, which opens its text field at once. A node added with its field open (by `field`, or by the text tool) is added in the live edit its field grows it in, so the add and the typing are one undo step, and a text element left with no words goes again leaving no step. Escape there keeps what was typed.
+- The tool keys in `DEFAULT_BINDINGS`, as the `tool` action (`{ type: 'tool', tool, node? }`): V select, H pan, T text, L connect, R, O and D a rectangle, an ellipse and a diamond armed for placing. A typed character with one node selected still starts editing it: a tool key acts only when typing would not. `toolActionName` names such a binding for `actionShortcut`, `removeBinding` and `rebind` (`tool:text`, `tool:place:rect`). `ToolInfo` gains `shortcut` and `enabled`, and `ShapeOption` gains `shortcut`. `useShapes` leaves `text` out of a palette, as the text tool places it.
+- `EditorSession.onDoubleClick` and the hook `useDoubleClick`: a double click or double tap on empty canvas (or a frame's body) that no gesture took, raised as a `DoubleClickRequest` (`client`, `at`, `frame`, `input`) only while someone listens, with the select tool, in a diagram whose nodes are placed by position. With nobody listening it does what it did.
+- `SessionGesture.shown` (a new picture is shown) and `GestureContext.addWithField`.
+- The registry's tool rail offers the pan and text tools beside select, with a hand and a T on its baseline drawn in the registry's icons (`PanIcon` is now a hand), and every tool's and rail shape's key in its tooltip; a tool is off where it cannot be used. `RailItem` takes `shortcut`. The shell's `placeOnDoubleClick` (on by default) places the shape last added in the editor, a rectangle at first, where empty canvas is double clicked, in the frame there, with its field open, as one undo step; the workflow example turns it off, since its steps are chosen by kind.
