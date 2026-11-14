@@ -9,6 +9,7 @@ export function frameWords(t: Copy): FrameWords {
     search: t.nav.search,
     docs: t.nav.docs,
     editor: t.nav.editor,
+    examples: t.nav.examples,
     source: t.nav.source,
     sourceName: t.nav.sourceName,
     toDark: t.nav.toDark,

@@ -7,6 +7,7 @@ import { SITE, sourceUrl } from '~/lib/site';
  *  GitHub. */
 export const LINKS = {
   editor: '/editor',
+  examples: '/examples',
   docs: '/docs',
   headless: '/docs/use-cases/own-editor',
   roadmap: '/docs/roadmap',

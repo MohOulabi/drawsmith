@@ -715,17 +715,21 @@ export function IconReference() {
             aria-hidden='true'
             className='icon-picture'
           >
-            {icon.paths.map(path =>
+            {/* An icon may draw the same path twice (filled, then
+                stroked over), so a path is known by its place. */}
+            {icon.paths.map((path, at) =>
               path.paint === 'fill' ? (
                 <path
-                  key={path.d}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is fixed data, never reordered
+                  key={at}
                   d={path.d}
                   fill={path.color ?? 'currentColor'}
                   fillRule={path.fillRule}
                 />
               ) : (
                 <path
-                  key={path.d}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is fixed data, never reordered
+                  key={at}
                   d={path.d}
                   fill='none'
                   stroke={path.color ?? 'currentColor'}

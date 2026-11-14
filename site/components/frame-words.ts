@@ -5,6 +5,7 @@ export interface FrameWords {
   search: string;
   docs: string;
   editor: string;
+  examples: string;
   source: string;
   sourceName: string;
   toDark: string;
@@ -21,6 +22,7 @@ export const FRAME_WORDS: FrameWords = {
   search: 'Search the docs',
   docs: 'Docs',
   editor: 'Editor',
+  examples: 'Examples',
   source: 'GitHub',
   sourceName: 'Drawsmith on GitHub',
   toDark: 'Use dark mode',

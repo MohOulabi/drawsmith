@@ -115,6 +115,9 @@ export function Masthead({
         <Link href='/docs' className='wide-only'>
           {words.docs}
         </Link>
+        <Link href='/examples' className='wide-only'>
+          {words.examples}
+        </Link>
         <Link href='/editor' className='wide-only'>
           {words.editor}
         </Link>

@@ -9,7 +9,9 @@
     "dev": "next dev -p 3147",
     "build": "bun run --cwd ../registry build:registry && next build",
     "type-check": "fumadocs-mdx && tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "bun scripts/check.ts"
+    "check": "bun scripts/check.ts",
+    "gallery:pictures": "bun scripts/gallery-pictures.ts",
+    "check:dev": "bun scripts/check-dev.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",

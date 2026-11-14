@@ -83,6 +83,7 @@ export interface Copy {
     label: string;
     docs: string;
     editor: string;
+    examples: string;
     source: string;
     language: string;
     languageName: string;
@@ -204,6 +205,7 @@ export interface Copy {
     sheetName: string;
     weightNote: string;
     end: string;
+    examples: string;
   };
   footer: string;
   bytes: (n: number) => string;
@@ -300,6 +302,7 @@ const en: Copy = {
     label: 'Site',
     docs: 'Docs',
     editor: 'Editor',
+    examples: 'Examples',
     source: 'GitHub',
     language: 'العربية',
     languageName: 'Read this page in Arabic',
@@ -462,6 +465,7 @@ const en: Copy = {
     weightNote:
       'The viewer and the engine’s main entry. Layout, the Mermaid reader for the kind in hand and ELK’s worker load when a diagram needs them.',
     end: 'Start with one line',
+    examples: 'See it all working',
   },
   footer:
     'Drawsmith is open source under the MIT licence. Every diagram on this page is drawn by it, live.',
@@ -517,6 +521,7 @@ const ar: Copy = {
       'model-docs': 'التوثيق في ملف واحد للنماذج',
       'assistant-skills': 'مهارات لمساعدات البرمجة',
       'more-docs': 'مزيد من الأدلة وصفحات المرجع',
+      'online-sandbox': 'الأمثلة في بيئة تجريب على الإنترنت',
     },
   },
   flow: {
@@ -583,6 +588,7 @@ const ar: Copy = {
     label: 'الموقع',
     docs: 'التوثيق',
     editor: 'المحرّر',
+    examples: 'الأمثلة',
     source: 'GitHub',
     language: 'English',
     languageName: 'Read this page in English',
@@ -738,6 +744,7 @@ const ar: Copy = {
     weightNote:
       'العارض والمدخل الرئيسي للمحرّك. أما الترتيب وقارئ Mermaid للنوع المطلوب وعامل ELK فتُحمَّل حين يحتاجها مخطط.',
     end: 'ابدأ بسطر واحد',
+    examples: 'شاهده كله يعمل',
   },
   footer:
     'Drawsmith مفتوح المصدر برخصة MIT. كل مخطط في هذه الصفحة يرسمه هو، مباشرة.',

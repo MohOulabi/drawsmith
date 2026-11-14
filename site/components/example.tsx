@@ -18,16 +18,22 @@ const HERE = join(process.cwd(), 'examples');
 
 function languageOf(file: string): string {
   if (file.endsWith('.drawsmith.json')) return 'drawsmith';
+  if (file.endsWith('.drawio')) return 'xml';
   return file.slice(file.lastIndexOf('.') + 1);
 }
 
 /** A tab of code: its name and the coloured block. */
-interface CodeTab {
+export interface CodeTab {
   name: string;
   block: ReactNode;
 }
 
-async function tabsFor(files: string[], doc?: string): Promise<CodeTab[]> {
+/** The tabs of an example's code: its document and the same diagram as
+ *  Mermaid when it draws one, then each of its files. */
+export async function tabsFor(
+  files: string[],
+  doc?: string
+): Promise<CodeTab[]> {
   const tabs: CodeTab[] = [];
   if (doc) {
     const text = readFileSync(join(HERE, doc), 'utf8');

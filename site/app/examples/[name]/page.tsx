@@ -1,0 +1,117 @@
+import '../../docs/docs-pages.css';
+import '../examples.css';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { BetaNote, Masthead } from '~/components/docs-frame';
+import { CodeTabs, tabsFor } from '~/components/example';
+import { EXAMPLES } from '~/examples';
+import { LiveExample } from '~/examples/live';
+import { GALLERY, GROUPS, galleryEntry, galleryGroup } from '~/gallery/entries';
+import {
+  docsTitle,
+  galleryMetadata,
+  githubUrl,
+  installLines,
+  needsOf,
+} from '~/gallery/packages';
+import { highlightCode } from '~/lib/highlight';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return GALLERY.map(entry => ({ name: entry.name }));
+}
+
+type Params = { params: Promise<{ name: string }> };
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const entry = galleryEntry((await params).name);
+  if (!entry) return {};
+  return galleryMetadata(
+    `/examples/${entry.name}`,
+    entry.title,
+    entry.proves,
+    `/og/examples-${entry.name}.png`
+  );
+}
+
+export default async function Page({ params }: Params) {
+  const entry = galleryEntry((await params).name);
+  if (!entry) notFound();
+  const example = EXAMPLES[entry.example];
+  if (!example) throw new Error(`no example is named ${entry.example}`);
+  const group = GROUPS.find(g => g.id === entry.group);
+  const siblings = galleryGroup(entry.group);
+  const at = siblings.indexOf(entry);
+  const previous = siblings[at - 1];
+  const next = siblings[at + 1];
+  const tabs = await tabsFor(example.files, example.doc);
+  const install = await highlightCode(installLines(entry.example), 'sh');
+  const { packages } = needsOf(entry.example);
+  const Server = example.component;
+  return (
+    <>
+      <Masthead />
+      <BetaNote />
+      <main id='main' className='gallery gallery-page'>
+        <nav className='gallery-crumbs' aria-label='Breadcrumb'>
+          <Link href='/examples'>Examples</Link>
+          <span aria-hidden='true'>/</span>
+          <Link href={`/examples#${entry.group}`}>{group?.title}</Link>
+        </nav>
+        <h1>{entry.title}</h1>
+        <p className='lead'>{entry.proves}</p>
+        <div className='gallery-stage' data-example={entry.example}>
+          {Server ? <Server /> : <LiveExample name={entry.example} />}
+        </div>
+        <div className='gallery-about'>
+          <div className='gallery-main'>
+            <h2>Try it</h2>
+            <p>{entry.tryThis}</p>
+            <details className='gallery-code'>
+              <summary>Show code</summary>
+              <CodeTabs tabs={tabs} label={`The code of ${entry.title}`} />
+            </details>
+          </div>
+          <aside className='gallery-side' aria-label='About this example'>
+            <a className='button-link' href={githubUrl(entry)}>
+              Open on GitHub
+            </a>
+            <h2>Packages</h2>
+            <p className='gallery-tags'>
+              {packages.map(p => (
+                <span key={p}>{p}</span>
+              ))}
+            </p>
+            {install}
+            <h2>Read more</h2>
+            <ul>
+              {entry.docs.map(href => (
+                <li key={href}>
+                  <Link href={href}>{docsTitle(href)}</Link>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+        <nav className='pager' aria-label={`More in ${group?.title}`}>
+          {previous ? (
+            <Link href={`/examples/${previous.name}`} rel='prev'>
+              <span>Previous</span>
+              <b>{previous.title}</b>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next ? (
+            <Link href={`/examples/${next.name}`} rel='next' className='next'>
+              <span>Next</span>
+              <b>{next.title}</b>
+            </Link>
+          ) : null}
+        </nav>
+      </main>
+    </>
+  );
+}

@@ -38,7 +38,7 @@ function filesIn(dir: string, ending: string): string[] {
 /** Words that only make sense inside a clone of the repository: a command
  *  run in one of its folders, a dev server's address or port, or the
  *  repository named as the reader's. */
-const CLONE_ONLY: readonly { pattern: RegExp; what: string }[] = [
+export const CLONE_ONLY: readonly { pattern: RegExp; what: string }[] = [
   { pattern: /bun run --cwd/, what: 'a command run in a folder of a clone' },
   { pattern: /localhost/i, what: 'a local address' },
   { pattern: /\bport 31\d\d\b/i, what: 'a dev server port' },

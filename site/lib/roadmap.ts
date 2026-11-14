@@ -473,6 +473,15 @@ export const ROADMAP: RoadmapItem[] = [
       'How to set the project up, run its checks, propose a change and add a shape, a diagram kind or a Mermaid type, with issue templates and a place to discuss larger ideas. Until it is here, open an issue on GitHub with what you would like to change.',
   },
   {
+    id: 'online-sandbox',
+    title: 'Examples in an online sandbox',
+    status: 'planned',
+    kind: 'improvement',
+    area: 'docs',
+    description:
+      'A button on each page of the examples gallery that opens the example’s code in an online sandbox, ready to change and run. Until it is here, every example’s code is shown on its page and on GitHub.',
+  },
+  {
     id: 'freehand',
     title: 'Freehand drawing',
     status: 'considered',

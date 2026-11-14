@@ -50,6 +50,7 @@ import {
   referenceGaps,
   structureProblems,
 } from './check-docs.ts';
+import { checkGalleryBuild, checkGalleryLive } from './check-gallery.ts';
 import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
 import { fileFor, serveSite } from './serve.ts';
 
@@ -344,6 +345,7 @@ async function main(): Promise<void> {
   checkPublishedVoice();
   checkReferences(pages);
   checkStructure(pages);
+  checkGalleryBuild(check, pages, proseProblem);
   if (absent) {
     console.log(`${absent}: the checks in the browser SKIPPED`);
     return;
@@ -585,6 +587,18 @@ async function main(): Promise<void> {
       until,
       pictures,
       mode,
+    });
+
+    // The examples gallery and every example's page (check-gallery.ts).
+    await checkGalleryLive({
+      browser,
+      origin: server.origin,
+      check,
+      need,
+      mode,
+      pictures,
+      codeColours: CODE_COLOURS,
+      overflow: OVERFLOW,
     });
 
     // Every other docs page, as the pages above are held: no console

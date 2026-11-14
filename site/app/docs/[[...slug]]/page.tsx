@@ -5,7 +5,6 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { mdxComponents, slugOf } from '~/components/mdx';
 import { OnThisPage, PageAnchors } from '~/components/toc';
-import { COMING_SOON } from '~/lib/coming-soon';
 import { neighboursOf, placeOf } from '~/lib/nav';
 import { readPackages } from '~/lib/packages';
 import { madeReferenceHeadings } from '~/lib/reference/headings';

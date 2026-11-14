@@ -92,6 +92,13 @@ const LIVE: Record<string, ComponentType> = {
   ),
   'own-labels': dynamic(() => import('./own-labels').then(m => m.OwnLabels)),
   'icon-nodes': dynamic(() => import('./icon-nodes').then(m => m.IconNodes)),
+  'kind-flowchart': dynamic(() =>
+    import('./kind-flowchart').then(m => m.FlowchartKind)
+  ),
+  'more-kinds': dynamic(() => import('./more-kinds').then(m => m.MoreKinds)),
+  'theme-switch': dynamic(() =>
+    import('./theme-switch').then(m => m.ThemeSwitch)
+  ),
   'editor-png': dynamic(() => import('./editor-png').then(m => m.EditorPng)),
 };
 

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { DescribeDoc } from './describe-doc';
+import { DrawioFile } from './drawio-file';
 import { MermaidRoundTrip } from './mermaid-round-trip';
 import { ModelOutput } from './model-output';
 import { ServerDrawn } from './server-diagram';
@@ -267,6 +268,30 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     files: ['icon-nodes.tsx'],
     runs: 'in the browser',
+  },
+  'kind-flowchart': {
+    title: 'A flowchart from Mermaid, to edit',
+    live: true,
+    files: ['kind-flowchart.tsx'],
+    runs: 'in the browser',
+  },
+  'more-kinds': {
+    title: 'Every kind in one viewer',
+    live: true,
+    files: ['more-kinds.tsx', 'kinds.ts'],
+    runs: 'in the browser',
+  },
+  'theme-switch': {
+    title: 'Three themes on one diagram',
+    live: true,
+    files: ['theme-switch.tsx', 'brand-looks.ts'],
+    runs: 'in the browser',
+  },
+  'drawio-file': {
+    title: 'A draw.io file in the editor',
+    component: DrawioFile,
+    files: ['drawio-file.tsx', 'order.drawio'],
+    runs: 'when the page is built, then in the browser',
   },
   'editor-png': {
     title: 'PNG in the export dialog',

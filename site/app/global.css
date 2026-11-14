@@ -7,6 +7,7 @@
 @source '../../registry/src';
 @source '../components';
 @source '../examples';
+@source '../gallery';
 
 /*
  * The site in Lineweight. Everything here reads the system's tokens
@@ -1113,4 +1114,13 @@ button.roadmap-card:focus-visible {
   .pager .next {
     grid-column: 1;
   }
+}
+
+/* A row of toggles is a fieldset with a legend for screen readers. */
+fieldset.example-controls,
+fieldset.gallery-filter {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin-inline: 0;
 }

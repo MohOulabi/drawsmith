@@ -154,6 +154,9 @@ function Facts({ t, install }: { t: Copy; install: React.ReactNode }) {
           <Link className='act' href={LINKS.docs}>
             {t.hero.readDocs}
           </Link>
+          <Link className='act' href={LINKS.examples}>
+            {t.facts.examples}
+          </Link>
           <a className='act' href={LINKS.source}>
             <GitHubMark />
             {t.nav.source}

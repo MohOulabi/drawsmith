@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
+import { GALLERY } from '~/gallery/entries';
 import { MOVED_PAGES, shareName } from '~/lib/share';
 import { SITE } from '~/lib/site';
 import { source } from '~/lib/source';
@@ -27,7 +28,13 @@ function cards(): Map<string, Card> {
     ['home.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
     ['home-ar.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
     ['editor.png', { title: 'The editor', foot: 'A demo' }],
+    ['examples.png', { title: 'Examples', foot: 'Every capability, working' }],
   ]);
+  for (const entry of GALLERY)
+    map.set(`examples-${entry.name}.png`, {
+      title: entry.title,
+      foot: 'Examples',
+    });
   for (const page of source.getPages())
     map.set(shareName(page.slugs), { title: page.data.title, foot: 'Docs' });
   for (const moved of MOVED_PAGES)

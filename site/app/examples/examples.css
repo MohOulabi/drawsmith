@@ -1,0 +1,276 @@
+/* The examples gallery and each example's page, in Lineweight's tokens. */
+
+.gallery {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--lw-space-8) var(--lw-space-5) var(--lw-space-9);
+}
+.gallery h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  margin-bottom: var(--lw-space-3);
+}
+.gallery-head .lead {
+  color: var(--lw-ink-soft);
+}
+
+/* -------------------------------------------------------- the filter */
+.gallery-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lw-space-2);
+  margin-top: var(--lw-space-5);
+}
+.gallery-filter button {
+  appearance: none;
+  height: 32px;
+  padding: 0 14px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-pill);
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink);
+  font: 500 var(--lw-type-ui) var(--lw-font-text);
+  cursor: pointer;
+}
+.gallery-filter button:hover {
+  border-color: var(--lw-hand);
+}
+.gallery-filter button[aria-pressed='true'] {
+  background: var(--lw-ink);
+  border-color: var(--lw-ink);
+  color: var(--lw-ground);
+}
+
+/* ------------------------------------------------- groups and cards */
+.gallery-group {
+  margin-top: var(--lw-space-8);
+}
+.gallery-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--lw-space-2) var(--lw-space-4);
+  padding-bottom: var(--lw-space-3);
+  border-bottom: var(--lw-stroke-line) solid var(--lw-ink);
+}
+.gallery-group-head h2 {
+  font-size: var(--lw-type-h2);
+}
+.gallery-group-head p {
+  color: var(--lw-ink-soft);
+}
+.gallery-cards {
+  list-style: none;
+  margin: var(--lw-space-5) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--lw-space-5);
+}
+.gallery-card a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ground-raised);
+  text-decoration: none;
+  overflow: hidden;
+  transition: border-color var(--lw-duration-state) var(--lw-ease);
+}
+.gallery-card a:hover {
+  border-color: var(--lw-hand);
+}
+.gallery-card a:focus-visible {
+  outline: 2px solid var(--lw-hand);
+  outline-offset: 2px;
+}
+.gallery-picture {
+  display: block;
+  background: var(--drawsmith-bg);
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+}
+.gallery-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+}
+/* The picture of the page's mode: a hidden lazy picture is never loaded. */
+.gallery-picture .gallery-shot-dark,
+:where(.dark, [data-theme='dark']) .gallery-picture .gallery-shot-light {
+  display: none;
+}
+:where(.dark, [data-theme='dark']) .gallery-picture .gallery-shot-dark {
+  display: block;
+}
+.gallery-card-text {
+  display: grid;
+  gap: var(--lw-space-2);
+  padding: var(--lw-space-4) var(--lw-space-4) var(--lw-space-5);
+}
+.gallery-card-title {
+  font-size: var(--lw-type-h3);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.gallery-card-proves {
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-ui);
+  line-height: 1.5;
+}
+.gallery-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--lw-space-1);
+}
+.gallery-tags span {
+  padding: 1px 8px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule);
+  border-radius: var(--lw-radius-pill);
+  font: 12px / 1.6 var(--lw-font-code);
+  color: var(--lw-ink-soft);
+}
+
+/* --------------------------------------------------- one example */
+.gallery-crumbs {
+  display: flex;
+  gap: var(--lw-space-2);
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+  margin-bottom: var(--lw-space-4);
+}
+.gallery-crumbs a {
+  text-decoration: none;
+}
+.gallery-crumbs a:hover {
+  text-decoration: underline;
+}
+.gallery-stage {
+  margin-top: var(--lw-space-6);
+  min-height: min(60vh, 560px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--lw-space-5);
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--drawsmith-bg);
+}
+/* A canvas fills the stage, whatever height its docs column gave it. */
+.gallery-stage .drawsmith-canvas {
+  /* biome-ignore lint/complexity/noImportantStyles: an example gives its canvas a height inline, for a docs column */
+  height: min(64vh, 600px) !important;
+}
+.gallery-stage .example-controls {
+  justify-content: center;
+}
+.gallery-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--lw-space-7);
+  margin-top: var(--lw-space-7);
+}
+.gallery-about h2 {
+  font-size: var(--lw-type-h3);
+  margin-bottom: var(--lw-space-2);
+}
+.gallery-main > p {
+  max-width: 62ch;
+}
+.gallery-code {
+  margin-top: var(--lw-space-5);
+}
+.gallery-code > summary {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--lw-space-4);
+  border: var(--lw-stroke-line) solid var(--lw-ink);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ink);
+  color: var(--lw-ground);
+  font-weight: 600;
+  font-size: var(--lw-type-ui);
+  cursor: pointer;
+  list-style: none;
+}
+.gallery-code > summary::-webkit-details-marker {
+  display: none;
+}
+.gallery-code > summary:focus-visible {
+  outline: 2px solid var(--lw-hand);
+  outline-offset: 2px;
+}
+.gallery-code[open] > summary {
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink);
+}
+.gallery-code .code-tabs {
+  margin-top: var(--lw-space-4);
+  max-width: none;
+}
+.gallery-code .code-block pre {
+  max-height: 640px;
+}
+.gallery-side {
+  display: grid;
+  align-content: start;
+  gap: var(--lw-space-3);
+}
+.gallery-side .button-link {
+  justify-self: start;
+}
+.gallery-side h2 {
+  margin-top: var(--lw-space-4);
+  margin-bottom: 0;
+}
+.gallery-side .code-block {
+  margin: 0;
+}
+/* Install lines wrap in the narrow column rather than hide their end. */
+.gallery-side .code-block pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gallery-side .code-block pre code {
+  min-width: 0;
+}
+.gallery-side .code-block pre .line {
+  padding-inline: var(--lw-space-4);
+}
+.gallery-side a:not(.button-link) {
+  text-decoration: underline;
+}
+.gallery-side ul {
+  margin: 0;
+  padding-inline-start: 1.1em;
+  list-style: disc;
+  display: grid;
+  gap: var(--lw-space-1);
+}
+.gallery-page .pager {
+  max-width: none;
+}
+
+@media (max-width: 860px) {
+  .gallery-about {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lw-space-6);
+  }
+}
+@media (max-width: 600px) {
+  .gallery {
+    padding: var(--lw-space-6) var(--lw-space-4) var(--lw-space-8);
+  }
+  .gallery-stage {
+    padding: var(--lw-space-3);
+  }
+  .gallery-page .pager {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery-page .pager .next {
+    grid-column: 1;
+  }
+}
