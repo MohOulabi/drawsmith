@@ -16,11 +16,10 @@
 //   bun scripts/check-custom.ts            (from examples/react-vite)
 //   bun scripts/check-custom.ts --shots /some/folder
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Point } from '@drawsmith/core';
+import { axeViolations } from '@drawsmith/checks/axe';
 import {
   type Driver,
   ENGINE_NAME,
@@ -30,17 +29,20 @@ import {
   missing,
   openBrowser,
   serveFolder,
-} from './browser.ts';
-import { createChecks, startWatchdog } from './checks.ts';
-import { buildExample, waitInPage } from './chrome.ts';
-import { createPace, FRAME_START, holdFrames, percentile } from './timing.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample, needOf, waitInPage } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
+import {
+  createPace,
+  FRAME_START,
+  holdFrames,
+  percentile,
+} from '@drawsmith/checks/timing';
+import type { Point } from '@drawsmith/core';
+import { VIEWER_KNOWN_IN_WEBKIT } from './known-in-webkit.ts';
 
 const HERE = join(import.meta.dir, '..');
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -57,7 +59,7 @@ const DIST = buildExample(HERE);
 const server = serveFolder(DIST);
 const ORIGIN = server.origin;
 
-const checks = createChecks(ENGINE);
+const checks = createChecks(ENGINE, VIEWER_KNOWN_IN_WEBKIT);
 const { check } = checks;
 
 interface Box {
@@ -127,6 +129,8 @@ try {
     );
 
   const until = waitInPage(evaluate);
+
+  const need = needOf(until);
 
   async function shot(name: string): Promise<void> {
     await settle();
@@ -468,7 +472,7 @@ try {
       `${seen.frames} frames, ${seen.moving} with movement, worst ${seen.off.toFixed(2)} px off${seen.bad.length ? `; ${seen.bad.slice(0, 3).join('; ')}` : ''}`
     );
     await evaluate(`${STORE}.undo()`);
-    await until(`!${ED}.isBusy()`, 5000);
+    await need(`!${ED}.isBusy()`, 5000);
     await Bun.sleep(600);
     check(
       'and undoing the auto layout puts the diagram back',
@@ -654,17 +658,8 @@ try {
   }
 
   // axe, light and dark.
-  const AXE = readFileSync(
-    createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
-    'utf8'
-  );
-  await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
   async function axe(when: string): Promise<void> {
-    const found = await evaluate<
-      { id: string; nodes: number; help: string; targets: string }[]
-    >(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ': ' + ((n.any[0] || n.all[0] || {}).message || '')).join(' | ') })))"
-    );
+    const found = await axeViolations({ evaluate });
     check(
       `axe: no violations, ${when}`,
       found.length === 0,
@@ -913,7 +908,7 @@ try {
     await browser.emulateMedia({ reducedMotion: 'reduce' });
     await browser.goto(`${ORIGIN}/custom.html`);
     check('the page draws again with reduced motion', await editorReady());
-    await until(
+    await need(
       `document.querySelectorAll('.custom-viewer [data-card]').length === 5`
     );
     await Bun.sleep(300);

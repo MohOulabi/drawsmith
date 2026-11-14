@@ -1,0 +1,29 @@
+---
+title: Add it with shadcn
+description: The editor is served as a named shadcn registry. One line in components.json and one command copy the tokens and the editor into your project, with the primitives they are drawn with, and the code is yours from then on.
+runs: In your project
+---
+
+Your project needs shadcn set up with Tailwind 4, and the packages the editor builds on:
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+Name the registry once in your project's `components.json`, where `<site-url>` is this site's address:
+
+<Source file='site/examples/registry.components.json' />
+
+Then add the tokens and the whole editor:
+
+```npm
+npx shadcn@latest add @lineweight/lineweight @lineweight/whole-editor
+```
+
+An item brings the items it needs and names the packages it imports, so `whole-editor` brings every part of the editor and the primitives they are drawn with. Your page imports the engine's `theme.css` and `fonts.css`, as every page that draws does. To take fewer parts, add `@lineweight/editor` (the shell) and the regions you want one by one ([The ready-made editor](/docs/packages/editor)).
+
+## Once copied
+
+The files are in your project, under `components/editor` and `components/ui`, and nothing ties them to the registry. Change anything. To restyle a part without changing its file, see [Restyling with the tokens](/docs/packages/editor/restyling).
+
+Then put it on a page ([Add a ready-made diagram editor](/docs/use-cases/ready-made-editor)).

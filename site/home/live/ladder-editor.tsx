@@ -9,7 +9,7 @@ import { loadMermaid } from '@drawsmith/core/mermaid/load';
 import * as React from 'react';
 import { Editor } from '@/components/editor/editor';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
-import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 import type { Lang } from '../copy';
 import { correctedMermaid, REPLY, REPLY_COLOURS } from '../sources';
 

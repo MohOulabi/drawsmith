@@ -6,10 +6,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
-import type {
-  Driver,
-  Point,
-} from '../../examples/react-vite/scripts/browser.ts';
+import type { Driver, Point } from '@drawsmith/checks/browser';
 import { COPY } from '../home/copy.ts';
 import { PLANNED_PAGES } from '../lib/coming-soon.ts';
 import { ROADMAP, roadmapProblems } from '../lib/roadmap.ts';
@@ -144,10 +141,10 @@ export function checkHomeBuild(check: Check, pages: Map<string, string>): void {
     'the site serves the registry: /r/lineweight.json and /r/whole-editor.json are in the build and parse',
     served.every(Boolean)
   );
-  const editing = pages.get('/docs/start/editing') ?? '';
+  const editing = pages.get('/docs/packages/editor/adding') ?? '';
   const editingWords = editing.replace(/<[^>]+>/g, '');
   check(
-    'Let people edit it names the registry at the site’s own address, and adds its blocks by that name',
+    'the page on adding the editor names the registry at the site’s own address, and adds its blocks by that name',
     !editing.includes('&lt;site-url&gt;') &&
       !editing.includes('where-it-is-served') &&
       /\/r\/\{name\}\.json/.test(editingWords) &&

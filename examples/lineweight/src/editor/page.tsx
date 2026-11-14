@@ -21,11 +21,8 @@ import {
 import * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
 import { EditorContextMenu } from '@/components/editor/context-menu';
-import {
-  DRAWIO_BINDINGS,
-  Editor,
-  type EditorProps,
-} from '@/components/editor/editor';
+import { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
+import { Editor, type EditorProps } from '@/components/editor/editor';
 import {
   EditorShell,
   NEXT_REGION_ACTION,
@@ -41,7 +38,7 @@ import type {
   Exporter,
 } from '@/components/editor/export-dialog';
 import { HistoryList } from '@/components/editor/history-list';
-import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 import { type ShapeItemState, ToolRail } from '@/components/editor/tool-rail';
 import { CheckIcon } from '@/components/icons/check';
 import { Button } from '@/components/ui/button';

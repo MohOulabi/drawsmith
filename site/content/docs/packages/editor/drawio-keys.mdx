@@ -1,0 +1,11 @@
+---
+title: draw.io's keys
+description: draw.io's chords for what both editors do, for people whose hands know draw.io, added after the default keys on request.
+runs: In the editor
+---
+
+`DRAWIO_BINDINGS` comes with the editor and is off by default. Add it after the defaults through `bindings`, as the example on [Regions and slots](/docs/packages/editor/regions) does. A later binding wins, so where one of these takes a chord the defaults use, this one is in force:
+
+<Source file='registry/src/components/editor/drawio-bindings.ts' from='export const DRAWIO_BINDINGS' to='];' />
+
+Lock stays Shift+Mod+L, since draw.io's Ctrl+L is the browser's address bar, which a page cannot keep. The default keys are in [Keys](/docs/packages/react-edit/keys).

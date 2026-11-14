@@ -2,9 +2,14 @@
 // opening the page, reaching its store and session, and pressing, dragging
 // and reading where things are.
 
-import type { Driver, Point } from '../../react-vite/scripts/browser.ts';
-import { WAIT_MS, waitInPage } from '../../react-vite/scripts/chrome.ts';
-import { js } from './page-checks.ts';
+import type { Driver, Point } from '@drawsmith/checks/browser';
+import {
+  type Need,
+  needOf,
+  WAIT_MS,
+  waitInPage,
+} from '@drawsmith/checks/chrome';
+import { js } from '@drawsmith/checks/page-checks';
 
 export const NODES = '.drawsmith-diagram [data-drawsmith-kind=node]';
 export const STORE = 'window.lineweightEditor.store';
@@ -14,6 +19,8 @@ export const FLOATING =
 
 export interface EditorPage {
   until(expression: string, ms?: number): Promise<boolean>;
+  /** The same wait, which ends the check by name when it gives up. */
+  need: Need;
   evaluate<T>(expression: string): Promise<T>;
   /** Opens editor.html with `query` and waits for the sample (or `nodes`
    *  nodes) to be drawn and its fonts to be ready. */
@@ -33,6 +40,7 @@ export interface EditorPage {
 export function editorPage(browser: Driver, origin: string): EditorPage {
   const evaluate = <T>(e: string): Promise<T> => browser.evaluate<T>(e);
   const until = waitInPage(evaluate);
+  const need = needOf(until);
   const centreOf = (selector: string): Promise<Point> =>
     evaluate<Point>(`(() => {
       const e = document.querySelector(${js(selector)});
@@ -42,6 +50,7 @@ export function editorPage(browser: Driver, origin: string): EditorPage {
     })()`);
   return {
     until,
+    need,
     evaluate,
     async load(query, nodes = 7) {
       browser.errors.length = 0;

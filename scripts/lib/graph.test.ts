@@ -188,6 +188,33 @@ describe('checkGraph: published entries', () => {
       'imports "@drawsmith/core/text/faces/", which @drawsmith/core does not publish (as a host)',
     ]);
   });
+  it('lets a folder reach the files it names as exceptions, and only those', () => {
+    fixture = repo({
+      'examples/a/scripts/check.ts': [
+        "import '../../../packages/core/src/svg/index.ts';",
+        "import '../../../packages/core/src/index';",
+      ].join('\n'),
+      'examples/b/scripts/check.ts':
+        "import '../../../packages/core/src/svg';\n",
+    });
+    const rules: ModuleBoundaries = {
+      selfContained: [],
+      forbidden: [],
+      published: [
+        {
+          folder: 'examples/*/scripts',
+          reason: 'as a host',
+          except: [{ path: 'packages/core/src/svg/index', reason: 'a test' }],
+        },
+      ],
+    };
+    const result = checkGraph(fixture.root, rules);
+    expect(result.applied).toEqual(['examples/*/scripts']);
+    expect(result.problems.map(p => `${p.file}: ${p.message}`)).toEqual([
+      'examples/a/scripts/check.ts: imports "../../../packages/core/src/index", which is inside packages/ (as a host)',
+      'examples/b/scripts/check.ts: imports "../../../packages/core/src/svg", which is inside packages/ (as a host)',
+    ]);
+  });
 });
 
 describe('checkGraph: declared imports outside the packages', () => {

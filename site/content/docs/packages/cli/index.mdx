@@ -1,0 +1,28 @@
+---
+title: '@drawsmith/cli'
+description: The drawsmith command. Draw Mermaid files and documents as SVG or PNG, convert between Mermaid, documents and draw.io files, check them and save laid out positions, the same bytes every time.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong. It never uses the network.
+
+## When you need it
+
+- To keep diagrams as files in a repository, drawn and checked on every change.
+- Not inside an app: call `renderDiagram` from [@drawsmith/core](/docs/packages/core) there.
+
+```npm
+npm install -D @drawsmith/cli
+```
+
+For PNG, also install [@drawsmith/export](/docs/packages/export).
+
+## Entry points
+
+<EntryTable entries={['@drawsmith/cli', '@drawsmith/cli/font']} />
+
+## Use cases that use it
+
+- [Convert and check diagram files in CI](/docs/use-cases/ci)
+- [Export pictures: SVG and PNG](/docs/use-cases/export-pictures)

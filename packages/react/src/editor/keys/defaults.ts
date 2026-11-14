@@ -8,6 +8,14 @@
 import { NUDGE, NUDGE_FAR } from '../session/keymap';
 import type { KeyBinding } from './keymap';
 
+/** The host action the default keys bind to Mod+K, for a host's command
+ *  palette. */
+export const COMMAND_PALETTE_ACTION = 'commandPalette';
+
+/** The host action the default keys bind to Mod+F, for a host's field
+ *  that finds an element by its words. */
+export const FIND_ACTION = 'find';
+
 const ARROWS: readonly [string, number, number][] = [
   ['ArrowLeft', -1, 0],
   ['ArrowRight', 1, 0],
@@ -156,12 +164,12 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
 
   // The host's own actions: the session tells whoever listens for the
   // name, and leaves the key to the browser when nobody does.
-  { keys: 'Mod+K', action: { type: 'host', name: 'commandPalette' } },
+  { keys: 'Mod+K', action: { type: 'host', name: COMMAND_PALETTE_ACTION } },
   // Finding an element by its words, where a host offers a find field
   // (the design system's element list does); with nobody listening, and
   // whenever the editor does not have focus, the browser finds in the
   // page.
-  { keys: 'Mod+F', action: { type: 'host', name: 'find' } },
+  { keys: 'Mod+F', action: { type: 'host', name: FIND_ACTION } },
 
   // Zooming to the selection, as Figma has it. Shift with the key printed
   // 2 is read by its place on layouts where Shift changes it (@ on US

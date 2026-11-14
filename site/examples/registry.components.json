@@ -1,0 +1,5 @@
+{
+  "registries": {
+    "@lineweight": "<site-url>/r/{name}.json"
+  }
+}

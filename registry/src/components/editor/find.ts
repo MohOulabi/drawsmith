@@ -2,10 +2,6 @@
 
 import * as React from 'react';
 
-/** The host action Mod+F is bound to in the default keys: find an element
- *  by its words. */
-export const FIND_ACTION = 'find';
-
 /** A find field in the page, as a list offers it to the shell. */
 export interface FindField {
   /** Moves focus to the field, its text selected. */

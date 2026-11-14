@@ -1,0 +1,17 @@
+---
+title: Reference
+description: Every prop of Editor, and every data-slot with its states. Read from the editor's own files when this site is built.
+runs: In the editor
+---
+
+## Editor
+
+`Editor` takes everything `EditorShell` takes, with its columns and minimap filled unless given.
+
+<PropsReference types='registry/src/components/editor/editor.tsx' name='EditorProps' id='editor' />
+
+## Slots and states
+
+Slots marked as the primitive's are set by the primitive the part is drawn with, and their states marked (Radix) or (cmdk) by that library. A state written alone is present while it holds and absent otherwise, and one written with values always has one of them.
+
+<RegistrySlots />

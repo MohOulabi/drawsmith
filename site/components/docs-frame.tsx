@@ -10,17 +10,11 @@ import { PanelIcon } from '@/components/icons/panel';
 import { SearchIcon } from '@/components/icons/search';
 import { SunIcon } from '@/components/icons/sun';
 import { Kbd } from '@/components/ui/kbd';
+import type { NavArea, NavSection } from '~/lib/nav';
 import { SITE } from '~/lib/site';
 import { FRAME_WORDS, type FrameWords } from './frame-words';
 import { GitHubMark, Mark } from './logo';
 import { useSearch } from './providers';
-
-/** One section of the sidebar: a plain head and its pages. An item with
- *  `soon` is a page that is planned and not yet written. */
-export interface NavSection {
-  title: string;
-  items: { name: string; url: string; soon?: boolean }[];
-}
 
 /** A link to the same page in the other language. */
 export interface LanguageLink {
@@ -155,18 +149,63 @@ export function BetaNote({ words = FRAME_WORDS }: { words?: FrameWords }) {
       <b>{words.betaLead}</b>
       <span>
         {words.betaRest}{' '}
-        <Link href='/docs/reference/compatibility'>{words.stable}</Link>
+        <Link href='/docs/start/compatibility'>{words.stable}</Link>
       </span>
     </aside>
   );
 }
 
-/** The bar, the sidebar and the page between them. */
+/** The links of one section of the sidebar, the page in view marked. */
+function SideSection({ section, here }: { section: NavSection; here: string }) {
+  return (
+    <div>
+      {section.title ? <h2>{section.title}</h2> : null}
+      <ul>
+        {section.items.map(item => (
+          <li
+            key={`${item.name} ${item.url}`}
+            data-depth={item.depth || undefined}
+          >
+            {item.soon ? (
+              <Link href={item.url} className='soon'>
+                <span>{item.name}</span>
+                <span className='soon-tag'>soon</span>
+              </Link>
+            ) : (
+              <Link
+                href={item.url}
+                aria-current={item.url === here ? 'page' : undefined}
+              >
+                {item.name}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The area a page is in, by its address: a package's pages are in
+ *  Packages, the use cases in Use cases, everything else in Start. */
+function areaOf(areas: NavArea[], here: string): NavArea | undefined {
+  const id = here.startsWith('/docs/packages')
+    ? 'packages'
+    : here.startsWith('/docs/use-cases')
+      ? 'use-cases'
+      : 'start';
+  return areas.find(a => a.id === id);
+}
+
+/** The bar, the sidebar and the page between them. The sidebar shows the
+ *  three areas as a row of links and then only the area the reader is in.
+ *  In Packages it lists the packages, and inside one it shows that
+ *  package's own pages. */
 export function DocsFrame({
-  sections,
+  areas,
   children,
 }: {
-  sections: NavSection[];
+  areas: NavArea[];
   children: ReactNode;
 }) {
   const path = usePathname();
@@ -184,6 +223,10 @@ export function DocsFrame({
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   const here = path?.replace(/\/$/, '') || '/';
+  const area = areaOf(areas, here);
+  const pkg = area?.packages.find(p =>
+    p.sections.some(s => s.items.some(i => i.url === here))
+  );
   return (
     <>
       <Masthead
@@ -198,30 +241,49 @@ export function DocsFrame({
           aria-label='Docs'
           data-open={open}
         >
-          {sections.map(section => (
-            <div key={section.title}>
-              <h2>{section.title}</h2>
-              <ul>
-                {section.items.map(item => (
-                  <li key={item.name}>
-                    {item.soon ? (
-                      <Link href={item.url} className='soon'>
-                        <span>{item.name}</span>
-                        <span className='soon-tag'>soon</span>
-                      </Link>
-                    ) : (
-                      <Link
-                        href={item.url}
-                        aria-current={item.url === here ? 'page' : undefined}
-                      >
-                        {item.name}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <ul className='area-switch' aria-label='Areas'>
+            {areas.map(a => (
+              <li key={a.id}>
+                <Link
+                  href={a.url}
+                  aria-current={a.id === area?.id ? 'true' : undefined}
+                >
+                  {a.title}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link
+                href='/docs/roadmap'
+                aria-current={here === '/docs/roadmap' ? 'page' : undefined}
+              >
+                Roadmap
+              </Link>
+            </li>
+          </ul>
+          {pkg ? (
+            <>
+              <Link className='nav-back' href={area?.url ?? '/docs/packages'}>
+                All packages
+              </Link>
+              <p className='nav-package'>{pkg.title}</p>
+              {pkg.sections.map(section => (
+                <SideSection
+                  key={section.title ?? 'overview'}
+                  section={section}
+                  here={here}
+                />
+              ))}
+            </>
+          ) : (
+            area?.sections.map(section => (
+              <SideSection
+                key={section.title ?? area.id}
+                section={section}
+                here={here}
+              />
+            ))
+          )}
         </nav>
         <main id='main' className='docs-main'>
           {children}

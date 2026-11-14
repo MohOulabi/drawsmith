@@ -1,0 +1,13 @@
+{
+  "title": "Packages",
+  "pages": [
+    "core",
+    "react",
+    "react-edit",
+    "editor",
+    "export",
+    "markdown",
+    "cli",
+    "icons"
+  ]
+}

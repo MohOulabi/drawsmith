@@ -20,9 +20,9 @@
 //   bun scripts/check-editor.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   ALT,
   CTRL,
@@ -37,17 +37,16 @@ import {
   type Point,
   SHIFT,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
-import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import {
   buildExample,
+  needOf,
   WAIT_MS,
   waitInPage,
-} from '../../react-vite/scripts/chrome.ts';
-import { pageTouch } from '../../react-vite/scripts/events.ts';
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
+import { pageTouch } from '@drawsmith/checks/events';
 import {
   contrastProblems,
   focus as focusIn,
@@ -55,19 +54,19 @@ import {
   KEYS,
   KNOWN_IN_WEBKIT,
   press as pressIn,
+  regionOfFocus as regionIn,
   ringOfFocused,
   TAB_WALK,
-} from './page-checks.ts';
+} from '@drawsmith/checks/page-checks';
+import { DEFAULT_LABELS } from '@drawsmith/react/edit';
+import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
+import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
+import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
 const HEIGHT = 900;
 const F6: Key = { key: 'F6', code: 'F6', keyCode: 117 };
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -93,11 +92,8 @@ const stopWatchdog = startWatchdog('lineweight editor check', async () => {
 const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
+const need = needOf(until);
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
-
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 
 const press = (key: Key, modifiers = 0): Promise<void> =>
   pressIn(browser, key, modifiers);
@@ -213,7 +209,7 @@ const nodeIds = (): Promise<string[]> =>
 
 /** The node added since `before`, once it is drawn. */
 async function added(before: string[]): Promise<string | undefined> {
-  await until(
+  await need(
     `document.querySelectorAll(${js(NODES)}).length > ${before.length}`,
     3000
   );
@@ -221,11 +217,7 @@ async function added(before: string[]): Promise<string | undefined> {
   return now.find(id => !before.includes(id));
 }
 
-/** The region focus is in: toolbar, rail, lists, canvas or panels. */
-const regionOfFocus = (): Promise<string> =>
-  evaluate<string>(
-    "document.activeElement?.closest('[data-editor-region]')?.dataset.editorRegion ?? (document.activeElement?.tagName ?? 'none')"
-  );
+const regionOfFocus = (): Promise<string> => regionIn(browser);
 
 const canvasFocused = (): Promise<boolean> =>
   evaluate<boolean>(
@@ -309,12 +301,7 @@ try {
       await browser.screenshot()
     );
 
-    await browser.evaluate(AXE);
-    const violations = await evaluate<
-      { id: string; nodes: number; help: string; targets: string }[]
-    >(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ') })))"
-    );
+    const violations = await axeViolations(browser);
     check(
       `${state.name}: axe finds no violations`,
       violations.length === 0,
@@ -368,10 +355,7 @@ try {
     mobile: false,
   });
   const bareLoaded = await load('?bare');
-  await browser.evaluate(AXE);
-  const bareAxe = await evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id))"
-  );
+  const bareAxe = (await axeViolations(browser)).map(describeViolation);
   const bareParts = await evaluate<{ toggles: number; columns: number }>(
     "({ toggles: document.querySelectorAll('[data-toggle=lists], [data-toggle=panels], [data-toggle=text]').length, columns: document.querySelectorAll('[data-editor-region=lists], [data-editor-region=panels]').length })"
   );
@@ -470,7 +454,7 @@ try {
       );
       if (how === 'Escape' || !closer) await press(KEYS.Escape);
       else await click(await centreOf(closer));
-      await until(
+      await need(
         "!document.querySelector('[data-slot=dialog-content], [data-slot=popover-content], [data-slot=dropdown-menu-content]')",
         3000
       );
@@ -612,7 +596,7 @@ try {
     check(
       `${tag}: the text tool's tooltip names it and its key`,
       tip &&
-        tipText.includes(state.rtl ? 'نص' : 'Text') &&
+        tipText.includes((state.rtl ? EDITOR_AR : DEFAULT_LABELS).tools.text) &&
         tipText.includes('T'),
       tipText
     );
@@ -708,7 +692,7 @@ try {
       3000
     );
     await press(KEYS.Escape);
-    await until(
+    await need(
       `document.querySelectorAll(${js(NODES)}).length === ${before.length}`,
       3000
     );
@@ -717,7 +701,7 @@ try {
       (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
         stepsDrag;
     await drag(await centreOf('[data-tool=text]'), await emptyPoint());
-    await until("!!document.querySelector('.drawsmith-text-field')", 3000);
+    await need("!!document.querySelector('.drawsmith-text-field')", 3000);
     await browser.insertText(state.rtl ? 'ملاحظة' : 'Note');
     await press(KEYS.Enter);
     const dropped = await added(before);
@@ -784,13 +768,13 @@ try {
       "document.querySelectorAll('[data-slot=popover-content] [role=option]').length"
     );
     await browser.insertText('cloud');
-    await until(
+    await need(
       "document.querySelectorAll('[data-slot=popover-content] [role=option]').length === 1",
       3000
     );
     await press(KEYS.Enter);
     const cloud = await added(before);
-    await until("!document.querySelector('[data-slot=popover-content]')", 3000);
+    await need("!document.querySelector('[data-slot=popover-content]')", 3000);
     check(
       `${tag}: More shapes lists every shape, finds one by name and adds it by Enter`,
       popover &&
@@ -804,12 +788,9 @@ try {
     );
     await focus('[data-action=more-shapes]');
     await press(KEYS.Enter);
-    await until(
-      "document.activeElement?.dataset.slot === 'shape-search'",
-      3000
-    );
+    await need("document.activeElement?.dataset.slot === 'shape-search'", 3000);
     await press(KEYS.Escape);
-    await until("!document.querySelector('[data-slot=popover-content]')", 3000);
+    await need("!document.querySelector('[data-slot=popover-content]')", 3000);
     check(
       `${tag}: Escape closes More shapes and gives focus back to its button`,
       await until(
@@ -823,7 +804,7 @@ try {
     await click(await centreOf('[data-action=undo]'));
     const afterUndo = (await nodeIds()).length;
     await click(await centreOf('[data-action=redo]'));
-    await until(
+    await need(
       `document.querySelectorAll(${js(NODES)}).length === ${count}`,
       2000
     );
@@ -861,18 +842,18 @@ try {
       `document.querySelector(${js(readout)}).textContent`
     );
     await click(await centreOf(readout));
-    await until(
+    await need(
       '!!document.querySelector("[data-slot=dropdown-menu-content]")',
       3000
     );
     await click(
       await centreOf('[data-slot=dropdown-menu-radio-item]:nth-of-type(3)')
     );
-    await until(
+    await need(
       '!document.querySelector("[data-slot=dropdown-menu-content]")',
       3000
     );
-    await until(
+    await need(
       `/100/.test(document.querySelector(${js(readout)}).textContent)`,
       2000
     );
@@ -945,7 +926,7 @@ try {
         await picture(`editor-${tag}-menu`);
       }
       await press(KEYS.Escape);
-      await until(`!document.querySelector(${js(MENU)})`, 3000);
+      await need(`!document.querySelector(${js(MENU)})`, 3000);
       const back = await until(
         "document.activeElement?.classList.contains('drawsmith-diagram')",
         2000
@@ -987,7 +968,7 @@ try {
         beside &&= await exists(MENU);
       }
       await press(KEYS.Escape);
-      await until(`!document.querySelector(${js(MENU)})`, 3000);
+      await need(`!document.querySelector(${js(MENU)})`, 3000);
       const back = await until(
         "document.activeElement?.classList.contains('drawsmith-diagram')",
         2000
@@ -1005,9 +986,9 @@ try {
     // Colour from the menu's submenu of pigments.
     await settle();
     await rightClick(await nodeCentre('cart'));
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
     await click(await centreOf('[data-action=colour]'));
-    await until(
+    await need(
       '!!document.querySelector("[data-slot=context-menu-sub-content]")',
       3000
     );
@@ -1015,7 +996,7 @@ try {
       'document.querySelector("[data-slot=context-menu-sub-content]").dataset.side'
     );
     await click(await centreOf('[data-pigment=rose]'));
-    await until(`!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!document.querySelector(${js(MENU)})`, 3000);
     const stroke = await evaluate<string>(
       `document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"] .drawsmith-shape path`)}).getAttribute('stroke')`
     );
@@ -1044,7 +1025,7 @@ try {
     );
     await picture(`editor-${tag}-palette`);
     await press(KEYS.Enter);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     await Bun.sleep(300);
     const lined = (await nodeX('cart')) === (await nodeX('release'));
     check(
@@ -1054,12 +1035,12 @@ try {
     );
     await click(await centreOf('[data-action=undo]'));
     await click(await centreOf('[data-action=commands]'));
-    await until(
+    await need(
       "document.activeElement?.getAttribute('data-slot') === 'command-input'",
       3000
     );
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     check(
       `${tag}: the palette opened from its button closes by Escape back to it`,
       await until("document.activeElement?.dataset.action === 'commands'", 2000)
@@ -1069,7 +1050,7 @@ try {
     // in each group, and choosing it does nothing.
     await settle();
     await press(KEYS.K, MOD);
-    await until(
+    await need(
       "document.activeElement?.getAttribute('data-slot') === 'command-input'",
       3000
     );
@@ -1115,7 +1096,7 @@ try {
     const stillOpen = await exists(DIALOG);
     const versionAfter = await evaluate<number>(`${STORE}.getState().version`);
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     check(
       `${tag}: the palette lists each move of the selection with its keys, and what cannot run last in each group, where a press or Enter on it runs nothing`,
       walks.length === 0 &&
@@ -1278,12 +1259,14 @@ try {
     if (!state) continue;
     const tag = state.name;
     const ar = state.rtl;
+    const words = ar ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    const engine = ar ? EDITOR_AR : DEFAULT_LABELS;
     console.log(`\n-- groups and frames, ${tag}`);
     await load(state.query);
     await evaluate(
       `${STORE}.select(['storefront', 'paid']); window.lineweightEditor.session().perform({ type: 'command', name: 'group' })`
     );
-    await until(
+    await need(
       `${STORE}.getState().doc.groups.some(g => g.frame === false) && !!document.querySelector('[data-section=frame][data-kind=group]')`,
       3000
     );
@@ -1317,15 +1300,13 @@ try {
     const g1 = await read();
     check(
       `${tag}: a group's inspector names it a group, with a name field and Group chosen of Group or Frame, each with its note`,
-      g1.line === (ar ? 'مجموعة' : 'Group') &&
-        g1.nameLabel === (ar ? 'الاسم' : 'Name') &&
+      g1.line === words.kindLine('group') &&
+        g1.nameLabel === words.groupName &&
         !g1.fields.includes('label') &&
-        g1.toggle === (ar ? 'مجموعة أو إطار' : 'Group or frame') &&
+        g1.toggle === words.groupOrFrame &&
         g1.pressed === 'group' &&
         g1.notes.join('|') ===
-          (ar
-            ? 'group:المجموعةغير مرسومة؛ تتحرك عناصرها وتُحدَّد معًا.|frame:الإطارمرسوم بحدّ وتعبئة وعنوان.'
-            : 'group:GroupNot drawn; its members move and select as one.|frame:FrameDrawn, with a border, a fill and a title.') &&
+          `group:${words.group}${words.groupNote}|frame:${words.frame}${words.frameNote}` &&
         g1.kind === 'group',
       JSON.stringify(g1)
     );
@@ -1358,7 +1339,7 @@ try {
         '[data-slot=inspector] [data-field=frame] [data-value=frame]'
       )
     );
-    await until(
+    await need(
       `!!document.querySelector('[data-section=frame][data-kind=frame]')`,
       3000
     );
@@ -1375,8 +1356,8 @@ try {
       `${tag}: the switch draws it as a frame as one undo step, and the inspector shows a frame's title`,
       after.frame === undefined &&
         after.steps === steps + 1 &&
-        f1.line === (ar ? 'إطار' : 'Frame') &&
-        f1.titleLabel === (ar ? 'العنوان' : 'Title') &&
+        f1.line === words.kindLine('frame') &&
+        f1.titleLabel === words.frameTitle &&
         !f1.fields.includes('name') &&
         !f1.fields.includes('shape') &&
         f1.pressed === 'frame' &&
@@ -1385,14 +1366,16 @@ try {
     );
     check(
       `${tag}: and the status region says it is now a frame`,
-      saidFrame === (ar ? 'صارت إطارًا' : 'Now a frame'),
+      saidFrame === engine.frameChanged(true),
       saidFrame
     );
     await picture(`inspector-frame-${tag}`);
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document.querySelector('[data-slot=inspector]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
-    );
+    const violations = (
+      await axeViolations(
+        browser,
+        "document.querySelector('[data-slot=inspector]')"
+      )
+    ).map(describeViolation);
     check(
       `${tag}: axe finds nothing in the inspector for a frame`,
       violations.length === 0,
@@ -1406,7 +1389,7 @@ try {
       `${STORE}.select([${js(made)}]); window.lineweightEditor.session().focus()`
     );
     await press(KEYS.F10, SHIFT);
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
     const rows = () =>
       evaluate<string[]>(
         `[...document.querySelectorAll(${js(`${MENU} [role=menuitem]`)})].map(e => (e.dataset.command ?? e.dataset.action ?? '') + ':' + e.textContent.trim())`
@@ -1417,14 +1400,8 @@ try {
     check(
       `${tag}: the menu for a frame offers its contents, turning it into a group and ungrouping`,
       frameRows.some(r => r.startsWith('selectContents:')) &&
-        frameRows.some(
-          r =>
-            r ===
-            `setFrame:${ar ? 'تحويل إلى مجموعة بلا إطار' : 'Turn into group without frame'}`
-        ) &&
-        !frameRows.some(r =>
-          r.startsWith(`setFrame:${ar ? 'تحويل إلى إطار' : 'Turn into frame'}`)
-        ) &&
+        frameRows.some(r => r === `setFrame:${words.turnIntoGroup}`) &&
+        !frameRows.some(r => r.startsWith(`setFrame:${words.turnIntoFrame}`)) &&
         frameRows.some(r => r.startsWith('ungroup:')) &&
         frameRows.some(r => r.startsWith('setCollapsed:')),
       frameRows.join(' | ')
@@ -1433,7 +1410,7 @@ try {
     await evaluate(
       `window.lineweightEditor.session().perform({ type: 'command', name: 'setFrame', args: { frame: false } })`
     );
-    await until(
+    await need(
       `!!document.querySelector('[data-section=frame][data-kind=group]')`,
       3000
     );
@@ -1442,26 +1419,17 @@ try {
     );
     check(
       `${tag}: turned back, the status region says why nothing is drawn round it`,
-      saidGroup ===
-        (ar
-          ? 'صارت مجموعة: لا يُرسم حولها شيء'
-          : 'Now a group: nothing is drawn round it'),
+      saidGroup === engine.frameChanged(false),
       saidGroup
     );
     await rightClick(await nodeCentre('paid'));
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
     const groupRows = await rows();
     await press(KEYS.Escape);
     check(
       `${tag}: and for a group, turning it into a frame`,
-      groupRows.some(
-        r => r === `setFrame:${ar ? 'تحويل إلى إطار' : 'Turn into frame'}`
-      ) &&
-        !groupRows.some(r =>
-          r.startsWith(
-            `setFrame:${ar ? 'تحويل إلى مجموعة' : 'Turn into group'}`
-          )
-        ),
+      groupRows.some(r => r === `setFrame:${words.turnIntoFrame}`) &&
+        !groupRows.some(r => r.startsWith(`setFrame:${words.turnIntoGroup}`)),
       groupRows.join(' | ')
     );
     check(
@@ -1475,10 +1443,10 @@ try {
   {
     console.log('\n-- groups and frames, read-only');
     await browser.goto(`${server.origin}/editor.html?readonly`);
-    await until(`document.querySelectorAll(${js(NODES)}).length >= 7`, WAIT_MS);
+    await need(`document.querySelectorAll(${js(NODES)}).length >= 7`, WAIT_MS);
     await Bun.sleep(400);
     await evaluate(`${STORE}.select(['storefront'])`);
-    await until(`!!document.querySelector('[data-section=frame]')`, 3000);
+    await need(`!!document.querySelector('[data-section=frame]')`, 3000);
     const off = await evaluate<{ toggle: boolean; title: boolean }>(`({
       toggle: [...document.querySelectorAll('[data-slot=inspector] [data-field=frame] button')].every(b => b.matches(':disabled')),
       title: document.querySelector('[data-slot=inspector] [data-field=label]').matches(':disabled'),
@@ -1527,7 +1495,7 @@ try {
     // By pointer: the start's side.
     const before = await steps();
     await click(await centreOf(`${endField('fromPort')} button`));
-    await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+    await need("!!document.querySelector('[data-slot=select-item]')", 3000);
     const items = await evaluate<string[]>(
       "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent.trim())"
     );
@@ -1539,7 +1507,7 @@ try {
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       })()`)
     );
-    await until(`!!document.querySelector(${js(endField('fromAt'))})`, 3000);
+    await need(`!!document.querySelector(${js(endField('fromAt'))})`, 3000);
     check(
       `${tag}: the side list offers Automatic and the four sides, and choosing one is one undo step`,
       items.length === 5 &&
@@ -1549,7 +1517,7 @@ try {
     );
     // The place, typed, then stepped by arrow keys as one undo step, once
     // the list has closed and given focus back to its button.
-    await until("!document.querySelector('[data-slot=select-content]')", 3000);
+    await need("!document.querySelector('[data-slot=select-content]')", 3000);
     await Bun.sleep(300);
     await focus(endField('fromAt'));
     await evaluate(
@@ -1593,7 +1561,7 @@ try {
     // By key: the end's side, from the list opened and walked by arrows.
     await focus(`${endField('toPort')} button`);
     await press(KEYS.Enter);
-    await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+    await need("!!document.querySelector('[data-slot=select-item]')", 3000);
     await press(KEYS.ArrowDown);
     await press(KEYS.Enter);
     await Bun.sleep(150);
@@ -1607,15 +1575,17 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'update', id: ${js(line)}, set: { waypoints: [{ x: 0, y: 0 }, { x: 40, y: 0 }] } }])`
     );
-    await until(`!!document.querySelector(${js(endField('bends'))})`, 3000);
+    await need(`!!document.querySelector(${js(endField('bends'))})`, 3000);
     const count = await evaluate<string>(
       `document.querySelector(${js(endField('bends'))}).textContent`
     );
     await picture(`inspector-ends-${tag}`);
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document.querySelector('[data-slot=inspector]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
-    );
+    const violations = (
+      await axeViolations(
+        browser,
+        "document.querySelector('[data-slot=inspector]')"
+      )
+    ).map(describeViolation);
     check(
       `${tag}: axe finds nothing in the inspector for a line's ends`,
       violations.length === 0,
@@ -1628,7 +1598,7 @@ try {
     await Bun.sleep(150);
     check(
       `${tag}: the bends row counts them, and Clear bends gives them back as one undo step`,
-      count.includes(ar ? 'انحناءتان' : '2 bends') &&
+      count.includes((ar ? EDITOR_LABELS_AR : EDITOR_LABELS).bendCount(2)) &&
         (await edgeOf<unknown>('waypoints')) === undefined &&
         (await steps()) === beforeClear + 1 &&
         !(await exists(endField('bends'))),
@@ -1730,7 +1700,7 @@ try {
       `${STORE}.select([${js(line)}]); window.lineweightEditor.session().focus()`
     );
     await press(KEYS.F10, SHIFT);
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
     const lineRows = await evaluate<string[]>(
       `[...document.querySelectorAll(${js(`${MENU} [role=menuitem]`)})].map(e => e.dataset.command ?? e.dataset.action ?? '')`
     );
@@ -1771,10 +1741,12 @@ try {
       offByDefault && before !== turned,
       `${gridBefore} kept: ${offByDefault}; ${before} -> ${turned}`
     );
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document.querySelector('[data-slot=editor]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
-    );
+    const violations = (
+      await axeViolations(
+        browser,
+        "document.querySelector('[data-slot=editor]')"
+      )
+    ).map(describeViolation);
     check(
       'axe finds nothing in the editor with draw.io keys on',
       violations.length === 0,
@@ -1805,7 +1777,7 @@ try {
       edges: [],
     };
     await evaluate(`${STORE}.load(${JSON.stringify(FLOW)})`);
-    await until(
+    await need(
       `${S}.getGeometry()?.nodes.length === 1 && ${S}.getGeometry().nodes[0].id === 'fa'`,
       5000
     );
@@ -1847,7 +1819,7 @@ try {
     }
     const ids = async () => (await flow()).nodes.map(n => n.id);
     async function fieldOfNew(before: string[]): Promise<string> {
-      await until(
+      await need(
         `(() => { const f = ${S}.getOverlay().field; return !!f && !${JSON.stringify(before)}.includes(f.id); })()`,
         5000
       );
@@ -1862,7 +1834,7 @@ try {
       const second = await fieldOfNew(ids0);
       await browser.insertText('Pack');
       await press(KEYS.Enter);
-      await until(
+      await need(
         `${STORE}.getState().doc.nodes.some(n => n.label === 'Pack')`,
         3000
       );
@@ -1871,7 +1843,7 @@ try {
       const third = await fieldOfNew(ids1);
       await browser.insertText('Ship');
       await press(KEYS.Enter);
-      await until(
+      await need(
         `${STORE}.getState().doc.nodes.some(n => n.label === 'Ship')`,
         3000
       );
@@ -1918,15 +1890,15 @@ try {
         shown.options[0] === 'rect' &&
         shown.focused === 'rect' &&
         shown.near &&
-        shown.label === (state.rtl ? 'إضافة عقدة هنا' : 'Add a node here') &&
+        shown.label ===
+          (state.rtl ? EDITOR_LABELS_AR : EDITOR_LABELS).nodePicker &&
         shown.dir === (state.rtl ? 'rtl' : 'ltr'),
       JSON.stringify(shown)
     );
     await picture(`node-picker-${state.name}`);
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      `axe.run(document.querySelector(${js(PICKER)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
-    );
+    const violations = (
+      await axeViolations(browser, `document.querySelector(${js(PICKER)})`)
+    ).map(describeViolation);
     check(
       `${state.name}: axe finds nothing in the picker`,
       violations.length === 0,
@@ -2031,13 +2003,10 @@ try {
     await evaluate(
       `${STORE}.load({ version: 1, kind: 'mindmap', nodes: [{ id: 'r', label: 'Plan' }, { id: 'a', label: 'Build' }, { id: 'a1', label: 'Tests' }, { id: 'a2', label: 'Docs' }, { id: 'b', label: 'Ship' }], edges: [{ id: 'ra', from: 'r', to: 'a' }, { id: 'aa1', from: 'a', to: 'a1' }, { id: 'aa2', from: 'a', to: 'a2' }, { id: 'rb', from: 'r', to: 'b' }] })`
     );
-    await until(
-      `document.querySelectorAll(${js(NODES)}).length === 5`,
-      WAIT_MS
-    );
+    await need(`document.querySelectorAll(${js(NODES)}).length === 5`, WAIT_MS);
     await Bun.sleep(400);
     await rightClick(await nodeCentre('a1'));
-    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
     const rows = await evaluate<string[]>(
       `[...document.querySelectorAll(${js(`${MENU} [data-command]`)})].filter(r => ['addChild', 'addSibling', 'indent', 'outdent', 'moveSibling', 'setCollapsed'].includes(r.dataset.command)).map(r => r.dataset.command + ':' + r.textContent.trim())`
     );
@@ -2049,10 +2018,9 @@ try {
         rows.every(r => (state.rtl ? arabic : /^[\w:]+:[A-Z]/).test(r)),
       words
     );
-    await browser.evaluate(AXE);
-    const menuAxe = await evaluate<string[]>(
-      `axe.run(document.querySelector(${js(MENU)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
-    );
+    const menuAxe = (
+      await axeViolations(browser, `document.querySelector(${js(MENU)})`)
+    ).map(describeViolation);
     check(
       `${tag}: axe finds nothing in a topic's menu`,
       menuAxe.length === 0,
@@ -2077,7 +2045,7 @@ try {
     // The palette lists the same commands, with Tab for adding a child.
     await click(await nodeCentre('b'));
     await press(KEYS.K, MOD);
-    await until(
+    await need(
       "document.activeElement?.getAttribute('data-slot') === 'command-input'",
       3000
     );
@@ -2091,7 +2059,7 @@ try {
     );
     await picture(`editor-${tag}-mindmap-palette`);
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     check(
       `${tag}: the palette lists the tree commands, Add child with Tab`,
       listed.ids.length === 5 && /Tab|⇥/.test(listed.tab),

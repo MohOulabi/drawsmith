@@ -20,7 +20,8 @@ export interface PlanGroup {
  *  to: the old Coming soon page holds an anchor of that id which leads to
  *  the item on the board. */
 export interface PlannedPage {
-  /** The sidebar section it will join. */
+  /** Where it will join the sidebar: an area's title (`Use cases`,
+   *  `Packages`) or a package's (`@drawsmith/export`). */
   section: string;
   name: string;
   group: string;
@@ -29,15 +30,20 @@ export interface PlannedPage {
 /** The planned pages, in the order the sidebar shows them. When one is
  *  written, take its line out. */
 export const PLANNED_PAGES: PlannedPage[] = [
-  { section: 'Start', name: 'Use it in Vue', group: 'vue' },
-  { section: 'Start', name: 'Use it in Svelte', group: 'svelte' },
-  { section: 'Start', name: 'A web component', group: 'web-component' },
-  { section: 'Guides', name: 'Read PlantUML', group: 'plantuml' },
-  { section: 'Guides', name: 'Export to PDF', group: 'pdf' },
+  { section: 'Packages', name: 'Use it in Vue', group: 'vue' },
+  { section: 'Packages', name: 'Use it in Svelte', group: 'svelte' },
+  { section: 'Packages', name: 'A web component', group: 'web-component' },
+  { section: '@drawsmith/core', name: 'Read PlantUML', group: 'plantuml' },
+  { section: '@drawsmith/export', name: 'Export to PDF', group: 'pdf' },
   {
-    section: 'Reference',
+    section: '@drawsmith/core',
     name: 'Rich text, layers and pages',
     group: 'rich-text',
+  },
+  {
+    section: 'Use cases',
+    name: 'Skills for coding assistants',
+    group: 'assistant-skills',
   },
 ];
 

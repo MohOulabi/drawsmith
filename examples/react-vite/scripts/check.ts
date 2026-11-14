@@ -11,14 +11,9 @@
 //   bun run check --shots /some/folder
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  FAR_BLOCK_PX,
-  FAR_SLACK,
-  FAR_TEXT_PX,
-} from '../../../packages/react/src/diagram/far.ts';
+import { axeViolations } from '@drawsmith/checks/axe';
 import {
   CTRL,
   type Driver,
@@ -28,23 +23,30 @@ import {
   missing,
   openBrowser,
   serveFolder,
-} from './browser.ts';
-import { createChecks, startWatchdog } from './checks.ts';
-import { buildExample, WAIT_MS, waitInPage } from './chrome.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import {
+  buildExample,
+  needOf,
+  WAIT_MS,
+  waitInPage,
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
   createPace,
   FRAME_START,
   frameInterval,
   holdFrames,
   percentile,
-} from './timing.ts';
+} from '@drawsmith/checks/timing';
+import {
+  FAR_BLOCK_PX,
+  FAR_SLACK,
+  FAR_TEXT_PX,
+} from '../../../packages/react/src/diagram/far.ts';
+import { VIEWER_KNOWN_IN_WEBKIT } from './known-in-webkit.ts';
 
 const HERE = join(import.meta.dir, '..');
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -81,7 +83,7 @@ if (DEV)
     await Bun.sleep(100);
   }
 
-const checks = createChecks(ENGINE);
+const checks = createChecks(ENGINE, VIEWER_KNOWN_IN_WEBKIT);
 const { check } = checks;
 
 /** A flowchart of `n` nodes in rows of three, each feeding the next row. */
@@ -141,21 +143,20 @@ type Measures = Record<string, { text: string; width: number }[]>;
 /** The width the engine gives every line it draws for `source`, measured
  *  here with the same font tables the page measures with. */
 async function measuredLines(source: string): Promise<Measures> {
-  const core = '../../../packages/core/src';
   const [{ fromMermaid }, { measure }, { createTableMeasurer }, faces, shapes] =
     await Promise.all([
-      import(`${core}/mermaid/index.ts`),
-      import(`${core}/svg/index.ts`),
-      import(`${core}/text/index.ts`),
-      import(`${core}/text/faces/default.ts`),
-      import(`${core}/shapes/index.ts`),
+      import('@drawsmith/core/mermaid'),
+      import('@drawsmith/core/svg'),
+      import('@drawsmith/core/text'),
+      import('@drawsmith/core/text/faces/default'),
+      import('@drawsmith/core'),
     ]);
   const read = fromMermaid(source);
   if (read.status !== 'ok') return {};
   const m = measure(read.doc, {
     shapes: shapes.shapeRegistry(),
     measurer: createTableMeasurer(faces.DEFAULT_FACES),
-  }) as import('../../../packages/core/src/svg/index.ts').Measured;
+  }) as import('@drawsmith/core/svg').Measured;
   type Block = { lines: string[]; widths: number[] } | undefined;
   const out: Measures = {};
   const add = (key: string, ...blocks: Block[]) => {
@@ -205,6 +206,8 @@ try {
     );
 
   const until = waitInPage(evaluate);
+
+  const need = needOf(until);
 
   async function shot(
     name: string,
@@ -311,10 +314,10 @@ try {
         `[...document.querySelectorAll('.chip')].find(c => c.textContent === ${JSON.stringify(label)}).click()`
       );
     await change?.();
-    await until(
+    await need(
       `!document.querySelector('${PLAY}').hasAttribute('aria-busy') && ${pictureOf(PLAY)} !== window.__shown`
     );
-    await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+    await need(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
   }
 
   // Load.
@@ -324,7 +327,7 @@ try {
     // optimise and reload the page halfway; let that happen before
     // anything is checked.
     await browser.goto(ORIGIN);
-    await until(
+    await need(
       `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
     );
     await Bun.sleep(1500);
@@ -337,9 +340,7 @@ try {
   await evaluate('document.fonts.ready.then(() => true)');
   check('the first sample is drawn', loaded);
   const expected = await (async () => {
-    const { fromMermaid } = await import(
-      '../../../packages/core/src/mermaid/index.ts'
-    );
+    const { fromMermaid } = await import('@drawsmith/core/mermaid');
     const text = readFileSync(
       join(HERE, '../../corpus/mermaid/flowchart/architecture.mmd'),
       'utf8'
@@ -396,7 +397,7 @@ try {
   // was drawn, and nothing may move within its svg, nor the svg change size.
   console.log('\nfirst paint');
   await browser.goto(`${ORIGIN}/?first-paint`);
-  await until(
+  await need(
     'window.__firstPaint?.length > 0 && window.__firstPaint.at(-1).t >= 4000',
     WAIT_MS
   );
@@ -457,7 +458,7 @@ try {
     console.log('\nfonts');
     server.delayFonts(4000);
     await browser.goto(`${ORIGIN}/?fonts-late`);
-    await until(
+    await need(
       `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     await settle();
@@ -482,7 +483,7 @@ try {
             : ''
     );
     await browser.goto(ORIGIN);
-    await until(
+    await need(
       `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
     );
     await evaluate('document.fonts.ready.then(() => true)');
@@ -1144,10 +1145,10 @@ try {
   await type('flowchart TD\n  a[Start --> b{{');
   // Wait for the drawing the text starts, then for it to end: read at
   // once, the page may not have taken the text in yet.
-  await until(
+  await need(
     `document.querySelector('${PLAY}').hasAttribute('aria-busy') || document.querySelector('${PLAY}').dataset.drawsmithStatus !== 'unsupported'`
   );
-  await until(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
+  await need(`!document.querySelector('${PLAY}').hasAttribute('aria-busy')`);
   const status = await evaluate<string>(
     `document.querySelector('${PLAY}').dataset.drawsmithStatus`
   );
@@ -1755,7 +1756,7 @@ try {
   const count = await evaluate<number>(
     `document.querySelectorAll('${ART}').length`
   );
-  await until(
+  await need(
     `[...document.querySelectorAll('${ART}')].every(d => d.dataset.drawsmithStatus === 'ok')`
   );
   check('three diagrams sit in the article', count === 3, String(count));
@@ -1833,7 +1834,7 @@ try {
   // over the whole page (the playground and the article) in both themes.
   console.log('\naccessibility');
   await browser.reload();
-  await until(
+  await need(
     `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
   );
   const press = async (k: string, keyCode: number) => {
@@ -1884,21 +1885,12 @@ try {
     `${unzoomed} -> ${zoomed}`
   );
   await shot('12-keyboard-focus');
-  const AXE = readFileSync(
-    createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
-    'utf8'
-  );
-  await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
   for (const mode of ['Light', 'Dark']) {
     await evaluate(
       `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === '${mode}').click()`
     );
     await settle();
-    const found = await evaluate<
-      { id: string; nodes: number; help: string; targets: string }[]
-    >(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ': ' + ((n.any[0] || n.all[0] || {}).message || '')).join(' | ') })))"
-    );
+    const found = await axeViolations({ evaluate });
     check(
       `axe: no violations on the playground and article, ${mode.toLowerCase()}`,
       found.length === 0,
@@ -1909,7 +1901,7 @@ try {
   // A narrow screen.
   await browser.setScreen({ width: 390, height: 844, scale: 2, mobile: true });
   await browser.reload();
-  await until(
+  await need(
     `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0`
   );
   await evaluate('window.scrollTo(0, 0)');
@@ -1959,7 +1951,7 @@ try {
         )
         .filter(([, n]) => n > 0);
     await browser.goto(ORIGIN);
-    await until(
+    await need(
       `document.querySelectorAll('${PLAY} [data-drawsmith-kind="node"]').length > 0 && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     const atFirst = readersIn(await requested());
@@ -2014,7 +2006,7 @@ try {
     const progressOf = () => evaluate<Seen[]>('window.__progress ?? []');
 
     await browser.goto(`${ORIGIN}/?sample=checkout`);
-    await until(
+    await need(
       `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
     );
     await Bun.sleep(SAY_AFTER + 200);
@@ -2029,7 +2021,7 @@ try {
     mkdirSync(loadShots, { recursive: true });
     for (const theme of ['Light', 'Dark']) {
       await browser.goto(`${ORIGIN}/?sample=large`);
-      await until("document.querySelectorAll('.segmented label').length > 0");
+      await need("document.querySelectorAll('.segmented label').length > 0");
       await evaluate(
         `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === ${JSON.stringify(theme)}).click()`
       );

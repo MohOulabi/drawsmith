@@ -1,0 +1,25 @@
+---
+title: '@drawsmith/markdown'
+description: A remark and a rehype plugin that draw fenced mermaid and drawsmith blocks as inline SVG when a site is built. Writers keep writing Mermaid, and readers get a finished diagram with no script.
+packages: ['@drawsmith/markdown']
+runs: In a build step, Node 22 or later, or Bun
+---
+
+Every diagram on this site is drawn by this package from a Mermaid fence in the page's MDX, when the site is built. The SVG follows the page between light and dark, carries its description for screen readers, and needs no client JavaScript.
+
+## When you need it
+
+- For a docs site, a blog or any Markdown pipeline built with unified, remark or rehype: Fumadocs, Astro, Docusaurus and the rest.
+- Not to draw on a page at run time: that is [@drawsmith/react](/docs/packages/react).
+
+```npm
+npm install @drawsmith/markdown @drawsmith/core
+```
+
+## Entry points
+
+<EntryTable entries={['@drawsmith/markdown']} />
+
+## Use cases that use it
+
+- [Diagrams in Markdown and docs sites](/docs/use-cases/markdown)

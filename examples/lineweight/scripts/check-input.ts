@@ -27,18 +27,18 @@ import {
   openBrowser,
   type Point,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
+import { pageTouch, safariComposition } from '@drawsmith/checks/events';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
-import {
-  pageTouch,
-  safariComposition,
-} from '../../react-vite/scripts/events.ts';
+  focus,
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+} from '@drawsmith/checks/page-checks';
 import { editorPage, FLOATING, SESSION, STORE } from './editor-page.ts';
-import { focus, js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -68,7 +68,7 @@ const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 const page = editorPage(browser, server.origin);
-const { evaluate, until, exists, centreOf, click } = page;
+const { evaluate, until, need, exists, centreOf, click } = page;
 const key = (k: Parameters<typeof press>[1], modifiers = 0) =>
   press(browser, k, modifiers);
 const settle = () =>
@@ -158,7 +158,7 @@ try {
     `${STORE}.getState().selection.join()`
   );
   await key(KEYS.Escape);
-  await until(
+  await need(
     '!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );
@@ -180,7 +180,7 @@ try {
   const shape = await centreOf('[role=toolbar] [data-shape=diamond]');
   const drop = await page.emptyPoint();
   await fingerDrag(shape, drop);
-  await until(`${STORE}.getState().doc.nodes.length > ${before.length}`, 3000);
+  await need(`${STORE}.getState().doc.nodes.length > ${before.length}`, 3000);
   const added = (await nodeIds()).find(id => !before.includes(id));
   const placed = added
     ? await page.nodeCentre(added)
@@ -206,7 +206,7 @@ try {
   );
   await browser.insertText('Note');
   await press(browser, KEYS.Enter);
-  await until(
+  await need(
     `${STORE}.getState().doc.nodes.some(n => n.label === 'Note')`,
     3000
   );
@@ -329,31 +329,31 @@ try {
   await click(await page.emptyPoint());
   const steps0 = await steps();
   await key(KEYS.K, MOD);
-  await until("document.activeElement?.dataset.slot === 'command-input'", 3000);
+  await need("document.activeElement?.dataset.slot === 'command-input'", 3000);
   await browser.insertText('undo');
   const paletteCode = await evaluate<number>(safariComposition('x'));
   await Bun.sleep(200);
   const paletteOpen = await exists('[data-slot=command-input]');
   await key(KEYS.Escape);
   // A closing dialog holds focus until it has faded out.
-  await until('!document.querySelector("[data-slot=dialog-content]")', 3000);
+  await need('!document.querySelector("[data-slot=dialog-content]")', 3000);
   await Bun.sleep(100);
 
   await focus(browser, '[data-action=more-shapes]');
   await key(KEYS.Enter);
-  await until("document.activeElement?.dataset.slot === 'shape-search'", 3000);
+  await need("document.activeElement?.dataset.slot === 'shape-search'", 3000);
   const shapes0 = (await nodeIds()).length;
   const searchCode = await evaluate<number>(safariComposition('clo'));
   await Bun.sleep(200);
   const searchOpen = await exists('[data-slot=shape-search]');
   const shapesAfter = (await nodeIds()).length;
   await key(KEYS.Escape);
-  await until('!document.querySelector("[data-slot=shape-search]")', 3000);
+  await need('!document.querySelector("[data-slot=shape-search]")', 3000);
 
   await page.select('ship');
   await focus(browser, '[data-slot=element-tree]');
   await key(F2);
-  await until('!!document.querySelector("[data-slot=rename]")', 3000);
+  await need('!!document.querySelector("[data-slot=rename]")', 3000);
   const renameCode = await evaluate<number>(safariComposition('n'));
   await Bun.sleep(200);
   const renameOpen = await exists('[data-slot=rename]');
@@ -395,7 +395,7 @@ try {
       await page.select(...select);
       if (what === 'export') {
         await click(await centreOf('[data-action=export]'));
-        await until('!!document.querySelector("[data-dialog=export]")', 3000);
+        await need('!!document.querySelector("[data-dialog=export]")', 3000);
       }
       // Each group, by a mark the page can find again after a change.
       const groups = await evaluate<string[]>(`(() => {
@@ -486,7 +486,7 @@ try {
   // The menu on empty canvas offers tidying and auto layout.
   await page.select();
   await page.rightClick(await page.emptyPoint());
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );
@@ -509,12 +509,12 @@ try {
   const chooseRow = async (on: string, row: string) => {
     await page.select();
     await page.rightClick(await page.nodeCentre(on));
-    await until(
+    await need(
       '!!document.querySelector("[data-slot=context-menu-content]")',
       3000
     );
     await click(await centreOf(`[data-slot=context-menu-content] ${row}`));
-    await until(
+    await need(
       '!document.querySelector("[data-slot=context-menu-content]")',
       3000
     );
@@ -539,7 +539,7 @@ try {
   await page.select(edge.id);
   await focus(browser, '.drawsmith-diagram');
   await key(KEYS.F10, 8);
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );
@@ -577,7 +577,7 @@ try {
   // The palette does not open while a label is typed into.
   await focus(browser, '.drawsmith-diagram');
   await key(KEYS.Enter);
-  await until('!!document.querySelector(".drawsmith-text-field")', 3000);
+  await need('!!document.querySelector(".drawsmith-text-field")', 3000);
   await key(KEYS.K, MOD);
   await Bun.sleep(300);
   const paletteOverField = await exists('[data-slot=command-input]');
@@ -652,7 +652,7 @@ try {
       unopened.push('the command palette');
     await add();
     await key(KEYS.Escape);
-    await until('!document.querySelector("[data-slot=dialog-content]")', 3000);
+    await need('!document.querySelector("[data-slot=dialog-content]")', 3000);
     await focus(browser, '[data-action=more-shapes]');
     await key(KEYS.Enter);
     if (
@@ -695,13 +695,13 @@ try {
       "document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().duration > 0).length";
     await click(await page.emptyPoint());
     await key(KEYS.K, MOD);
-    await until(
+    await need(
       "document.activeElement?.dataset.slot === 'command-input'",
       3000
     );
     const palette = await evaluate<number>(running);
     await key(KEYS.Escape);
-    await until('!document.querySelector("[data-slot=dialog-content]")', 3000);
+    await need('!document.querySelector("[data-slot=dialog-content]")', 3000);
     await Bun.sleep(400);
     await evaluate(
       `${SESSION}.perform({ type: 'command', name: 'autoLayout', args: { direction: 'TB' } })`

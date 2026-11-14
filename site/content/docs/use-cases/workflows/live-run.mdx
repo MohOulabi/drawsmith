@@ -1,0 +1,43 @@
+---
+title: Show a run live
+description: A run says what happens as plain events. The page turns each into marks, words on the drawn steps and lines that the theme styles, so the canvas and every picture show the run.
+packages: ['@drawsmith/core', '@drawsmith/react']
+runs: In the browser, whatever runs the workflow
+---
+
+Wherever a workflow runs, in the page, in a worker or on a server, it says what happens as events: a step started, finished by an output, was skipped or failed, and the run ended. The page needs nothing else to show the run. Press Run below, then change the seed for other choices at the conditions.
+
+<Example name='workflow-run' />
+
+## Events into marks
+
+A mark is a word on a drawn element. `marks.update` changes the marks of the elements named and nothing else is drawn again: no layout, no new scene. The example's `eventMarks` gives the marks for one event: a step `running`, then `done`, `failed` or `skipped`, and a line `flowing` while data passes along it, then `passed`.
+
+<Source file='examples/workflow/src/workflow/player.ts' from='export function eventMarks' to='  return marks;' />
+
+The player calls it for each event the runner is told:
+
+<Source file='examples/workflow/src/workflow/player.ts' from='const changes = eventMarks(event);' to='if (Object.keys(changes).length) marks.update(changes);' />
+
+In an editor the marks are the root's (`useMarks()`), and in a viewer a store of your own (`createMarks()`, given to `<Diagram marks>`).
+
+## How each state looks
+
+How a mark looks is part of the theme, in the words a document's own style uses: a colour, a fill, a text colour, a line width and a dash. The canvas and every picture draw it the same way:
+
+<Source file='examples/workflow/src/workflow/states.ts' from='export const RUN_MARKS' to='};' />
+
+The editor takes the theme as `createTheme({ marks: RUN_MARKS }, LINEWEIGHT_THEME)`. A card is told its step's mark as `state.mark` and shows it in a chip.
+
+## Motion
+
+Motion is not part of a style. A line with data passing along it moves its dash, from the page's own stylesheet, keyed on the stable attributes the engine writes, and holds still for a reader who prefers reduced motion, where the theme's dash is the still form:
+
+<Source file='site/app/docs/docs-pages.css' from='.workflow-builder' to='@media (prefers-reduced-motion: reduce)' />
+
+## What it does not do
+
+- Marks are never part of the document. A saved workflow holds no run.
+- An exported picture shows the marks it is given and no motion.
+
+Next: [Save, load and hand it on](/docs/use-cases/workflows/save-and-hand-off).

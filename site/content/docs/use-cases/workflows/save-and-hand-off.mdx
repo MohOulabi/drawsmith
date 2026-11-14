@@ -1,0 +1,33 @@
+---
+title: Save, load and hand it on
+description: The workflow is one JSON document. Save it, load it, send it to a server to run, or translate it into the format a real workflow engine reads.
+packages: ['@drawsmith/core']
+runs: Anywhere JSON goes
+---
+
+What the editor holds is the workflow: steps are nodes, lines are edges, and each step keeps its settings on itself. Saving it is saving one JSON document, and loading it is giving that document back. The ready-made editor's Open and Save, and [Save and load a document](/docs/packages/react-edit/save-and-load), cover the mechanics. This page is about what happens to the file next.
+
+## Load it safely
+
+A file from disk, a server or a model goes through `coerceDoc`, which repairs anything it can into a valid document and keeps what it does not know under `meta`, so a file from a newer release survives being opened and saved by an older one ([What stays stable](/docs/start/compatibility)). The example's command line runner reads a saved file this way:
+
+<Source file='examples/workflow/scripts/run.ts' from='const doc = coerceDoc(json).doc;' to='}).done;' />
+
+## Run it on a server and stream the state back
+
+Send the file to your server, run it there with the runner and real handlers, or with your engine, and send each event back to the page as it happens. The events are plain JSON, and the page turns each into marks as it does for its own runs ([Show a run live](/docs/use-cases/workflows/live-run)). Above, `onEvent` prints each event. On a server it would send it down a socket or a stream instead.
+
+## Translate it for a workflow engine
+
+If you already run an engine, translate the document into what it reads and let it run. The example writes the workflow as a plain state machine, in the shape engines such as XState take, with no dependency on any of them: each step a state, each output an event, each line a transition, and an end a final state.
+
+<Source file='examples/workflow/src/workflow/to-machine.ts' from='export function toMachine' to='  const states:' />
+
+A loop in the drawing is a loop in the machine and needs nothing more. The same pattern serves any engine: read the graph, write its format. To offer the translation as a download, give the ready-made editor an exporter of your own beside its JSON, Mermaid and SVG ([Export](/docs/packages/export)).
+
+## What it does not do
+
+- The library does not run workflows in production. Retries, saving a run so it survives a restart, schedules, secrets and time limits are an engine's work.
+- The translation is one way. A machine written by an engine is not read back into a drawing.
+
+The whole example is on GitHub: [examples/workflow](https://github.com/MohOulabi/drawsmith/tree/main/examples/workflow).

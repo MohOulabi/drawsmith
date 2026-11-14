@@ -1,0 +1,15 @@
+---
+title: PNG on a server
+description: renderDiagramPng draws Mermaid or a document straight to PNG bytes with resvg and the bundled fonts, in Node and Bun. It never throws.
+packages: ['@drawsmith/export']
+runs: Node and Bun servers, build steps and command line tools
+---
+
+<Source file='site/examples/png-on-server.ts' />
+
+- `renderDiagramPng(source, options)` from `@drawsmith/export/node` takes what `renderDiagram` takes and gives `ok` with `png`, its size in pixels and in diagram units, the document and the warnings, or `unsupported`, `empty` or `error`. A picture over the size limit comes back as `error` with the reason.
+- `renderPng(svg, options)` draws an SVG you already have and gives `{ png, width, height }`.
+- resvg's native binding is loaded the first time it draws, not when imported.
+- The same SVG and options give the same PNG bytes on one machine, in Node and in Bun.
+
+The bundled fonts ship in the package, and `bundledFontFiles()` gives their paths.

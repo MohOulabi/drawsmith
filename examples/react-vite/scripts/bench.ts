@@ -30,16 +30,12 @@ import {
 } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
-import { Cdp, findChrome } from './chrome.ts';
+import { Cdp, findChrome } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 
 const HERE = join(import.meta.dir, '..');
 const ROOT = join(HERE, '../..');
 const CACHE = join(tmpdir(), 'drawsmith-bench');
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const RUNS = Number(argument('runs') ?? 3);
 const CHAIN_RUNS = Number(argument('chain-runs') ?? 2);

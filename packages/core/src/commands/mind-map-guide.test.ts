@@ -11,7 +11,9 @@ import { addChild, moveUnder } from './tree';
 /* The code on the mind maps guide, read from the page and run, so the
    page says only what works. */
 
-const PAGE = readText(here('../../../../docs/guides/mind-maps.md'));
+const PAGE = readText(
+  here('../../../../site/content/docs/packages/core/mind-maps.mdx')
+);
 
 /** The fenced blocks of the page in `language`, in order. */
 function blocks(language: string): string[] {

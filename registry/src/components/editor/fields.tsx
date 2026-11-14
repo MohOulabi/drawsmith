@@ -5,6 +5,13 @@ import { MIXED, type Mixed, useDiagramStore } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
 import { useEditorLabels } from '@/components/editor/labels';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 /*
@@ -401,5 +408,78 @@ export function InspectorSection({
       ) : null}
       {children}
     </section>
+  );
+}
+
+/** The value a select shows for a field left to the theme. */
+const DEFAULT = 'default';
+
+/** A choice from a list, as the inspector draws it: its name above, the
+ *  list below; the theme's default first when `byDefault` is given. */
+export function ChoiceField<T extends string | number>({
+  label,
+  field,
+  value,
+  options,
+  onChange,
+  byDefault,
+  className,
+}: {
+  label: string;
+  field: string;
+  value: T | null | Mixed | undefined;
+  options: readonly { value: T; label: string; picture?: React.ReactNode }[];
+  onChange(value: T | null): void;
+  byDefault?: string;
+  className?: string;
+}): React.JSX.Element {
+  const words = useEditorLabels();
+  const id = React.useId();
+  const current =
+    value === MIXED || value === undefined
+      ? undefined
+      : value === null
+        ? byDefault === undefined
+          ? undefined
+          : DEFAULT
+        : String(value);
+  return (
+    <div
+      data-slot='inspector-field'
+      data-field={field}
+      data-mixed={value === MIXED ? '' : undefined}
+      className={cn('grid min-w-0 gap-1', className)}
+    >
+      <span id={id} className='text-meta leading-snug text-ink-soft'>
+        {label}
+      </span>
+      <Select
+        {...(current === undefined ? { value: '' } : { value: current })}
+        onValueChange={next => {
+          if (next === DEFAULT) onChange(null);
+          else {
+            const found = options.find(o => String(o.value) === next);
+            if (found) onChange(found.value);
+          }
+        }}
+      >
+        <SelectTrigger aria-labelledby={id}>
+          <SelectValue placeholder={value === MIXED ? words.mixed : ''} />
+        </SelectTrigger>
+        <SelectContent>
+          {byDefault !== undefined ? (
+            <SelectItem value={DEFAULT}>{byDefault}</SelectItem>
+          ) : null}
+          {options.map(o => (
+            <SelectItem key={String(o.value)} value={String(o.value)}>
+              <span className='flex items-center gap-2'>
+                {o.picture}
+                {o.label}
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

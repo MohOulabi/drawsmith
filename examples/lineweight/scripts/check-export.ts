@@ -31,9 +31,9 @@
 //   bun scripts/check-export.ts --engine webkit
 
 import { mkdirSync, mkdtempSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   type Driver,
   ENGINE_NAME,
@@ -42,14 +42,23 @@ import {
   openBrowser,
   type Point,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+} from '@drawsmith/checks/page-checks';
+import type { DiagramDoc } from '@drawsmith/core';
+import { toMermaid } from '@drawsmith/core/mermaid/write';
+import { DEFAULT_LABELS } from '@drawsmith/react/edit';
+import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
+import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
+import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
 import { editorPage, SESSION, STORE } from './editor-page.ts';
-import { js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -70,11 +79,6 @@ const SLACK = 2;
  *  dark colours may be from the one a dark canvas exports. */
 const SAME_PICTURE = 2;
 
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
 if (absent) {
@@ -84,10 +88,6 @@ if (absent) {
 const pictures =
   argument('pictures') ?? mkdtempSync(join(tmpdir(), 'lineweight-export-'));
 mkdirSync(pictures, { recursive: true });
-
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 
 const DIST = buildExample(HERE);
 const server = serveFolder(DIST);
@@ -103,7 +103,7 @@ const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 const page = editorPage(browser, server.origin);
-const { evaluate, until, centreOf, click } = page;
+const { evaluate, until, need, centreOf, click } = page;
 
 // Every file the dialog saves, caught at its link: the link's name and the
 // blob behind its address are noted and the file is never written. Every
@@ -221,7 +221,7 @@ const settle = () =>
 async function loadRow(query: string): Promise<boolean> {
   const ok = await page.load(query);
   await evaluate(`${STORE}.load(${js(ROW)})`);
-  await until(`${SESSION}.getGeometry()?.nodes.length === 3`, 10_000);
+  await need(`${SESSION}.getGeometry()?.nodes.length === 3`, 10_000);
   await settle();
   return ok;
 }
@@ -229,9 +229,18 @@ async function loadRow(query: string): Promise<boolean> {
 async function loadHosted(query: string): Promise<boolean> {
   const ok = await page.load(query);
   await evaluate(`${STORE}.load(${js(HOSTED)})`);
-  await until(`${SESSION}.getGeometry()?.nodes.length === 4`, 10_000);
+  await need(`${SESSION}.getGeometry()?.nodes.length === 4`, 10_000);
   await settle();
   return ok;
+}
+
+/** What Mermaid's writer says of `doc` beyond what it loses of a host's
+ *  shapes, which the dialog lists after its own lines as the writer says
+ *  it. */
+function writerWarnings(doc: object): string[] {
+  return toMermaid(doc as DiagramDoc)
+    .warnings.filter(w => !w.hostShape)
+    .map(w => w.message);
 }
 
 /** What the dialog lists as what the chosen format will not keep, its
@@ -324,7 +333,7 @@ async function arrow(
 async function save(): Promise<number> {
   const before = await evaluate<number>('window.__saved.length');
   await click(await centreOf(DOWNLOAD));
-  await until(`window.__saved.length > ${before}`, 10_000);
+  await need(`window.__saved.length > ${before}`, 10_000);
   return before;
 }
 
@@ -858,10 +867,7 @@ try {
 
   // axe with the dialog open, the ground left out.
   await pick('background', 'clear');
-  await browser.evaluate(AXE);
-  const violations = await evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-  );
+  const violations = (await axeViolations(browser)).map(describeViolation);
   check(
     'axe finds no violations with the dialog open on a PNG',
     violations.length === 0,
@@ -960,7 +966,7 @@ try {
         edges: [],
       })})`
     );
-    await until(`${SESSION}.getGeometry()?.nodes.length === 2`, 10_000);
+    await need(`${SESSION}.getGeometry()?.nodes.length === 2`, 10_000);
     await settle();
     await openDialog();
     await made();
@@ -1015,20 +1021,36 @@ try {
     );
     await shoot(`dialog-mermaid-lost-${tag.toLowerCase()}`);
     const items = lost?.items ?? [];
-    // One line for each kind of loss over every host shape: here the
-    // three nodes drawn as the stand-in, and the two whose settings go.
-    const words =
+    // One line for each kind of loss over every host shape, in the
+    // dialog's words: here the three nodes drawn as the stand-in, and the
+    // two whose settings go; then the writer's own warning that positions
+    // are left out, as it words it. The Arabic count is read as the page
+    // writes its digits, which this runtime may write otherwise.
+    const [words, engine] =
       tag === 'Arabic'
-        ? /^تُرسم \S+ عقد أشكالًا بسيطة: شكل مخصص على هيئة شكل كبسولة\.$/.test(
-            items[0] ?? ''
-          ) && items[1] === 'لا تُحفظ إعدادات عقدتين.'
-        : items[0] ===
-            '3 nodes are drawn as plain shapes: Service as Stadium.' &&
-          items[1] === 'Settings on 2 nodes are not carried.';
+        ? [EDITOR_LABELS_AR, EDITOR_AR]
+        : [EDITOR_LABELS, DEFAULT_LABELS];
+    const shapeLine = words.exportLostShape({
+      count: 3,
+      shapes: 1,
+      groups: [
+        {
+          standIn: engine.shape('stadium'),
+          shapes: [engine.shape('custom:service')],
+        },
+      ],
+    });
+    const sameShapeLine =
+      tag === 'Arabic'
+        ? shapeLine.replace(/\S+(?= عقد )/, '') ===
+          (items[0] ?? '').replace(/\S+(?= عقد )/, '')
+        : items[0] === shapeLine;
     check(
-      `${tag}: Mermaid lists, before the download, in one line each, that the host's three nodes are drawn as their stand-in and two lose their settings, then the writer's other warnings, and the text carries the shape as a class`,
+      `${tag}: Mermaid lists, before the download, in one line each, that the host's three nodes are drawn as their stand-in and two lose their settings, then the writer's warning that positions are left out, and the text carries the shape as a class`,
       lost?.grade === 'nearest' &&
-        words &&
+        sameShapeLine &&
+        items[1] === words.exportLostSettings(2) &&
+        items[2] === writerWarnings(HOSTED)[0] &&
         items.length === 3 &&
         /\n {2}api\(\[API\]\)\n/.test(text) &&
         text.includes('class api,queue,worker drawsmith-custom-service'),
@@ -1050,8 +1072,8 @@ try {
   await chooseFormat('mermaid');
   const plain = await lostList();
   check(
-    'a diagram with no host shape lists no host shape for Mermaid',
-    !(plain?.items ?? []).some(i => i.includes('of the shape')),
+    "a diagram with no host shape lists only the writer's own warnings for Mermaid",
+    JSON.stringify(plain?.items ?? []) === JSON.stringify(writerWarnings(ROW)),
     JSON.stringify(plain)
   );
   await closeDialog();
@@ -1070,17 +1092,16 @@ try {
   const mirrored = await chosen('scale');
   const arFacts = await facts();
   await shoot('dialog-png-selection-ar');
-  await browser.evaluate(AXE);
-  const arViolations = await evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
-  );
+  const arViolations = (await axeViolations(browser)).map(describeViolation);
   check(
     'in Arabic the dialog reads right to left in its own words, Left moves to the next choice, and axe finds nothing',
     arabic.dir === 'rtl' &&
-      arabic.words.includes('الخلفية') &&
-      arabic.words.includes('شفافة') &&
+      arabic.words.includes(EDITOR_LABELS_AR.exportBackground) &&
+      arabic.words.includes(EDITOR_LABELS_AR.backgroundClear) &&
       mirrored === '3' &&
-      /بكسل/.test(arFacts) &&
+      arFacts.includes(
+        EDITOR_LABELS_AR.exportPixels(1, 1).split(' ').pop() ?? ''
+      ) &&
       arViolations.length === 0,
     `${JSON.stringify(arabic)}, ${mirrored}, "${arFacts}", ${arViolations.join('; ')}`
   );

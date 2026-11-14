@@ -1,0 +1,16 @@
+---
+title: layout
+description: Lays each document out and writes each node's place into it in whole units, changing nothing else in the file, so moved nodes show in a review.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+```sh
+drawsmith layout 'docs/**/*.drawsmith.json' --write
+```
+
+- A document whose nodes all have places is left as it is. When only some do, those stay and the others are placed beside their neighbours. `--fresh` lays every node out again, and still writes only places.
+- Sequence diagrams and mind maps are laid out the same way every time, so no places are written for them.
+- Running it again on its own output changes nothing.
+
+<ReadmeTable file='packages/cli/README.md' after='### `drawsmith layout <files...>`' />

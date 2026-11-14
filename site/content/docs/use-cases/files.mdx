@@ -1,0 +1,46 @@
+---
+title: Open Mermaid and draw.io files, and write Mermaid back
+description: Read Mermaid and draw.io files into documents with every warning said, draw and edit them, and write Mermaid back, from code, in the editor or on the command line.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+## What you get
+
+Mermaid text read into a document and written back, with what does not survive the trip named in warnings, never dropped in silence:
+
+<Example name='mermaid-round-trip' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/core
+```
+
+To show or edit what you read, add `@drawsmith/react` ([Show a diagram in a React app](/docs/use-cases/react-app)).
+
+## Steps
+
+**1. Read Mermaid.** `fromMermaid(text)` from `@drawsmith/core/mermaid` returns `ok` with a valid document and its warnings, `unsupported` with the type, or `empty`, and never throws. In a page, `loadMermaid` from `@drawsmith/core/mermaid/load` gives the same as a promise and loads one reader per type.
+
+**2. Read a draw.io file.** `fromDrawio(text)` from `@drawsmith/core/drawio` reads a `.drawio` file, compressed or not, with every node placed:
+
+<Source file='packages/core/src/drawio/docs.test.ts' from='// docs:from-code' to='// docs:end' />
+
+**3. Write Mermaid back.** `toMermaid(doc)` from `@drawsmith/core/mermaid/write` writes a document as Mermaid, with a warning for each kind of thing Mermaid cannot hold.
+
+## Make it yours
+
+- **What each Mermaid type reads, and what does not round trip** ([Mermaid in and out](/docs/packages/core/mermaid)).
+- **What each draw.io shape, arrow and line style becomes** ([draw.io files](/docs/packages/core/drawio)).
+- **In the editor.** The ready-made editor's import dialog opens both, and a paste of either on the canvas adds it beside the diagram ([The import dialog](/docs/packages/editor/exporters#importing)).
+- **On the command line.** `drawsmith convert` turns files into documents and back ([convert](/docs/packages/cli/convert)).
+
+## Reference used
+
+- [Warning codes for reading and writing Mermaid, and for draw.io](/docs/packages/core/warnings)
+- [The document format](/docs/packages/core/format)
+
+## Examples
+
+Live above. The [React and Vite example](https://github.com/MohOulabi/drawsmith/tree/main/examples/react-vite) on GitHub reads every Mermaid type it holds as you type.

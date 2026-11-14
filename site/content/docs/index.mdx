@@ -20,8 +20,8 @@ flowchart TB
   hooks --> engine[The engine, @drawsmith/core]
 ```
 
-1. **The ready-made editor.** A whole editor with a toolbar, a tool rail, an inspector, an element list, a history, a minimap, menus and import and export. It is built in Lineweight, Drawsmith's design system, and served as a [shadcn](https://ui.shadcn.com) registry. You copy it into your project and own its code from then on. [Let people edit it](/docs/start/editing) shows it working.
-2. **The components.** `Diagram` shows a diagram with pan, zoom and the keyboard. `EditorRoot` and `Canvas` make an editing surface, and you build the controls around it from the hooks. [Show it in React](/docs/start/react) starts here.
+1. **The ready-made editor.** A whole editor with a toolbar, a tool rail, an inspector, an element list, a history, a minimap, menus and import and export. It is built in Lineweight, Drawsmith's design system, and served as a [shadcn](https://ui.shadcn.com) registry. You copy it into your project and own its code from then on. [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor) shows it working.
+2. **The components.** `Diagram` shows a diagram with pan, zoom and the keyboard. `EditorRoot` and `Canvas` make an editing surface, and you build the controls around it from the hooks. [Show a diagram in a React app](/docs/use-cases/react-app) starts here.
 3. **The hooks and functions alone.** `useDiagramScene` gives the drawing as plain records for a component of your own. `renderDiagram` gives an SVG string with no browser at all. Every hook the editor uses is public, so a toolbar of yours does what the ready-made one does.
 
 ## How a diagram is drawn
@@ -40,8 +40,30 @@ flowchart LR
 
 Layout runs in a Web Worker in a browser and in the same thread on a server. Colours are CSS variables, so one drawing follows a page between light and dark. The diagrams on this site are drawn by the product, from the Mermaid in each page, when the site is built.
 
-## Where to go next
+## Which package does what
 
-- [Install](/docs/start/install) the packages.
-- [Draw your first diagram](/docs/start/first-diagram), on a server or in a script.
-- See what [stays stable](/docs/reference/compatibility) while the packages are before version 1, and what is [coming](/docs/coming-soon).
+| Package | What it does |
+| --- | --- |
+| [@drawsmith/core](/docs/packages/core) | The engine: the document, Mermaid and draw.io, layout, routing, themes and the SVG string. No React and no DOM. |
+| [@drawsmith/react](/docs/packages/react) | `Diagram`, the viewer, and drawing on a React server. |
+| [@drawsmith/react/edit](/docs/packages/react-edit) | The editing surface and the hooks every control is built from. |
+| [The ready-made editor](/docs/packages/editor) | A whole editor, copied into your project from a registry. |
+| [@drawsmith/export](/docs/packages/export) | PNG in a page, on a server and at the edge. |
+| [@drawsmith/markdown](/docs/packages/markdown) | Mermaid fences drawn when a docs site is built. |
+| [@drawsmith/cli](/docs/packages/cli) | The `drawsmith` command, for build steps and CI. |
+| [@drawsmith/icons](/docs/packages/icons) | Icons as plain data. |
+
+## I want to
+
+| I want to | Go to |
+| --- | --- |
+| Show a diagram in a React app | [Show a diagram in a React app](/docs/use-cases/react-app) |
+| Draw what a model writes, as it streams | [Draw what a model writes](/docs/use-cases/from-a-model) |
+| Draw on a server or in a build step | [Draw on a server or in a build step](/docs/use-cases/on-a-server) |
+| Give people a whole editor | [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor) |
+| Build an editor with controls of my own | [Build your own editor from the hooks](/docs/use-cases/own-editor) |
+| Build a workflow builder | [Build a workflow builder](/docs/use-cases/workflows) |
+| Export SVG or PNG | [Export pictures](/docs/use-cases/export-pictures) |
+| See every use case | [Use cases](/docs/use-cases) |
+
+To begin, [install](/docs/start/install) the packages and [draw your first diagram](/docs/start/first-diagram). [What stays stable](/docs/start/compatibility) says what you can rely on while the packages are before version 1.

@@ -1,0 +1,43 @@
+---
+title: '@drawsmith/core'
+description: The engine. The document, Mermaid and draw.io in and out, layout, routing, themes and the SVG string, with no React and no DOM, so it runs in a browser, in Node, in Bun and in a worker.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+Everything that reads, lays out, draws and changes a diagram lives here. The other packages are built on it: the viewer and the editor in React, export, Markdown and the command line. The same input gives the same SVG in every runtime.
+
+## When you need it
+
+- Always, beside any other package: it holds the stylesheets every drawing page loads, `theme.css` and `fonts.css`.
+- On its own, to draw an SVG string on a server or in a script, to read or write Mermaid, to check a document from a model, or to change a document from code with commands and a store.
+
+You do not need it on its own to show a diagram in React. Install it beside `@drawsmith/react`.
+
+```npm
+npm install @drawsmith/core
+```
+
+## Entry points
+
+Each entry is its own import, so a page bundles only what it uses. The heavy parts, the layout engine, the Mermaid readers, routing, are loaded on demand by the entries that need them.
+
+<EntryTable entries={['@drawsmith/core', '@drawsmith/core/edit', '@drawsmith/core/validate', '@drawsmith/core/mermaid', '@drawsmith/core/mermaid/load', '@drawsmith/core/mermaid/write', '@drawsmith/core/drawio', '@drawsmith/core/svg', '@drawsmith/core/svg/selection', '@drawsmith/core/render', '@drawsmith/core/layout', '@drawsmith/core/routing', '@drawsmith/core/graph', '@drawsmith/core/diagram-index', '@drawsmith/core/font-set', '@drawsmith/core/text', '@drawsmith/core/theme.css', '@drawsmith/core/fonts.css', '@drawsmith/core/schema.json', '@drawsmith/core/ops.schema.json']} />
+
+## How a diagram is drawn
+
+Each step is a plain function of the one before, and what passes between them is plain JSON, so it crosses a worker and compares byte for byte.
+
+```mermaid title="From text to a picture"
+flowchart LR
+  text[Mermaid text] -->|fromMermaid| doc[Document]
+  json[JSON] -->|coerceDoc| doc
+  doc -->|measure| sizes[Sizes]
+  sizes -->|layoutDoc| geometry[Geometry]
+  geometry -->|buildScene| scene[Scene]
+  scene -->|renderSvg| svg[SVG]
+```
+
+## Use cases that use it
+
+Every one of them. It is most of the work in [Draw on a server or in a build step](/docs/use-cases/on-a-server), [Open Mermaid and draw.io files](/docs/use-cases/files), [Draw what a model writes](/docs/use-cases/from-a-model) and [Shapes and nodes of your own](/docs/use-cases/own-shapes).

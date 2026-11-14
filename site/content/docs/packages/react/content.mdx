@@ -1,0 +1,20 @@
+---
+title: Content of your own
+description: renderNode gives React content for a node's box, renderEdgeLabel for a line's label, and the shape stays the engine's, for lines, clicks and pictures.
+packages: ['@drawsmith/react']
+runs: In the browser
+---
+
+<Example name='node-cards' />
+
+- `renderNode(node, state)` is called while the view renders, not as a component, so it calls no hooks itself. The components it returns may. Return `undefined` to draw a node as usual.
+- `state` gives the box's `width` and `height`, `selected` and `hovered` in an editor, the `colorMode` and the `mark`.
+- It is called again only when its element, its box, its state or the theme changes, and only for what is in sight.
+- The content is HTML in a layer above the drawing, moved with the view, and takes no pointer: a press goes to the node beneath. An element marked `data-drawsmith-own-input` takes its own pointer and keys.
+- `renderEdgeLabel`, `renderEndLabel` and `renderFrameTitle` do the same for a line's labels and a frame's title.
+- `nodeSize` sizes nodes the document gives no size, since layout runs before anything is on the page.
+
+## What it does not do
+
+- A server, an SVG string and every export draw such nodes with their plain shape and label. Give the shape parts that draw what a picture needs, as the [workflow builder's steps](/docs/use-cases/workflows/steps) do.
+- A backdrop is never given content, since HTML above the drawing would hide the lines over it.

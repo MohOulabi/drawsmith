@@ -1,4 +1,7 @@
 import type { ComponentType } from 'react';
+import { DescribeDoc } from './describe-doc';
+import { MermaidRoundTrip } from './mermaid-round-trip';
+import { ModelOutput } from './model-output';
 import { ServerDrawn } from './server-diagram';
 import { NoScript } from './static-diagram';
 
@@ -83,6 +86,192 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     files: ['whole-editor.tsx'],
     doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'selection-note': {
+    title: 'A note above the selection',
+    live: true,
+    files: ['selection-note.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'floating-editor': {
+    title: 'The editor with its floating parts',
+    live: true,
+    files: ['floating-editor.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'connected-copy': {
+    title: 'The connected copy, turned on',
+    live: true,
+    files: ['connected-copy.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'port-click-picker': {
+    title: 'A picker on a connection point',
+    live: true,
+    files: ['port-click-picker.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'new-node-request': {
+    title: 'Answering a line and a double click',
+    live: true,
+    files: ['new-node-request.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'workflow-builder': {
+    title: 'The workflow builder',
+    live: true,
+    files: ['workflow-builder.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-steps': {
+    title: 'Steps of your own, with cards',
+    live: true,
+    files: ['workflow-steps.tsx', 'workflow-setup.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-rules': {
+    title: 'Connections and problems',
+    live: true,
+    files: ['workflow-rules.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-settings': {
+    title: 'A step’s settings in the inspector',
+    live: true,
+    files: ['workflow-settings.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-adding': {
+    title: 'Adding and deleting steps',
+    live: true,
+    files: ['workflow-adding.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-graph': {
+    title: 'The drawing read as a graph',
+    live: true,
+    files: ['workflow-graph.tsx'],
+    runs: 'in the browser',
+  },
+  'workflow-run': {
+    title: 'A run on the drawing',
+    live: true,
+    files: ['workflow-run.tsx'],
+    runs: 'in the browser',
+  },
+  'brand-theme': {
+    title: 'A theme of a brand’s own',
+    live: true,
+    files: ['brand-theme.tsx'],
+    runs: 'in the browser',
+  },
+  'layout-switch': {
+    title: 'One document, three layouts',
+    live: true,
+    files: ['layout-switch.tsx'],
+    runs: 'in the browser',
+  },
+  lines: {
+    title: 'Lines of every kind',
+    live: true,
+    files: ['lines.tsx'],
+    doc: 'lines.drawsmith.json',
+    runs: 'in the browser',
+  },
+  'own-shape': {
+    title: 'A shape of your own',
+    live: true,
+    files: ['own-shape.tsx'],
+    runs: 'in the browser',
+  },
+  'own-editor': {
+    title: 'An editor from the hooks',
+    live: true,
+    files: ['own-editor.tsx'],
+    runs: 'in the browser',
+  },
+  'editor-arabic': {
+    title: 'The editor in Arabic',
+    live: true,
+    files: ['editor-arabic.tsx'],
+    runs: 'in the browser',
+  },
+  'editor-regions': {
+    title: 'Regions of your own',
+    live: true,
+    files: ['editor-regions.tsx'],
+    runs: 'in the browser',
+  },
+  'png-in-page': {
+    title: 'A PNG made in the page',
+    live: true,
+    files: ['png-in-page.tsx'],
+    runs: 'in the browser',
+  },
+  'model-output': {
+    title: 'A model’s document, checked and repaired',
+    component: ModelOutput,
+    files: ['model-output.tsx'],
+    runs: 'when the page is built',
+  },
+  'mermaid-round-trip': {
+    title: 'Mermaid read and written back',
+    component: MermaidRoundTrip,
+    files: ['mermaid-round-trip.tsx'],
+    runs: 'when the page is built',
+  },
+  'describe-doc': {
+    title: 'A diagram in words',
+    component: DescribeDoc,
+    files: ['describe-doc.tsx'],
+    runs: 'when the page is built',
+  },
+  'node-cards': {
+    title: 'Nodes drawn as cards of your own',
+    live: true,
+    files: ['node-cards.tsx'],
+    runs: 'in the browser',
+  },
+  'context-menu': {
+    title: 'A context menu of your own',
+    live: true,
+    files: ['context-menu.tsx'],
+    runs: 'in the browser',
+  },
+  autosave: {
+    title: 'A document kept and saved by the page',
+    live: true,
+    files: ['autosave.tsx'],
+    runs: 'in the browser',
+  },
+  'own-shortcuts': {
+    title: 'Keys of your own',
+    live: true,
+    files: ['own-shortcuts.tsx'],
+    runs: 'in the browser',
+  },
+  'own-labels': {
+    title: 'The editor’s words, your own',
+    live: true,
+    files: ['own-labels.tsx'],
+    runs: 'in the browser',
+  },
+  'icon-nodes': {
+    title: 'Nodes with icons',
+    live: true,
+    files: ['icon-nodes.tsx'],
+    runs: 'in the browser',
+  },
+  'editor-png': {
+    title: 'PNG in the export dialog',
+    live: true,
+    files: ['editor-png.tsx'],
     runs: 'in the browser',
   },
 };

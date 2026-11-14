@@ -1,0 +1,25 @@
+{
+  "name": "@drawsmith/checks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the browser checks of the examples and the site share: the driver for Chrome and Playwright's WebKit build, how a check says what it found, waits that fail by name, frame timing, events a page makes itself, and the helpers of the registry's pages.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "run-checks": "./src/run.ts"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "axe-core": "^4.14.0",
+    "playwright-core": "1.48.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^5.9.3"
+  }
+}

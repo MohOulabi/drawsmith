@@ -45,15 +45,23 @@ async function tabsFor(files: string[], doc?: string): Promise<CodeTab[]> {
       ),
     });
   }
+  // One component file is the "React" tab. Several are told apart by
+  // their file names, since a tab is chosen by its name.
+  const components = files.filter(file => file.endsWith('.tsx')).length;
   for (const file of files)
     tabs.push({
-      name: file.endsWith('.tsx') ? 'React' : file,
+      name: file.endsWith('.tsx') && components === 1 ? 'React' : file,
       block: await highlightCode(
         readFileSync(join(HERE, file), 'utf8'),
         languageOf(file),
         file
       ),
     });
+  const names = new Set(tabs.map(tab => tab.name));
+  if (names.size !== tabs.length)
+    throw new Error(
+      `two tabs of one example share a name: ${files.join(', ')}`
+    );
   return tabs;
 }
 

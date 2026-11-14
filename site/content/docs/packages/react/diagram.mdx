@@ -1,0 +1,33 @@
+---
+title: Diagram
+description: The viewer. It reads Mermaid or a document, lays it out in a worker and draws it, with pan, zoom, a keyboard walk and a description, sized like an image or to the box you give it.
+packages: ['@drawsmith/react']
+runs: In the browser, with its first picture from the server when you have one
+---
+
+`Diagram` is the hook `useDiagramScene`, the drawing and a viewport put together. Its first render is a still picture fitted by its viewBox, the same on a server and in the browser, and the viewport takes over before the first paint.
+
+<Example name='first-diagram' />
+
+## Sizing
+
+Without a height from the page it sizes itself like a responsive image, never larger than its natural size. Give it a height with `className` or `style` and it fits the drawing inside.
+
+## Pan and zoom
+
+A two finger swipe pans, a pinch or Ctrl with the wheel zooms about the pointer, and a drag pans once it has moved a few pixels, so a click on a node stays a click. Embedded in a page it never takes a scroll it cannot use, so the page keeps scrolling. A `ref` gives `fit`, `zoomIn`, `zoomOut`, `zoomTo`, `reset`, `getViewport`, `focusNode` and `relayout`.
+
+## Clicks
+
+`onNodeClick` and `onEdgeClick` are called with the id and the document's element, by a click, a tap, or Enter on the node the keyboard reached.
+
+## States
+
+Bad input never throws. `renderLoading`, `renderUnsupported`, `renderEmpty` and `renderError` replace the quiet default states. A slow first drawing says which step it is on after half a second ("Laying out 2,000 nodes…").
+
+## What it does not do
+
+- It edits nothing and ships no editing code ([@drawsmith/react/edit](/docs/packages/react-edit)).
+- Floating parts placed by an element work in the editor only.
+
+Every prop is in [Components](/docs/packages/react/components#props-diagram).

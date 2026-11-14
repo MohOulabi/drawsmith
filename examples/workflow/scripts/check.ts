@@ -29,21 +29,9 @@
 //   bun scripts/check.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DiagramDoc } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
-import {
-  contrastProblems,
-  focus as focusIn,
-  js,
-  KEYS,
-  KNOWN_IN_WEBKIT,
-  press as pressIn,
-  ringOfFocused,
-  TAB_WALK,
-} from '../../lineweight/scripts/page-checks.ts';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   ALT,
   CTRL,
@@ -55,16 +43,25 @@ import {
   openBrowser,
   type Point,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
-import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import {
   buildExample,
+  needOf,
   WAIT_MS,
   waitInPage,
-} from '../../react-vite/scripts/chrome.ts';
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
+import {
+  contrastProblems,
+  focus as focusIn,
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press as pressIn,
+  ringOfFocused,
+  TAB_WALK,
+} from '@drawsmith/checks/page-checks';
 import {
   comparePictures,
   describeCompared,
@@ -74,14 +71,13 @@ import {
   pageImagePng,
   pngIntoPage,
   svgIntoPage,
-} from '../../react-vite/scripts/pictures.ts';
-import {
-  createPace,
-  FRAME_START,
-  holdFrames,
-} from '../../react-vite/scripts/timing.ts';
+} from '@drawsmith/checks/pictures';
+import { createPace, FRAME_START, holdFrames } from '@drawsmith/checks/timing';
+import type { DiagramDoc } from '@drawsmith/core';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import { WORDS } from '../src/words.ts';
 import { KIND_GLYPHS } from '../src/workflow/glyphs.ts';
+import { STEP_SIZE } from '../src/workflow/kinds.ts';
 import { runWorkflow } from '../src/workflow/run.ts';
 import { logLines, START_LINE } from '../src/workflow/run-log.ts';
 import { createSimClock, simulatedHandlers } from '../src/workflow/simulate.ts';
@@ -90,11 +86,6 @@ import { RUN_MARKS } from '../src/workflow/states.ts';
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
 const HEIGHT = 900;
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -121,6 +112,7 @@ const stopWatchdog = startWatchdog('workflow check', async () => {
 const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
+const need = needOf(until);
 
 {
   const unit = Bun.spawnSync(['bun', 'run', 'test'], { cwd: HERE });
@@ -136,10 +128,6 @@ const until = waitInPage(e => browser.evaluate(e));
 }
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 await browser.addInitScript(FRAME_START);
-
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 
 const evaluate = <T>(source: string): Promise<T> => browser.evaluate<T>(source);
 const press = (key: Parameters<typeof pressIn>[1], modifiers = 0) =>
@@ -392,10 +380,7 @@ try {
         root.dir === (state.rtl ? 'rtl' : 'ltr'),
       JSON.stringify(root)
     );
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 2).map(n => n.target.join(' ')).join(' | ')))"
-    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
     check(
       `${state.name}: axe finds no violations`,
       violations.length === 0,
@@ -433,7 +418,7 @@ try {
     await evaluate(`${SESSION}.viewport.fit()`);
     await setSeed(3);
     await click(await centre('[data-run=start]'));
-    await until(
+    await need(
       `!!document.querySelector('.drawsmith-node[data-drawsmith-mark~=running]') && !!document.querySelector('.drawsmith-node[data-drawsmith-mark~=done]')`,
       5000
     );
@@ -804,7 +789,7 @@ try {
       HTMLAnchorElement.prototype.click = function () {};
     })()`);
     await click(await centre('[data-action=save]'));
-    await until('window.__saved !== null', 3000);
+    await need('window.__saved !== null', 3000);
     const saved = await evaluate<string>('window.__saved');
     const before = await doc();
     await evaluate(`${STORE}.apply([{ op: 'remove', id: 'restock' }])`);
@@ -828,7 +813,7 @@ try {
     // Auto layout from the bar moves the steps and keeps them apart.
     const places = JSON.stringify((await doc()).nodes.map(n => [n.x, n.y]));
     await click(await centre('[data-action=auto-layout]'));
-    await until(`!${SESSION}.isBusy()`, 10_000);
+    await need(`!${SESSION}.isBusy()`, 10_000);
     await Bun.sleep(300);
     check(
       `${tag}: Auto layout lays the workflow out again`,
@@ -861,7 +846,7 @@ try {
     await load(state.query);
     const errorsBefore = browser.errors.length;
     const PICKER = '[data-slot=node-picker]';
-    const size = { w: 216, h: 92 };
+    const size = STEP_SIZE;
     const flip = state.rtl ? -1 : 1;
     await evaluate(
       `${STORE}.load(${JSON.stringify({
@@ -891,7 +876,7 @@ try {
         ],
       })})`
     );
-    await until(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
+    await need(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
     await evaluate(`(() => {
       const r = document.querySelector('svg.drawsmith-diagram').getBoundingClientRect();
       ${SESSION}.viewport.set({ x: ${state.rtl ? 'r.width * 0.75' : 'r.width * 0.15'}, y: r.height * 0.3, zoom: 0.8 });
@@ -903,7 +888,7 @@ try {
       evaluate<number>(`${STORE}.getState().history.undo.length`);
     const steps0 = await undoSteps();
     await click(await pointOf('ba', 'done'));
-    await until(
+    await need(
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
       3000
     );
@@ -938,7 +923,7 @@ try {
     );
     // A second copy of the same kind is numbered.
     await click(await pointOf('ba', 'failed'));
-    await until(
+    await need(
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 2}`,
       3000
     );
@@ -957,20 +942,22 @@ try {
     );
     await undo();
     await undo();
-    await until(
+    await need(
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
       3000
     );
     // The middle of a side is not an output: refused, with the reason.
     const kept = JSON.stringify(await doc());
     await click(await pointOf(copy?.id ?? '', state.rtl ? 'left' : 'right'));
-    await Bun.sleep(150);
+    // The refusal is read first, so the document is compared only once the
+    // click has been answered and never passes because it had not landed.
+    const refusedClick = await until(
+      `!!${SESSION}.getConnectionRefusal()?.reason`,
+      3000
+    );
     check(
       `${state.name}: a click on the middle of a side is refused by the workflow's rules, and says why`,
-      JSON.stringify(await doc()) === kept &&
-        !!(await evaluate<string | null>(
-          `${SESSION}.getConnectionRefusal()?.reason ?? null`
-        )),
+      refusedClick && JSON.stringify(await doc()) === kept,
       await status()
     );
     // A line from the copy's other output, dropped on empty canvas.
@@ -999,10 +986,9 @@ try {
         join(pictures, 'workflow-step-picker.png'),
         await browser.screenshot()
       );
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      `axe.run(document.querySelector(${js(PICKER)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
-    );
+    const violations = (
+      await axeViolations(browser, `document.querySelector(${js(PICKER)})`)
+    ).map(describeViolation);
     check(
       `${state.name}: axe finds nothing in the step picker`,
       violations.length === 0,
@@ -1010,7 +996,7 @@ try {
     );
     await press(state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight);
     await press(KEYS.Enter);
-    await until(
+    await need(
       `${STORE}.getState().doc.nodes.length === ${before.length + 1}`,
       3000
     );
@@ -1040,12 +1026,10 @@ try {
       3000
     );
     await press(KEYS.Escape);
-    await Bun.sleep(150);
+    const shut = await until(`!document.querySelector(${js(PICKER)})`, 3000);
     check(
       `${state.name}: Escape at the step picker makes nothing`,
-      reopened &&
-        JSON.stringify(await doc()) === still &&
-        !(await evaluate<boolean>(`!!document.querySelector(${js(PICKER)})`))
+      reopened && shut && JSON.stringify(await doc()) === still
     );
     check(
       `${state.name}: no console errors while building a workflow`,
@@ -1061,7 +1045,7 @@ try {
   for (const state of [STATES[0], STATES[2]]) {
     console.log(`\n-- deleting in a flow, ${state.name}`);
     await load(state.query);
-    const size = { w: 216, h: 92 };
+    const size = STEP_SIZE;
     const flip = state.rtl ? -1 : 1;
     const ids = ['t', 'a1', 'a2', 'a3', 'e'];
     const chain = {
@@ -1085,7 +1069,7 @@ try {
       })),
     };
     await evaluate(`${STORE}.load(${JSON.stringify(chain)})`);
-    await until(`${SESSION}.getGeometry()?.nodes.length === 5`, 5000);
+    await need(`${SESSION}.getGeometry()?.nodes.length === 5`, 5000);
     const lines = async () =>
       (await doc()).edges.map(e => `${e.id}:${e.from}>${e.to}`).join(' ');
     const deleteWith = async (key: typeof DELETE, select: string[]) => {
@@ -1162,14 +1146,14 @@ try {
       `${STORE}.getState().history.undo.length`
     );
     await click(await centre(NEXT));
-    await until(
+    await need(
       '!!document.querySelector("[data-slot=dropdown-menu-content] [data-step-kind=end]")',
       3000
     );
     await click(
       await centre('[data-slot=dropdown-menu-content] [data-step-kind=end]')
     );
-    await until(
+    await need(
       `${STORE}.getState().doc.nodes.length === ${before.length + 1}`,
       3000
     );
@@ -1221,7 +1205,7 @@ try {
   await load('');
   await setSeed(2);
   await click(await centre('[data-run=start]'));
-  await until(
+  await need(
     "!!document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]')",
     5000
   );
@@ -1285,14 +1269,14 @@ try {
       };
     })()`);
     await click(await centre('[data-action=export]'));
-    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    await need('!!document.querySelector("[data-dialog=export]")', 3000);
     await click(await centre('[data-format=svg]'));
     const download = '[data-dialog=export] [data-action=export-download]';
-    await until(`!document.querySelector(${js(download)})?.disabled`, 30_000);
+    await need(`!document.querySelector(${js(download)})?.disabled`, 30_000);
     await click(await centre(download));
     const caught = await until('window.exported !== null', 30_000);
     await press(KEYS.Escape);
-    await until('!document.querySelector("[data-dialog=export]")', 3000);
+    await need('!document.querySelector("[data-dialog=export]")', 3000);
     const svg = caught ? await evaluate<string>('window.exported.text()') : '';
     writeFileSync(join(pictures, `workflow-export-${theme}.svg`), svg);
     const flowingLine = await evaluate<string>(
@@ -1478,13 +1462,13 @@ try {
       };
     })()`);
     await click(await centre('[data-action=export]'));
-    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    await need('!!document.querySelector("[data-dialog=export]")', 3000);
     const download = '[data-dialog=export] [data-action=export-download]';
     const ready = `!document.querySelector('[data-slot=export-body][data-busy]') && !document.querySelector(${js(download)})?.disabled`;
     for (const format of ['png', 'svg']) {
       await click(await centre(`[data-format=${format}]`));
       await Bun.sleep(100);
-      await until(ready, 30_000);
+      await need(ready, 30_000);
       await click(await centre(download));
     }
     const caught = await until(
@@ -1492,7 +1476,7 @@ try {
       30_000
     );
     await press(KEYS.Escape);
-    await until('!document.querySelector("[data-dialog=export]")', 3000);
+    await need('!document.querySelector("[data-dialog=export]")', 3000);
     if (caught)
       writeFileSync(
         join(pictures, `workflow-${theme}.png`),
@@ -1667,9 +1651,9 @@ try {
     console.log(`\n-- Mermaid, ${lang}`);
     await load(lang === 'ar' ? '?lang=ar' : '');
     await click(await centre('[data-action=export]'));
-    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    await need('!!document.querySelector("[data-dialog=export]")', 3000);
     await click(await centre('[data-format=mermaid]'));
-    await until(
+    await need(
       "!!document.querySelector('[data-dialog=export] [data-slot=export-text]')?.value",
       30_000
     );

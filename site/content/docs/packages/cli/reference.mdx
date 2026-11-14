@@ -1,0 +1,34 @@
+---
+title: Reference
+description: The options every command takes, the exit codes, the messages and the JSON report. Read from the package's own documentation when this site is built.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+## Every command
+
+<ReadmeTable file='packages/cli/README.md' after='### Every command' />
+
+## Exit codes
+
+<ReadmeTable file='packages/cli/README.md' after='## Exit codes' />
+
+Bad input never prints a stack trace. Something unexpected is said in one line with exit code 1, and `--verbose` prints the details.
+
+## Files and patterns
+
+Arguments are paths or glob patterns, `*`, `?`, `[abc]`, `{mmd,json}` and `**`, expanded by the command the same way on every system, so quote them. Files are read in sorted order. The command writes only where it is told, never over one of its inputs except `layout --write`.
+
+## Messages
+
+Problems go to standard error as `file:line:column: severity: message [code]`, the form editors and CI read. Codes are stable and messages may be reworded ([Warning codes](/docs/packages/core/warnings)). In GitHub Actions each is also printed as a workflow command, so it is marked on the pull request.
+
+## JSON
+
+`--json` prints one object on standard output, keys always in this order:
+
+<Source file='packages/cli/README.md' from='  "reportVersion": 1,' to='  "summary":' lang='json' />
+
+- `reportVersion` changes only if a field changes meaning or goes away.
+- `status` is `ok`, `unchanged`, `skipped` or `failed`.
+- A problem has `severity`, `code` and `message`, and `line`, `column`, `path` and `id` when known.

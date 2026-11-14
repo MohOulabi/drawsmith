@@ -1,13 +1,7 @@
 ---
-title: Packages and entry points
-description: Every published package, each entry point it exports and the gzipped size budget it is held to, read from the packages themselves when this site is built.
-runs: Wherever each entry says
+title: Packages
+description: This page has moved. It is now at /docs/packages.
+moved: /docs/packages
 ---
 
-Each package is split into entry points, so a page bundles only what it imports. A heavy part has an entry of its own and is loaded on demand: a page that only shows diagrams loads no editing code, and a page that draws only flowcharts loads one Mermaid reader and not seven.
-
-A budget is the most the entry may weigh, gzipped, on top of the entries it loads. Every entry is measured on every change, and a change that takes one over its budget does not ship. A budget is how the project keeps itself honest, not a promise, and an entry with none is measured but not held.
-
-Pages that draw need `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`. Entries under `internal/` are loaded by other entries and are not for hosts.
-
-<PackageTable />
+This page has moved to [Packages](/docs/packages).

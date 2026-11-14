@@ -21,9 +21,9 @@
 //   bun scripts/check-find.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   CTRL,
   type Driver,
@@ -35,14 +35,18 @@ import {
   openBrowser,
   SHIFT,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
+  focus,
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+} from '@drawsmith/checks/page-checks';
 import { editorPage, SESSION, STORE } from './editor-page.ts';
-import { focus, js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -50,11 +54,6 @@ const HEIGHT = 900;
 const F: Key = { key: 'f', code: 'KeyF', keyCode: 70 };
 /** Shift with the key printed 2, as US English types it. */
 const AT: Key = { key: '@', code: 'Digit2', keyCode: 50 };
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -81,12 +80,8 @@ const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
-
 const page = editorPage(browser, server.origin);
-const { evaluate, until, exists, click, centreOf } = page;
+const { evaluate, need, exists, click, centreOf } = page;
 const key = (k: Key, modifiers = 0) => press(browser, k, modifiers);
 
 const mac = await evaluate<boolean>(
@@ -186,10 +181,7 @@ async function typeFind(text: string): Promise<void> {
 }
 
 async function axe(): Promise<string[]> {
-  await browser.evaluate(AXE);
-  return evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-  );
+  return (await axeViolations(browser)).map(describeViolation);
 }
 
 async function picture(name: string): Promise<void> {
@@ -314,7 +306,7 @@ try {
   );
   await evaluate(`${SESSION}.focus()`);
   await key(F, MOD);
-  await until(`document.activeElement?.matches(${js(FIELD)}) ?? false`, 2000);
+  await need(`document.activeElement?.matches(${js(FIELD)}) ?? false`, 2000);
   const opened = await evaluate<string>(
     `document.querySelector('${LISTS}').dataset.state`
   );
@@ -420,7 +412,7 @@ try {
   check('the editor page loads', await load(''));
   // Nothing selected: off everywhere, and the key does nothing.
   await click(await centreOf('[data-slot=zoom-readout]'));
-  await until('!!document.querySelector("[data-slot=dropdown-menu-content]")');
+  await need('!!document.querySelector("[data-slot=dropdown-menu-content]")');
   const offInMenu = await evaluate<boolean>(
     `document.querySelector('[data-slot=dropdown-menu-content] [data-action=fit-selection]')?.hasAttribute('data-disabled') ?? false`
   );
@@ -463,7 +455,7 @@ try {
   await evaluate(`${SESSION}.viewport.set({ x: 40, y: 40, zoom: 0.4 })`);
   await Bun.sleep(100);
   await page.rightClick(await page.nodeCentre('ship'));
-  await until('!!document.querySelector("[data-slot=context-menu-content]")');
+  await need('!!document.querySelector("[data-slot=context-menu-content]")');
   const menuRow = await evaluate<{
     text: string;
     keys: string | null;
@@ -481,7 +473,7 @@ try {
 
   await lookAway();
   await click(await centreOf('[data-slot=zoom-readout]'));
-  await until('!!document.querySelector("[data-slot=dropdown-menu-content]")');
+  await need('!!document.querySelector("[data-slot=dropdown-menu-content]")');
   const zoomRow = await evaluate<string>(
     `document.querySelector('[data-slot=dropdown-menu-content] [data-action=fit-selection]')?.textContent ?? ''`
   );
@@ -496,7 +488,7 @@ try {
   await lookAway();
   await evaluate(`${SESSION}.focus()`);
   await key(KEYS.K, MOD);
-  await until('!!document.querySelector("[data-slot=command-input]")');
+  await need('!!document.querySelector("[data-slot=command-input]")');
   await browser.insertText('zoom to sel');
   await Bun.sleep(150);
   const paletteRow = await evaluate<string>(

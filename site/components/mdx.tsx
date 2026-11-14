@@ -11,6 +11,19 @@ import {
   CodeBlockTabsTrigger,
 } from './code-block';
 import { Example, RenderedInScript } from './example';
+import {
+  CommandReference,
+  FormatReference,
+  HookReference,
+  IconReference,
+  PropsReference,
+  ReadmeTable,
+  RegistrySlots,
+  ShapeReference,
+  VariableReference,
+  WarningReference,
+} from './reference';
+import { KeyTable } from './reference-live';
 import { Roadmap } from './roadmap';
 import { Source } from './source';
 
@@ -79,6 +92,41 @@ export function PackageTable() {
   );
 }
 
+/** The entries named, with what each holds and its size budget, for a
+ *  package's overview. */
+export function EntryTable({ entries }: { entries: string[] }) {
+  const all = readPackages().flatMap(pkg => pkg.entries);
+  const rows = entries.flatMap(name => all.filter(e => e.name === name));
+  return (
+    <div className='table-wrap'>
+      <table>
+        <thead>
+          <tr>
+            <th scope='col'>Entry</th>
+            <th scope='col'>What it holds</th>
+            <th scope='col'>Budget, gzipped</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(entry => (
+            <tr key={entry.name}>
+              <td>
+                <code>{entry.name}</code>
+              </td>
+              <td>{entry.holds ?? ''}</td>
+              <td>
+                {entry.budgetKb !== undefined
+                  ? `${entry.budgetKb} kB`
+                  : 'not held to one'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Links inside the site go through Next's router; others open as they
  *  are. */
 function Anchor({ href = '', ...props }: ComponentProps<'a'>) {
@@ -127,5 +175,17 @@ export function mdxComponents(): PageComponents {
     Source,
     PackageTable,
     Roadmap,
+    EntryTable,
+    FormatReference,
+    CommandReference,
+    HookReference,
+    IconReference,
+    PropsReference,
+    ReadmeTable,
+    RegistrySlots,
+    ShapeReference,
+    KeyTable,
+    VariableReference,
+    WarningReference,
   };
 }

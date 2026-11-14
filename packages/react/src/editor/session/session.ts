@@ -2863,6 +2863,9 @@ export function createEditor(
         return keyMenu();
       case 'fitSelection':
         return fitSelection();
+      case 'fit':
+        viewport.fit({ animate: true });
+        return true;
       case 'tool':
         return chooseTool(action.tool, action.node);
       case 'command': {

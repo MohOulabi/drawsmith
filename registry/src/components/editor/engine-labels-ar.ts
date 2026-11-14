@@ -2,48 +2,18 @@
 // the names of its commands, tools and shapes) in Arabic, written in full,
 // so a key added to it fails to compile here until it is translated. A
 // host passes it to the editor as `labels`, beside the interface's own
-// words in labels.tsx. Counts follow Arabic's six plural forms, which
-// Intl.PluralRules('ar') tells apart.
+// words in labels.tsx. Counts follow Arabic's six plural forms, through
+// arabicCount, which every Arabic dictionary of the editor's uses.
 
 import type { ElementCounts, Labels, StepWords } from '@drawsmith/react/edit';
+import {
+  AR_EDGES,
+  AR_NODES,
+  type ArabicForms,
+  arabicCount,
+} from '@/lib/arabic-count';
 
-const PLURAL = new Intl.PluralRules('ar');
-const NUMBER = new Intl.NumberFormat('ar');
-
-/** The forms of a counted noun: one, two, three to ten, eleven to
- *  ninety-nine, and the rest (a hundred, and nought after a number). */
-interface Forms {
-  zero: string;
-  one: string;
-  two: string;
-  few: string;
-  many: string;
-  other: string;
-}
-
-function count(n: number, forms: Forms): string {
-  const form = PLURAL.select(n) as keyof Forms;
-  const text = forms[form] ?? forms.other;
-  return text.replace('#', NUMBER.format(n));
-}
-
-const NODES: Forms = {
-  zero: 'لا عقد',
-  one: 'عقدة واحدة',
-  two: 'عقدتان',
-  few: '# عقد',
-  many: '# عقدة',
-  other: '# عقدة',
-};
-const EDGES: Forms = {
-  zero: 'لا وصلات',
-  one: 'وصلة واحدة',
-  two: 'وصلتان',
-  few: '# وصلات',
-  many: '# وصلة',
-  other: '# وصلة',
-};
-const GROUPS: Forms = {
+const GROUPS: ArabicForms = {
   zero: 'لا مجموعات',
   one: 'مجموعة واحدة',
   two: 'مجموعتان',
@@ -51,7 +21,7 @@ const GROUPS: Forms = {
   many: '# مجموعة',
   other: '# مجموعة',
 };
-const FRAMES: Forms = {
+const FRAMES: ArabicForms = {
   zero: 'لا إطارات',
   one: 'إطار واحد',
   two: 'إطاران',
@@ -62,16 +32,16 @@ const FRAMES: Forms = {
 /** "عقدتان ووصلة واحدة", or empty for nothing. */
 function counted(c: ElementCounts): string {
   const parts: string[] = [];
-  if (c.nodes) parts.push(count(c.nodes, NODES));
-  if (c.edges) parts.push(count(c.edges, EDGES));
-  if (c.groups) parts.push(count(c.groups, GROUPS));
-  if (c.frames) parts.push(count(c.frames, FRAMES));
+  if (c.nodes) parts.push(arabicCount(c.nodes, AR_NODES));
+  if (c.edges) parts.push(arabicCount(c.edges, AR_EDGES));
+  if (c.groups) parts.push(arabicCount(c.groups, GROUPS));
+  if (c.frames) parts.push(arabicCount(c.frames, FRAMES));
   const last = parts.pop() ?? '';
   return parts.length ? `${parts.join('، ')} و${last}` : last;
 }
 
 /** Bends, as the subject of a verb. */
-const BENDS: Forms = {
+const BENDS: ArabicForms = {
   zero: 'لا انحناءات',
   one: 'انحناءة واحدة',
   two: 'انحناءتان',
@@ -80,7 +50,7 @@ const BENDS: Forms = {
   other: '# انحناءة',
 };
 /** Places, as the subject of a verb. */
-const PLACES: Forms = {
+const PLACES: ArabicForms = {
   zero: 'لا مواضع',
   one: 'موضع واحد',
   two: 'موضعان',
@@ -89,7 +59,7 @@ const PLACES: Forms = {
   other: '# موضع',
 };
 /** Lines, after a preposition, in the genitive. */
-const LINES_AFTER: Forms = {
+const LINES_AFTER: ArabicForms = {
   zero: 'لا خطوط',
   one: 'خط واحد',
   two: 'خطين',
@@ -101,15 +71,15 @@ const LINES_AFTER: Forms = {
 /** An Auto layout step's words, with what it gave back when anything. */
 function givenBack(done: string, w: StepWords): string {
   const parts: string[] = [];
-  if (w.bends) parts.push(count(w.bends, BENDS));
-  if (w.places) parts.push(count(w.places, PLACES));
+  if (w.bends) parts.push(arabicCount(w.bends, BENDS));
+  if (w.places) parts.push(arabicCount(w.places, PLACES));
   // The verb agrees with the first thing named: bends are feminine.
   const verb = w.bends ? 'أُعيدت' : 'أُعيد';
   return parts.length ? `${done}: ${verb} ${parts.join(' و')}` : done;
 }
 
 /** Elements counted after a verbal noun, in the genitive. */
-const ELEMENTS_AFTER: Forms = {
+const ELEMENTS_AFTER: ArabicForms = {
   zero: 'لا عناصر',
   one: 'عنصر واحد',
   two: 'عنصرين',
@@ -121,7 +91,9 @@ const ELEMENTS_AFTER: Forms = {
 /** One element by its name, else a count of them, as it reads after a
  *  verbal noun ("نقل ٣ عناصر"). */
 function els(w: StepWords): string {
-  return w.count === 1 && w.name ? w.name : count(w.count, ELEMENTS_AFTER);
+  return w.count === 1 && w.name
+    ? w.name
+    : arabicCount(w.count, ELEMENTS_AFTER);
 }
 
 const DIRECTIONS_AR: Readonly<Record<string, string>> = {
@@ -195,9 +167,9 @@ export const EDITOR_AR: Labels = {
     const text = counted(c);
     return text ? `المحدد: ${text}` : 'لا شيء محدد';
   },
-  groupSelected: n => `المحدد: مجموعة تضم ${count(n, ELEMENTS_AFTER)}`,
+  groupSelected: n => `المحدد: مجموعة تضم ${arabicCount(n, ELEMENTS_AFTER)}`,
   groupEntered: (n, selection) =>
-    `داخل مجموعة تضم ${count(n, ELEMENTS_AFTER)}: ${selection}`,
+    `داخل مجموعة تضم ${arabicCount(n, ELEMENTS_AFTER)}: ${selection}`,
   editLabel: name => `تعديل نص ${name}`,
   editLineLabel: (from, to) => `تعديل نص الوصلة من ${from} إلى ${to}`,
   editTitle: name => `تعديل عنوان ${name}`,
@@ -336,7 +308,7 @@ export const EDITOR_AR: Labels = {
   frameChanged: frame =>
     frame ? 'صارت إطارًا' : 'صارت مجموعة: لا يُرسم حولها شيء',
   bendsRemoved: (bends, lines) =>
-    `حُذفت ${count(bends, BENDS)} من ${count(lines, LINES_AFTER)}`,
+    `حُذفت ${arabicCount(bends, BENDS)} من ${arabicCount(lines, LINES_AFTER)}`,
   steps: {
     addChild: w =>
       w.count ? `إضافة فرع إلى ${w.name || 'عقدة'}` : 'إضافة عقدة',
@@ -409,7 +381,7 @@ export const EDITOR_AR: Labels = {
       w.value ? `رسم ${els(w)} كإطار` : `جعل ${els(w)} مجموعة غير مرسومة`,
     setGrid: w => (w.value === 'none' ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
     setGridSize: w =>
-      `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? NUMBER.format(w.value) : w.value}`,
+      `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? w.value.toLocaleString('ar') : w.value}`,
     setGroup: w => `تغيير إطار ${els(w)}`,
     setHidden: w => `${w.value ? 'إخفاء' : 'إظهار'} ${els(w)}`,
     setLabelAt: w =>
@@ -435,11 +407,11 @@ export const EDITOR_AR: Labels = {
     automatic: 'تلقائي',
     onSide: side => `على الجانب ${side}`,
     fixed: (percent, side) =>
-      `مثبّت عند ${NUMBER.format(percent)}٪ من الجانب ${side}`,
+      `مثبّت عند ${percent.toLocaleString('ar')}٪ من الجانب ${side}`,
     port: name => `عند المنفذ ${name}`,
     sideBack: 'أفلته على العقدة ليعود تلقائيًا',
     fixedBack: 'اسحبه إلى علامة المنتصف ليعود موضعه تلقائيًا',
-    bends: n => `${count(n, BENDS)} بوضع يدوي`,
+    bends: n => `${arabicCount(n, BENDS)} بوضع يدوي`,
     bendsBack: 'مسح الانحناءات يعيدها',
   },
   mindMapKeys:

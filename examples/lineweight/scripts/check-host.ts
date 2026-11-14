@@ -27,14 +27,18 @@ import {
   type Point,
   SHIFT,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
+  focus,
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+  regionOfFocus as regionIn,
+} from '@drawsmith/checks/page-checks';
 import { editorPage, NODES, SESSION, STORE } from './editor-page.ts';
-import { focus, js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -68,7 +72,7 @@ const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
 const page = editorPage(browser, server.origin);
-const { evaluate, until, exists, click, centreOf } = page;
+const { evaluate, until, need, exists, click, centreOf } = page;
 const key = (k: Key, modifiers = 0) => press(browser, k, modifiers);
 
 const mac = await evaluate<boolean>(
@@ -80,11 +84,7 @@ const INSPECTOR = '[data-slot=inspector]';
 const FLOATING =
   '[data-slot=dialog-content], [data-slot=context-menu-content], [data-slot=dropdown-menu-content], [data-slot=popover-content]';
 
-/** The region focus is in, by its name. */
-const regionOfFocus = (): Promise<string> =>
-  evaluate<string>(
-    "document.activeElement?.closest('[data-editor-region]')?.dataset.editorRegion ?? (document.activeElement?.tagName ?? 'none')"
-  );
+const regionOfFocus = (): Promise<string> => regionIn(browser);
 
 /** How many undo steps it takes to get back to a document for which
  *  `back` is true, up to five; -1 when none does. */
@@ -118,7 +118,7 @@ try {
   await click(
     await centreOf(`${INSPECTOR} [data-field=color] [data-slot=colour-trigger]`)
   );
-  await until(`!!document.querySelector('${POPOVER} [data-host=picker]')`);
+  await need(`!!document.querySelector('${POPOVER} [data-host=picker]')`);
   const shownInstead = await evaluate<{ pickers: number; own: number }>(
     `({ pickers: document.querySelectorAll('${POPOVER} [data-host=picker]').length, own: document.querySelectorAll('${POPOVER} [data-slot=colour-picker]').length })`
   );
@@ -286,7 +286,7 @@ try {
   // Keys reach only the editor they are pressed in.
   const nodesB = await nodeCount(B);
   await key(MORE.Delete);
-  await until(`${A}.getState().doc.nodes.length < ${nodesB}`, 3000);
+  await need(`${A}.getState().doc.nodes.length < ${nodesB}`, 3000);
   const afterDelete = { a: await nodeCount(A), b: await nodeCount(B) };
   await evaluate(`${SB}.focus()`);
   await key(MORE.Z, MOD);
@@ -312,7 +312,7 @@ try {
   // The command palette opens inside the editor it was asked for in.
   await evaluate(`${SB}.focus()`);
   await key(KEYS.K, MOD);
-  await until('!!document.querySelector("[data-slot=dialog-content]")', 3000);
+  await need('!!document.querySelector("[data-slot=dialog-content]")', 3000);
   const palette = await floatingIn();
   const paletteFocus = await editorOfFocus();
   await closeFloating();
@@ -325,7 +325,7 @@ try {
 
   // A context menu likewise.
   await page.rightClick(await nodeIn(0, 'paid'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );
@@ -496,7 +496,7 @@ try {
     const COUNT = 150;
     // Afresh, so the store beside it starts with the same empty history.
     await page.load('?controlled');
-    await until(`!!${HOST}`);
+    await need(`!!${HOST}`);
     await settled();
     await evaluate(COUNT_LOADS);
     const result = await evaluate<{
@@ -531,7 +531,7 @@ try {
   );
   const DIALOG = '[data-dialog=export]';
   const told = async () => {
-    await until(
+    await need(
       `!!document.querySelector('${DIALOG} [data-slot=export-body]') && !document.querySelector('${DIALOG} [data-slot=export-body][data-busy]')`,
       10_000
     );
@@ -557,7 +557,7 @@ try {
   await click(
     await centreOf('[data-editor-region=toolbar] [data-action=export]')
   );
-  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  await need(`!!document.querySelector('${DIALOG}')`, 3000);
   await click(await centreOf(`${DIALOG} [data-format=host]`));
   const plain = await told();
   const rows = await evaluate<string[]>(
@@ -568,12 +568,12 @@ try {
   await choose('scale', '3');
   const given = await told();
   await press(browser, KEYS.Escape);
-  await until(`!document.querySelector('${DIALOG}')`, 3000);
+  await need(`!document.querySelector('${DIALOG}')`, 3000);
   await page.select('cart', 'checkout');
   await click(
     await centreOf('[data-editor-region=toolbar] [data-action=export]')
   );
-  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  await need(`!!document.querySelector('${DIALOG}')`, 3000);
   const part = await told();
   await press(browser, KEYS.Escape);
   check(
@@ -599,7 +599,7 @@ try {
   await click(
     await centreOf('[data-editor-region=toolbar] [data-action=export]')
   );
-  await until(`!!document.querySelector('${DIALOG}')`, 3000);
+  await need(`!!document.querySelector('${DIALOG}')`, 3000);
   await click(await centreOf(`${DIALOG} [data-format=host]`));
   const withMarks = await told();
   const markRows = await evaluate<string[]>(

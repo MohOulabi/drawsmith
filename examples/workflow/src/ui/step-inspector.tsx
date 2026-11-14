@@ -7,12 +7,12 @@ import type { DiagramNode } from '@drawsmith/core';
 import { patch } from '@drawsmith/core/edit';
 import { useDiagramStore, useNode, useSelection } from '@drawsmith/react/edit';
 import * as React from 'react';
-import { NumberField, TextField } from '@/components/editor/fields';
 import {
   ChoiceField,
-  Inspector,
-  InspectorSections,
-} from '@/components/editor/inspector';
+  NumberField,
+  TextField,
+} from '@/components/editor/fields';
+import { Inspector, InspectorSections } from '@/components/editor/inspector';
 import { ChevronIcon } from '@/components/icons/chevron';
 import {
   Collapsible,

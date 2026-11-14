@@ -21,7 +21,7 @@ import * as React from 'react';
 import { Editor } from '@/components/editor/editor';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import type { Exporter } from '@/components/editor/export-dialog';
-import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 import { BetaNote } from '~/components/docs-frame';
 import { Mark } from '~/components/logo';
 import { COPY, type Lang } from './copy';

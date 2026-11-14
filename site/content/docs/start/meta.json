@@ -1,4 +1,4 @@
 {
   "title": "Start",
-  "pages": ["install", "first-diagram", "react", "editing"]
+  "pages": ["../index", "install", "first-diagram", "compatibility"]
 }

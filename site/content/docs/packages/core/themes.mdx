@@ -1,0 +1,42 @@
+---
+title: Themes
+description: A Theme holds every size, weight, corner and colour the engine draws with, in light and dark, and the look of live states. createTheme makes one from the default by changing only what you give.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+A `Theme` from `@drawsmith/core/svg` is the one source of every size, weight, corner and colour a drawing uses. `@drawsmith/core/theme.css` is the default theme's colours written as CSS variables. A theme of your own is given as `theme` to everything that draws, and changes layout as well as the look.
+
+## Colours are variables
+
+Whatever the theme, a drawing names its colours only as `var(--drawsmith-*)`, or a hex colour the document gives, so a page can still restyle it with CSS. `themeCss(theme)` writes a theme's variables as a stylesheet, and `scopedThemeCss(theme, selector)` scopes them to one element. [Theme variables](/docs/packages/core/theme-variables) lists every variable, and [Theming in React](/docs/packages/react/theming) shows the page side, light and dark included.
+
+## A theme of your own
+
+`createTheme(overrides, base)` from `@drawsmith/core/svg` makes a theme in which every field you give replaces the same field of the base, at any depth. The palette by mode, node and edge line widths, label sizes and weights, the corner scale every rounded shape draws from (`node.radii`), frame padding, mind map looks and more are fields of it. Make it once, outside a component: a new theme draws the diagram again.
+
+<Example name='brand-theme' />
+
+`Diagram`, `ServerDiagram`, `StaticDiagram`, `Canvas`, `EditorRoot`, the ready-made editor, `renderDiagram`, PNG export, the Markdown plugins and the command line's `render --theme <file>` all take the same theme. The viewer and the canvas scope its colours to their own root, so two diagrams with different themes can share a page.
+
+## Live states, marks
+
+A mark is a word a program puts on a drawn element, such as `running` or `failed`. How each word looks is part of the theme, in the words a document's own style uses:
+
+<Source file='site/examples/walk-the-drawing.tsx' from='const theme = createTheme({' to='});' />
+
+The canvas, the viewer and every picture draw a mark the same way, and changing marks lays nothing out again. [Show a run live](/docs/use-cases/workflows/live-run) uses them for a workflow.
+
+## Fonts
+
+A theme's `fonts` are the CSS stacks text is drawn in. A font of your own is measured from its own tables, given as a font set ([Fonts and font sets](/docs/packages/core/fonts)).
+
+## What it does not do
+
+- CSS changes colours only. Sizes change layout, so they are the theme's, given as `theme`.
+- A colour a document gives as hex stays that colour in every mode. Palette keys follow the mode.
+
+## Where to go next
+
+- [Theme variables](/docs/packages/core/theme-variables) for every variable.
+- [Match your brand](/docs/use-cases/brand) puts a theme to work.

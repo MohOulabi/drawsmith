@@ -17,9 +17,9 @@
 // examples drive Chrome the same way.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations } from '@drawsmith/checks/axe';
 import {
   CTRL,
   type Driver,
@@ -30,16 +30,15 @@ import {
   openBrowser,
   SHIFT,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
-import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import {
   buildExample,
+  needOf,
   WAIT_MS,
   waitInPage,
-} from '../../react-vite/scripts/chrome.ts';
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
   COLOUR_TOOLS,
   contrastProblems,
@@ -51,16 +50,11 @@ import {
   press as pressIn,
   ringOfFocused as ringIn,
   TAB_WALK,
-} from './page-checks.ts';
+} from '@drawsmith/checks/page-checks';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
 const HEIGHT = 900;
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -86,11 +80,8 @@ const stopWatchdog = startWatchdog('lineweight check', async () => {
 const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
+const need = needOf(until);
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
-
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 
 const press = (key: Key, modifiers = 0): Promise<void> =>
   pressIn(browser, key, modifiers);
@@ -214,12 +205,7 @@ try {
     );
 
     // Accessibility.
-    await browser.evaluate(AXE);
-    const violations = await browser.evaluate<
-      { id: string; nodes: number; help: string; targets: string }[]
-    >(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ') })))"
-    );
+    const violations = await axeViolations(browser);
     check(
       `${state.name}: axe finds no violations`,
       violations.length === 0,
@@ -277,7 +263,7 @@ try {
     console.log(`\n-- keyboard, ${tag}`);
     browser.errors.length = 0;
     await browser.goto(`${server.origin}/${state.query}`);
-    await until(
+    await need(
       "!!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=node]')"
     );
     await browser.evaluate('document.fonts.ready.then(() => true)');
@@ -292,7 +278,7 @@ try {
     await press(KEYS.ArrowDown);
     await picture(`${tag}-open-menu`);
     await press(KEYS.Escape);
-    await until(
+    await need(
       "document.querySelector('#try-menu').getAttribute('aria-expanded') === 'false'",
       3000
     );
@@ -341,7 +327,7 @@ try {
     );
     await press(KEYS.Escape);
     await press(KEYS.Escape);
-    await until(
+    await need(
       "!document.querySelector('[data-slot=context-menu-content]')",
       3000
     );
@@ -360,7 +346,7 @@ try {
     );
     await picture(`${tag}-open-popover`);
     await press(KEYS.Escape);
-    await until(
+    await need(
       "document.querySelector('#try-popover').getAttribute('aria-expanded') === 'false'",
       3000
     );
@@ -381,7 +367,7 @@ try {
     );
     await picture(`${tag}-open-dialog`);
     await press(KEYS.Escape);
-    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await need("!document.querySelector('[data-slot=dialog-content]')", 3000);
     await focusBack('try-dialog');
     const afterDialog = await focused();
     check(
@@ -399,13 +385,13 @@ try {
     );
     const right = state.rtl ? 'اليمنى' : 'right';
     await browser.insertText(right);
-    await until(
+    await need(
       `document.querySelector('[data-slot=dialog-content] [data-slot=command-item][data-selected=true]')?.textContent.includes(${js(right)})`,
       3000
     );
     await picture(`${tag}-open-palette`);
     await press(KEYS.Enter);
-    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await need("!document.querySelector('[data-slot=dialog-content]')", 3000);
     await focusBack('try-palette');
     const ran = await browser.evaluate<string>(
       "document.querySelector('#try-last').textContent"
@@ -416,12 +402,12 @@ try {
       `ran ${JSON.stringify(ran)}, focus ${await focused()}`
     );
     await press(KEYS.Enter);
-    await until(
+    await need(
       "document.activeElement?.getAttribute('data-slot') === 'command-input'",
       3000
     );
     await press(KEYS.Escape);
-    await until("!document.querySelector('[data-slot=dialog-content]')", 3000);
+    await need("!document.querySelector('[data-slot=dialog-content]')", 3000);
     await focusBack('try-palette');
     check(
       `${tag}: the palette opened from its button closes by Escape back to it`,
@@ -438,7 +424,7 @@ try {
     await picture(`${tag}-open-select`);
     await press(KEYS.ArrowDown);
     await press(KEYS.Enter);
-    await until("!document.querySelector('[data-slot=select-content]')", 3000);
+    await need("!document.querySelector('[data-slot=select-content]')", 3000);
     await focusBack('try-select');
     const chosen = await browser.evaluate<string>(
       "document.querySelector('#try-select').textContent"
@@ -599,12 +585,12 @@ try {
       reducedMotion: reduce ? 'reduce' : 'no-preference',
     });
     await browser.goto(`${server.origin}/`);
-    await until(
+    await need(
       "!!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=node]')"
     );
     await focus('#try-menu');
     await press(KEYS.Enter);
-    await until(
+    await need(
       "document.querySelector('#try-menu').getAttribute('aria-expanded') === 'true'",
       3000
     );

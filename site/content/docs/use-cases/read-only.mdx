@@ -1,0 +1,43 @@
+---
+title: A read-only viewer, and limiting what people may do
+description: Show a diagram nobody can change, or an editor where some things are off, such as deleting, or lines a rule refuses. Every key, pointer, hook and control gets the same answer.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: In the browser
+---
+
+## What you get
+
+An editor where deleting is off and two lines are refused with their reason. Try deleting a step, or drawing a line into the cart.
+
+<Example name='connection-rule' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+## Steps
+
+**1. Only showing.** `Diagram` from `@drawsmith/react` changes nothing and ships no editing code. A page that only shows diagrams needs nothing else ([Show a diagram in a React app](/docs/use-cases/react-app)).
+
+**2. An editor that changes nothing.** `readOnly` on `EditorRoot` turns every change off, commands of your own included, while selecting, panning, zooming and copying still work. The example on [Build your own editor](/docs/use-cases/own-editor) has a check box for it.
+
+**3. Some things off.** `abilities` turns off `move`, `resize`, `connect`, `editText` or `delete` one by one, and every control built on a command turns off with it.
+
+**4. Some lines refused.** `canConnect` answers each line a person would draw, with a reason the canvas shows.
+
+## Make it yours
+
+- **Locked elements.** A locked element is one no ability applies to, for one node rather than all ([What people may do](/docs/packages/react-edit/policy)).
+- **Changing the rules while it runs.** A changed prop reaches a running editor in place.
+- **Edits of your own code.** `applyOps`, or `store.run` with `ignorePolicy`, go round the rules ([Commands and the store](/docs/packages/core/store)).
+
+## Reference used
+
+- [Which commands each switch governs](/docs/packages/core/commands)
+- [`useAbilities`](/docs/packages/react-edit/hooks#hook-useabilities)
+
+## Examples
+
+Live above. The [gallery](https://github.com/MohOulabi/drawsmith/tree/main/examples/lineweight) on GitHub opens its editor read-only with `?readonly`.

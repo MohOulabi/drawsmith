@@ -38,14 +38,18 @@ import {
   engineArgument,
   missing,
   openBrowser,
-} from '../../examples/react-vite/scripts/browser.ts';
-import {
-  createChecks,
-  startWatchdog,
-} from '../../examples/react-vite/scripts/checks.ts';
-import { waitInPage } from '../../examples/react-vite/scripts/chrome.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { needOf, waitInPage } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import { COMING_SOON } from '../lib/coming-soon.ts';
 import { PACKAGE_LINES } from '../lib/packages.ts';
+import {
+  cloneOnlyWords,
+  machinePaths,
+  referenceGaps,
+  structureProblems,
+} from './check-docs.ts';
 import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
 import { fileFor, serveSite } from './serve.ts';
 
@@ -55,12 +59,7 @@ const CONTENT = join(HERE, 'content/docs');
 const WIDTH = 1440;
 const HEIGHT = 900;
 
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
-const checks = createChecks('chrome');
+const checks = createChecks('chrome', {});
 const { check } = checks;
 
 /* ------------------------------------------------ the words, first */
@@ -234,6 +233,46 @@ function checkMermaid(pages: Map<string, string>): void {
   );
 }
 
+/* ------------------------------------------------- the docs' voice */
+
+/** The docs speak to a reader who installed the packages from npm: no
+ *  command, address or folder that only works inside a clone. */
+function checkPublishedVoice(): void {
+  const found = cloneOnlyWords(CONTENT, proseOf);
+  check(
+    'no page tells the reader to run a command in a clone, names a local address or a dev port, or calls the repository theirs, in prose or in a shell fence',
+    found.length === 0,
+    found.slice(0, 6).join('\n     ')
+  );
+}
+
+/** The docs keep their structure: use cases with their six parts, each
+ *  package with its four, and previous and next inside a package. */
+function checkStructure(pages: Map<string, string>): void {
+  const local = machinePaths(pages);
+  check(
+    'no built page names a machine path',
+    local.length === 0,
+    local.slice(0, 6).join(', ')
+  );
+  const found = structureProblems(CONTENT, pages);
+  check(
+    'every use case has its six parts in order, every package its Overview, Guides, Reference and Examples, no package page names another package, and previous and next stay in their package',
+    found.length === 0,
+    found.slice(0, 8).join('\n     ')
+  );
+}
+
+/** Each reference page made from the code lists everything the code has. */
+function checkReferences(pages: Map<string, string>): void {
+  for (const gap of referenceGaps(pages))
+    check(
+      `${gap.page} lists all ${gap.expected} things its code has`,
+      gap.expected > 0 && gap.missing.length === 0,
+      gap.missing.slice(0, 8).join(', ')
+    );
+}
+
 /* --------------------------------------------------- in the browser */
 
 /* The pages the brief names first (home, a Start page, the guide with a
@@ -302,6 +341,9 @@ async function main(): Promise<void> {
   checkLinks(pages);
   checkMermaid(pages);
   checkHomeBuild(check, pages);
+  checkPublishedVoice();
+  checkReferences(pages);
+  checkStructure(pages);
   if (absent) {
     console.log(`${absent}: the checks in the browser SKIPPED`);
     return;
@@ -320,6 +362,7 @@ async function main(): Promise<void> {
     server.stop();
   });
   const until = waitInPage(e => browser.evaluate(e));
+  const need = needOf(until);
   console.log(`${ENGINE_NAME[engine]}: ${browser.version}`);
   const AXE = readFileSync(
     createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
@@ -328,9 +371,9 @@ async function main(): Promise<void> {
 
   async function open(path: string): Promise<void> {
     await browser.goto(`${server.origin}${path}`);
-    await until("document.readyState === 'complete'");
+    await need("document.readyState === 'complete'");
     // Diagrams drawn in the browser are drawn by the time the check reads.
-    await until(
+    await need(
       "[...document.querySelectorAll('[data-drawsmith-status]')].every(d => d.dataset.drawsmithStatus !== 'loading')"
     );
     await Bun.sleep(300);
@@ -543,6 +586,123 @@ async function main(): Promise<void> {
       pictures,
       mode,
     });
+
+    // Every other docs page, as the pages above are held: no console
+    // errors, axe and code colours in light and dark, and nothing wider
+    // than the window at three widths.
+    const named = new Set(PAGES.map(p => p.path));
+    // Pages of the docs' three areas whose pictures are kept, light and
+    // dark, and at a phone's width.
+    const pictured = new Set([
+      '/docs/use-cases',
+      '/docs/use-cases/react-app',
+      '/docs/use-cases/workflows',
+      '/docs/packages/core',
+      '/docs/packages/core/shapes',
+      '/docs/packages/react-edit/keys',
+    ]);
+    const narrow = new Set([
+      '/docs/use-cases/react-app',
+      '/docs/packages/core/shapes',
+    ]);
+    const others = [...pages.keys()]
+      .filter(p => p.startsWith('/docs') && !named.has(p))
+      .sort();
+    for (const m of ['light', 'dark'] as const) {
+      const broken: string[] = [];
+      const violations: string[] = [];
+      const faintCode: string[] = [];
+      for (const path of others) {
+        browser.errors.length = 0;
+        await browser.emulateMedia({ colorScheme: m });
+        await open(path);
+        await mode(m);
+        if (browser.errors.length)
+          broken.push(`${path}: ${browser.errors.slice(0, 2).join(' | ')}`);
+        await browser.evaluate(
+          `window.axe ? 0 : (0, eval)(${JSON.stringify(AXE)})`
+        );
+        const found = await browser.evaluate<
+          { id: string; nodes: number; target: string }[]
+        >(
+          `axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, target: String(v.nodes[0]?.target) })))`
+        );
+        for (const v of found)
+          violations.push(`${path}: ${v.id} x${v.nodes} (${v.target})`);
+        if (pictured.has(path)) {
+          await browser.evaluate('(scrollTo(0, 0), true)');
+          await picture(`${path.slice(1).replace(/\//g, '-')}-${m}`);
+        }
+        const tabs = await browser.evaluate<number>(
+          "document.querySelectorAll('.code-tab').length"
+        );
+        for (let t = -1; t < tabs; t++) {
+          if (t >= 0)
+            await browser.evaluate(
+              `(document.querySelectorAll('.code-tab')[${t}].dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), true)`
+            );
+          await Bun.sleep(40);
+          const blocks =
+            await browser.evaluate<
+              {
+                label: string;
+                colours: number;
+                worst: number;
+                worstAt: string;
+              }[]
+            >(CODE_COLOURS);
+          for (const b of blocks)
+            if (b.colours < 2 || b.worst < 4.5)
+              faintCode.push(
+                `${path} ${b.label}: ${b.colours} colours, ${b.worst} at "${b.worstAt}"`
+              );
+        }
+      }
+      check(
+        `all ${others.length} other docs pages load with no console errors, ${m}`,
+        broken.length === 0,
+        broken.slice(0, 4).join('; ')
+      );
+      check(
+        `axe: no violations on the ${others.length} other docs pages, ${m}`,
+        violations.length === 0,
+        violations.slice(0, 6).join('; ')
+      );
+      check(
+        `the other docs pages: every code block has more than one token colour, each at 4.5 to 1 or more, ${m}`,
+        faintCode.length === 0,
+        [...new Set(faintCode)].slice(0, 5).join('; ')
+      );
+    }
+    const otherWide: string[] = [];
+    for (const width of [390, 768, 1440]) {
+      await browser.setScreen({
+        width,
+        height: 900,
+        scale: 1,
+        mobile: width < 768,
+      });
+      for (const path of others) {
+        await open(path);
+        const o = await browser.evaluate<{
+          scroll: number;
+          width: number;
+          wide: string[];
+        }>(OVERFLOW);
+        if (width === 390 && narrow.has(path))
+          await picture(`${path.slice(1).replace(/\//g, '-')}-390`);
+        if (o.scroll > o.width || o.wide.length)
+          otherWide.push(
+            `${path} at ${width}: ${o.scroll} > ${o.width} ${o.wide.join(' ')}`
+          );
+      }
+    }
+    check(
+      `nothing overflows on the ${others.length} other docs pages at 390, 768 and 1440 wide`,
+      otherWide.length === 0,
+      otherWide.slice(0, 6).join('; ')
+    );
+    await browser.setScreen(null);
   } finally {
     stopWatchdog();
     await browser.close();

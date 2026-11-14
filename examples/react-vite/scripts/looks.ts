@@ -11,8 +11,8 @@ import {
   openBrowser,
   type Screen,
   serveFolder,
-} from './browser.ts';
-import { buildExample, waitInPage } from './chrome.ts';
+} from '@drawsmith/checks/browser';
+import { buildExample, needOf, waitInPage } from '@drawsmith/checks/chrome';
 
 export const VIEWS = ['types', 'page'] as const;
 export type View = (typeof VIEWS)[number];
@@ -85,6 +85,7 @@ export async function openLooks(
     const evaluate = <T>(expression: string): Promise<T> =>
       d.evaluate<T>(expression);
     const until = waitInPage(evaluate);
+    const need = needOf(until);
     const settle = async () => {
       await evaluate(
         'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
@@ -108,7 +109,7 @@ export async function openLooks(
         await d.goto(`${server.origin}/looks.html?bare=1&view=page`);
         // Drawn before leaving, so nothing it started loading is cut off
         // (WebKit logs a worker cut off by leaving as an error).
-        await until('!!window.looksPage && window.looksPage.ready()', 60_000);
+        await need('!!window.looksPage && window.looksPage.ready()', 60_000);
         return evaluate<string[]>('window.looksPage.looks');
       },
       resize: height => d.setScreen(screen(height)),

@@ -8,9 +8,9 @@ import { SITE, sourceUrl } from '~/lib/site';
 export const LINKS = {
   editor: '/editor',
   docs: '/docs',
-  headless: '/docs/start/editing#an-editing-surface-with-controls-of-your-own',
+  headless: '/docs/use-cases/own-editor',
   roadmap: '/docs/roadmap',
-  compatibility: '/docs/reference/compatibility',
+  compatibility: '/docs/start/compatibility',
   source: SITE.repository,
   licence: sourceUrl('LICENSE'),
   changes: `${SITE.repository}/tree/${SITE.branch}/.changeset`,

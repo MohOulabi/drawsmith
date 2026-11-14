@@ -1,0 +1,48 @@
+---
+title: 'Export pictures: SVG and PNG'
+description: An SVG string anywhere, and a PNG in a page, on a server or at the edge, all drawn the same way, with the selection alone if you like.
+packages: ['@drawsmith/export', '@drawsmith/core', '@drawsmith/react']
+runs: Browsers, Node, Bun, workers and edge runtimes
+---
+
+## What you get
+
+A picture of what the page draws, made in the page itself. Press the button for a PNG at twice the size, in dark colours:
+
+<Example name='png-in-page' />
+
+## Packages you need
+
+SVG needs only the engine. PNG needs the export package:
+
+```npm
+npm install @drawsmith/export @drawsmith/core
+```
+
+At the edge, also install `@resvg/resvg-wasm@2.6.2`.
+
+## Steps
+
+**1. An SVG string.** `renderSvg(scene)` from `@drawsmith/core/svg` writes the scene a page drew, and `renderDiagram` from `@drawsmith/core/render` draws one from Mermaid or a document anywhere ([Drawing to an SVG string](/docs/packages/core/svg-string)).
+
+**2. PNG in a page.** `renderPng(svg, options)` from `@drawsmith/export/browser` has the browser draw it into a canvas and gives a `Blob`, as above.
+
+**3. PNG on a server.** `renderDiagramPng` from `@drawsmith/export/node` draws Mermaid or a document straight to PNG bytes:
+
+<Source file='site/examples/png-on-server.ts' />
+
+## Make it yours
+
+- **Size, colours and the ground.** `scale`, `colors` and `background` ([Options](/docs/packages/export/options)).
+- **At the edge.** The WebAssembly entry, with the fonts given as bytes ([PNG at the edge](/docs/packages/export/edge)).
+- **Chinese, Japanese, Korean or a brand font.** Give the font file ([Fonts](/docs/packages/export/fonts)).
+- **The selection alone.** `selectionScene` gives the scene of part of a diagram ([Part of a diagram](/docs/packages/export/selection)).
+- **In the ready-made editor.** `pngExporter` adds PNG to its export dialog ([Export dialog](/docs/packages/editor/exporters)).
+
+## Reference used
+
+- [Each entry's functions and options](/docs/packages/export/reference)
+
+## Examples
+
+Live above. The [workflow builder example](https://github.com/MohOulabi/drawsmith/tree/main/examples/workflow) on GitHub exports PNG from its editor, with a run's marks drawn in.

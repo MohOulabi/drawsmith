@@ -1,0 +1,13 @@
+{
+  "title": "@drawsmith/markdown",
+  "pages": [
+    "index",
+    "---Guides---",
+    "plugins",
+    "frameworks",
+    "---Reference---",
+    "options",
+    "---Examples---",
+    "examples"
+  ]
+}

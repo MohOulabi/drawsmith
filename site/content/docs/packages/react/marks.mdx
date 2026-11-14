@@ -1,0 +1,27 @@
+---
+title: Marks
+description: A host's own words on drawn elements, such as running or failed, styled by the theme. Changing one lays nothing out and draws only that element again.
+packages: ['@drawsmith/react']
+runs: In the browser, and in every picture
+---
+
+A mark store holds up to eight words per element id. `createMarks()` makes one, `<Diagram marks>` takes it, and `marks.update({ id: 'word' })` changes what it names. Each drawn element listens for its own id, so a mark changes with no layout, no new scene and no render of anything else. Press Run it:
+
+<Example name='walk-the-drawing' />
+
+## How a mark looks
+
+The theme's `marks` give each word a style in the words a document's own style uses: `color`, `fill`, `textColor`, `strokeWidth` and `dash`. Live, it is CSS keyed on `data-drawsmith-mark` and on each drawn piece's `data-drawsmith-piece`. Every picture, `renderDiagram`, PNG and `StaticDiagram` included, draws the same style from the same map.
+
+## Motion
+
+Motion is a page's own CSS on the stable pieces, with a still form under reduced motion, as [Show a run live](/docs/use-cases/workflows/live-run) does for data moving along a line.
+
+## In content of your own
+
+A `renderNode` is told the element's mark as `state.mark`, so a card can show a status chip with no listener of its own.
+
+## What it does not do
+
+- Marks are never part of the document.
+- A word the theme gives no style draws nothing in a picture.

@@ -1,0 +1,30 @@
+---
+title: '@drawsmith/export'
+description: PNG pictures of diagrams in a page, on a server and at the edge, all drawn through one SVG that any renderer draws as a browser does.
+packages: ['@drawsmith/export']
+runs: Browsers, Node, Bun, workers and edge runtimes
+---
+
+A browser draws the engine's SVG as it is, but a strict renderer such as resvg does not know CSS variables, `color-mix()` or a page's fonts. This package writes the same picture as a plain SVG any renderer draws, and draws it as PNG in each place a program runs.
+
+## When you need it
+
+- For PNG, anywhere. SVG needs only [@drawsmith/core](/docs/packages/core).
+- For PNG export in the ready-made editor's dialog.
+
+```npm
+npm install @drawsmith/export
+```
+
+At the edge, also install resvg's WebAssembly build: `npm install @resvg/resvg-wasm@2.6.2`.
+
+## Entry points
+
+<EntryTable entries={['@drawsmith/export', '@drawsmith/export/browser', '@drawsmith/export/node', '@drawsmith/export/wasm']} />
+
+Importing the main entry never loads resvg or a font. The server entry loads resvg's binding the first time it draws.
+
+## Use cases that use it
+
+- [Export pictures: SVG and PNG](/docs/use-cases/export-pictures)
+- [Convert and check diagram files in CI](/docs/use-cases/ci), for `--to png`

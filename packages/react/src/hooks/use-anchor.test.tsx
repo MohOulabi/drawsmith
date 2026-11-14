@@ -307,7 +307,7 @@ describe('useAnchor', () => {
   });
 });
 
-/* The part docs/guides/floating-parts.md shows, as it is there. */
+/* The part the docs site's guide to floating parts shows, as it is there. */
 
 // docs:start
 function SelectionNote() {
@@ -333,7 +333,9 @@ describe('the guide to floating parts', () => {
       .slice(own.indexOf('// docs:start\n') + 14, own.indexOf('// docs:end'))
       .trim();
     expect(snippet.length).toBeGreaterThan(100);
-    expect(repoFile('docs/guides/floating-parts.md')).toContain(snippet);
+    expect(
+      repoFile('site/content/docs/packages/react-edit/floating-parts.mdx')
+    ).toContain(snippet);
   });
 
   it('places the part above the selection', async () => {

@@ -3,6 +3,7 @@
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import {
   type ActionValue,
+  COMMAND_PALETTE_ACTION,
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
   type CommandCall,
@@ -44,9 +45,6 @@ import {
   CommandShortcut,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
-
-/** The host action the keymap binds to Mod+K, which opens the palette. */
-export const COMMAND_PALETTE_ACTION = 'commandPalette';
 
 /** One thing the palette offers. */
 export interface PaletteEntry {
@@ -247,7 +245,7 @@ function useEntries(): readonly PaletteEntry[] {
       },
       {
         id: 'view:fit-selection',
-        label: words.fitSelection,
+        label: zoomToSelection.label,
         group: 'view',
         ...(zoomToSelection.shortcut
           ? { shortcut: zoomToSelection.shortcut }

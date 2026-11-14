@@ -1,0 +1,47 @@
+---
+title: 'Match your brand: themes, dark mode, fonts'
+description: Your colours from CSS, your sizes, weights and corners from a theme, light and dark following the page, and your own fonts measured as they are drawn.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+## What you get
+
+A diagram in a brand's own colour, line weights, type and corners, in light and dark:
+
+<Example name='brand-theme' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+With the two stylesheets imported once, as for [any diagram in React](/docs/use-cases/react-app#packages-you-need).
+
+## Steps
+
+**1. Colours from CSS.** Every colour a drawing names is a CSS variable. Set them on any element and every diagram inside takes them:
+
+<Example name='themed-diagram' />
+
+**2. Sizes and weights from a theme.** `createTheme` from `@drawsmith/core/svg` makes a theme in which every field you give replaces the default's. Give it as `theme`. Its sizes change layout, so make it once, outside a component.
+
+**3. Light and dark.** A page that marks dark mode with a `dark` class or a `data-theme` attribute needs nothing more. `colors="system"` follows the reader's system setting instead.
+
+## Make it yours
+
+- **Every variable and what it colours** ([Theme variables](/docs/packages/core/theme-variables)).
+- **Every field of a theme** ([Themes](/docs/packages/core/themes)).
+- **Scoping and modes in a page** ([Theming in React](/docs/packages/react/theming)).
+- **Your own font,** measured with its own tables ([Fonts and font sets](/docs/packages/core/fonts)).
+- **Live states,** a word on an element styled by the theme ([Marks](/docs/packages/react/marks)).
+
+## Reference used
+
+- [Theme variables](/docs/packages/core/theme-variables)
+- [`Diagram`'s `theme` and `colors`](/docs/packages/react/components#props-diagram)
+
+## Examples
+
+Live above. On GitHub, the [React and Vite example](https://github.com/MohOulabi/drawsmith/tree/main/examples/react-vite) has a page of looks, each a theme and a stylesheet.

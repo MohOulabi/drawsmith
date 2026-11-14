@@ -1,54 +1,9 @@
 ---
-title: Let people edit it
-description: Start from the ready-made editor in the registry, or put an editing surface on the page and build the controls around it from the hooks.
-packages: ['@drawsmith/react', '@drawsmith/core']
-runs: In the browser
+title: Add a ready-made diagram editor
+description: This page has moved. It is now at /docs/use-cases/ready-made-editor.
+moved: /docs/use-cases/ready-made-editor
 ---
 
-## The ready-made editor
+This page has moved to [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor).
 
-The whole editor in one element: a document bar with import and export, a tool rail with the shapes, the canvas with its zoom and minimap, an element list over the history, and an inspector. It is built in Lineweight, Drawsmith's design system, and only from the public hooks, so nothing in it is closed to you.
-
-<Example name='whole-editor' />
-
-It is not a package. You copy it into your project with the shadcn command line, from the registry this site serves, and own its code from then on. Name the registry once in your project's `components.json`:
-
-```json title="components.json"
-{
-  "registries": {
-    "@lineweight": "<site-url>/r/{name}.json"
-  }
-}
-```
-
-Then add the two blocks:
-
-```npm
-npx shadcn@latest add @lineweight/lineweight @lineweight/whole-editor
-```
-
-The first brings the tokens, the second every part of the editor and the primitives they are drawn with. Every region can be replaced by an element of yours or left out with `false`, every part takes `className` and has a stable `data-slot`, and the parts that draw rows let you draw them.
-
-## An editing surface with controls of your own
-
-`EditorRoot` holds the document's store and gives it to the hooks inside it. `Canvas` is the editing surface: selecting, moving, resizing, connecting, editing text where it is drawn, snapping, undo and the keyboard. Everything else is yours, built from the hooks.
-
-<Example name='own-controls' />
-
-- `useCommand(name)` gives a command's `label`, whether it can run now (`enabled`), its shortcut and `run`. A control built on it turns off by itself when the command has nothing to do.
-- `useHistory()` gives undo and redo, and every step by name.
-- `useSelection`, `useStyle`, `useElementList`, `useViewport`, `useTool` and the rest give what the ready-made editor's parts are made of.
-
-With `defaultDoc` the root keeps the document. With `doc` and `onChange` you keep it:
-
-<Source file="site/examples/kept-document.tsx" />
-
-## What a person may do
-
-`abilities` turns off moving, resizing, connecting, editing text or deleting, one by one, and `readOnly` turns off every change. `canConnect` decides which connections are allowed and says why one is refused. Every key, pointer, hook and control gets the same answer. Below, deleting is off, and try drawing a line into the cart or out of the placed order.
-
-<Example name='connection-rule' />
-
-## With no React
-
-`createEditor` from `@drawsmith/react/edit` is the same session on one `<svg>` element, with no framework, for a binding of another framework. A page that imports only `@drawsmith/react` ships none of the editing code.
+<span id='the-ready-made-editor' />

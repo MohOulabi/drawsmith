@@ -45,7 +45,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 
 ## Parts that float over the canvas
 
-`SelectionBar` and `HoverCard` sit by what is drawn and follow the view, through `useAnchor` from `@drawsmith/react/edit`. The shell draws neither until asked: `selectionBar` and `hoverCard` take `true` for the registry's part or an element of the host's own. Both are drawn into the shell's portal, so they keep its theme and direction. Neither is a stop on Tab's way through the editor: Alt+F10 (the `focusFloating` host action, bound by the shell while either is on) moves focus from the canvas to the bar, then the card, then back; arrow keys move along the bar, and Escape goes back to the canvas. `SelectionBar` takes `actions(subject, defaults)` to add to its buttons or replace them; `HoverCard` takes `render(card)` for what the card shows. `docs/guides/floating-parts.md` shows how to place a part of your own.
+`SelectionBar` and `HoverCard` sit by what is drawn and follow the view, through `useAnchor` from `@drawsmith/react/edit`. The shell draws neither until asked: `selectionBar` and `hoverCard` take `true` for the registry's part or an element of the host's own. Both are drawn into the shell's portal, so they keep its theme and direction. Neither is a stop on Tab's way through the editor: Alt+F10 (the `focusFloating` host action, bound by the shell while either is on) moves focus from the canvas to the bar, then the card, then back; arrow keys move along the bar, and Escape goes back to the canvas. `SelectionBar` takes `actions(subject, defaults)` to add to its buttons or replace them; `HoverCard` takes `render(card)` for what the card shows. "Floating parts" in the docs shows how to place a part of your own.
 
 ## Exporters
 
@@ -120,7 +120,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `Inspector` | `inspector` | `data-empty`, `data-multiple` | |
 | `Inspector` | `inspector-heading` | | |
 | `Inspector` | `inspector-title` | | |
-| `Inspector` | `inspector-section` | `data-kind=frame\|group` (the section of one group or frame) | `data-section` |
+| `Inspector`, `GroupSection` | `inspector-section` | `data-kind=frame\|group` (the section of one group or frame) | `data-section` |
 | `Inspector`, `TextField`, `NumberField`, `ChoiceField` | `inspector-field` | `data-mixed`, `data-refused` (text it will not set) | `data-field` |
 | `FieldProblem` | `field-problem` | | |
 | `Inspector` | `shape-picker` | | |

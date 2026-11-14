@@ -1,9 +1,5 @@
 import type { KeyBinding } from '@drawsmith/react/edit';
 
-/** The host action that fits the whole diagram in view, which the shell
- *  listens for; draw.io binds it to Ctrl+Shift+H. */
-export const FIT_ACTION = 'fit';
-
 /**
  * draw.io's chords for what both editors do, for people whose hands know
  * draw.io. Off by default: a host adds them to the defaults through the
@@ -16,19 +12,19 @@ export const FIT_ACTION = 'fit';
  * Shift+Mod+I opens the developer tools in Chrome and Edge off Apple
  * platforms before a page sees it, so there select only nodes is the
  * palette's; and Shift+Mod+B shows the bookmarks bar in some browsers.
+ * draw.io's Alt+Shift+R, which clears bends, is the defaults' already.
  */
 export const DRAWIO_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Shift+Mod+U', command: 'ungroup' },
   { keys: 'Shift+Mod+F', command: 'bringToFront' },
   { keys: 'Shift+Mod+B', command: 'sendToBack' },
   { keys: 'Mod+Enter', command: 'duplicate' },
-  { keys: 'Shift+Mod+H', action: { type: 'host', name: FIT_ACTION } },
+  { keys: 'Shift+Mod+H', action: { type: 'fit' } },
   { keys: 'Shift+Mod+End', action: { type: 'selectInside' } },
   { keys: 'Shift+Mod+Home', action: { type: 'selectOutside' } },
   { keys: 'Mod+Home', command: 'setCollapsed', args: { collapsed: true } },
   { keys: 'Mod+End', command: 'setCollapsed', args: { collapsed: false } },
   { keys: 'Shift+Mod+I', action: { type: 'selectNodes' } },
   { keys: 'Shift+Mod+E', action: { type: 'selectEdges' } },
-  { keys: 'Alt+Shift+R', command: 'clearWaypoints' },
   { keys: 'Shift+Mod+G', command: 'toggleGrid' },
 ];

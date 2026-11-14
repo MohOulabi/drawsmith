@@ -19,9 +19,9 @@
 //   bun scripts/check-floating.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   ALT,
   type Driver,
@@ -32,30 +32,29 @@ import {
   openBrowser,
   type Point,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+} from '@drawsmith/checks/page-checks';
 import {
   createPace,
   FRAME_START,
   holdFrames,
   percentile,
-} from '../../react-vite/scripts/timing.ts';
+} from '@drawsmith/checks/timing';
+import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
 import { editorPage, SESSION, STORE } from './editor-page.ts';
-import { js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
 const HEIGHT = 900;
 const PERIOD: Key = { key: '.', code: 'Period', keyCode: 190 };
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -85,12 +84,8 @@ const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
-
 const page = editorPage(browser, server.origin);
-const { evaluate, until, click, centreOf, nodeCentre } = page;
+const { evaluate, until, need, click, centreOf, nodeCentre } = page;
 const key = (k: Key, modifiers = 0) => press(browser, k, modifiers);
 
 const BAR = '[data-slot=selection-bar]';
@@ -188,10 +183,7 @@ const focusedButton = (): Promise<string | null> =>
   );
 
 async function axe(): Promise<string[]> {
-  await browser.evaluate(AXE);
-  return evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-  );
+  return (await axeViolations(browser)).map(describeViolation);
 }
 
 async function picture(name: string): Promise<void> {
@@ -249,7 +241,7 @@ try {
   check('nothing selected: no bar', !(await bar()).shown);
 
   await click(await nodeCentre('ship'));
-  await until(`!!document.querySelector(${js(BAR)})`, 3000);
+  await need(`!!document.querySelector(${js(BAR)})`, 3000);
   await Bun.sleep(200);
   const one = await bar();
   const onePlace = await placedWell();
@@ -332,7 +324,7 @@ try {
   await page.select('ship');
   steps = await undoSteps();
   await press1('colour');
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=popover-content] [data-colour=rose]")',
     3000
   );
@@ -382,7 +374,7 @@ try {
   await page.select('cart', 'ship', 'release');
   steps = await undoSteps();
   await press1('align');
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=dropdown-menu-content] [data-command=align-top]")',
     3000
   );
@@ -542,7 +534,7 @@ try {
     'in Arabic the bar reads right to left, in Arabic, and the left arrow moves along it',
     ar.dir === 'rtl' &&
       ar.first > ar.second &&
-      ar.label === 'إجراءات التحديد' &&
+      ar.label === EDITOR_LABELS_AR.selectionBar &&
       arNext === 'addConnectedNode',
     JSON.stringify({ ...ar, arNext })
   );

@@ -1,0 +1,23 @@
+---
+title: Drawing on a server
+description: ServerDiagram, a Server Component the browser never draws again, prepareDiagram for a drawing handed to Diagram, and StaticDiagram, markup with no script.
+packages: ['@drawsmith/react']
+runs: On a React server, and in a static build
+---
+
+`@drawsmith/react/server` draws with layout in the same task it starts in and reads nothing random, so a prerender with Next's `cacheComponents` on takes it with no wrapper.
+
+<Example name='server-diagram' />
+
+- `ServerDiagram` is a Server Component: the finished SVG is in the HTML, and the browser adds pan, zoom and the keyboard without drawing it again.
+- `prepareDiagram` gives a drawing to pass to `Diagram` as `prepared`, matched to its input, so hydrating draws nothing again.
+- `StaticDiagram` is markup and nothing else, which follows the page between light and dark:
+
+<Example name='static-diagram' />
+
+## What it does not do
+
+- Functions cannot travel to the page, so your own `shapes`, `layouts`, `icons`, `nodeSize` and `transformScene` are drawn with on the server and never sent. Give the browser the same ones.
+- For an SVG string, use `renderDiagram` from [@drawsmith/core](/docs/packages/core/svg-string).
+
+The props are in [Components](/docs/packages/react/components#props-server-diagram).

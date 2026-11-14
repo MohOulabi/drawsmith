@@ -1,53 +1,44 @@
-/* The pure functions inside the registry's editor parts, loaded from the
-   registry's source as a host's copy runs them: how the minimap maps the
-   drawing into its picture, and how the import dialog reads text. The
-   modules are reached by path, so the type check of these scripts does
-   not walk into the registry's React source. */
+/* The pure functions inside the registry's editor parts, imported from
+   the registry's source as a host's copy runs them: how the minimap maps
+   the drawing into its picture, how the import dialog reads text, what the
+   export dialog chooses and lists, the draw.io keys against the defaults,
+   and what a double click on empty canvas places. Type-checked against the
+   registry's own types (tsconfig.registry.json). */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  createKeymap,
+  DEFAULT_BINDINGS,
+  type DoubleClickRequest,
+  findConflicts,
+  type KeyBinding,
+} from '@drawsmith/react/edit';
 import { describe, expect, it } from 'vitest';
-
-const EDITOR = join(
-  import.meta.dirname,
-  '..',
-  'registry',
-  'src',
-  'components',
-  'editor'
-);
-
-interface Mapping {
-  scale: number;
-  x: number;
-  y: number;
-}
-type Bounds = { x: number; y: number; w: number; h: number } | null;
-interface MinimapModule {
-  fitMapping(bounds: Bounds, width: number, height: number): Mapping;
-}
-type ReadImportResult =
-  | {
-      status: 'ok';
-      format: 'mermaid' | 'json' | 'drawio';
-      kind: string;
-      doc: { nodes: { id: string }[]; edges: unknown[] };
-      warnings: readonly string[];
-    }
-  | { status: 'unsupported'; keyword: string }
-  | { status: 'other-xml'; root: string }
-  | { status: 'empty' }
-  | { status: 'invalid' }
-  | { status: 'too-large' };
-interface ImportModule {
-  readImport(text: string): Promise<ReadImportResult>;
-}
-
-const load = <T>(file: string): Promise<T> =>
-  import(join(EDITOR, file)) as Promise<T>;
+import { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
+import {
+  doubleClickNode,
+  rememberedShape,
+} from '@/components/editor/editor-shell';
+import {
+  choicesFor,
+  DEFAULT_EXPORT_CHOICES,
+  defaultExporters,
+  type ExportChoices,
+  type ExportContext,
+  type ExportResult,
+  fitsLimits,
+  largestFittingScale,
+  mermaidLosses,
+  pictureSize,
+} from '@/components/editor/export-dialog';
+import { readImport } from '@/components/editor/import-dialog';
+import { EDITOR_LABELS, type EditorLabels } from '@/components/editor/labels';
+import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
+import { fitMapping } from '@/components/editor/minimap';
 
 describe("the minimap's mapping", () => {
   it('fits the drawing in the picture with room round it, centred', async () => {
-    const { fitMapping } = await load<MinimapModule>('minimap.tsx');
     const m = fitMapping({ x: 0, y: 0, w: 400, h: 100 }, 200, 140);
     // Ten pixels each side: the width decides.
     expect(m.scale).toBeCloseTo(180 / 400);
@@ -56,7 +47,6 @@ describe("the minimap's mapping", () => {
   });
 
   it('takes the drawing from where it starts, and a tall one by its height', async () => {
-    const { fitMapping } = await load<MinimapModule>('minimap.tsx');
     const m = fitMapping({ x: -50, y: 30, w: 100, h: 400 }, 200, 140);
     expect(m.scale).toBeCloseTo(120 / 400);
     // The drawing's corner lands where centring puts it.
@@ -65,7 +55,6 @@ describe("the minimap's mapping", () => {
   });
 
   it('centres on nothing when there is nothing drawn', async () => {
-    const { fitMapping } = await load<MinimapModule>('minimap.tsx');
     expect(fitMapping(null, 200, 140)).toEqual({ scale: 1, x: 100, y: 70 });
     expect(fitMapping({ x: 0, y: 0, w: 0, h: 10 }, 200, 140)).toEqual({
       scale: 1,
@@ -77,7 +66,6 @@ describe("the minimap's mapping", () => {
 
 describe("the import dialog's reader", () => {
   it('recognises Mermaid, even inside a reply', async () => {
-    const { readImport } = await load<ImportModule>('import-dialog.tsx');
     const read = await readImport(
       'Here it is:\n\n```mermaid\nflowchart LR\n  a[Alpha] --> b[Beta]\n```\n'
     );
@@ -90,7 +78,6 @@ describe("the import dialog's reader", () => {
   });
 
   it('recognises Drawsmith JSON and says what it repaired', async () => {
-    const { readImport } = await load<ImportModule>('import-dialog.tsx');
     const read = await readImport(
       JSON.stringify({
         version: 1,
@@ -107,7 +94,6 @@ describe("the import dialog's reader", () => {
   });
 
   it('recognises a draw.io file, and names XML of another kind', async () => {
-    const { readImport } = await load<ImportModule>('import-dialog.tsx');
     const file = readFileSync(
       join(
         import.meta.dirname,
@@ -132,7 +118,6 @@ describe("the import dialog's reader", () => {
   });
 
   it('names a Mermaid type that cannot be drawn, and never throws', async () => {
-    const { readImport } = await load<ImportModule>('import-dialog.tsx');
     expect(await readImport('gantt\n  title A plan\n')).toEqual({
       status: 'unsupported',
       keyword: 'gantt',
@@ -149,62 +134,8 @@ describe("the import dialog's reader", () => {
   });
 });
 
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-interface Limits {
-  maxPixels?: number;
-  maxSide?: number;
-}
-interface Choices {
-  background: boolean;
-  colors: 'canvas' | 'light' | 'dark';
-  scale: number;
-  marks: boolean;
-}
-interface ExportModule {
-  DEFAULT_EXPORT_CHOICES: Choices;
-  choicesFor(
-    exporter: { options?: readonly string[] } | undefined,
-    chosen: Choices,
-    canvas: 'light' | 'dark',
-    marked: boolean
-  ): {
-    background: boolean;
-    colorMode: 'light' | 'dark';
-    scale: number;
-    marks: boolean;
-  };
-  pictureSize(
-    box: Box,
-    scale: number
-  ): { units: { w: number; h: number }; pixels: { w: number; h: number } };
-  fitsLimits(box: Box, scale: number, exporter: Limits): boolean;
-  largestFittingScale(box: Box, exporter: Limits): number | null;
-  mermaidLosses(
-    warnings: readonly unknown[],
-    words: unknown,
-    shapeName: (name: string) => string
-  ): string[];
-  defaultExporters(
-    words: unknown,
-    shapeName?: (name: string) => string
-  ): {
-    id: string;
-    grade?: string;
-    create(context: unknown): Promise<unknown> | unknown;
-  }[];
-}
-interface LabelsModule {
-  EDITOR_LABELS: unknown;
-  EDITOR_LABELS_AR: unknown;
-}
-
 describe("the export dialog's choices", () => {
-  const chosen: Choices = {
+  const chosen: ExportChoices = {
     background: false,
     colors: 'dark',
     scale: 3,
@@ -212,8 +143,6 @@ describe("the export dialog's choices", () => {
   };
 
   it('gives an exporter only the choices it takes, the rest as before', async () => {
-    const { choicesFor, DEFAULT_EXPORT_CHOICES } =
-      await load<ExportModule>('export-dialog.tsx');
     expect(choicesFor({}, chosen, 'light', true)).toEqual({
       background: true,
       colorMode: 'light',
@@ -250,7 +179,6 @@ describe("the export dialog's choices", () => {
   });
 
   it('sizes a picture as the SVG writes it and a PNG entry rounds it up', async () => {
-    const { pictureSize } = await load<ExportModule>('export-dialog.tsx');
     expect(pictureSize({ x: -20, y: -20, w: 300.004, h: 120.5 }, 3)).toEqual({
       units: { w: 300, h: 120.5 },
       pixels: { w: 900, h: 362 },
@@ -258,8 +186,6 @@ describe("the export dialog's choices", () => {
   });
 
   it('names the largest scale within the limits, or none', async () => {
-    const { fitsLimits, largestFittingScale } =
-      await load<ExportModule>('export-dialog.tsx');
     const box = { x: 0, y: 0, w: 3000, h: 2000 };
     const png = { maxPixels: 40_000_000, maxSide: 16_384 };
     expect(fitsLimits(box, 2, png)).toBe(true);
@@ -271,8 +197,19 @@ describe("the export dialog's choices", () => {
   });
 });
 
+/** A warning of Mermaid's writer, as the dialog takes them. */
+type WriteWarning = Parameters<typeof mermaidLosses>[0][number];
+/** What a host shape loses, as the writer says it. */
+type Loss = NonNullable<WriteWarning['hostShape']>;
+/** An op of a step, as the shell reads them. */
+type StepOp = Parameters<typeof rememberedShape>[1][number];
+/** A shape's name, as a double click places it. */
+type Shape = NonNullable<
+  NonNullable<ReturnType<typeof doubleClickNode>>['shape']
+>;
+
 describe("the export dialog's Mermaid", () => {
-  const doc = {
+  const doc: ExportContext['doc'] = {
     version: 1,
     nodes: [
       { id: 'a', label: 'A', shape: 'custom:step', meta: { s: 1 } },
@@ -282,7 +219,7 @@ describe("the export dialog's Mermaid", () => {
     ],
     edges: [{ id: 'link:0', from: 'a', to: 'd' }],
   };
-  const shapes = [
+  const shapes: ExportContext['shapes'] = [
     {
       name: 'custom:step',
       size: { w: 100, h: 50 },
@@ -290,7 +227,7 @@ describe("the export dialog's Mermaid", () => {
       standIn: 'round',
     },
   ];
-  const context = {
+  const context: ExportContext = {
     doc,
     session: null,
     scene: null,
@@ -305,8 +242,6 @@ describe("the export dialog's Mermaid", () => {
   };
 
   it('says each grade: JSON and SVG keep everything, Mermaid the nearest it has', async () => {
-    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
-    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
     expect(defaultExporters(EDITOR_LABELS).map(e => [e.id, e.grade])).toEqual([
       ['json', 'whole'],
       ['mermaid', 'nearest'],
@@ -315,23 +250,18 @@ describe("the export dialog's Mermaid", () => {
   });
 
   it("lists what a host shape loses in the dialog's words, from the writer's own warnings", async () => {
-    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
-    const { EDITOR_LABELS, EDITOR_LABELS_AR } =
-      await load<LabelsModule>('labels.tsx');
-    const mermaid = (words: unknown) =>
-      defaultExporters(words, n => names[n] ?? n).find(
-        e => e.id === 'mermaid'
-      ) as {
-        create(c: unknown): Promise<{ content: string; warnings: string[] }>;
-      };
-    const en = await mermaid(EDITOR_LABELS).create(context);
+    const mermaid = async (words: EditorLabels) =>
+      (await defaultExporters(words, n => names[n] ?? n)
+        .find(e => e.id === 'mermaid')
+        ?.create(context)) as ExportResult;
+    const en = await mermaid(EDITOR_LABELS);
     expect(en.content).toContain('  a(A)');
     expect(en.content).toContain('class a,b,c drawsmith-custom-step');
     expect(en.warnings).toEqual([
       '3 nodes are drawn as plain shapes: Step as Rounded rectangle.',
       'Settings on 2 nodes are not carried.',
     ]);
-    const ar = await mermaid(EDITOR_LABELS_AR).create(context);
+    const ar = await mermaid(EDITOR_LABELS_AR);
     expect(ar.warnings).toEqual([
       `تُرسم ${(3).toLocaleString('ar')} عقد أشكالًا بسيطة: Step على هيئة Rounded rectangle.`,
       'لا تُحفظ إعدادات عقدتين.',
@@ -339,9 +269,12 @@ describe("the export dialog's Mermaid", () => {
   });
 
   it('gathers many shapes into one line per kind of loss, naming them while they are few', async () => {
-    const { mermaidLosses } = await load<ExportModule>('export-dialog.tsx');
-    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
-    const loss = (shape: string, standIn: string, n: number, named = true) => ({
+    const loss = (
+      shape: Loss['shape'],
+      standIn: Loss['standIn'],
+      n: number,
+      named = true
+    ): WriteWarning => ({
       code: 'stand-in',
       message: '',
       hostShape: {
@@ -373,7 +306,7 @@ describe("the export dialog's Mermaid", () => {
       'Lines at 2 nodes lose their connection points and end on the nearest side.',
       'A position was left out.',
     ]);
-    const many = ['a', 'b', 'c', 'd'].map(s =>
+    const many = (['rect', 'round', 'diamond', 'ellipse'] as const).map(s =>
       loss(`custom:${s}`, s, 1, false)
     );
     expect(mermaidLosses(many, EDITOR_LABELS, name)).toEqual([
@@ -384,88 +317,43 @@ describe("the export dialog's Mermaid", () => {
   });
 
   it('lists nothing for a diagram that loses nothing', async () => {
-    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
-    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
-    const mermaid = defaultExporters(EDITOR_LABELS).find(
-      e => e.id === 'mermaid'
-    ) as { create(c: unknown): Promise<{ warnings: string[] }> };
-    const plain = await mermaid.create({
-      ...context,
-      doc: {
-        version: 1,
-        kind: 'flowchart',
-        nodes: [{ id: 'd', label: 'D' }],
-        edges: [],
-      },
-    });
+    const plain = (await defaultExporters(EDITOR_LABELS)
+      .find(e => e.id === 'mermaid')
+      ?.create({
+        ...context,
+        doc: {
+          version: 1,
+          kind: 'flowchart',
+          nodes: [{ id: 'd', label: 'D' }],
+          edges: [],
+        },
+      })) as ExportResult;
     expect(plain.warnings).toEqual([]);
   });
 });
 
-interface Binding {
-  keys: string;
-  command?: string;
-  action?: { type: string; name?: string };
-  args?: unknown;
-}
-interface DrawioModule {
-  DRAWIO_BINDINGS: readonly Binding[];
-}
-type Platform = 'apple' | 'other';
-interface KeysModule {
-  DEFAULT_BINDINGS: readonly Binding[];
-  findConflicts(
-    bindings: readonly Binding[],
-    options: { platform: Platform }
-  ): { label: string; bindings: Binding[] }[];
-  createKeymap(
-    bindings: readonly Binding[],
-    options: { platform: Platform }
-  ): (e: {
-    key: string;
-    shiftKey: boolean;
-    altKey: boolean;
-    ctrlKey: boolean;
-    metaKey: boolean;
-  }) => unknown;
-}
-
-const keysModule = (): Promise<KeysModule> =>
-  import(
-    join(
-      import.meta.dirname,
-      '..',
-      'packages',
-      'react',
-      'src',
-      'editor',
-      'keys',
-      'index.ts'
-    )
-  ) as Promise<KeysModule>;
-
 describe('the draw.io keys', () => {
   /** What a binding does, in one word. */
-  const does = (b: Binding) =>
-    b.command ?? (b.action?.type === 'host' ? b.action.name : b.action?.type);
+  const does = (b: KeyBinding) =>
+    'command' in b
+      ? b.command
+      : b.action.type === 'host'
+        ? b.action.name
+        : b.action.type;
 
-  it('meet the defaults on three chords, and win where they are on', async () => {
-    const { DRAWIO_BINDINGS } = await load<DrawioModule>('drawio-bindings.ts');
-    const keys = await keysModule();
+  it('meet the defaults on two chords, and win where they are on', async () => {
     for (const platform of ['apple', 'other'] as const) {
-      const all = [...keys.DEFAULT_BINDINGS, ...DRAWIO_BINDINGS];
+      const all = [...DEFAULT_BINDINGS, ...DRAWIO_BINDINGS];
       // Each conflict, decided: the list's binding comes later, so it is
-      // the one in force. Alt+Shift+R is draw.io's and the default alike.
-      const conflicts = keys
-        .findConflicts(all, { platform })
+      // the one in force.
+      const conflicts = findConflicts(all, { platform })
         .map(c => c.bindings.map(does).join(' then '))
         .sort();
       expect(conflicts).toEqual([
-        'clearWaypoints then clearWaypoints',
         'setHidden then fit',
         'ungroup then toggleGrid',
       ]);
-      const keymap = keys.createKeymap(all, { platform });
+      const keymap = createKeymap(all, { platform });
       const mod = platform === 'apple' ? { metaKey: true } : { ctrlKey: true };
       const press = (key: string) =>
         keymap({
@@ -477,16 +365,14 @@ describe('the draw.io keys', () => {
           ...mod,
         });
       expect(press('G')).toMatchObject({ type: 'command', name: 'toggleGrid' });
-      expect(press('H')).toEqual({ type: 'host', name: 'fit' });
+      expect(press('H')).toEqual({ type: 'fit' });
       expect(press('U')).toMatchObject({ type: 'command', name: 'ungroup' });
       expect(press('I')).toEqual({ type: 'selectNodes' });
     }
   });
 
   it('are off by default', async () => {
-    const { DRAWIO_BINDINGS } = await load<DrawioModule>('drawio-bindings.ts');
-    const keys = await keysModule();
-    const keymap = keys.createKeymap(keys.DEFAULT_BINDINGS, {
+    const keymap = createKeymap(DEFAULT_BINDINGS, {
       platform: 'other',
     });
     expect(
@@ -502,51 +388,29 @@ describe('the draw.io keys', () => {
   });
 });
 
-type Spec = { shape?: string } | null;
-interface DoubleClickRequestLike {
-  client: { x: number; y: number };
-  at: { x: number; y: number };
-  frame?: string;
-  input: 'pointer' | 'touch';
-}
-interface ShellModule {
-  rememberedShape(
-    previous: string,
-    ops: readonly { op: string; node?: { shape?: string } }[]
-  ): string;
-  doubleClickNode(
-    placing:
-      | boolean
-      | 'text'
-      | ((r: DoubleClickRequestLike) => Spec | undefined),
-    request: DoubleClickRequestLike,
-    last: string
-  ): Spec;
-}
-
 describe('what a double click on empty canvas places', () => {
-  const REQUEST: DoubleClickRequestLike = {
+  const REQUEST: DoubleClickRequest = {
     client: { x: 10, y: 10 },
     at: { x: 100, y: 50 },
     input: 'pointer',
   };
 
   it('is the shape last added, text included, never an icon or a lifeline', async () => {
-    const { rememberedShape } = await load<ShellModule>('editor-shell.tsx');
-    const add = (shape?: string) => ({
+    const add = (shape?: Shape): StepOp => ({
       op: 'add',
       node: shape === undefined ? {} : { shape },
     });
     expect(rememberedShape('rect', [add('diamond')])).toBe('diamond');
     expect(rememberedShape('diamond', [add('text')])).toBe('text');
     expect(rememberedShape('text', [add()])).toBe('rect');
-    for (const shape of ['icon', 'lifeline', 'fragment'])
+    for (const shape of ['icon', 'lifeline', 'fragment'] as const)
       expect(rememberedShape('ellipse', [add(shape)])).toBe('ellipse');
-    expect(rememberedShape('ellipse', [{ op: 'update' }])).toBe('ellipse');
+    expect(
+      rememberedShape('ellipse', [{ op: 'update', id: 'a', set: {} } as StepOp])
+    ).toBe('ellipse');
   });
 
   it('follows each value of placeOnDoubleClick', async () => {
-    const { doubleClickNode } = await load<ShellModule>('editor-shell.tsx');
     expect(doubleClickNode(true, REQUEST, 'cylinder')).toEqual({
       shape: 'cylinder',
     });
@@ -554,7 +418,7 @@ describe('what a double click on empty canvas places', () => {
       shape: 'text',
     });
     expect(doubleClickNode(false, REQUEST, 'cylinder')).toBeNull();
-    const host = (r: DoubleClickRequestLike) =>
+    const host = (r: DoubleClickRequest): { shape: Shape } | undefined =>
       r.frame ? undefined : { shape: 'custom:step' };
     expect(doubleClickNode(host, REQUEST, 'rect')).toEqual({
       shape: 'custom:step',

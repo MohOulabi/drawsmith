@@ -1,0 +1,17 @@
+{
+  "title": "@drawsmith/export",
+  "pages": [
+    "index",
+    "---Guides---",
+    "browser",
+    "server",
+    "edge",
+    "fonts",
+    "options",
+    "selection",
+    "---Reference---",
+    "reference",
+    "---Examples---",
+    "examples"
+  ]
+}

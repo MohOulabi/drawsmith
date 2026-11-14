@@ -5,8 +5,10 @@ import { DRAWIO_WARNING_CODES, fromDrawio } from '.';
 import { headsTable, routingsTable, shapesTable } from './docs-tables';
 import { fixture } from './test-helpers';
 
-/** The guide, docs/guides/drawio.md at the repository's root. */
-const PAGE = readText(here('../../../../docs/guides/drawio.md'));
+/** The guide, the docs site's page site/content/docs/packages/core/drawio.mdx. */
+const PAGE = readText(
+  here('../../../../site/content/docs/packages/core/drawio.mdx')
+);
 
 /** The lines of this file between `// docs:<name>` and `// docs:end`,
  *  their common indent taken off, as the guide quotes them. */

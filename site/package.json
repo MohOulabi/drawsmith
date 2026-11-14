@@ -14,6 +14,7 @@
   "dependencies": {
     "@drawsmith/core": "workspace:*",
     "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
     "@drawsmith/markdown": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "@drawsmith/registry": "workspace:*",
@@ -32,6 +33,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/bun": "^1.4.4",
     "@types/mdx": "^2.0.14",

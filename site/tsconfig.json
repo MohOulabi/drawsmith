@@ -18,6 +18,7 @@
     "paths": {
       "~/*": ["./*"],
       "@/*": ["../registry/src/*"],
+      "@workflow/*": ["../examples/workflow/src/*"],
       "collections/*": ["./.source/*"]
     }
   },

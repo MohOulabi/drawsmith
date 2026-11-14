@@ -13,7 +13,6 @@
 //   bun scripts/check-slots.ts --engine webkit
 
 import { join } from 'node:path';
-import { readSlotTable } from '../../../scripts/lib/registry-slots.ts';
 import {
   CTRL,
   type Driver,
@@ -24,14 +23,18 @@ import {
   openBrowser,
   type Point,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { buildExample } from '@drawsmith/checks/chrome';
 import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
-import { buildExample } from '../../react-vite/scripts/chrome.ts';
+  focus,
+  js,
+  KEYS,
+  KNOWN_IN_WEBKIT,
+  press,
+} from '@drawsmith/checks/page-checks';
+import { readSlotTable } from '../../../scripts/lib/registry-slots.ts';
 import { editorPage, FLOATING, NODES, SESSION, STORE } from './editor-page.ts';
-import { focus, js, KEYS, KNOWN_IN_WEBKIT, press } from './page-checks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -60,7 +63,7 @@ const { check } = checks;
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
 const page = editorPage(browser, server.origin);
-const { evaluate, until, exists, centreOf, click } = page;
+const { evaluate, until, need, exists, centreOf, click } = page;
 const key = (k: Parameters<typeof press>[1], modifiers = 0) =>
   press(browser, k, modifiers);
 
@@ -145,7 +148,7 @@ try {
       '[data-slot=inspector] [data-field=fill] [data-slot=colour-trigger]'
     )
   );
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=colour-used] [data-slot=colour-swatch]")',
     3000
   );
@@ -159,7 +162,7 @@ try {
       '[data-slot=inspector] [data-field=toHead] [data-slot=select-trigger]'
     )
   );
-  await until('!!document.querySelector("[data-slot=select-content]")', 3000);
+  await need('!!document.querySelector("[data-slot=select-content]")', 3000);
   await closeFloating();
   // A link the inspector will not set.
   await page.select('cart');
@@ -176,16 +179,16 @@ try {
   await click(await centreOf('[role=toolbar] [data-shape=rect]'));
   await focus(browser, '[data-action=more-shapes]');
   await key(KEYS.Enter);
-  await until("document.activeElement?.dataset.slot === 'shape-search'", 3000);
+  await need("document.activeElement?.dataset.slot === 'shape-search'", 3000);
   await key(KEYS.ArrowDown);
   await browser.insertText('zzzz');
-  await until('!!document.querySelector("[data-slot=shape-empty]")', 3000);
+  await need('!!document.querySelector("[data-slot=shape-empty]")', 3000);
   await closeFloating();
   await key(KEYS.Escape);
 
   // The zoom menu.
   await click(await centreOf('[data-slot=zoom-readout]'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=dropdown-menu-content]")',
     3000
   );
@@ -195,13 +198,13 @@ try {
   // submenu with its pigments.
   await page.select();
   await page.rightClick(await page.nodeCentre('cart'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );
   await key(KEYS.ArrowDown);
   await click(await centreOf('[data-action=colour]'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-sub-content]")',
     3000
   );
@@ -249,10 +252,10 @@ try {
   // The command palette, with a row the keys are on and nothing found.
   await page.click(await page.emptyPoint());
   await key(KEYS.K, MOD);
-  await until("document.activeElement?.dataset.slot === 'command-input'", 3000);
+  await need("document.activeElement?.dataset.slot === 'command-input'", 3000);
   await key(KEYS.ArrowDown);
   await browser.insertText('zzzz');
-  await until('!!document.querySelector("[data-slot=command-empty]")', 3000);
+  await need('!!document.querySelector("[data-slot=command-empty]")', 3000);
   await closeFloating();
 
   // The element list: a frame closed and opened, a row hidden and locked
@@ -271,7 +274,7 @@ try {
       await click(await centreOf(`${row('ship')} [data-toggle=${toggle}]`));
   await focus(browser, '[data-slot=element-tree]');
   await key(F2);
-  await until('!!document.querySelector("[data-slot=rename]")', 3000);
+  await need('!!document.querySelector("[data-slot=rename]")', 3000);
   await key(KEYS.Escape);
   const from = await centreOf(row('email'));
   const to = await centreOf(row('release'));
@@ -295,12 +298,12 @@ try {
   );
   await focus(browser, '[data-slot=element-search]');
   await browser.insertText('ship');
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=element-row][data-match] [data-slot=element-match-text] [data-slot=element-match]") && !!document.querySelector("[data-slot=element-search-count]")',
     3000
   );
   await browser.insertText('zzzz');
-  await until('!!document.querySelector("[data-slot=element-no-match]")', 3000);
+  await need('!!document.querySelector("[data-slot=element-no-match]")', 3000);
   await key(KEYS.Escape);
   await evaluate(`${STORE}.undo()`);
   await Bun.sleep(100);
@@ -310,7 +313,7 @@ try {
   await evaluate(
     `${STORE}.apply([{ op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
   );
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=element-section]") && !!document.querySelector("[data-slot=element-row][data-backdrop]")',
     3000
   );
@@ -320,14 +323,14 @@ try {
   // One frame selected, then the same drawn no longer: the inspector's
   // section for each kind, and that step taken back.
   await evaluate(`${STORE}.select(['storefront'])`);
-  await until(
+  await need(
     '!!document.querySelector("[data-section=frame][data-kind=frame]")',
     3000
   );
   await evaluate(
     `${STORE}.apply([{ op: 'update', id: 'storefront', set: { frame: false } }], { source: 'user' })`
   );
-  await until(
+  await need(
     '!!document.querySelector("[data-section=frame][data-kind=group]")',
     3000
   );
@@ -343,16 +346,16 @@ try {
     await evaluate(
       `${SESSION}.perform({ type: 'command', name: 'relabel', args: { id: 'pick', label: 'p' + ${i} } })`
     );
-  await until('!!document.querySelector("[data-slot=history-dropped]")', 3000);
+  await need('!!document.querySelector("[data-slot=history-dropped]")', 3000);
 
   // An empty diagram, and back.
   await evaluate(`(() => {
     window.__doc = ${STORE}.getState().doc;
     ${STORE}.load({ version: 1, nodes: [], edges: [] });
   })()`);
-  await until('!!document.querySelector("[data-slot=element-empty]")', 3000);
+  await need('!!document.querySelector("[data-slot=element-empty]")', 3000);
   await evaluate(`${STORE}.load(window.__doc)`);
-  await until(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
+  await need(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
 
   // The minimap hidden and shown.
   await click(await centreOf('[data-action=hide-minimap]'));
@@ -365,18 +368,18 @@ try {
   // Export: Mermaid (made after its writer loads), of the selection.
   await page.select('cart', 'checkout');
   await click(await centreOf('[data-action=export]'));
-  await until('!!document.querySelector("[data-slot=export-body]")', 3000);
+  await need('!!document.querySelector("[data-slot=export-body]")', 3000);
   await click(await centreOf('[data-format=mermaid]'));
   await click(await centreOf('[data-scope=selection]'));
-  await until('!!document.querySelector("[data-slot=export-warnings]")', 5000);
+  await need('!!document.querySelector("[data-slot=export-warnings]")', 5000);
   // A PNG of it, its ground left out, with its preview and size.
   await click(await centreOf('[data-format=png]'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=export-preview-image]")',
     20_000
   );
   await click(await centreOf('[data-option=background] [data-choice=clear]'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=export-preview][data-clear]")',
     3000
   );
@@ -386,24 +389,24 @@ try {
     window.__doc = ${STORE}.getState().doc;
     ${STORE}.load({ version: 1, nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }, { id: 'b', label: 'B', x: 9000, y: 0 }], edges: [] });
   })()`);
-  await until(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
+  await need(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
   await click(await centreOf('[data-action=export]'));
-  await until('!!document.querySelector("[data-slot=export-limit]")', 10_000);
+  await need('!!document.querySelector("[data-slot=export-limit]")', 10_000);
   await closeFloating();
   await evaluate(`${STORE}.load(window.__doc)`);
-  await until(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
+  await need(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
 
   // Import: a file dragged over, text that is not a diagram, and Mermaid
   // the importer changes something in.
   await click(await centreOf('[data-action=import]'));
-  await until('!!document.querySelector("[data-slot=import-text]")', 3000);
+  await need('!!document.querySelector("[data-slot=import-text]")', 3000);
   await evaluate(`(() => {
     const t = new DataTransfer();
     t.items.add(new File(['x'], 'a.mmd', { type: 'text/plain' }));
     const at = document.querySelector('[data-slot=import-drop]');
     at.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: t }));
   })()`);
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=import-drop][data-dragging]")',
     3000
   );
@@ -412,7 +415,7 @@ try {
   );
   await focus(browser, '[data-slot=import-text]');
   await browser.insertText('Some words that are not a diagram.');
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=import-said][data-refused]")',
     3000
   );
@@ -420,7 +423,7 @@ try {
     "(() => { const t = document.querySelector('[data-slot=import-text]'); t.select(); })()"
   );
   await browser.insertText('flowchart LR\n  a --> b\n  click a callback\n');
-  await until('!!document.querySelector("[data-slot=import-summary]")', 3000);
+  await need('!!document.querySelector("[data-slot=import-summary]")', 3000);
   await closeFloating();
 
   // The parts that float over the canvas: the bar for each kind of
@@ -433,7 +436,7 @@ try {
   await Bun.sleep(300);
   for (const ids of [['ship'], ['link:4'], ['cart', 'ship']]) {
     await page.select(...ids);
-    await until('!!document.querySelector("[data-slot=selection-bar]")', 3000);
+    await need('!!document.querySelector("[data-slot=selection-bar]")', 3000);
   }
   await evaluate(
     `${SESSION}.perform({ type: 'command', name: 'styleSelection', args: { ids: ['ship'], style: { link: 'https://example.com/ship' } } })`
@@ -442,12 +445,12 @@ try {
   const ship = await page.nodeCentre('ship');
   await browser.mouse('move', { x: ship.x - 5, y: ship.y - 5 });
   await browser.mouse('move', ship);
-  await until('!!document.querySelector("[data-slot=hover-card-link]")', 3000);
+  await need('!!document.querySelector("[data-slot=hover-card-link]")', 3000);
   await browser.mouse('move', await page.emptyPoint());
 
   // A narrow editor, with a column open over the canvas.
   await browser.setScreen({ width: 640, height: 800, scale: 1, mobile: false });
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=editor-frame][data-narrow]")',
     3000
   );
@@ -520,7 +523,7 @@ try {
   })()`);
   await key(KEYS.Escape);
   await page.rightClick(await page.nodeCentre('cart'));
-  await until(
+  await need(
     '!!document.querySelector("[data-slot=context-menu-content]")',
     3000
   );

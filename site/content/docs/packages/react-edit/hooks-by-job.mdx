@@ -1,0 +1,42 @@
+---
+title: The hooks by job
+description: Selection, tools, adding, style, history, the clipboard, commands, shapes, the element list and the view, each from its own hook, for controls that turn themselves off when they have nothing to do.
+packages: ['@drawsmith/react/edit']
+runs: In the browser
+---
+
+Each hook reads the store of the `EditorRoot` it is inside, and re-renders only when its own part changes. Below, every control comes from one:
+
+<Example name='own-editor' />
+
+| Job | Hooks |
+| --- | --- |
+| Selection | `useSelection` (the ids, select, toggle, enter), `useNode`, `useEdge`, `useGroup`, `useFindElements` |
+| Tools and adding | `useTool` (the tool and every tool with its label), `usePlace` (arm, drag in from a palette, add), `useShapes` (every shape with its preview) |
+| Style | `useStyle` (each field as a value, unset or mixed, and `setStyle`), `useStyleDefaults`, `useIcons`, `useFontFamilies` |
+| History | `useHistory` (undo, redo, every step by name, `goTo`), `useUndoStep` (a drag of a control as one step) |
+| Commands | `useCommand` (label, enabled, shortcut, run), `useCommands`, `useRunCommand`, `useAction` (the session's own actions) |
+| Clipboard | `useClipboard` (copy and cut from a control) and `useImportDoc` (a document beside, or in place) |
+| The element list | `useElementList` (every element in paint order, with its actions) |
+| The view | `useViewport` (zoom as state, fit, zoom to the selection, pan, and `subscribe` for a minimap), `useBox`, `useBoxes` |
+| What may be done | `useAbilities`, `useConnectionRefusal` |
+| Requests | `useContextMenu`, `useNewNodeRequest`, `useDoubleClick`, `useKeyAction` |
+| State | `useMarks`, `useMark`, `useBusy`, `usePointerType`, `useDiagramWarnings`, `useEditorSession` |
+
+## Undo and redo from your own buttons
+
+`useHistory()` gives `undo`, `redo`, `canUndo` and `canRedo`, as the buttons above use, and every step by name for a history list.
+
+## A minimap and zoom controls
+
+`useViewport()` gives the zoom as state that never changes while panning, and `fit`, `zoomIn`, `zoomOut`, `zoomTo` and `fitSelection`. For a minimap, `subscribe` and `get` read the view outside React, once a frame at most.
+
+## Listening to changes
+
+`onOps` on `EditorRoot` is told every batch of ops with its source, to sync it elsewhere, and `onChange` the whole new document.
+
+## Exporting the selection
+
+`selectionScene` from `@drawsmith/core/svg/selection` gives the scene of the selected elements from the session's scene, which `renderSvg` writes ([Part of a diagram](/docs/packages/export/selection)).
+
+Every hook is in [Hooks](/docs/packages/react-edit/hooks).

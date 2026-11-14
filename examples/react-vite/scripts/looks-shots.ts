@@ -12,8 +12,9 @@
 
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { missing } from './browser.ts';
-import { startWatchdog } from './checks.ts';
+import { missing } from '@drawsmith/checks/browser';
+import { startWatchdog } from '@drawsmith/checks/checks';
+import { argument } from '@drawsmith/checks/command-line';
 import {
   type LooksPage,
   openLooks,
@@ -24,11 +25,6 @@ import {
 
 const HERE = join(import.meta.dir, '..');
 const LIMIT_MS = 15 * 60_000;
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const folderArg = process.argv[2];
 if (!folderArg || folderArg.startsWith('--')) {

@@ -1,0 +1,13 @@
+---
+title: Icons in nodes
+description: A node names an icon and the set given to the viewer, the editor or a renderer draws it, above the label in a box, or as the whole node for shape icon.
+packages: ['@drawsmith/icons']
+runs: Everywhere the engine draws
+---
+
+<Example name='icon-nodes' />
+
+- A node's `icon` names the icon, and `style.iconColor`, `iconSize` and `iconGap` set how it is drawn.
+- A node of shape `icon` is the glyph with its label under it and no box. A lifeline actor draws the set's `user` as its head.
+- Give the set as `icons` to `Diagram`, `EditorRoot`, `renderDiagram`, the Markdown plugins and the rest. Keep it the same between renders. Without a set, nothing changes.
+- The editor's inspector offers a picker of the set's names.

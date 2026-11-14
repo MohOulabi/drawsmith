@@ -4,7 +4,6 @@ import type { PaletteKey } from '@drawsmith/core';
 import * as React from 'react';
 import {
   COLOUR_PICKER_LABELS,
-  COLOUR_PICKER_LABELS_AR,
   type ColourPickerLabels,
 } from '@/components/colour-picker';
 
@@ -83,8 +82,6 @@ export interface ImportFound {
  * plural forms can say each.
  */
 export interface EditorLabels {
-  /** The editor as a whole, for assistive technology. */
-  readonly editor: string;
   /** The bar along the top: the document, history, arrange and actions. */
   readonly documentBar: string;
   /** The rail on the inline-start side: tools and shapes. */
@@ -150,7 +147,6 @@ export interface EditorLabels {
   /** A zoom as it is shown: `0.75` is `75%`. */
   percent(zoom: number): string;
   readonly fit: string;
-  readonly fitSelection: string;
   readonly zoomActual: string;
   /** The inspector's row for where a line's middle label sits: placed by
    *  the editor (`labelPlaceAutomatic`) or by hand (`labelPlaceSet`), with
@@ -209,7 +205,6 @@ export interface EditorLabels {
   readonly severalKinds: string;
   /** The inspector's heading and line with nothing selected. */
   readonly diagram: string;
-  readonly nothingSelected: string;
   readonly label: string;
   readonly frameTitle: string;
   readonly shape: string;
@@ -458,7 +453,6 @@ export interface EditorLabels {
   elementCard(name: string): string;
 }
 
-/** The interface's own English. */
 /** Some shapes of the host's own, named in the editor's words, and the
  *  built-in they are all drawn as, for `exportLostShape`. */
 export interface ExportStandInGroup {
@@ -478,8 +472,8 @@ function listEn(names: readonly string[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** The interface's own English. */
 export const EDITOR_LABELS: EditorLabels = {
-  editor: 'Diagram editor',
   documentBar: 'Document',
   toolRail: 'Tools and shapes',
   lists: 'Lists',
@@ -530,7 +524,6 @@ export const EDITOR_LABELS: EditorLabels = {
   zoomLevel: p => `Zoom ${p}`,
   percent: z => `${Math.round(z * 100)}%`,
   fit: 'Fit to view',
-  fitSelection: 'Zoom to selection',
   zoomActual: 'Actual size',
   labelPlace: 'Label place',
   labelPlaceAutomatic: 'Automatic',
@@ -583,7 +576,6 @@ export const EDITOR_LABELS: EditorLabels = {
   selectedCount: n => (n === 1 ? '1 selected' : `${n} selected`),
   severalKinds: 'Selection',
   diagram: 'Diagram',
-  nothingSelected: 'Nothing selected',
   label: 'Label',
   frameTitle: 'Title',
   shape: 'Shape',
@@ -816,440 +808,6 @@ export const EDITOR_LABELS: EditorLabels = {
   moreActions: 'More actions',
   align: 'Align',
   elementCard: name => `About ${name}`,
-};
-
-/** Arabic counts: one, two, three to ten, eleven to ninety-nine and the
- *  hundreds each take their own form of the noun, as `Intl.PluralRules`
- *  tells them apart. `few` is the plural, `many` the singular in the
- *  accusative and `other` the singular after a hundred. */
-function arabic(
-  n: number,
-  forms: { one: string; two: string; few: string; many: string; other: string }
-): string {
-  const shown = n.toLocaleString('ar');
-  const form = new Intl.PluralRules('ar').select(n);
-  if (form === 'one') return forms.one;
-  if (form === 'two') return forms.two;
-  if (form === 'few') return `${shown} ${forms.few}`;
-  if (form === 'many') return `${shown} ${forms.many}`;
-  return `${shown} ${forms.other}`;
-}
-
-/** Nodes counted in Arabic, as a subject and after a noun. */
-const AR_NODES = {
-  one: 'عقدة واحدة',
-  two: 'عقدتان',
-  few: 'عقد',
-  many: 'عقدة',
-  other: 'عقدة',
-};
-const AR_NODES_OF = { ...AR_NODES, two: 'عقدتين' };
-
-/** Names as a list in Arabic: `أ`، `أ و ب`، `أ، ب و ج`. */
-function listAr(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join('، ')} و${names[names.length - 1]}`;
-}
-
-/** The interface's words in Arabic, for a page that passes them as
- *  `editorLabels`. */
-export const EDITOR_LABELS_AR: EditorLabels = {
-  editor: 'محرّر المخططات',
-  documentBar: 'المستند',
-  toolRail: 'الأدوات والأشكال',
-  lists: 'القوائم',
-  panels: 'اللوحات',
-  showLists: 'القوائم',
-  showPanels: 'اللوحات',
-  groupHistory: 'السجل',
-  groupArrange: 'الترتيب',
-  groupTools: 'الأدوات',
-  groupShapes: 'الأشكال',
-  alignLeft: 'محاذاة الحواف اليسرى',
-  alignCenter: 'محاذاة المراكز',
-  alignRight: 'محاذاة الحواف اليمنى',
-  alignTop: 'محاذاة الحواف العليا',
-  alignMiddle: 'محاذاة المنتصفات',
-  alignBottom: 'محاذاة الحواف السفلى',
-  distributeAcross: 'توزيع متساوٍ أفقيًا',
-  distributeDown: 'توزيع متساوٍ عموديًا',
-  matchWidth: 'مطابقة العرض',
-  matchHeight: 'مطابقة الارتفاع',
-  grid: 'الالتقاط إلى الشبكة',
-  textView: 'Mermaid',
-  commands: 'الأوامر',
-  export: 'تصدير',
-  moreShapes: 'أشكال أخرى',
-  nodePicker: 'إضافة عقدة هنا',
-  connectRight: 'إضافة عقدة موصولة إلى اليمين',
-  connectLeft: 'إضافة عقدة موصولة إلى اليسار',
-  connectAbove: 'إضافة عقدة موصولة في الأعلى',
-  moveEarlier: 'نقل لأعلى بين العقد المجاورة',
-  moveLater: 'نقل لأسفل بين العقد المجاورة',
-  connectBelow: 'إضافة عقدة موصولة في الأسفل',
-  searchShapes: 'ابحث عن شكل',
-  noShapes: 'لا يوجد شكل بهذا الاسم.',
-  shapesFound: n =>
-    n === 0
-      ? 'لم يُعثر على أي شكل'
-      : arabic(n, {
-          one: 'شكل واحد',
-          two: 'شكلان',
-          few: 'أشكال',
-          many: 'شكلًا',
-          other: 'شكل',
-        }),
-  shapeCategories: {
-    basic: 'أساسية',
-    flowchart: 'المخطط الانسيابي',
-    state: 'الحالات والأنشطة',
-    uml: 'UML',
-    general: 'عامة',
-    custom: 'أشكالك',
-  },
-  zoom: 'التكبير',
-  zoomIn: 'تكبير',
-  zoomOut: 'تصغير',
-  zoomLevel: p => `التكبير ${p}`,
-  percent: z => `${Math.round(z * 100)}%`,
-  fit: 'ملاءمة العرض',
-  fitSelection: 'تكبير إلى التحديد',
-  zoomActual: 'الحجم الفعلي',
-  labelPlace: 'مكان التسمية',
-  labelPlaceAutomatic: 'تلقائي',
-  labelPlaceSet: 'محدد يدويًا',
-  reset: 'إعادة الضبط',
-  resetLabelPlace: 'إعادة مكان التسمية التلقائي',
-  menu: n =>
-    n === 0
-      ? 'اللوحة'
-      : arabic(n, {
-          one: 'العنصر المحدد',
-          two: 'العنصران المحددان',
-          few: 'عناصر محددة',
-          many: 'عنصرًا محددًا',
-          other: 'عنصر محدد',
-        }),
-  cut: 'قص',
-  copy: 'نسخ',
-  colour: 'اللون',
-  pigments: {
-    slate: 'غرافيت',
-    rose: 'فُوّة',
-    amber: 'مَغْرة',
-    emerald: 'أخضر ترابي',
-    teal: 'زنجار',
-    sky: 'نيلة',
-    indigo: 'حبر العفص',
-    violet: 'أرجوان',
-  },
-  palette: 'لوحة الأوامر',
-  paletteHint: 'ابحث عن أمر لتنفيذه.',
-  searchCommands: 'ابحث في الأوامر',
-  noCommands: 'لا يوجد أمر بهذا الاسم.',
-  commandsFound: n =>
-    n === 0
-      ? 'لم يُعثر على أي أمر'
-      : arabic(n, {
-          one: 'أمر واحد',
-          two: 'أمران',
-          few: 'أوامر',
-          many: 'أمرًا',
-          other: 'أمر',
-        }),
-  commandGroups: {
-    edit: 'التحرير',
-    select: 'التحديد',
-    arrange: 'الترتيب',
-    layout: 'التخطيط',
-    lines: 'الخطوط',
-    tools: 'الأدوات',
-    view: 'العرض',
-    more: 'المزيد',
-  },
-  flowDown: 'الاتجاه إلى الأسفل',
-  flowUp: 'الاتجاه إلى الأعلى',
-  flowRight: 'الاتجاه إلى اليمين',
-  flowLeft: 'الاتجاه إلى اليسار',
-  straightLines: 'خطوط مستقيمة',
-  squareLines: 'خطوط بزوايا قائمة',
-  curvedLines: 'خطوط منحنية',
-  autoLayoutDown: 'ترتيب تلقائي إلى الأسفل',
-  autoLayoutUp: 'ترتيب تلقائي إلى الأعلى',
-  autoLayoutRight: 'ترتيب تلقائي إلى اليمين',
-  autoLayoutLeft: 'ترتيب تلقائي إلى اليسار',
-  escapeKey: 'esc',
-  count: n => n.toLocaleString('ar'),
-  mixed: 'مختلطة',
-  byDefault: 'افتراضي',
-  inspector: 'المفتّش',
-  kindLine: (kind, shape) =>
-    `${{ node: 'عقدة', edge: 'وصلة', frame: 'إطار', group: 'مجموعة' }[kind]}${shape ? ` · ${shape}` : ''}`,
-  selectedCount: n =>
-    arabic(n, {
-      one: 'عنصر واحد محدد',
-      two: 'عنصران محددان',
-      few: 'عناصر محددة',
-      many: 'عنصرًا محددًا',
-      other: 'عنصر محدد',
-    }),
-  severalKinds: 'التحديد',
-  diagram: 'المخطط',
-  nothingSelected: 'لا شيء محدد',
-  label: 'التسمية',
-  frameTitle: 'العنوان',
-  shape: 'الشكل',
-  otherShapes: 'أشكال أخرى',
-  placeAndSize: 'الموضع والحجم',
-  placeX: 'الموضع الأفقي',
-  placeY: 'الموضع العمودي',
-  width: 'العرض',
-  height: 'الارتفاع',
-  axisX: 'X',
-  axisY: 'Y',
-  axisW: 'W',
-  axisH: 'H',
-  outline: 'الحدّ الخارجي',
-  fill: 'التعبئة',
-  textColour: 'لون النص',
-  usedColours: 'في هذا المخطط',
-  colourPicker: COLOUR_PICKER_LABELS_AR,
-  text: 'النص',
-  font: 'الخط',
-  fontKeys: {
-    sans: 'بلا زوائد',
-    serif: 'بزوائد',
-    mono: 'ثابت العرض',
-    rounded: 'مدوّر',
-  },
-  fontInDefault: name => `${name} (يُرسم بالخط الافتراضي)`,
-  fontSize: 'الحجم',
-  fontWeight: 'السماكة',
-  fontWeights: { 400: 'عادي', 500: 'متوسط', 600: 'شبه عريض', 700: 'عريض' },
-  textAlign: 'المحاذاة',
-  textAligns: {
-    left: 'محاذاة النص لليسار',
-    center: 'توسيط النص',
-    right: 'محاذاة النص لليمين',
-  },
-  textVAligns: {
-    top: 'النص في الأعلى',
-    middle: 'النص في الوسط',
-    bottom: 'النص في الأسفل',
-  },
-  line: 'الخط',
-  lineWeight: 'السماكة',
-  routing: 'المسار',
-  routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
-  dashed: 'متقطّع',
-  startHead: 'البداية',
-  endHead: 'النهاية',
-  lineEnds: 'الطرفان',
-  startSide: 'جانب البداية',
-  endSide: 'جانب النهاية',
-  startPlace: 'موضع البداية، ٪',
-  endPlace: 'موضع النهاية، ٪',
-  endSides: {
-    automatic: 'تلقائي',
-    top: 'الأعلى',
-    right: 'الأيمن',
-    bottom: 'الأسفل',
-    left: 'الأيسر',
-  },
-  placeAutomatic: 'تلقائي',
-  bends: 'الانحناءات',
-  bendCount: n =>
-    n === 0
-      ? 'لا انحناءات'
-      : `${arabic(n, {
-          one: 'انحناءة واحدة',
-          two: 'انحناءتان',
-          few: 'انحناءات',
-          many: 'انحناءة',
-          other: 'انحناءة',
-        })} بوضع يدوي`,
-  giveEndsBack: 'إعادة الطرفين تلقائيين',
-  heads: {
-    none: 'بلا',
-    solid: 'سهم',
-    open: 'سهم مفتوح',
-    triangle: 'مثلث مفرّغ',
-    diamond: 'معيّن مفرّغ',
-    diamondFilled: 'معيّن ممتلئ',
-    circle: 'دائرة',
-    dot: 'نقطة',
-    cross: 'علامة ×',
-    bar: 'شَرطة',
-    lollipop: 'مصّاصة',
-    one: 'واحد بالضبط',
-    zeroOrOne: 'صفر أو واحد',
-    oneOrMany: 'واحد أو أكثر',
-    zeroOrMany: 'صفر أو أكثر',
-  },
-  cornerRadius: 'نصف قطر الزاوية',
-  icon: 'الأيقونة',
-  noIcon: 'بلا',
-  frame: 'الإطار',
-  collapsed: 'مطويّ',
-  group: 'المجموعة',
-  groupName: 'الاسم',
-  groupOrFrame: 'مجموعة أو إطار',
-  groupNote: 'غير مرسومة؛ تتحرك عناصرها وتُحدَّد معًا.',
-  frameNote: 'مرسوم بحدّ وتعبئة وعنوان.',
-  turnIntoFrame: 'تحويل إلى إطار',
-  turnIntoGroup: 'تحويل إلى مجموعة بلا إطار',
-  link: 'الرابط',
-  linkUnusable:
-    'لا يصلح هذا رابطًا. ابدأه بـ https:// أو mailto: أو بشرطة مائلة / لصفحة داخل هذا التطبيق، ومن غير مسافات.',
-  hide: 'إخفاء',
-  show: 'إظهار',
-  lock: 'قفل',
-  unlock: 'فتح القفل',
-  direction: 'الاتجاه',
-  directions: {
-    TB: 'إلى الأسفل',
-    BT: 'إلى الأعلى',
-    LR: 'إلى اليمين',
-    RL: 'إلى اليسار',
-  },
-  background: 'الخلفية',
-  gridStyle: 'الشبكة',
-  gridStyles: { none: 'بلا', dots: 'نقاط', lines: 'خطوط' },
-  gridSize: 'حجم الشبكة',
-  elements: 'العناصر',
-  hidden: 'مخفي',
-  locked: 'مقفل',
-  behindLines: 'خلف الخطوط',
-  rename: name => `إعادة تسمية ${name}`,
-  noElements: 'لم يُرسم شيء بعد. أضف شكلًا من الأدوات.',
-  history: 'السجل',
-  newestFirst: 'الأحدث أولًا',
-  historyRedoable: 'تغييرات تراجعتَ عنها',
-  historyRedoableNote: 'الإعادة تُرجعها، والأحدث آخرًا',
-  historyNow: 'الآن',
-  historyNowNote: 'المخطط كما تراه',
-  historyUndoable: 'تغييرات سابقة',
-  historyUndoableNote: 'التراجع يعود خطوة بعد خطوة',
-  historyStart: 'كما فُتح',
-  historyStartNote: 'لا شيء للتراجع عنه بعد',
-  historyEarliest: 'قبل أقدم خطوة محفوظة',
-  historyHere: 'الآن',
-  historyUndone: 'متراجَع عنها',
-  historyDropped: n =>
-    `حُذف من السجل ${arabic(n, { one: 'خطوة قديمة واحدة', two: 'خطوتان قديمتان', few: 'خطوات قديمة', many: 'خطوة قديمة', other: 'خطوة قديمة' })} لإبقائه قصيرًا`,
-  historyWent: title => `الآن عند: ${title}`,
-  minimap: 'الخريطة المصغّرة',
-  minimapRole: 'خريطة مصغّرة',
-  minimapHint:
-    'اضغط أو اسحب لنقل العرض إلى هناك. مفاتيح الأسهم تحرّك العرض، ومع Shift بنصف عرض.',
-  hideMinimap: 'إخفاء الخريطة المصغّرة',
-  showMinimap: 'إظهار الخريطة المصغّرة',
-  exportTitle: 'تصدير',
-  exportDescription: 'اختر صيغة، ثم نزّل الملف أو انسخ نصه.',
-  exportFormat: 'الصيغة',
-  formatJson: 'Drawsmith JSON',
-  formatMermaid: 'Mermaid',
-  formatSvg: 'صورة SVG',
-  exportScope: 'ما الذي يُصدَّر',
-  scopeDiagram: 'المخطط كله',
-  scopeSelection: n =>
-    `التحديد، ${arabic(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', other: 'عنصر' })}`,
-  fileName: 'اسم الملف',
-  exportText: 'ما سيُحفظ',
-  exportFile: 'هذه الصيغة ملف بلا نص يُعرض. نزّله لتفتحه.',
-  exportBusy: 'يُجهَّز الملف…',
-  exportFailed: reason => `تعذّر تجهيزه: ${reason}`,
-  exportWarnings: 'ما لا تحفظه هذه الصيغة',
-  exportNotes: 'ملاحظات',
-  exportLostShape: t =>
-    t.groups
-      ? `تُرسم ${arabic(t.count, AR_NODES)} أشكالًا بسيطة: ${t.groups.map(g => `${listAr(g.shapes)} على هيئة ${g.standIn}`).join('، ')}.`
-      : `تُرسم ${arabic(t.count, AR_NODES)} من ${arabic(t.shapes, { one: 'شكل واحد', two: 'شكلين', few: 'أشكال', many: 'شكلًا', other: 'شكل' })} أشكالًا بسيطة.`,
-  exportLostSettings: n => `لا تُحفظ إعدادات ${arabic(n, AR_NODES_OF)}.`,
-  exportLostPorts: n =>
-    `تفقد الخطوط عند ${arabic(n, AR_NODES_OF)} نقاط وصلها، فتنتهي عند أقرب جانب.`,
-  exportLostName: n =>
-    `لا تستطيع هذه الصيغة تسمية أشكال ${arabic(n, AR_NODES_OF)}، فتُقرأ عند العودة أشكالًا بسيطة.`,
-  exportNothing: 'لا شيء للتصدير.',
-  download: 'تنزيل',
-  copyText: 'نسخ النص',
-  copied: 'نُسخ.',
-  copyFailed: 'تعذّر النسخ. حدّد النص وانسخه بنفسك.',
-  exportScopeNote:
-    'الإطار المحدَّد يأتي بما بداخله، والخط يأتي حين يُحدَّد طرفاه كلاهما.',
-  exportBackground: 'الخلفية',
-  backgroundKept: 'تبقى',
-  backgroundClear: 'شفافة',
-  exportColors: 'الألوان',
-  colorsCanvas: 'كما على اللوحة',
-  colorsLight: 'فاتحة',
-  colorsDark: 'داكنة',
-  exportScale: 'الحجم',
-  scaleLabel: n => `${n.toLocaleString('ar')}×`,
-  exportMarks: 'الحالات الحيّة',
-  marksDrawn: 'تُرسم',
-  marksLeftOut: 'لا تُرسم',
-  exportPreview: 'معاينة الصورة',
-  exportPixels: (w, h) =>
-    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} بكسل`,
-  exportUnits: (w, h) =>
-    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} وحدة`,
-  exportTooLarge: t =>
-    `بحجم ${t.scale.toLocaleString('ar')}× تكون الصورة ${t.width.toLocaleString('ar')} × ${t.height.toLocaleString('ar')} بكسل، أكثر مما تقبله هذه الصيغة (${t.side !== undefined ? `${t.side.toLocaleString('ar')} بكسل للضلع` : `${t.limit.toLocaleString('ar')} بكسل`}). ${t.fits !== null ? `تتسع بحجم ${t.fits.toLocaleString('ar')}×.` : 'لا تتسع بأي حجم: صدّر جزءًا محدَّدًا، أو SVG.'}`,
-  close: 'إغلاق',
-  import: 'استيراد',
-  importTitle: 'استيراد مخطط',
-  importDescription:
-    'الصق Mermaid أو Drawsmith JSON أو مخطط draw.io، أو أفلت ملفًا هنا، أو اختر ملفًا.',
-  importText: 'Mermaid أو JSON أو draw.io',
-  importFile: 'اختر ملفًا',
-  importDrop: 'أفلت الملف لقراءته',
-  importFound: f =>
-    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : 'Mermaid'}: ${f.kind} فيه ${arabic(f.nodes, { one: 'عقدة واحدة', two: 'عقدتان', few: 'عقد', many: 'عقدة', other: 'عقدة' })} و${arabic(f.edges, { one: 'وصلة واحدة', two: 'وصلتان', few: 'وصلات', many: 'وصلة', other: 'وصلة' })}.`,
-  diagramKind: kind =>
-    ({
-      flowchart: 'مخطط انسيابي',
-      sequence: 'مخطط تسلسل',
-      architecture: 'مخطط بنية',
-      class: 'مخطط أصناف',
-      er: 'مخطط كيانات',
-      state: 'مخطط حالات',
-      mindmap: 'خريطة ذهنية',
-      orgchart: 'هيكل تنظيمي',
-      network: 'مخطط شبكة',
-      free: 'مخطط',
-    })[kind] ?? 'مخطط',
-  importUnsupported: keyword =>
-    `هذا مخطط Mermaid من نوع ${keyword}، ولا يمكن رسمه بعد.`,
-  importOtherXml: root =>
-    `هذا الـ XML ليس مخطط draw.io: أول عنصر فيه <${root}>.`,
-  importInvalid: 'يبدأ هذا كـ JSON لكنه ليس JSON.',
-  importTooLarge: 'النص أطول من أن يُستورد.',
-  importNothing: 'لا يوجد مخطط في هذا النص.',
-  importWarnings: 'ما غيّره الاستيراد أو تركه',
-  importReplace: 'استبدال المخطط',
-  importBeside: 'إضافة بجانبه',
-  importBusy: 'يُضاف المخطط…',
-  importFailed: reason => `تعذّرت الإضافة: ${reason}`,
-  find: 'البحث في العناصر',
-  findPlaceholder: 'بحث',
-  found: n =>
-    n === 0
-      ? 'لم يُعثر على أي عنصر'
-      : `عُثر على ${arabic(n, {
-          one: 'عنصر واحد',
-          two: 'عنصران',
-          few: 'عناصر',
-          many: 'عنصرًا',
-          other: 'عنصر',
-        })}`,
-  foundAt: (at, n) => `${at.toLocaleString('ar')} من ${n.toLocaleString('ar')}`,
-  foundNothing: query => `لا يحتوي أي عنصر على «${query}».`,
-  selectionBar: 'إجراءات التحديد',
-  moreActions: 'إجراءات أخرى',
-  align: 'محاذاة',
-  elementCard: name => `عن ${name}`,
 };
 
 const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);

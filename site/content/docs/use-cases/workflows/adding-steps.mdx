@@ -1,0 +1,41 @@
+---
+title: Adding and deleting steps
+description: The next step from a button floating by the selected step or from a click on an output point, new steps named after their kind, and a delete that joins the flow round a step taken out.
+packages: ['@drawsmith/core', '@drawsmith/react']
+runs: In the editor
+---
+
+In a workflow most steps are added after another one, and a step taken out of a chain should leave the chain joined. Select a step below: a button floats beside it to add the next. Click a step's output point to add one of the same kind there. Then delete a step in the middle of a chain.
+
+<Example name='workflow-adding' />
+
+## A button by the selected step
+
+`NextStep` is a part of the page's own placed by `useAnchor`, below the selected step and out of the way of its handles ([Floating parts](/docs/packages/react-edit/floating-parts)). Each kind it offers is an `addConnectedNode` call from the step's first free output to the new step's input, so the button is off when that line would be refused:
+
+<Source file='examples/workflow/src/ui/next-step.tsx' from='  const calls = React.useMemo(' to='  const values = useCommands(calls);' />
+
+`addConnectedNode` places the new step beyond that side with the layout's spacing, past anything in the way, and connects it as one undo step.
+
+## A click on an output point
+
+With `connectedCopy` in `extensions`, a click on a connection point adds a copy of the step beyond it, connected ([Behaviours a host turns on](/docs/packages/react-edit/behaviours)). The copy has no name, and its card is HTML, so there is no field to type into on the canvas. `NameNewSteps` listens to the store, gives a new step its kind's name ("Action", then "Action 2") in the same undo step, and puts the focus in the inspector's name field:
+
+<Source file='examples/workflow/src/ui/step-inspector.tsx' from='export function NameNewSteps' to='        queueMicrotask' />
+
+## A delete that joins the flow
+
+The example's delete is a command of its own, `custom:deleteSteps`, bound to every key that deletes. A step with one line in and one out is taken out and the lines either side are joined, when the connection rules allow the joined line. Otherwise it deletes as the editor's delete does. It is one undo step:
+
+<Source file='examples/workflow/src/workflow/delete.ts' from='export const deleteSteps' to='  const after = applyOps' />
+
+The editor takes it as `commands`, and the keys that delete are bound to it with `bindings`:
+
+<Source file='site/examples/workflow-adding.tsx' from='function bindings' to='  );' />
+
+## What it does not do
+
+- `addConnectedNode` places one step. Laying a whole workflow out again is Auto layout, from the editor's bar or the `autoLayout` command.
+- A delete that would join a line `canConnect` refuses leaves the lines out, as a plain delete does.
+
+Next: [Read it as a graph](/docs/use-cases/workflows/graph).

@@ -1,0 +1,54 @@
+---
+title: Behaviours a host turns on
+description: What a document can say is the same for every editor. How a person's hands change it is yours to choose. The connected copy, what a double click places, and answering a click on a connection point or the canvas yourself.
+packages: ['@drawsmith/react/edit']
+runs: In the editor
+---
+
+The format, the drawing and the commands that change a document are the same for every editor and every program. How a person's hands change it can differ: a handle, a ghost or a one-click shortcut that some applications will not want is off until you ask for it. You ask by passing it in `extensions`, the one list of code attached to an editing session, on `EditorRoot`, `Canvas`, the ready-made `Editor` or `createEditor`.
+
+## The connected copy
+
+`connectedCopy` makes a click (or a tap) on a node's connection point add a copy of the node beyond that side, connected to it, with its text field open. While the pointer is on a point, a faint ghost shows where the copy goes. Without it, a click on a point does nothing, and a drag from a point still draws a line.
+
+<Example name='connected-copy' />
+
+Keep the list in a module constant. A changed list reaches a running editor in place, what was taken out taken off and what was added attached, with the selection, the history and the view kept. A new array on every render would only be checked again each time. The ready-made editor takes the same prop.
+
+Without React, `createEditor` takes the list too, and `setDefinitions` changes it on a running session:
+
+<Source file='site/examples/editor-without-react.ts' />
+
+## Answering a click on a connection point yourself
+
+An extension is a function given the canvas element, the store and a context, which returns what takes it off again. `ctx.onPortClick` calls its listener with a `PortClickRequest` once the press has ended, so the listener may change the document at once. The request holds the node and the point clicked as `from`, the `side`, the point on screen as `client` and on the canvas as `at`, and `input`, a pointer or a finger. `connectedCopy` is this and nothing more:
+
+<Source file='packages/react/src/editor/session/connected-copy.ts' from='export const connectedCopy' to='  );' />
+
+In React the session is reached with `useEditorSession()`, whose `onPortClick` is the same. Here a click opens a small menu at the point instead of a copy, and the chosen shape is added beyond that side. It leaves out `{ ghost: true }`, since the copy a ghost shows is not what the menu will make.
+
+<Example name='port-click-picker' />
+
+`addConnectedNode` asks the store's `canConnect` and says its reason when it refuses, opens the new node's text field once it is drawn, and brings it into view, whichever way it was run. Every listener is told of each click, so two extensions that each add a node make two.
+
+## What else is raised for whoever listens
+
+These are raised only while someone listens, and with nobody listening do what they did before:
+
+- **A line dropped on empty canvas.** It raises a `NewNodeRequest` (`onNewNodeRequest` on the session, `useNewNodeRequest` in React) whose `complete(node)` makes a node there, connected, as one undo step. The ready-made editor answers it with its node picker. With nobody listening the drop does nothing.
+- **A double click on empty canvas.** It raises a `DoubleClickRequest` (`onDoubleClick`, `useDoubleClick`) with the point and the frame it was in. The ready-made editor places a shape there unless its `placeOnDoubleClick` is `false`.
+- **The context menu.** A right click, the ContextMenu key, Shift+F10 or a long press raises a `ContextMenuRequest` (`onContextMenu`, `useContextMenu`). With nobody listening the browser's own menu opens. [A context menu of your own](/docs/packages/react-edit/context-menu) builds one.
+
+Below, a line dropped on empty canvas becomes a question, and a double click on empty canvas places a step with its text field open:
+
+<Example name='new-node-request' />
+
+## What it does not do
+
+- Nothing here changes what a document can hold. A document made with an extension on opens the same with it off.
+- An extension is code on one session. Two editors on a page each take their own list, and nothing turns a behaviour on for every editor at once.
+
+## Where to go next
+
+- [Customise the ready-made editor](/docs/packages/editor) lists the editor's other props.
+- [Answer a click](/docs/packages/react/diagram) handles a click on a node, a line or the canvas.

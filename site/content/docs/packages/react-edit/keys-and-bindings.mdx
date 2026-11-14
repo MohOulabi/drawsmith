@@ -1,0 +1,17 @@
+---
+title: Keys and bindings
+description: The keyboard map is data. Add, change or remove bindings, run a command with arguments from a key, and answer a key of your own.
+packages: ['@drawsmith/react/edit']
+runs: In the editor
+---
+
+<Example name='own-shortcuts' />
+
+- A binding is `{ keys, command, args }` or `{ keys, action }`. `Mod` is Command on Apple platforms and Control elsewhere.
+- `bindings` on `EditorRoot` takes a list, or a function of the defaults. A later binding for the same chord wins, and `findConflicts` lists such chords.
+- `addBinding`, `removeBinding`, `rebind` and `unbindKeys` change a list. `formatKeys` writes `⇧⌘Z` or `Ctrl+Shift+Z` for a tooltip.
+- An action of your own is `{ type: 'host', name }`, answered with `useKeyAction(name, handler)`. With nobody listening the key is left to the browser.
+- Keys follow the layout people type with, fall back to the key's place for letters that are not Latin, and are never shortcuts in a text field, Escape apart.
+- `useCommand` gives each command's shortcut from the keymap in force, so a tooltip always shows the key that works.
+
+The ready-made editor adds draw.io's chords on request ([draw.io's keys](/docs/packages/editor/drawio-keys)). Every default binding is in [Keys](/docs/packages/react-edit/keys).

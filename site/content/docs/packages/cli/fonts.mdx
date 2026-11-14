@@ -1,0 +1,14 @@
+---
+title: fonts
+description: drawsmith font add builds the metric tables for a font file and writes a module your font set imports. render and layout take a font set and a fallback font.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+```sh
+drawsmith font add BrandSans-Regular.ttf BrandSans-Bold.ttf --format ts
+```
+
+`font add` reads TrueType, OpenType, WOFF and WOFF2, names each module from the font's own family, weight and style, prints what it measured, and refuses a font whose embedding bits forbid it unless `--allow-restricted` is given. It needs `harfbuzzjs`, an optional peer it loads only for this command. `buildFontModule` in `@drawsmith/cli/font` is the same from code.
+
+`render --font-set <module>` and `layout --font-set <module>` measure and draw with a set made from those modules ([Fonts and font sets](/docs/packages/core/fonts)). `render --fallback-font <file>` adds a font after the bundled ones for PNG, which is how Chinese, Japanese and Korean text gets drawn.

@@ -1,0 +1,23 @@
+{
+  /* The registry's script test: it imports the registry's source through
+     the registry's `@/` alias, as vitest.config.ts resolves it, so it is
+     checked with the registry's own settings (the DOM, JSX, and the
+     packages by their published names). */
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["bun"],
+    "paths": { "@/*": ["../registry/src/*"] }
+  },
+  "files": ["registry-editor.test.ts"]
+}

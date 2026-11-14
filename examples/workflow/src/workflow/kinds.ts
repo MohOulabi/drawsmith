@@ -180,10 +180,6 @@ const STAND_INS: Partial<Record<Kind, BuiltinShape>> = {
   end: 'stadium',
 };
 
-/** The node's padding round its label in the theme the page draws with,
- *  which the label box below allows for so the name sits on the row. */
-const LABEL_PAD = 9;
-
 /** Where output `i` of `count` sits down the card's side, from 0 to 1. */
 export function outputAt(i: number, count: number): number {
   return count === 1 ? 0.5 : 0.42 + (0.3 * i) / (count - 1);
@@ -198,11 +194,14 @@ export function outputAt(i: number, count: number): number {
  * name (`kinds`, in the page's words) on the last, so a picture of a
  * workflow looks like the workflow though the cards are HTML. On screen
  * the cards cover the shapes, and the page's stylesheet keeps the icon
- * and the kind's name to the card's own.
+ * and the kind's name to the card's own. `padding` is the node's padding
+ * round its label in the theme the page draws with (`node.padding`), which
+ * the label box allows for so the name sits on the row.
  */
 export function stepShapes(
   rtl: boolean,
-  kinds: Readonly<Record<Kind, string>>
+  kinds: Readonly<Record<Kind, string>>,
+  padding: number
 ): ShapeDefinition[] {
   const [inX, outX] = rtl ? [1, 0] : [0, 1];
   const [inDir, outDir] = rtl
@@ -244,10 +243,10 @@ export function stepShapes(
       label: w => {
         const start = side + icon + gap;
         return {
-          x: (rtl ? side + end : start) - LABEL_PAD,
-          y: top + height / 2 - 2 * LABEL_PAD,
-          w: w - start - side - end + 2 * LABEL_PAD,
-          h: 4 * LABEL_PAD,
+          x: (rtl ? side + end : start) - padding,
+          y: top + height / 2 - 2 * padding,
+          w: w - start - side - end + 2 * padding,
+          h: 4 * padding,
         };
       },
       ports: [

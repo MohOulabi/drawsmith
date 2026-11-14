@@ -760,18 +760,38 @@
       ]
     },
     {
+      "name": "arabic-count",
+      "type": "registry:lib",
+      "title": "Counting in Arabic",
+      "description": "A counted noun in Arabic in the form its number takes, as Intl.PluralRules tells the six apart, for every Arabic dictionary of the editor's words.",
+      "files": [
+        {
+          "path": "src/lib/arabic-count.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
       "name": "editor-labels",
       "type": "registry:component",
       "title": "Editor words",
-      "description": "The editor interface’s own words in one dictionary, every key required, in English and Arabic, with a provider a host replaces them through.",
+      "description": "The editor interface’s own words in one dictionary, every key required, in English and in Arabic beside it, with a provider a host replaces them through.",
       "dependencies": ["@drawsmith/core"],
       "files": [
         {
           "path": "src/components/editor/labels.tsx",
           "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/labels-ar.ts",
+          "type": "registry:component"
         }
       ],
-      "registryDependencies": ["@lineweight/colour-picker"]
+      "registryDependencies": [
+        "@lineweight/arabic-count",
+        "@lineweight/colour-picker",
+        "@lineweight/swatch-picker"
+      ]
     },
     {
       "name": "editor-engine-labels-ar",
@@ -785,7 +805,7 @@
           "type": "registry:component"
         }
       ],
-      "registryDependencies": []
+      "registryDependencies": ["@lineweight/arabic-count"]
     },
     {
       "name": "editor-parts",
@@ -797,6 +817,7 @@
         "@lineweight/editor-labels",
         "@lineweight/icons",
         "@lineweight/kbd",
+        "@lineweight/select",
         "@lineweight/toolbar",
         "@lineweight/tooltip",
         "@lineweight/utils"
@@ -1013,6 +1034,26 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/editor/inspector-parts.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/inspector-node.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/inspector-style.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/inspector-group.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/inspector-diagram.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/editor/colour-field.tsx",
           "type": "registry:component"
         }
@@ -1026,7 +1067,6 @@
         "@lineweight/editor-parts",
         "@lineweight/icons",
         "@lineweight/popover",
-        "@lineweight/select",
         "@lineweight/swatch-picker",
         "@lineweight/toggle",
         "@lineweight/toggle-group",
@@ -1043,6 +1083,10 @@
       "files": [
         {
           "path": "src/components/editor/element-list.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/editor/element-find.tsx",
           "type": "registry:component"
         }
       ],
@@ -1163,7 +1207,6 @@
       "registryDependencies": [
         "@lineweight/command-palette",
         "@lineweight/direction",
-        "@lineweight/drawio-bindings",
         "@lineweight/editor-context-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
@@ -1194,7 +1237,6 @@
         }
       ],
       "registryDependencies": [
-        "@lineweight/drawio-bindings",
         "@lineweight/editor",
         "@lineweight/element-list",
         "@lineweight/history-list",

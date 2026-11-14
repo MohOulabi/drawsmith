@@ -32,9 +32,15 @@ export interface ModuleBoundaries {
   entries?: { entry: string; mustNotReach: string[]; reason: string }[];
   /* Folders outside packages/ that reach Drawsmith's packages only as a
      stranger would: by the entry names a package's `exports` publishes, and
-     never by a relative path into packages/. That each is declared is the
-     `declared` rule's to say. */
-  published?: { folder: string; reason: string }[];
+     never by a relative path into packages/, except the files `except`
+     names (relative to the root, without the extension), each with its
+     reason. A `*` in a folder stands for every folder at that level. That
+     each import is declared is the `declared` rule's to say. */
+  published?: {
+    folder: string;
+    reason: string;
+    except?: { path: string; reason: string }[];
+  }[];
   /* Folders outside packages/ whose every bare import (a Drawsmith package
      or anyone's) must be declared in the package.json of the workspace that
      holds them. Such folders resolve the workspace packages and much else
@@ -324,10 +330,12 @@ function publishes(manifest: Manifest, sub: string): boolean {
 function checkPublished(
   root: string,
   workspaces: Workspace[],
-  rule: NonNullable<ModuleBoundaries['published']>[number]
+  rule: NonNullable<ModuleBoundaries['published']>[number],
+  folder: string
 ): GraphProblem[] {
-  const dir = resolve(root, rule.folder);
-  const label = `${rule.folder}/`;
+  const dir = resolve(root, folder);
+  const label = `${folder}/`;
+  const excepted = new Set((rule.except ?? []).map(e => resolve(root, e.path)));
   const packagesDir = resolve(root, 'packages');
   const byName = new Map(
     workspaces
@@ -339,7 +347,9 @@ function checkPublished(
     const shown = shownPath(root, file);
     for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
-        if (inside(packagesDir, resolve(dirname(file), specifier))) {
+        const target = resolve(dirname(file), specifier);
+        if (excepted.has(target.replace(SOURCE, ''))) continue;
+        if (inside(packagesDir, target)) {
           problems.push({
             pkg: label,
             file: shown,
@@ -453,6 +463,12 @@ export function readBoundaries(path: string): ModuleBoundaries {
       throw new Error(`boundary rule for ${rule.folder} has no reason`);
     }
   }
+  for (const rule of data.published ?? [])
+    for (const exception of rule.except ?? [])
+      if (!exception.reason?.trim())
+        throw new Error(
+          `exception ${exception.path} to ${rule.folder} has no reason`
+        );
   return data;
 }
 
@@ -497,12 +513,14 @@ export function checkGraph(
     problems.push(...checkEntry(root, rule));
   }
   for (const rule of boundaries.published ?? []) {
-    if (!existsSync(resolve(root, rule.folder))) {
+    const folders = expandFolder(root, rule.folder);
+    if (folders.length === 0) {
       skipped.push(rule.folder);
       continue;
     }
     applied.push(rule.folder);
-    problems.push(...checkPublished(root, workspaces, rule));
+    for (const folder of folders)
+      problems.push(...checkPublished(root, workspaces, rule, folder));
   }
   for (const rule of boundaries.declared ?? []) {
     const folders = expandFolder(root, rule.folder);

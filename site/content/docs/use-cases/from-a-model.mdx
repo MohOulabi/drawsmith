@@ -1,0 +1,51 @@
+---
+title: Draw what a model writes, as it arrives
+description: A model writes Mermaid or the document as text. The viewer draws it as it arrives, holds back what is unfinished, and says what it could not read. Give the model the format as published JSON Schema, and check what comes back.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: In the browser, and anywhere text is checked
+---
+
+## What you get
+
+A diagram that grows as a model's reply streams in, found inside the reply's prose, with nothing half typed ever drawn, and a plain list of anything it could not read. Press the button to watch it again.
+
+<Example name='arriving-text' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+With the two stylesheets imported once, as for [any diagram in React](/docs/use-cases/react-app#packages-you-need).
+
+## Steps
+
+**1. Pass the reply as it grows.** Give `Diagram` the text so far as `source`, and `streaming` while it arrives. The line still being written is held back, so an id already seen keeps its meaning, and a box arrives once with all its rows. Prose before the fence, or a header alone, reads as not a diagram yet, never as no diagram.
+
+**2. Let it settle.** When the text stops, the diagram is laid out afresh once. Nodes already drawn held still while new ones arrived, and moved nodes glide, with nothing moving for a reader who prefers reduced motion.
+
+**3. Give the model the format.** For Mermaid a model needs nothing. For the document, give it the JSON Schema the package publishes, which describes every field with its default in plain words:
+
+<Source file='site/examples/model-format.ts' />
+
+**4. Check what came back.** `validateDoc` lists every issue strictly. `coerceDoc` repairs what it can and says what it changed. Show the repaired drawing and the list, or send the list back to the model:
+
+<Example name='model-output' />
+
+## Make it yours
+
+- **When text counts as settled.** Without `streaming`, text that only grows at its end is taken as arriving until it has not changed for `settleAfter`, a second by default. Beside an editor of Mermaid text, pass `streaming={false}` ([Text that arrives](/docs/packages/react/streaming)).
+- **Keep what grew.** `settle: 'keep'` keeps the grown layout instead of laying it out afresh.
+- **Warnings.** Every warning has a stable code and where it is ([Warning codes](/docs/packages/core/warnings)).
+- **Changes, not whole documents.** A model that edits a document writes ops, which `@drawsmith/core/ops.schema.json` describes and `applyOps` applies ([Validating a model's document](/docs/packages/core/validate)).
+
+## Reference used
+
+- [`Diagram` props](/docs/packages/react/components#props-diagram)
+- [The document format](/docs/packages/core/format)
+- [Warning codes](/docs/packages/core/warnings)
+
+## Examples
+
+Both examples above are live, and the [React and Vite example](https://github.com/MohOulabi/drawsmith/tree/main/examples/react-vite) on GitHub streams the samples it holds.

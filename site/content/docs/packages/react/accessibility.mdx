@@ -1,0 +1,24 @@
+---
+title: Accessibility and the keyboard
+description: A diagram is a figure described in words, one tab stop with a keyboard walk along its nodes and lines, still under reduced motion, and drawn in colours that read.
+packages: ['@drawsmith/react']
+runs: In the browser
+---
+
+## What a screen reader hears
+
+A diagram is a figure named by its `title`, else its kind, and described in words: its kind and size in one sentence, then what it holds in reading order. `describeDoc` from `@drawsmith/core` is the same text for a page of your own:
+
+<Example name='describe-doc' />
+
+## The keyboard walk
+
+A diagram is one tab stop with a roving focus: Up and Down walk the nodes in reading order, Right follows a line, Left goes back, and Enter activates, calling `onNodeClick`. Lines and frames are hidden from assistive technology, since the description says them. The editor's walk is in [Keys](/docs/packages/react-edit/keys#keys-walk).
+
+## Reduced motion
+
+Nothing glides or fades for a reader who prefers reduced motion: a growing diagram moves at once, and a view brought to a node jumps.
+
+## Contrast
+
+The default theme's text reads at 4.5 to 1 on every fill it draws, and lines and outlines at 3 to 1, in light and dark. A colour a document or a theme gives is yours to check: each palette colour's `-ink` and `-on` forms are made to read, so set them too when you change a palette colour ([Theme variables](/docs/packages/core/theme-variables)).

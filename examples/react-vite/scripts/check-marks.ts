@@ -14,10 +14,9 @@
 //   bun scripts/check-marks.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   type Driver,
   ENGINE_NAME,
@@ -25,9 +24,15 @@ import {
   missing,
   openBrowser,
   serveFolder,
-} from './browser.ts';
-import { createChecks, startWatchdog } from './checks.ts';
-import { buildExample, WAIT_MS, waitInPage } from './chrome.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import {
+  buildExample,
+  needOf,
+  WAIT_MS,
+  waitInPage,
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
   comparePictures,
   describeCompared,
@@ -35,16 +40,13 @@ import {
   PICTURE_MEAN,
   PICTURE_SHARE,
   pngIntoPage,
-} from './pictures.ts';
+} from '@drawsmith/checks/pictures';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { VIEWER_KNOWN_IN_WEBKIT } from './known-in-webkit.ts';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1200;
 const HEIGHT = 800;
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -67,15 +69,13 @@ const stopWatchdog = startWatchdog('check-marks.ts', async () => {
   server.stop();
   rmSync(DIST, { recursive: true, force: true });
 });
-const checks = createChecks(ENGINE);
+const checks = createChecks(ENGINE, VIEWER_KNOWN_IN_WEBKIT);
 const { check } = checks;
 const evaluate = <T>(source: string): Promise<T> => browser.evaluate<T>(source);
 const until = waitInPage(e => browser.evaluate(e));
+const need = needOf(until);
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
 
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 const PAGE = 'window.marksPage';
 const LINE =
   ".drawsmith-edge[data-drawsmith-mark~=flowing] [data-drawsmith-piece~='line']";
@@ -121,7 +121,7 @@ try {
     JSON.stringify(look)
   );
   const first = await flowingNow();
-  await until(
+  await need(
     `${JSON.stringify(first)} !== [...document.querySelectorAll('.drawsmith-edge[data-drawsmith-mark~=flowing]')].map(e => e.dataset.drawsmithId).sort().join(',')`,
     4000
   );
@@ -161,10 +161,7 @@ try {
         3000
       ))
   );
-  await browser.evaluate(AXE);
-  const violations = await evaluate<string[]>(
-    "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
-  );
+  const violations = (await axeViolations(browser)).map(describeViolation);
   check(
     'axe finds no violations',
     violations.length === 0,

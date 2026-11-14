@@ -1,0 +1,34 @@
+---
+title: The plugins
+description: remarkDrawsmith replaces a fence in the Markdown tree, and rehypeDrawsmith a code block in the HTML tree. Use one of them. What a site must include, fence options, caching and failures.
+packages: ['@drawsmith/markdown']
+runs: In a build step
+---
+
+<Source file='packages/markdown/README.md' from="import { remarkDrawsmith, rehypeDrawsmith } from '@drawsmith/markdown';" to="rehypePlugins:" lang='ts' />
+
+- `remarkDrawsmith` replaces the fenced block in the Markdown tree. The figure travels as hast on the node, which MDX and remark-rehype turn into elements, so it needs no raw HTML.
+- `rehypeDrawsmith` replaces `<pre><code class="language-mermaid">` in the HTML tree. Put it before a syntax highlighter, which would take the block apart.
+- Use one of them. Drawing is asynchronous, so run the pipeline with `process`, not `processSync`.
+
+## What a site must include
+
+With `colors: 'page'`, the default, every colour is a variable, so the page loads `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`. A site whose dark mode is a `dark` class or a `data-theme` attribute needs nothing more. With `light`, `dark` or `system`, each SVG carries its own colours.
+
+## What it writes
+
+An inline `<svg>` in a `<figure class="drawsmith">`, scaled to fit its column and never up, named by the fence's `title` and described in words. No script, no links, no requests. Ids come from a hash of the source and options, the same from build to build.
+
+## Fence options
+
+`title="Checkout flow"` names the diagram, `direction=LR` replaces its direction, and `nodraw` leaves the block as code. Words it does not know are left for other plugins.
+
+## Failures
+
+A block that cannot be drawn, a type not drawn yet, an empty block or JSON that cannot be read, keeps its code with a short note above it (`failure: 'note'`), keeps it quietly (`'code'`), or stops the build (`'throw'`), as this site does.
+
+## Caching
+
+Drawings are kept in memory for the life of the process, and in `cacheDir` across builds, one file each. The cache cannot see inside your own code: if you give `shapes`, `layouts`, `icons`, `nodeSize` or `transformScene` with `cacheDir`, set `cacheKey` and change it when what they draw changes.
+
+Every option is in [Options](/docs/packages/markdown/options).

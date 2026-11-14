@@ -37,12 +37,10 @@
 //   bun scripts/check-panels.ts --engine webkit
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
-import type { DiagramDoc } from '@drawsmith/core';
-import { fromMermaid } from '@drawsmith/core/mermaid';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   ALT,
   CTRL,
@@ -56,17 +54,15 @@ import {
   type Point,
   SHIFT,
   serveFolder,
-} from '../../react-vite/scripts/browser.ts';
-import {
-  createChecks,
-  startWatchdog,
-} from '../../react-vite/scripts/checks.ts';
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import {
   buildExample,
+  needOf,
   WAIT_MS,
   waitInPage,
-} from '../../react-vite/scripts/chrome.ts';
-import { frameInterval, percentile } from '../../react-vite/scripts/timing.ts';
+} from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 import {
   contrastProblems,
   focus as focusIn,
@@ -74,9 +70,21 @@ import {
   KEYS,
   KNOWN_IN_WEBKIT,
   press as pressIn,
+  regionOfFocus as regionIn,
   ringOfFocused,
   TAB_WALK,
-} from './page-checks.ts';
+} from '@drawsmith/checks/page-checks';
+import { frameInterval, percentile } from '@drawsmith/checks/timing';
+import type { DiagramDoc } from '@drawsmith/core';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { DEFAULT_LABELS } from '@drawsmith/react/edit';
+import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
+import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
+import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
+import {
+  PIGMENT_NAMES,
+  PIGMENT_NAMES_AR,
+} from '@drawsmith/registry/src/components/swatch-picker.tsx';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -88,11 +96,6 @@ const MORE_KEYS = {
   End: { key: 'End', code: 'End', keyCode: 35 },
 } satisfies Record<string, Key>;
 const BACKSPACE: Key = { key: 'Backspace', code: 'Backspace', keyCode: 8 };
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -118,11 +121,8 @@ const stopWatchdog = startWatchdog('lineweight panels check', async () => {
 const checks = createChecks(ENGINE, KNOWN_IN_WEBKIT);
 const { check } = checks;
 const until = waitInPage(e => browser.evaluate(e));
+const need = needOf(until);
 console.log(`${ENGINE_NAME[ENGINE]}: ${browser.version}`);
-
-const AXE = await Bun.file(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js')
-).text();
 
 // Every React commit is counted, through the hook React tells developer
 // tools of its commits by, so a check can hold that something happened
@@ -290,10 +290,7 @@ async function picture(name: string): Promise<void> {
   writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
 }
 
-const regionOfFocus = (): Promise<string> =>
-  evaluate<string>(
-    "document.activeElement?.closest('[data-editor-region]')?.dataset.editorRegion ?? (document.activeElement?.tagName ?? 'none')"
-  );
+const regionOfFocus = (): Promise<string> => regionIn(browser);
 
 const STATES = [
   { name: 'light', query: '', rtl: false },
@@ -303,8 +300,16 @@ const STATES = [
 ];
 
 const WORDS = {
-  en: { mixed: 'Mixed', madder: 'Madder', byDefault: 'Default' },
-  ar: { mixed: 'مختلطة', madder: 'فُوّة', byDefault: 'افتراضي' },
+  en: {
+    mixed: EDITOR_LABELS.mixed,
+    madder: PIGMENT_NAMES.rose,
+    byDefault: EDITOR_LABELS.byDefault,
+  },
+  ar: {
+    mixed: EDITOR_LABELS_AR.mixed,
+    madder: PIGMENT_NAMES_AR.rose,
+    byDefault: EDITOR_LABELS_AR.byDefault,
+  },
 };
 
 try {
@@ -328,10 +333,7 @@ try {
     await select('release');
     await picture(`editor-${state.name}`);
 
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
     check(
       `${state.name}: axe finds no violations with every part filled`,
       violations.length === 0,
@@ -476,11 +478,11 @@ try {
       );
     const closePopover = async () => {
       await press(KEYS.Escape);
-      await until(`!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+      await need(`!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
       await Bun.sleep(80);
     };
     await click(await centreOf(trigger('color')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const byPointer =
       (await evaluate<boolean>(
         `!!document.activeElement?.closest(${js(COLOUR_POPOVER)})`
@@ -492,7 +494,7 @@ try {
     const backAfterPointer = await focusOnTrigger('color');
     await focus(trigger('fill'));
     await press(KEYS.Enter);
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const openedByKey = await evaluate<string>(
       `document.activeElement?.closest(${js(COLOUR_POPOVER)}) ? document.activeElement.dataset.colour : ''`
     );
@@ -509,7 +511,7 @@ try {
 
     // A pigment from the swatches, named by its pigment, one undo step.
     await click(await centreOf(trigger('color')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
     const colour = await nodeOf('cart', 'style?.color');
     const checkedRose = await exists(
@@ -567,12 +569,12 @@ try {
     // field is empty, the default's thumbs are not drawn, and a pigment
     // starts from its colour as drawn, its hex only the placeholder.
     await click(await centreOf(trigger('fill')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const byDefault = await unsetPicker();
     await picture(`colour-unset-default-${tag}`);
     await closePopover();
     await click(await centreOf(trigger('color')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
     await Bun.sleep(120);
     const byPigment = await unsetPicker();
@@ -596,7 +598,7 @@ try {
 
     // A drag across the area: one undo step, a hex on the node, drawn.
     await click(await centreOf(trigger('fill')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const area = await evaluate<{ x: number; y: number; w: number; h: number }>(
       `(() => { const r = document.querySelector(${js(`${COLOUR_POPOVER} [data-slot=colour-area]`)}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`
     );
@@ -682,9 +684,8 @@ try {
 
     // With the popover open: axe, contrast, and a ring on every stop.
     await picture(`colour-${tag}`);
-    await browser.evaluate(AXE);
-    const openViolations = await evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
+    const openViolations = (await axeViolations(browser)).map(
+      describeViolation
     );
     const openContrast = await contrastProblems(browser);
     // Focus given by a script shows no ring in WebKit, so the walk starts
@@ -758,12 +759,12 @@ try {
     // through the fields.
     await select('cart');
     await click(await centreOf(trigger('color')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     await click(await centreOf(`${COLOUR_POPOVER} [data-colour=rose]`));
     await closePopover();
     await select('cart', 'paid');
     await click(await centreOf(trigger('color')));
-    await until(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
+    await need(`!!document.querySelector(${js(COLOUR_POPOVER)})`, 3000);
     const mixed = await evaluate<{
       name: string;
       checked: number;
@@ -870,7 +871,7 @@ try {
     await click(
       await centreOf(`${INSPECTOR} [data-field=direction] [data-value=${flip}]`)
     );
-    await until(`${STORE}.getState().doc.direction === ${js(flip)}`, 3000);
+    await need(`${STORE}.getState().doc.direction === ${js(flip)}`, 3000);
     check(
       `${tag}: with nothing selected the inspector sets the diagram's direction, one undo step`,
       (await docValue<string>('doc.direction')) === flip &&
@@ -892,12 +893,12 @@ try {
       );
     const grid0 = await grid();
     await click(await centreOf(`${field('grid')} [data-value=lines]`));
-    await until(`${STORE}.getState().doc.meta?.editor?.grid === 'lines'`, 3000);
+    await need(`${STORE}.getState().doc.meta?.editor?.grid === 'lines'`, 3000);
     await Bun.sleep(120);
     const lines = await grid();
     await typeInto(field('gridSize'), '40');
     await press(KEYS.Enter);
-    await until(`${STORE}.getState().doc.meta?.editor?.gridSize === 40`, 3000);
+    await need(`${STORE}.getState().doc.meta?.editor?.gridSize === 40`, 3000);
     await Bun.sleep(120);
     const sized = await grid();
     const sizeBack = await undoSteps(
@@ -952,7 +953,7 @@ try {
           name: 'a choice from a list',
           change: async () => {
             await click(await centreOf(`${field('fontWeight')} button`));
-            await until(
+            await need(
               `!!document.querySelector('[data-slot=select-item][data-value="700"], [data-slot=select-item]')`,
               3000
             );
@@ -1067,7 +1068,7 @@ try {
     {
       await select('pick');
       await click(await centreOf(`${field('font')} button`));
-      await until("!!document.querySelector('[data-slot=select-item]')", 3000);
+      await need("!!document.querySelector('[data-slot=select-item]')", 3000);
       const offered = await evaluate<string[]>(
         "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent.trim())"
       );
@@ -1533,13 +1534,13 @@ try {
     await click(
       await centreOf('[data-editor-region=toolbar] [data-action=export]')
     );
-    await until(
+    await need(
       `!!document.querySelector('${DIALOG}[data-dialog=export]')`,
       3000
     );
     const exportOf = async (format: string) => {
       await click(await centreOf(`${DIALOG} [data-format=${format}]`));
-      await until(
+      await need(
         `!document.querySelector('${DIALOG} [data-action=export-download]').disabled`,
         10_000
       );
@@ -1628,7 +1629,7 @@ try {
       `${png.name}, ${png.type}, ${png.size} bytes`
     );
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     const backToButton = await until(
       "document.activeElement?.dataset.action === 'export'",
       2000
@@ -1639,7 +1640,7 @@ try {
     await click(
       await centreOf('[data-editor-region=toolbar] [data-action=export]')
     );
-    await until(
+    await need(
       `!!document.querySelector('${DIALOG}[data-dialog=export]')`,
       3000
     );
@@ -1663,7 +1664,7 @@ try {
       `${backToButton}, ${scoped}, ${partDoc.nodes.map(n => n.id)} ${partDoc.edges.length}`
     );
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
 
     // Import: Mermaid pasted, added beside as one undo step.
     await settle();
@@ -1672,7 +1673,7 @@ try {
       await click(
         await centreOf('[data-editor-region=toolbar] [data-action=import]')
       );
-      await until(
+      await need(
         `!!document.querySelector('${DIALOG}[data-dialog=import]')`,
         3000
       );
@@ -1691,8 +1692,8 @@ try {
     await browser.insertText('flowchart LR\n  north[North] --> south[South]\n');
     const pastedMermaid = await summary();
     await click(await centreOf(`${DIALOG} [data-action=import-beside]`));
-    await until(`!document.querySelector(${js(DIALOG)})`, 10_000);
-    await until(
+    await need(`!document.querySelector(${js(DIALOG)})`, 10_000);
+    await need(
       `${STORE}.getState().doc.nodes.length === ${count0 + 2}`,
       10_000
     );
@@ -1723,8 +1724,8 @@ try {
     await drop(JSON.stringify(small), 'small.json');
     const droppedJson = await summary();
     await click(await centreOf(`${DIALOG} [data-action=import-replace]`));
-    await until(`!document.querySelector(${js(DIALOG)})`, 10_000);
-    await until(`${STORE}.getState().doc.nodes.length === 3`, 10_000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 10_000);
+    await need(`${STORE}.getState().doc.nodes.length === 3`, 10_000);
     const replaced = await docValue<string>('doc.nodes.map(n => n.id).join()');
     const replacedBack = await undoSteps(`doc.nodes.length === ${count0}`);
     // And the other two routes: JSON pasted, Mermaid dropped.
@@ -1757,8 +1758,8 @@ try {
     );
     const countDrawio = await docValue<number>('doc.nodes.length');
     await click(await centreOf(`${DIALOG} [data-action=import-beside]`));
-    await until(`!document.querySelector(${js(DIALOG)})`, 10_000);
-    await until(
+    await need(`!document.querySelector(${js(DIALOG)})`, 10_000);
+    await need(
       `${STORE}.getState().doc.nodes.length === ${countDrawio + 7}`,
       10_000
     );
@@ -1778,7 +1779,7 @@ try {
       3000
     );
     await press(KEYS.Escape);
-    await until(`!document.querySelector(${js(DIALOG)})`, 3000);
+    await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     check(
       `${tag}: Mermaid pasted is described and added beside, one undo step`,
       pastedMermaid.length > 0 && beside && besideBack === 1,
@@ -1810,7 +1811,7 @@ try {
       scale: 1,
       mobile: false,
     });
-    await until(
+    await need(
       '!!document.querySelector("[data-slot=editor-frame][data-narrow]")',
       3000
     );
@@ -1872,20 +1873,13 @@ try {
   for (const lang of ['en', 'ar'] as const) {
     console.log(`\n-- backdrops (${lang})`);
     const query = lang === 'ar' ? '?lang=ar' : '';
-    const words =
-      lang === 'ar'
-        ? {
-            send: 'إرسال خلف الخطوط',
-            bring: 'إحضار أمام الخطوط',
-            forward: 'تقديم خطوة',
-            section: 'خلف الخطوط',
-          }
-        : {
-            send: 'Send behind lines',
-            bring: 'Bring in front of lines',
-            forward: 'Bring forward',
-            section: 'Behind lines',
-          };
+    const engine = lang === 'ar' ? EDITOR_AR : DEFAULT_LABELS;
+    const words = {
+      send: engine.crossing.behind,
+      bring: engine.crossing.front,
+      forward: engine.commands.bringForward,
+      section: (lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS).behindLines,
+    };
     // Tall enough that the element list shows every row at once, so a
     // row can be dragged to any other.
     await browser.setScreen({
@@ -1914,7 +1908,7 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'add', node: ${js(sheet)} }], { source: 'user' })`
     );
-    await until(
+    await need(
       `(${SESSION}?.getGeometry()?.nodes ?? []).some(n => n.id === 'sheet')`
     );
     await select('sheet');
@@ -1942,7 +1936,7 @@ try {
     await browser.mouse('move', corner);
     await browser.mouse('down', corner, { button: 'right', clickCount: 1 });
     await browser.mouse('up', corner, { button: 'right', clickCount: 1 });
-    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    await need("!!document.querySelector('[data-slot=context-menu-content]')");
     const rows = await menuRows();
     const named = await evaluate<string>(
       `document.querySelector(${js(row('sendBackward'))})?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`
@@ -2019,7 +2013,7 @@ try {
     // The palette finds both arrange rows by either wording.
     await focus('.drawsmith-canvas svg');
     await press({ key: 'k', code: 'KeyK', keyCode: 75 }, MOD);
-    await until("!!document.querySelector('[cmdk-item]')");
+    await need("!!document.querySelector('[cmdk-item]')");
     const finds = async (typed: string, id: string): Promise<boolean> => {
       await evaluate(`(() => {
         const input = document.querySelector('[cmdk-input]');
@@ -2054,7 +2048,7 @@ try {
     await select('sheet');
     await focus('.drawsmith-canvas svg');
     await press(KEYS.F10, SHIFT);
-    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    await need("!!document.querySelector('[data-slot=context-menu-content]')");
     const keyRows = await menuRows();
     await picture(`backdrop-${lang}-menu-after-crossing`);
     check(
@@ -2097,7 +2091,7 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'update', id: 'sheet', set: { backdrop: true } }], { source: 'user' })`
     );
-    await until("!!document.querySelector('[data-slot=element-section]')");
+    await need("!!document.querySelector('[data-slot=element-section]')");
     const out = await steps();
     await drag(await rowCentre('sheet'), await rowCentre('paid'));
     check(
@@ -2109,7 +2103,7 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
     );
-    await until("!!document.querySelector('[data-slot=element-section]')");
+    await need("!!document.querySelector('[data-slot=element-section]')");
     const into = await steps();
     await drag(
       await rowCentre('sheet'),
@@ -2129,10 +2123,7 @@ try {
     await evaluate(`${STORE}.redo()`);
     await Bun.sleep(200);
 
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
     check(
       `backdrops (${lang}): axe finds no violations with the section shown`,
       violations.length === 0,
@@ -2163,14 +2154,12 @@ try {
   ] as const) {
     const tag = `label place (${state.name})`;
     console.log(`\n-- ${tag}`);
-    const words =
-      state.lang === 'ar'
-        ? {
-            automatic: 'تلقائي',
-            set: 'محدد يدويًا',
-            reset: 'إعادة مكان التسمية التلقائي',
-          }
-        : { automatic: 'Automatic', set: 'Set', reset: 'Reset label place' };
+    const dictionary = state.lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    const words = {
+      automatic: dictionary.labelPlaceAutomatic,
+      set: dictionary.labelPlaceSet,
+      reset: dictionary.resetLabelPlace,
+    };
     check(`${tag}: the editor is drawn`, await load(state.query));
     const id = await docValue<string>(
       "doc.edges.find(e => e.from === 'paid' && e.to === 'pick').id"
@@ -2202,10 +2191,7 @@ try {
         )) === words.reset,
       await rowText()
     );
-    await browser.evaluate(AXE);
-    const violations = await evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')))"
-    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
     check(
       `${tag}: axe finds no violations with the row shown`,
       violations.length === 0,
@@ -2221,7 +2207,7 @@ try {
     // The menu's row, offered only while the label is set.
     await focus('.drawsmith-canvas svg');
     await press(KEYS.F10, SHIFT);
-    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    await need("!!document.querySelector('[data-slot=context-menu-content]')");
     const ROW = '[data-slot=context-menu-content] [data-command=setLabelAt]';
     const offeredUnset = await exists(ROW);
     await press(KEYS.Escape);
@@ -2233,7 +2219,7 @@ try {
     await select(id);
     await focus('.drawsmith-canvas svg');
     await press(KEYS.F10, SHIFT);
-    await until("!!document.querySelector('[data-slot=context-menu-content]')");
+    await need("!!document.querySelector('[data-slot=context-menu-content]')");
     const named = await evaluate<string>(
       `document.querySelector(${js(ROW)})?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`
     );
@@ -2259,7 +2245,7 @@ try {
     await evaluate(
       `${STORE}.apply([{ op: 'add', node: { id: 'sheet', x: -400, y: -400, w: 100, h: 100 } }, { op: 'update', id: 'paid', set: { backdrop: true } }], { source: 'user' })`
     );
-    await until("!!document.querySelector('[data-slot=element-section]')");
+    await need("!!document.querySelector('[data-slot=element-section]')");
     const before = await evaluate<string>(
       `JSON.stringify(${STORE}.getState().doc)`
     );
@@ -2580,7 +2566,7 @@ try {
     // The command palette.
     await focus('.drawsmith-canvas svg');
     await press({ key: 'k', code: 'KeyK', keyCode: 75 }, MOD);
-    await until("!!document.querySelector('[cmdk-item]')");
+    await need("!!document.querySelector('[cmdk-item]')");
     const paletteSeen = await live();
     await settle();
     check(

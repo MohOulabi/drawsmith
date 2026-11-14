@@ -1,0 +1,24 @@
+{
+  "title": "@drawsmith/react/edit",
+  "pages": [
+    "index",
+    "---Guides---",
+    "editor-root",
+    "hooks-by-job",
+    "policy",
+    "keys-and-bindings",
+    "behaviours",
+    "floating-parts",
+    "context-menu",
+    "trees",
+    "touch",
+    "labels",
+    "save-and-load",
+    "---Reference---",
+    "hooks",
+    "keys",
+    "labels-reference",
+    "---Examples---",
+    "examples"
+  ]
+}

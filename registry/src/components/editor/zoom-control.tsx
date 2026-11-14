@@ -73,7 +73,7 @@ function ZoomReadout(): React.JSX.Element {
           aria-keyshortcuts={zoomToSelection.shortcut?.aria}
           onSelect={() => zoomToSelection.run()}
         >
-          {words.fitSelection}
+          {zoomToSelection.label}
           {zoomToSelection.shortcut ? (
             <DropdownMenuShortcut>
               {zoomToSelection.shortcut.label}

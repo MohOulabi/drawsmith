@@ -13,5 +13,8 @@
     "isolatedDeclarations": false,
     "paths": {}
   },
-  "include": [".", "../corpus/scripts"]
+  "include": [".", "../corpus/scripts"],
+  /* The registry's test imports its React source, which is checked with
+     the registry's own settings in tsconfig.registry.json. */
+  "exclude": ["registry-editor.test.ts"]
 }

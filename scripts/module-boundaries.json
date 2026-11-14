@@ -1,5 +1,5 @@
 {
-  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports. `declared` names folders outside the packages whose every package import, a Drawsmith package or a third party's, must be declared in the package.json of the workspace that holds them; a `*` part stands for every folder at that level. Give every rule its reason.",
+  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports, and the files inside the packages each may still reach by path, with the reason (`except`). `declared` names folders outside the packages whose every package import, a Drawsmith package or a third party's, must be declared in the package.json of the workspace that holds them; a `*` part stands for every folder at that level. Give every rule its reason.",
   "selfContained": [
     {
       "folder": "packages/core/src/text",
@@ -310,8 +310,32 @@
   ],
   "published": [
     {
-      "folder": "examples/workflow/src",
-      "reason": "the workflow example is read to learn how a host builds on Drawsmith, so it reaches the engine only by the published entries and the registry's files, as a host does"
+      "folder": "examples/*/src",
+      "reason": "an example is read to learn how a host builds on Drawsmith, so its pages reach the engine only by the published entries and the registry's files, as a host does",
+      "except": [
+        {
+          "path": "packages/react/src/diagram/input-key",
+          "reason": "the Vite example's bench times every step of the viewer's chain, the input's fingerprint among them, which no entry publishes"
+        }
+      ]
+    },
+    {
+      "folder": "examples/*/scripts",
+      "reason": "an example's checks drive the example as a host's page is driven, so they reach the engine by the published entries, and reach its source only for the test helpers and values named here",
+      "except": [
+        {
+          "path": "packages/core/src/routing/test-checks",
+          "reason": "the checks every routed drawing must pass, shared with the engine's own tests, held here over what the editor draws"
+        },
+        {
+          "path": "packages/react/src/editor/session/carry",
+          "reason": "the line the session carries above the routing limit, which the editing check compares with what the canvas draws"
+        },
+        {
+          "path": "packages/react/src/diagram/far",
+          "reason": "the far-away thresholds, so the viewer's check finds where each level starts by the numbers the viewer uses"
+        }
+      ]
     },
     {
       "folder": "registry/src",

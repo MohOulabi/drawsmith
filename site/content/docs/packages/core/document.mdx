@@ -1,0 +1,27 @@
+---
+title: The document in practice
+description: A diagram as plain JSON. Nodes, edges and groups, ids that name one thing each, defaults that mean their absence, meta for your own data, and coerceDoc as the front door for any JSON.
+packages: ['@drawsmith/core']
+runs: Anywhere JSON goes
+---
+
+The document is what a program writes, saves and reads back. It keeps what Mermaid cannot: colours from the palette, shapes, sizes, and every position a person gave. This one is the checkout flow used across these docs:
+
+<Source file='site/examples/checkout.drawsmith.json' />
+
+## What to know
+
+- **Optional means defaulted.** Every optional field has a default, and leaving it out means exactly that default. Drawsmith never adds a field only to state its default.
+- **Missing positions mean "lay me out".** A node without `x` and `y` is placed by layout. A document with some positions keeps them and places the rest beside their neighbours.
+- **One id for one thing.** Node, edge and group ids are unique across the document, so an id names one element with no type tag.
+- **`meta` is yours.** Any JSON you put in `meta`, on the document or any element, is carried through every edit and never read to draw ([Step settings](/docs/use-cases/workflows/settings) keeps a step's settings there).
+- **Paint order is list order.** Later nodes are drawn above earlier ones, and a node with `backdrop: true` is drawn beneath the lines.
+
+## The front door
+
+Any JSON goes through `coerceDoc` from `@drawsmith/core`, which returns a valid document and a list of what it changed: a number written as a string, `source` for `from`, an edge written as `"a -> b"`, a field it does not know kept under `meta`. A document written by a newer release survives being opened and saved by an older one, with what the older one cannot read kept as it was ([What stays stable](/docs/start/compatibility)). `validateDoc` checks strictly instead ([Validating a model's document](/docs/packages/core/validate)).
+
+## Where to go next
+
+- [The document format](/docs/packages/core/format) lists every field with its default.
+- [Commands and the store](/docs/packages/core/store) change a document as a person would.

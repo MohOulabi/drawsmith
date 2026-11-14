@@ -1,0 +1,17 @@
+---
+title: The export and import dialogs
+description: The export dialog offers JSON, Mermaid and SVG with a preview of the file itself, and any exporter you give, such as PNG or a format of your own. The import dialog opens Mermaid, JSON and draw.io files.
+runs: In the editor
+---
+
+## Exporting
+
+The dialog offers the editor's exporters, Drawsmith JSON, Mermaid and SVG, and any you give through `exporters`, as a list or a function of the defaults. `pngExporter` from `@drawsmith/export/browser` is one:
+
+<Example name='editor-png' />
+
+An exporter has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, and `create(context)`, which returns the text or the file, with `warnings`. Its context holds the document or the selection's part of it, the picture the dialog drew, the choices made and your `shapes`. It says how much of a diagram it keeps with `grade`: `whole`, `nearest` (a fixed vocabulary, as Mermaid's, whose losses the dialog lists before the download) or `own`, a format of yours, such as a workflow engine's ([Save, load and hand it on](/docs/use-cases/workflows/save-and-hand-off)).
+
+## Importing
+
+The import dialog reads Mermaid text, a JSON document and draw.io files, dropped, chosen or pasted, says what it found and lists the warnings, then replaces the diagram or adds what it read beside it, as one undo step. A paste of either on the canvas does the same without the dialog ([draw.io files](/docs/packages/core/drawio)).

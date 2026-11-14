@@ -1,0 +1,13 @@
+---
+title: Arabic and other languages
+description: The editor's interface words and the engine's words, each one dictionary you replace, both in English and Arabic, with every column, menu and arrow key following the direction.
+runs: In the editor
+---
+
+<Example name='editor-arabic' />
+
+- `editorLabels` takes any part of the interface's words, `EDITOR_LABELS` in English and `EDITOR_LABELS_AR` in Arabic from `components/editor/labels`.
+- `labels` takes the engine's words, the canvas's announcements and the commands' names, with `EDITOR_AR` from `components/editor/engine-labels-ar` in Arabic ([Labels and languages](/docs/packages/react-edit/labels)).
+- `dir='rtl'` mirrors the columns, menus and arrow keys, and floating parts keep the direction through the editor's portal.
+
+For another language, copy the English dictionaries and translate them. [Arabic and right to left](/docs/use-cases/rtl) puts it together.

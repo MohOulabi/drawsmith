@@ -1,0 +1,12 @@
+---
+title: Labels and languages
+description: Every string the editor says, its canvas name, what it announces, its tools, shapes and commands, goes through one dictionary you replace in part.
+packages: ['@drawsmith/react/edit']
+runs: In the editor
+---
+
+<Example name='own-labels' />
+
+`labels` on `EditorRoot` takes any part of the dictionary, merged over `DEFAULT_LABELS`. Strings with counts are functions, so a language with more plural forms uses `Intl.PluralRules`. `useLabels()` reads the dictionary in force, and `commandLabel(name)` gives a command's words. Words from the engine itself, such as layout notes and import warnings, are not in it.
+
+The ready-made editor has its own interface words beside these, in English and Arabic ([Languages](/docs/packages/editor/languages)). Every key of the dictionary is in [Labels](/docs/packages/react-edit/labels-reference).

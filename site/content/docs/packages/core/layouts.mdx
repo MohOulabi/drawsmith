@@ -1,0 +1,40 @@
+---
+title: Layouts
+description: Layered graphs, trees in rows, radial mind maps, sequence diagrams in columns, and positions kept where a person put them. Which one a document gets, and how to choose.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+`layoutDoc` from `@drawsmith/core/layout` turns a document and the sizes of its parts into places for every node and a path for every line. It never throws and never changes its input. Each layout is loaded on demand, so a page that draws only flowcharts never loads the mind map layout. The same document, three ways:
+
+<Example name='layout-switch' />
+
+## Which layout a document gets
+
+| Layout | Used for | How |
+| --- | --- | --- |
+| `layered` | Flowcharts, class, ER and state diagrams, any graph | ELK in layers, in a Web Worker in a browser, with the lines routed and the better of two routings kept. |
+| `tree` | Org charts whose every node has one parent | Rows by depth, each parent over its children, the lines of one parent sharing a trunk. |
+| `radial` | Mind maps | Branches round the root on two sides, sized by what they hold ([Mind maps](/docs/packages/core/mind-maps)). |
+| sequence | Sequence diagrams | Lifelines in columns, a row per message, never ELK. |
+| positions | A document whose nodes all have places | Nothing is laid out. Frames are fitted and lines routed. |
+| arranged | A document where only some nodes have places | Those stay exactly where they are, and the rest are placed beside their neighbours. |
+
+A document's own `layout` wins. Without one, a mind map is radial, an org chart that is a tree is a tree, and anything else is layered.
+
+## Growing without jumping
+
+Given `previous`, an earlier layout of the same diagram, `layoutDoc` keeps what it holds in place and makes room for what is new, so a diagram arriving line by line grows without moving what was drawn. The viewer does this for text that arrives, then lays out afresh once when the text stops.
+
+## In the editor
+
+Auto layout lays the whole diagram or the selection out afresh as one undo step, keeping locked nodes where they are. Tidy up only straightens what is drawn, never moving a node far ([Commands](/docs/packages/core/commands#command-autolayout)).
+
+## Large diagrams
+
+Above 300 lines ELK's own routes are kept and the router is never loaded, and above 2,000 lines parallel lines run closer, since their channels set the size of the drawing. A large drawing is culled and merged as it is zoomed out ([Large diagrams](/docs/packages/react/large-diagrams)).
+
+## What it does not do
+
+- Layouts of your own are given as `layouts`, named `custom:<name>`, and a document names one in `layout`.
+- A fresh layout is not always where Tidy up would leave it: Tidy up straightens the few units ELK leaves nodes out of line.

@@ -1,0 +1,13 @@
+---
+title: Large diagrams
+description: Thousands of nodes stay smooth. What is out of view is not in the page, and what is too small to see is merged into a few paths as the view zooms out.
+packages: ['@drawsmith/react']
+runs: In the browser
+---
+
+- **Layout off the page's thread.** Layout runs in a Web Worker, so a large diagram never holds the page up, and a slow first drawing says which step it is on.
+- **Only what is in view.** Above 1,500 drawn items, the server and the first render draw the whole scene, and from then on the page keeps only the items within half a view of the view. The node the keyboard reached is always drawn.
+- **Merged from far away.** Below about 2.5 pixels of label size, text and icons are hidden. Below about 5 pixels of a node, nodes and lines are merged into one path per look, built ahead of time, so crossing a level only sets an attribute.
+- **Marked elements stay.** A marked element is kept as its own element over the merged drawing, so a run stays visible zoomed out.
+
+Panning and zooming 2,000 nodes stays within a frame. The [roadmap](/docs/roadmap) says where a very large drawing can still drop frames.

@@ -1,0 +1,12 @@
+---
+title: Warnings
+description: Every stable code a reader, a writer, layout, a repair or a check can give, by who gives it. Made from the code that declares each list when this site is built.
+packages: ['@drawsmith/core']
+runs: Everywhere
+---
+
+Nothing in the engine throws on bad input. What it skipped, guessed, repaired or could not draw comes back as a list of warnings, each with a stable `code`, a `message` in plain words, and where it is about: a line and column in Mermaid text, a cell in a draw.io file, a path in a document or an element's id. Codes stay the same from release to release, so a program may branch on them. Messages may be reworded. A minor release may add a code, so treat one you do not know as a warning ([What stays stable](/docs/start/compatibility)).
+
+`renderDiagram`, `useDiagramScene` and `<Diagram>` give one `warnings` list, each tagged `from` the reader, the document or layout. [Validate a document from a model](/docs/packages/core/validate) shows a program reading them.
+
+<WarningReference />

@@ -1,0 +1,15 @@
+{
+  "title": "@drawsmith/icons",
+  "pages": [
+    "index",
+    "---Guides---",
+    "built-in",
+    "iconify",
+    "cloud",
+    "in-nodes",
+    "---Reference---",
+    "reference",
+    "---Examples---",
+    "examples"
+  ]
+}

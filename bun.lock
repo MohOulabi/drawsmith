@@ -7,9 +7,25 @@
       "devDependencies": {
         "@biomejs/biome": "2.6.6",
         "@changesets/cli": "^3.0.3",
+        "@drawsmith/react": "workspace:*",
         "@types/bun": "^1.4.4",
         "typescript": "^5.9.3",
         "vitest": "^4.1.10",
+      },
+    },
+    "examples/checks": {
+      "name": "@drawsmith/checks",
+      "version": "0.0.0",
+      "bin": {
+        "run-checks": "./src/run.ts",
+      },
+      "dependencies": {
+        "axe-core": "^4.14.0",
+        "playwright-core": "1.48.2",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+        "typescript": "^5.9.3",
       },
     },
     "examples/lineweight": {
@@ -27,13 +43,13 @@
         "react-dom": "^19.2.7",
       },
       "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
         "axe-core": "^4.14.0",
-        "playwright-core": "1.48.2",
         "tailwindcss": "^4.3.5",
         "typescript": "^5.9.3",
         "vite": "^8.3.8",
@@ -50,6 +66,7 @@
         "react-dom": "^19.2.7",
       },
       "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
         "@types/bun": "^1.4.4",
         "@types/node": "^26.6.6",
         "@types/react": "^19.3.0",
@@ -70,12 +87,12 @@
         "react-dom": "^19.2.7",
       },
       "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
         "axe-core": "^4.14.0",
-        "playwright-core": "1.48.2",
         "typescript": "^5.9.3",
         "vite": "^8.3.8",
       },
@@ -94,13 +111,13 @@
         "react-dom": "^19.2.7",
       },
       "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
         "axe-core": "^4.14.0",
-        "playwright-core": "1.48.2",
         "tailwindcss": "^4.3.5",
         "typescript": "^5.9.3",
         "vite": "^8.3.8",
@@ -287,6 +304,7 @@
       "dependencies": {
         "@drawsmith/core": "workspace:*",
         "@drawsmith/export": "workspace:*",
+        "@drawsmith/icons": "workspace:*",
         "@drawsmith/markdown": "workspace:*",
         "@drawsmith/react": "workspace:*",
         "@drawsmith/registry": "workspace:*",
@@ -305,6 +323,7 @@
         "zod": "^4.4.3",
       },
       "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
         "@tailwindcss/postcss": "^4.3.5",
         "@types/bun": "^1.4.4",
         "@types/mdx": "^2.0.14",
@@ -402,6 +421,8 @@
     "@clack/prompts": ["@clack/prompts@1.9.0", "", { "dependencies": { "@clack/core": "1.6.0", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^2.0.0" } }, "sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ=="],
 
     "@colors/colors": ["@colors/colors@1.5.0", "", {}, "sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ=="],
+
+    "@drawsmith/checks": ["@drawsmith/checks@workspace:examples/checks"],
 
     "@drawsmith/cli": ["@drawsmith/cli@workspace:packages/cli"],
 

@@ -16,6 +16,9 @@ export const docs = defineDocs({
          names what the page uses, `runs` where its code runs. */
       packages: z.array(z.string()).optional(),
       runs: z.string().optional(),
+      /* A page that has moved: its old address, kept so links to it
+         still work, sends the reader on to this one. */
+      moved: z.string().optional(),
     }),
   },
 });

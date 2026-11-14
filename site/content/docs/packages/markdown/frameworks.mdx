@@ -1,0 +1,32 @@
+---
+title: Frameworks
+description: Fumadocs, which this site is built with, Astro, Docusaurus and unified on its own. Use the remark plugin where a framework highlights code itself.
+packages: ['@drawsmith/markdown']
+runs: In a build step
+---
+
+## Fumadocs
+
+This site is the worked example: the plugin in `source.config.ts`, the two stylesheets in the site's CSS, and dark mode a `dark` class.
+
+<Source file='site/source.config.ts' from='    remarkPlugins: plugins => [' to='    ],' />
+
+## Astro
+
+In `astro.config.mjs`, which MDX inherits, with the two stylesheets imported in your layout. Since Astro 7, remark plugins run only with Astro's remark processor installed:
+
+<Source file='packages/markdown/README.md' from='npm install @astrojs/markdown-remark' to='npm install @astrojs/markdown-remark' lang='sh' />
+
+<Source file='packages/markdown/README.md' from="export default defineConfig({ markdown:" to="export default defineConfig({ markdown:" lang='js' />
+
+## Docusaurus
+
+In `docusaurus.config.ts`, before the default remark plugins, with the two stylesheets in `customCss` and Docusaurus's own Mermaid left off:
+
+<Source file='packages/markdown/README.md' from='presets: [' to="require.resolve('@drawsmith/core/fonts.css')" lang='ts' />
+
+## unified on its own
+
+<Source file='packages/markdown/README.md' from='const html = String(' to=');' lang='ts' />
+
+The Fumadocs and Astro lines have been run. Those for Docusaurus and unified on its own are written from each framework's plugin interface.

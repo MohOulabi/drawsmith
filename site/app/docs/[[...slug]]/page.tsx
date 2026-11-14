@@ -1,4 +1,3 @@
-import { findNeighbour } from 'fumadocs-core/page-tree';
 import type { TableOfContents } from 'fumadocs-core/toc';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -6,7 +5,10 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { mdxComponents, slugOf } from '~/components/mdx';
 import { OnThisPage, PageAnchors } from '~/components/toc';
+import { COMING_SOON } from '~/lib/coming-soon';
+import { neighboursOf, placeOf } from '~/lib/nav';
 import { readPackages } from '~/lib/packages';
+import { madeReferenceHeadings } from '~/lib/reference/headings';
 import { ROADMAP_COLUMNS } from '~/lib/roadmap';
 import { shareName } from '~/lib/share';
 import { SITE, sourceUrl } from '~/lib/site';
@@ -25,13 +27,13 @@ function madeHeadings(page: DocsPage): TableOfContents {
       url: `#${c.id}`,
       depth: 2,
     }));
-  if (page.url === '/docs/reference/packages')
+  if (page.url === '/docs/packages')
     return readPackages().map(p => ({
       title: p.name,
       url: `#${slugOf(p.name)}`,
       depth: 2,
     }));
-  return [];
+  return madeReferenceHeadings(page.url);
 }
 
 /** The plain facts at the head of a page, two to a row. */
@@ -51,20 +53,43 @@ function facts(page: DocsPage): { label: string; value: ReactNode }[] {
   if (page.data.runs) out.push({ label: 'Runs', value: page.data.runs });
   out.push({
     label: 'Status',
-    value: <Link href='/docs/reference/compatibility'>Beta, before 1.0</Link>,
+    value: <Link href='/docs/start/compatibility'>Beta, before 1.0</Link>,
   });
   out.push({ label: 'Licence', value: 'MIT' });
   return out;
 }
 
-/** The section a page is listed under in the sidebar. */
-function sectionOf(url: string): string | undefined {
-  let section: string | undefined;
-  for (const node of source.getPageTree().children) {
-    if (node.type === 'separator') section = String(node.name ?? '');
-    else if (node.type === 'page' && node.url === url) return section;
-  }
-  return undefined;
+/** The links above a page's title: the docs, its area, its package and
+ *  the part of the package it is in. */
+function crumbsOf(url: string): { name: string; url?: string }[] {
+  const place = placeOf(url);
+  if (!place || url === '/docs') return [];
+  const out: { name: string; url?: string }[] = [
+    { name: place.area.title, url: place.area.url },
+  ];
+  if (place.package && place.package.url !== url)
+    out.push({ name: place.package.title, url: place.package.url });
+  if (place.section) out.push({ name: place.section });
+  return out;
+}
+
+/** A page that has moved: its old address sends the reader on. */
+function Moved({
+  to,
+  title,
+  children,
+}: {
+  to: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <article className='page'>
+      <meta httpEquiv='refresh' content={`0; url=${to}`} />
+      <h1>{title}</h1>
+      <div className='prose'>{children}</div>
+    </article>
+  );
 }
 
 export default async function Page({ params }: Props) {
@@ -73,8 +98,14 @@ export default async function Page({ params }: Props) {
   if (!page) notFound();
   const Body = page.data.body;
   const toc = [...page.data.toc, ...madeHeadings(page)];
-  const section = sectionOf(page.url);
-  const { previous, next } = findNeighbour(source.getPageTree(), page.url);
+  if (page.data.moved)
+    return (
+      <Moved to={page.data.moved} title={page.data.title}>
+        <Body components={mdxComponents()} />
+      </Moved>
+    );
+  const crumbs = crumbsOf(page.url);
+  const { previous, next } = neighboursOf(page.url);
   return (
     <PageAnchors toc={toc}>
       <article className='page'>
@@ -83,7 +114,15 @@ export default async function Page({ params }: Props) {
             <li>
               <Link href='/docs'>Docs</Link>
             </li>
-            {section ? <li>{section}</li> : null}
+            {crumbs.map(crumb => (
+              <li key={crumb.name}>
+                {crumb.url ? (
+                  <Link href={crumb.url}>{crumb.name}</Link>
+                ) : (
+                  crumb.name
+                )}
+              </li>
+            ))}
             <li aria-current='page'>{page.data.title}</li>
           </ol>
         </nav>
@@ -146,7 +185,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: page.data.title,
     description: page.data.description,
-    alternates: { canonical: page.url },
+    alternates: { canonical: page.data.moved ?? page.url },
     openGraph: {
       type: 'article',
       siteName: SITE.name,

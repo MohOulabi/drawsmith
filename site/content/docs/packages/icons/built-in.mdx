@@ -1,0 +1,14 @@
+---
+title: The built-in set
+description: Sixty icons under the names documents use, each its own export so a page bundles only what it imports, or every one at once with Mermaid's names as aliases.
+packages: ['@drawsmith/icons']
+runs: Everywhere the engine draws
+---
+
+<Source file='packages/icons/README.md' from="import { createIconSet, databaseIcon" to="const icons = createIconSet" lang='ts' />
+
+Every built-in at once is an entry of its own, so it is never loaded by accident. It also answers to Mermaid's `architecture-beta` names, such as `disk` and `internet`:
+
+<Source file='packages/icons/README.md' from="import { builtinIconSet } from '@drawsmith/icons/all';" to="import { builtinIconSet } from '@drawsmith/icons/all';" lang='ts' />
+
+The drawings come from Lucide (ISC) and, for `actor` and `certificate`, Phosphor (MIT). Each icon says which in `library` and `original`. [Reference](/docs/packages/icons/reference) draws them all.

@@ -1,0 +1,46 @@
+---
+title: Shapes and nodes of your own
+description: Shapes with your outline and named points for lines, React content drawn in a node's box, and icons, given to the viewer, the editor and every export alike.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+## What you get
+
+A shape of your own with its own outline and three named points, added from a palette drawn with the engine's own preview of it.
+
+<Example name='own-shape' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+For icons, add `@drawsmith/icons`.
+
+## Steps
+
+**1. Define the shape.** A definition is data and pure functions: a `custom:<name>`, a default size, an outline as SVG path data for a box of `w` by `h`, and named ports from 0 to 1 across and down.
+
+<Source file='site/examples/own-shape.tsx' from='const SHAPES' to='];' />
+
+**2. Give it to everything that draws.** Pass the list as `shapes` to `Diagram`, `EditorRoot`, `renderDiagram` and the rest, and keep the array the same between renders.
+
+**3. Use it in a document.** A node names it in `shape`, and a line names a port in `fromPort` or `toPort`.
+
+## Make it yours
+
+- **Ports, previews and stand-ins** for formats with fixed shapes ([Shapes of your own](/docs/packages/core/shapes-of-your-own)).
+- **React content in a node's box,** such as a card ([Content of your own](/docs/packages/react/content)).
+- **Icons** above a node's label, or as the whole node ([Icons in nodes](/docs/packages/icons/in-nodes)).
+- **Drawn in pictures.** A shape draws in SVG and PNG as on screen ([Export pictures](/docs/use-cases/export-pictures)).
+
+## Reference used
+
+- [The built-in shapes](/docs/packages/core/shapes)
+- [`shape`, `fromPort` and `toPort`](/docs/packages/core/format#node)
+
+## Examples
+
+Live above, and the [workflow builder](/docs/use-cases/workflows/steps), whose steps are shapes of their own with cards on them.

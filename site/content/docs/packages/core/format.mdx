@@ -1,0 +1,14 @@
+---
+title: The document format
+description: Every field of the document, of a node, an edge and a group, and of their styles, with its type and its default. Made from the published JSON Schema when this site is built, so it says what the code says.
+packages: ['@drawsmith/core']
+runs: Anywhere JSON goes
+---
+
+A Drawsmith document is plain JSON: a list of nodes, a list of edges and, when there are any, a list of groups. Everything optional has a default, and leaving a field out means exactly that default, so the smallest valid document is `{ "version": 1, "nodes": [], "edges": [] }`.
+
+The same rules are published as JSON Schema in `@drawsmith/core/schema.json`, which an editor with JSON support reads through the document's `$schema` field and a model can be given as it is ([Diagrams from a model](/docs/use-cases/from-a-model)). `validateDoc` from `@drawsmith/core/validate` checks a document against it strictly, and `coerceDoc` from `@drawsmith/core` repairs any JSON into a valid document and says what it changed ([Warnings](/docs/packages/core/warnings) lists both sets of codes).
+
+<FormatReference />
+
+[Commands](/docs/packages/core/commands) change a document one named step at a time, and [What stays stable](/docs/start/compatibility) says which of these lists may grow in a minor release.

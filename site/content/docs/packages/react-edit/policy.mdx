@@ -1,0 +1,22 @@
+---
+title: What people may do
+description: abilities, readOnly, canConnect and locked elements. One policy in the store, which every key, pointer, hook and control obeys.
+packages: ['@drawsmith/react/edit']
+runs: In the browser, and in any store
+---
+
+<Example name='connection-rule' />
+
+- `abilities`: five switches, each on unless `false`. `move` (dragging, arrows, bends, align, tidy and auto layout), `resize`, `connect` (points, moving a line's ends, Alt+C), `editText` and `delete`. With a switch off its gesture does not start and the commands it governs give no ops, so every control built on them turns off by itself.
+- `readOnly`: every change off, commands of your own included, undo and redo too, while selecting, panning, zooming and copying still work.
+- `canConnect`: asked about each line a person would make, answering `true`, `false` or `{ allowed: false, reason }`. Only allowed points are offered, and a refused one is drawn with its reason.
+- `locked` on an element: no ability applies to it.
+
+Give them to `EditorRoot`, which holds the store every canvas inside shares. A changed prop reaches a running editor in place. `useAbilities()` says what is allowed now, for a control that is not a command.
+
+## What it does not do
+
+- A program's own edits are never asked: `applyOps`, or `store.run` with `ignorePolicy`.
+- A host command that calls a built-in inside its own body is governed only by `readOnly`.
+
+Which commands each switch governs is in [Commands](/docs/packages/core/commands).

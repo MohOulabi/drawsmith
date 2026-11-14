@@ -1,0 +1,60 @@
+---
+title: Add a ready-made diagram editor
+description: A whole editor in one element, copied into your project with the shadcn command line. You own its code from then on, and every region can be replaced or left out.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: In the browser
+---
+
+## What you get
+
+A document bar with import and export, a tool rail with the shapes, the canvas with its zoom and minimap, an element list over the history, and an inspector. It is built in Lineweight, Drawsmith's design system, and only from the public hooks, so nothing in it is closed to you.
+
+<Example name='whole-editor' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+The editor is not a package. It is a shadcn registry whose blocks ask for each other by the registry's name, and you own its code from then on.
+
+Name the registry once in your project's `components.json`, where `<site-url>` is this site's address:
+
+<Source file='site/examples/registry.components.json' />
+
+Then add the tokens and the whole editor:
+
+```npm
+npx shadcn@latest add @lineweight/lineweight @lineweight/whole-editor
+```
+
+The first brings the tokens, the second every part of the editor and the primitives they are drawn with. Your page imports the engine's `theme.css` and `fonts.css`, as every page that draws does.
+
+## Steps
+
+**1. Put it on the page.** `Editor` fills the box it is given, so give that box a height:
+
+<Source file='site/examples/whole-editor.tsx' from='export function WholeEditor' to='  );' />
+
+**2. Keep the document.** With `defaultDoc` the editor keeps it. With `doc` and `onChange` you keep it, and save it where you like ([Save and load](/docs/packages/react-edit/save-and-load)).
+
+**3. Leave out what you do not need.** Every region takes an element of yours in its place, or `false`: above, the minimap is left out to give the canvas room.
+
+## Make it yours
+
+- **Regions and slots.** Replace the rail, the lists, the inspector or the bar ([Regions and slots](/docs/packages/editor/regions)).
+- **Floating parts.** A bar above the selection and a card beside what the pointer rests on ([Selection bar and hover card](/docs/packages/editor/floating)).
+- **Exporters.** PNG and formats of your own in the export dialog ([Export dialog](/docs/packages/editor/exporters)).
+- **Languages.** Every word the editor says, in Arabic or any language ([Arabic and right to left](/docs/use-cases/rtl)).
+- **What people may do.** `abilities`, `readOnly` and `canConnect` turn every control off by themselves ([Read-only and limits](/docs/use-cases/read-only)).
+
+## Reference used
+
+- [The editor's props](/docs/packages/editor/reference#props-editor)
+- [Slots and states](/docs/packages/editor/reference#slots)
+
+## Examples
+
+- Live above, and the [gallery of the design system](https://github.com/MohOulabi/drawsmith/tree/main/examples/lineweight) on GitHub, with the editor on a page of its own.
+- The [workflow builder](/docs/use-cases/workflows), a product built on it.

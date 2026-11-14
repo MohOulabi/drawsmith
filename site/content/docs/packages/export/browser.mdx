@@ -1,0 +1,16 @@
+---
+title: PNG in a page
+description: The browser draws the picture too. renderPng flattens the SVG, embeds the fonts it uses, draws it into a canvas at the scale asked for, and gives a PNG Blob.
+packages: ['@drawsmith/export']
+runs: In a page
+---
+
+<Example name='png-in-page' />
+
+`renderPng(svg, options)` from `@drawsmith/export/browser` takes an SVG in any colours mode, from `renderSvg` or `renderDiagram`. It needs no dependency and works only where there is a `document`: in a worker, use the [edge entry](/docs/packages/export/edge).
+
+- An SVG drawn as an image cannot see the page's stylesheets or fonts, so the faces it uses travel inside it. By default they are the faces the page declares for the families the SVG names, such as those of `@drawsmith/core/fonts.css`, each fetched once, and only the files for the characters drawn. `fonts` takes a list of your own, or `false` for none.
+- Emoji come from the reader's system, in colour.
+- `svgForPng` gives the SVG it draws, to look at.
+
+In the ready-made editor, `pngExporter` adds PNG to the export dialog ([The export and import dialogs](/docs/packages/editor/exporters)).

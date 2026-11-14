@@ -8,7 +8,11 @@ export {
   type Platform,
   parseKeys,
 } from './chord';
-export { DEFAULT_BINDINGS } from './defaults';
+export {
+  COMMAND_PALETTE_ACTION,
+  DEFAULT_BINDINGS,
+  FIND_ACTION,
+} from './defaults';
 export {
   type ActionBinding,
   addBinding,

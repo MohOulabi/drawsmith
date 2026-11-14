@@ -7,9 +7,11 @@ import {
   Canvas,
   type CanvasHandle,
   type CanvasProps,
+  COMMAND_PALETTE_ACTION,
   type DoubleClickRequest,
   EditorRoot,
   type EditorRootProps,
+  FIND_ACTION,
   formatKeys,
   type KeyBinding,
   type NodeSpec,
@@ -20,23 +22,17 @@ import {
   useKeymap,
   useLabels,
   usePlace,
-  useViewport,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
-import {
-  COMMAND_PALETTE_ACTION,
-  CommandPalette,
-} from '@/components/editor/command-palette';
+import { CommandPalette } from '@/components/editor/command-palette';
 import { EditorContextMenu } from '@/components/editor/context-menu';
 import { EditorToolbar } from '@/components/editor/document-bar';
-import { FIT_ACTION } from '@/components/editor/drawio-bindings';
 import {
   ExportDialog,
   type ExportDialogProps,
 } from '@/components/editor/export-dialog';
 import {
-  FIND_ACTION,
   type FindField,
   type FindHost,
   FindHostContext,
@@ -536,11 +532,6 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   // On the canvas the keymap binds the moves, so a host can rebind them.
   useKeyAction(NEXT_REGION_ACTION, () => move(1));
   useKeyAction(PREVIOUS_REGION_ACTION, () => move(-1));
-  // Fitting the view, for a host that binds a key to it (the draw.io
-  // list does).
-  const view = useViewport();
-  useKeyAction(FIT_ACTION, () => view.fit());
-
   // What floats over the canvas is reached from it by one key, in turn,
   // and gives focus back to it.
   const sessionNow = React.useRef(session);

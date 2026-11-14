@@ -1,0 +1,15 @@
+---
+title: convert
+description: Mermaid to documents and back, and draw.io files to either, with whatever the other side cannot hold printed as a warning naming the element.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+```sh
+drawsmith convert 'diagrams/*.mmd' --to json --out docs
+drawsmith convert links.drawio --to mermaid
+```
+
+`--to json` turns Mermaid into documents (`flow.mmd` gives `flow.drawsmith.json`) and `--to mermaid` documents into Mermaid. It reads draw.io files too (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`), the first page with every node placed. `render`, `check` and `layout` do not read draw.io files: convert one first.
+
+<ReadmeTable file='packages/cli/README.md' after='### `drawsmith convert <files...> --to mermaid|json`' />

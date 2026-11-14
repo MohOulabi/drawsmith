@@ -1,0 +1,374 @@
+/*
+ * The parts the docs pages add to the site's stylesheet: the reference
+ * pages made from the code, and the frames of the larger live examples.
+ * Everything reads Lineweight's tokens, so light and dark follow the page.
+ */
+
+/* ------------------------------------------------- reference lists */
+.reference-list {
+  max-width: 880px;
+}
+.reference-item {
+  padding: var(--lw-space-4) 0;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  scroll-margin-top: 76px;
+}
+.reference-item h3 {
+  font-size: var(--lw-type-h3);
+  margin: 0 0 var(--lw-space-2);
+}
+.reference-item h3 code {
+  font-size: 1em;
+}
+.reference-item > p {
+  max-width: 72ch;
+}
+.reference-item > p + p {
+  margin-top: var(--lw-space-2);
+}
+.reference-meta {
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-ui);
+}
+.reference-fields {
+  margin-top: var(--lw-space-3);
+  padding-inline-start: 1.25em;
+  list-style: disc;
+  font-size: var(--lw-type-ui);
+  max-width: 76ch;
+}
+.reference-fields li + li {
+  margin-top: 4px;
+}
+.reference-fields li::marker {
+  color: var(--lw-ink-soft);
+}
+.reference-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+}
+.reference-table tr {
+  scroll-margin-top: 76px;
+}
+.reference-table td:first-child {
+  white-space: nowrap;
+}
+.reference-table kbd {
+  font-family: var(--lw-font-code);
+  font-size: 0.875em;
+  white-space: nowrap;
+}
+.reference-values {
+  max-width: 880px;
+}
+.reference-values > div {
+  padding: var(--lw-space-3) 0;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  scroll-margin-top: 76px;
+}
+.reference-values dd {
+  margin: var(--lw-space-1) 0 0;
+  font-size: var(--lw-type-ui);
+}
+.reference-values dd p + p {
+  margin-top: var(--lw-space-2);
+}
+.swatch-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  display: inline-block;
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+  border-radius: var(--lw-radius-soft);
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+}
+
+/* ---------------------------------------------------------- shapes */
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--lw-space-3);
+  max-width: 880px;
+  margin-top: var(--lw-space-5);
+  padding: 0;
+  list-style: none;
+}
+.shape-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--lw-space-3);
+  border: var(--lw-stroke-hair) solid var(--lw-rule);
+  border-radius: var(--lw-radius-soft);
+  background: var(--drawsmith-bg);
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+  scroll-margin-top: 76px;
+}
+.shape-grid .shape-card > code {
+  align-self: start;
+}
+.shape-picture {
+  display: block;
+  inline-size: 100%;
+  block-size: 64px;
+  margin-bottom: var(--lw-space-2);
+  overflow: visible;
+}
+.shape-picture * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5px;
+}
+
+/* ------------------------------------------ a larger live example */
+.example-result.tall {
+  padding: 0;
+}
+
+/* The note the floating parts guide places above the selection. */
+.selection-note {
+  padding: 2px 10px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: 999px;
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink);
+  font-size: var(--lw-type-meta);
+  white-space: nowrap;
+}
+
+/* A small menu an example opens itself, in the brand. */
+.example-menu {
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 160px;
+  padding: 4px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ground-raised);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+.example-menu button {
+  appearance: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--lw-radius-soft);
+  background: none;
+  color: var(--lw-ink);
+  font: 500 var(--lw-type-ui) var(--lw-font-text);
+  text-align: start;
+  cursor: pointer;
+}
+.example-menu button:hover,
+.example-menu button:focus-visible {
+  background: var(--lw-ground-sunk);
+}
+
+/* The workflow builder: data moving along a line while a run passes it,
+   held still under reduced motion, where the theme's dash is the still
+   form. Each step's shape draws the kind's icon and name for pictures,
+   and on screen the card draws them, so the shape's own are hidden. */
+.workflow-builder
+  .drawsmith-edge[data-drawsmith-mark~='flowing']
+  [data-drawsmith-piece~='line'] {
+  animation: workflow-flowing 1.6s linear infinite;
+}
+@keyframes workflow-flowing {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workflow-builder
+    .drawsmith-edge[data-drawsmith-mark~='flowing']
+    [data-drawsmith-piece~='line'] {
+    animation: none;
+  }
+}
+.workflow-builder
+  .drawsmith-node
+  [data-drawsmith-shape^='custom:']
+  [data-drawsmith-piece]:not([data-drawsmith-piece~='outline']) {
+  visibility: hidden;
+}
+
+/* The builder takes the width of the page's column and the rail beside
+   it, since an editor with its columns needs room. */
+.example:has(.workflow-builder) {
+  max-width: none;
+}
+
+/* A piece of the workflow builder: the canvas with a panel of the
+   builder's own under it or beside it. */
+.workflow-piece {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lw-space-3);
+}
+.workflow-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .workflow-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.graph-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin-top: var(--lw-space-4);
+  font-size: var(--lw-type-ui);
+}
+.graph-facts dt {
+  color: var(--lw-ink-soft);
+}
+.graph-facts dd {
+  margin: 0;
+}
+.graph-outputs {
+  margin-top: var(--lw-space-3);
+  padding-inline-start: 1.25em;
+  list-style: disc;
+  font-size: var(--lw-type-ui);
+}
+
+/* What an example shows beside its drawing: a heading, a list, a value
+   read out, a check box, a picture it made, a rail item of its own. */
+.example-subhead {
+  margin: var(--lw-space-4) 0 var(--lw-space-2);
+  font-size: var(--lw-type-ui);
+  font-weight: 650;
+}
+.example-list {
+  padding-inline-start: 1.25em;
+  list-style: disc;
+  font-size: var(--lw-type-ui);
+}
+ol.example-list {
+  list-style: decimal;
+}
+.example-list li + li {
+  margin-top: 2px;
+}
+.example-readout {
+  align-self: center;
+  min-inline-size: 3.5em;
+  text-align: center;
+  font-size: var(--lw-type-ui);
+  font-variant-numeric: tabular-nums;
+}
+.example-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--lw-space-3);
+  font-size: var(--lw-type-ui);
+}
+.example-png {
+  display: block;
+  max-inline-size: 100%;
+  margin-top: var(--lw-space-3);
+  border: var(--lw-stroke-hair) solid var(--lw-rule);
+  border-radius: var(--lw-radius-soft);
+}
+.rail-stamp {
+  appearance: none;
+  inline-size: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--lw-radius-soft);
+  background: none;
+  color: var(--lw-ink);
+  font: 500 var(--lw-type-meta) var(--lw-font-text);
+  cursor: pointer;
+}
+.rail-stamp:hover,
+.rail-stamp:focus-visible {
+  background: var(--lw-ground-sunk);
+}
+.example-controls button[aria-pressed='true'] {
+  border-color: var(--lw-ink);
+  background: var(--lw-ink);
+  color: var(--lw-ground);
+}
+
+/* ------------------------------------------------ the three areas */
+.side-nav .area-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 var(--lw-space-4);
+  padding: 0 0 var(--lw-space-3);
+  list-style: none;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+}
+.side-nav .area-switch a {
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: var(--lw-radius-soft);
+  font-size: var(--lw-type-meta);
+}
+.side-nav .area-switch a[aria-current] {
+  background: var(--lw-ink);
+  color: var(--lw-ground);
+}
+.side-nav .nav-back {
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+}
+.nav-package {
+  margin: var(--lw-space-2) 0 var(--lw-space-2);
+  padding-inline-start: 8px;
+  font-family: var(--lw-font-code);
+  font-size: var(--lw-type-ui);
+  font-weight: 600;
+}
+.side-nav li[data-depth='1'] {
+  padding-inline-start: 12px;
+}
+
+/* The cards an example draws in a node's box. */
+.person-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  block-size: 100%;
+  padding: 0 12px;
+  border-inline-start: 4px solid var(--drawsmith-indigo);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--drawsmith-ink);
+}
+.person-card span {
+  color: var(--drawsmith-muted);
+}
+
+/* The built-in icons, drawn in the ink. */
+.icon-grid {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+.icon-picture {
+  inline-size: 28px;
+  block-size: 28px;
+  margin-bottom: var(--lw-space-2);
+  color: var(--lw-ink);
+}
+
+/* A grid of cards keeps none of a prose list's spacing. */
+.prose > ul.shape-grid {
+  max-width: 880px;
+  padding-inline-start: 0;
+  list-style: none;
+}
+.prose > ul.shape-grid > li + li {
+  margin-top: 0;
+}

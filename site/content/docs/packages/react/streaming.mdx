@@ -1,0 +1,16 @@
+---
+title: Text that arrives
+description: A model's reply drawn as it grows. The line still being written is held back, what was drawn holds still, and the diagram is laid out afresh once when the text stops.
+packages: ['@drawsmith/react']
+runs: In the browser
+---
+
+<Example name='arriving-text' />
+
+- `streaming` says the text is still arriving. Without it, text that only grows at its end is taken as arriving until it has not changed for `settleAfter`, a second by default. Beside an editor of Mermaid text, pass `streaming={false}`, so typing is drawn at once.
+- Text is read at most once a frame, and each drawing grows from the one on screen, so nodes already drawn hold still.
+- When the text stops it is laid out afresh once (`settle: 'fresh'`). `'keep'` keeps what grew, and `relayout()` on the handle does it by hand.
+- Moved nodes glide and new ones fade in, only by transform and opacity. Nothing moves for a reader who prefers reduced motion, and very large drawings are swapped.
+- The description a screen reader hears is kept until the text is complete, and its summary is said once.
+
+[Draw what a model writes](/docs/use-cases/from-a-model) puts it together with checking what came back.

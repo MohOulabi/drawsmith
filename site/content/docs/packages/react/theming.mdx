@@ -1,0 +1,28 @@
+---
+title: Theming in React
+description: Colours from the page's CSS variables in light and dark, a mode fixed or following the system, and a Theme object scoped to one diagram.
+packages: ['@drawsmith/react']
+runs: In the browser
+---
+
+Every colour a diagram draws is a CSS variable, so a stylesheet restyles every diagram inside the element it is set on:
+
+<Example name='themed-diagram' />
+
+## Light and dark
+
+`@drawsmith/core/theme.css` holds both modes: light on `:root`, `.light` and `[data-theme="light"]`, dark on `.dark` and `[data-theme="dark"]`. `colors` on `Diagram` chooses where a diagram's mode comes from:
+
+- `page`, the default: from the page, so a `dark` class or a `data-theme` attribute on any ancestor switches it.
+- `system`: from the reader's system setting.
+- `light` or `dark`: always one mode. These set `data-drawsmith-mode` on the diagram's root, which the stylesheet reads.
+
+## A theme for one diagram
+
+`theme` takes a `Theme` from `createTheme` ([Themes](/docs/packages/core/themes)). Its sizes change layout as well as the look. The viewer scopes its colours to its own root, so diagrams with different themes share a page. Keep the theme the same between renders: a new one draws the diagram again.
+
+## What it does not do
+
+- CSS cannot change sizes: those are the theme's.
+
+Every variable is in [Theme variables](/docs/packages/core/theme-variables).

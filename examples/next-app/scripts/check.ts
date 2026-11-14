@@ -25,89 +25,16 @@ import {
   readFileSync,
   rmSync,
 } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { axeViolations } from '@drawsmith/checks/axe';
+import { Cdp, findChrome, needOf, waitInPage } from '@drawsmith/checks/chrome';
+import { argument } from '@drawsmith/checks/command-line';
 
 const HERE = join(import.meta.dir, '..');
 const PORT = 3143;
 const ORIGIN = `http://localhost:${PORT}`;
 const DEV = process.argv.includes('--dev');
-const CANDIDATES = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-];
-
-function findChrome(): string | undefined {
-  const env = process.env.CHROME_PATH;
-  if (env) return existsSync(env) ? env : undefined;
-  return CANDIDATES.find(p => existsSync(p));
-}
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
-type Listener = (params: Record<string, unknown>) => void;
-
-/** The smallest DevTools protocol client that does the job, with events. */
-class Cdp {
-  private id = 0;
-  private pending = new Map<
-    number,
-    {
-      resolve: (v: Record<string, unknown>) => void;
-      reject: (e: Error) => void;
-    }
-  >();
-  private listeners = new Map<string, Listener[]>();
-  private constructor(private socket: WebSocket) {
-    socket.addEventListener('message', event => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.method) {
-        for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params);
-        return;
-      }
-      const p = this.pending.get(msg.id);
-      if (!p) return;
-      this.pending.delete(msg.id);
-      if (msg.error) p.reject(new Error(JSON.stringify(msg.error)));
-      else p.resolve(msg.result ?? {});
-    });
-  }
-
-  static open(url: string): Promise<Cdp> {
-    return new Promise((resolve, reject) => {
-      const socket = new WebSocket(url);
-      socket.addEventListener('open', () => resolve(new Cdp(socket)));
-      socket.addEventListener('error', () => reject(new Error('no socket')));
-    });
-  }
-
-  on(method: string, fn: Listener): void {
-    this.listeners.set(method, [...(this.listeners.get(method) ?? []), fn]);
-  }
-
-  send(
-    method: string,
-    params: Record<string, unknown> = {}
-  ): Promise<Record<string, unknown>> {
-    const id = ++this.id;
-    this.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
-  }
-
-  close(): void {
-    this.socket.close();
-  }
-}
-
 const chromePath = findChrome();
 if (!chromePath) {
   console.log('Chrome not found (set CHROME_PATH): Next example check SKIPPED');
@@ -117,10 +44,6 @@ if (!chromePath) {
 const shots =
   argument('shots') ?? mkdtempSync(join(tmpdir(), 'drawsmith-next-'));
 mkdirSync(shots, { recursive: true });
-const AXE = readFileSync(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
-  'utf8'
-);
 
 // The check must talk to the server it starts. A server already on the
 // port would answer in its place, with whatever it was built from, and
@@ -303,16 +226,9 @@ try {
       'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
     );
 
-  async function until(expression: string, ms = 15_000): Promise<boolean> {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      try {
-        if (await evaluate<boolean>(expression)) return true;
-      } catch {}
-      await Bun.sleep(25);
-    }
-    return false;
-  }
+  const wait = waitInPage(e => evaluate(e));
+  const until = (expression: string, ms = 15_000) => wait(expression, ms);
+  const need = needOf(until);
 
   async function shot(name: string): Promise<void> {
     await settle();
@@ -330,7 +246,7 @@ try {
       urls: script ? [] : ['*.js'],
     });
     await cdp.send('Page.navigate', { url: `${ORIGIN}${path}` });
-    await until("document.readyState === 'complete'");
+    await need("document.readyState === 'complete'");
     await settle();
   }
 
@@ -363,17 +279,12 @@ try {
     `[...document.querySelectorAll('${sel}')].every(d => d.dataset.drawsmithStatus !== 'ok' || !!d.querySelector('svg > g')?.getAttribute('transform'))`;
 
   async function axe(label: string): Promise<void> {
-    await evaluate(`window.axe ? 0 : (0, eval)(${JSON.stringify(AXE)})`);
     for (const mode of ['light', 'dark'] as const) {
       await evaluate(
         `document.documentElement.classList.toggle('dark', ${mode === 'dark'}), document.documentElement.classList.toggle('light', ${mode === 'light'})`
       );
       await settle();
-      const found = await evaluate<
-        { id: string; nodes: number; help: string }[]
-      >(
-        `axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, help: v.help })))`
-      );
+      const found = await axeViolations({ evaluate });
       check(
         `axe: no violations on ${label}, ${mode}`,
         found.length === 0,
@@ -491,7 +402,7 @@ try {
   // The keyboard walk: Tab reaches the first node, Down walks the rest in
   // reading order, Right follows an edge.
   await open('/');
-  await until(live());
+  await need(live());
   const key = async (k: string, code = k, keyCode = 0, shift = false) => {
     const base = {
       key: k,
@@ -578,7 +489,7 @@ try {
       "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'ok'"
     )
   );
-  await until(live());
+  await need(live());
   const notes = await evaluate<string>(
     "document.querySelector('[data-layout-notes]').dataset.layoutNotes"
   );
@@ -622,7 +533,7 @@ try {
   await cdp.send('Input.insertText', {
     text: 'flowchart LR\n  x[Typed] --> y[Here]',
   });
-  await until(
+  await need(
     "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'ok'"
   );
   await shot('03-client');

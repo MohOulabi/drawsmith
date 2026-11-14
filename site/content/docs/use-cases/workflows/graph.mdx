@@ -1,0 +1,33 @@
+---
+title: Read it as a graph
+description: readGraph turns a document into what a program walks. Each step's lines in and out by port, the starts and the ends, what nothing reaches, the lines that close loops and an order to walk in.
+packages: ['@drawsmith/core']
+runs: A page, a worker or a server
+---
+
+A drawing is nodes and edges in paint order. A program that runs it wants a graph: where to start, where each step goes by each of its outputs, and what is wrong. `readGraph(doc)` from `@drawsmith/core/graph` gives that, as plain data in document order, the same answers for the same document in every runtime.
+
+<Example name='workflow-graph' />
+
+## What it gives
+
+- `starts` and `ends`: the nodes no line arrives at, and those no line leaves.
+- `incoming(id)` and `outgoing(id)`: a node's lines, each with its `edge`, the `port` it leaves by or arrives at, its `label` and the `node` at the other end.
+- `successors(id)` and `predecessors(id)`: the same lines grouped by port, in the order their first line comes.
+- `unreachable`: what no way from a start reaches, which is a loop nothing outside it leads into.
+- `hasCycles` and `closing`: whether there are loops, and the lines that close them, the same lines every time.
+- `order`: every node after every node with a line to it, leaving out the closing lines.
+- `ignored`: the lines left out and why, `hidden`, a sequence `message`, an end on a `group`, or an end that names nothing (`missing`).
+
+## Following the output a step chose
+
+A runner calls a step, learns which output it left by, and follows the lines from that output. With `outgoing` and the port, that is one filter:
+
+<Source file='examples/workflow/src/workflow/run.ts' from='const linesOf = (id: Id' to='  };' />
+
+## What it does not do
+
+- It reads structure, never meaning: a condition's outputs are ports with names, and what they mean is your runner's.
+- A group is not a step. A line with an end on a group is left out, with its reason in `ignored`.
+
+Next: [Run what you drew](/docs/use-cases/workflows/run).

@@ -1,0 +1,36 @@
+---
+title: Lines
+description: Routing kinds, bends that stay where a person put them, ends fixed at a place along a side, labels placed by hand, and lines that run together into one bar.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+An edge's path is the router's unless the document says otherwise. Everything a person sets by hand is saved in the document and comes back exactly. Select a line below to see its handles, drag a bend, slide an end along its side, or drag its label.
+
+<Example name='lines' />
+
+## Routing kinds
+
+`routing` on an edge is `orthogonal` (the default for most diagrams: square corners round the boxes), `straight` or `curved`. Lines are routed round every node, keep a straight run for their arrowhead, and are spaced apart where they run side by side.
+
+## Bends that stay
+
+`waypoints` are bends a person set, in canvas units. A line with them is drawn through them, and moving one end keeps them, routing again only the stretch to the nearest bend. Clear bends (`clearWaypoints`) gives the line back to the router.
+
+## Where an end sits
+
+`fromPort` and `toPort` name a side (`top`, `right`, `bottom`, `left`) or a port the shape names. With a side and `fromAt` or `toAt`, a place from 0 to 1 along it, the end is fixed there, on the shape's own outline, a diamond's slant and a circle's curve included. Without a place, the ends on a side share it evenly.
+
+## Labels placed by hand
+
+`labelAt` puts a line's middle label at that fraction of the line as drawn, and `labelOffset` moves it square to the line. Without them the label is placed where it is free.
+
+## Lines that run together
+
+Ends of one kind at one point, such as an org chart parent's lines or arrows into one side, ride a bus: one point, one bar, each turning off to its own end. Nothing is stored for it.
+
+## What it does not do
+
+- A line left automatic is routed when a document opens, so it may take a slightly different path than it had when saved. Set bends to keep it exactly.
+
+The fields are listed in [the document format](/docs/packages/core/format#edge).

@@ -1,0 +1,11 @@
+---
+title: Examples
+description: The command in a build step and in CI.
+packages: ['@drawsmith/cli']
+runs: Node 22 or later, or Bun
+---
+
+- **A GitHub Actions workflow** that checks every diagram and fails when a committed picture is out of date ([Convert and check diagram files in CI](/docs/use-cases/ci)).
+- **Pictures for a README** that follow the reader's light or dark setting, drawn with `--colors light,dark` and shown with a `<picture>` element:
+
+<Source file='packages/cli/README.md' from='<picture>' to='</picture>' lang='html' />

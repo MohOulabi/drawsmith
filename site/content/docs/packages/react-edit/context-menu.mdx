@@ -1,0 +1,12 @@
+---
+title: Context menus
+description: A right click, a long press, the ContextMenu key or Shift+F10 raise one request. Answer it with a menu of your own, and the browser's stays shut over the canvas.
+packages: ['@drawsmith/react/edit']
+runs: In the editor
+---
+
+<Example name='context-menu' />
+
+`useContextMenu()` gives the open request and `close`. The request holds the point on screen and on the canvas, what is under it, the selection the menu acts on (a right click selects what it lands on), how it was asked for, and for a key the selection's box on screen as `anchor`, so a menu opens beside what it acts on. While a component uses the hook, the browser's own menu stays shut over the canvas. A menu closes when the view moves.
+
+The ready-made editor's menu is `EditorContextMenu`, which takes rows of your own ([Regions and slots](/docs/packages/editor/regions)).

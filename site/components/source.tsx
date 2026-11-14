@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { highlightCode } from '~/lib/highlight';
+import { SITE_URL_TOKEN } from '~/lib/remark-site-url';
+import { SITE } from '~/lib/site';
 
 /** The repository's root, from the site's folder. */
 const ROOT = join(process.cwd(), '..');
@@ -23,7 +25,8 @@ export function excerpt(text: string, from: string, to: string): string {
 /**
  * Code read from a file of the repository when the site is built, whole or
  * from the line holding `from` to the line holding `to`, so the page shows
- * the code as it is and the build fails when it moves.
+ * the code as it is and the build fails when it moves. The site's address,
+ * written as its token, is filled in.
  */
 export async function Source({
   file,
@@ -37,7 +40,12 @@ export async function Source({
   lang?: string;
 }) {
   const text = readFileSync(join(ROOT, file), 'utf8');
-  const code = from && to ? excerpt(text, from, to) : text;
+  // A file may name the site's address by its token, as code on a page
+  // does: it is filled here the same way.
+  const code = (from && to ? excerpt(text, from, to) : text).replaceAll(
+    SITE_URL_TOKEN,
+    SITE.url
+  );
   return highlightCode(
     code,
     lang ?? file.slice(file.lastIndexOf('.') + 1),

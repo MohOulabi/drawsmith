@@ -385,11 +385,11 @@ export const ROADMAP: RoadmapItem[] = [
   {
     id: 'shadow-opacity',
     title: 'Shadow and opacity',
-    status: 'considered',
+    status: 'planned',
     kind: 'feature',
     area: 'engine',
     description:
-      'A shadow and an opacity on shapes and lines, as part of their style.',
+      'A shadow and an opacity on shapes and lines, as part of their style, in a release after this one.',
   },
   {
     id: 'plantuml',
@@ -437,6 +437,42 @@ export const ROADMAP: RoadmapItem[] = [
       'A handle that turns the selected shapes, as a behaviour a host turns on, so editors that do not want it never show it.',
   },
   {
+    id: 'own-plugins',
+    title: 'Plugins of your own',
+    status: 'planned',
+    kind: 'feature',
+    area: 'editor',
+    description:
+      'A documented way to add behaviours of your own to the editor: gestures of your own, and rules that adjust a drag such as keeping boxes apart, through the same doors the built-in ones use, with a guide to writing and sharing one. Today a behaviour of your own is an extension you pass to the editor, which can listen to what happens and run commands.',
+  },
+  {
+    id: 'behaviours-you-choose',
+    title: 'Choosing which built-in behaviours load',
+    status: 'considered',
+    kind: 'improvement',
+    area: 'editor',
+    description:
+      'The editor’s built-in behaviours, such as snapping and resizing, as a default set you can change, so a page ships only the ones it keeps. Today each can be switched off and its code is still part of the editor.',
+  },
+  {
+    id: 'packs',
+    title: 'Packs as packages of their own',
+    status: 'planned',
+    kind: 'feature',
+    area: 'engine',
+    description:
+      'Shapes, diagram kinds and formats that only some applications need, published as packages you install on their own, with a guide to publishing a pack of your own.',
+  },
+  {
+    id: 'contributing',
+    title: 'A guide to contributing',
+    status: 'planned',
+    kind: 'improvement',
+    area: 'docs',
+    description:
+      'How to set the project up, run its checks, propose a change and add a shape, a diagram kind or a Mermaid type, with issue templates and a place to discuss larger ideas. Until it is here, open an issue on GitHub with what you would like to change.',
+  },
+  {
     id: 'freehand',
     title: 'Freehand drawing',
     status: 'considered',
@@ -457,11 +493,11 @@ export const ROADMAP: RoadmapItem[] = [
   {
     id: 'assistant-skills',
     title: 'Skills for coding assistants',
-    status: 'considered',
+    status: 'planned',
     kind: 'feature',
     area: 'assistants',
     description:
-      'Skills for coding assistants, which would teach them the document format and the API, so an assistant in your editor writes Drawsmith code and documents that work. Being considered, not promised. Until then, give an assistant the published JSON Schema and these docs.',
+      'Skills for coding assistants, which teach them the document format and the API, so an assistant in your editor writes Drawsmith code and documents that work. Until they are here, give an assistant the published JSON Schema of the format and these docs.',
   },
 
   /* --------------------------------------------------------- next */

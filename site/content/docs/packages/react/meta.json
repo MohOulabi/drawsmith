@@ -1,0 +1,20 @@
+{
+  "title": "@drawsmith/react",
+  "pages": [
+    "index",
+    "---Guides---",
+    "diagram",
+    "streaming",
+    "theming",
+    "marks",
+    "content",
+    "server",
+    "large-diagrams",
+    "accessibility",
+    "---Reference---",
+    "components",
+    "hooks",
+    "---Examples---",
+    "examples"
+  ]
+}

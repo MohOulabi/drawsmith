@@ -1,0 +1,33 @@
+---
+title: '@drawsmith/react'
+description: Diagram shows a diagram on a page, with pan, zoom and the keyboard, in your page's colours, and draws text from a model as it arrives. The server entry draws on a React server.
+packages: ['@drawsmith/react']
+runs: In the browser, and on a React server
+---
+
+`@drawsmith/react` puts the engine on a page. `Diagram` reads Mermaid or a document, lays it out in a Web Worker and draws it as SVG elements, with pan, zoom, a keyboard walk and a description for screen readers. `@drawsmith/react/server` draws the same picture on a server.
+
+## When you need it
+
+- To show diagrams in a React app, or a React server component.
+- Not to edit them: editing is its own entry, [@drawsmith/react/edit](/docs/packages/react-edit), and a page that imports only this one ships no editing code.
+- Not for an SVG string with no React: that is [@drawsmith/core](/docs/packages/core).
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+Import the two stylesheets once, at the root of your app:
+
+<Source file="examples/next-app/app/layout.tsx" from="theme.css" to="fonts.css" />
+
+## Entry points
+
+<EntryTable entries={['@drawsmith/react', '@drawsmith/react/server']} />
+
+## Use cases that use it
+
+- [Show a diagram in a React app](/docs/use-cases/react-app)
+- [Draw what a model writes, as it arrives](/docs/use-cases/from-a-model)
+- [Draw on a server or in a build step](/docs/use-cases/on-a-server)
+- [Match your brand](/docs/use-cases/brand)

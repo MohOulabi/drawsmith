@@ -14,20 +14,20 @@
 //
 // It stops itself after fifteen minutes.
 
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { ENGINE_NAME, engineArgument, missing } from './browser.ts';
-import { createChecks, startWatchdog } from './checks.ts';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
+import {
+  ENGINE_NAME,
+  engineArgument,
+  missing,
+} from '@drawsmith/checks/browser';
+import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
+import { argument } from '@drawsmith/checks/command-line';
+import { VIEWER_KNOWN_IN_WEBKIT } from './known-in-webkit.ts';
 import { type LooksPage, openLooks, type Showing, VIEWS } from './looks.ts';
 
 const HERE = join(import.meta.dir, '..');
 const LIMIT_MS = 15 * 60_000;
-
-function argument(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -37,7 +37,7 @@ if (absent) {
 }
 const only = argument('look');
 
-const checks = createChecks(ENGINE);
+const checks = createChecks(ENGINE, VIEWER_KNOWN_IN_WEBKIT);
 const { check } = checks;
 const started = Date.now();
 let page: LooksPage | undefined;
@@ -45,11 +45,6 @@ const stopWatchdog = startWatchdog(
   'check-looks.ts',
   () => page?.close(),
   LIMIT_MS
-);
-
-const AXE = readFileSync(
-  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
-  'utf8'
 );
 
 /** In the page: for every look's stylesheet, the rules that match
@@ -98,11 +93,7 @@ try {
   const evaluate = p.evaluate;
 
   async function axe(): Promise<string[]> {
-    if (!(await evaluate<boolean>('typeof axe !== "undefined"')))
-      await evaluate(`(0, eval)(${JSON.stringify(AXE)})`);
-    return evaluate<string[]>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.help + ' [' + v.nodes.slice(0, 3).map(n => n.target.join(' ') + ': ' + ((n.any[0] || n.all[0] || {}).message || '')).join(' | ') + ']'))"
-    );
+    return (await axeViolations({ evaluate })).map(describeViolation);
   }
 
   for (const look of looks) {

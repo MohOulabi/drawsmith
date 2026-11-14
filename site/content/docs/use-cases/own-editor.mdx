@@ -1,0 +1,54 @@
+---
+title: Build your own editor from the hooks
+description: Put an editing surface on the page and build every control around it from the hooks. Each control turns itself off when it has nothing to do, and follows what people may do.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: In the browser
+---
+
+## What you get
+
+An editing surface, `Canvas`, with selecting, moving, resizing, connecting, text where it is drawn, snapping, undo, the keyboard and fingers. Everything around it is yours: here tools, adding, colouring, history and zoom, each from its own hook.
+
+<Example name='own-editor' />
+
+## Packages you need
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+With the two stylesheets imported once, as for [any diagram in React](/docs/use-cases/react-app#packages-you-need).
+
+## Steps
+
+**1. A root and a canvas.** `EditorRoot` holds the document's store and gives it to the hooks inside it. `Canvas` is the surface.
+
+**2. A control from a command.** `useCommand(name)` gives a command's label, whether it can run now, its shortcut and `run`, so a button built on it turns off by itself:
+
+<Example name='own-controls' />
+
+**3. Keep the document.** With `defaultDoc` the root keeps it. With `doc` and `onChange` you keep it:
+
+<Source file="site/examples/kept-document.tsx" />
+
+**4. Decide what people may do.** `abilities` turns off moving, resizing, connecting, editing text or deleting one by one, `readOnly` turns off every change, and `canConnect` decides which lines may be drawn. Below, deleting is off, and a line into the cart or out of the placed order is refused:
+
+<Example name='connection-rule' />
+
+## Make it yours
+
+- **The hooks by job.** Selection, tools, style, history, clipboard, commands, shapes, the element list and the view ([The hooks by job](/docs/packages/react-edit/hooks-by-job)).
+- **Keys.** Change or add bindings, and answer keys of your own ([Keys and bindings](/docs/packages/react-edit/keys-and-bindings)).
+- **A context menu.** Raised for whoever listens ([Context menus](/docs/packages/react-edit/context-menu)).
+- **Behaviours by choice.** The connected copy, a click on a connection point, a double click ([Behaviours a host turns on](/docs/packages/react-edit/behaviours)).
+- **Parts that float by the selection.** `useAnchor` ([Floating parts](/docs/packages/react-edit/floating-parts)).
+
+## Reference used
+
+- [Every editing hook](/docs/packages/react-edit/hooks)
+- [Built-in commands](/docs/packages/core/commands)
+- [Default keys](/docs/packages/react-edit/keys)
+
+## Examples
+
+The examples above are live. On GitHub, the [React and Vite example](https://github.com/MohOulabi/drawsmith/tree/main/examples/react-vite) has an editing page built from the hooks, and the [ready-made editor](/docs/packages/editor) is the largest example of all.

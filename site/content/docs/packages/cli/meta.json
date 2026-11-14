@@ -1,0 +1,16 @@
+{
+  "title": "@drawsmith/cli",
+  "pages": [
+    "index",
+    "---Guides---",
+    "render",
+    "convert",
+    "check",
+    "layout",
+    "fonts",
+    "---Reference---",
+    "reference",
+    "---Examples---",
+    "examples"
+  ]
+}

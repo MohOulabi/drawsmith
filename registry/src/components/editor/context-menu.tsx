@@ -96,9 +96,8 @@ function ActionRow({
   );
 }
 
-/** Zooming to the selection, in the menu's words, with its key. */
+/** Zooming to the selection, in the action's own words, with its key. */
 function FitSelectionRow(): React.JSX.Element {
-  const words = useEditorLabels();
   const value = useAction('fitSelection');
   return (
     <ContextMenuItem
@@ -107,7 +106,7 @@ function FitSelectionRow(): React.JSX.Element {
       aria-keyshortcuts={value.shortcut?.aria}
       onSelect={() => value.run()}
     >
-      {words.fitSelection}
+      {value.label}
       {value.shortcut ? (
         <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
       ) : null}

@@ -1,6 +1,7 @@
 {
-  /* The gallery's browser check runs under Bun and drives Chrome through
-     the Vite example's driver, which it imports by path. */
+  /* The gallery's browser checks run under Bun and drive the browser
+     through the shared checks workspace. They read the registry's
+     dictionaries, whose own imports go through its `@/` alias. */
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -13,7 +14,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["bun"]
+    "jsx": "react-jsx",
+    "types": ["bun"],
+    "paths": { "@/*": ["../../../registry/src/*"] }
   },
   "include": ["."]
 }

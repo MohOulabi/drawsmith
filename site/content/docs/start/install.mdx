@@ -6,12 +6,12 @@ runs: Any bundler, Node 22 or later, or Bun
 ---
 
 <Note>
-  Drawsmith is in beta. The packages are on npm as `0.x` versions, and the document format and the API may still change from one to the next, so pin the version you install. [What stays stable](/docs/reference/compatibility) lists what you can rely on today.
+  Drawsmith is in beta. The packages are on npm as `0.x` versions, and the document format and the API may still change from one to the next, so pin the version you install. [What stays stable](/docs/start/compatibility) lists what you can rely on today.
 </Note>
 
 ## The packages
 
-Take only what you use. Each package is split into entries, so a page bundles only what it imports, and every entry has a size budget it is held to ([Packages and entry points](/docs/reference/packages)).
+Take only what you use. Each package is split into entries, so a page bundles only what it imports, and every entry has a size budget it is held to ([Packages and entry points](/docs/packages)).
 
 | Package | What it is for |
 | --- | --- |
@@ -22,7 +22,7 @@ Take only what you use. Each package is split into entries, so a page bundles on
 | `@drawsmith/cli` | The `drawsmith` command: render, convert, check and lay out files in a build step or CI. |
 | `@drawsmith/icons` | Sixty icons as plain data, and sets from Iconify. |
 
-The ready-made editor is not a package. It is served as a shadcn registry, and you copy it into your project with the shadcn command line ([Let people edit it](/docs/start/editing)).
+The ready-made editor is not a package. It is served as a shadcn registry, and you copy it into your project with the shadcn command line ([Add a ready-made diagram editor](/docs/use-cases/ready-made-editor)).
 
 ## Show a diagram in React
 

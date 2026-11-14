@@ -1,0 +1,37 @@
+---
+title: The ready-made editor
+description: A whole editor built from the public hooks in Lineweight, Drawsmith's design system, served as a shadcn registry. You copy it into your project with one command and own its code from then on.
+runs: In the browser
+---
+
+A document bar with import and export, a tool rail with the shapes, the canvas with its zoom control and minimap, an element list over the history, an inspector, menus, a command palette and the import and export dialogs. It is built only from [@drawsmith/react/edit](/docs/packages/react-edit), so nothing in it is closed to you.
+
+## When you need it
+
+- To give people a complete editor quickly, and change what you need.
+- Not when your editor is a few controls round a canvas: build those from the hooks ([Build your own editor](/docs/use-cases/own-editor)).
+
+It is not an npm package. Your project needs shadcn set up with Tailwind 4, and the packages it builds on:
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+Then name the registry once in `components.json` and copy the tokens and the editor with the shadcn command line ([Add it with shadcn](/docs/packages/editor/adding)).
+
+## What you copy
+
+| Item | What it is |
+| --- | --- |
+| `lineweight` | The tokens, for light and dark, wired into Tailwind, into shadcn's variables and into the engine's colours. |
+| `whole-editor` | `Editor`: the shell with every part in place. It brings every part below and the primitives they are drawn with. |
+| `editor` | `EditorShell`: the frame, with a slot for each region, for an editor of fewer parts. |
+| `tool-rail`, `inspector`, `element-list`, `history-list`, `minimap`, `zoom-control` | The regions, each a component of its own. |
+| `selection-bar`, `hover-card`, `node-picker`, `editor-context-menu`, `command-palette` | The parts that float or open over the canvas. |
+| `export-dialog`, `import-dialog` | The dialogs, with exporters of your own. |
+
+## Use cases that use it
+
+- [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor)
+- [Build a workflow builder](/docs/use-cases/workflows)
+- [Arabic and right to left](/docs/use-cases/rtl)

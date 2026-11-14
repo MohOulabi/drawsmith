@@ -12,8 +12,6 @@ import { HistoryList } from '@/components/editor/history-list';
 import { Inspector } from '@/components/editor/inspector';
 import { Minimap } from '@/components/editor/minimap';
 
-export { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
-
 /** What `Editor` takes: everything `EditorShell` takes, with its columns
  *  and minimap filled unless given, and the parts inside them. */
 export interface EditorProps

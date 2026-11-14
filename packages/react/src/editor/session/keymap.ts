@@ -42,6 +42,8 @@ export type EditorAction =
   | { type: 'pasteStyle' }
   /** Shows the selection whole, as `EditorSession.fitSelection` does. */
   | { type: 'fitSelection' }
+  /** Shows the whole diagram, as the viewport's `fit` does, gliding. */
+  | { type: 'fit' }
   /** Chooses the tool a press is read with (`select`, `pan`, `text`,
    *  `connect`, `connectMany`), or, with `node`, arms the place tool with
    *  that node, as `place.arm` does. A key bound to one is left to typing

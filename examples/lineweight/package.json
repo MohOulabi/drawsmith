@@ -10,8 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "bun scripts/check.ts && bun scripts/check-editor.ts && bun scripts/check-panels.ts && bun scripts/check-slots.ts && bun scripts/check-export.ts && bun scripts/check-input.ts && bun scripts/check-host.ts && bun scripts/check-find.ts && bun scripts/check-floating.ts",
-    "check:webkit": "bun scripts/check.ts --engine webkit && bun scripts/check-editor.ts --engine webkit && bun scripts/check-panels.ts --engine webkit && bun scripts/check-slots.ts --engine webkit && bun scripts/check-export.ts --engine webkit && bun scripts/check-input.ts --engine webkit && bun scripts/check-host.ts --engine webkit && bun scripts/check-find.ts --engine webkit && bun scripts/check-floating.ts --engine webkit"
+    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts",
+    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts --engine webkit"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
@@ -25,13 +25,13 @@
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/bun": "^1.4.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "axe-core": "^4.14.0",
-    "playwright-core": "1.48.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.3.8"

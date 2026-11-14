@@ -1,0 +1,17 @@
+---
+title: Selection bar and hover card
+description: A bar of actions floating above the selection, and a card beside the element the pointer rests on. Both come with the editor, off until asked for, and both follow the view.
+runs: In the editor
+---
+
+The design system has two parts on this hook, `selection-bar` and `hover-card`, which come with the ready-made editor. The editor draws neither until asked. Below both are on: select a step for the bar, and rest the pointer on one for the card.
+
+<Example name='floating-editor' />
+
+`selectionBar` and `hoverCard` each take `true` for the ready part, or an element of your own in its place. Both are drawn into the shell's portal, so they keep the editor's theme and direction.
+
+**`SelectionBar`** floats above the selection, 32 px off so it never covers a handle, below it when there is no room above. It holds the colour (the colour field's choices in a popover: the fill of nodes, the line of an edge), a connected node for one node, reverse and clear bends for one line, align and group for several, duplicate and delete, and a button that opens the context menu's rows. Every action is a command through `useCommand`, off when the editor's policy says no, with its keys in its tooltip, and each is one undo step. It is not drawn in a read-only editor. To add buttons of your own, or replace the bar's, pass it as the shell's `selectionBar` with `actions(subject, defaults)`: return `defaults` beside `BarButton`s of your own (with `tooltip='above'`, so they join the bar's arrow keys) to add to them, or only your own to replace them. `subject` is `node`, `edge` or `many` (several elements, or one group or frame).
+
+**`HoverCard`** appears beside an element after the pointer rests on it for half a second (`delay`), 32 px below it so it never covers a connection point. By default it shows the element's name, its kind and, when it has one, its link. `render(card)` shows your own content for it, where `card` is `{ kind, element }`. The pointer can travel from the element into the card to follow a link, and the card goes when the pointer leaves, when a press starts anywhere else, and on Escape. It appears in a read-only editor too.
+
+Both are placed with `useAnchor` from `@drawsmith/react/edit`, which a part of your own can use too ([Floating parts](/docs/packages/react-edit/floating-parts)). Neither is a stop on Tab's way through the editor: Alt+F10 moves focus from the canvas to the bar, then the card, then back, and Escape goes back to the canvas.

@@ -25,7 +25,7 @@ import { ElementList } from '@/components/editor/element-list';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import type { Exporter } from '@/components/editor/export-dialog';
 import { FLOATING_ACTION } from '@/components/editor/floating';
-import { EDITOR_LABELS_AR } from '@/components/editor/labels';
+import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import { NextStep } from './ui/next-step';
 import {
@@ -116,7 +116,9 @@ export function WorkflowPage(): React.JSX.Element {
   const [doc] = React.useState<DiagramDoc>(() =>
     QUERY.get('sample') === 'large' ? largeWorkflow() : sampleWorkflow(LANG)
   );
-  const [shapes] = React.useState(() => stepShapes(RTL, words.kinds));
+  const [shapes] = React.useState(() =>
+    stepShapes(RTL, words.kinds, THEME.node.padding)
+  );
   // The editor's words, with each step's shape named by its kind, as the
   // export dialog says what a format loses of it.
   const labels = React.useMemo((): Partial<Labels> => {
