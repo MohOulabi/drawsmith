@@ -15,6 +15,9 @@
      out of it (no editing code and no zod behind core's main entry);
    - a folder outside the packages (the registry) reaches them only by the
      entry names they publish.
+   - a folder outside the packages (the examples' sources and scripts, the
+     registry) declares in its own package.json every package it imports,
+     Drawsmith's or anyone's.
    Rules for folders that do not exist yet are skipped.
 
    The rules live in scripts/lib/graph.ts.

@@ -247,8 +247,8 @@ function NodeRows({
   return <CommandRow command='matchSize' />;
 }
 
-/** "Reset route", only for an edge that has bends. */
-function RouteRow({ id }: { id: string }): React.JSX.Element | null {
+/** "Clear bends", only for a line that has bends. */
+function BendsRow({ id }: { id: string }): React.JSX.Element | null {
   const edge = useEdge(id);
   if (!edge?.waypoints?.length) return null;
   return <CommandRow command='clearWaypoints' />;
@@ -290,14 +290,19 @@ function CopyRow(): React.JSX.Element {
 /** The rows of a read-only editor: only what changes nothing, so a menu
  *  of rows that could never be chosen is not offered. On empty canvas,
  *  select all and fit; on anything drawn, copy, selecting what is
- *  connected to it and fitting the view to it. */
+ *  connected to it, selecting what a group or frame holds, and fitting the
+ *  view to it. */
 function ReadOnlyRows({
   subject,
+  selection,
 }: {
   subject: 'canvas' | 'edge' | 'many';
+  selection: readonly string[];
 }): React.JSX.Element {
   const words = useEditorLabels();
   const view = useViewport();
+  const { doc } = useDoc();
+  const groups = (doc.groups ?? []).some(g => selection.includes(g.id));
   if (subject === 'canvas')
     return (
       <>
@@ -313,6 +318,7 @@ function ReadOnlyRows({
       <ContextMenuSeparator />
       <ActionRow action='selectConnected' />
       <ActionRow action='selectReachable' />
+      {groups ? <ActionRow action='selectContents' /> : null}
       <ContextMenuSeparator />
       <FitSelectionRow />
     </>
@@ -330,7 +336,8 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       <CommandRow key={name} command={name} args={args} />
     ) : null;
   const subject = useSubject(request);
-  if (readOnly) return <ReadOnlyRows subject={subject} />;
+  if (readOnly)
+    return <ReadOnlyRows subject={subject} selection={request.selection} />;
   if (subject === 'canvas')
     return (
       <>
@@ -353,7 +360,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         <ContextMenuSeparator />
         {row('reverseEdge')}
         <ColourRows />
-        <RouteRow id={only} />
+        <BendsRow id={only} />
         {row('bringForward')}
         {row('sendBackward')}
         <ContextMenuSeparator />

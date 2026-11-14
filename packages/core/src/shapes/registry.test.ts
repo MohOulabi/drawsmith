@@ -237,6 +237,38 @@ describe('host shapes', () => {
   });
 });
 
+describe('a stand-in', () => {
+  it('may name any built-in shape, or be left out', () => {
+    expect(() =>
+      shapeRegistry([{ ...GATE, standIn: 'diamond' }])
+    ).not.toThrow();
+    expect(shapeListProblems([GATE])).toEqual([]);
+  });
+
+  it('changes nothing that is drawn: a node whose definition is absent is a rectangle', () => {
+    const registry = shapeRegistry([{ ...GATE, standIn: 'diamond' }]);
+    expect(registry.get('custom:acme/gate').standIn).toBe('diamond');
+    expect(registry.get('custom:not-given').name).toBe('rect');
+    expect(shapeRegistry().get('custom:acme/gate').name).toBe('rect');
+  });
+
+  it('has no ports of its shape: a line naming one is left to the router, as for any port a shape lacks', () => {
+    const node: DiagramNode = {
+      id: 'g',
+      shape: 'custom:acme/gate',
+      w: 100,
+      h: 60,
+    };
+    expect(resolvePort(shapeRegistry([GATE]), node, 'out')).toMatchObject({
+      name: 'out',
+    });
+    expect(resolvePort(shapeRegistry(), node, 'out')).toBeUndefined();
+    expect(resolvePort(shapeRegistry(), node, 'left')).toMatchObject({
+      name: 'left',
+    });
+  });
+});
+
 describe('a list that cannot be used', () => {
   const ok = GATE;
   const cases: [string, unknown, string][] = [
@@ -279,6 +311,16 @@ describe('a list that cannot be used', () => {
       'parts that are not a function',
       { ...ok, parts: [] },
       'parts must be a function',
+    ],
+    [
+      'a stand-in that is not a built-in shape',
+      { ...ok, standIn: 'blob' },
+      'standIn "blob" is not a built-in shape',
+    ],
+    [
+      'a stand-in that is a host shape',
+      { ...ok, standIn: 'custom:acme/gate' },
+      'is not a built-in shape',
     ],
     [
       'a port named after a side',
@@ -348,6 +390,7 @@ describe('a list that cannot be used', () => {
         { ...GATE, name: 'rect' },
         GATE,
         { ...GATE, size: 0 as never },
+        { ...GATE, name: 'custom:acme/other', standIn: 'blob' as never },
       ]);
     } catch (e) {
       error = e;
@@ -355,6 +398,7 @@ describe('a list that cannot be used', () => {
     expect((error as { problems: string[] }).problems).toEqual([
       'shapes[0]: rect is a built-in shape; host shapes are named custom:<name>',
       expect.stringMatching(/^shapes\[2\]: size/),
+      'shapes[3]: standIn "blob" is not a built-in shape',
     ]);
     expect(shapeListProblems('not a list')).toEqual([
       'shapes must be an array',

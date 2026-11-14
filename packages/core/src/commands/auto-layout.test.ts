@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DiagramDoc } from '../model/types';
+import { createDiagramStore } from '../store/store';
 import {
   autoLayout,
   autoLayoutRequest,
@@ -183,5 +184,86 @@ describe('autoLayoutSelection', () => {
     const r = pure(DOC, autoLayoutSelection, { places: PLACES, ids: ['g'] });
     expect(r.doc.nodes.find(n => n.id === 'c')).toMatchObject({ x: 400 });
     expect(r.doc.groups?.[0]).toEqual({ id: 'g', label: 'G' });
+  });
+});
+
+describe('what Auto layout gives back', () => {
+  /* Lines with places along their sides and a label placed by hand. */
+  const PLACED: DiagramDoc = doc({
+    ...DOC,
+    edges: [
+      {
+        id: 'ab',
+        from: 'a',
+        to: 'b',
+        fromPort: 'right',
+        fromAt: 0.3,
+        toPort: 'left',
+        toAt: 0.7,
+        labelAt: 0.4,
+        labelOffset: 12,
+        waypoints: [
+          { x: 150, y: 80 },
+          { x: 160, y: 80 },
+        ],
+      },
+      { id: 'bc', from: 'b', to: 'c', toPort: 'top', toAt: 0.2 },
+      {
+        id: 'ca',
+        from: 'c',
+        to: 'a',
+        locked: true,
+        fromAt: 0.5,
+        fromPort: 'top',
+        waypoints: [{ x: 50, y: 100 }],
+      },
+      { id: 'de', from: 'd', to: 'e', waypoints: [{ x: 640, y: 150 }] },
+    ],
+  });
+
+  it('gives back bends, places and label places, keeping sides', () => {
+    const r = pure(PLACED, autoLayout, { places: PLACES });
+    const ab = r.doc.edges.find(e => e.id === 'ab');
+    expect(ab).toEqual({
+      id: 'ab',
+      from: 'a',
+      to: 'b',
+      fromPort: 'right',
+      toPort: 'left',
+    });
+    expect(r.doc.edges.find(e => e.id === 'bc')).toEqual({
+      id: 'bc',
+      from: 'b',
+      to: 'c',
+      toPort: 'top',
+    });
+    // A locked line keeps everything; so does one between pinned nodes.
+    expect(r.doc.edges.find(e => e.id === 'ca')).toEqual(PLACED.edges[2]);
+    expect(r.doc.edges.find(e => e.id === 'de')?.waypoints).toHaveLength(1);
+    const asked = autoLayoutRequest(contextFor(PLACED), true)?.doc;
+    expect(asked?.edges.find(e => e.id === 'ab')).toEqual(ab);
+    undoable(PLACED, autoLayout, { places: PLACES });
+  });
+
+  it('gives back a selection only the lines with both ends in it', () => {
+    const r = pure(
+      PLACED,
+      autoLayoutSelection,
+      { places: PLACES },
+      { selection: ['a', 'b'] }
+    );
+    expect(r.doc.edges.find(e => e.id === 'ab')?.fromAt).toBeUndefined();
+    expect(r.doc.edges.find(e => e.id === 'bc')?.toAt).toBe(0.2);
+  });
+
+  it('names the counts in its history step', () => {
+    const store = createDiagramStore({ doc: PLACED });
+    store.run(autoLayout, { places: PLACES });
+    const step = store.getState().history.undo[0]?.name;
+    // Two bends on ab; ab's two ends and label, and bc's end.
+    expect(step).toMatchObject({ command: 'autoLayout', bends: 2, places: 4 });
+    const plain = createDiagramStore({ doc: DOC });
+    plain.run(autoLayout, { places: { c: { x: 9, y: 9 } } });
+    expect(plain.getState().history.undo[0]?.name).not.toHaveProperty('places');
   });
 });

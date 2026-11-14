@@ -38,6 +38,27 @@ function growing(): KeyBinding[] {
   );
 }
 
+/** A node added beside the one selected, connected to it, on the side
+ *  the arrow points to: Alt+Shift with an arrow, draw.io's chord for it.
+ *  On Apple platforms that chord resizes, Cmd with an arrow never reaches
+ *  the page, Ctrl with one (with or without Shift) is the system's, and
+ *  Ctrl+Alt with one is VoiceOver's, so there it is left unbound and the
+ *  command palette offers it. */
+function connecting(): KeyBinding[] {
+  const sides: Record<string, string> = {
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    ArrowUp: 'top',
+    ArrowDown: 'bottom',
+  };
+  return ARROWS.map(([key]) => ({
+    keys: `Alt+Shift+${key}`,
+    command: 'addConnectedNode',
+    args: { side: sides[key] },
+    platform: 'other',
+  }));
+}
+
 function nudges(prefix: string, step: number): KeyBinding[] {
   // A run of presses is one undo step, and with the grid shown each step
   // is a cell.
@@ -61,6 +82,7 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   ...nudges('', NUDGE),
   ...nudges('Shift+', NUDGE_FAR),
   ...growing(),
+  ...connecting(),
 
   { keys: 'Mod+D', command: 'duplicate' },
   { keys: 'Mod+G', command: 'group' },

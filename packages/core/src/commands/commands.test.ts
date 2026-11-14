@@ -536,26 +536,46 @@ describe('styleSelection', () => {
 });
 
 describe('moveBy', () => {
-  it('moves nodes and drops the bend points of edges with one moved end', () => {
+  it('moves nodes and keeps the bend points of edges with one moved end', () => {
     const r = pure(FLOW, moveBy, { by: { x: 10, y: 5 } }, { selection: ['a'] });
-    expect(r.ops).toEqual([
-      { op: 'move', ids: ['a'], by: { x: 10, y: 5 } },
-      { op: 'update', id: 'ab', unset: ['waypoints'] },
-      { op: 'update', id: 'ae', unset: ['waypoints'] },
-    ]);
+    expect(r.ops).toEqual([{ op: 'move', ids: ['a'], by: { x: 10, y: 5 } }]);
     expect(node(r.doc, 'a')).toMatchObject({ x: 10, y: 5 });
-    // ae runs to a locked node, but the edge itself is not locked.
-    expect(edge(r.doc, 'ae')?.waypoints).toBeUndefined();
+    expect(edge(r.doc, 'ab')?.waypoints).toEqual([{ x: 150, y: 25 }]);
     undoable(FLOW, moveBy, { by: { x: 3, y: 4 } }, ['a', 'b']);
   });
 
-  it('keeps bend points when asked, and moves them when both ends move', () => {
-    const keep = pure(FLOW, moveBy, {
-      ids: ['a'],
-      by: { x: 1, y: 1 },
-      waypoints: 'keep',
+  it('drops the bends a moved end would turn back at, in the same step', () => {
+    // a moves right past ab's bend at x 150: the line would run back to it.
+    const r = pure(FLOW, moveBy, { ids: ['a'], by: { x: 160, y: 60 } });
+    expect(r.ops).toContainEqual({
+      op: 'update',
+      id: 'ab',
+      unset: ['waypoints'],
     });
-    expect(keep.ops).toHaveLength(1);
+    // ae runs to a locked node, but the edge itself is not locked; its bend
+    // at (50, 200) is still ahead of a on the way down.
+    expect(edge(r.doc, 'ae')?.waypoints).toEqual([{ x: 50, y: 200 }]);
+    // A locked line keeps its bends whatever moves.
+    const locked = doc({
+      ...FLOW,
+      edges: FLOW.edges.map(e => (e.id === 'ab' ? { ...e, locked: true } : e)),
+    });
+    expect(
+      edge(
+        pure(locked, moveBy, { ids: ['a'], by: { x: 160, y: 60 } }).doc,
+        'ab'
+      )?.waypoints
+    ).toEqual([{ x: 150, y: 25 }]);
+    undoable(FLOW, moveBy, { by: { x: 160, y: 60 } }, ['a']);
+  });
+
+  it('keeps the old rule in a mind map: a moved end drops the bends', () => {
+    const map = doc({ ...FLOW, kind: 'mindmap' });
+    const r = pure(map, moveBy, { ids: ['a'], by: { x: 1, y: 1 } });
+    expect(edge(r.doc, 'ab')?.waypoints).toBeUndefined();
+  });
+
+  it('moves bend points when both ends move', () => {
     const both = pure(FLOW, moveBy, { ids: ['g1'], by: { x: 10, y: 10 } });
     expect(edge(both.doc, 'cd')?.waypoints).toEqual([{ x: 460, y: 185 }]);
     expect(node(both.doc, 'd')).toMatchObject({ x: 410, y: 210 });
@@ -602,7 +622,7 @@ describe('moveBy', () => {
 });
 
 describe('resize', () => {
-  it('sets the box and clears the bend points at the node', () => {
+  it('sets the box and keeps the bend points the new box leaves clear', () => {
     const r = pure(FLOW, resize, {
       id: 'a',
       box: { x: -10, y: 0, w: 140, h: 60 },
@@ -615,8 +635,14 @@ describe('resize', () => {
       w: 140,
       h: 60,
     });
-    expect(edge(r.doc, 'ab')?.waypoints).toBeUndefined();
-    expect(edge(r.doc, 'ae')?.waypoints).toBeUndefined();
+    expect(edge(r.doc, 'ab')?.waypoints).toEqual([{ x: 150, y: 25 }]);
+    expect(edge(r.doc, 'ae')?.waypoints).toEqual([{ x: 50, y: 200 }]);
+    // Grown over its bend, the line drops it.
+    const over = pure(FLOW, resize, {
+      id: 'a',
+      box: { x: 0, y: 0, w: 160, h: 50 },
+    });
+    expect(edge(over.doc, 'ab')?.waypoints).toBeUndefined();
     undoable(FLOW, resize, { id: 'g1', box: { x: 0, y: 0, w: 9, h: 9 } });
     expect(
       pure(FLOW, resize, { id: 'e', box: { x: 0, y: 0, w: 1, h: 1 } }).ops

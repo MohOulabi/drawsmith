@@ -51,10 +51,18 @@ describe('Canvas', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       '2 nodes selected'
     );
-    // One outline for each selected node.
-    expect(container.querySelectorAll('.drawsmith-overlay rect').length).toBe(
-      2
-    );
+    // One outline for each selected node, still drawn beside the box of
+    // handles round both.
+    expect(
+      container.querySelectorAll(
+        '.drawsmith-overlay rect:not([data-drawsmith-handle]):not(.drawsmith-resize-box)'
+      ).length
+    ).toBe(2);
+    expect(container.querySelectorAll('.drawsmith-resize-box').length).toBe(1);
+    expect(
+      container.querySelectorAll('.drawsmith-overlay [data-drawsmith-handle]')
+        .length
+    ).toBe(8);
   });
 
   it('takes its store from the EditorRoot it is inside', async () => {

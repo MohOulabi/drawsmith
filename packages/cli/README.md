@@ -78,7 +78,7 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 
 - A document whose nodes all have positions is left as it is.
 - When only some nodes have positions, those stay exactly where they are and the others are placed beside their neighbours.
-- `--fresh` ignores the positions and lays every node out again.
+- `--fresh` ignores the positions and lays every node out again. It still writes only places: unlike the editor's Auto layout it never takes anything out of a file, so a line's bends (`waypoints`), its ends' places along their sides (`fromAt`, `toAt`) and its label's place (`labelAt`, `labelOffset`) stay as written.
 - Sequence diagrams and mind maps are laid out the same way every time, so no positions are written for them.
 - A Mermaid file is read into a document first and written with `--out` as `name.drawsmith.json`.
 - A document must be valid (see `check`) before positions are written into it.

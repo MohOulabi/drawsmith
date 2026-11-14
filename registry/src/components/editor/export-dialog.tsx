@@ -1,13 +1,22 @@
 'use client';
 
-import type { DiagramDoc, Geometry, Id, Rect } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  Geometry,
+  Id,
+  Rect,
+  ShapeDefinition,
+} from '@drawsmith/core';
 import { collectElements } from '@drawsmith/core/edit';
+import type { MermaidWriteWarning } from '@drawsmith/core/mermaid/write';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import {
   type EditorSession,
   useDoc,
   useEditorSession,
+  useLabels,
   useSelection,
+  useShapes,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
@@ -68,6 +77,10 @@ export interface ExportContext {
   readonly background: boolean;
   /** Pixels per diagram unit, for an exporter that draws pixels. */
   readonly scale: number;
+  /** The host's own shapes, as the editor draws with them, for an
+   *  exporter that writes each as the stand-in its definition names;
+   *  absent when there are none. */
+  readonly shapes?: readonly ShapeDefinition[] | undefined;
 }
 
 /** What an exporter makes: text or a file, and what it could not keep. */
@@ -104,6 +117,16 @@ export const DEFAULT_EXPORT_CHOICES: ExportChoices = {
   marks: true,
 };
 
+/**
+ * How much of a diagram a format keeps. `whole` keeps everything: the
+ * product's own JSON, and a picture, which is all that is drawn. `nearest`
+ * has a fixed vocabulary, such as Mermaid's: it writes the nearest thing it
+ * has and says what it could not carry, which the dialog lists before the
+ * download. `own` is a format of the host's own, such as that of the
+ * engine that runs a workflow.
+ */
+export type ExportGrade = 'whole' | 'nearest' | 'own';
+
 /** One way to export. A host passes more (PNG, from the export package's
  *  `pngExporter`, has this shape). */
 export interface Exporter {
@@ -119,6 +142,10 @@ export interface Exporter {
   /** The choices this exporter takes, which the dialog offers while it is
    *  chosen and gives in the context. Absent: none. */
   readonly options?: readonly ExportOption[];
+  /** How much of a diagram it keeps (see `ExportGrade`). The warnings of
+   *  one that is not whole are listed as what the format will not carry.
+   *  Absent: `whole`. */
+  readonly grade?: ExportGrade;
   /** The most pixels a picture may have, for an exporter that takes
    *  `scale`: the dialog says so before making a larger one, and names a
    *  scale that fits. */
@@ -227,28 +254,86 @@ export function largestFittingScale(
   return null;
 }
 
+/** The most built-ins, and the most shapes, the line of what is drawn
+ *  as plain shapes names before it gives only the counts. */
+const MOST_STAND_INS = 3;
+const MOST_SHAPE_NAMES = 6;
+
+/** What Mermaid's writer said, in the dialog's words: the `stand-in`
+ *  warnings, one per host shape, gathered into at most one line for each
+ *  kind of loss over every shape together (the nodes drawn as built-in
+ *  shapes, naming which become which while there are few enough; the
+ *  nodes whose settings, connection points and shape names are lost),
+ *  each only when something is lost; then every other warning as the
+ *  writer says it. */
+export function mermaidLosses(
+  warnings: readonly MermaidWriteWarning[],
+  words: EditorLabels,
+  shapeName: (name: string) => string
+): string[] {
+  const losses = warnings.flatMap(w => (w.hostShape ? [w.hostShape] : []));
+  const others = warnings.filter(w => !w.hostShape).map(w => w.message);
+  if (!losses.length) return others;
+  const sum = (f: (l: (typeof losses)[number]) => number): number =>
+    losses.reduce((n, l) => n + f(l), 0);
+  const groups = new Map<string, string[]>();
+  for (const l of losses) {
+    const list = groups.get(l.standIn) ?? [];
+    list.push(shapeName(l.shape));
+    groups.set(l.standIn, list);
+  }
+  const named =
+    groups.size <= MOST_STAND_INS && losses.length <= MOST_SHAPE_NAMES;
+  const out = [
+    words.exportLostShape({
+      count: sum(l => l.nodes.length),
+      shapes: losses.length,
+      groups: named
+        ? [...groups].map(([standIn, shapes]) => ({
+            standIn: shapeName(standIn),
+            shapes,
+          }))
+        : null,
+    }),
+  ];
+  const settings = sum(l => l.settings.length);
+  if (settings) out.push(words.exportLostSettings(settings));
+  const ports = sum(l => l.ports.length);
+  if (ports) out.push(words.exportLostPorts(ports));
+  const unnamed = sum(l => (l.named ? 0 : l.nodes.length));
+  if (unnamed) out.push(words.exportLostName(unnamed));
+  return [...out, ...others];
+}
+
 /** The exporters every editor has: Drawsmith JSON, Mermaid (its writer
- *  loaded only when chosen) and SVG of the dialog's picture, in the
- *  colours, with the ground and the live states chosen. */
-export function defaultExporters(words: EditorLabels): Exporter[] {
+ *  loaded only when chosen, each host shape written as its stand-in) and
+ *  SVG of the dialog's picture, in the colours, with the ground and the
+ *  live states chosen. `shapeName` gives a shape's name in the editor's
+ *  words for what Mermaid loses; absent, the name as written. */
+export function defaultExporters(
+  words: EditorLabels,
+  shapeName: (name: string) => string = name => name
+): Exporter[] {
   return [
     {
       id: 'json',
       label: words.formatJson,
       extension: 'json',
       type: 'application/json',
+      grade: 'whole',
       create: ({ doc }) => `${JSON.stringify(doc, null, 2)}\n`,
     },
     {
       id: 'mermaid',
       label: words.formatMermaid,
       extension: 'mmd',
-      create: async ({ doc }) => {
+      grade: 'nearest',
+      create: async ({ doc, shapes }) => {
         const { toMermaid } = await import('@drawsmith/core/mermaid/write');
-        const out = toMermaid(doc);
+        const out = toMermaid(doc, shapes ? { shapes } : {});
         return {
           content: out.text,
-          warnings: out.warnings.map(w => w.message),
+          warnings: mermaidLosses(out.warnings, words, shapeName),
         };
       },
     },
@@ -257,6 +342,7 @@ export function defaultExporters(words: EditorLabels): Exporter[] {
       label: words.formatSvg,
       extension: 'svg',
       type: 'image/svg+xml',
+      grade: 'whole',
       options: ['background', 'colors', 'marks'],
       create: async ({ session, scene, colorMode, background }) => {
         if (!scene) throw new Error(words.exportNothing);
@@ -457,6 +543,15 @@ function ExportBody({
   const session = useEditorSession();
   const { ids } = useSelection();
   const id = React.useId();
+  // The host's own shapes, as the canvas draws them, for an exporter that
+  // writes each as its stand-in.
+  const all = useShapes();
+  const hostShapes = React.useMemo(() => {
+    const own = all
+      .filter(s => s.name.startsWith('custom:'))
+      .map(s => s.definition);
+    return own.length ? own : undefined;
+  }, [all]);
   const [chosen, setChosen] = React.useState(
     () =>
       exporters.find(f => f.id === remembered.exporter)?.id ??
@@ -529,6 +624,7 @@ function ExportBody({
         colorMode,
         background,
         scale,
+        ...(hostShapes ? { shapes: hostShapes } : {}),
       });
       const result =
         typeof out === 'string' || out instanceof Blob ? { content: out } : out;
@@ -553,7 +649,17 @@ function ExportBody({
     return () => {
       live = false;
     };
-  }, [exporter, scope, opened, session, background, colorMode, scale, marks]);
+  }, [
+    exporter,
+    scope,
+    opened,
+    session,
+    background,
+    colorMode,
+    scale,
+    marks,
+    hostShapes,
+  ]);
 
   const text =
     made.status === 'ready' && typeof made.content === 'string'
@@ -776,9 +882,15 @@ function ExportBody({
         </div>
       )}
       {made.status === 'ready' && made.warnings.length > 0 ? (
-        <div className='grid gap-1' data-slot='export-warnings'>
+        <div
+          className='grid gap-1'
+          data-slot='export-warnings'
+          data-grade={exporter?.grade ?? 'whole'}
+        >
           <h3 className='text-meta font-[650] text-ink'>
-            {words.exportWarnings}
+            {(exporter?.grade ?? 'whole') === 'whole'
+              ? words.exportNotes
+              : words.exportWarnings}
           </h3>
           <ul className='m-0 grid list-none gap-1 p-0 text-meta text-ink'>
             {made.warnings.map((w, i) => (
@@ -854,11 +966,12 @@ export function ExportDialog({
   className,
 }: ExportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
+  const labels = useLabels();
   const exporters = React.useMemo(() => {
-    const defaults = defaultExporters(words);
+    const defaults = defaultExporters(words, labels.shape);
     if (given === undefined) return defaults;
     return typeof given === 'function' ? given(defaults) : given;
-  }, [words, given]);
+  }, [words, labels, given]);
   const focusBack = useFocusBack();
   // Kept for the dialog's life, which is the editor's: never in the
   // document, never in the browser's storage.

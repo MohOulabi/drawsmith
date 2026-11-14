@@ -1413,6 +1413,239 @@ try {
     );
   }
 
+  // Building a flow: a click on a connection point makes a connected copy
+  // with its field open, and its own point makes the next; a line dropped
+  // on empty canvas opens the picker at the drop point, a shape picked by
+  // keys is made there, connected, and Escape makes nothing; the picker's
+  // words, direction and axe in light, dark and Arabic; a finger.
+  for (const state of STATES.slice(0, 3)) {
+    console.log(`\n-- building a flow, ${state.name}`);
+    await load(state.query);
+    const errorsBefore = browser.errors.length;
+    const S = 'window.lineweightEditor.session()';
+    const PICKER = '[data-slot=node-picker]';
+    const FLOW = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [{ id: 'fa', label: 'Order', x: 0, y: 0 }],
+      edges: [],
+    };
+    await evaluate(`${STORE}.load(${JSON.stringify(FLOW)})`);
+    await until(
+      `${S}.getGeometry()?.nodes.length === 1 && ${S}.getGeometry().nodes[0].id === 'fa'`,
+      5000
+    );
+    await evaluate(`(() => {
+      const r = document.querySelector('.drawsmith-canvas svg, svg.drawsmith-diagram').getBoundingClientRect();
+      ${S}.viewport.set({ x: r.width * 0.3, y: r.height * 0.35, zoom: 1 });
+    })()`);
+    await Bun.sleep(200);
+    const steps = () =>
+      evaluate<number>(`${STORE}.getState().history.undo.length`);
+    const flow = () =>
+      evaluate<{
+        nodes: { id: string; label?: string; shape?: string }[];
+        edges: { from: string; to: string; fromPort?: string }[];
+      }>(`${STORE}.getState().doc`);
+    const field = () =>
+      evaluate<string | null>(`${S}.getOverlay().field?.id ?? null`);
+    /** Hovers node `id` and its point on `side`; where it is on screen. */
+    async function pointOf(id: string, side: string): Promise<Point> {
+      const c = await evaluate<Point>(`(() => {
+        const s = ${S};
+        const b = s.getGeometry().nodes.find(n => n.id === ${js(id)});
+        const p = s.viewport.toClient(b.x + b.w / 2, b.y + b.h / 2);
+        return { x: p.x, y: p.y };
+      })()`);
+      await browser.mouse('move', c);
+      await Bun.sleep(120);
+      const p = await evaluate<Point | null>(`(() => {
+        const s = ${S};
+        const p = s.getOverlay().connect?.ports.find(p => p.id === ${js(id)} && p.port === ${js(side)});
+        if (!p) return null;
+        const q = s.viewport.toClient(p.x, p.y);
+        return { x: q.x, y: q.y };
+      })()`);
+      if (!p) throw new Error(`no ${side} point on ${id}`);
+      await browser.mouse('move', p);
+      await Bun.sleep(120);
+      return p;
+    }
+    const ids = async () => (await flow()).nodes.map(n => n.id);
+    async function fieldOfNew(before: string[]): Promise<string> {
+      await until(
+        `(() => { const f = ${S}.getOverlay().field; return !!f && !${JSON.stringify(before)}.includes(f.id); })()`,
+        5000
+      );
+      return (await field()) ?? '';
+    }
+
+    let last = 'fa';
+    if (state.name === 'light') {
+      const s0 = await steps();
+      const ids0 = await ids();
+      await click(await pointOf('fa', 'right'));
+      const second = await fieldOfNew(ids0);
+      await browser.insertText('Pack');
+      await press(KEYS.Enter);
+      await until(
+        `${STORE}.getState().doc.nodes.some(n => n.label === 'Pack')`,
+        3000
+      );
+      const ids1 = await ids();
+      await click(await pointOf(second, 'right'));
+      const third = await fieldOfNew(ids1);
+      await browser.insertText('Ship');
+      await press(KEYS.Enter);
+      await until(
+        `${STORE}.getState().doc.nodes.some(n => n.label === 'Ship')`,
+        3000
+      );
+      const d = await flow();
+      check(
+        'a click on a point, a name, and a click on the new point make a flow of three nodes and two lines, each one step',
+        d.nodes.length === 3 &&
+          d.edges.map(e => `${e.from}>${e.to}`).join() ===
+            `fa>${second},${second}>${third}` &&
+          (await steps()) - s0 === 4,
+        JSON.stringify(d)
+      );
+      await picture('flow-three-clicks-light');
+      last = third;
+    }
+
+    // A line dropped on empty canvas: the picker at the drop point.
+    const before = await ids();
+    const from = await pointOf(last, 'bottom');
+    const drop = { x: from.x + 40, y: from.y + 200 };
+    await drag(from, drop);
+    const opened = await until(`!!document.querySelector(${js(PICKER)})`, 3000);
+    const shown = await evaluate<{
+      options: string[];
+      focused: string;
+      label: string;
+      dir: string;
+      near: boolean;
+    }>(`(() => {
+      const p = document.querySelector(${js(PICKER)});
+      const r = p.getBoundingClientRect();
+      return {
+        options: [...p.querySelectorAll('[data-slot=node-picker-option]')].map(o => o.dataset.choice),
+        focused: document.activeElement?.dataset?.choice ?? '',
+        label: p.getAttribute('aria-label') ?? '',
+        dir: getComputedStyle(p).direction,
+        near: Math.abs((${state.rtl} ? r.right : r.left) - ${drop.x}) < 60 && Math.abs(r.top - ${drop.y}) < 60,
+      };
+    })()`);
+    check(
+      `${state.name}: a line dropped on empty canvas opens the picker at the drop point, the source's shape first and focused`,
+      opened &&
+        shown.options.length >= 5 &&
+        shown.options[0] === 'rect' &&
+        shown.focused === 'rect' &&
+        shown.near &&
+        shown.label === (state.rtl ? 'إضافة عقدة هنا' : 'Add a node here') &&
+        shown.dir === (state.rtl ? 'rtl' : 'ltr'),
+      JSON.stringify(shown)
+    );
+    await picture(`node-picker-${state.name}`);
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      `axe.run(document.querySelector(${js(PICKER)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
+    );
+    check(
+      `${state.name}: axe finds nothing in the picker`,
+      violations.length === 0,
+      violations.join(', ')
+    );
+    // The next shape by keys, mirrored in Arabic, and Enter.
+    await press(state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight);
+    const chosen = await evaluate<string>(
+      "document.activeElement?.dataset?.choice ?? ''"
+    );
+    await press(KEYS.Enter);
+    const made = await fieldOfNew(before);
+    const after = await flow();
+    check(
+      `${state.name}: the shape picked by keys is made there, connected, with its field open`,
+      chosen === shown.options[1] &&
+        after.nodes.find(n => n.id === made)?.shape === chosen &&
+        after.edges.some(
+          e => e.from === last && e.to === made && e.fromPort === 'bottom'
+        ) &&
+        !(await exists(PICKER)),
+      `${chosen} ${made} ${JSON.stringify(after.edges)}`
+    );
+    await press(KEYS.Escape);
+    // Escape at the picker makes nothing and gives the canvas the keys.
+    const kept = JSON.stringify(await flow());
+    const again = await pointOf(last, 'right');
+    await drag(again, {
+      x: again.x + (state.rtl ? -220 : 220),
+      y: again.y + 30,
+    });
+    const reopened = await until(
+      `!!document.querySelector(${js(PICKER)})`,
+      3000
+    );
+    await press(KEYS.Escape);
+    await Bun.sleep(150);
+    check(
+      `${state.name}: Escape at the picker makes nothing, and the canvas has the keys again`,
+      reopened &&
+        JSON.stringify(await flow()) === kept &&
+        !(await exists(PICKER)) &&
+        (await canvasFocused())
+    );
+    if (state.name === 'light') {
+      // A press elsewhere closes it too.
+      const third = await pointOf(last, 'right');
+      await drag(third, { x: third.x + 220, y: third.y + 30 });
+      const shownAgain = await until(
+        `!!document.querySelector(${js(PICKER)})`,
+        3000
+      );
+      await click(await emptyPoint());
+      check(
+        'a press elsewhere closes the picker with nothing made',
+        shownAgain &&
+          JSON.stringify(await flow()) === kept &&
+          !(await exists(PICKER))
+      );
+      // A finger taps the selected node's point.
+      await evaluate(`${STORE}.select([${js(last)}])`);
+      await Bun.sleep(120);
+      const tap = await evaluate<Point | null>(`(() => {
+        const s = ${S};
+        const p = s.getOverlay().connect?.ports.find(p => p.id === ${js(last)} && p.port === 'left');
+        if (!p) return null;
+        const q = s.viewport.toClient(p.x, p.y);
+        return { x: q.x, y: q.y };
+      })()`);
+      const n0 = (await flow()).nodes.length;
+      if (tap) {
+        const finger: Finger[] = [{ ...tap, id: 900 }];
+        if (browser.touch) {
+          await browser.touch('start', finger);
+          await browser.touch('end', []);
+        } else {
+          await evaluate(pageTouch('start', finger));
+          await evaluate(pageTouch('end', []));
+        }
+        await Bun.sleep(200);
+      }
+      check(
+        'a tap on a connection point makes the connected copy',
+        !!tap && (await flow()).nodes.length === n0 + 1
+      );
+    }
+    check(
+      `${state.name}: no console errors while building a flow`,
+      browser.errors.length === errorsBefore,
+      browser.errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
+    );
+  }
+
   // Motion: what floats fades in, except under reduced motion, where
   // nothing changes over time.
   for (const reduce of [false, true]) {

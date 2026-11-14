@@ -1,3 +1,9 @@
+export { keptBends, type MovedBox } from '../geometry/bends';
+export type {
+  AddConnectedNodeArgs,
+  ConnectedNodePlan,
+} from './add-connected';
+export { addConnectedNode, connectedNodePlan } from './add-connected';
 export type {
   AutoLayoutArgs,
   AutoLayoutRequest,
@@ -78,7 +84,6 @@ export type {
   ResizeArgs,
   ResizeByArgs,
   WaypointArgs,
-  WaypointPolicy,
   WaypointsArgs,
 } from './geometry';
 export {
@@ -140,6 +145,8 @@ export {
   policyAllows,
   samePolicy,
 } from './policy';
+export type { ResizeParts, ResizeSelectionArgs } from './resize-selection';
+export { resizeParts, resizeSelection } from './resize-selection';
 export type {
   GroupArgs,
   RenameGroupArgs,

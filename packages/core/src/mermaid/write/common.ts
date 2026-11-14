@@ -4,6 +4,7 @@
  * of a document no Mermaid type can carry.
  */
 import type {
+  BuiltinShape,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
@@ -37,6 +38,10 @@ export const WRITE_WARNING_CODES = [
   'not-reimported',
   /** The writer failed unexpectedly. Reported instead of throwing. */
   'internal-error',
+  /** A shape of the host's own, which Mermaid cannot draw, was written as
+   *  its stand-in. Reported once per shape, with `hostShape` saying what
+   *  of its nodes was not carried. */
+  'stand-in',
 ] as const;
 
 /** A stable writer warning code. */
@@ -49,6 +54,32 @@ export interface MermaidWriteWarning {
   message: string;
   /** The id of the element it is about, when it is about one. */
   id?: string;
+  /** For `stand-in`: the shape, its stand-in and what was lost of its
+   *  nodes, for an interface that says it in its own words. */
+  hostShape?: HostShapeLoss;
+}
+
+/** What a `stand-in` warning is about: a host's shape, written as a
+ *  built-in, and what of its nodes the text does not carry. */
+export interface HostShapeLoss {
+  /** The host's shape, `custom:<name>`. */
+  shape: string;
+  /** The built-in its nodes are written as: the definition's `standIn`, or
+   *  `rect` without one or without the definition. */
+  standIn: BuiltinShape;
+  /** Its nodes, in document order. */
+  nodes: string[];
+  /** Those of its nodes with the host's settings under `meta`, which are
+   *  not carried. */
+  settings: string[];
+  /** Those of its nodes that lines end at by one of the shape's own named
+   *  points, which Mermaid has not; the lines keep their ends on the
+   *  stand-in. */
+  ports: string[];
+  /** Whether the text names the shape, as a class Drawsmith's reader
+   *  turns back into it. False for the types that have no classes
+   *  (sequence and architecture diagrams). */
+  named: boolean;
 }
 
 /** The warnings of one write, each said once. */
@@ -62,14 +93,18 @@ export class Notes {
     code: WriteWarningCode,
     message: string,
     id?: string,
-    key?: string
+    key?: string,
+    hostShape?: HostShapeLoss
   ): void {
     const k = key ?? `${code}\u0000${id ?? ''}\u0000${message}`;
     if (this.seen.has(k)) return;
     this.seen.add(k);
-    this.list.push(
-      id === undefined ? { code, message } : { code, message, id }
-    );
+    this.list.push({
+      code,
+      message,
+      ...(id === undefined ? {} : { id }),
+      ...(hostShape === undefined ? {} : { hostShape }),
+    });
   }
 
   /** Elements the document names that Mermaid does not (messages,

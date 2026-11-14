@@ -89,6 +89,36 @@ export const ALIGN_CALLS: readonly NamedCall[] = [
   },
 ];
 
+/** A node added beside the selected one, connected to it, on each side.
+ *  The sides are the page's own, so the words name them as they are
+ *  drawn in either direction of reading. */
+export const CONNECTED_CALLS: readonly NamedCall[] = [
+  {
+    id: 'connect-right',
+    word: 'connectRight',
+    name: 'addConnectedNode',
+    args: { side: 'right' },
+  },
+  {
+    id: 'connect-below',
+    word: 'connectBelow',
+    name: 'addConnectedNode',
+    args: { side: 'bottom' },
+  },
+  {
+    id: 'connect-left',
+    word: 'connectLeft',
+    name: 'addConnectedNode',
+    args: { side: 'left' },
+  },
+  {
+    id: 'connect-above',
+    word: 'connectAbove',
+    name: 'addConnectedNode',
+    args: { side: 'top' },
+  },
+];
+
 /** The rest of the built-in commands that take an argument, one call for
  *  each argument a person would look for. */
 export const LAYOUT_CALLS: readonly NamedCall[] = [

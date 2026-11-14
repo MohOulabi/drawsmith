@@ -1,5 +1,6 @@
 /* `drawsmith convert`: Mermaid to a document with fromMermaid, and a
-   document to Mermaid with toMermaid. */
+   document to Mermaid with toMermaid, which writes each host shape as the
+   stand-in its definition among the run's `shapes` names. */
 
 import type { ConvertOptions } from '../args';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
@@ -106,7 +107,10 @@ async function convertOne(
     if (coerced.notes.some(n => n.code === 'invalid-input'))
       return failed(input, problems);
     const { toMermaid } = await import('@drawsmith/core/mermaid/write');
-    const written = toMermaid(coerced.doc);
+    const written = toMermaid(
+      coerced.doc,
+      ctx.options.shapes ? { shapes: ctx.options.shapes } : {}
+    );
     for (const w of written.warnings)
       problems.push({
         severity: 'warning',

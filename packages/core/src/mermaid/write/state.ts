@@ -29,6 +29,7 @@ import {
   type Notes,
   nodeFields,
 } from './common';
+import { byClass } from './host-shapes';
 
 /** The sizes and look the import gives pseudo-states: written as `[*]` or
  *  `<<...>>`, they need no warning. */
@@ -74,7 +75,11 @@ interface Scope {
   items: Item[];
 }
 
-export function writeState(doc: DiagramDoc, notes: Notes): string {
+export function writeState(
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+): string {
   docFields(doc, notes);
   const nodes = doc.nodes;
   const groups = doc.groups ?? [];
@@ -389,6 +394,13 @@ export function writeState(doc: DiagramDoc, notes: Notes): string {
     }
     const decl = declarations(x.style, false, notes, x.id);
     if (decl.length) out.line(`style ${name(x.id)} ${decl.join(',')}`);
+  }
+  for (const [cls, members] of byClass(classes)) {
+    const named = members.filter(id => {
+      const k = kinds.get(id) ?? 'state';
+      return k === 'state' || k === 'choice' || k === 'bar';
+    });
+    if (named.length) out.line(`class ${named.map(name).join(',')} ${cls}`);
   }
   return out.text();
 }

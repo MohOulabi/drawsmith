@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "@drawsmith/registry": "workspace:*",
     "@fontsource-variable/fustat": "^5.3.0",

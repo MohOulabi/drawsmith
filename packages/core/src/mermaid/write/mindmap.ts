@@ -25,7 +25,11 @@ const SHAPES: Partial<Record<BuiltinShape, [string, string]>> = {
   hexagon: ['{{', '}}'],
 };
 
-export function writeMindmap(doc: DiagramDoc, notes: Notes): string {
+export function writeMindmap(
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+): string {
   docFields(doc, notes);
   if (doc.direction !== undefined) notes.dropped('A mind map direction');
   for (const g of doc.groups ?? []) {
@@ -88,6 +92,8 @@ export function writeMindmap(doc: DiagramDoc, notes: Notes): string {
     out.line(nodeText(n, index, notes));
     index++;
     if (n.icon !== undefined) out.line(`::icon(${n.icon})`);
+    const cls = classes.get(n.id);
+    if (cls !== undefined) out.line(`:::${cls}`);
     out.indent(-(depth + 1));
     for (const c of children.get(n.id) ?? []) {
       const edge = doc.edges.find(e => e.from === n.id && e.to === c);

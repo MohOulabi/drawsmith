@@ -2360,7 +2360,18 @@ try {
       ['empty canvas', emptyAt, ['selectAll', 'fit'], []],
       ['a node', () => nodeCentre('cart'), ON_ELEMENTS, ['cart']],
       ['an edge', edgeAt, ON_ELEMENTS, [edge]],
-      ['a frame', frameAt, ON_ELEMENTS, ['storefront']],
+      [
+        'a frame',
+        frameAt,
+        [
+          'copy',
+          'selectConnected',
+          'selectReachable',
+          'selectContents',
+          'fit-selection',
+        ],
+        ['storefront'],
+      ],
     ];
     if (ENGINE === 'chrome') await browser.grantClipboard?.();
     for (const [name, at, expected, selects] of TARGETS) {
@@ -2410,11 +2421,13 @@ try {
             ? now.length > Math.max(1, selects.length)
             : row === 'selectConnected'
               ? now.length > selects.length
-              : row === 'copy'
-                ? copied.includes(`"${selects[0]}"`)
-                : row === 'fit' || row === 'fit-selection'
-                  ? !(await menuOpen())
-                  : false;
+              : row === 'selectContents'
+                ? now.length > 0 && !now.includes(selects[0] as string)
+                : row === 'copy'
+                  ? copied.includes(`"${selects[0]}"`)
+                  : row === 'fit' || row === 'fit-selection'
+                    ? !(await menuOpen())
+                    : false;
         if (!did) said.push(`${row}: ${now.join()}`);
         if (await menuOpen()) said.push(`${row}: the menu stayed open`);
       }

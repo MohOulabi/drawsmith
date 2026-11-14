@@ -5,6 +5,7 @@
 
 import type { DiagramKind, Direction } from '../model/types';
 import type { ElkOptions } from './elk-types';
+import { BASE_SPACING, KIND_SPACING } from './spacing';
 
 const ELK_DIRECTION: Record<Direction, string> = {
   TB: 'DOWN',
@@ -33,8 +34,8 @@ const BASE: ElkOptions = {
   'elk.layered.crossingMinimization.forceNodeModelOrder': 'false',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.nodePlacement.favorStraightEdges': 'true',
-  'elk.spacing.nodeNode': '40',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+  'elk.spacing.nodeNode': String(BASE_SPACING.node),
+  'elk.layered.spacing.nodeNodeBetweenLayers': String(BASE_SPACING.rank),
   'elk.spacing.edgeNode': '20',
   'elk.spacing.edgeEdge': '14',
   'elk.layered.spacing.edgeNodeBetweenLayers': '20',
@@ -88,28 +89,24 @@ const BRANDES_KOEPF: ElkOptions = {
   'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
 };
 
+/** The spacing of `kind` as ELK options, where it differs. */
+function kindSpacing(kind: DiagramKind): ElkOptions {
+  const k = KIND_SPACING[kind] ?? {};
+  return {
+    ...(k.node === undefined ? {} : { 'elk.spacing.nodeNode': String(k.node) }),
+    ...(k.rank === undefined
+      ? {}
+      : { 'elk.layered.spacing.nodeNodeBetweenLayers': String(k.rank) }),
+  };
+}
+
 const BY_KIND: Partial<Record<DiagramKind, ElkOptions>> = {
   // Big boxes and few edges: balanced placement keeps them compact.
-  class: {
-    ...BRANDES_KOEPF,
-    'elk.spacing.nodeNode': '48',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-  },
-  er: {
-    ...BRANDES_KOEPF,
-    'elk.spacing.nodeNode': '44',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '72',
-  },
-  state: { 'elk.layered.spacing.nodeNodeBetweenLayers': '48' },
-  network: {
-    'elk.spacing.nodeNode': '36',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-  },
-  org: {
-    ...BRANDES_KOEPF,
-    'elk.spacing.nodeNode': '28',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '48',
-  },
+  class: { ...BRANDES_KOEPF, ...kindSpacing('class') },
+  er: { ...BRANDES_KOEPF, ...kindSpacing('er') },
+  state: kindSpacing('state'),
+  network: kindSpacing('network'),
+  org: { ...BRANDES_KOEPF, ...kindSpacing('org') },
 };
 
 /* The scene draws an arrowhead 10 units long at a stroke of 1.6, growing

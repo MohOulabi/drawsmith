@@ -38,7 +38,7 @@ import {
 import { DEFAULT_LABELS, type Labels } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
 import type { Picture } from '../picture';
-import type { GestureFactory, LiveEdit, Target } from './types';
+import type { GestureContext, LiveEdit, SessionGesture, Target } from './types';
 
 /** Below this size on screen, in pixels, the field's text stops getting
  *  smaller as the view zooms out, so what is typed can still be read. */
@@ -258,7 +258,19 @@ export function fieldAt(
   };
 }
 
-export const createTextEdit: GestureFactory = ctx => {
+/** The text gesture, with the way the session opens a field itself. */
+export interface TextGesture extends SessionGesture {
+  /** Opens the text field of `id`, as Enter does with it selected; false
+   *  when it cannot be edited there or a field is open already. */
+  open(id: Id): boolean;
+}
+
+/** Whether a gesture is the text gesture. */
+export function isTextEdit(g: SessionGesture): g is TextGesture {
+  return 'open' in g;
+}
+
+export const createTextEdit = (ctx: GestureContext): TextGesture => {
   let open: Open | null = null;
   let serial = 0;
   /** Text written as one command: the drawn text stays out of the scene
@@ -615,6 +627,7 @@ export const createTextEdit: GestureFactory = ctx => {
   }
 
   return {
+    open: id => start(id, null),
     press() {
       // A press anywhere on the canvas ends the edit first, keeping what
       // was typed, and then is what it would have been.

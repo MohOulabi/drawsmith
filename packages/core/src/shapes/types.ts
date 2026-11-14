@@ -1,5 +1,5 @@
 import type { Rect, Size } from '../geometry/types';
-import type { DiagramNode, Side } from '../model';
+import type { BuiltinShape, DiagramNode, Side } from '../model';
 import type { ShapeCorners } from './corners';
 
 /** A width and a height in canvas units: the same record as `Size`. */
@@ -127,4 +127,12 @@ export interface ShapeDefinition {
    *  name one of those or a category of its own. Absent: a host's own
    *  shapes, listed apart. */
   category?: string;
+  /**
+   * The built-in shape a node of this shape stands in as wherever the
+   * shape itself cannot be: a format with a fixed vocabulary of shapes,
+   * such as Mermaid, writes it as this shape and says what was lost. A
+   * reader without the definition draws a rectangle whatever this says,
+   * since the document names only the host's shape. Absent: `rect`.
+   */
+  standIn?: BuiltinShape;
 }

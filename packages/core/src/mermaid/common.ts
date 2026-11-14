@@ -14,6 +14,7 @@ import type {
 } from '../mermaid-parser';
 import { LIMITS } from '../model/constants';
 import type { GroupStyle, NodeStyle } from '../model/types';
+import { hostShapeOf } from './host-class';
 import { fitId } from './ids';
 import { labelText } from './labels';
 import type { ReadStyle, StyleTarget } from './styles';
@@ -138,6 +139,9 @@ export interface StyleSheet {
   /** The style of `id`: the `default` class for nodes, then its classes,
    *  then its `style` statements, later values winning. */
   of(id: string, target: StyleTarget): NodeStyle & GroupStyle;
+  /** The host's shape a class of `id` carries (see `host-class.ts`), the
+   *  last one when several do, or undefined. */
+  shape(id: string): `custom:${string}` | undefined;
   /** Warns about class and style statements that name nothing in the
    *  diagram. */
   check(known: (id: string) => boolean): void;
@@ -151,6 +155,8 @@ export function styleSheet(say: Say): StyleSheet {
    *  n lookups rather than n scans. */
   let byId: Map<string, (FlowStyle | (typeof assigns)[number])[]> | undefined;
   const read = new Map<string, ReadStyle>();
+  /** The host's shape each id's classes carry, built on first use. */
+  let hosts: Map<string, `custom:${string}`> | undefined;
   const warnedClasses = new Set<string>();
   const report = (r: ReadStyle, target: StyleTarget, at: Span): void => {
     if (r.unsupported.length)
@@ -175,6 +181,8 @@ export function styleSheet(say: Say): StyleSheet {
   ): ReadStyle | undefined => {
     const def = defs.get(cls);
     if (!def) {
+      // A host's shape, which `shape` gives, not a style.
+      if (hostShapeOf(cls) !== undefined) return undefined;
       if (!warnedClasses.has(cls)) {
         warnedClasses.add(cls);
         say(
@@ -232,6 +240,16 @@ export function styleSheet(say: Say): StyleSheet {
         Object.assign(out, r.style);
       }
       return out;
+    },
+    shape(id) {
+      if (!hosts) {
+        hosts = new Map();
+        for (const a of assigns) {
+          const host = defs.has(a.cls) ? undefined : hostShapeOf(a.cls);
+          if (host !== undefined) hosts.set(a.id, host as `custom:${string}`);
+        }
+      }
+      return hosts.get(id);
     },
     check(known) {
       for (const a of assigns)

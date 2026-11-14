@@ -87,6 +87,18 @@ export interface StepName {
    *  that left the end on the same side of the same element and only
    *  moved it along that side, `'along'`. */
   readonly value?: string | number | boolean | null;
+  /** For a step that moves, resizes or lays out nodes (`moveBy`,
+   *  `resize`, `resizeBy`, `matchSize`, `align`, `distribute`, `tidy`,
+   *  `tidySelection`, `autoLayout`, `autoLayoutSelection`), how many bends
+   *  it took off lines that stayed joined to the same ends, when any. Read
+   *  only. */
+  readonly bends?: number;
+  /** How many lines those `bends` were taken off. Read only. */
+  readonly lines?: number;
+  /** For `autoLayout` and `autoLayoutSelection`, how many places it gave
+   *  back to the drawer: ends' places along their sides (`fromAt`, `toAt`)
+   *  and middle labels' places (`labelAt`), when any. Read only. */
+  readonly places?: number;
 }
 
 /** One step in a store's history. */
@@ -393,6 +405,46 @@ const ARRANGE: ReadonlySet<string> = new Set([
   'sendToBack',
 ]);
 
+/** The steps that may take bends off lines, and say how many. */
+const BENDING: ReadonlySet<string> = new Set([
+  'moveBy',
+  'resize',
+  'resizeBy',
+  'matchSize',
+  'align',
+  'distribute',
+  'tidy',
+  'tidySelection',
+  'autoLayout',
+  'autoLayoutSelection',
+]);
+
+/** How many bends, and places along sides and of labels, the change from
+ *  `was` to `doc` took off lines that stayed joined to the same ends. */
+function givenBack(
+  was: DiagramDoc,
+  doc: DiagramDoc
+): { bends: number; lines: number; places: number } {
+  let bends = 0;
+  let lines = 0;
+  let places = 0;
+  if (was.edges === doc.edges) return { bends, lines, places };
+  const before = new Map(was.edges.map(e => [e.id, e]));
+  for (const e of doc.edges) {
+    const o = before.get(e.id);
+    if (!o || o === e || o.from !== e.from || o.to !== e.to) continue;
+    const lost = (o.waypoints?.length ?? 0) - (e.waypoints?.length ?? 0);
+    if (lost > 0) {
+      bends += lost;
+      lines++;
+    }
+    if (o.fromAt !== undefined && e.fromAt === undefined) places++;
+    if (o.toAt !== undefined && e.toAt === undefined) places++;
+    if (o.labelAt !== undefined && e.labelAt === undefined) places++;
+  }
+  return { bends, lines, places };
+}
+
 /** A step's name, from what named it; `doc` is the document after it. */
 function describe(n: Naming, doc: DiagramDoc): StepName {
   if (n.step) return n.step;
@@ -420,12 +472,24 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
     ids: readonly Id[];
     names?: string[];
     value?: StepName['value'];
+    bends?: number;
+    lines?: number;
+    places?: number;
   } = { command, ids };
   if (ids.length > 0 && ids.length <= 2)
     out.names = ids.map(id => {
       const e = el(id);
       return String(e?.name ?? e?.label ?? '');
     });
+  if (BENDING.has(command)) {
+    const given = givenBack(n.before, doc);
+    if (given.bends > 0) {
+      out.bends = given.bends;
+      out.lines = given.lines;
+    }
+    if (given.places > 0 && command.startsWith('autoLayout'))
+      out.places = given.places;
+  }
   // An arrange command that took nodes across the lines says which way.
   if (ARRANGE.has(command)) {
     const crossed = ids.find(

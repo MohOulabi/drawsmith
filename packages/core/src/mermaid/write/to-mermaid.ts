@@ -2,12 +2,14 @@
  * A document to Mermaid text.
  */
 import type { DiagramDoc } from '../../model/types';
+import type { DrawingOptions } from '../../svg/drawing-options';
 import { fitsArchitecture, writeArchitecture } from './architecture';
 import { writeClass } from './class';
 import type { MermaidWriteWarning } from './common';
 import { Notes } from './common';
 import { writeEr } from './er';
 import { writeFlowchart } from './flowchart';
+import { writeHostShapes } from './host-shapes';
 import { writeMindmap } from './mindmap';
 import { writeSequence } from './sequence';
 import { writeState } from './state';
@@ -26,8 +28,9 @@ export const MERMAID_WRITE_TYPES = [
 /** A Mermaid type a document can be written as. */
 export type MermaidWriteType = (typeof MERMAID_WRITE_TYPES)[number];
 
-/** Options for `toMermaid`. */
-export interface ToMermaidOptions {
+/** Options for `toMermaid`: the type, and the host's `shapes` as every
+ *  consumer takes them, which give each host shape its stand-in. */
+export interface ToMermaidOptions extends Pick<DrawingOptions, 'shapes'> {
   /** The type to write. Absent: chosen from the document's `kind` and, for
    *  `free` or no kind, from what it holds. */
   type?: MermaidWriteType;
@@ -44,10 +47,15 @@ export interface ToMermaidResult {
   warnings: MermaidWriteWarning[];
 }
 
-const WRITERS: Record<
-  MermaidWriteType,
-  (doc: DiagramDoc, notes: Notes) => string
-> = {
+/** A writer: the document, its warnings, and the class carrying a host's
+ *  shape for each node of one, which it writes in its type's own way. */
+type Writer = (
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+) => string;
+
+const WRITERS: Record<MermaidWriteType, Writer> = {
   flowchart: writeFlowchart,
   sequence: writeSequence,
   class: writeClass,
@@ -56,6 +64,12 @@ const WRITERS: Record<
   mindmap: writeMindmap,
   architecture: writeArchitecture,
 };
+
+/** The types with no classes, which cannot carry a host shape's name. */
+const NO_CLASSES: ReadonlySet<MermaidWriteType> = new Set([
+  'sequence',
+  'architecture',
+]);
 
 /** The type a document is written as when the caller names none. */
 function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
@@ -100,6 +114,11 @@ function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
  * - Positions, sizes, palette colours, `meta` and every other field Mermaid
  *   cannot carry are left out, with one `dropped` warning per kind of
  *   field.
+ * - A node of a host's own shape is written as the built-in its definition
+ *   in `options.shapes` names as its `standIn` (a rectangle without one),
+ *   with one `stand-in` warning per shape saying what of its nodes is not
+ *   carried, and, in every type that has classes, with a class that
+ *   carries the shape's name, so `fromMermaid` gives the shape back.
  * - The same document always gives the same text.
  */
 export function toMermaid(
@@ -113,6 +132,13 @@ export function toMermaid(
       options.type !== undefined && options.type in WRITERS
         ? options.type
         : chooseType(doc, notes);
+    const hosts = writeHostShapes(
+      doc,
+      options.shapes,
+      type,
+      !NO_CLASSES.has(type),
+      notes
+    );
     if (
       options.type !== undefined &&
       doc.kind !== undefined &&
@@ -126,7 +152,7 @@ export function toMermaid(
         'written-as',
         `The ${doc.kind} document is written as a ${type} diagram, as asked.`
       );
-    const text = WRITERS[type](doc, notes);
+    const text = WRITERS[type](hosts.doc, notes, hosts.classes);
     return { type, text, warnings: notes.list };
   } catch (error) {
     notes.add(

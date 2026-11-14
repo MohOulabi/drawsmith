@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EditorRoot } from '../parts';
 import {
   type ElementListItem,
   MIXED,
   useCommand,
+  useDiagramStore,
   useElementList,
   useHistory,
+  useNode,
   useStyle,
+  useUndoStep,
 } from '.';
 import { doc } from './test-root';
 
@@ -175,5 +179,135 @@ describe('host controls built from the hooks alone', () => {
     expect(undo).toHaveProperty('disabled', true);
     click('Redo');
     expect(screen.getByRole('group').textContent).toContain('Fill: amber');
+  });
+});
+
+/* A stroke width slider a host writes itself: a drag along it, or a run of
+   arrow keys on it, sets the width many times and is one undo step. */
+function WidthSlider() {
+  const { values, setStyle } = useStyle();
+  const step = useUndoStep();
+  // Whether the next arrow key goes on a run: a press or leaving the
+  // slider ends one.
+  const keys = useRef(false);
+  const dragging = useRef(false);
+  const width =
+    'strokeWidth' in values && typeof values.strokeWidth === 'number'
+      ? values.strokeWidth
+      : 1;
+  const set = (value: number, continued: boolean) =>
+    step(continued, options => setStyle({ strokeWidth: value }, options));
+  return (
+    <div
+      role='slider'
+      tabIndex={0}
+      aria-label='Stroke width'
+      aria-valuemin={1}
+      aria-valuemax={10}
+      aria-valuenow={width}
+      onPointerDown={e => {
+        dragging.current = true;
+        keys.current = false;
+        set(e.clientX, false);
+      }}
+      onPointerMove={e => {
+        if (dragging.current) set(e.clientX, true);
+      }}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
+      onKeyDown={e => {
+        const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!by) return;
+        set(width + by, keys.current);
+        keys.current = true;
+      }}
+      onBlur={() => {
+        keys.current = false;
+      }}
+    />
+  );
+}
+
+function Width() {
+  const { undoCount } = useHistory();
+  const node = useNode('a');
+  return (
+    <p>
+      width {String(node?.style?.strokeWidth ?? 'none')}, steps {undoCount}
+    </p>
+  );
+}
+
+function Slider() {
+  return (
+    <EditorRoot defaultDoc={doc({ nodes: [{ id: 'a', label: 'Alpha' }] })}>
+      <SelectA />
+      <WidthSlider />
+      <Width />
+      <UndoButtons />
+    </EditorRoot>
+  );
+}
+
+function SelectA() {
+  const store = useDiagramStore();
+  return (
+    <button type='button' onClick={() => store.select(['a'])}>
+      Select Alpha
+    </button>
+  );
+}
+
+describe('a slider built from the hooks', () => {
+  const said = () => screen.getByText(/^width/).textContent;
+
+  it('makes a whole drag one undo step', () => {
+    render(<Slider />);
+    click('Select Alpha');
+    const slider = screen.getByRole('slider');
+    fireEvent.pointerDown(slider, { clientX: 2 });
+    for (const x of [3, 4, 5, 6]) fireEvent.pointerMove(slider, { clientX: x });
+    fireEvent.pointerUp(slider, { clientX: 6 });
+    expect(said()).toBe('width 6, steps 1');
+    // A second drag is a step of its own.
+    fireEvent.pointerDown(slider, { clientX: 8 });
+    fireEvent.pointerMove(slider, { clientX: 9 });
+    fireEvent.pointerUp(slider, { clientX: 9 });
+    expect(said()).toBe('width 9, steps 2');
+    click('Undo');
+    expect(said()).toBe('width 6, steps 1');
+    click('Undo');
+    expect(said()).toBe('width none, steps 0');
+  });
+
+  it('makes a run of arrow keys one undo step', () => {
+    render(<Slider />);
+    click('Select Alpha');
+    const slider = screen.getByRole('slider');
+    for (let i = 0; i < 4; i++)
+      fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(said()).toBe('width 5, steps 1');
+    // Leaving the slider ends the run; the next key starts another step.
+    fireEvent.blur(slider);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(said()).toBe('width 4, steps 2');
+    click('Undo');
+    click('Undo');
+    expect(said()).toBe('width none, steps 0');
+  });
+
+  it('makes a step of its own when something else changed in between', () => {
+    render(<Slider />);
+    click('Select Alpha');
+    const slider = screen.getByRole('slider');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    // Undoing in the middle of a run: the next key may not join a step
+    // that is gone.
+    click('Undo');
+    expect(said()).toBe('width none, steps 0');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(said()).toBe('width 2, steps 1');
   });
 });

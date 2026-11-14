@@ -80,7 +80,7 @@ const where = (doc: DiagramDoc, id: string) => {
 };
 
 describe('a group that is not drawn', () => {
-  it('draws nothing new, and shows as one outline with no handles', async () => {
+  it('draws nothing new, and shows as one outline with handles round what it holds', async () => {
     const { store, editor } = await grouped();
     expect(store.getState().selection).toEqual(['g1']);
     expect(editor.getGeometry()?.groups).toEqual([]);
@@ -91,7 +91,9 @@ describe('a group that is not drawn', () => {
     expect(o.selection).toEqual([
       { kind: 'group', id: 'g1', box: { x: 0, y: 0, w: 700, h: 300 } },
     ]);
-    expect(o.handles).toEqual([]);
+    // It stands for its members, which its handles resize together.
+    expect(o.handles.length).toBe(8);
+    expect(o.resizeBox).toEqual({ x: 0, y: 0, w: 700, h: 300 });
     expect(editor.getAnnouncement()).toBe('Group of 4 elements selected');
   });
 

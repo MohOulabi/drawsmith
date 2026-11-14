@@ -35,6 +35,7 @@ import type {
   Routing,
 } from '../model/types';
 import { ICON_RE, LINK_RE } from '../schema/patterns';
+import { hostShapeOf } from './host-class';
 import { fitId, linkId, subgraphId } from './ids';
 import { labelText } from './labels';
 import type { MappedShape } from './shapes';
@@ -362,6 +363,9 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
   ): ReadStyle | undefined => {
     const def = defs.get(cls);
     if (!def) {
+      // A class no classDef defines that names a host's shape is the
+      // shape, which the node takes below, not a style.
+      if (hostShapeOf(cls) !== undefined) return undefined;
       if (!warnedClasses.has(cls)) {
         warnedClasses.add(cls);
         note(
@@ -561,6 +565,11 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
         (shapeRef as FlowNodeRef).span
       );
     if (mapped && mapped.shape !== 'rect') node.shape = mapped.shape;
+    // A class that carries a host's shape, as the writer adds it.
+    for (const a of assignsById.get(id) ?? []) {
+      const host = defs.has(a.cls) ? undefined : hostShapeOf(a.cls);
+      if (host !== undefined) node.shape = host as `custom:${string}`;
+    }
 
     const group = memberOf.get(id);
     if (group !== undefined) node.group = docId(group, acc.first.idSpan);

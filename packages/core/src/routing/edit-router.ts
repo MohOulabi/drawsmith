@@ -306,6 +306,11 @@ export function createEditRouter(
   /** Edges reshaped by hand in this edit, with the centre their label had
    *  before, which it keeps while it can. */
   const shaped = new Map<Id, Point>();
+  /** Edges at what moved in this edit, with where their label's centre
+   *  would be had nothing but the move touched it: where it was, or
+   *  carried with a line whose two ends moved together. The label keeps
+   *  it while it can, as a reshaped line's does. */
+  const carried = new Map<Id, Point>();
 
   const centre = (l: Rect | undefined): Point | undefined =>
     l && { x: l.x + l.w / 2, y: l.y + l.h / 2 };
@@ -363,12 +368,31 @@ export function createEditRouter(
     // A line reshaped by hand is placed as `labelled` placed it while it
     // was dragged: from its label's centre before, with no slots, which
     // only a route the router searched has.
+    // A line routed again because something moved keeps its label's
+    // centre while that spot is on it and free, carried with it when its
+    // two ends moved together; else the label takes the free spot on the
+    // line nearest it.
+    const onLine = new Set<Id>();
+    for (const [id, c] of carried)
+      if (place.has(id)) {
+        keep.set(id, c);
+        onLine.add(id);
+      }
+    for (const id of place)
+      if (!keep.has(id)) {
+        const c = centre(current.get(id)?.label);
+        if (c) {
+          keep.set(id, c);
+          onLine.add(id);
+        }
+      }
     for (const [id, c] of shaped)
       if (place.has(id)) {
         keep.set(id, c);
+        onLine.delete(id);
         slots.delete(id);
       }
-    r.placeLabels(all, slots, place, taken, true, keep);
+    r.placeLabels(all, slots, place, taken, true, keep, onLine);
     for (const [id, p] of fresh) {
       const was = current.get(id);
       if (was && !before.has(id)) before.set(id, was);
@@ -408,9 +432,12 @@ export function createEditRouter(
     move(changes) {
       const moved: (Obstacle | Frame)[] = [];
       const ids = new Set<Id>();
+      /** How far each box moved, for labels carried with their lines. */
+      const shift = new Map<Id, Point>();
       for (const c of changes) {
         const box = r.boxes.get(c.id);
         if (!box) continue;
+        shift.set(c.id, { x: c.x - box.x, y: c.y - box.y });
         box.x = c.x;
         box.y = c.y;
         if (c.w !== undefined) box.w = c.w;
@@ -422,6 +449,17 @@ export function createEditRouter(
       }
       for (const e of r.edges) {
         if (!ids.has(e.from) && !ids.has(e.to)) continue;
+        const was = carried.get(e.id) ?? centre(current.get(e.id)?.label);
+        if (was) {
+          const a = shift.get(e.from);
+          const b = shift.get(e.to);
+          carried.set(
+            e.id,
+            a && b && a.x === b.x && a.y === b.y
+              ? { x: was.x + a.x, y: was.y + a.y }
+              : was
+          );
+        }
         const req = requests.get(e.id);
         if (!req) {
           plainDirty.add(e.id);
@@ -448,6 +486,7 @@ export function createEditRouter(
       router.commit();
       before.clear();
       shaped.clear();
+      carried.clear();
     },
     labelled(id, points) {
       const e = r.edges.find(x => x.id === id);

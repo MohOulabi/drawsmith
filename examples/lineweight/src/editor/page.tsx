@@ -1,4 +1,9 @@
-import type { DiagramDoc, HexColor } from '@drawsmith/core';
+import {
+  DEFAULT_CORNERS,
+  type DiagramDoc,
+  type HexColor,
+  type ShapeDefinition,
+} from '@drawsmith/core';
 import * as edit from '@drawsmith/core/edit';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { createTheme } from '@drawsmith/core/svg';
@@ -76,6 +81,21 @@ const HOST_EXPORTER: Exporter = {
         JSON.stringify(context.scene),
     })}\n`,
 };
+
+/** With `?shapes`, a shape of the host's own, which stands in as a
+ *  stadium where a format cannot draw it, for the checks to export. */
+const HOST_SHAPES: ShapeDefinition[] = [
+  {
+    name: 'custom:service',
+    size: { w: 160, h: 64 },
+    outline: (w, h, _node, c = DEFAULT_CORNERS) => {
+      const r = Math.min(c.round, h / 2);
+      return `M${r} 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}H${r}A${r} ${r} 0 0 1 0 ${h - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`;
+    },
+    parts: (w, h) => [{ type: 'line', x1: 0, y1: h - 10, x2: w, y2: h - 10 }],
+    standIn: 'stadium',
+  },
+];
 
 /** The page's own words, which the editor does not say. */
 const WORDS = {
@@ -392,15 +412,20 @@ const HOOKS = {
  *  editor with the host's own rows and shapes, `?readonly` the editor
  *  read-only, where nothing a person does changes the diagram, `?marks`
  *  a theme with a style for a live state, and `?format` an exporter of the
- *  host's own beside PNG, and `?nofind` the editor with Mod+F unbound. */
+ *  host's own beside PNG, `?shapes` a shape of the host's own, and
+ *  `?nofind` the editor with Mod+F unbound. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
   const rtl = lang === 'ar';
   const doc = useSample(lang);
-  const { hostExporter, marked } = React.useMemo(() => {
+  const { hostExporter, marked, hostShapes } = React.useMemo(() => {
     const q = new URLSearchParams(location.search);
-    return { hostExporter: q.has('format'), marked: q.has('marks') };
+    return {
+      hostExporter: q.has('format'),
+      marked: q.has('marks'),
+      hostShapes: q.has('shapes'),
+    };
   }, []);
   const exporters = React.useCallback(
     (defaults: readonly Exporter[]): readonly Exporter[] => [
@@ -518,6 +543,7 @@ export function EditorPage(): React.JSX.Element {
         {...(hooks ? HOOKS : {})}
         {...(marked ? { theme: MARKED_THEME } : {})}
         {...(drawio ? { bindings: withDrawio } : {})}
+        {...(hostShapes ? { shapes: HOST_SHAPES } : {})}
         readOnly={readOnly}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}

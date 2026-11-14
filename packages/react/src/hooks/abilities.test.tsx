@@ -70,6 +70,7 @@ const CROOKED = doc({
 /** A call of each built-in command that changes its document while
  *  everything is allowed: [document, selection, arguments]. */
 const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
+  addConnectedNode: [PICTURE, ['a'], { side: 'bottom' }],
   addNode: [PICTURE, [], { node: { label: 'New' } }],
   addRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'more' }],
   addWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 160, y: 100 } }],
@@ -119,6 +120,11 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   reorderElement: [PICTURE, [], { id: 'a', over: 'b' }],
   resize: [PICTURE, [], { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } }],
   resizeBy: [PICTURE, [], { ids: ['a'], by: { x: 5, y: 0 } }],
+  resizeSelection: [
+    PICTURE,
+    [],
+    { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
+  ],
   reverseEdge: [PICTURE, [], { ids: ['e'] }],
   sendBackward: [PICTURE, [], { ids: ['b'] }],
   sendToBack: [PICTURE, [], { ids: ['b'] }],

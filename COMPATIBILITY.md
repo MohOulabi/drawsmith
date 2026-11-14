@@ -84,7 +84,7 @@ Every warning and note carries a `code` from one of these lists and a `message` 
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
 | `MermaidWarningCode`, `ImportWarningCode`, `IMPORT_WARNING_CODES`, `ParseWarningCode` | `packages/core/src/mermaid/warnings.ts`, `mermaid-parser/types.ts` | May grow | Show its `message` with its `severity`. |
-| `WriteWarningCode`, `WRITE_WARNING_CODES` | `packages/core/src/mermaid/write/common.ts` | May grow | Show its `message`. |
+| `WriteWarningCode`, `WRITE_WARNING_CODES` | `packages/core/src/mermaid/write/common.ts` | May grow | Show its `message`. A `stand-in` warning (a host's shape written as the built-in it stands in as) also carries `hostShape`, for an interface that says it in its own words. |
 | `LayoutCode`, `LAYOUT_CODES` | `packages/core/src/layout/notes.ts` | May grow | Show its `message`. |
 | `MeasureNote.code` | `packages/core/src/svg/measure/not-drawn.ts` | May grow | Show its `message`. |
 | `CoerceCode`, `COERCE_CODES` | `packages/core/src/coerce/notes.ts` | May grow | Show its `message`; the document returned is valid whatever the note. |
@@ -147,7 +147,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `CanConnectQuestion.dragging` | `packages/core/src/commands/policy.ts` | Fixed | |
 | `OpSource`, `ChangeEvent.source`, `ApplyOptions.source`, `RunOptions.source` | `packages/core/src/store/store.ts` | May grow | A change from somewhere else: treat it as `host`. |
 | `ElementKind` | `packages/core/src/commands/types.ts` | May grow | Leave the element alone. |
-| `AlignEdge`, `WaypointPolicy` | `packages/core/src/commands/geometry.ts` | May grow | Options you give. |
+| `AlignEdge` | `packages/core/src/commands/geometry.ts` | May grow | Options you give. |
 | `DistributeArgs.axis` | same | Fixed | |
 | `ReconnectArgs.end` | `packages/core/src/commands/elements.ts` | Fixed | |
 | `MatchSizeArgs.size` | `packages/core/src/commands/geometry.ts` | Fixed | |
@@ -156,12 +156,14 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `ReorderByOneArgs.dir`, `ElementListValue.reorderByOne(dir)` | `packages/core/src/commands/structure.ts`, `packages/react/src/hooks/use-element-list.ts` | Fixed | |
 | `BuiltinCommandName` | `packages/react/src/editor/labels/labels.ts` | May grow | Commands are added in minor releases. Take a command's shown words from `useCommand`'s `label`, which falls back to words made from its name. |
 | `SessionActionName`, `SessionKeyActionName`, `WalkActionName`, `ToolName` | same | May grow | The same, for the session's actions and tools. |
+| `countKinds(kindOf)()` | same | May grow | The kinds a function you give `countKinds` answers with: a drawn frame is `frame`, a group that is not drawn `group`. Return undefined for an element the counts have no word for. |
 | `ActionValue.name`, `useAction(name)` | `packages/react/src/hooks/use-action.ts` | May grow | The same. |
 | `Crossing` | `packages/react/src/hooks/use-command.ts` | May grow | What a command's `crossing` says about its next run. Use the command's plain `label`. |
 | `MatchField` | `packages/react/src/hooks/find-elements.ts` | May grow | Which of an element's words a find matched. Show the match's text and leave the field unsaid. |
 | `Target.kind`, `Target.end` | `packages/react/src/editor/session/gestures/types.ts` | May grow (`end` fixed) | What is under a point. Treat an unknown kind as `empty`. |
 | `Outline.kind`, `EndHandle.end` | `packages/react/src/editor/session/overlay.ts` | May grow (`end` fixed) | Draw the outline as a node's. |
 | `ContextMenuRequest.input` | `packages/react/src/editor/session/session.ts` | May grow | Treat it as `pointer`. |
+| `NewNodeRequest.input` | `packages/react/src/editor/session/connected.ts` | May grow | Treat it as `pointer`. |
 | `PointerKind` | `packages/react/src/editor/session/touch.ts` | May grow | Treat it as `mouse`. |
 | `FieldEvent.type`, `FieldReply`, `TextField.part`, `TextField.select` | `packages/react/src/editor/session/field.ts` | May grow | An event: pass it on to the session. A reply: `pass`. |
 | `ActionBinding.when`, `CommandBinding.when` | `packages/react/src/editor/keys/keymap.ts` | May grow | Options you give. |
@@ -170,6 +172,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `SnapKind`, `SnapGuide.kind` | `packages/react/src/snap/types.ts` | May grow | Draw no guide for it. |
 | `SnapAxis`, `SnapHandle`, `SnapSide` | same | Fixed | |
 | `ExportOption` | `packages/export/src/browser/index.ts` | May grow | A choice an export dialog offers. A dialog offers the choices it knows and leaves the rest at the exporter's defaults. |
+| `ExportGrade` | `packages/export/src/browser/index.ts` | May grow | How much of a diagram a format keeps. Treat a grade you do not know as `nearest`: list what the exporter says it could not carry. |
 
 The overlay (`Overlay` in `@drawsmith/react/edit`) and a mark's look (`MarkStyle`) are records whose fields may grow in a minor release: a renderer draws the overlay fields it knows and leaves the rest, and a mark style field a release does not know leaves the element as drawn. Neither is a list of values, so the test below does not see them.
 
@@ -233,7 +236,7 @@ These are also the scene's tags: each `SceneItem` carries `kind`, `id` and `part
 | `data-drawsmith-grid` | the canvas's `<svg>` while the document shows a grid | `dots` or `lines` (a `GridStyle`). |
 | `drawsmith-grid` | the canvas's grid | |
 | `drawsmith-text-layer`, `drawsmith-text-field` | the layer and the field where text is edited | |
-| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-hold`, `drawsmith-entered` and `drawsmith-focus` | May grow. |
+| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-hold`, `drawsmith-entered` and `drawsmith-focus` | May grow. |
 | `data-drawsmith-outline` | an entered group's outline | The group's id. |
 | `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`). |
 | `data-drawsmith-bend`, `data-drawsmith-bend-index` | a bend handle | `bend` or `middle`; its place among the line's handles. |
@@ -261,6 +264,7 @@ A page that sets the colour variables itself sets the `-soft`, `-faint`, `-ink` 
 - **`meta.$drawsmith`**, on the document and on every element, is where `coerceDoc` keeps what it could not read. Never write to it.
 - **`meta.editor`**, on the document, holds the editor's view settings (`grid`, `gridSize`). Other keys of `meta` are a host's; by convention a host keeps its own under one key of its name (`{ "acme": { ... } }`).
 - **`custom:<name>`** names a host's own shapes, layouts, rules and commands: 1 to 64 letters, digits, `.`, `_`, `:`, `/` or `-` after the prefix, starting with a letter or digit. Built-in names never start with `custom:`, so no release can take a name a host chose.
+- **`drawsmith-custom-<name>`**, as a class in Mermaid text, carries a host's shape: `toMermaid` writes it on each node of a `custom:` shape and `fromMermaid` turns it back into the shape wherever no `classDef` defines it. `<name>` is the part after `custom:` with `_` written as `__`, `.` as `_d`, `:` as `_c` and `/` as `_s`. Its form is kept from release to release, so text written by one release reads back in the next.
 - **The ids the Mermaid import makes.** Mermaid's own ids are kept as written. Where Mermaid gives none, the import makes them: `link:<n>` (flowchart links, class and ER relations, state transitions, mind map edges), `subgraph:<n>`, `message:<n>`, `fragment:<n>`, `activation:<n>`, `note:<n>` and `box:<n>` in a sequence diagram, `note:<n>` and `note-link:<n>` for class and state notes, `start:<scope>` and `end:<scope>` for a state diagram's `[*]`, and `node:<n>` in a mind map, each counted in source order. No Mermaid id contains `:`, so they never collide with one, and the same text always gives the same ids. Their forms are kept from release to release.
 - **Package names.** `@drawsmith/mcp` is held for the MCP server and is empty today. The editing session with no framework (`packages/react/src/editor`) stays inside `@drawsmith/react/edit` until a second binding needs it; it will then be published as `@drawsmith/react/session`, and no entry will be named `@drawsmith/react/editor`.
 

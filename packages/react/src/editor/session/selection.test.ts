@@ -148,7 +148,21 @@ describe('the selection in words', () => {
     expect(describeSelection(DOC, [])).toBe('Nothing selected');
     expect(describeSelection(DOC, ['a'])).toBe('1 node selected');
     expect(describeSelection(DOC, ['a', 'b', 'ab', 'g'])).toBe(
-      '2 nodes, 1 edge and 1 group selected'
+      '2 nodes, 1 edge and 1 frame selected'
+    );
+  });
+
+  it('says a drawn frame as a frame and a group not drawn as a group', () => {
+    expect(describeSelection(DOC, ['g'])).toBe('1 frame selected');
+    expect(describeSelection(UNDRAWN, ['a', 'g'])).toBe(
+      '1 node and 1 group selected'
+    );
+    const both: DiagramDoc = {
+      ...DOC,
+      groups: [{ id: 'g' }, { id: 'h', frame: false }, { id: 'f' }],
+    };
+    expect(describeSelection(both, ['g', 'h', 'f'])).toBe(
+      '1 group and 2 frames selected'
     );
   });
 });

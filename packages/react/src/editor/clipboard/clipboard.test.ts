@@ -184,7 +184,8 @@ describe('cut', () => {
       operation: 'cut',
       nodes: 2,
       edges: 3,
-      groups: 1,
+      groups: 0,
+      frames: 1,
     });
     expect(s.store.undo()).toBe(true);
     expect(json(s.store.getState().doc)).toBe(before);
@@ -216,7 +217,8 @@ describe('paste of our own form', () => {
       format: 'drawsmith',
       nodes: 4,
       edges: 4,
-      groups: 1,
+      groups: 0,
+      frames: 1,
     });
   });
 

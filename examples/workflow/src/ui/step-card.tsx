@@ -2,7 +2,10 @@
 // `renderNode`: the kind's icon, the step's name, one line on what it is
 // set to do, its status chip, which follows the step's mark with no
 // listener of its own, the names of its output points beside them, and a
-// switch that turns the step off without selecting it.
+// switch that turns the step off without selecting it. Where the icon,
+// the name and the kind sit is restated as `CARD_ROW` and `CARD_KIND` in
+// ../workflow/kinds.ts, which the steps' shapes draw a picture from; the
+// page's check holds a picture to the cards.
 
 import type { DiagramNode } from '@drawsmith/core';
 import { patch } from '@drawsmith/core/edit';

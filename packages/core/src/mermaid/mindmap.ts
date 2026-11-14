@@ -22,6 +22,7 @@ import type {
 import type { BuiltinShape, DiagramDoc, DiagramNode } from '../model/types';
 import { ICON_RE } from '../schema/patterns';
 import { accNote, configNotes, idMaker, plain, sayer } from './common';
+import { hostShapeOf } from './host-class';
 import { linkId } from './ids';
 import type { Warnings } from './warnings';
 
@@ -136,8 +137,16 @@ export function mindmapToDoc(d: MindmapDiagram, w: Warnings): DiagramDoc {
           key.say,
           st.span
         );
-    } else if (st.kind === 'class') classes ??= st.span;
-    else if (st.kind === 'accTitle' || st.kind === 'accDescr')
+    } else if (st.kind === 'class') {
+      // A class that carries a host's shape is the shape; any other names
+      // a CSS rule.
+      const node = nodes[st.node] as DiagramNode;
+      for (const name of st.names) {
+        const host = hostShapeOf(name);
+        if (host !== undefined) node.shape = host as `custom:${string}`;
+        else classes ??= st.span;
+      }
+    } else if (st.kind === 'accTitle' || st.kind === 'accDescr')
       accNote(say, st.kind, st.span);
   }
   if (classes)

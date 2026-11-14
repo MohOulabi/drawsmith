@@ -32,14 +32,3 @@ export function createIconSet(
     get: name => map.get(name),
   };
 }
-
-/** One set that tries each of `sets` in turn, so a host's icons and the
- *  built-ins can be used together. The first set that has a name wins. */
-export function combineIconSets(...sets: IconSet[]): IconSet {
-  const find = (name: string): IconSet | undefined =>
-    sets.find(s => s.has(name));
-  return {
-    has: name => find(name) !== undefined,
-    get: name => find(name)?.get(name),
-  };
-}

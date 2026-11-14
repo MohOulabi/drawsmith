@@ -160,7 +160,13 @@ export function describeSelection(
   const said =
     only?.kind === 'group' && only.el.frame === false
       ? labels.groupSelected(childrenOf(doc, only.el.id).length)
-      : labels.selection(countKinds(selection, id => lookup(doc, id)?.kind));
+      : labels.selection(
+          countKinds(selection, id => {
+            const found = lookup(doc, id);
+            if (found?.kind !== 'group') return found?.kind;
+            return found.el.frame === false ? 'group' : 'frame';
+          })
+        );
   return entered !== null && lookup(doc, entered)
     ? labels.groupEntered(childrenOf(doc, entered).length, said)
     : said;

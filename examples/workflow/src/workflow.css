@@ -31,3 +31,14 @@
     animation: none;
   }
 }
+
+/*
+ * Each step's shape draws the kind's icon and name for pictures of the
+ * workflow (./workflow/kinds.ts); on screen the card draws its own over
+ * them, so the shape's drawing beyond its outline is not shown twice.
+ */
+.drawsmith-node
+  [data-drawsmith-shape^='custom:']
+  [data-drawsmith-piece]:not([data-drawsmith-piece~='outline']) {
+  visibility: hidden;
+}

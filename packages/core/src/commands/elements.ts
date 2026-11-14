@@ -73,6 +73,14 @@ const KIND_ENDS: Record<string, Pick<EdgeContent, 'fromHead' | 'toHead'>> = {
   class: { toHead: 'open' },
 };
 
+/** The ends a new edge gets in `doc` when it names neither: see
+ *  `KIND_ENDS`. @internal */
+export function kindEnds(
+  doc: DiagramDoc
+): Pick<EdgeContent, 'fromHead' | 'toHead'> {
+  return { ...KIND_ENDS[doc.kind ?? ''] };
+}
+
 function isLifeline(doc: DiagramDoc, id: Id): boolean {
   const found = lookup(doc, id);
   return found?.kind === 'node' && found.el.shape === 'lifeline';

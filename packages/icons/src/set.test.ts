@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { builtinIconSet } from './all';
 import { BUILTIN_ICONS } from './builtins';
-import { cloudIcon, databaseIcon, serverIcon } from './glyphs';
-import { combineIconSets, createIconSet } from './set';
+import { databaseIcon, serverIcon } from './glyphs';
+import { createIconSet } from './set';
 
 describe('createIconSet', () => {
   it('holds the icons given, by name, with aliases', () => {
@@ -13,15 +13,6 @@ describe('createIconSet', () => {
     expect(set.get('db')).toBe(databaseIcon);
     expect(set.has('nowhere')).toBe(false);
     expect(set.has('cloud')).toBe(false);
-  });
-
-  it('combines sets, the first that has a name winning', () => {
-    const a = createIconSet([serverIcon]);
-    const b = createIconSet([{ ...cloudIcon, name: 'server' }, databaseIcon]);
-    const both = combineIconSets(a, b);
-    expect(both.get('server')).toBe(serverIcon);
-    expect(both.get('database')).toBe(databaseIcon);
-    expect(both.has('cloud')).toBe(false);
   });
 });
 

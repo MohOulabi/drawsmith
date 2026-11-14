@@ -224,6 +224,8 @@ describe('command registry', () => {
     relabel: 'needs the text: the inline text editor will start it',
     renameGroup: 'needs the name: the element list or the text editor',
     resize: 'needs a box: a pointer gesture',
+    resizeSelection:
+      'needs a box to scale to: the handles round several selected',
     reorderElement: 'needs two ids: a drag in the element list',
     moveGroup: 'needs two ids: a drag in the element list',
     reorderByOne:

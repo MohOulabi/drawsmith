@@ -42,6 +42,7 @@ import {
   EditorLabelsProvider,
   useEditorLabels,
 } from '@/components/editor/labels';
+import { NodePicker } from '@/components/editor/node-picker';
 import { ToolRail } from '@/components/editor/tool-rail';
 import { ZoomControl } from '@/components/editor/zoom-control';
 import { PanelIcon } from '@/components/icons/panel';
@@ -117,6 +118,10 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The menu a right click, a long press, the ContextMenu key or
    *  Shift+F10 opens. */
   contextMenu?: SlotContent;
+  /** What a new line dropped on empty canvas offers to make there.
+   *  Absent: a `NodePicker` of the rail's shapes. False: none, and such a
+   *  drop makes nothing. */
+  nodePicker?: SlotContent;
   /** The command palette, opened by Mod+K and by its button in the bar. */
   commandPalette?: SlotContent;
   /** The diagram as text, shown in the canvas's place while the bar's
@@ -669,6 +674,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         </div>
         {slotOf(props.contextMenu, () => (
           <EditorContextMenu />
+        ))}
+        {slotOf(props.nodePicker, () => (
+          <NodePicker />
         ))}
         {palette}
         {ownExport ? (

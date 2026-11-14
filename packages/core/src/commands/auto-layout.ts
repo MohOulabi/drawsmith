@@ -43,10 +43,10 @@ export interface AutoLayoutSelectionArgs extends AutoLayoutArgs, TargetArgs {}
 export interface AutoLayoutRequest {
   /** The document to lay out, in the direction asked. For the whole
    *  diagram: the document with the positions of the nodes laid out taken
-   *  away, with the bends of their edges and the bounds of the frames
+   *  away, with the bends and places of their lines and the bounds of the frames
    *  round them, so pinned nodes keep theirs. For a selection: only the
-   *  nodes laid out, the edges among them and the frames that hold
-   *  nothing else. */
+   *  nodes laid out, the edges among them without their bends and places,
+   *  and the frames that hold nothing else. Locked lines keep theirs. */
   doc: DiagramDoc;
   /** The nodes laid out, in document order. */
   nodes: Id[];
@@ -122,9 +122,44 @@ function withoutBounds(g: DiagramGroup): DiagramGroup {
   return rest;
 }
 
-function withoutBends(e: DiagramEdge): DiagramEdge {
-  const { waypoints: _w, ...rest } = e;
+/** What Auto layout gives back on a line in its scope: its bends, its
+ *  ends' places along their sides and its label's place. Sides and named
+ *  ports stay. */
+const GIVEN_BACK = ['waypoints', 'fromAt', 'toAt', 'labelAt', 'labelOffset'];
+
+/** `e` without what Auto layout gives back. */
+function givenBack(e: DiagramEdge): DiagramEdge {
+  const {
+    waypoints: _w,
+    fromAt: _f,
+    toAt: _t,
+    labelAt: _l,
+    labelOffset: _o,
+    ...rest
+  } = e;
   return rest;
+}
+
+/** The keys of `e` that Auto layout gives back. */
+function setOn(e: DiagramEdge): string[] {
+  const r = e as unknown as Record<string, unknown>;
+  return GIVEN_BACK.filter(k => r[k] !== undefined);
+}
+
+/** The lines an auto layout gives back: for the whole diagram every line
+ *  with an end laid out (one between two nodes that keep their places is
+ *  not laid out again), for a selection the lines with both ends laid
+ *  out; never a locked one. */
+function inScope(
+  ctx: CommandContext,
+  s: Scope,
+  whole: boolean
+): (e: DiagramEdge) => boolean {
+  return e =>
+    !isLocked(ctx, e.id) &&
+    (whole
+      ? s.nodes.has(e.from) || s.nodes.has(e.to)
+      : s.nodes.has(e.from) && s.nodes.has(e.to));
 }
 
 /**
@@ -145,7 +180,7 @@ export function autoLayoutRequest(
   if (s.nodes.size < (whole ? 1 : 2)) return null;
   const direction = args.direction ?? doc.direction;
   const laid = doc.nodes.filter(n => s.nodes.has(n.id)).map(n => n.id);
-  const loose = (e: DiagramEdge) => s.nodes.has(e.from) || s.nodes.has(e.to);
+  const given = inScope(ctx, s, whole);
   if (whole) {
     const out: DiagramDoc = {
       ...doc,
@@ -155,7 +190,7 @@ export function autoLayoutRequest(
         return rest;
       }),
       edges: doc.edges.map(e =>
-        e.waypoints && loose(e) ? withoutBends(e) : e
+        given(e) && setOn(e).length > 0 ? givenBack(e) : e
       ),
       ...(doc.groups
         ? {
@@ -195,7 +230,7 @@ export function autoLayoutRequest(
     nodes,
     edges: doc.edges
       .filter(e => s.nodes.has(e.from) && s.nodes.has(e.to))
-      .map(withoutBends),
+      .map(e => (given(e) ? givenBack(e) : e)),
   };
   if (groups.length > 0) out.groups = groups;
   if (doc.kind) out.kind = doc.kind;
@@ -204,11 +239,12 @@ export function autoLayoutRequest(
   return { doc: out, nodes: laid, pinned: [] };
 }
 
-/** The ops that put the nodes laid out at their places, give their edges
- *  back to the router and fit their frames again. */
+/** The ops that put the nodes laid out at their places, give the lines in
+ *  scope back to the drawer and fit the frames again. */
 function write(
   ctx: CommandContext,
   s: Scope,
+  whole: boolean,
   places: Readonly<Record<Id, Point>> | undefined
 ): Op[] {
   if (!places) return [];
@@ -221,14 +257,13 @@ function write(
     if (n.x !== x || n.y !== y)
       ops.push({ op: 'update', id: n.id, set: { x, y } });
   }
-  // Bends belong to where an edge's ends were.
-  for (const e of ctx.doc.edges)
-    if (
-      e.waypoints &&
-      !isLocked(ctx, e.id) &&
-      (s.nodes.has(e.from) || s.nodes.has(e.to))
-    )
-      ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
+  // A new layout over the lines: their bends and places belong to the
+  // one before.
+  const given = inScope(ctx, s, whole);
+  for (const e of ctx.doc.edges) {
+    const unset = given(e) ? setOn(e) : [];
+    if (unset.length > 0) ops.push({ op: 'update', id: e.id, unset });
+  }
   for (const g of ctx.doc.groups ?? [])
     if (s.frames.has(g.id) && g.x !== undefined)
       ops.push({ op: 'update', id: g.id, unset: ['x', 'y', 'w', 'h'] });
@@ -237,15 +272,17 @@ function write(
 
 /**
  * Lays the whole diagram out again: puts every node that is not pinned
- * (locked, or in a locked frame) at the place `places` gives it, clears
- * the bends of their edges and the bounds of frames round them, and with
+ * (locked, or in a locked frame) at the place `places` gives it, gives
+ * back every line's bends, places along its sides and label place (sides,
+ * named ports and locked lines stay), clears the bounds of frames round
+ * what moves, and with
  * `direction` sets the document's direction. `places` comes from laying
  * out `autoLayoutRequest(ctx, true, args).doc`; without it there is nothing to
  * do.
  */
 export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
   if (!args.places) return NOTHING;
-  const ops = write(ctx, scopeOf(ctx, true), args.places);
+  const ops = write(ctx, scopeOf(ctx, true), true, args.places);
   const direction = args.direction;
   if (direction && (ctx.doc.direction ?? 'TB') !== direction)
     ops.push(
@@ -258,8 +295,9 @@ export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
 
 /**
  * Lays the selection (or `ids`) out again on its own: puts each of its
- * nodes that is not pinned at the place `places` gives it, clears the
- * bends of edges at them and the bounds of frames that hold only them.
+ * nodes that is not pinned at the place `places` gives it, gives back the
+ * bends, places along sides and label places of the lines with both ends
+ * among them, and clears the bounds of frames that hold only them.
  * Nothing else moves. `places` comes from laying out
  * `autoLayoutRequest(ctx, false, args).doc` and moving the result to where the
  * selection was; without it there is nothing to do.
@@ -269,5 +307,5 @@ export const autoLayoutSelection: Command<AutoLayoutSelectionArgs> = (
   args
 ) =>
   args.places
-    ? { ops: write(ctx, scopeOf(ctx, false, args.ids), args.places) }
+    ? { ops: write(ctx, scopeOf(ctx, false, args.ids), false, args.places) }
     : NOTHING;

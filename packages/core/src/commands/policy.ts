@@ -55,8 +55,14 @@ export const ABILITY_COMMANDS: {
     'setWaypoints',
     'clearWaypoints',
   ],
-  resize: ['resize', 'resizeBy', 'matchSize'],
-  connect: ['connect', 'reconnect', 'connectSelected', 'reverseEdge'],
+  resize: ['resize', 'resizeSelection', 'resizeBy', 'matchSize'],
+  connect: [
+    'connect',
+    'reconnect',
+    'connectSelected',
+    'reverseEdge',
+    'addConnectedNode',
+  ],
   editText: ['relabel', 'renameGroup', 'setRow', 'addRow', 'removeRow'],
   delete: ['deleteElements'],
 };
@@ -90,7 +96,8 @@ export interface CanConnectQuestion {
   readonly dragging: 'from' | 'to';
   /** The edge whose end is being moved, when it is a reconnection. */
   readonly edge?: DiagramEdge | undefined;
-  /** The document as it is now. */
+  /** The document as it is now; for a line to a node the same step adds
+   *  (`addConnectedNode`), with that node in it. */
   readonly doc: DiagramDoc;
 }
 
@@ -124,7 +131,8 @@ export interface EditPolicy {
    *  change nothing. A program's own edits still work. */
   readOnly?: boolean | undefined;
   /** Which connections may be made: asked while an edge is dragged, on
-   *  its drop, and by `connect`, `reconnect` and `connectSelected` run
+   *  its drop, and by `connect`, `reconnect`, `connectSelected` and
+   *  `addConnectedNode` run
    *  through the store. A function that throws counts as yes, with one
    *  warning. Absent: every connection, at no cost. */
   canConnect?: CanConnect | undefined;

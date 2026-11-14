@@ -125,6 +125,24 @@ describe("a host's definitions given to run", () => {
     expect(await run(['check', 'col.json'], world(dir))).toBe(0);
   });
 
+  it('give convert each host shape its stand-in, with what Mermaid loses', async () => {
+    const io = world(dir);
+    expect(
+      await run(['convert', 'col.json', '--to', 'mermaid'], io, {
+        shapes: [{ ...HEX, standIn: 'hexagon' }],
+      })
+    ).toBe(0);
+    expect(io.out()).toContain('  a{{A}}\n');
+    expect(io.out()).toContain('  class a drawsmith-custom-hex\n');
+    expect(io.err()).toContain('[stand-in]');
+    // Without the shapes, the same shape stands in as a rectangle.
+    const plain = world(dir);
+    expect(await run(['convert', 'col.json', '--to', 'mermaid'], plain)).toBe(
+      0
+    );
+    expect(plain.out()).toContain('  a[A]\n');
+  });
+
   it('are a usage mistake, named problem by problem, when a list cannot be used', async () => {
     const io = world(dir);
     expect(

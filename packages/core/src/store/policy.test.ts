@@ -75,6 +75,7 @@ interface Sample {
 /** A call of each built-in command that changes its document while
  *  everything is allowed. */
 const SAMPLES: Record<string, Sample> = {
+  addConnectedNode: { selection: ['a'], args: { side: 'bottom' } },
   addNode: { args: { node: { label: 'New' } } },
   addRow: { args: { id: 'k', section: 0, row: 0, text: 'more' } },
   addWaypoint: { args: { id: 'e', index: 0, at: { x: 160, y: 100 } } },
@@ -118,6 +119,9 @@ const SAMPLES: Record<string, Sample> = {
   reorderElement: { args: { id: 'a', over: 'b' } },
   resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
   resizeBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
+  resizeSelection: {
+    args: { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
+  },
   reverseEdge: { args: { ids: ['e'] } },
   sendBackward: { args: { ids: ['b'] } },
   sendToBack: { args: { ids: ['b'] } },
@@ -236,13 +240,18 @@ describe('the policy over every built-in command', () => {
     expect(run({ x: 3 }, off('editText'))).toBe(true);
   });
 
-  it('asks canConnect about connect, reconnect and connectSelected', () => {
+  it('asks canConnect about connect, reconnect, connectSelected and addConnectedNode', () => {
     const asked: CanConnectQuestion[] = [];
     const canConnect = (q: CanConnectQuestion) => {
       asked.push(q);
       return { allowed: false, reason: 'not here' };
     };
-    for (const name of ['connect', 'reconnect', 'connectSelected'])
+    for (const name of [
+      'connect',
+      'reconnect',
+      'connectSelected',
+      'addConnectedNode',
+    ])
       expect(changes(name, { canConnect })).toBe(false);
     expect(asked.map(q => [q.from.id, q.to.id, q.dragging])).toEqual([
       ['a', 'k', 'to'],
@@ -251,6 +260,8 @@ describe('the policy over every built-in command', () => {
       ['a', 'k', 'to'],
       ['b', 'k', 'to'],
       ['b', 'k', 'to'],
+      ['a', 'n1', 'to'],
+      ['a', 'n1', 'to'],
     ]);
     const ctx = contextFor(PICTURE, { policy: { canConnect } });
     expect(

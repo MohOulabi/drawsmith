@@ -4,6 +4,7 @@ import { createMove } from './move';
 import { createPan } from './pan';
 import { createPlace } from './place';
 import { createResize } from './resize';
+import { createResizeSelection } from './resize-selection';
 import { createTextEdit } from './text';
 import type { GestureFactory } from './types';
 import { createWaypoints } from './waypoints';
@@ -26,6 +27,9 @@ export const GESTURES: readonly GestureFactory[] = [
   createTextEdit,
   createPan,
   createResize,
+  // One box of handles round several selected; one element's handles
+  // are the gesture before's.
+  createResizeSelection,
   // Before moving, so a press on a handle of the selected edge bends it
   // rather than starting a move; its handles also win over the edge's
   // body in `targetAt`, as every handle does.

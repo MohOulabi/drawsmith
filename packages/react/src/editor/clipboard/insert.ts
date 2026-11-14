@@ -26,10 +26,12 @@ export interface InsertContext extends LayoutContext {
 export type InsertResult =
   | {
       readonly status: 'ok';
-      /** Elements added. */
+      /** Elements added: groups that are not drawn, and drawn frames,
+       *  apart. */
       readonly nodes: number;
       readonly edges: number;
       readonly groups: number;
+      readonly frames: number;
     }
   | {
       /** Layout gave nothing, or the store refused the change; nothing
@@ -43,16 +45,19 @@ export type InsertResult =
 export function addedCounts(
   after: DiagramDoc,
   before: DiagramDoc
-): { nodes: number; edges: number; groups: number } {
+): { nodes: number; edges: number; groups: number; frames: number } {
   const ids = new Set(
     [...before.nodes, ...before.edges, ...(before.groups ?? [])].map(e => e.id)
   );
   const count = (list: readonly { id: string }[] = []) =>
     list.filter(e => !ids.has(e.id)).length;
+  const groups = (after.groups ?? []).filter(g => !ids.has(g.id));
+  const plain = groups.filter(g => g.frame === false).length;
   return {
     nodes: count(after.nodes),
     edges: count(after.edges),
-    groups: count(after.groups),
+    groups: plain,
+    frames: groups.length - plain,
   };
 }
 
@@ -169,6 +174,7 @@ export async function replaceDoc(
     status: 'ok',
     nodes: after.nodes.length,
     edges: after.edges.length,
-    groups: after.groups?.length ?? 0,
+    groups: (after.groups ?? []).filter(g => g.frame === false).length,
+    frames: (after.groups ?? []).filter(g => g.frame !== false).length,
   };
 }

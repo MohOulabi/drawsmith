@@ -92,7 +92,11 @@ function attributes(rows: readonly string[]): Attribute[] | null {
   return out;
 }
 
-export function writeEr(doc: DiagramDoc, notes: Notes): string {
+export function writeEr(
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+): string {
   docFields(doc, notes);
   const out = new Lines();
   out.line('erDiagram');
@@ -103,7 +107,7 @@ export function writeEr(doc: DiagramDoc, notes: Notes): string {
   const name = new Map(doc.nodes.map(n => [n.id, entityName(n.id, notes)]));
 
   for (const n of doc.nodes)
-    writeEntity(n, name.get(n.id) as string, out, notes);
+    writeEntity(n, name.get(n.id) as string, out, notes, classes.get(n.id));
 
   let k = 0;
   for (const e of doc.edges) {
@@ -159,7 +163,8 @@ function writeEntity(
   n: DiagramNode,
   ref: string,
   out: Lines,
-  notes: Notes
+  notes: Notes,
+  cls: string | undefined
 ): void {
   nodeFields(n, notes, ['label', 'shape', 'compartments', 'style']);
   if (n.shape !== undefined && n.shape !== 'rect')
@@ -175,7 +180,7 @@ function writeEntity(
       `Entity "${n.id}" has no title; Mermaid shows its name, so it is read back with the name as its title.`,
       n.id
     );
-  const head = `${ref}${label && label !== n.id ? `["${escapeText(label)}"]` : ''}`;
+  const head = `${ref}${label && label !== n.id ? `["${escapeText(label)}"]` : ''}${cls !== undefined ? `:::${cls}` : ''}`;
   const rows = n.compartments ?? [];
   if (rows.length > 1)
     notes.add(

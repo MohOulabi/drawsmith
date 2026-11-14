@@ -2,9 +2,11 @@
    distributing. They stand for direct manipulation, so locked elements are
    left where they are. */
 
+import type { MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
+import { bendOps, boxOf } from './bends';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import {
@@ -20,10 +22,6 @@ const NOTHING: CommandResult = { ops: [] };
 
 /** A box in canvas units: the same record as `Rect`. */
 export type Box = Rect;
-
-/** What to do with the bend points of an edge when only one of its ends
- *  moves. */
-export type WaypointPolicy = 'drop' | 'keep';
 
 /** The nodes and groups among `ids` that a drag may carry: not edges, not
  *  locked, not a group that holds something locked, not a node without a
@@ -52,21 +50,20 @@ function carried(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
   return moved;
 }
 
-/** Ops that clear the bend points of unlocked edges with exactly one end in
- *  `moved`, or with an end in `moved` when `either` is set. */
-function dropWaypoints(
+/** Each of `ids` with its box before and after it moves by `by`. */
+function shifted(
   ctx: CommandContext,
-  moved: ReadonlySet<Id>,
-  either: boolean
-): Op[] {
-  const ops: Op[] = [];
-  for (const e of ctx.doc.edges) {
-    if (!e.waypoints || isLocked(ctx, e.id)) continue;
-    const ends = Number(moved.has(e.from)) + Number(moved.has(e.to));
-    if (ends === 1 || (either && ends === 2))
-      ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
+  ids: Iterable<Id>,
+  by: Point,
+  boxes: Readonly<Record<Id, Box>> | undefined
+): Map<Id, MovedBox> {
+  const out = new Map<Id, MovedBox>();
+  for (const id of ids) {
+    const was = boxOf(ctx, id, boxes);
+    if (was)
+      out.set(id, { was, now: { ...was, x: was.x + by.x, y: was.y + by.y } });
   }
-  return ops;
+  return out;
 }
 
 /** Arguments of `moveBy`. */
@@ -76,16 +73,18 @@ export interface MoveArgs extends TargetArgs {
   /** When true and the document shows a grid, `by` counts grid cells, as
    *  the arrow keys move by one. Absent: canvas units. */
   grid?: boolean;
-  /** Bend points of edges with one moved end. `drop` (the default) clears
-   *  them, so the router draws the edge again; `keep` leaves them. Edges
-   *  with both ends moved keep their shape either way. */
-  waypoints?: WaypointPolicy;
+  /** Boxes of nodes whose size the document leaves to layout, as the view
+   *  measured them, so the bends of lines with one moved end can be
+   *  judged. Without one, such a line keeps its bends. */
+  boxes?: Readonly<Record<Id, Box>>;
 }
 
 /**
  * Moves nodes and groups by an offset, as a drag does: each frame of a drag
  * is one `moveBy` with the distance since the last frame. A group carries
- * what it holds and nodes pinned to what moves come along.
+ * what it holds and nodes pinned to what moves come along. A line with
+ * both ends moved is carried whole; one with a single moved end keeps its
+ * bends but those it would now turn back at, or that the moved box covers.
  */
 export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const ids = movable(ctx, targets(ctx, args.ids));
@@ -93,10 +92,10 @@ export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const grid = args.grid ? editorGrid(ctx.doc) : null;
   const step = grid && grid.style !== 'none' ? grid.size : 1;
   const by = { x: args.by.x * step, y: args.by.y * step };
-  const ops: Op[] = [{ op: 'move', ids, by }];
-  if (args.waypoints !== 'keep')
-    ops.push(...dropWaypoints(ctx, carried(ctx.doc, ids), false));
-  return { ops };
+  const moved = shifted(ctx, carried(ctx.doc, ids), by, args.boxes);
+  return {
+    ops: [{ op: 'move', ids, by }, ...bendOps(ctx, moved, args.boxes)],
+  };
 };
 
 /** Arguments of `resize`. */
@@ -105,17 +104,24 @@ export interface ResizeArgs {
   id: Id;
   /** The new box. */
   box: Box;
+  /** Boxes of nodes whose size or place the document leaves to layout, as
+   *  the view measured them, so the bends of the node's lines can be
+   *  judged. */
+  boxes?: Readonly<Record<Id, Box>>;
 }
 
-/** Gives a node or a group frame a new box. The bend points of the node's
- *  edges are cleared, so the router draws them to the new outline. */
-export const resize: Command<ResizeArgs> = (ctx, { id, box }) => {
+/** Gives a node or a group frame a new box. The node's lines keep their
+ *  bends but those they would now turn back at, or that the new box
+ *  covers. */
+export const resize: Command<ResizeArgs> = (ctx, args) => {
+  const { id, box } = args;
   const found = lookup(ctx.doc, id);
   if (!found || found.kind === 'edge' || isLocked(ctx, id)) return NOTHING;
   const { x, y, w, h } = box;
   const ops: Op[] = [{ op: 'update', id, set: { x, y, w, h } }];
-  if (found.kind === 'node')
-    ops.push(...dropWaypoints(ctx, new Set([id]), true));
+  const was = boxOf(ctx, id, args.boxes);
+  if (found.kind === 'node' && was)
+    ops.push(...bendOps(ctx, new Map([[id, { was, now: box }]]), args.boxes));
   return { ops };
 };
 
@@ -144,7 +150,7 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
   const grid = args.grid ? editorGrid(ctx.doc) : null;
   const step = grid && grid.style !== 'none' ? grid.size : 1;
   const ops: Op[] = [];
-  const moved = new Set<Id>();
+  const moved = new Map<Id, MovedBox>();
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (found?.kind !== 'node' || isLocked(ctx, id)) continue;
@@ -165,10 +171,11 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
       set.y = box.y;
     }
     ops.push({ op: 'update', id, set });
-    moved.add(id);
+    const was = boxOf(ctx, id, args.boxes);
+    if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
-  return { ops: [...ops, ...dropWaypoints(ctx, moved, true)] };
+  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
 };
 
 /** Arguments of `matchSize`. */
@@ -201,7 +208,7 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
   if (!to) return NOTHING;
   const which = args.size ?? 'both';
   const ops: Op[] = [];
-  const moved = new Set<Id>();
+  const moved = new Map<Id, MovedBox>();
   for (const id of nodes.slice(1)) {
     if (isLocked(ctx, id)) continue;
     const now = sizeOf(id);
@@ -221,10 +228,11 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
       set.y = box.y;
     }
     ops.push({ op: 'update', id, set });
-    moved.add(id);
+    const was = boxOf(ctx, id, args.boxes);
+    if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
-  return { ops: [...ops, ...dropWaypoints(ctx, moved, true)] };
+  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
 };
 
 /** Arguments of `setWaypoints`. */
@@ -353,19 +361,27 @@ function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Box][] {
   return out;
 }
 
-/** Ops that put each unit's box at its new top-left corner. */
-function place(ctx: CommandContext, moves: [Id, Box, Point][]): CommandResult {
+/** Ops that put each unit's box at its new top-left corner, with the
+ *  bends of lines at what moved kept as a move keeps them. */
+function place(
+  ctx: CommandContext,
+  moves: [Id, Box, Point][],
+  boxes: Readonly<Record<Id, Box>> | undefined
+): CommandResult {
   const ops: Op[] = [];
+  const moved = new Map<Id, MovedBox>();
   for (const [id, box, to] of moves) {
     const by = { x: to.x - box.x, y: to.y - box.y };
     if (by.x === 0 && by.y === 0) continue;
+    for (const [m, change] of shifted(ctx, carried(ctx.doc, [id]), by, boxes))
+      moved.set(m, change);
     const found = lookup(ctx.doc, id);
     // A node placed by layout has no position to move from; give it one.
     if (found?.kind === 'node' && found.el.x === undefined)
       ops.push({ op: 'update', id, set: { x: to.x, y: to.y } });
     else ops.push({ op: 'move', ids: [id], by });
   }
-  return { ops };
+  return { ops: [...ops, ...bendOps(ctx, moved, boxes)] };
 }
 
 /** Which side or centre line `align` lines up. */
@@ -420,7 +436,8 @@ export const align: Command<AlignArgs> = (ctx, args) => {
       id,
       b,
       horizontal ? { x: to(b), y: b.y } : { x: b.x, y: to(b) },
-    ])
+    ]),
+    args.boxes
   );
 };
 
@@ -447,6 +464,7 @@ export const distribute: Command<DistributeArgs> = (ctx, args) => {
     units.map(([id, b], i) => {
       const at = Math.round(c0 + i * step - (h ? b.w : b.h) / 2);
       return [id, b, h ? { x: at, y: b.y } : { x: b.x, y: at }];
-    })
+    }),
+    args.boxes
   );
 };

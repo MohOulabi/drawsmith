@@ -8,15 +8,19 @@ import {
   stepLabel,
 } from './labels';
 
-const none: ElementCounts = { nodes: 0, edges: 0, groups: 0 };
+const none: ElementCounts = { nodes: 0, edges: 0, groups: 0, frames: 0 };
 
 describe('labels', () => {
   it('says the selection in English by default', () => {
     const say = DEFAULT_LABELS.selection;
     expect(say(none)).toBe('Nothing selected');
     expect(say({ ...none, nodes: 1 })).toBe('1 node selected');
-    expect(say({ nodes: 2, edges: 1, groups: 3 })).toBe(
+    expect(say({ ...none, nodes: 2, edges: 1, groups: 3 })).toBe(
       '2 nodes, 1 edge and 3 groups selected'
+    );
+    expect(say({ ...none, frames: 1 })).toBe('1 frame selected');
+    expect(say({ ...none, groups: 1, frames: 2 })).toBe(
+      '1 group and 2 frames selected'
     );
   });
 

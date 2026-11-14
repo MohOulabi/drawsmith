@@ -124,6 +124,8 @@ export function erToDoc(d: ErDiagram, w: Warnings): DiagramDoc {
       id: docId(id, acc.span),
       label: acc.alias ? plain(say, acc.alias) : id.slice(0, LIMITS.textLength),
     };
+    const host = sheet.shape(id);
+    if (host !== undefined) node.shape = host;
     if (acc.attributes.length) node.compartments = [rows(acc.attributes)];
     nodes.push(withStyle(node, sheet.of(id, 'node')));
   }

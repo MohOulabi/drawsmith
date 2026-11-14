@@ -2,7 +2,11 @@
  * `@drawsmith/core/mermaid/write`: a document in, Mermaid text out. It is
  * its own entry so a page that only reads Mermaid never loads it.
  */
-export type { MermaidWriteWarning, WriteWarningCode } from './common';
+export type {
+  HostShapeLoss,
+  MermaidWriteWarning,
+  WriteWarningCode,
+} from './common';
 export { WRITE_WARNING_CODES } from './common';
 export type {
   MermaidWriteType,

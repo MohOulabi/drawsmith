@@ -21,7 +21,9 @@
 // editor's life and nowhere else, the faces a PNG embeds from the page (a
 // variable face with its weight range, faces split by script with their
 // ranges and only for the scripts drawn), the warning at the PNG's limit
-// on the 2,000-node sample, Arabic, axe with the dialog open, a narrow
+// on the 2,000-node sample, what Mermaid lists as lost of a host's
+// shapes before the download (light, dark and Arabic) and JSON listing
+// nothing, Arabic, axe with the dialog open, a narrow
 // editor and a read-only one. Pictures go to the folder given with
 // --pictures (or a temporary one).
 //
@@ -177,6 +179,37 @@ const ROW = {
   ],
 };
 const SELECTED = ['order', 'payment'];
+/** Three nodes of the host's shape (`?shapes`), two of them with the
+ *  host's settings, and one plain node. */
+const HOSTED = {
+  version: 1,
+  kind: 'flowchart',
+  nodes: [
+    {
+      id: 'api',
+      label: 'API',
+      shape: 'custom:service',
+      x: 0,
+      y: 0,
+      meta: { team: 'core' },
+    },
+    {
+      id: 'queue',
+      label: 'Queue',
+      shape: 'custom:service',
+      x: 240,
+      y: 0,
+      meta: { team: 'ops' },
+    },
+    { id: 'worker', label: 'Worker', shape: 'custom:service', x: 480, y: 0 },
+    { id: 'store', label: 'Store', x: 720, y: 0 },
+  ],
+  edges: [
+    { id: 'aq', from: 'api', to: 'queue' },
+    { id: 'qw', from: 'queue', to: 'worker' },
+    { id: 'ws', from: 'worker', to: 'store' },
+  ],
+};
 const DIALOG = '[data-dialog=export]';
 const DOWNLOAD = `${DIALOG} [data-action=export-download]`;
 
@@ -191,6 +224,32 @@ async function loadRow(query: string): Promise<boolean> {
   await until(`${SESSION}.getGeometry()?.nodes.length === 3`, 10_000);
   await settle();
   return ok;
+}
+
+async function loadHosted(query: string): Promise<boolean> {
+  const ok = await page.load(query);
+  await evaluate(`${STORE}.load(${js(HOSTED)})`);
+  await until(`${SESSION}.getGeometry()?.nodes.length === 4`, 10_000);
+  await settle();
+  return ok;
+}
+
+/** What the dialog lists as what the chosen format will not keep, its
+ *  heading and the exporter's grade; null when it lists nothing. */
+function lostList(): Promise<{
+  grade: string;
+  heading: string;
+  items: string[];
+} | null> {
+  return evaluate(`(() => {
+    const list = document.querySelector('${DIALOG} [data-slot=export-warnings]');
+    if (!list) return null;
+    return {
+      grade: list.dataset.grade,
+      heading: list.querySelector('h3')?.textContent ?? '',
+      items: [...list.querySelectorAll('li')].map(li => li.textContent.trim()),
+    };
+  })()`);
 }
 
 async function openDialog(): Promise<boolean> {
@@ -937,6 +996,65 @@ try {
     named,
     limits.join('; ')
   );
+
+  // What Mermaid will not keep of a host's shapes, listed before the
+  // download, in the dialog's words; nothing for a format that keeps
+  // everything.
+  console.log("\n-- what a format loses of a host's shapes");
+  for (const [tag, query] of [
+    ['light', '?shapes'],
+    ['dark', '?shapes&theme=dark'],
+    ['Arabic', '?shapes&lang=ar'],
+  ] as const) {
+    await loadHosted(query);
+    await openDialog();
+    await chooseFormat('mermaid');
+    const lost = await lostList();
+    const text = await evaluate<string>(
+      `document.querySelector('${DIALOG} [data-slot=export-text]')?.value ?? ''`
+    );
+    await shoot(`dialog-mermaid-lost-${tag.toLowerCase()}`);
+    const items = lost?.items ?? [];
+    // One line for each kind of loss over every host shape: here the
+    // three nodes drawn as the stand-in, and the two whose settings go.
+    const words =
+      tag === 'Arabic'
+        ? /^تُرسم \S+ عقد أشكالًا بسيطة: شكل مخصص على هيئة شكل كبسولة\.$/.test(
+            items[0] ?? ''
+          ) && items[1] === 'لا تُحفظ إعدادات عقدتين.'
+        : items[0] ===
+            '3 nodes are drawn as plain shapes: Service as Stadium.' &&
+          items[1] === 'Settings on 2 nodes are not carried.';
+    check(
+      `${tag}: Mermaid lists, before the download, in one line each, that the host's three nodes are drawn as their stand-in and two lose their settings, then the writer's other warnings, and the text carries the shape as a class`,
+      lost?.grade === 'nearest' &&
+        words &&
+        items.length === 3 &&
+        /\n {2}api\(\[API\]\)\n/.test(text) &&
+        text.includes('class api,queue,worker drawsmith-custom-service'),
+      `${JSON.stringify(lost)}; ${JSON.stringify(text.slice(0, 160))}`
+    );
+    if (tag === 'light') {
+      await chooseFormat('json');
+      const whole = await lostList();
+      check(
+        'Drawsmith JSON keeps everything and lists nothing',
+        whole === null,
+        JSON.stringify(whole)
+      );
+    }
+    await closeDialog();
+  }
+  await loadRow('');
+  await openDialog();
+  await chooseFormat('mermaid');
+  const plain = await lostList();
+  check(
+    'a diagram with no host shape lists no host shape for Mermaid',
+    !(plain?.items ?? []).some(i => i.includes('of the shape')),
+    JSON.stringify(plain)
+  );
+  await closeDialog();
 
   // Arabic, right to left, with the arrows mirrored.
   console.log('\n-- Arabic');

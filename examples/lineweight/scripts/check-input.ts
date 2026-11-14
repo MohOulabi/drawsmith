@@ -506,7 +506,7 @@ try {
     pastedFill === 'amber',
     `ship's fill ${pastedFill}`
   );
-  // Reset route, only for a line with bends.
+  // Clear bends, only for a line with bends.
   const edge = await evaluate<{ id: string; from: string; to: string }>(
     `(() => { const e = ${STORE}.getState().doc.edges.find(e => e.from === 'cart'); return { id: e.id, from: e.from, to: e.to }; })()`
   );
@@ -529,7 +529,7 @@ try {
     `${STORE}.getState().doc.edges.find(e => e.id === ${js(edge.id)})?.waypoints?.length ?? 0`
   );
   check(
-    'a line with bends offers Reset route in its menu, which gives it back to the router',
+    'a line with bends offers Clear bends in its menu, which gives it back to the router',
     reset && bends === 0,
     `offered ${reset}, bends after ${bends}`
   );

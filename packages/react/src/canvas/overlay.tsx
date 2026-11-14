@@ -304,6 +304,31 @@ function Handle(props: { handle: ResizeHandle; zoom: number }): ReactElement {
   );
 }
 
+/** How far outside its box the box round several selected elements is
+ *  drawn, in screen pixels: through the middle of its handles. */
+const RESIZE_BOX_OFFSET = 4;
+
+/** The box round several selected elements that the handles resize
+ *  together: one thin line through the middle of the handles, the same
+ *  width on screen at every zoom. */
+function ResizeBox(props: { box: Rect; zoom: number }): ReactElement {
+  const { box, zoom } = props;
+  const o = RESIZE_BOX_OFFSET / zoom;
+  return (
+    <rect
+      className='drawsmith-resize-box'
+      x={box.x - o}
+      y={box.y - o}
+      width={box.w + 2 * o}
+      height={box.h + 2 * o}
+      fill='none'
+      stroke='var(--drawsmith-selection)'
+      strokeWidth={1}
+      vectorEffect='non-scaling-stroke'
+    />
+  );
+}
+
 /** The overlay, as SVG elements for the canvas's transformed group. With
  *  an `area`, the part of a large diagram drawn, outlines of the selection
  *  outside it are left out, as the items they go round are. */
@@ -366,6 +391,9 @@ export function OverlayLayer(props: {
       ) : null}
       {overlay.connect ? (
         <ConnectLayer connect={overlay.connect} zoom={handleZoom} />
+      ) : null}
+      {overlay.resizeBox ? (
+        <ResizeBox box={overlay.resizeBox} zoom={zoom} />
       ) : null}
       <g className='drawsmith-handles'>
         {overlay.handles.map(m => (
@@ -434,6 +462,9 @@ function BendLayer(props: {
     </g>
   );
 }
+
+/** How much larger the connection point under the pointer is drawn. */
+const HOT_PORT = 1.25;
 
 /** Arrowhead of the edge being drawn, in canvas units: the default flow
  *  edge's solid triangle. */
@@ -537,18 +568,24 @@ function ConnectLayer(props: {
         </g>
       ) : null}
       {connect.ports.map(p => (
+        // The point under the pointer grows a little and takes a faint
+        // wash, so it reads as something to press.
         <circle
           key={`${p.id}\n${p.port}`}
           data-drawsmith-port={p.port}
           data-drawsmith-port-node={p.id}
           cx={p.x}
           cy={p.y}
-          r={r}
+          r={p.hovered ? r * HOT_PORT : r}
           fill={
-            p.active ? 'var(--drawsmith-selection)' : 'var(--drawsmith-surface)'
+            p.active
+              ? 'var(--drawsmith-selection)'
+              : p.hovered
+                ? 'color-mix(in srgb, var(--drawsmith-selection) 20%, var(--drawsmith-surface))'
+                : 'var(--drawsmith-surface)'
           }
           stroke='var(--drawsmith-selection)'
-          strokeWidth={1.5}
+          strokeWidth={p.hovered ? 2 : 1.5}
           vectorEffect='non-scaling-stroke'
         />
       ))}

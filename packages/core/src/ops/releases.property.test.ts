@@ -279,7 +279,51 @@ describe('a document written by a newer release', { timeout: 60_000 }, () => {
   });
 });
 
+function isObj(v: unknown): v is Obj {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** What `kept` holds that `op` does not write again on element `id`. An
+ *  update that sets a field this release does not know, or a value it does
+ *  not know, keeps the new one in the place of the old: the newest write
+ *  wins, as it does for a field the release knows. A style field may be
+ *  given on the element itself, so a key of `set` reaches `style` too. */
+function unwritten(kept: unknown, op: Obj, id: string): unknown {
+  if (op.op !== 'update' || op.id !== id || !isObj(kept)) return kept;
+  const set = op.set as Obj;
+  const style = (set.style ?? {}) as Obj;
+  const out: Obj = { ...kept };
+  for (const key of Object.keys(set)) delete out[key];
+  if (isObj(out.style)) {
+    const left: Obj = { ...out.style };
+    for (const key of [...Object.keys(style), ...Object.keys(set)])
+      delete left[key];
+    out.style = left;
+  }
+  return out;
+}
+
 describe('an older store', () => {
+  it('replaces a kept value an update writes again', () => {
+    // The smallest case the property below met: a shape the older release
+    // does not know, set again to another it does not know.
+    const written = {
+      version: 1,
+      nodes: [{ id: 'a', shape: 'hexagon' }],
+      edges: [],
+    };
+    const doc = asReader(OLDER, () => coerceDoc(written)).doc;
+    expect(doc.nodes[0]?.meta).toEqual({ $drawsmith: { shape: 'hexagon' } });
+    const store = createDiagramStore({ doc });
+    asReader(OLDER, () =>
+      store.apply([{ op: 'update', id: 'a', set: { shape: 'cylinder' } }])
+    );
+    const saved = JSON.parse(JSON.stringify(store.getState().doc));
+    expect(saved.nodes[0].meta).toEqual({ $drawsmith: { shape: 'cylinder' } });
+    const back = asReader(NEWER, () => coerceDoc(saved)).doc;
+    expect(back.nodes[0]).toEqual({ id: 'a', shape: 'cylinder' });
+  });
+
   it('never loses what was kept, whatever its ops do', () => {
     const rand = mulberry32(7);
     for (let i = 0; i < 300; i++) {
@@ -299,7 +343,7 @@ describe('an older store', () => {
           const was = before.get(id);
           if (!was || el.id !== was.id) continue;
           const kept = (m: unknown) => (m as Obj | undefined)?.$drawsmith;
-          const had = kept(was.meta);
+          const had = unwritten(kept(was.meta), op, id);
           if (had !== undefined) expect(covers(kept(el.meta), had)).toBe(true);
         }
         const had = (docBefore as Obj | undefined)?.$drawsmith;

@@ -92,7 +92,7 @@ describe('tidy', () => {
     expect(at(out, 'a')?.[1]).toBe(at(out, 'b')?.[1]);
   });
 
-  it('carries the bends of an edge whose ends moved together and drops the others', () => {
+  it('carries the bends of an edge whose ends moved together and keeps the others in place', () => {
     // e lies over the right of frame g: they part sideways, the frame
     // (carrying three) moving a quarter of the way and e the rest.
     const bent = doc({
@@ -124,7 +124,9 @@ describe('tidy', () => {
     expect(at(r.doc, 'b')).toEqual([ax, ay + 100]);
     const edge = (id: string) => r.doc.edges.find(e => e.id === id);
     expect(edge('ab')?.waypoints).toEqual([{ x: -52, y: 70 }]);
-    expect(edge('be')?.waypoints).toBeUndefined();
+    // b and e moved apart: the bend at (150, 120) still lies ahead of both,
+    // so it is kept where it was.
+    expect(edge('be')?.waypoints).toEqual([{ x: 150, y: 120 }]);
   });
 
   it('puts what moves on the grid when the grid is on', () => {

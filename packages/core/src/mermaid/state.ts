@@ -266,6 +266,8 @@ export function stateToDoc(d: StateDiagram, w: Warnings): DiagramDoc {
       if (rest.length) node.compartments = [rest.map(l => plain(say, l))];
     }
     if (acc.group !== undefined) node.group = docId(acc.group, acc.span);
+    const host = sheet.shape(key);
+    if (host !== undefined) node.shape = host;
     if (acc.kind === 'state')
       withStyle(node, { ...node.style, ...sheet.of(key, 'node') });
     out.push(node);

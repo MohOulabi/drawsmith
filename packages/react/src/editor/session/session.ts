@@ -38,6 +38,7 @@ import {
 } from '@drawsmith/core/diagram-index';
 import {
   type AutoLayoutArgs,
+  addConnectedNode,
   ancestors,
   autoLayout,
   autoLayoutRequest,
@@ -54,8 +55,10 @@ import {
   editorGrid,
   elementStyle,
   type Gesture,
+  keptBends,
   kindSelection,
   lookup,
+  type MovedBox,
   moveBy,
   type Op,
   policyAllows,
@@ -113,6 +116,11 @@ import {
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
 import { carryPath, labeled, straightPath, throughPath } from './carry';
+import {
+  type ConnectedAsk,
+  createConnectedNodes,
+  type NewNodeRequest,
+} from './connected';
 import type { ConnectionRefusal } from './connection-refusal';
 import type { ExtensionContext } from './extension';
 import type { FieldEvent, FieldReply } from './field';
@@ -129,6 +137,7 @@ import { frameUnder } from './gestures/drop';
 import { createMarquee } from './gestures/marquee';
 import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
 import { leastSize } from './gestures/resize';
+import { isTextEdit, type TextGesture } from './gestures/text';
 import { edgeRouting } from './gestures/waypoints';
 import { type Glide, planGlide } from './glide';
 import type { EditorAction, SessionKeymap } from './keymap';
@@ -317,6 +326,13 @@ export interface EditorSession {
    *  listens, a right click is the editor's and the browser's own menu
    *  stays shut; with nobody listening, it is the browser's. */
   onContextMenu(listener: (request: ContextMenuRequest) => void): () => void;
+  /** The node asked for where a new line was dropped on empty canvas,
+   *  and not answered yet, or null. */
+  getNewNodeRequest(): NewNodeRequest | null;
+  /** Calls `listener` with each node asked for where a new line is
+   *  dropped on empty canvas. Only while anyone listens is it asked for;
+   *  with nobody listening, such a drop does nothing. */
+  onNewNodeRequest(listener: (request: NewNodeRequest) => void): () => void;
   /** The kind of pointer last pressed on the canvas; `mouse` until one
    *  is. A host may draw larger targets after a touch. */
   getPointerType(): PointerKind;
@@ -967,6 +983,14 @@ export function createEditor(
     canConnect: () => store.getState().policy.canConnect,
     allows: ability => policyAllows(store.getState().policy, ability),
     refuse,
+    addConnected: ask => connected.add(ask),
+    connectedGhost: (from, port) => connected.ghost(from, port),
+    requestNode: (ask, closed) =>
+      connected.request(
+        { ...ask, input: pointerType === 'touch' ? 'touch' : 'pointer' },
+        closed
+      ),
+    openField: id => textGesture.open(id),
   };
 
   /** Says once, in the status region, that the step just taken sent
@@ -987,6 +1011,20 @@ export function createEditor(
     notify();
   }
   const gestures: SessionGesture[] = GESTURES.map(make => make(context));
+  const textGesture = gestures.find(isTextEdit) as TextGesture;
+  /** Nodes added connected to another, by click, key or drop. */
+  const connected = createConnectedNodes({
+    store,
+    shapes: () => shapes,
+    picture: () => picture,
+    measureNode,
+    labels: () => labels,
+    refuse,
+    announce: context.announce,
+    reveal: box => revealBox(box),
+    openField: id => textGesture.open(id),
+    changed: context.changed,
+  });
   const placing = gestures.find(isPlace)?.controls as PlaceControls;
   placed = () => placing.get();
   const marquee = gestures[GESTURES.indexOf(createMarquee)] as SessionGesture;
@@ -1042,6 +1080,36 @@ export function createEditor(
     announcement = labels.frameChanged(step.value);
     notify();
   }
+
+  /** The steps that move or resize nodes, whose bends taken off lines
+   *  the session says. Auto layout's history step says its own. */
+  const PRUNING: ReadonlySet<string> = new Set([
+    'moveBy',
+    'resize',
+    'resizeBy',
+    'matchSize',
+    'align',
+    'distribute',
+    'tidy',
+    'tidySelection',
+  ]);
+  /** The newest undo step looked at for bends taken off. */
+  let lastPruned: unknown = store.getState().history.undo[0];
+  /** Says, once, how many bends a move or a resize just took off lines
+   *  (a gesture's step is made when it ends, so this listens to every
+   *  change rather than to ops). */
+  const offPruned = store.subscribe(() => {
+    if (destroyed) return;
+    const { undo, redo } = store.getState().history;
+    const top = undo[0];
+    if (top === lastPruned) return;
+    lastPruned = top;
+    const step = top?.name;
+    if (redo.length > 0 || !step?.bends || !PRUNING.has(step.command ?? ''))
+      return;
+    announcement = labels.bendsRemoved(step.bends, step.lines ?? 1);
+    notify();
+  });
 
   const offOps = store.onOps(event => {
     if (destroyed || writing || restoring) return;
@@ -1147,6 +1215,7 @@ export function createEditor(
         if (n && (n.x !== x || n.y !== y))
           positions.push({ op: 'update', id: b.id, set: { x, y } });
       }
+      positions.push(...keeperBends(doc, laid));
     }
     return {
       measured,
@@ -1155,6 +1224,42 @@ export function createEditor(
       positions,
       notes: [...measured.notes, ...laid.notes],
     };
+  }
+
+  /** The bends the layout keeper's moves leave on the lines at what it
+   *  moved to make room, written with the places it gave, so the document
+   *  says what is drawn: a line keeps its bends as a move by hand keeps
+   *  them. */
+  function keeperBends(
+    doc: DiagramDoc,
+    laid: { geometry: Geometry; arranged?: { moved: readonly Id[] } }
+  ): Op[] {
+    const ops: Op[] = [];
+    const moved = laid.arranged?.moved ?? [];
+    if (moved.length === 0 || !picture) return ops;
+    const now = new Map(laid.geometry.nodes.map(b => [b.id, b]));
+    const changes = new Map<Id, MovedBox>();
+    for (const id of moved) {
+      const was = picture.box(id);
+      const box = now.get(id);
+      if (was && box) changes.set(id, { was, now: box });
+    }
+    for (const e of doc.edges) {
+      if (!e.waypoints || e.locked) continue;
+      if (!changes.has(e.from) && !changes.has(e.to)) continue;
+      const kept = keptBends(e, changes, id => now.get(id));
+      if (kept === e.waypoints) continue;
+      ops.push(
+        kept && kept.length > 0
+          ? {
+              op: 'update',
+              id: e.id,
+              set: { waypoints: kept.map(p => ({ x: p.x, y: p.y })) },
+            }
+          : { op: 'update', id: e.id, unset: ['waypoints'] }
+      );
+    }
+    return ops;
   }
 
   function measureOptions(m: TextMeasurer): MeasureOptions {
@@ -1440,6 +1545,7 @@ export function createEditor(
     refreshOverlay();
     notify();
     warmUp();
+    connected.shown();
   }
 
   /** Gives the viewport the picture's bounds. Only the first picture of a
@@ -1975,6 +2081,7 @@ export function createEditor(
     if (kind === 'touch' && touchDown(e)) return;
     if (press || !picture) return;
     if (menu) closeMenu();
+    connected.cancel();
     if (e.button !== 0 || pans(e)) return;
     commitNudge();
     const at = viewport.toCanvas(e.clientX, e.clientY);
@@ -2142,7 +2249,13 @@ export function createEditor(
       pr.gesture = marquee;
       pr.moved = true;
     } else {
-      if (input.target.kind === 'empty' || menuListeners.size === 0) return;
+      // A finger resting on a connection point is still a tap there.
+      if (
+        input.target.kind === 'empty' ||
+        input.target.kind === 'port' ||
+        menuListeners.size === 0
+      )
+        return;
       pr.dead = true;
       pr.gesture.cancel?.();
       openMenu(input, 'touch');
@@ -2540,6 +2653,10 @@ export function createEditor(
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
+        if (entry.run === addConnectedNode) {
+          commitNudge();
+          return addConnectedBy(action.args);
+        }
         const args = withBoxes(action.args ?? NO_ARGS);
         // The policy is asked first, so nothing starts that it refuses (a
         // run of nudges, an auto layout), and a connection it refuses says
@@ -2635,6 +2752,26 @@ export function createEditor(
       default:
         return walk(action.type);
     }
+  }
+
+  /** Runs `addConnectedNode` as a key or a control does: beside the one
+   *  selected node unless the arguments name another, by the points
+   *  `canConnect` allows, and names the new node once it is drawn. */
+  function addConnectedBy(args: unknown): boolean {
+    const a = (args ?? {}) as Partial<ConnectedAsk> & { id?: Id };
+    const sel = store.getState().selection;
+    const from = a.id ?? (sel.length === 1 ? sel[0] : undefined);
+    if (from === undefined || !a.side) return false;
+    return (
+      connected.add({
+        from,
+        side: a.side,
+        node: a.node,
+        at: a.at,
+        fromPort: a.fromPort,
+        toPort: a.toPort,
+      }) !== null
+    );
   }
 
   /** Moves the selection by key (see `walkSelection`), and brings where
@@ -2988,6 +3125,7 @@ export function createEditor(
       // A drag still going is taken back; a run of nudges is kept.
       if (current) perform({ type: 'escape' });
       commitNudge();
+      connected.cancel();
       destroyed = true;
       endPress();
       clearHold();
@@ -3005,6 +3143,7 @@ export function createEditor(
       warmId = 0;
       offView();
       offOps();
+      offPruned();
       offChange();
       offSelection();
       viewport.destroy();
@@ -3095,6 +3234,8 @@ export function createEditor(
         menuListeners.delete(listener);
       };
     },
+    getNewNodeRequest: () => connected.get(),
+    onNewNodeRequest: listener => connected.listen(listener),
     getPointerType: () => pointerType,
     focus: () => {
       if (!destroyed) element.focus({ preventScroll: true });

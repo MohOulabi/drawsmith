@@ -147,6 +147,10 @@ placed beside their neighbours. Use --fresh to lay out every node again.
 Sequence diagrams and mind maps are laid out the same way every time, so no
 positions are written for them.
 
+Only places are written, even with --fresh: unlike the editor's Auto layout,
+it never takes anything out of a file, so a line's bends, its ends' places
+along their sides and its label's place stay as they are written.
+
 A Mermaid file is read into a document first; write it with --out.
 
 Options:

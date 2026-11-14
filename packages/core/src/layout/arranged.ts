@@ -12,6 +12,7 @@
    left out of the declaration files. */
 
 import { type ArrangeBox, type ArrangeFrame, arrange } from '../arrange';
+import { keptBends, type MovedBox } from '../geometry/bends';
 import type {
   EdgePath,
   GroupBox,
@@ -47,7 +48,8 @@ export interface Arranged {
  * a position in the document is pinned there; one in `earlier` (boxes from
  * an earlier layout of this diagram) starts where it was and makes room if
  * it grew; any other node is new. Also gives the document to route, with
- * the waypoints dropped from edges whose ends were placed or moved.
+ * the waypoints dropped from edges with an end it placed, and from edges
+ * with an end it moved those `keptBends` no longer keeps.
  * @internal
  */
 export function placeKept(
@@ -142,16 +144,29 @@ export function placeKept(
 
   const placed = new Set(out.placed);
   const moved = new Set(out.moved);
-  // Waypoints belong to where an edge's ends were; an end that was just
-  // placed or moved makes them meaningless.
-  const fresh = (id: Id) => placed.has(id) || moved.has(id);
+  // An end just placed had no place for bends to belong to; one moved to
+  // make room keeps the bends it does not now turn back at, as a move by
+  // hand does.
+  const changes = new Map<Id, MovedBox>();
+  const boxAt = new Map<Id, Rect>(nodes.map(b => [b.id, b]));
+  for (const b of nodes) {
+    const was = earlier.get(b.id);
+    if (moved.has(b.id) && was) changes.set(b.id, { was, now: b });
+  }
   const result = {
     doc: {
       ...doc,
       edges: doc.edges.map(e => {
-        if (!e.waypoints || !(fresh(e.from) || fresh(e.to))) return e;
+        if (!e.waypoints) return e;
+        const kept =
+          placed.has(e.from) || placed.has(e.to)
+            ? undefined
+            : keptBends(e, changes, id => boxAt.get(id));
+        if (kept === e.waypoints) return e;
         const { waypoints: _w, ...rest } = e;
-        return rest;
+        return kept && kept.length > 0
+          ? { ...rest, waypoints: kept.map(q => ({ x: q.x, y: q.y })) }
+          : rest;
       }),
     },
     nodes,

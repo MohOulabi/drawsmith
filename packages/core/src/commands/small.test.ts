@@ -204,9 +204,15 @@ describe('resizeBy', () => {
     ).toEqual([]);
   });
 
-  it('drops the bends of the lines at what grew', () => {
+  it('keeps the bends of the lines at what grew, but those it covers', () => {
     const r = pure(LINES, resizeBy, { ids: ['a'], by: { x: 1, y: 0 } });
-    expect(r.doc.edges[0]?.waypoints).toBeUndefined();
+    expect(r.doc.edges[0]?.waypoints).toHaveLength(3);
+    // Wide enough to reach the first bend at x 150 with the clearance.
+    const wide = pure(LINES, resizeBy, { ids: ['a'], by: { x: 45, y: 0 } });
+    expect(wide.doc.edges[0]?.waypoints).toEqual([
+      { x: 150, y: 80 },
+      { x: 250, y: 80 },
+    ]);
   });
 });
 

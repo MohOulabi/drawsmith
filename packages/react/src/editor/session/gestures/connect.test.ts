@@ -257,6 +257,46 @@ describe('connection points', () => {
   });
 });
 
+describe('a member of a group that is not entered', () => {
+  // A click on a member selects the whole group and a drag on its body
+  // moves the group, but its points draw a line from the member itself,
+  // so they are shown before the group is entered, as on any node.
+  const GROUPED: DiagramDoc = {
+    ...DOC,
+    groups: [{ id: 'g', frame: false }],
+    nodes: DOC.nodes.map(n =>
+      n.id === 'a' || n.id === 'b' ? { ...n, group: 'g' } : n
+    ),
+  };
+
+  it('shows its points, and a drag from one connects that member', async () => {
+    const { store, editor } = await open(GROUPED);
+    hover(editor, center(editor, 'a'));
+    expect(store.getState().entered).toBe(null);
+    expect(ports(editor).map(p => `${p.id}:${p.port}`)).toEqual([
+      'a:top',
+      'a:right',
+      'a:bottom',
+      'a:left',
+    ]);
+    const before = box(editor, 'a');
+    drag(editor, sidePoint(editor, 'a', 'bottom'), center(editor, 'c'));
+    const doc = store.getState().doc;
+    expect(doc.edges).toHaveLength(3);
+    expect(doc.edges[2]).toMatchObject({
+      from: 'a',
+      to: 'c',
+      fromPort: 'bottom',
+    });
+    // Nothing moved and the group was not entered.
+    expect(doc.nodes.find(n => n.id === 'a')).toMatchObject({
+      x: before.x,
+      y: before.y,
+    });
+    expect(store.getState().entered).toBe(null);
+  });
+});
+
 describe('drawing an edge', () => {
   it('connects two points as one undo step, records both sides and selects the edge', async () => {
     const { store, editor } = await open();

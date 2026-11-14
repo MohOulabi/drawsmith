@@ -7,9 +7,12 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import type { CanConnect, DiagramStore } from '@drawsmith/core/edit';
 import { createTheme } from '@drawsmith/core/svg';
+import { pngExporter } from '@drawsmith/export/browser';
 import type { RenderNode } from '@drawsmith/react';
 import {
+  DEFAULT_LABELS,
   type EditorSession,
+  type Labels,
   useDiagramStore,
   useEditorSession,
 } from '@drawsmith/react/edit';
@@ -17,6 +20,7 @@ import * as React from 'react';
 import { Editor } from '@/components/editor/editor';
 import { ElementList } from '@/components/editor/element-list';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
+import type { Exporter } from '@/components/editor/export-dialog';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import {
@@ -25,12 +29,13 @@ import {
   RunButton,
   RunLog,
   StepItems,
+  StepPicker,
 } from './ui/panels';
 import { StepCard } from './ui/step-card';
 import { StepInspector } from './ui/step-inspector';
 import { type Lang, WORDS } from './words';
 import { workflowCanConnect } from './workflow/connections';
-import { kindOf, stepShapes } from './workflow/kinds';
+import { KINDS, type Kind, kindOf, stepShapes } from './workflow/kinds';
 import { createRunner, type Runner } from './workflow/run';
 import { largeWorkflow, sampleWorkflow } from './workflow/sample';
 import { RUN_MARKS } from './workflow/states';
@@ -72,7 +77,21 @@ export function WorkflowPage(): React.JSX.Element {
   const [doc] = React.useState<DiagramDoc>(() =>
     QUERY.get('sample') === 'large' ? largeWorkflow() : sampleWorkflow(LANG)
   );
-  const [shapes] = React.useState(() => stepShapes(RTL));
+  const [shapes] = React.useState(() => stepShapes(RTL, words.kinds));
+  // The editor's words, with each step's shape named by its kind, as the
+  // export dialog says what a format loses of it.
+  const labels = React.useMemo((): Partial<Labels> => {
+    const base = RTL ? EDITOR_AR : DEFAULT_LABELS;
+    return {
+      ...(RTL ? EDITOR_AR : {}),
+      shape: name => {
+        const kind = name.replace(/^custom:/, '');
+        return (KINDS as readonly string[]).includes(kind)
+          ? words.kinds[kind as Kind]
+          : base.shape(name);
+      },
+    };
+  }, [words]);
   const [runner] = React.useState(createRunner);
   const [seed, setSeed] = React.useState(1);
   const [said, say] = React.useState('');
@@ -88,6 +107,14 @@ export function WorkflowPage(): React.JSX.Element {
       ) : undefined,
     [words]
   );
+  // The editor's exporters, and a PNG picture beside them.
+  const exporters = React.useCallback(
+    (defaults: readonly Exporter[]): readonly Exporter[] => [
+      ...defaults,
+      pngExporter({ label: words.png }),
+    ],
+    [words]
+  );
   React.useEffect(() => () => runner.stop(), [runner]);
   return (
     <main className='flex h-dvh flex-col'>
@@ -95,14 +122,17 @@ export function WorkflowPage(): React.JSX.Element {
       <Editor
         defaultDoc={doc}
         dir={RTL ? 'rtl' : 'ltr'}
-        {...(RTL ? { labels: EDITOR_AR, editorLabels: EDITOR_LABELS_AR } : {})}
+        labels={labels}
+        {...(RTL ? { editorLabels: EDITOR_LABELS_AR } : {})}
         shapes={shapes}
         theme={THEME}
         canConnect={canConnect}
         renderNode={renderNode}
         fileName={words.fileName}
         exportFileName='workflow'
+        exporters={exporters}
         railItems={<StepItems words={words} />}
+        nodePicker={<StepPicker words={words} />}
         importButton={<FileButtons words={words} say={say} />}
         primaryAction={<RunButton runner={runner} seed={seed} words={words} />}
         lists={

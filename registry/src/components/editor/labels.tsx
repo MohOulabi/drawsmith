@@ -124,6 +124,15 @@ export interface EditorLabels {
   /** The button that opens every shape, its search field and what it
    *  says. */
   readonly moreShapes: string;
+  /** The picker of what to make where a new line was dropped on empty
+   *  canvas. */
+  readonly nodePicker: string;
+  /** The commands that add a node connected to the selected one, on each
+   *  side. */
+  readonly connectRight: string;
+  readonly connectLeft: string;
+  readonly connectAbove: string;
+  readonly connectBelow: string;
   readonly searchShapes: string;
   readonly noShapes: string;
   shapesFound(count: number): string;
@@ -321,6 +330,26 @@ export interface EditorLabels {
   readonly exportBusy: string;
   exportFailed(reason: string): string;
   readonly exportWarnings: string;
+  /** The heading of what an exporter that keeps everything says. */
+  readonly exportNotes: string;
+  /** How many nodes of the host's own shapes a format that writes the
+   *  nearest thing it has draws as built-in shapes, of how many shapes,
+   *  and, when few enough to name, which shapes (in the editor's words)
+   *  become which built-in; `groups` is null when they are too many to
+   *  name. */
+  exportLostShape(at: {
+    readonly count: number;
+    readonly shapes: number;
+    readonly groups: readonly ExportStandInGroup[] | null;
+  }): string;
+  /** How many of those nodes lose the host's settings. */
+  exportLostSettings(count: number): string;
+  /** How many of those nodes lose their shape's own connection points,
+   *  their lines ending on the nearest side instead. */
+  exportLostPorts(count: number): string;
+  /** How many of those nodes the format cannot name the shape of, so they
+   *  read back as built-in shapes. */
+  exportLostName(count: number): string;
   readonly exportNothing: string;
   readonly download: string;
   readonly copyText: string;
@@ -391,6 +420,25 @@ export interface EditorLabels {
 }
 
 /** The interface's own English. */
+/** Some shapes of the host's own, named in the editor's words, and the
+ *  built-in they are all drawn as, for `exportLostShape`. */
+export interface ExportStandInGroup {
+  readonly standIn: string;
+  readonly shapes: readonly string[];
+}
+
+/** `n` nodes, in English. */
+function nodesEn(n: number): string {
+  return n === 1 ? '1 node' : `${n.toLocaleString('en')} nodes`;
+}
+
+/** Names as a list in English: `A`, `A and B`, `A, B and C`. */
+function listEn(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 export const EDITOR_LABELS: EditorLabels = {
   editor: 'Diagram editor',
   documentBar: 'Document',
@@ -418,6 +466,11 @@ export const EDITOR_LABELS: EditorLabels = {
   commands: 'Commands',
   export: 'Export',
   moreShapes: 'More shapes',
+  nodePicker: 'Add a node here',
+  connectRight: 'Add connected node to the right',
+  connectLeft: 'Add connected node to the left',
+  connectAbove: 'Add connected node above',
+  connectBelow: 'Add connected node below',
   searchShapes: 'Search shapes',
   noShapes: 'No shape has that name.',
   shapesFound: n =>
@@ -616,6 +669,16 @@ export const EDITOR_LABELS: EditorLabels = {
   exportBusy: 'Making the file…',
   exportFailed: reason => `It could not be made: ${reason}`,
   exportWarnings: 'What this format cannot keep',
+  exportNotes: 'Notes',
+  exportLostShape: t =>
+    t.groups
+      ? `${nodesEn(t.count)} ${t.count === 1 ? 'is' : 'are'} drawn as plain shapes: ${t.groups.map(g => `${listEn(g.shapes)} as ${g.standIn}`).join(', ')}.`
+      : `${nodesEn(t.count)} of ${t.shapes === 1 ? '1 shape' : `${t.shapes.toLocaleString('en')} shapes`} ${t.count === 1 ? 'is' : 'are'} drawn as plain shapes.`,
+  exportLostSettings: n => `Settings on ${nodesEn(n)} are not carried.`,
+  exportLostPorts: n =>
+    `Lines at ${nodesEn(n)} lose their connection points and end on the nearest side.`,
+  exportLostName: n =>
+    `This format cannot name the shapes of ${nodesEn(n)}, so they read back as plain shapes.`,
   exportNothing: 'There is nothing to export.',
   download: 'Download',
   copyText: 'Copy text',
@@ -704,6 +767,23 @@ function arabic(
   return `${shown} ${forms.other}`;
 }
 
+/** Nodes counted in Arabic, as a subject and after a noun. */
+const AR_NODES = {
+  one: 'عقدة واحدة',
+  two: 'عقدتان',
+  few: 'عقد',
+  many: 'عقدة',
+  other: 'عقدة',
+};
+const AR_NODES_OF = { ...AR_NODES, two: 'عقدتين' };
+
+/** Names as a list in Arabic: `أ`، `أ و ب`، `أ، ب و ج`. */
+function listAr(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join('، ')} و${names[names.length - 1]}`;
+}
+
 /** The interface's words in Arabic, for a page that passes them as
  *  `editorLabels`. */
 export const EDITOR_LABELS_AR: EditorLabels = {
@@ -733,6 +813,11 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   commands: 'الأوامر',
   export: 'تصدير',
   moreShapes: 'أشكال أخرى',
+  nodePicker: 'إضافة عقدة هنا',
+  connectRight: 'إضافة عقدة موصولة إلى اليمين',
+  connectLeft: 'إضافة عقدة موصولة إلى اليسار',
+  connectAbove: 'إضافة عقدة موصولة في الأعلى',
+  connectBelow: 'إضافة عقدة موصولة في الأسفل',
   searchShapes: 'ابحث عن شكل',
   noShapes: 'لا يوجد شكل بهذا الاسم.',
   shapesFound: n =>
@@ -976,6 +1061,16 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   exportBusy: 'يُجهَّز الملف…',
   exportFailed: reason => `تعذّر تجهيزه: ${reason}`,
   exportWarnings: 'ما لا تحفظه هذه الصيغة',
+  exportNotes: 'ملاحظات',
+  exportLostShape: t =>
+    t.groups
+      ? `تُرسم ${arabic(t.count, AR_NODES)} أشكالًا بسيطة: ${t.groups.map(g => `${listAr(g.shapes)} على هيئة ${g.standIn}`).join('، ')}.`
+      : `تُرسم ${arabic(t.count, AR_NODES)} من ${arabic(t.shapes, { one: 'شكل واحد', two: 'شكلين', few: 'أشكال', many: 'شكلًا', other: 'شكل' })} أشكالًا بسيطة.`,
+  exportLostSettings: n => `لا تُحفظ إعدادات ${arabic(n, AR_NODES_OF)}.`,
+  exportLostPorts: n =>
+    `تفقد الخطوط عند ${arabic(n, AR_NODES_OF)} نقاط وصلها، فتنتهي عند أقرب جانب.`,
+  exportLostName: n =>
+    `لا تستطيع هذه الصيغة تسمية أشكال ${arabic(n, AR_NODES_OF)}، فتُقرأ عند العودة أشكالًا بسيطة.`,
   exportNothing: 'لا شيء للتصدير.',
   download: 'تنزيل',
   copyText: 'نسخ النص',

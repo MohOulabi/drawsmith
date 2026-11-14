@@ -18,6 +18,7 @@ import {
 import * as React from 'react';
 import {
   ALIGN_CALLS,
+  CONNECTED_CALLS,
   FRAME_CALLS,
   LAYOUT_CALLS,
   LINE_CALLS,
@@ -97,6 +98,7 @@ const EDIT_ACTIONS: readonly string[] = [
 ];
 
 const NAMED: readonly (readonly [NamedCall, CommandGroupName])[] = [
+  ...CONNECTED_CALLS.map(c => [c, 'edit'] as const),
   ...FRAME_CALLS.map(c => [c, 'arrange'] as const),
   ...ALIGN_CALLS.map(c => [c, 'arrange'] as const),
   ...LAYOUT_CALLS.map(c => [c, 'layout'] as const),
@@ -204,6 +206,11 @@ function useEntries(): readonly PaletteEntry[] {
         },
       };
     });
+    // Clear bends is offered only while a selected line has bends, as
+    // a line's menu offers it.
+    const offered = commands.filter(
+      c => !(c.id === 'command:clearWaypoints' && c.enabled === false)
+    );
     const own: PaletteEntry[] = [
       ...tools.map(
         (t): PaletteEntry => ({
@@ -256,7 +263,7 @@ function useEntries(): readonly PaletteEntry[] {
         run: () => view.zoomOut(),
       },
     ];
-    return [...actions, ...commands, ...own];
+    return [...actions, ...offered, ...own];
   }, [
     actions,
     values,

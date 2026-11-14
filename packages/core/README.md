@@ -39,6 +39,16 @@ A locked element is one no ability applies to. `store.setPolicy` changes the pol
 
 `store.run` obeys the editor's policy (`locked`, `abilities`, `readOnly`, and whatever it later includes); a program's own edits use `applyOps`, or `store.run` with `ignorePolicy`.
 
+## Your own shapes in an export
+
+A shape of your own is a definition named `custom:<name>`, given as `shapes` to everything that draws. What becomes of it when a diagram leaves the product depends on the format, which is one of three grades:
+
+- **Whole.** The product's own JSON keeps everything: the shape's name, the ports its lines end at, your settings under the node's `meta`. A reader that has not been given the definition draws a rectangle and keeps the name, so the file comes back to you unharmed. SVG and PNG are pictures of what is drawn, your shapes' outlines and parts included.
+- **Nearest, with what was lost listed.** Mermaid has a fixed set of shapes. `toMermaid(doc, { shapes })` writes each of yours as its **stand-in**, the built-in its definition names (`standIn: 'diamond'`; a rectangle without one, or without the definition), keeps labels and connections, and says what it could not carry in one `stand-in` warning per shape: its `hostShape` names the stand-in, the shape's nodes, those whose settings under `meta` are lost and those whose lines ended at the shape's own named points (they end on the stand-in's nearest side, as a line naming a port its shape lacks always does). In every type with classes the shape's name travels as the class `drawsmith-custom-<name>`, which `fromMermaid` turns back into the shape, so a round trip keeps the shape though not its settings; sequence and architecture diagrams have no classes, and their warning says the name is lost too.
+- **Your own.** A format of yours, such as that of the engine that runs a workflow, is an exporter you write and give the editor beside its own.
+
+The stand-in is part of the definition, not of the document: a document read where the definition is absent cannot know it, and draws the rectangle every unknown shape is drawn as. Give the definitions to whatever reads your documents, and they draw your shapes.
+
 ## Documents from other releases
 
 The format is at version 1, and later releases add optional fields to it without a new version. `coerceDoc` is how any release reads a document, so that one written by a newer release survives being opened, edited and saved by an older one:

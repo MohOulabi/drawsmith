@@ -289,6 +289,8 @@ export function classToDoc(d: ClassDiagram, w: Warnings): DiagramDoc {
       node.group = docId(acc.group, acc.ref.span);
     const link = links.get(id);
     if (link !== undefined) node.link = link;
+    const host = sheet.shape(id);
+    if (host !== undefined) node.shape = host;
     nodes.push(withStyle(node, sheet.of(id, 'node')));
   }
   if (marked)

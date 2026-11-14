@@ -23,12 +23,12 @@ The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `
 ## Your own icons, from Iconify JSON
 
 ```ts
-import { combineIconSets } from '@drawsmith/icons';
+import { combineIcons } from '@drawsmith/core/svg';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { iconifySet } from '@drawsmith/icons/iconify';
 import tabler from '@iconify-json/tabler/icons.json';
 
-const icons = combineIconSets(iconifySet(tabler), builtinIconSet);   // `tabler:server`
+const icons = combineIcons([iconifySet(tabler), builtinIconSet]);   // `tabler:server`
 ```
 
 A set must state its licence (`info.license.spdx`), and the licence must be on the allowed list: MIT, ISC, Apache-2.0, CC0-1.0, OFL-1.1, BSD-2-Clause, BSD-3-Clause and Unlicense by default. Anything else (GPL, CC-BY-SA, non-commercial sets, a set with no licence) throws an `IconLicenseError` saying why. Pass `licenses` to allow more once you have checked the terms; CC-BY-4.0 needs visible credit, so it is never allowed by default.

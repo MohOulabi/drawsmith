@@ -19,6 +19,7 @@ import {
   type ConnectionRefusal,
   type ContextMenuRequest,
   type EditorSession,
+  type NewNodeRequest,
   type NodeSpec,
   type PointerKind,
 } from '../editor/session';
@@ -153,6 +154,39 @@ export function useContextMenu(): ContextMenuValue {
   return useMemo(
     () => ({ request, close: () => editor?.closeContextMenu() }),
     [editor, request]
+  );
+}
+
+/** What `useNewNodeRequest` returns. */
+export interface NewNodeRequestValue {
+  /** The node asked for where a new line was dropped on empty canvas,
+   *  not answered yet, or null. */
+  readonly request: NewNodeRequest | null;
+  /** Makes `node` there, connected to the line, as `request.complete`
+   *  does; false when nothing was made. */
+  complete(node: NodeSpec): boolean;
+  /** Lets the request go: nothing changes. */
+  cancel(): void;
+}
+
+/**
+ * The node asked for where a new line is dropped on empty canvas, for a
+ * host to offer a choice of what to make there. While a component uses
+ * this, such a drop asks for one (with nobody listening it does nothing),
+ * and the line stays drawn to the drop point until it is answered.
+ */
+export function useNewNodeRequest(): NewNodeRequestValue {
+  const editor = useEditorSession();
+  // Listening is what tells the session someone will answer.
+  useEffect(() => editor?.onNewNodeRequest(() => {}), [editor]);
+  const request = useEditorValue(editor, e => e.getNewNodeRequest(), null);
+  return useMemo(
+    () => ({
+      request,
+      complete: node => request?.complete(node) ?? false,
+      cancel: () => request?.cancel(),
+    }),
+    [request]
   );
 }
 

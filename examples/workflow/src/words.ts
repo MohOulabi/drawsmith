@@ -49,6 +49,8 @@ export interface Words {
   opened: string;
   notOpened: string;
   exportNote: string;
+  /** The PNG exporter's name in the export dialog. */
+  png: string;
 }
 
 const EN: Words = {
@@ -169,7 +171,8 @@ const EN: Words = {
   opened: 'Workflow opened.',
   notOpened: 'That file is not a workflow.',
   exportNote:
-    'Exported pictures draw steps as plain shapes: the cards are HTML.',
+    "Pictures draw each step's icon and name; Mermaid lists what it cannot keep.",
+  png: 'PNG picture',
 };
 
 function EN_CHOICE(value: string | number | undefined): string {
@@ -301,8 +304,8 @@ const AR: Words = {
   autoLayout: 'تخطيط تلقائي',
   opened: 'تم فتح سير العمل.',
   notOpened: 'هذا الملف ليس سير عمل.',
-  exportNote:
-    'الصور المصدَّرة ترسم الخطوات أشكالًا بسيطة، فالبطاقات مكتوبة بـHTML.',
+  exportNote: 'ترسم الصور أيقونة كل خطوة واسمها، وتذكر Mermaid ما لا تحفظه.',
+  png: 'صورة PNG',
 };
 
 export const WORDS: Record<Lang, Words> = { en: EN, ar: AR };

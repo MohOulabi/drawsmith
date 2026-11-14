@@ -2,7 +2,11 @@
    built on. */
 
 import { type ApplyResult, styleSelection } from '@drawsmith/core/edit';
-import type { IconGlyph, IconSet } from '@drawsmith/core/svg';
+import {
+  combineIcons,
+  type IconGlyph,
+  type IconSet,
+} from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';
 import { type StyleField, selectStyle } from './use-style';
@@ -46,20 +50,6 @@ function namesOf(set: IconSet): readonly string[] {
   } catch {
     return [];
   }
-}
-
-/**
- * Several icon sets as one, the first that has a name winning: what
- * `EditorRoot`, `Canvas`, `<Diagram>` and `measure` take as `icons`. The
- * sets are kept on it as `sets`, so `useIcons` lists them apart.
- */
-export function combineIcons(sets: readonly IconSet[]): IconSet {
-  const find = (name: string) => sets.find(s => s.has(name));
-  return {
-    has: name => find(name) !== undefined,
-    get: name => find(name)?.get(name),
-    sets,
-  };
 }
 
 const NO_SETS: readonly IconSet[] = [];

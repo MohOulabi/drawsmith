@@ -286,6 +286,45 @@ describe('sliding segments', () => {
     expect(tidy(out)).toHaveLength(4);
   });
 
+  it("keeps each end the router's run for it, not a fixed one", () => {
+    // A bare start keeps 12, an end with a head 26: a slide that would
+    // leave less stops there.
+    const runs = [12, 26] as const;
+    const up = slideSegments(L, [1], { x: 0, y: -200 }, [A, B], { runs });
+    expect(up[1]?.y).toBe(72);
+    const down = slideSegments(L, [1], { x: 0, y: 200 }, [A, B], { runs });
+    expect(down[1]?.y).toBe(214);
+  });
+
+  it('stops an end at the side where new bends would turn the line back', () => {
+    // Out of A's bottom, down, then back left under A: slid past A's right
+    // corner, the end would go right and the line then left.
+    const U = [
+      { x: 60, y: 60 },
+      { x: 60, y: 150 },
+      { x: -100, y: 150 },
+      { x: -100, y: 240 },
+    ];
+    const C = { x: -160, y: 240, w: 120, h: 60 };
+    const out = slideSegments(U, [0], { x: 140, y: 0 }, [A, C]);
+    expect(out[0]).toEqual({ x: 108, y: 60 });
+    expect(out[1]).toEqual({ x: 108, y: 150 });
+    expect(tidy(out)).toHaveLength(4);
+  });
+
+  it('holds an end that cannot be given a place, and bends the line', () => {
+    const out = slideSegments(L, [0], { x: 20, y: 0 }, [A, B], {
+      runs: [12, 26],
+      hold: [true, false],
+    });
+    expect(out.slice(0, 4)).toEqual([
+      { x: 60, y: 60 },
+      { x: 60, y: 72 },
+      { x: 80, y: 72 },
+      { x: 80, y: 150 },
+    ]);
+  });
+
   it('makes a bend on a straight edge, and moves one', () => {
     const a = { x: 0, y: 0, w: 100, h: 50 };
     const b = { x: 300, y: 0, w: 100, h: 50 };
@@ -361,7 +400,7 @@ describe('bending an edge in the editor', () => {
     ).toBeUndefined();
   });
 
-  it('holds a one-segment line slid along its nodes, which has no bend to keep', async () => {
+  it('holds a one-segment line slid along its nodes by places on their sides, with no bend', async () => {
     // Two nodes side by side: the default routing draws one straight
     // segment, whose middle handle slides it up and down their sides.
     const doc: DiagramDoc = {
@@ -380,15 +419,56 @@ describe('bending an edge in the editor', () => {
     const middle = bends(editor).find(m => m.middle) as BendHandle;
     expect(middle).toBeDefined();
     drag(editor, middle, { x: middle.x, y: middle.y - 22 });
-    const wps = store.getState().doc.edges.find(e => e.id === 'ab')?.waypoints;
-    expect(wps).toEqual([{ x: middle.x, y: middle.y - 22 }]);
+    const edge = store.getState().doc.edges.find(e => e.id === 'ab');
+    // Each end where the drop shows it, at 18 of the side's 80.
+    expect(edge).toEqual({
+      id: 'ab',
+      from: 'a',
+      to: 'b',
+      fromPort: 'right',
+      fromAt: 0.225,
+      toPort: 'left',
+      toAt: 0.225,
+    });
     await vi.waitFor(() =>
-      expect(route(editor, 'ab').map(p => p.y)).toEqual([
-        middle.y - 22,
-        middle.y - 22,
+      expect(route(editor, 'ab')).toEqual([
+        { x: 120, y: 18 },
+        { x: 300, y: 18 },
       ])
     );
-    expect(store.getState().canUndo).toBe(true);
+    // One undo step gives it back.
+    store.undo();
+    expect(store.getState().doc).toEqual(doc);
+  });
+
+  it('keeps the ends where they were with connecting off, and bends the line', async () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 120, h: 80 },
+        { id: 'b', label: 'B', x: 300, y: 0, w: 120, h: 80 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const { store, editor } = await open(doc, {
+      abilities: { connect: false },
+    });
+    store.select(['ab']);
+    const middle = bends(editor).find(m => m.middle) as BendHandle;
+    drag(editor, middle, { x: middle.x, y: middle.y - 22 });
+    const edge = store.getState().doc.edges.find(e => e.id === 'ab');
+    expect(edge?.fromAt).toBeUndefined();
+    expect(edge?.toAt).toBeUndefined();
+    // The ends stay at the middle of their sides; bends take the line up.
+    await vi.waitFor(() => {
+      const line = route(editor, 'ab');
+      expect([line[0], line.at(-1)]).toEqual([
+        { x: 120, y: 40 },
+        { x: 300, y: 40 },
+      ]);
+    });
+    expect(edge?.waypoints?.some(p => p.y === middle.y - 22)).toBe(true);
   });
 
   it('shows each label while dragging where it is after the drop', async () => {

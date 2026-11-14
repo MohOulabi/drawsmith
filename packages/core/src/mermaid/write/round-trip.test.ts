@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { coerceDoc } from '../../coerce';
-import type { DiagramDoc } from '../../model/types';
+import type { DiagramDoc, DiagramNode } from '../../model/types';
 import { listFiles, readText } from '../../schema/test-files';
+import type { ShapeDefinition } from '../../shapes/types';
 import { fromMermaid } from '../from-mermaid';
 import {
   CORPUS,
@@ -74,6 +75,29 @@ const ALLOWED: Record<string, [string, string[]]> = {
   ],
 };
 
+/** A host's shape for a node written as a rectangle, and one for a
+ *  rounded box: each stands in as the shape the node had. */
+const STAND_INS: ShapeDefinition[] = (['rect', 'round'] as const).map(s => ({
+  name: `custom:test/${s}`,
+  size: { w: 80, h: 40 },
+  outline: (w, h) => `M0 0H${w}V${h}H0Z`,
+  standIn: s,
+}));
+
+/** `doc` with each plain node (a rectangle or a rounded box, with no
+ *  icon) of a host's shape that stands in as what it was. */
+function withHostShapes(doc: DiagramDoc): DiagramDoc {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((n): DiagramNode => {
+      const s = n.shape ?? 'rect';
+      return (s === 'rect' || s === 'round') && n.icon === undefined
+        ? { ...n, shape: `custom:test/${s}` }
+        : n;
+    }),
+  };
+}
+
 /** Minted ids as they would look in the text. */
 const MINTED =
   /(^|[\s>|([{,])(link|note|note-link|message|fragment|activation|box|subgraph|node):\d+/m;
@@ -123,6 +147,29 @@ describe('a Mermaid corpus file, written out and read back', {
     ])
       expect(again.warnings.map(w => w.code)).not.toContain(code);
     expect(MINTED.test(written.text)).toBe(false);
+  });
+
+  it.each(
+    files.filter(([, text]) => {
+      const t = (fromMermaid(text) as { doc: DiagramDoc }).doc;
+      return (
+        toMermaid(t).type !== 'sequence' && toMermaid(t).type !== 'architecture'
+      );
+    })
+  )('%s keeps a host shape on its plain nodes', (path, text) => {
+    const first = expectValidDoc(fromMermaid(text));
+    const hosted = withHostShapes(first);
+    const written = toMermaid(hosted, { shapes: STAND_INS });
+    const read = fromMermaid(written.text);
+    const again = expectValidDoc(read);
+    const [, allowed] = ALLOWED[path] ?? ['', []];
+    expect(differences(hosted, again)).toEqual(allowed);
+    const hosts = hosted.nodes.filter(n => n.shape?.startsWith('custom:'));
+    if (hosts.length)
+      expect(written.warnings.filter(w => w.code === 'stand-in')).not.toEqual(
+        []
+      );
+    expect(read.warnings.map(w => w.code)).not.toContain('unknown-class');
   });
 
   it.each(files)('%s writes the same text again', (_, text) => {

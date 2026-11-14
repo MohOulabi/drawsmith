@@ -31,10 +31,18 @@ export interface ModuleBoundaries {
      the root) and packages by name. */
   entries?: { entry: string; mustNotReach: string[]; reason: string }[];
   /* Folders outside packages/ that reach Drawsmith's packages only as a
-     stranger would: by the entry names a package's `exports` publishes, each
-     package declared in the folder's own package.json, and never by a
-     relative path into packages/. */
+     stranger would: by the entry names a package's `exports` publishes, and
+     never by a relative path into packages/. That each is declared is the
+     `declared` rule's to say. */
   published?: { folder: string; reason: string }[];
+  /* Folders outside packages/ whose every bare import (a Drawsmith package
+     or anyone's) must be declared in the package.json of the workspace that
+     holds them. Such folders resolve the workspace packages and much else
+     from the root install, so an undeclared import works here and fails in
+     a host's copy or a fresh install. A `*` in a folder stands for every
+     folder at that level. Node's and Bun's built-ins and the folder's own
+     path aliases (its tsconfig's `paths`) are not packages. */
+  declared?: { folder: string; reason: string }[];
 }
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
@@ -320,7 +328,6 @@ function checkPublished(
 ): GraphProblem[] {
   const dir = resolve(root, rule.folder);
   const label = `${rule.folder}/`;
-  const home = workspaces.find(w => inside(w.dir, dir));
   const packagesDir = resolve(root, 'packages');
   const byName = new Map(
     workspaces
@@ -330,7 +337,6 @@ function checkPublished(
   const problems: GraphProblem[] = [];
   for (const file of sourceFiles(dir)) {
     const shown = shownPath(root, file);
-    const allowed = home ? declared(home.manifest, true) : new Set<string>();
     for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
         if (inside(packagesDir, resolve(dirname(file), specifier))) {
@@ -353,13 +359,73 @@ function checkPublished(
           file: shown,
           message: `imports "${specifier}", which ${target} does not publish (${rule.reason})`,
         });
-      } else if (!allowed.has(target)) {
-        problems.push({
-          pkg: label,
-          file: shown,
-          message: `imports "${specifier}" but ${target} is not declared in its package.json`,
-        });
       }
+    }
+  }
+  return problems;
+}
+
+/* Every existing folder a rule's folder names, relative to the root: a `*`
+   part stands for each folder at that level, so `examples`, `*`, `src`
+   gives `examples/<name>/src` for each example. */
+export function expandFolder(root: string, folder: string): string[] {
+  let found = [''];
+  for (const part of folder.split('/')) {
+    found = found.flatMap(base => {
+      if (part !== '*') return [base ? `${base}/${part}` : part];
+      const dir = resolve(root, base);
+      if (!existsSync(dir)) return [];
+      return readdirSync(dir, { withFileTypes: true })
+        .filter(e => e.isDirectory() && e.name !== 'node_modules')
+        .map(e => (base ? `${base}/${e.name}` : e.name))
+        .sort();
+    });
+  }
+  return found.filter(f => existsSync(resolve(root, f)));
+}
+
+/* The `paths` keys of a workspace's tsconfig.json, as prefixes (`@/*` ->
+   `@/`), which name its own files and not packages. */
+function aliases(dir: string): string[] {
+  const file = join(dir, 'tsconfig.json');
+  if (!existsSync(file)) return [];
+  const read = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8'));
+  const paths = (
+    read.config as { compilerOptions?: { paths?: Record<string, unknown> } }
+  )?.compilerOptions?.paths;
+  return Object.keys(paths ?? {}).map(key => key.replace(/\*$/, ''));
+}
+
+function checkDeclared(
+  root: string,
+  workspaces: Workspace[],
+  folder: string
+): GraphProblem[] {
+  const dir = resolve(root, folder);
+  const label = `${folder}/`;
+  // The innermost workspace that holds the folder.
+  const home = workspaces
+    .filter(w => inside(w.dir, dir))
+    .sort((a, b) => b.dir.length - a.dir.length)[0];
+  if (!home) return [{ pkg: label, message: 'is not inside any workspace' }];
+  const allowed = declared(home.manifest, true);
+  const own = aliases(home.dir);
+  const problems: GraphProblem[] = [];
+  for (const file of sourceFiles(dir)) {
+    const shown = shownPath(root, file);
+    for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.') || specifier.startsWith('/')) continue;
+      if (isBuiltin(specifier) || specifier === 'bun') continue;
+      if (specifier.startsWith('bun:')) continue;
+      if (own.some(prefix => specifier.startsWith(prefix))) continue;
+      const target = packageName(specifier);
+      if (!target || target === home.manifest.name || allowed.has(target))
+        continue;
+      problems.push({
+        pkg: label,
+        file: shown,
+        message: `imports "${specifier}" but ${target} is not declared in ${home.path}/package.json`,
+      });
     }
   }
   return problems;
@@ -382,7 +448,7 @@ export function readBoundaries(path: string): ModuleBoundaries {
       throw new Error(`boundary rule for ${rule.entry} has no reason`);
     }
   }
-  for (const rule of data.published ?? []) {
+  for (const rule of [...(data.published ?? []), ...(data.declared ?? [])]) {
     if (!rule.reason?.trim()) {
       throw new Error(`boundary rule for ${rule.folder} has no reason`);
     }
@@ -437,6 +503,16 @@ export function checkGraph(
     }
     applied.push(rule.folder);
     problems.push(...checkPublished(root, workspaces, rule));
+  }
+  for (const rule of boundaries.declared ?? []) {
+    const folders = expandFolder(root, rule.folder);
+    if (folders.length === 0) {
+      skipped.push(rule.folder);
+      continue;
+    }
+    applied.push(rule.folder);
+    for (const folder of folders)
+      problems.push(...checkDeclared(root, workspaces, folder));
   }
   const files = packages.reduce(
     (count, pkg) => count + sourceFiles(join(pkg.dir, 'src')).length,

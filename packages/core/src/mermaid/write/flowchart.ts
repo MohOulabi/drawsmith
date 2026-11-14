@@ -5,7 +5,8 @@
  * label, so reading the text back gives the same order. Subgraphs follow,
  * nested as the groups are, naming their members; then the edges in
  * document order, so that `link:<n>` and `linkStyle` count them as the
- * document does; then `linkStyle`, `style` and `click` lines.
+ * document does; then `linkStyle`, `style`, `class` and `click` lines, a
+ * `class` line carrying a host's shape for its nodes.
  */
 import type {
   ArrowHead,
@@ -29,6 +30,7 @@ import {
   nodeFields,
   quoted,
 } from './common';
+import { byClass } from './host-shapes';
 
 /** Shapes written with brackets, opener and closer. */
 const BRACKETS: Partial<Record<BuiltinShape, [string, string]>> = {
@@ -115,7 +117,11 @@ const CURVES: Record<string, string> = {
   curved: 'basis',
 };
 
-export function writeFlowchart(doc: DiagramDoc, notes: Notes): string {
+export function writeFlowchart(
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+): string {
   const out = new Lines();
   const ids = new Ids(notes, isFlowId);
   const nodes = doc.nodes;
@@ -227,6 +233,8 @@ export function writeFlowchart(doc: DiagramDoc, notes: Notes): string {
       );
     else out.line(`style ${name(x.id)} ${decl.join(',')}`);
   }
+  for (const [cls, members] of byClass(classes))
+    out.line(`class ${members.map(name).join(',')} ${cls}`);
   for (const n of nodes)
     if (n.link !== undefined)
       out.line(`click ${name(n.id)} href "${escapeText(n.link)}"`);

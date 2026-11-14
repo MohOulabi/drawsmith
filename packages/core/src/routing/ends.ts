@@ -50,6 +50,22 @@ export function headRun(head: ArrowHead, stroke: number): number | undefined {
   );
 }
 
+/** The run kept at an end with no head: a corner and a little air, the
+ *  same as the router's own clearance. */
+export const BARE_RUN = 12;
+
+/** The straight run the router keeps at each end of `edge`: its head's run
+ *  at the edge's stroke, or the router's clearance at an end with no head.
+ *  A bend or segment dragged by hand never leaves an end a shorter one. */
+export function endRuns(edge: DiagramEdge): { from: number; to: number } {
+  const heads = headsOf(edge);
+  const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
+  return {
+    from: headRun(heads.from, stroke) ?? BARE_RUN,
+    to: headRun(heads.to, stroke) ?? BARE_RUN,
+  };
+}
+
 /** How wide what an end with `head` draws is, across a line of `stroke`:
  *  the head at the scale it grows to on that line, with its outline.
  *  Undefined for an end with no head, which draws only the line. */

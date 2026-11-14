@@ -10,7 +10,13 @@
 // nothing moving under reduced motion while the states still change, a
 // flowing line held in the theme's still form; an export made mid-run
 // showing the run's state as the canvas does, outside the cards and the
-// labels; and the frame bar held while a run marks a 200-step workflow.
+// labels; a step of the same kind made from an output's point, and the
+// page's own picker of step kinds where a line is dropped on empty canvas;
+// a picture of the workflow, as PNG and as SVG, matching the canvas, cards
+// and all, outside the words, the shapes drawing each kind's icon as its
+// card does; the Mermaid export listing, in English and in Arabic, what it
+// will not keep of the steps; and the frame bar held while a run marks a
+// 200-step workflow.
 // Pictures go to the folder given with --pictures (or a temporary one).
 //
 //   bun scripts/check.ts                       (from examples/workflow)
@@ -70,6 +76,7 @@ import {
   holdFrames,
 } from '../../react-vite/scripts/timing.ts';
 import { WORDS } from '../src/words.ts';
+import { KIND_GLYPHS } from '../src/workflow/glyphs.ts';
 import { planRun } from '../src/workflow/run.ts';
 import { RUN_MARKS } from '../src/workflow/states.ts';
 
@@ -723,6 +730,165 @@ try {
     );
   }
 
+  // Building a workflow from its points: a click on a step's output makes
+  // a step of the same kind there, connected to its input; a click on the
+  // middle of a side is refused by the workflow's rules, with the reason;
+  // a line dropped on empty canvas opens the page's own picker of step
+  // kinds, and one picked by keys is made and connected; Escape makes
+  // nothing.
+  for (const state of [STATES[0], STATES[2]]) {
+    console.log(`\n-- building a workflow, ${state.name}`);
+    await load(state.query);
+    const errorsBefore = browser.errors.length;
+    const PICKER = '[data-slot=node-picker]';
+    const size = { w: 216, h: 92 };
+    const flip = state.rtl ? -1 : 1;
+    await evaluate(
+      `${STORE}.load(${JSON.stringify({
+        version: 1,
+        kind: 'flowchart',
+        direction: state.rtl ? 'RL' : 'LR',
+        nodes: [
+          {
+            id: 'bt',
+            shape: 'custom:trigger',
+            label: 'Placed',
+            x: 0,
+            ...size,
+            y: 0,
+          },
+          {
+            id: 'ba',
+            shape: 'custom:action',
+            label: 'Charge',
+            x: flip * 300,
+            ...size,
+            y: 0,
+          },
+        ],
+        edges: [
+          { id: 'bta', from: 'bt', to: 'ba', fromPort: 'next', toPort: 'in' },
+        ],
+      })})`
+    );
+    await until(`${SESSION}.getGeometry()?.nodes.length === 2`, 5000);
+    await evaluate(`(() => {
+      const r = document.querySelector('svg.drawsmith-diagram').getBoundingClientRect();
+      ${SESSION}.viewport.set({ x: ${state.rtl ? 'r.width * 0.75' : 'r.width * 0.15'}, y: r.height * 0.3, zoom: 0.8 });
+    })()`);
+    await Bun.sleep(300);
+    const ids = async () => (await doc()).nodes.map(n => n.id);
+    const ids0 = await ids();
+    await click(await pointOf('ba', 'done'));
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
+      3000
+    );
+    const d1 = await doc();
+    const copy = d1.nodes.find(n => !ids0.includes(n.id));
+    const line = d1.edges.find(e => e.to === copy?.id);
+    check(
+      `${state.name}: a click on a step's output makes a step of its kind there, from that output to its input`,
+      copy?.shape === 'custom:action' &&
+        line?.from === 'ba' &&
+        line.fromPort === 'done' &&
+        line.toPort === 'in' &&
+        (await selection()).join() === copy.id,
+      JSON.stringify({ copy, line })
+    );
+    // The middle of a side is not an output: refused, with the reason.
+    const kept = JSON.stringify(await doc());
+    await click(await pointOf(copy?.id ?? '', state.rtl ? 'left' : 'right'));
+    await Bun.sleep(150);
+    check(
+      `${state.name}: a click on the middle of a side is refused by the workflow's rules, and says why`,
+      JSON.stringify(await doc()) === kept &&
+        !!(await evaluate<string | null>(
+          `${SESSION}.getConnectionRefusal()?.reason ?? null`
+        )),
+      await status()
+    );
+    // A line from the copy's other output, dropped on empty canvas.
+    const before = await ids();
+    const from = await pointOf(copy?.id ?? '', 'failed');
+    // Back towards the middle of the view, so the new step's points are
+    // on the canvas and not under a column.
+    await drag(from, { x: from.x - flip * 80, y: from.y + 220 });
+    const opened = await until(`!!document.querySelector(${js(PICKER)})`, 3000);
+    const offered = await evaluate<{
+      options: string[];
+      focused: string;
+    }>(`(() => ({
+      options: [...document.querySelectorAll('[data-slot=node-picker-option]')].map(o => o.dataset.choice),
+      focused: document.activeElement?.dataset?.choice ?? '',
+    }))()`);
+    check(
+      `${state.name}: a line dropped on empty canvas opens the page's picker of step kinds, the source's kind first`,
+      opened &&
+        offered.options.join() === 'action,condition,wait,end' &&
+        offered.focused === 'action',
+      JSON.stringify(offered)
+    );
+    if (state.name === 'light')
+      writeFileSync(
+        join(pictures, 'workflow-step-picker.png'),
+        await browser.screenshot()
+      );
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      `axe.run(document.querySelector(${js(PICKER)}), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))`
+    );
+    check(
+      `${state.name}: axe finds nothing in the step picker`,
+      violations.length === 0,
+      violations.join(', ')
+    );
+    await press(state.rtl ? KEYS.ArrowLeft : KEYS.ArrowRight);
+    await press(KEYS.Enter);
+    await until(
+      `${STORE}.getState().doc.nodes.length === ${before.length + 1}`,
+      3000
+    );
+    const d2 = await doc();
+    const made = d2.nodes.find(n => !before.includes(n.id));
+    check(
+      `${state.name}: the kind picked by keys is made at the drop point, from the output to its input`,
+      made?.shape === 'custom:condition' &&
+        d2.edges.some(
+          e =>
+            e.from === copy?.id &&
+            e.to === made.id &&
+            e.fromPort === 'failed' &&
+            e.toPort === 'in'
+        ) &&
+        !(await evaluate<boolean>(`!!document.querySelector(${js(PICKER)})`)),
+      JSON.stringify(made)
+    );
+    // Escape at the picker makes nothing. The view may still be gliding to
+    // the new step.
+    await Bun.sleep(400);
+    const still = JSON.stringify(await doc());
+    const yes = await pointOf(made?.id ?? '', 'yes');
+    await drag(yes, await emptyPoint());
+    const reopened = await until(
+      `!!document.querySelector(${js(PICKER)})`,
+      3000
+    );
+    await press(KEYS.Escape);
+    await Bun.sleep(150);
+    check(
+      `${state.name}: Escape at the step picker makes nothing`,
+      reopened &&
+        JSON.stringify(await doc()) === still &&
+        !(await evaluate<boolean>(`!!document.querySelector(${js(PICKER)})`))
+    );
+    check(
+      `${state.name}: no console errors while building a workflow`,
+      browser.errors.length === errorsBefore,
+      browser.errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
+    );
+  }
+
   // Under reduced motion nothing moves, and the states still change.
   console.log('\n-- reduced motion');
   await browser.emulateMedia({ reducedMotion: 'reduce' });
@@ -939,6 +1105,294 @@ try {
     );
   }
   await browser.emulateMedia({ reducedMotion: null });
+
+  // A picture of the workflow looks like it: each step's shape draws its
+  // kind's icon where the card draws it and its name on the card's first
+  // row, so the PNG and the SVG match the canvas, cards and all, outside
+  // the words (the canvas sets the cards' in HTML, the picture its own).
+  for (const theme of ['light', 'dark'] as const) {
+    console.log(`\n-- a picture of the workflow, ${theme}`);
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await load(theme === 'dark' ? '?theme=dark' : '');
+    if (theme === 'light') {
+      const icons = await evaluate<Record<string, string[]>>(`(() => {
+        const out = {};
+        const doc = ${STORE}.getState().doc;
+        for (const card of document.querySelectorAll('[data-card]')) {
+          const kind = doc.nodes.find(n => n.id === card.dataset.card).shape.replace('custom:', '');
+          out[kind] = [...card.querySelector('svg[data-slot=icon]').querySelectorAll('path')].map(p => p.getAttribute('d'));
+        }
+        return out;
+      })()`);
+      const want = Object.fromEntries(
+        Object.entries(KIND_GLYPHS).map(([k, g]) => [k, g.paths.map(p => p.d)])
+      );
+      check(
+        "the steps' shapes draw the icons the cards draw, path for path",
+        Object.keys(icons).length === 5 &&
+          Object.entries(icons).every(
+            ([k, d]) => JSON.stringify(d) === JSON.stringify(want[k])
+          ),
+        JSON.stringify(icons)
+      );
+    }
+    await evaluate(`${STORE}.select([])`);
+    await browser.mouse('move', { x: 2, y: 2 });
+    await evaluate(`(() => {
+      window.made = {};
+      const make = URL.createObjectURL;
+      URL.createObjectURL = function (b) {
+        if (b instanceof Blob) window.made[b.type] = b;
+        return make.call(URL, b);
+      };
+    })()`);
+    await click(await centre('[data-action=export]'));
+    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    const download = '[data-dialog=export] [data-action=export-download]';
+    const ready = `!document.querySelector('[data-slot=export-body][data-busy]') && !document.querySelector(${js(download)})?.disabled`;
+    for (const format of ['png', 'svg']) {
+      await click(await centre(`[data-format=${format}]`));
+      await Bun.sleep(100);
+      await until(ready, 30_000);
+      await click(await centre(download));
+    }
+    const caught = await until(
+      "!!window.made['image/png'] && !!window.made['image/svg+xml']",
+      30_000
+    );
+    await press(KEYS.Escape);
+    await until('!document.querySelector("[data-dialog=export]")', 3000);
+    if (caught)
+      writeFileSync(
+        join(pictures, `workflow-${theme}.png`),
+        Buffer.from(
+          await evaluate<string>(`(async () => {
+            const b = new Uint8Array(await window.made['image/png'].arrayBuffer());
+            let s = '';
+            for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+            return btoa(s);
+          })()`),
+          'base64'
+        )
+      );
+
+    // As much of the drawing round its middle as the canvas shows whole,
+    // at twice the pixels (WebKit's view is zoomed to 2 instead).
+    const SLACK = 2;
+    const zoom = ENGINE === 'chrome' ? 1 : 2;
+    const room = await evaluate<{ w: number; h: number }>(
+      `(() => { const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect(); return { w: Math.floor(r.width / ${zoom}) - 24, h: Math.floor(r.height / ${zoom}) - 24 }; })()`
+    );
+    const region = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      vx: number;
+      vy: number;
+    }>(`(() => {
+      const vb = ${SESSION}.getScene().viewBox;
+      const w = Math.min(vb.w - 8, ${room.w}), h = Math.min(vb.h - 8, ${room.h});
+      const x = Math.floor(vb.x + vb.w / 2 - w / 2), y = Math.floor(vb.y + vb.h / 2 - h / 2);
+      return { x, y, w, h, vx: vb.x, vy: vb.y };
+    })()`);
+    if (zoom === 1)
+      await browser.setScreen({
+        width: WIDTH,
+        height: HEIGHT,
+        scale: 2,
+        mobile: false,
+      });
+    await Bun.sleep(100);
+    const stage = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>(
+      "(() => { const r = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()"
+    );
+    const box = {
+      x: region.x - SLACK,
+      y: region.y - SLACK,
+      w: region.w + 2 * SLACK,
+      h: region.h + 2 * SLACK,
+    };
+    await evaluate(`(() => {
+      const ed = ${SESSION};
+      ed.viewport.set({ x: 0, y: 0, zoom: ${zoom} });
+      const at = ed.viewport.toClient(${box.x}, ${box.y});
+      const want = { x: Math.round(${stage.x + stage.w / 2 - (box.w * zoom) / 2}), y: Math.round(${stage.y + stage.h / 2 - (box.h * zoom) / 2}) };
+      ed.viewport.panBy(want.x - at.x, want.y - at.y);
+    })()`);
+    await evaluate(
+      'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'
+    );
+    await Bun.sleep(300);
+    const at = await evaluate<Point>(
+      `(() => { const p = ${SESSION}.viewport.toClient(${box.x}, ${box.y}); return { x: p.x, y: p.y }; })()`
+    );
+    const shot = await browser.screenshot(
+      { x: at.x, y: at.y, width: box.w * zoom, height: box.h * zoom },
+      1
+    );
+    // The words, left out: those the canvas draws (the cards' and any in
+    // the drawing) and those the picture draws (the steps' names), in the
+    // screenshot's pixels, with room for a glyph past its box.
+    const words = await evaluate<number[][]>(`(async () => {
+      const f = ${2 / zoom};
+      const pad = (r, p) => [(r.left - ${at.x}) * f - p, (r.top - ${at.y}) * f - p, (r.right - ${at.x}) * f + p, (r.bottom - ${at.y}) * f + p];
+      const canvas = document.querySelector('[data-editor-region=canvas]');
+      const out = [...canvas.querySelectorAll('svg.drawsmith-diagram text')].map(e => pad(e.getBoundingClientRect(), 6));
+      // Each step's name, where the picture sets it on the card's first
+      // row, past the icon: an image draws an SVG's words in a face of
+      // its own, so they may run wider than the page sets them.
+      for (const n of ${SESSION}.getGeometry().nodes) {
+        const a = ${SESSION}.viewport.toClient(n.x + 30, n.y + 2);
+        const b = ${SESSION}.viewport.toClient(n.x + n.w - 8, n.y + 38);
+        out.push(pad({ left: a.x, top: a.y, right: b.x, bottom: b.y }, 0));
+      }
+      // The editor's controls over the canvas (the minimap and the zoom
+      // control), which cover the drawing where a small view puts them.
+      for (const e of document.querySelectorAll('[data-slot=minimap], [data-slot=zoom-control]'))
+        out.push(pad(e.getBoundingClientRect(), 4));
+      const walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        if (!t.parentElement?.closest('[data-card]') || !t.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        for (const r of range.getClientRects()) out.push(pad(r, 6));
+      }
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden';
+      host.innerHTML = await window.made['image/svg+xml'].text();
+      document.body.append(host);
+      for (const t of host.querySelectorAll('text')) {
+        const b = t.getBBox();
+        out.push([(b.x - ${box.x}) * 2 - 6, (b.y - ${box.y}) * 2 - 6, (b.x + b.width - ${box.x}) * 2 + 6, (b.y + b.height - ${box.y}) * 2 + 6]);
+      }
+      host.remove();
+      return out.filter(b => b[2] > 0 && b[3] > 0);
+    })()`);
+    await browser.setScreen({
+      width: WIDTH,
+      height: HEIGHT,
+      scale: 1,
+      mobile: false,
+    });
+    await pngIntoPage(evaluate, 'shotPixels', shot);
+    const crop = {
+      x: region.x - region.vx,
+      y: region.y - region.vy,
+      w: region.w,
+      h: region.h,
+    };
+    // The PNG, cut to the region at its own two pixels a unit.
+    await evaluate(`(async () => {
+      const bitmap = await createImageBitmap(window.made['image/png']);
+      const c = new OffscreenCanvas(${Math.round(crop.w * 2)}, ${Math.round(crop.h * 2)});
+      c.getContext('2d').drawImage(bitmap, -${crop.x * 2}, -${crop.y * 2});
+      window.pngPixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    })()`);
+    await svgIntoPage(
+      evaluate,
+      'svgPixels',
+      "window.made['image/svg+xml'].text()",
+      crop,
+      2
+    );
+    writeFileSync(join(pictures, `workflow-canvas-${theme}.png`), shot);
+    writeFileSync(
+      join(pictures, `workflow-picture-${theme}.png`),
+      await pageImagePng(evaluate, 'pngPixels')
+    );
+    for (const [what, pixels] of [
+      ['PNG', 'pngPixels'],
+      ['SVG', 'svgPixels'],
+    ] as const) {
+      const compared = await comparePictures(
+        evaluate,
+        pixels,
+        'shotPixels',
+        words,
+        2 * SLACK
+      );
+      check(
+        `${theme}: the workflow's ${what} matches the canvas, cards and all, outside the words: drawn pixels within ${PICTURE_MEAN}/255 on average, ${PICTURE_SHARE}% or fewer off by more than ${PICTURE_CHANNEL}/255`,
+        caught && compared.ok,
+        describeCompared(compared)
+      );
+    }
+    check(
+      `${theme}: no console errors while exporting the picture`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // The Mermaid export lists, before the download, what it will not keep
+  // of the steps, in the page's words.
+  for (const lang of ['en', 'ar'] as const) {
+    console.log(`\n-- Mermaid, ${lang}`);
+    await load(lang === 'ar' ? '?lang=ar' : '');
+    await click(await centre('[data-action=export]'));
+    await until('!!document.querySelector("[data-dialog=export]")', 3000);
+    await click(await centre('[data-format=mermaid]'));
+    await until(
+      "!!document.querySelector('[data-dialog=export] [data-slot=export-text]')?.value",
+      30_000
+    );
+    const lost = await evaluate<{ grade: string; items: string[] }>(`(() => {
+      const list = document.querySelector('[data-dialog=export] [data-slot=export-warnings]');
+      return { grade: list?.dataset.grade ?? '', items: [...(list?.querySelectorAll('li') ?? [])].map(li => li.textContent.trim()) };
+    })()`);
+    const text = await evaluate<string>(
+      "document.querySelector('[data-dialog=export] [data-slot=export-text]').value"
+    );
+    writeFileSync(
+      join(pictures, `workflow-mermaid-${lang}.png`),
+      await browser.screenshot()
+    );
+    await press(KEYS.Escape);
+    const w = WORDS[lang];
+    // One line for each kind of loss over all five kinds of step: the six
+    // steps drawn as plain shapes, named by kind and grouped by the
+    // built-in each becomes, then six whose settings and six whose
+    // connection points go; the writer's other warnings follow.
+    const k = w.kinds;
+    const said =
+      lang === 'en'
+        ? [
+            new RegExp(
+              `^6 nodes are drawn as plain shapes: ${k.trigger} and ${k.end} as [^,]+, ${k.condition} as [^,]+, ${k.action} and ${k.wait} as [^,]+\\.$`
+            ),
+            /^Settings on 6 nodes are not carried\.$/,
+            /^Lines at 6 nodes lose their connection points and end on the nearest side\.$/,
+          ]
+        : [
+            new RegExp(
+              `^تُرسم \\S+ عقد أشكالًا بسيطة: ${k.trigger} و${k.end} على هيئة [^،]+، ${k.condition} على هيئة [^،]+، ${k.action} و${k.wait} على هيئة [^.]+\\.$`
+            ),
+            /^لا تُحفظ إعدادات \S+ عقد\.$/,
+            /^تفقد الخطوط عند \S+ عقد نقاط وصلها، فتنتهي عند أقرب جانب\.$/,
+          ];
+    check(
+      `${lang}: the Mermaid export lists, before the download, one line for each kind of loss over all the steps (drawn as plain shapes, settings, connection points), and carries each kind as a class`,
+      lost.grade === 'nearest' &&
+        said.every((re, i) => re.test(lost.items[i] ?? '')) &&
+        !lost.items
+          .slice(3)
+          .some(i => /node|عقد/.test(i) && !/first on/.test(i)) &&
+        text.includes('drawsmith-custom-condition') &&
+        /\n {2}stock\{/.test(text),
+      `${JSON.stringify(lost.items.slice(0, 4))}; ${JSON.stringify(text.slice(0, 120))}`
+    );
+  }
 
   // The frame bar while a run marks 200 steps, 20 running side by side.
   console.log('\n-- 200 steps');

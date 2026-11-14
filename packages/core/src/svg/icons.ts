@@ -61,9 +61,25 @@ export interface IconSet {
    *  though every name the set has is still drawn. */
   names?(): readonly string[];
   /** The sets this one was combined from, in order, so a picker can list
-   *  them apart (`combineIcons` in `@drawsmith/react/edit` sets it).
-   *  Drawing reads only `has` and `get`. */
+   *  them apart (`combineIcons` sets it). Drawing reads only `has` and
+   *  `get`. */
   readonly sets?: readonly IconSet[] | undefined;
+}
+
+/**
+ * Several icon sets as one, the first that has a name winning, so a host's
+ * icons and the built-ins can be used together: what `measure`,
+ * `<Diagram>`, `Canvas` and `EditorRoot` take as `icons`. The sets are kept
+ * on it as `sets`, so a picker (`useIcons`) lists them apart.
+ */
+export function combineIcons(sets: readonly IconSet[]): IconSet {
+  const find = (name: string): IconSet | undefined =>
+    sets.find(s => s.has(name));
+  return {
+    has: name => find(name) !== undefined,
+    get: name => find(name)?.get(name),
+    sets,
+  };
 }
 
 /** Most paths one glyph may have. */

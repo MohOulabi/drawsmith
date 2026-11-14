@@ -8,7 +8,13 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { DEFAULT_THEME } from '../theme/theme';
-import { drawsIcon, glyphFor, type IconGlyph } from './icons';
+import {
+  combineIcons,
+  drawsIcon,
+  glyphFor,
+  type IconGlyph,
+  type IconSet,
+} from './icons';
 import { measure } from './measure/measure';
 import { samples } from './test-docs';
 import { fitProblems } from './test-fits';
@@ -16,6 +22,7 @@ import {
   BOX_GLYPH,
   EVERY_ICON,
   PERSON_GLYPH,
+  RING_GLYPH,
   testSet,
   VENDOR_GLYPH,
 } from './test-icons';
@@ -24,6 +31,23 @@ import { drawDoc, MEASURER, SHAPES } from './test-setup';
 function doc(nodes: DiagramDoc['nodes']): DiagramDoc {
   return { version: 1, nodes, edges: [] };
 }
+
+describe('combineIcons', () => {
+  it('tries each set in turn, the first that has a name winning', () => {
+    const one = (glyphs: Record<string, IconGlyph>): IconSet => ({
+      has: name => Object.hasOwn(glyphs, name),
+      get: name => (Object.hasOwn(glyphs, name) ? glyphs[name] : undefined),
+    });
+    const a = one({ server: BOX_GLYPH });
+    const b = one({ server: RING_GLYPH, user: PERSON_GLYPH });
+    const both = combineIcons([a, b]);
+    expect(both.get('server')).toBe(BOX_GLYPH);
+    expect(both.get('user')).toBe(PERSON_GLYPH);
+    expect(both.has('cloud')).toBe(false);
+    expect(both.get('cloud')).toBeUndefined();
+    expect(both.sets).toEqual([a, b]);
+  });
+});
 
 describe('icon sets', () => {
   it('refuses glyphs that cannot be drawn safely', () => {

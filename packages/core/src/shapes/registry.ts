@@ -81,6 +81,11 @@ export function shapeDefinitionProblem(
     return 'radius must be true or false';
   if (d.category !== undefined && typeof d.category !== 'string')
     return 'category must be a string';
+  if (
+    d.standIn !== undefined &&
+    !(BUILTIN_SHAPES as readonly unknown[]).includes(d.standIn)
+  )
+    return `standIn ${JSON.stringify(d.standIn)} is not a built-in shape`;
   const { w, h } = d.size as ShapeSize;
   const node: DiagramNode = {
     id: 'probe',

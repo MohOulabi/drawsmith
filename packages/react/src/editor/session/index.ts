@@ -1,3 +1,4 @@
+export type { NewNodeRequest } from './connected';
 export type { ConnectionRefusal } from './connection-refusal';
 export type { EditorExtension, ExtensionContext } from './extension';
 export type { FieldEvent, FieldReply, TextField } from './field';

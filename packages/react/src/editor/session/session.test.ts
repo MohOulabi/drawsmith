@@ -438,6 +438,8 @@ function sizeOf(store: DiagramStore, id: string) {
 
 describe('resizing', () => {
   it('shows eight handles round one selected node, and none otherwise', async () => {
+    // Several selected have one box of handles round them all, which the
+    // gesture beside this one tests.
     const { store, editor } = await open();
     store.select(['a']);
     expect(
@@ -446,8 +448,10 @@ describe('resizing', () => {
         .handles.map(h => h.handle)
         .sort()
     ).toEqual(['e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w'].sort());
-    store.select(['a', 'b']);
-    expect(editor.getOverlay().handles).toEqual([]);
+    store.select(['a', 'ab']);
+    // Lines selected with one node leave it its own handles.
+    expect(editor.getOverlay().handles.length).toBe(8);
+    expect(editor.getOverlay().resizeBox).toBeNull();
     store.select(['lock']);
     expect(editor.getOverlay().handles).toEqual([]);
     store.select(['ab']);

@@ -238,7 +238,7 @@ describe('a seeded sequence', () => {
             { messageType: 'async' },
           ] as const),
         }),
-      () => store.run(C.moveBy, { by: point(), waypoints: 'drop' }),
+      () => store.run(C.moveBy, { by: point() }),
       () =>
         store.run(C.resize, { id: id(), box: { ...point(), w: 50, h: 40 } }),
       () => store.run(C.setWaypoints, { id: id(), waypoints: [point()] }),

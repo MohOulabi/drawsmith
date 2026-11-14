@@ -157,6 +157,23 @@ interface ExportModule {
   ): { units: { w: number; h: number }; pixels: { w: number; h: number } };
   fitsLimits(box: Box, scale: number, exporter: Limits): boolean;
   largestFittingScale(box: Box, exporter: Limits): number | null;
+  mermaidLosses(
+    warnings: readonly unknown[],
+    words: unknown,
+    shapeName: (name: string) => string
+  ): string[];
+  defaultExporters(
+    words: unknown,
+    shapeName?: (name: string) => string
+  ): {
+    id: string;
+    grade?: string;
+    create(context: unknown): Promise<unknown> | unknown;
+  }[];
+}
+interface LabelsModule {
+  EDITOR_LABELS: unknown;
+  EDITOR_LABELS_AR: unknown;
 }
 
 describe("the export dialog's choices", () => {
@@ -224,6 +241,137 @@ describe("the export dialog's choices", () => {
     expect(largestFittingScale({ ...box, w: 9000 }, png)).toBe(1);
     expect(largestFittingScale({ ...box, w: 17_000 }, png)).toBeNull();
     expect(largestFittingScale(box, {})).toBe(3);
+  });
+});
+
+describe("the export dialog's Mermaid", () => {
+  const doc = {
+    version: 1,
+    nodes: [
+      { id: 'a', label: 'A', shape: 'custom:step', meta: { s: 1 } },
+      { id: 'b', label: 'B', shape: 'custom:step', meta: { s: 2 } },
+      { id: 'c', label: 'C', shape: 'custom:step' },
+      { id: 'd', label: 'D' },
+    ],
+    edges: [{ id: 'link:0', from: 'a', to: 'd' }],
+  };
+  const shapes = [
+    {
+      name: 'custom:step',
+      size: { w: 100, h: 50 },
+      outline: (w: number, h: number) => `M0 0H${w}V${h}H0Z`,
+      standIn: 'round',
+    },
+  ];
+  const context = {
+    doc,
+    session: null,
+    scene: null,
+    colorMode: 'light',
+    background: true,
+    scale: 1,
+    shapes,
+  };
+  const names: Record<string, string> = {
+    'custom:step': 'Step',
+    round: 'Rounded rectangle',
+  };
+
+  it('says each grade: JSON and SVG keep everything, Mermaid the nearest it has', async () => {
+    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
+    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
+    expect(defaultExporters(EDITOR_LABELS).map(e => [e.id, e.grade])).toEqual([
+      ['json', 'whole'],
+      ['mermaid', 'nearest'],
+      ['svg', 'whole'],
+    ]);
+  });
+
+  it("lists what a host shape loses in the dialog's words, from the writer's own warnings", async () => {
+    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
+    const { EDITOR_LABELS, EDITOR_LABELS_AR } =
+      await load<LabelsModule>('labels.tsx');
+    const mermaid = (words: unknown) =>
+      defaultExporters(words, n => names[n] ?? n).find(
+        e => e.id === 'mermaid'
+      ) as {
+        create(c: unknown): Promise<{ content: string; warnings: string[] }>;
+      };
+    const en = await mermaid(EDITOR_LABELS).create(context);
+    expect(en.content).toContain('  a(A)');
+    expect(en.content).toContain('class a,b,c drawsmith-custom-step');
+    expect(en.warnings).toEqual([
+      '3 nodes are drawn as plain shapes: Step as Rounded rectangle.',
+      'Settings on 2 nodes are not carried.',
+    ]);
+    const ar = await mermaid(EDITOR_LABELS_AR).create(context);
+    expect(ar.warnings).toEqual([
+      `تُرسم ${(3).toLocaleString('ar')} عقد أشكالًا بسيطة: Step على هيئة Rounded rectangle.`,
+      'لا تُحفظ إعدادات عقدتين.',
+    ]);
+  });
+
+  it('gathers many shapes into one line per kind of loss, naming them while they are few', async () => {
+    const { mermaidLosses } = await load<ExportModule>('export-dialog.tsx');
+    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
+    const loss = (shape: string, standIn: string, n: number, named = true) => ({
+      code: 'stand-in',
+      message: '',
+      hostShape: {
+        shape,
+        standIn,
+        nodes: Array.from({ length: n }, (_, i) => `${shape}${i}`),
+        settings: [`${shape}0`],
+        ports: n > 1 ? [`${shape}1`] : [],
+        named,
+      },
+    });
+    const name = (s: string) => s.replace('custom:', '');
+    expect(
+      mermaidLosses(
+        [
+          loss('custom:Trigger', 'stadium', 1),
+          loss('custom:Condition', 'diamond', 1),
+          loss('custom:Action', 'rect', 2),
+          loss('custom:Wait', 'rect', 1),
+          loss('custom:End', 'stadium', 2),
+          { code: 'dropped', message: 'A position was left out.' },
+        ],
+        EDITOR_LABELS,
+        name
+      )
+    ).toEqual([
+      '7 nodes are drawn as plain shapes: Trigger and End as stadium, Condition as diamond, Action and Wait as rect.',
+      'Settings on 5 nodes are not carried.',
+      'Lines at 2 nodes lose their connection points and end on the nearest side.',
+      'A position was left out.',
+    ]);
+    const many = ['a', 'b', 'c', 'd'].map(s =>
+      loss(`custom:${s}`, s, 1, false)
+    );
+    expect(mermaidLosses(many, EDITOR_LABELS, name)).toEqual([
+      '4 nodes of 4 shapes are drawn as plain shapes.',
+      'Settings on 4 nodes are not carried.',
+      'This format cannot name the shapes of 4 nodes, so they read back as plain shapes.',
+    ]);
+  });
+
+  it('lists nothing for a diagram that loses nothing', async () => {
+    const { defaultExporters } = await load<ExportModule>('export-dialog.tsx');
+    const { EDITOR_LABELS } = await load<LabelsModule>('labels.tsx');
+    const mermaid = defaultExporters(EDITOR_LABELS).find(
+      e => e.id === 'mermaid'
+    ) as { create(c: unknown): Promise<{ warnings: string[] }> };
+    const plain = await mermaid.create({
+      ...context,
+      doc: {
+        version: 1,
+        kind: 'flowchart',
+        nodes: [{ id: 'd', label: 'D' }],
+        edges: [],
+      },
+    });
+    expect(plain.warnings).toEqual([]);
   });
 });
 

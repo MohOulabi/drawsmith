@@ -32,6 +32,9 @@
    keeps its centre when that spot is still on its line or just beside it
    and free for its size. When it is not, the free spot nearest that
    centre is taken, from all the spots above, before anything less free.
+   A label whose line was routed again because something moved keeps its
+   centre while that spot is on the line itself and free, and otherwise
+   takes the free spot on the line nearest it.
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
@@ -68,6 +71,10 @@ export interface MiddleLabel {
   /** The centre the label had, to keep while it is on or just beside the
    *  line and free for this size. */
   keep?: Point;
+  /** Keep the centre only while it is on the line itself, and when it is
+   *  not, take the free spot on the line nearest it; else the centre is
+   *  kept just beside the line too, and any spot may be the nearest. */
+  keepOnLine?: boolean;
 }
 
 /** Room kept between a label and anything it must not touch. */
@@ -366,7 +373,9 @@ export function placeMiddleLabels(
     const { on, off, close } = spots(path.points, label);
     const beside = () => close.find(c => free(centerd(c, label.size), true));
     const pick =
-      (label.keep ? kept(label.keep, [...on, ...close, ...off]) : undefined) ??
+      (label.keep
+        ? kept(label.keep, label.keepOnLine ? on : [...on, ...close, ...off])
+        : undefined) ??
       on.find(c => free(centerd(c, label.size), true)) ??
       // Just beside the line, hiding no other edge, reads as this edge's
       // better than on it over another edge's line.
@@ -397,9 +406,33 @@ export function placeMiddleLabels(
           return true;
       return false;
     }
+    /** Whether a centre at `c` lies on the line itself, within half a
+     *  unit. */
+    function onIt(c: Point): boolean {
+      const pts = (path as EdgePath).points;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i] as Point;
+        const b = pts[i + 1] as Point;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = dx * dx + dy * dy;
+        const t =
+          len === 0
+            ? 0
+            : Math.max(
+                0,
+                Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / len)
+              );
+        const ex = c.x - a.x - t * dx;
+        const ey = c.y - a.y - t * dy;
+        if (ex * ex + ey * ey <= 0.25) return true;
+      }
+      return false;
+    }
     function kept(at: Point, all: readonly Point[]): Point | undefined {
       const clear = (c: Point) => free(centerd(c, label.size), true);
-      if (touches(at) && clear(at)) return at;
+      const stays = label.keepOnLine ? onIt(at) : touches(at);
+      if (stays && clear(at)) return at;
       let best: Point | undefined;
       let far = Number.POSITIVE_INFINITY;
       for (const c of all) {
@@ -437,6 +470,11 @@ export interface LabelPlan {
   /** Centres to keep, by edge id, for labels placed again on a line that
    *  stayed: each is kept while it is free for the label's new size. */
   keep?: ReadonlyMap<Id, Point>;
+  /** Of `keep`, the labels kept only while their centre is on their line
+   *  itself, which otherwise take the free spot on it nearest that centre:
+   *  those of lines routed again because something moved, which stay on
+   *  their lines. */
+  keepOnLine?: ReadonlySet<Id>;
 }
 
 /** Places the middle label of every edge in `plan` that has one, on
@@ -472,6 +510,7 @@ export function placeLabels(
       nearStart: branch,
       ...(slots ? { slots } : {}),
       ...(keep ? { keep } : {}),
+      ...(keep && plan.keepOnLine?.has(e.id) ? { keepOnLine: true } : {}),
     });
   }
   if (list.length === 0) return;

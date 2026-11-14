@@ -908,6 +908,26 @@
       ]
     },
     {
+      "name": "node-picker",
+      "type": "registry:component",
+      "title": "Node picker",
+      "description": "What to make where a new line is dropped on empty canvas: the rail's shapes, or a host's own choices, at the drop point, chosen by click or by keys.",
+      "dependencies": ["@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/node-picker.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/popover",
+        "@lineweight/tool-rail",
+        "@lineweight/utils"
+      ]
+    },
+    {
       "name": "command-palette",
       "type": "registry:component",
       "title": "Command palette",
@@ -1096,6 +1116,7 @@
         "@lineweight/icons",
         "@lineweight/import-dialog",
         "@lineweight/lineweight-theme",
+        "@lineweight/node-picker",
         "@lineweight/portal-container",
         "@lineweight/tool-rail",
         "@lineweight/tooltip",

@@ -25,6 +25,15 @@
 // side or port (`fromPort`, `toPort`); a press or a drop on a node's body
 // records none, so routing chooses.
 //
+// A click on a connection point (a press let go within the drag
+// threshold; a tap for a finger) adds a copy of the node on that side,
+// connected to it (`GestureContext.addConnected`), and while the pointer
+// is on a point a ghost shows where that copy would go. A second press of
+// a double click makes nothing more and opens the new node's field again.
+// A new line dropped on empty canvas asks a host what to make there
+// (`GestureContext.requestNode`), when one listens; until it answers the
+// line stays drawn to the drop point.
+//
 // With `abilities.connect` off nothing here is shown or started. With the
 // store's `canConnect`, each target in reach is asked about at most once a
 // frame: only the points it allows are shown and snapped to; a body it
@@ -52,9 +61,11 @@ import {
 } from '@drawsmith/core/edit';
 import { backdropIds } from '@drawsmith/core/svg';
 import { type SnapPort, snapPort } from '../../../snap';
+import type { NewNodeRequest } from '../connected';
 import type {
   ConnectOverlay,
   EndHandle,
+  Ghost,
   PortHandle,
   RefusedNode,
 } from '../overlay';
@@ -85,6 +96,12 @@ const STUB = 16;
 /** Above this many drawn edges the preview is a plain line, as the
  *  session's routing stops there too. */
 const PLAIN_ABOVE = 300;
+/** A second press on the same point this soon after a click that made a
+ *  node is the rest of a double click, in milliseconds. */
+const AGAIN_MS = 500;
+/** How far apart on screen two presses of a double click may be, in
+ *  pixels. */
+const AGAIN_SLOP = 6;
 
 /** Whether a tool draws edges from a node's body. */
 export function isConnectTool(tool: string): boolean {
@@ -346,6 +363,31 @@ export const createConnect: GestureFactory = ctx => {
   } | null = null;
   let handles: ConnectOverlay | null = null;
   let handlesKey = '';
+  /** The point under the pointer while nothing is pressed. */
+  let hoverPort: { id: Id; port: string } | null = null;
+  /** The last click that made a node: where on screen, when, and the
+   *  node. */
+  let clicked: { client: Point; time: number; made: Id } | null = null;
+  /** Whether a press at `client` is the rest of a double click on the
+   *  point that just made a node: soon after it, and where it was (the new
+   *  node's facing point may be drawn there now). */
+  const again = (client: Point): boolean =>
+    clicked !== null &&
+    clock() - clicked.time < AGAIN_MS &&
+    Math.abs(client.x - clicked.client.x) <= AGAIN_SLOP &&
+    Math.abs(client.y - clicked.client.y) <= AGAIN_SLOP;
+  /** A press that is the second of a double click: its release does
+   *  nothing. */
+  let swallowing = false;
+  /** A drop on empty canvas a host is asked about: the line stays drawn
+   *  until it answers. */
+  let asking: {
+    request: NewNodeRequest;
+    preview: readonly Point[];
+    head: boolean;
+  } | null = null;
+  const clock = (): number =>
+    ctx.element.ownerDocument.defaultView?.performance.now() ?? 0;
 
   const doc = (): DiagramDoc => ctx.store.getState().doc;
 
@@ -672,6 +714,16 @@ export const createConnect: GestureFactory = ctx => {
       settling = null;
     }
     if (!picture?.editable) return null;
+    if (asking)
+      return {
+        ports: [],
+        ends: [],
+        preview: asking.preview,
+        target: null,
+        side: null,
+        head: asking.head,
+        refused: null,
+      };
     if (run?.started) {
       const r = run;
       const ports: PortHandle[] = (r.allowed ?? placesOf(r.shown)).map(p => ({
@@ -680,6 +732,7 @@ export const createConnect: GestureFactory = ctx => {
         x: p.x,
         y: p.y,
         active: r.drop?.id === p.id && r.drop.port === p.port,
+        hovered: false,
       }));
       const box =
         r.drop && r.drop.port === undefined ? picture.node(r.drop.id) : null;
@@ -700,6 +753,7 @@ export const createConnect: GestureFactory = ctx => {
       x: p.x,
       y: p.y,
       active: false,
+      hovered: hoverPort?.id === p.id && hoverPort.port === p.port,
     }));
     const st = ctx.store.getState();
     const e = endsNow(picture, st.doc, st.selection);
@@ -793,7 +847,7 @@ export const createConnect: GestureFactory = ctx => {
     ctx.changed();
   }
 
-  function finish(r: Run): void {
+  function finish(r: Run, client: Point): void {
     const picture = ctx.picture();
     let action: DropAction = { type: 'none' };
     if (r.kind === 'new')
@@ -844,6 +898,29 @@ export const createConnect: GestureFactory = ctx => {
     }
     if (changed && picture && preview && ctx.picture() === picture)
       settling = { picture, preview, head };
+    // A new line let go over empty canvas: a host may say what to make
+    // there.
+    if (
+      action.type === 'none' &&
+      r.kind === 'new' &&
+      r.left &&
+      !r.refused &&
+      ctx.targetAt(r.at).kind === 'empty'
+    ) {
+      const line = previewOf(r);
+      const request = ctx.requestNode(
+        {
+          client,
+          at: r.at,
+          from: { id: r.fixed, port: r.fixedPort },
+        },
+        () => {
+          asking = null;
+          ctx.changed();
+        }
+      );
+      if (request) asking = { request, preview: line, head };
+    }
     ctx.changed();
   }
 
@@ -873,6 +950,12 @@ export const createConnect: GestureFactory = ctx => {
       const t = input.target;
       const tool = input.tool;
       if (tool !== 'select' && !isConnectTool(tool)) return false;
+      // The second press of a double click on a point that just made a
+      // node.
+      if (again(input.client)) {
+        swallowing = true;
+        return true;
+      }
       const picture = ctx.picture();
       const d = doc();
       if (t.kind === 'end') {
@@ -898,6 +981,7 @@ export const createConnect: GestureFactory = ctx => {
       }
       if (t.kind === 'port') {
         if (!can(picture, d, t.id)) return false;
+
         startRun(
           { kind: 'new', fixed: t.id, fixedPort: t.port, at: input.at },
           input.mod
@@ -928,23 +1012,53 @@ export const createConnect: GestureFactory = ctx => {
       if (run?.pending) update(run);
     },
     end(input, moved) {
+      if (swallowing) {
+        swallowing = false;
+        return;
+      }
       const r = run;
       if (!r) return;
       if (!moved || !r.started) {
         run = null;
+        // A click on a point: a connected copy on that side.
+        if (r.kind === 'new' && r.fixedPort !== undefined) {
+          const port = r.fixedPort;
+          hoverPort = null;
+          const made = ctx.addConnected({ from: r.fixed, port });
+          if (made !== null) {
+            clicked = { client: input.client, time: clock(), made };
+            if (ctx.tool() === CONNECT_TOOL) ctx.setTool('select');
+          }
+        }
         ctx.changed();
         return;
       }
       r.at = input.at;
       update(r);
-      finish(r);
+      finish(r, input.client);
+    },
+    doubleClick(input) {
+      // The second click of a double click on a point that made a node:
+      // nothing more, and not the canvas's own double click; the field
+      // the second press closed opens again.
+      const c = clicked;
+      if (!c || !again(input.client)) return false;
+      clicked = null;
+      ctx.openField(c.made);
+      return true;
     },
     cancel() {
+      swallowing = false;
       if (!run) return;
       run = null;
       ctx.changed();
     },
     key(e, down) {
+      if (asking && down && e.key === 'Escape') {
+        e.preventDefault();
+        asking.request.cancel();
+        return true;
+      }
       if (run && (e.key === 'Meta' || e.key === 'Control')) {
         // Snapping to points off or on again where the pointer is.
         run.exact = down;
@@ -959,6 +1073,14 @@ export const createConnect: GestureFactory = ctx => {
       return true;
     },
     hover(at, target) {
+      const onPort =
+        at && target?.kind === 'port'
+          ? { id: target.id, port: target.port }
+          : null;
+      if (onPort?.id !== hoverPort?.id || onPort?.port !== hoverPort?.port) {
+        hoverPort = onPort;
+        ctx.changed();
+      }
       let next: Id | null = null;
       if (at && target) {
         const d = doc();
@@ -984,7 +1106,17 @@ export const createConnect: GestureFactory = ctx => {
         handlesKey = key;
         handles = next;
       }
-      return handles ? { connect: handles } : null;
+      // Where a click on the point under the pointer would put its node.
+      const hp = hoverPort;
+      const ghost: Ghost | null =
+        hp && !run && !asking && handles?.ports.some(p => p.hovered)
+          ? ctx.connectedGhost(hp.id, hp.port)
+          : null;
+      if (!handles && !ghost) return null;
+      return {
+        ...(handles ? { connect: handles } : {}),
+        ...(ghost ? { ghost } : {}),
+      };
     },
     cursor(t) {
       if (run) return 'crosshair';

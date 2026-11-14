@@ -18,6 +18,8 @@ export interface Context {
  * What a host calling `run` from code may give beyond the command line:
  * the drawing's options (see `DrawingOptions`), which `render` and
  * `layout` draw and lay out with (a `--theme` file wins over `theme`),
+ * and whose `shapes` give `convert --to mermaid` each host shape's
+ * stand-in,
  * the marks `render` draws (see `MarkOptions`; a `--marks` file wins over
  * `marks`), and
  * the host's own rules, which `check` runs over every input it reads,

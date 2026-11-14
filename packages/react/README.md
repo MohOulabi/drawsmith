@@ -69,6 +69,38 @@ function Duplicate() {
 
 The complete editor (a document bar, a tool rail with the shape palette, an inspector, an element list, a history list, a context menu, a minimap, a zoom control, a command palette, and import and export dialogs) is built only from those hooks, in Lineweight, the design system kept in the repository's `registry/` as a shadcn registry. A host copies it with the shadcn command line and owns it from then on; see `registry/README.md`.
 
+### One undo step for a drag
+
+A control that changes the document many times in a row, a slider dragged or a number stepped by its arrow keys, should be undone at once. `useUndoStep()` gives the control a function that runs each change at once, so the picture follows, and joins every change after the first to the step the first made:
+
+```tsx
+import { useStyle, useUndoStep } from '@drawsmith/react/edit';
+
+function WidthSlider() {
+  const { setStyle } = useStyle();
+  const step = useUndoStep();
+  // A press or leaving the slider starts a new step.
+  const going = useRef(false);
+  const stop = () => {
+    going.current = false;
+  };
+  return (
+    <input
+      type='range' min={1} max={10}
+      onPointerDown={stop}
+      onBlur={stop}
+      onChange={e => {
+        const width = e.target.valueAsNumber;
+        step(going.current, options => setStyle({ strokeWidth: width }, options));
+        going.current = true;
+      }}
+    />
+  );
+}
+```
+
+Pass `continued` false for the first change of a drag or a run of keys and true for the rest, and hand the options on to `setStyle`, to `useRunCommand().run` or to `store.run`. A change made while something else has changed the document since (an undo, another control) starts a step of its own, and each control keeps its own run.
+
 ### The pointer with the keys held
 
 What a modifier does while a pointer drags, as people know it from Figma, draw.io and tldraw. Cmd is Control off Apple platforms; a finger has none of them.

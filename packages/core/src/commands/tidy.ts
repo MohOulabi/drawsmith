@@ -7,6 +7,7 @@
    locked frames, keep their places. Sequence diagrams and mind maps are
    placed by their own layouts, so there is nothing to tidy in them. */
 
+import { keptBends, type MovedBox } from '../geometry/bends';
 import type { Rect, Size } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
@@ -38,8 +39,8 @@ export interface TidyArgs {
 export interface TidySelectionArgs extends TidyArgs, TargetArgs {}
 
 /** Whether a document's own layout places its nodes: a sequence diagram
- *  or a mind map, which have nothing to tidy. */
-function placedByLayout(doc: DiagramDoc): boolean {
+ *  or a mind map, which have nothing to tidy or resize together. */
+export function placedByLayout(doc: DiagramDoc): boolean {
   return (
     doc.kind === 'sequence' ||
     doc.layout === 'radial' ||
@@ -171,8 +172,9 @@ function sceneOf(
 
 type Shift = Point | 'changed' | null;
 
-/** The ops that put each box where `after` says and carry or drop the
- *  bends of the edges at what moved. */
+/** The ops that put each box where `after` says, carry the bends of the
+ *  edges whose ends moved together and drop those a line with one end
+ *  moved would now turn back at. */
 function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
   const { doc } = ctx;
   const ops: Op[] = [];
@@ -225,6 +227,16 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
       ? 'changed'
       : null;
   };
+  // Each box that changed, before and after, for the bends of lines with
+  // one end that moved on its own.
+  const moved = new Map<Id, MovedBox>();
+  const drawnAt = new Map<Id, Rect>();
+  boxes.forEach((b, i) => {
+    drawnAt.set(b.id, b.at);
+    const r = after[i] as Rect;
+    if (r.x !== b.at.x || r.y !== b.at.y || r.w !== b.at.w || r.h !== b.at.h)
+      moved.set(b.id, { was: b.at, now: r });
+  });
   for (const e of doc.edges) {
     if (!e.waypoints || isLocked(ctx, e.id)) continue;
     const a = endShift(e.from);
@@ -237,7 +249,7 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
       b !== 'changed' &&
       a.x === b.x &&
       a.y === b.y
-    )
+    ) {
       ops.push({
         op: 'update',
         id: e.id,
@@ -249,7 +261,24 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
           })),
         },
       });
-    else ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
+      continue;
+    }
+    // An end whose box is not known (a group that is not drawn, round
+    // members that moved) leaves nothing to judge the bends by.
+    const known = (id: Id, s: Shift) => s === null || moved.has(id);
+    const kept =
+      known(e.from, a) && known(e.to, b)
+        ? keptBends(e, moved, id => drawnAt.get(id))
+        : [];
+    if (kept === e.waypoints) continue;
+    if (!kept || kept.length === 0)
+      ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
+    else
+      ops.push({
+        op: 'update',
+        id: e.id,
+        set: { waypoints: kept.map(p => ({ x: p.x, y: p.y })) },
+      });
   }
   return ops;
 }

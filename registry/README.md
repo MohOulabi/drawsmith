@@ -31,6 +31,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `tool-rail` | `ToolRail`, `RailItem`: the tools and the shape palette. |
 | `zoom-control` | `ZoomControl`. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
+| `node-picker` | `NodePicker`, what to make where a new line is dropped on empty canvas. |
 | `command-palette` | `CommandPalette`. |
 | `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. |
 | `element-list` | `ElementList`, every element as a tree, with a find field at its head. |
@@ -40,6 +41,16 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
 | `whole-editor` | `Editor`: the shell with every part in place. |
 
+## Exporters
+
+The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made and the host's `shapes`.
+
+An exporter says how much of a diagram it keeps with `grade`:
+
+- `whole` (the default): everything is kept, as Drawsmith JSON keeps the document and a picture all that is drawn.
+- `nearest`: the format has a fixed vocabulary and writes the nearest thing it has, as Mermaid does. The dialog lists its `warnings` under what the format will not keep, before the download. The editor's Mermaid writes a host's shape as the stand-in its definition names and lists, in the dialog's words, at most one line for each kind of loss over all the host's shapes together (`mermaidLosses`): how many nodes are drawn as plain shapes, naming which shapes become which built-in while there are no more than three built-ins and six shapes ("6 nodes are drawn as plain shapes: Trigger and End as Stadium, Condition as Diamond, Action and Wait as Rectangle."), then how many lose their settings, their connection points, and, in a type with no classes, their shape's name. A line appears only when something is lost; the writer's other warnings follow.
+- `own`: a format of the host's own, such as that of the engine that runs a workflow. Its warnings are listed as a `nearest` exporter's are.
+
 ## Restyling a part without copying it again
 
 A host that has copied a part can change anything in it. One that only wants to restyle or extend a part can do it from outside:
@@ -48,7 +59,7 @@ A host that has copied a part can change anything in it. One that only wants to 
 - Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
-- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and zoom to selection on anything drawn.
+- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and zoom to selection on anything drawn, with select contents on a group or frame.
 
 ### Slots and states
 
@@ -85,6 +96,8 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `EditorContextMenu` (the primitive's) | `context-menu-item` | `data-disabled` (Radix), `data-highlighted` (Radix) | `data-action`, `data-command` |
 | `EditorContextMenu` (the primitive's) | `context-menu-sub-trigger` | `data-state=open\|closed` (Radix) | `data-action` |
 | `EditorContextMenu` (the primitive's) | `context-menu-radio-item` | `data-state=checked\|unchecked` (Radix) | `data-pigment` |
+| `NodePicker` (the primitive's popover) | `node-picker` | `data-state=open` (Radix) | |
+| `NodePicker` | `node-picker-option` | | `data-choice` |
 | `CommandPalette` (the primitive's) | `command` | | |
 | `CommandPalette` (the primitive's) | `command-input` | | |
 | `CommandPalette` (the primitive's) | `command-group` | | |

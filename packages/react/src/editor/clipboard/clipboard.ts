@@ -68,7 +68,9 @@ export interface ClipboardResult {
   /** Elements copied, removed by a cut, or added by a paste. */
   readonly nodes: number;
   readonly edges: number;
+  /** Groups that are not drawn, and drawn frames. */
   readonly groups: number;
+  readonly frames: number;
   readonly warnings: readonly ClipboardWarning[];
   /** For `unsupported` the Mermaid keyword; for `error`, why. */
   readonly detail?: string | undefined;
@@ -83,14 +85,18 @@ interface Counted {
   readonly nodes: number;
   readonly edges: number;
   readonly groups: number;
+  readonly frames: number;
 }
 
-/** The lengths of a fragment's lists. */
+/** The lengths of a fragment's lists, frames apart from groups. */
 function sizes(e: Elements): Counted {
+  const groups = e.groups ?? [];
+  const plain = groups.filter(g => g.frame === false).length;
   return {
     nodes: e.nodes.length,
     edges: e.edges.length,
-    groups: e.groups?.length ?? 0,
+    groups: plain,
+    frames: groups.length - plain,
   };
 }
 
@@ -109,6 +115,7 @@ function result(
     nodes: counted?.nodes ?? 0,
     edges: counted?.edges ?? 0,
     groups: counted?.groups ?? 0,
+    frames: counted?.frames ?? 0,
     warnings,
     detail,
   };

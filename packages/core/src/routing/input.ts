@@ -54,6 +54,7 @@ import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
 import { type EndPoint, fixedEnd } from './end-point';
 import {
+  BARE_RUN,
   CORNER_RADIUS,
   DEFAULT_STROKE,
   headRun,
@@ -95,9 +96,6 @@ export interface RoutingOptions {
   clearFrames?: boolean;
 }
 
-/** The run kept at an end with no head: a corner and a little air, the
- *  same as the router's own clearance. */
-const BARE_RUN = 12;
 /** How far off its outline an end may come back before it is moved. */
 const OUTLINE_SLACK = 0.25;
 
@@ -466,7 +464,8 @@ export class DocRouting {
     only?: ReadonlySet<Id>,
     taken: readonly Rect[] = [],
     onLine = false,
-    keep?: ReadonlyMap<Id, Point>
+    keep?: ReadonlyMap<Id, Point>,
+    keepOnLine?: ReadonlySet<Id>
   ): void {
     const middle = new Map<Id, Size>();
     for (const [id, l] of this.labels) if (l.label) middle.set(id, l.label);
@@ -485,6 +484,7 @@ export class DocRouting {
       ...(only ? { only } : {}),
       onLine,
       ...(keep ? { keep } : {}),
+      ...(keepOnLine ? { keepOnLine } : {}),
     };
     placeLabels(
       { nodes: this.nodes, groups: this.frames, edges: paths },

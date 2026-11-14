@@ -39,8 +39,12 @@ export interface Overlay {
   marquee: Rect | null;
   /** Lines and gap markers where a moving or resized box snapped. */
   guides: readonly SnapGuide[];
-  /** The resize handles round the one selected element that has them. */
+  /** The resize handles round the one selected element that has them, or
+   *  round several selected elements, which they resize together. */
   handles: readonly ResizeHandle[];
+  /** With several selected, the box round what the handles resize, in
+   *  canvas units; null for one element's handles or none. */
+  resizeBox: Rect | null;
   /** Connection points, edge end handles and an edge being drawn. */
   connect: ConnectOverlay | null;
   /** The text field over an element whose text is being edited. */
@@ -78,6 +82,8 @@ export interface GestureOverlay {
   guides?: readonly SnapGuide[];
   /** Resize handles. */
   handles?: readonly ResizeHandle[];
+  /** The box round several elements that the handles resize together. */
+  resizeBox?: Rect | null;
   /** What connecting draws. */
   connect?: ConnectOverlay | null;
   /** A text field. */
@@ -111,6 +117,7 @@ export const EMPTY_OVERLAY: Overlay = {
   marquee: null,
   guides: NO_GUIDES,
   handles: NO_HANDLES,
+  resizeBox: null,
   connect: null,
   field: null,
   drop: null,
@@ -188,6 +195,7 @@ export function overlayOf(
       marquee,
       guides,
       handles: NO_HANDLES,
+      resizeBox: null,
       drop,
       ghost,
       touch: parts.touch ?? false,
@@ -211,6 +219,7 @@ export function overlayOf(
     marquee,
     guides,
     handles,
+    resizeBox: parts.resizeBox ?? null,
     connect,
     field,
     drop,
@@ -228,6 +237,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (a.zoom !== b.zoom || a.selection.length !== b.selection.length)
     return false;
   if (!sameRect(a.marquee, b.marquee) || a.guides !== b.guides) return false;
+  if (!sameRect(a.resizeBox, b.resizeBox)) return false;
   if (a.field !== b.field || a.bends !== b.bends) return false;
   if (
     a.handles.length !== b.handles.length ||
@@ -274,6 +284,9 @@ export interface PortHandle {
   y: number;
   /** The end of the edge being drawn is snapped to it. */
   active: boolean;
+  /** The pointer is on it, with nothing pressed: a click there adds a
+   *  connected node, which `Overlay.ghost` shows. */
+  hovered: boolean;
 }
 
 /** A handle at one end of the selected edge. */

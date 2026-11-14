@@ -4,15 +4,21 @@
 // smaller one at the middle of each segment. On an orthogonal edge a
 // segment's handle slides the segment sideways, its neighbours stretching,
 // and a bend's handle slides the two segments that meet there; the end
-// segments stay on their nodes, and one slid off its node gets the bends
-// that bring it back to the outline. On a straight or curved edge a
-// segment's handle makes a new bend and a bend's handle moves it.
+// segments stay on their nodes, never shorter than the router's run for
+// their end, and one slid off its node gets the bends that bring it back
+// to the outline, or stops at the side's end where those would make the
+// line turn back. On a straight or curved edge a segment's handle makes a
+// new bend and a bend's handle moves it.
 //
 // While the pointer moves, the edge is drawn along the dragged route each
 // frame without the router. On release the route, with bends that lie in
-// line removed, is written as the edge's waypoints in one undo step, and
-// the session routes it through them; Escape puts the route back. A
-// double click on a bend removes it.
+// line removed, is written as the edge's waypoints, and an end slid along
+// its side gets that side and its place there (`reconnect` with `at`), in
+// one undo step; the session routes it through them. An end that cannot
+// be given a place (connecting is off, it is on a group, or on a named
+// port) stays where it was while the drag runs, and the bends take the
+// line to where it was dragged. Escape puts the route back. A double
+// click on a bend removes it.
 
 import type {
   DiagramDoc,
@@ -21,8 +27,10 @@ import type {
   Id,
   Point,
   Rect,
+  Side,
 } from '@drawsmith/core';
-import { lookup, setWaypoints } from '@drawsmith/core/edit';
+import { lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
+import { endRuns, fixedEnd } from '@drawsmith/core/routing/edit';
 import {
   createSnap,
   type SnapBox,
@@ -42,9 +50,8 @@ export const BEND_HIT = 24;
 /** A segment shorter than this on screen, in pixels, shows no handle at
  *  its middle. */
 const SHORT_SEGMENT = 32;
-/** The least straight run kept at each end of an orthogonal route, in
- *  canvas units: at least what the router keeps for the largest head at
- *  the usual stroke, so it can draw the route again as it is. */
+/** The straight run kept at an end when none is given: what the router
+ *  keeps for the largest head at the usual stroke. */
 const RUN = 36;
 /** How far from a corner of its node an end may slide, in canvas units. */
 const INSET = 12;
@@ -171,30 +178,44 @@ function set(p: Point, k: 'x' | 'y', v: number): Point {
   return k === 'x' ? { x: v, y: p.y } : { x: p.x, y: v };
 }
 
+/** Where an end may slide along the side it leaves `box` by, with the
+ *  route's first stretch from `a` to `b`: the side runs along `k`, from
+ *  `lo` to `hi` less the inset at each corner. */
+function sideRange(
+  a: Point,
+  b: Point,
+  box: Rect
+): { k: 'x' | 'y'; lo: number; hi: number } {
+  const k = across(a, b) ? 'y' : 'x';
+  const lo = k === 'x' ? box.x : box.y;
+  const hi = lo + (k === 'x' ? box.w : box.h);
+  const inset = Math.min(INSET, (hi - lo) / 4);
+  return { k, lo: lo + inset, hi: hi - inset };
+}
+
 /**
  * The first point of `moved` back on `box` when it slid off the side it
  * leaves by: the end stays on the side, as near as it can, and two bends
- * take the route out of it and across to where it was dragged. `was` is
- * the route before the drag.
+ * take the route out of it and across to where it was dragged. With
+ * `hold`, the end stays where it was on the side however far it slid.
+ * `was` is the route before the drag.
  */
 function keepOn(
   moved: Point[],
   was: readonly Point[],
   box: Rect | undefined,
-  stub: number
+  stub: number,
+  hold = false
 ): Point[] {
   const a = was[0] as Point;
   const b = was[1] as Point;
   const q = moved[0] as Point;
   if (!box || same(q, a)) return moved;
   // The side runs along `k`; the route leaves it along `o`.
-  const k = across(a, b) ? 'y' : 'x';
+  const { k, lo, hi } = sideRange(a, b, box);
   const o = k === 'x' ? 'y' : 'x';
-  const lo = k === 'x' ? box.x : box.y;
-  const hi = lo + (k === 'x' ? box.w : box.h);
-  const inset = Math.min(INSET, (hi - lo) / 4);
-  if (q[k] >= lo + inset && q[k] <= hi - inset) return moved;
-  const at = Math.min(hi - inset, Math.max(lo + inset, q[k]));
+  if (!hold && q[k] >= lo && q[k] <= hi) return moved;
+  const at = hold ? a[k] : Math.min(hi, Math.max(lo, q[k]));
   const out = Math.sign(b[o] - a[o]) || 1;
   const depth = a[o] + out * stub;
   const end = set(a, k, at);
@@ -213,22 +234,63 @@ function keepOn(
   return [end, j1, j2, ...rest];
 }
 
+/** How an orthogonal slide treats the two ends of its route. */
+export interface SlideEnds {
+  /** The straight run each end keeps, `from` end first: the router's run
+   *  for it (`endRuns`). Absent: 36 units at each. */
+  runs?: readonly [number, number];
+  /** Which ends stay where they are on their sides, `from` end first. */
+  hold?: readonly [boolean, boolean];
+}
+
+/** Whether a route goes back the way it came along either axis: some
+ *  stretch runs one way and a later one the other. */
+function turnsBack(points: readonly Point[]): boolean {
+  for (const k of ['x', 'y'] as const) {
+    let way = 0;
+    for (let i = 1; i < points.length; i++) {
+      const d = (points[i] as Point)[k] - (points[i - 1] as Point)[k];
+      if (Math.abs(d) < 0.01) continue;
+      if (way !== 0 && Math.sign(d) !== way) return true;
+      way = Math.sign(d);
+    }
+  }
+  return false;
+}
+
 /**
  * An orthogonal route after a drag: the segments `segments` (by the index
  * of their first point) slide square to themselves by `by`, their
  * neighbours stretching. A segment beside an end segment keeps that end's
  * straight run (or what it had, if shorter), and an end segment slid off
- * its node keeps its end on the node with two more bends. `ends` are the
- * boxes at the two ends.
+ * its node keeps its end on the node with two more bends, unless those
+ * would make the line turn back on itself, when the slide stops at the
+ * side's end. `ends` are the boxes at the two ends.
  */
 export function slideSegments(
   points: readonly Point[],
   segments: readonly number[],
   by: Point,
-  ends: readonly [Rect | undefined, Rect | undefined]
+  ends: readonly [Rect | undefined, Rect | undefined],
+  opts: SlideEnds = {}
+): Point[] {
+  const out = slid(points, segments, by, ends, opts, false);
+  if (!turnsBack(out) || turnsBack(points)) return out;
+  return slid(points, segments, by, ends, opts, true);
+}
+
+function slid(
+  points: readonly Point[],
+  segments: readonly number[],
+  by: Point,
+  ends: readonly [Rect | undefined, Rect | undefined],
+  opts: SlideEnds,
+  stop: boolean
 ): Point[] {
   const n = points.length;
   const last = n - 2;
+  const runs = opts.runs ?? [RUN, RUN];
+  const hold = opts.hold ?? [false, false];
   const q = points.map(p => ({ x: p.x, y: p.y }));
   for (const s of segments) {
     const a = points[s];
@@ -241,22 +303,38 @@ export function slideSegments(
       if (shared < 0 || e === s) continue;
       const end = (e === 0 ? points[0] : points[n - 1]) as Point;
       const run = (points[shared] as Point)[k] - end[k];
-      const least = Math.min(RUN, Math.abs(run));
+      const least = Math.min(e === 0 ? runs[0] : runs[1], Math.abs(run));
       v = run >= 0 ? Math.max(v, least - run) : Math.min(v, -least - run);
     }
+    // Stopped at the side's end: an end segment slides no further than its
+    // end can go along its side.
+    if (stop)
+      for (const [e, i] of [
+        [0, 0],
+        [last, n - 1],
+      ] as const) {
+        const box = ends[e === 0 ? 0 : 1];
+        if (s !== e || !box || hold[e === 0 ? 0 : 1]) continue;
+        const end = points[i] as Point;
+        const next = points[i === 0 ? 1 : n - 2] as Point;
+        const r = sideRange(end, next, box);
+        if (r.k !== k) continue;
+        v = Math.min(Math.max(v, r.lo - end[k]), r.hi - end[k]);
+      }
     (q[s] as Point)[k] = a[k] + v;
     (q[s + 1] as Point)[k] = b[k] + v;
   }
   const head = points[0] as Point;
   const tail = points[n - 1] as Point;
   const gap = Math.abs(tail.x - head.x) + Math.abs(tail.y - head.y);
-  const stub = n === 2 ? Math.min(RUN, gap / 3) : RUN;
-  const front = keepOn(q, points, ends[0], stub);
+  const stub = (run: number) => (n === 2 ? Math.min(run, gap / 3) : run);
+  const front = keepOn(q, points, ends[0], stub(runs[0]), hold[0]);
   const back = keepOn(
     front.slice().reverse(),
     points.slice().reverse(),
     ends[1],
-    stub
+    stub(runs[1]),
+    hold[1]
   );
   return back.reverse();
 }
@@ -266,10 +344,11 @@ export function dragOrthogonal(
   points: readonly Point[],
   at: BendAt,
   by: Point,
-  ends: readonly [Rect | undefined, Rect | undefined]
+  ends: readonly [Rect | undefined, Rect | undefined],
+  opts: SlideEnds = {}
 ): Point[] {
   const segments = at.middle ? [at.index] : [at.index - 1, at.index];
-  return slideSegments(points, segments, by, ends);
+  return slideSegments(points, segments, by, ends, opts);
 }
 
 /** A straight or curved route after handle `at`, which was at `from`,
@@ -313,6 +392,8 @@ interface Drag {
   id: Id;
   at: BendAt;
   routing: Routing;
+  /** The runs the ends keep, and which ends stay where they are. */
+  slide: SlideEnds;
   /** The route when the drag began, and where the handle was. */
   base: Point[];
   from: Point;
@@ -381,6 +462,10 @@ export const createWaypoints: GestureFactory = ctx => {
       id: e.edge.id,
       at,
       routing,
+      slide: {
+        runs: [endRuns(e.edge).from, endRuns(e.edge).to],
+        hold: [held(e.edge, 'from'), held(e.edge, 'to')],
+      },
       base: e.points,
       from: { x: from.x, y: from.y },
       ends: [picture.box(e.edge.from), picture.box(e.edge.to)],
@@ -448,10 +533,21 @@ export const createWaypoints: GestureFactory = ctx => {
     return { x, y };
   }
 
+  /** Whether the `end` of `e` stays where it is on its side through a
+   *  slide, since it cannot be given a place there: connecting is off, or
+   *  it is on a group or a named port. */
+  function held(e: DiagramEdge, end: 'from' | 'to'): boolean {
+    if (!ctx.allows('connect')) return true;
+    const id = end === 'from' ? e.from : e.to;
+    if (lookup(doc(), id)?.kind !== 'node') return true;
+    const port = end === 'from' ? e.fromPort : e.toPort;
+    return port !== undefined && !isSideName(port);
+  }
+
   function routeFor(d: Drag, to: Point): Point[] {
     const by = { x: to.x - d.from.x, y: to.y - d.from.y };
     if (d.routing === 'orthogonal')
-      return dragOrthogonal(d.base, d.at, by, d.ends);
+      return dragOrthogonal(d.base, d.at, by, d.ends, d.slide);
     const [a, b] = d.ends;
     if (!a || !b) return d.base;
     return dragPlain(d.base, d.at, to, a, b);
@@ -468,6 +564,32 @@ export const createWaypoints: GestureFactory = ctx => {
     ctx.drawPaths([labeled(path, d.label)]);
   }
 
+  /** The side and place along it that hold the `end` of a dropped route
+   *  where it was slid, or null when the end did not move along its side
+   *  or a place there would not draw it where it is shown. */
+  function placeOf(
+    d: Drag,
+    route: readonly Point[],
+    end: 'from' | 'to'
+  ): { side: Side; at: number } | null {
+    const i = end === 'from' ? 0 : 1;
+    if (d.routing !== 'orthogonal' || d.slide.hold?.[i]) return null;
+    const p = (end === 'from' ? route[0] : route.at(-1)) as Point;
+    const was = (end === 'from' ? d.base[0] : d.base.at(-1)) as Point;
+    const box = d.ends[i];
+    const e = lookup(doc(), d.id);
+    if (!box || same(p, was) || e?.kind !== 'edge') return null;
+    const place = sidePlace(box, p);
+    if (!place) return null;
+    const node = lookup(doc(), end === 'from' ? e.el.from : e.el.to);
+    if (node?.kind !== 'node') return null;
+    // Every drawer puts a fixed end where `fixedEnd` says: only a place
+    // that comes out where the drop shows it is kept.
+    const drawn = fixedEnd(ctx.shapes, node.el, box, place.side, place.at);
+    if (!drawn || Math.hypot(drawn.x - p.x, drawn.y - p.y) > 1) return null;
+    return place;
+  }
+
   function finish(d: Drag): void {
     guides = NO_GUIDES;
     const route = tidy(d.route);
@@ -475,11 +597,29 @@ export const createWaypoints: GestureFactory = ctx => {
       d.edit.cancel();
       return;
     }
-    const waypoints = heldPoints(route);
+    const from = placeOf(d, route, 'from');
+    const to = placeOf(d, route, 'to');
+    // A route left with no bend whose ends both have their places is held
+    // by them; one that cannot be said that way keeps the middle of its
+    // segment as a bend, as the router then draws it.
+    const waypoints = from && to ? route.slice(1, -1) : heldPoints(route);
     d.edit.run(setWaypoints, {
       id: d.id,
       waypoints: waypoints.length > 0 ? waypoints : null,
     });
+    const e = lookup(doc(), d.id);
+    for (const [end, place] of [
+      ['from', from],
+      ['to', to],
+    ] as const)
+      if (place && e?.kind === 'edge')
+        d.edit.run(reconnect, {
+          id: d.id,
+          end,
+          target: end === 'from' ? e.el.from : e.el.to,
+          port: place.side,
+          at: place.at,
+        });
     d.edit.commit();
   }
 
@@ -630,10 +770,9 @@ export const createWaypoints: GestureFactory = ctx => {
 
 /**
  * The waypoints that hold a dropped route: its bends, or for a route left
- * with no bend (one segment slid square to itself, its ends sliding along
- * their sides) the middle of that segment, which the router draws the line
- * through with its ends in line, since a document cannot hold where an
- * end sits on its side.
+ * with no bend whose ends cannot both be given places on their sides the
+ * middle of its one segment, which the router draws the line through with
+ * its ends in line.
  */
 function heldPoints(route: readonly Point[]): Point[] {
   if (route.length > 2) return route.slice(1, -1);
@@ -641,6 +780,38 @@ function heldPoints(route: readonly Point[]): Point[] {
   const b = route[1];
   if (!a || !b) return [];
   return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
+}
+
+const SIDE_NAMES: readonly string[] = ['top', 'right', 'bottom', 'left'];
+
+function isSideName(port: string): boolean {
+  return SIDE_NAMES.includes(port);
+}
+
+/**
+ * The side of `box` that `p` lies on, and how far along it, from 0 at the
+ * left end of a top or bottom side and at the top end of a left or right
+ * side to 1, rounded to four places; null when `p` is on no side.
+ */
+export function sidePlace(
+  box: Rect,
+  p: Point
+): { side: Side; at: number } | null {
+  const sides: [Side, number][] = [
+    ['top', Math.abs(p.y - box.y)],
+    ['bottom', Math.abs(p.y - (box.y + box.h))],
+    ['left', Math.abs(p.x - box.x)],
+    ['right', Math.abs(p.x - (box.x + box.w))],
+  ];
+  sides.sort((a, b) => a[1] - b[1]);
+  const [side, off] = sides[0] as [Side, number];
+  if (off > 1) return null;
+  const along =
+    side === 'top' || side === 'bottom'
+      ? (p.x - box.x) / box.w
+      : (p.y - box.y) / box.h;
+  if (!(along >= 0 && along <= 1)) return null;
+  return { side, at: Math.round(along * 10_000) / 10_000 };
 }
 
 function sameRoute(a: readonly Point[], b: readonly Point[]): boolean {

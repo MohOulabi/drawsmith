@@ -106,7 +106,11 @@ function member(row: string): string {
   return escapeText(balanced ? row.replace(/[<>]/g, '~') : row);
 }
 
-export function writeClass(doc: DiagramDoc, notes: Notes): string {
+export function writeClass(
+  doc: DiagramDoc,
+  notes: Notes,
+  classes: ReadonlyMap<string, string>
+): string {
   docFields(doc, notes);
   const out = new Lines();
   out.line('classDiagram');
@@ -208,7 +212,7 @@ export function writeClass(doc: DiagramDoc, notes: Notes): string {
       continue;
     }
     enter(path(n.group));
-    writeClassNode(n, ref(n.id), out, notes);
+    writeClassNode(n, ref(n.id), out, notes, classes.get(n.id));
   }
   enter([]);
   for (const g of groups)
@@ -287,7 +291,8 @@ function writeClassNode(
   n: DiagramNode,
   id: string,
   out: Lines,
-  notes: Notes
+  notes: Notes,
+  cls: string | undefined
 ): void {
   nodeFields(n, notes, [
     'label',
@@ -315,7 +320,7 @@ function writeClassNode(
       : label === n.id
         ? ''
         : `["${escapeText(label)}"]`
-  }`;
+  }${cls !== undefined ? `:::${cls}` : ''}`;
   const rows = n.compartments ?? [];
   const body: string[] = [];
   if (n.stereotype !== undefined) body.push(`<<${escapeText(n.stereotype)}>>`);

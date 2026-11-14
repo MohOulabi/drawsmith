@@ -5,7 +5,12 @@
  * draws the PNG too. No dependency beyond core.
  */
 
-import type { DiagramDoc, Geometry, Id } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  Geometry,
+  Id,
+  ShapeDefinition,
+} from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
 import { renderSvg, type Scene, type Theme } from '@drawsmith/core/svg';
 import { parseXml, writeXml, type XmlElement } from '../flatten/xml';
@@ -240,12 +245,21 @@ export interface ExportContext {
   readonly background: boolean;
   /** Pixels per diagram unit. */
   readonly scale: number;
+  /** The host's own shapes, as the editor draws with them; absent when
+   *  there are none. A picture draws them as the scene does already. */
+  readonly shapes?: readonly ShapeDefinition[] | undefined;
 }
 
 /** The choices of an export dialog a picture exporter takes:
  *  `background`, `colors`, `scale` and `marks` (the canvas's live states),
  *  as the registry's `ExportOption`. */
 export type ExportOption = 'background' | 'colors' | 'scale' | 'marks';
+
+/** How much of a diagram a format keeps, as the registry's `ExportGrade`
+ *  says: `whole` (everything, as a picture keeps all that is drawn),
+ *  `nearest` (the nearest a fixed vocabulary has, with what it loses
+ *  listed) or `own` (a format of the host's own). */
+export type ExportGrade = 'whole' | 'nearest' | 'own';
 
 /** A PNG exporter, as an editor's export dialog takes it among its
  *  exporters (the registry's `Exporter`, through `exporters`). */
@@ -254,6 +268,8 @@ export interface PngExporter {
   readonly label: string;
   readonly extension: string;
   readonly type: string;
+  /** A picture keeps everything drawn: `whole`. */
+  readonly grade: ExportGrade;
   /** Every choice the dialog offers a picture. */
   readonly options: readonly ExportOption[];
   /** The most pixels the PNG may have, which the dialog warns of. */
@@ -294,6 +310,7 @@ export function pngExporter(options: PngExporterOptions = {}): PngExporter {
     label: label ?? 'PNG picture',
     extension: 'png',
     type: 'image/png',
+    grade: 'whole',
     options: ['background', 'colors', 'scale', 'marks'],
     maxPixels: png.maxPixels ?? DEFAULT_MAX_PIXELS,
     maxSide: MAX_SIDE,

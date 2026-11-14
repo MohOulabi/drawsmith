@@ -2,7 +2,11 @@
    hooks that say whether a command is enabled and the editing session all
    ask here, so each gets the same answer. */
 
-import { lookup } from '../commands/model';
+import {
+  type AddConnectedNodeArgs,
+  connectedNodePlan,
+} from '../commands/add-connected';
+import { contextFor, lookup } from '../commands/model';
 import {
   ABILITIES,
   ABILITY_COMMANDS,
@@ -73,6 +77,25 @@ function connection(
   const doc = ctx.doc;
   const isNode = (id: Id | undefined): id is Id =>
     id !== undefined && lookup(doc, id) !== undefined;
+  if (name === 'addConnectedNode') {
+    // Planned with the default ids, so the command's own run still names
+    // its node as it would have.
+    const plan = connectedNodePlan(
+      contextFor(doc, {
+        selection: ctx.selection,
+        entered: ctx.entered,
+        policy: ctx.policy,
+      }),
+      a as unknown as AddConnectedNodeArgs
+    );
+    if (!plan) return null;
+    return {
+      from: { id: plan.from, port: plan.edge.fromPort },
+      to: { id: plan.node.id, port: plan.edge.toPort },
+      dragging: 'to',
+      doc: { ...doc, nodes: [...doc.nodes, plan.node] },
+    };
+  }
   if (name === 'connect' || name === 'connectSelected') {
     const [s0, s1] = ctx.selection;
     const from = name === 'connect' ? str(a.from) : s0;

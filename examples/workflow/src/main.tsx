@@ -1,3 +1,6 @@
+// The engine's own faces, which an exported picture embeds for what the
+// engine measured its labels with.
+import '@drawsmith/core/fonts.css';
 import '@fontsource-variable/fustat';
 import '@fontsource/cascadia-mono/400.css';
 import './workflow.css';

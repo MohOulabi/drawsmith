@@ -11,10 +11,14 @@ import {
   describeSelection,
   EditorRoot,
   type NodeSpec,
+  stepLabel,
   useCommand,
   useContextMenu,
   useDoc,
+  useEditorSession,
   useHistory,
+  useLabels,
+  useNewNodeRequest,
   usePlace,
   useSelection,
   useShapes,
@@ -53,12 +57,19 @@ async function sampleDoc(id: string) {
 /** The smallest host: undo and redo, and what is selected. Each control is
  *  a value and a setter from a hook, read from the `EditorRoot` it sits in. */
 function Chrome() {
-  const { canUndo, canRedo, undo, redo } = useHistory();
+  const { canUndo, canRedo, undo, redo, undoSteps } = useHistory();
+  const labels = useLabels();
   const { doc } = useDoc();
   const { ids } = useSelection();
+  const last = undoSteps[0];
   return (
     <div className='edit-tools'>
-      <button type='button' onClick={undo} disabled={!canUndo}>
+      <button
+        type='button'
+        onClick={undo}
+        disabled={!canUndo}
+        title={last ? `Undo ${stepLabel(last.name, labels)}` : undefined}
+      >
         Undo
       </button>
       <button type='button' onClick={redo} disabled={!canRedo}>
@@ -225,6 +236,72 @@ function ContextMenu() {
   );
 }
 
+/** What to make where a new line was dropped on empty canvas: four
+ *  shapes in a row at the drop point, the first focused; the arrows move,
+ *  Enter or a click makes one, Escape or a press elsewhere makes none. */
+function NodeChoices() {
+  const { request, complete, cancel } = useNewNodeRequest();
+  const editor = useEditorSession();
+  const shapes = useShapes().filter(s =>
+    ['rect', 'round', 'diamond', 'ellipse'].includes(s.name)
+  );
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!request) return;
+    list.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const away = (e: Event) => {
+      if (!list.current?.contains(e.target as Node)) cancel();
+    };
+    window.addEventListener('pointerdown', away, true);
+    return () => window.removeEventListener('pointerdown', away, true);
+  }, [request, cancel]);
+  if (!request) return null;
+  const buttons = () => [
+    ...(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []),
+  ];
+  return (
+    <div
+      ref={list}
+      role='listbox'
+      aria-label='Add a node here'
+      aria-orientation='horizontal'
+      className='edit-menu edit-choices'
+      style={{ left: request.client.x, top: request.client.y }}
+      onKeyDown={e => {
+        const all = buttons();
+        const at = all.indexOf(document.activeElement as HTMLButtonElement);
+        const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+          e.key
+        ];
+        if (by) {
+          e.preventDefault();
+          all[(at + by + all.length) % all.length]?.focus();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancel();
+          editor?.focus();
+        }
+      }}
+    >
+      {shapes.map(s => (
+        <button
+          key={s.name}
+          type='button'
+          role='option'
+          aria-selected={false}
+          data-shape={s.name}
+          onClick={() => {
+            complete({ shape: s.name });
+            editor?.focus();
+          }}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The controls a host builds beside the canvas, from the public hooks
  *  alone; the design system's editor is the designed form of them. */
 function Strip() {
@@ -234,6 +311,7 @@ function Strip() {
       <Palette />
       <ZoomControls />
       <ContextMenu />
+      <NodeChoices />
     </div>
   );
 }

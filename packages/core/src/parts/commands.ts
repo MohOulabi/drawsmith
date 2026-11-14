@@ -2,6 +2,7 @@
    is reached only through `@drawsmith/core/edit`. */
 
 import {
+  addConnectedNode,
   addNode,
   addRow,
   addWaypoint,
@@ -34,6 +35,7 @@ import {
   reorderElement,
   resize,
   resizeBy,
+  resizeSelection,
   reverseEdge,
   sendBackward,
   sendToBack,
@@ -85,6 +87,7 @@ export interface CommandEntry {
 /** The built-in commands, by their stable names: the names they are
  *  exported under. */
 export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
+  addConnectedNode,
   addNode,
   addRow,
   addWaypoint,
@@ -117,6 +120,7 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   reorderElement,
   resize,
   resizeBy,
+  resizeSelection,
   reverseEdge,
   sendBackward,
   sendToBack,

@@ -22,10 +22,12 @@ import type { Viewport } from '../editor/viewport';
 import { EditorRoot } from '../parts';
 import {
   type ContextMenuValue,
+  type NewNodeRequestValue,
   type PlaceValue,
   type ToolValue,
   useContextMenu,
   useEditorSession,
+  useNewNodeRequest,
   usePlace,
   useTool,
 } from './use-editor';
@@ -49,6 +51,7 @@ const seen: {
   tool?: ToolValue;
   place?: PlaceValue;
   menu?: ContextMenuValue;
+  ask?: NewNodeRequestValue;
   view?: ViewportValue;
   shapes?: readonly ShapeOption[];
 } = {};
@@ -67,6 +70,10 @@ function Place() {
 }
 function Menu() {
   seen.menu = useContextMenu();
+  return null;
+}
+function Ask() {
+  seen.ask = useNewNodeRequest();
   return null;
 }
 function View() {
@@ -300,6 +307,98 @@ describe('context menu', () => {
     const svg = container.querySelector('svg') as SVGSVGElement;
     expect(fireEvent.contextMenu(svg)).toBe(false);
     expect(heard).toHaveLength(1);
+  });
+});
+
+describe('useNewNodeRequest', () => {
+  /** Draws a line from node a's right point to empty canvas. */
+  async function dropLine(
+    svg: SVGSVGElement,
+    editor: EditorSession
+  ): Promise<void> {
+    const frame = () =>
+      act(() => new Promise<void>(r => requestAnimationFrame(() => r())));
+    const b = editor.getGeometry()?.nodes.find(n => n.id === 'a');
+    if (!b) throw new Error('a is not drawn');
+    const z = editor.viewport.get().zoom;
+    const on = (x: number, y: number) => editor.viewport.toClient(x, y);
+    const fire = (t: EventTarget, type: string, p: { x: number; y: number }) =>
+      act(() => {
+        t.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: p.x,
+            clientY: p.y,
+            pointerId: 1,
+            pointerType: 'mouse',
+            button: 0,
+          })
+        );
+      });
+    const mid = on(b.x + b.w / 2, b.y + b.h / 2);
+    const point = on(b.x + b.w + 20 / z, b.y + b.h / 2);
+    const empty = on(b.x + b.w / 2, b.y + 600);
+    fire(svg, 'pointermove', mid);
+    await frame();
+    fire(svg, 'pointermove', point);
+    await frame();
+    fire(svg, 'pointerdown', point);
+    fire(window, 'pointermove', { x: point.x + 40, y: point.y + 40 });
+    await frame();
+    fire(window, 'pointermove', empty);
+    await frame();
+    fire(window, 'pointerup', empty);
+  }
+
+  it('asks only while a component listens, and makes or lets go of the node', async () => {
+    const store = createDiagramStore({ doc: DOC });
+    const { container, rerender } = setup(
+      <>
+        <Editor_ />
+        <Canvas />
+      </>,
+      store
+    );
+    await ready(container);
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    svg.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
+    for (const [k, v] of Object.entries({
+      clientWidth: 1000,
+      clientHeight: 800,
+      clientLeft: 0,
+      clientTop: 0,
+    }))
+      Object.defineProperty(svg, k, { value: v, configurable: true });
+    const editor = seen.editor as EditorSession;
+    await waitFor(() => expect(editor.getGeometry()).not.toBeNull());
+    await dropLine(svg, editor);
+    expect(editor.getNewNodeRequest()).toBeNull();
+    rerender(
+      <EditorRoot store={store}>
+        <Editor_ />
+        <Canvas />
+        <Ask />
+      </EditorRoot>
+    );
+    await dropLine(svg, editor);
+    await waitFor(() => expect(seen.ask?.request?.from.id).toBe('a'));
+    act(() => seen.ask?.cancel());
+    expect(seen.ask?.request).toBeNull();
+    expect(store.getState().doc.nodes).toHaveLength(2);
+    await dropLine(svg, editor);
+    await waitFor(() => expect(seen.ask?.request).not.toBeNull());
+    let made = false;
+    act(() => {
+      made = seen.ask?.complete({ shape: 'diamond' }) ?? false;
+    });
+    expect(made).toBe(true);
+    expect(seen.ask?.request).toBeNull();
+    expect(store.getState().doc.nodes.at(-1)?.shape).toBe('diamond');
+    expect(store.getState().doc.edges).toMatchObject([
+      { from: 'a', fromPort: 'right' },
+    ]);
   });
 });
 

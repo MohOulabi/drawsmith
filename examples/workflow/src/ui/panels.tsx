@@ -12,6 +12,7 @@ import {
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
+import { type NodeChoice, NodePicker } from '@/components/editor/node-picker';
 import { RailItem } from '@/components/editor/tool-rail';
 import { ExportIcon } from '@/components/icons/export';
 import { ImportIcon } from '@/components/icons/import';
@@ -45,6 +46,26 @@ export function StepItems({ words }: { words: Words }): React.JSX.Element {
       })}
     </>
   );
+}
+
+/** What a line dropped on empty canvas offers to make: every kind of step
+ *  a line may arrive at (a trigger takes none), the kind it was drawn from
+ *  first. The workflow's `canConnect` still decides each one. */
+export function StepPicker({ words }: { words: Words }): React.JSX.Element {
+  const choices = React.useMemo<NodeChoice[]>(
+    () =>
+      KINDS.filter(kind => kind !== 'trigger').map(kind => {
+        const Icon = KIND_ICONS[kind];
+        return {
+          id: kind,
+          label: words.kinds[kind],
+          node: newStep(kind, words.newStep[kind]),
+          icon: <Icon />,
+        };
+      }),
+    [words]
+  );
+  return <NodePicker choices={choices} />;
 }
 
 /** The workflow as one JSON file: the document, settings in `meta`. */

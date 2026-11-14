@@ -140,3 +140,12 @@
   color: var(--drawsmith-muted);
   cursor: default;
 }
+
+.edit-choices {
+  display: flex;
+  gap: 2px;
+}
+
+.edit-choices button {
+  width: auto;
+}

@@ -22,6 +22,7 @@ import {
   META,
   missing,
   openBrowser,
+  type Point,
   serveFolder,
 } from '../../react-vite/scripts/browser.ts';
 import {
@@ -205,6 +206,45 @@ try {
     3000
   );
   await closeFloating();
+
+  // The picker a new line dropped on empty canvas opens.
+  {
+    await page.select();
+    const c = await page.nodeCentre('cart');
+    await browser.mouse('move', c);
+    await Bun.sleep(150);
+    const point = await evaluate<Point | null>(`(() => {
+      const s = ${SESSION};
+      const p = s.getOverlay().connect?.ports.find(p => p.id === 'cart' && p.port === 'bottom');
+      if (!p) return null;
+      const q = s.viewport.toClient(p.x, p.y);
+      return { x: q.x, y: q.y };
+    })()`);
+    const to = await page.emptyPoint();
+    if (point) {
+      await browser.mouse('move', point);
+      await Bun.sleep(100);
+      await browser.mouse('down', point, { clickCount: 1 });
+      for (let i = 1; i <= 12; i++) {
+        await browser.mouse(
+          'move',
+          {
+            x: point.x + ((to.x - point.x) * i) / 12,
+            y: point.y + ((to.y - point.y) * i) / 12,
+          },
+          { pressed: true }
+        );
+        await Bun.sleep(16);
+      }
+      await browser.mouse('up', to, { clickCount: 1 });
+    }
+    check(
+      'a line dropped on empty canvas opens the node picker',
+      await until('!!document.querySelector("[data-slot=node-picker]")', 3000)
+    );
+    await key(KEYS.Escape);
+    await Bun.sleep(150);
+  }
 
   // The command palette, with a row the keys are on and nothing found.
   await page.click(await page.emptyPoint());

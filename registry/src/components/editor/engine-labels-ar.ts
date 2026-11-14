@@ -51,14 +51,61 @@ const GROUPS: Forms = {
   many: '# مجموعة',
   other: '# مجموعة',
 };
+const FRAMES: Forms = {
+  zero: 'لا إطارات',
+  one: 'إطار واحد',
+  two: 'إطاران',
+  few: '# إطارات',
+  many: '# إطارًا',
+  other: '# إطار',
+};
 /** "عقدتان ووصلة واحدة", or empty for nothing. */
 function counted(c: ElementCounts): string {
   const parts: string[] = [];
   if (c.nodes) parts.push(count(c.nodes, NODES));
   if (c.edges) parts.push(count(c.edges, EDGES));
   if (c.groups) parts.push(count(c.groups, GROUPS));
+  if (c.frames) parts.push(count(c.frames, FRAMES));
   const last = parts.pop() ?? '';
   return parts.length ? `${parts.join('، ')} و${last}` : last;
+}
+
+/** Bends, as the subject of a verb. */
+const BENDS: Forms = {
+  zero: 'لا انحناءات',
+  one: 'انحناءة واحدة',
+  two: 'انحناءتان',
+  few: '# انحناءات',
+  many: '# انحناءة',
+  other: '# انحناءة',
+};
+/** Places, as the subject of a verb. */
+const PLACES: Forms = {
+  zero: 'لا مواضع',
+  one: 'موضع واحد',
+  two: 'موضعان',
+  few: '# مواضع',
+  many: '# موضعًا',
+  other: '# موضع',
+};
+/** Lines, after a preposition, in the genitive. */
+const LINES_AFTER: Forms = {
+  zero: 'لا خطوط',
+  one: 'خط واحد',
+  two: 'خطين',
+  few: '# خطوط',
+  many: '# خطًا',
+  other: '# خط',
+};
+
+/** An Auto layout step's words, with what it gave back when anything. */
+function givenBack(done: string, w: StepWords): string {
+  const parts: string[] = [];
+  if (w.bends) parts.push(count(w.bends, BENDS));
+  if (w.places) parts.push(count(w.places, PLACES));
+  // The verb agrees with the first thing named: bends are feminine.
+  const verb = w.bends ? 'أُعيدت' : 'أُعيد';
+  return parts.length ? `${done}: ${verb} ${parts.join(' و')}` : done;
 }
 
 /** Elements counted after a verbal noun, in the genitive. */
@@ -183,13 +230,14 @@ export const EDITOR_AR: Labels = {
   },
   shape: name => SHAPE_NAMES[name] ?? 'شكل مخصص',
   commands: {
+    addConnectedNode: 'إضافة عقدة موصولة',
     addNode: 'إضافة عقدة',
     addRow: 'إضافة صف',
     addWaypoint: 'إضافة انحناءة',
     align: 'محاذاة',
     bringForward: 'تقديم خطوة',
     bringToFront: 'إحضار إلى المقدمة',
-    clearWaypoints: 'إعادة تعيين المسار',
+    clearWaypoints: 'مسح الانحناءات',
     connect: 'توصيل',
     connectSelected: 'توصيل المحدد',
     deleteElements: 'حذف',
@@ -213,6 +261,7 @@ export const EDITOR_AR: Labels = {
     reorderElement: 'إعادة ترتيب العنصر',
     resize: 'تغيير الحجم',
     resizeBy: 'تكبير أو تصغير',
+    resizeSelection: 'تغيير الحجم معًا',
     reverseEdge: 'عكس اتجاه الخط',
     sendBackward: 'إرجاع خطوة',
     sendToBack: 'إرسال إلى الخلف',
@@ -276,13 +325,16 @@ export const EDITOR_AR: Labels = {
     'لا توجد مساحة لتخطيط المخطط حول العقد المقفلة دون أن تغطي إحدى المجموعات غيرها.',
   frameChanged: frame =>
     frame ? 'صارت إطارًا' : 'صارت مجموعة: لا يُرسم حولها شيء',
+  bendsRemoved: (bends, lines) =>
+    `حُذفت ${count(bends, BENDS)} من ${count(lines, LINES_AFTER)}`,
   steps: {
+    addConnectedNode: w => `إضافة عقدة موصولة بـ${w.name || 'عقدة'}`,
     addNode: w => `إضافة ${w.name || 'عقدة'}`,
     addRow: w => `إضافة صف إلى ${w.name || 'صندوق'}`,
     addWaypoint: () => 'إضافة انحناءة',
     align: w => `محاذاة ${els(w)}`,
-    autoLayout: () => 'تخطيط المخطط تلقائيًا',
-    autoLayoutSelection: w => `تخطيط ${els(w)} تلقائيًا`,
+    autoLayout: w => givenBack('تخطيط المخطط تلقائيًا', w),
+    autoLayoutSelection: w => givenBack(`تخطيط ${els(w)} تلقائيًا`, w),
     bringForward: w =>
       w.value === false
         ? `إحضار ${els(w)} أمام الخطوط`
@@ -291,7 +343,7 @@ export const EDITOR_AR: Labels = {
       w.value === false
         ? `إحضار ${els(w)} أمام الخطوط`
         : `إحضار ${els(w)} إلى المقدمة`,
-    clearWaypoints: w => `إعادة تعيين مسار ${els(w)}`,
+    clearWaypoints: w => `مسح انحناءات ${els(w)}`,
     connect: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
     connectSelected: w => `توصيل ${w.name || 'عقدة'} بـ${w.other || 'عقدة'}`,
     deleteElements: w => `حذف ${els(w)}`,
@@ -321,6 +373,7 @@ export const EDITOR_AR: Labels = {
     reorderElement: w => `إعادة ترتيب ${els(w)}`,
     resize: w => `تغيير حجم ${els(w)}`,
     resizeBy: w => `تغيير حجم ${els(w)}`,
+    resizeSelection: w => `تغيير حجم ${els(w)}`,
     reverseEdge: w => `عكس اتجاه ${els(w)}`,
     sendBackward: w =>
       w.value === true ? `إرسال ${els(w)} خلف الخطوط` : `إرجاع ${els(w)} خطوة`,

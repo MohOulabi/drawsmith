@@ -47,6 +47,7 @@ export type {
 } from './drawing-options';
 export { fmt, round2 } from './format';
 export {
+  combineIcons,
   drawsIcon,
   type IconGlyph,
   type IconPath,

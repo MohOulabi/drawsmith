@@ -50,6 +50,7 @@ import {
   useShapes,
   useStyle,
   useStyleDefaults,
+  useUndoStep,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { ALIGN_CALLS } from '@/components/editor/arrange';
@@ -64,7 +65,6 @@ import {
   NumberField,
   TextField,
   useRead,
-  useStep,
 } from '@/components/editor/fields';
 import { HeadGlyph } from '@/components/editor/head-glyph';
 import {
@@ -130,7 +130,7 @@ function useRun(): <A>(
   continued?: boolean
 ) => void {
   const store = useDiagramStore();
-  const step = useStep();
+  const step = useUndoStep();
   return React.useCallback(
     <A,>(command: Command<A>, args: A, continued = false) =>
       step(continued, options => store.run(command, args, options)),
@@ -142,7 +142,7 @@ function useRun(): <A>(
  *  steps being one undo step. */
 function useSetStyle(): (patch: StylePatch, continued?: boolean) => void {
   const { setStyle } = useStyle();
-  const step = useStep();
+  const step = useUndoStep();
   return (change, continued = false) =>
     step(continued, options => setStyle(change, options));
 }

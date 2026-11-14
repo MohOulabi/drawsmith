@@ -12,7 +12,7 @@
  */
 export { MERMAID_ICON_ALIASES } from './aliases';
 export * from './glyphs';
-export { combineIconSets, createIconSet, type IconSetOptions } from './set';
+export { createIconSet, type IconSetOptions } from './set';
 export type {
   BuiltinIcon,
   HostIconSet,

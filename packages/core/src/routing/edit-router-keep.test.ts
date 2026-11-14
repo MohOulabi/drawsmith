@@ -404,3 +404,61 @@ describe('an editing router given the picture from before an edit', () => {
     expect(moved).toEqual([false, false]);
   });
 });
+
+describe('labels through a move', () => {
+  it('keep their centre while that spot is still on the line and free', async () => {
+    // A long line down from a to b with a label in its middle: b moved
+    // further down leaves the label's spot on the longer line, where the
+    // middle would now be lower.
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 120, h: 60 },
+        { id: 'b', label: 'B', x: 0, y: 400, w: 120, h: 60 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'goes on to' }],
+    };
+    const sizes = testSizes(doc);
+    const out = await layoutDoc(doc, sizes);
+    if (!out.ok) throw new Error('not laid out');
+    const g = out.geometry;
+    const was = g.edges[0]?.label as Rect;
+    const r = seeded(doc, g, sizes);
+    drag(r, g.nodes.find(n => n.id === 'b') as NodeBox, 0, 40);
+    const now = r.paths()[0]?.label as Rect;
+    expect(now.x + now.w / 2).toBe(was.x + was.w / 2);
+    expect(now.y + now.h / 2).toBe(was.y + was.h / 2);
+  });
+
+  it('go with their line when both its ends move together', async () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 120, h: 60 },
+        { id: 'b', label: 'B', x: 0, y: 400, w: 120, h: 60 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b', label: 'goes on to' }],
+    };
+    const sizes = testSizes(doc);
+    const out = await layoutDoc(doc, sizes);
+    if (!out.ok) throw new Error('not laid out');
+    const g = out.geometry;
+    const was = g.edges[0]?.label as Rect;
+    const r = seeded(doc, g, sizes);
+    const [a, b] = g.nodes as [NodeBox, NodeBox];
+    for (let f = 1; f <= 4; f++) {
+      r.move([
+        { id: a.id, x: a.x + 50 * f, y: a.y },
+        { id: b.id, x: b.x + 50 * f, y: b.y },
+      ]);
+      r.step();
+    }
+    r.settle();
+    r.commit();
+    const now = r.paths()[0]?.label as Rect;
+    expect(now.x).toBe(was.x + 200);
+    expect(now.y).toBe(was.y);
+  });
+});

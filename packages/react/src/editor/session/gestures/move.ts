@@ -127,6 +127,9 @@ interface Drag {
   was: Map<Id, Rect>;
   /** Units seated elsewhere in the picture for now. */
   seated: Map<Id, Id | undefined>;
+  /** The ends of bent lines at what moves, whose boxes `moveBy` is given
+   *  so it can tell which bends still hold. */
+  ends: Id[];
 }
 
 /** A drag whose copies are made, waiting for the picture to be drawn
@@ -230,6 +233,12 @@ export const createMove: GestureFactory = ctx => {
       });
     }
     const targets = [...vis.frames].filter(id => !moving.has(id));
+    const ends = new Set<Id>();
+    for (const e of doc.edges)
+      if (e.waypoints && (moving.has(e.from) || moving.has(e.to))) {
+        ends.add(e.from);
+        ends.add(e.to);
+      }
     picture?.lift(moving);
     return {
       edit,
@@ -244,7 +253,20 @@ export const createMove: GestureFactory = ctx => {
       depth: vis.depth,
       was,
       seated: new Map(),
+      ends: [...ends],
     };
+  }
+
+  /** The boxes `moveBy` judges bends by, as drawn now. */
+  function endBoxes(d: Drag): Record<Id, Rect> | undefined {
+    const picture = ctx.picture();
+    if (!picture || d.ends.length === 0) return undefined;
+    const out: Record<Id, Rect> = {};
+    for (const id of d.ends) {
+      const b = picture.box(id);
+      if (b) out[id] = b;
+    }
+    return out;
   }
 
   /** Starts the drag in `edit`: with Alt, by making the copies first. */
@@ -386,7 +408,8 @@ export const createMove: GestureFactory = ctx => {
       d.seated = seated;
       ctx.picture()?.regroup(seated);
     }
-    d.edit.run(moveBy, { by });
+    const boxes = endBoxes(d);
+    d.edit.run(moveBy, boxes ? { by, boxes } : { by });
     aim(d);
   }
 

@@ -171,7 +171,7 @@ describe('checkGraph: published entries', () => {
     expect(result.applied).toEqual(['registry/src']);
   });
 
-  it('fails a path into packages/, an entry not published and an undeclared package', () => {
+  it('fails a path into packages/ and an entry not published', () => {
     fixture = repo({
       'registry/src/theme.ts': [
         "import '../../packages/core/src/theme';",
@@ -186,7 +186,101 @@ describe('checkGraph: published entries', () => {
       'imports "../../packages/core/src/theme", which is inside packages/ (as a host)',
       'imports "@drawsmith/core/src/theme", which @drawsmith/core does not publish (as a host)',
       'imports "@drawsmith/core/text/faces/", which @drawsmith/core does not publish (as a host)',
-      'imports "@drawsmith/react" but @drawsmith/react is not declared in its package.json',
+    ]);
+  });
+});
+
+describe('checkGraph: declared imports outside the packages', () => {
+  let fixture: Fixture | undefined;
+  afterEach(() => fixture?.remove());
+
+  const RULES: ModuleBoundaries = {
+    selfContained: [],
+    forbidden: [],
+    declared: [
+      { folder: 'examples/*/src', reason: 'its own install' },
+      { folder: 'examples/*/scripts', reason: 'its own install' },
+      { folder: 'registry/src', reason: 'a host installs it' },
+    ],
+  };
+
+  function repo(files: Record<string, string | object>): Fixture {
+    return makeFixture({
+      'package.json': {
+        ...ROOT_MANIFEST,
+        workspaces: ['packages/*', 'examples/*', 'registry'],
+      },
+      'packages/core/package.json': workspacePackage('@drawsmith/core'),
+      'packages/core/src/index.ts': 'export {};\n',
+      'packages/icons/package.json': workspacePackage('@drawsmith/icons'),
+      'packages/icons/src/index.ts': 'export {};\n',
+      'examples/app/package.json': workspacePackage('app', {
+        dependencies: { '@drawsmith/core': 'workspace:*', react: '^19' },
+        devDependencies: { 'playwright-core': '1' },
+      }),
+      'examples/app/tsconfig.json':
+        '{\n  // its own files\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } }\n}\n',
+      'registry/package.json': workspacePackage('@drawsmith/registry', {
+        dependencies: { react: '^19' },
+      }),
+      ...files,
+    });
+  }
+
+  it('passes declared packages, built-ins, aliases and relative paths', () => {
+    fixture = repo({
+      'examples/app/src/main.tsx': [
+        "import '@drawsmith/core/svg';",
+        "import 'react';",
+        "import '@/lib/utils';",
+        "import './local';",
+        "import 'node:fs';",
+        "import 'path';",
+      ].join('\n'),
+      'examples/app/scripts/check.ts': [
+        "import 'playwright-core';",
+        "import { $ } from 'bun';",
+        "import 'bun:test';",
+      ].join('\n'),
+      'registry/src/a.tsx': "import 'react';\n",
+    });
+    const result = checkGraph(fixture.root, RULES);
+    expect(result.problems).toEqual([]);
+    expect(result.applied).toEqual([
+      'examples/*/src',
+      'examples/*/scripts',
+      'registry/src',
+    ]);
+  });
+
+  it('fails a Drawsmith or third-party package the folder does not declare', () => {
+    fixture = repo({
+      'examples/app/src/main.tsx': [
+        "import '@drawsmith/icons/all';",
+        "import 'radix-ui';",
+      ].join('\n'),
+      'examples/app/scripts/check.ts': "import 'axe-core';\n",
+      'registry/src/a.tsx': "import '@drawsmith/core';\n",
+    });
+    expect(
+      checkGraph(fixture.root, RULES).problems.map(
+        p => `${p.file}: ${p.message}`
+      )
+    ).toEqual([
+      'examples/app/src/main.tsx: imports "@drawsmith/icons/all" but @drawsmith/icons is not declared in examples/app/package.json',
+      'examples/app/src/main.tsx: imports "radix-ui" but radix-ui is not declared in examples/app/package.json',
+      'examples/app/scripts/check.ts: imports "axe-core" but axe-core is not declared in examples/app/package.json',
+      'registry/src/a.tsx: imports "@drawsmith/core" but @drawsmith/core is not declared in registry/package.json',
+    ]);
+  });
+
+  it('skips a rule whose folders do not exist yet', () => {
+    fixture = repo({});
+    const result = checkGraph(fixture.root, RULES);
+    expect(result.skipped).toEqual([
+      'examples/*/src',
+      'examples/*/scripts',
+      'registry/src',
     ]);
   });
 });

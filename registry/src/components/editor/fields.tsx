@@ -1,6 +1,6 @@
 'use client';
 
-import type { RunOptions, StoreState } from '@drawsmith/core/edit';
+import type { StoreState } from '@drawsmith/core/edit';
 import { MIXED, type Mixed, useDiagramStore } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
@@ -32,32 +32,6 @@ export function useRead<T>(read: (state: StoreState) => T): T {
   const store = useDiagramStore();
   const get = () => read(store.getState());
   return React.useSyncExternalStore(store.subscribe, get, get);
-}
-
-/** Does `act` as one undo step, or with `continued` as part of the step it
- *  made last, when nothing else has changed the document since: a run of
- *  arrow-key steps in a number field is one undo step. */
-export type Step = (
-  continued: boolean,
-  act: (options?: RunOptions) => void
-) => void;
-
-/** A `Step` for one control. */
-export function useStep(): Step {
-  const store = useDiagramStore();
-  const last = React.useRef(-1);
-  return React.useCallback(
-    (continued, act) => {
-      const version = store.getState().version;
-      act(
-        continued && version === last.current
-          ? { merge: true, ifVersion: version }
-          : undefined
-      );
-      last.current = store.getState().version;
-    },
-    [store]
-  );
 }
 
 /** The frame every field is drawn in: the input's own look. */

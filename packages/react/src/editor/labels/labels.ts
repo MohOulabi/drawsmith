@@ -6,11 +6,14 @@
 
 import type { StepName } from '@drawsmith/core/edit';
 
-/** How many of each kind of element, for strings that count them. */
+/** How many of each kind of element, for strings that count them. A
+ *  drawn frame counts as a frame and a group that is not drawn as a
+ *  group. */
 export interface ElementCounts {
   readonly nodes: number;
   readonly edges: number;
   readonly groups: number;
+  readonly frames: number;
 }
 
 /** What a copy, cut or paste did, as the clipboard tells it. */
@@ -23,6 +26,7 @@ export interface ClipboardSummary extends ElementCounts {
 
 /** The commands registered out of the box, by name. */
 export type BuiltinCommandName =
+  | 'addConnectedNode'
   | 'addNode'
   | 'addRow'
   | 'addWaypoint'
@@ -55,6 +59,7 @@ export type BuiltinCommandName =
   | 'reorderElement'
   | 'resize'
   | 'resizeBy'
+  | 'resizeSelection'
   | 'reverseEdge'
   | 'sendBackward'
   | 'sendToBack'
@@ -91,6 +96,12 @@ export interface StepWords {
   /** The one plain argument the step recorded: a new label, a direction,
    *  whether something was hidden or locked. */
   readonly value: string | number | boolean | null | undefined;
+  /** How many bends the step took off lines, as `StepName.bends` says;
+   *  0 when none. */
+  readonly bends: number;
+  /** How many places along sides and of labels it gave back, as
+   *  `StepName.places` says; 0 when none. */
+  readonly places: number;
 }
 
 /** The label of a step, from what it recorded. */
@@ -208,6 +219,10 @@ export interface Labels {
    *  into a group that is not drawn, so a person whose container stops
    *  being drawn hears why. */
   frameChanged(frame: boolean): string;
+  /** Said once when a move or a resize took `bends` bends off `lines`
+   *  lines, because the line would have turned back at them or the moved
+   *  box covers them. Undo gives them back. */
+  bendsRemoved(bends: number, lines: number): string;
   /** The label of the undo step each built-in command makes, which a
    *  history list shows. The gestures make the steps of the commands they
    *  run: a drag `moveBy`, a resize `resize`, typing `relabel`, a bend
@@ -244,6 +259,7 @@ function counted(c: ElementCounts): string {
   if (c.nodes) parts.push(many(c.nodes, 'node', 'nodes'));
   if (c.edges) parts.push(many(c.edges, 'edge', 'edges'));
   if (c.groups) parts.push(many(c.groups, 'group', 'groups'));
+  if (c.frames) parts.push(many(c.frames, 'frame', 'frames'));
   const last = parts.pop() ?? '';
   return parts.length ? `${parts.join(', ')} and ${last}` : last;
 }
@@ -266,6 +282,15 @@ function els(w: StepWords): string {
   return w.count === 1 && w.name
     ? w.name
     : many(w.count, 'element', 'elements');
+}
+
+/** An Auto layout step's words, with what it gave back when anything:
+ *  "Laid out the diagram: 3 bends and 1 place given back". */
+function givenBack(done: string, w: StepWords): string {
+  const parts: string[] = [];
+  if (w.bends) parts.push(many(w.bends, 'bend', 'bends'));
+  if (w.places) parts.push(many(w.places, 'place', 'places'));
+  return parts.length ? `${done}: ${parts.join(' and ')} given back` : done;
 }
 
 /** A name, else words for a thing of that kind. */
@@ -328,6 +353,7 @@ export const DEFAULT_LABELS: Labels = {
   },
   shape: name => SHAPE_NAMES[name] ?? wordsOf(name),
   commands: {
+    addConnectedNode: 'Add connected node',
     addNode: 'Add node',
     addRow: 'Add row',
     addWaypoint: 'Add bend',
@@ -336,7 +362,7 @@ export const DEFAULT_LABELS: Labels = {
     autoLayoutSelection: 'Auto layout selection',
     bringForward: 'Bring forward',
     bringToFront: 'Bring to front',
-    clearWaypoints: 'Reset route',
+    clearWaypoints: 'Clear bends',
     connect: 'Connect',
     connectSelected: 'Connect selected',
     deleteElements: 'Delete',
@@ -360,6 +386,7 @@ export const DEFAULT_LABELS: Labels = {
     reorderElement: 'Reorder element',
     resize: 'Resize',
     resizeBy: 'Grow or shrink',
+    resizeSelection: 'Resize together',
     reverseEdge: 'Reverse line',
     sendBackward: 'Send backward',
     sendToBack: 'Send to back',
@@ -420,13 +447,16 @@ export const DEFAULT_LABELS: Labels = {
     'No room to lay the diagram out round its locked nodes without one group covering another.',
   frameChanged: frame =>
     frame ? 'Now a frame' : 'Now a group: nothing is drawn round it',
+  bendsRemoved: (bends, lines) =>
+    `${many(bends, 'bend', 'bends')} removed from ${lines === 1 ? 'a line' : `${lines} lines`}`,
   steps: {
+    addConnectedNode: w => `Added a node connected to ${or(w.name, 'a node')}`,
     addNode: w => `Added ${or(w.name, 'a node')}`,
     addRow: w => `Added a row to ${or(w.name, 'a box')}`,
     addWaypoint: () => 'Added a bend',
     align: w => `Aligned ${els(w)}`,
-    autoLayout: () => 'Laid out the diagram',
-    autoLayoutSelection: w => `Laid out ${els(w)}`,
+    autoLayout: w => givenBack('Laid out the diagram', w),
+    autoLayoutSelection: w => givenBack(`Laid out ${els(w)}`, w),
     bringForward: w =>
       w.value === false
         ? `Brought ${els(w)} in front of the lines`
@@ -435,7 +465,7 @@ export const DEFAULT_LABELS: Labels = {
       w.value === false
         ? `Brought ${els(w)} in front of the lines`
         : `Brought ${els(w)} to the front`,
-    clearWaypoints: w => `Reset the route of ${els(w)}`,
+    clearWaypoints: w => `Cleared the bends of ${els(w)}`,
     connect: w =>
       `Connected ${or(w.name, 'a node')} to ${or(w.other, 'a node')}`,
     connectSelected: w =>
@@ -465,6 +495,7 @@ export const DEFAULT_LABELS: Labels = {
     reorderElement: w => `Reordered ${els(w)}`,
     resize: w => `Resized ${els(w)}`,
     resizeBy: w => `Resized ${els(w)}`,
+    resizeSelection: w => `Resized ${els(w)}`,
     reverseEdge: w => `Reversed ${els(w)}`,
     sendBackward: w =>
       w.value === true
@@ -527,6 +558,8 @@ export function stepLabel(
     name: line(names[0]),
     other: line(names[1]),
     value: step.value,
+    bends: step.bends ?? 0,
+    places: step.places ?? 0,
   });
 }
 
@@ -549,9 +582,9 @@ export function mergeLabels(
 /** Counts of each kind of element among `ids`, by `kindOf`. */
 export function countKinds(
   ids: readonly string[],
-  kindOf: (id: string) => 'node' | 'edge' | 'group' | undefined
+  kindOf: (id: string) => 'node' | 'edge' | 'group' | 'frame' | undefined
 ): ElementCounts {
-  const c = { nodes: 0, edges: 0, groups: 0 };
+  const c = { nodes: 0, edges: 0, groups: 0, frames: 0 };
   for (const id of ids) {
     const k = kindOf(id);
     if (k) c[`${k}s`]++;

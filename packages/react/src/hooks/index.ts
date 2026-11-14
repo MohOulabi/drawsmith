@@ -39,6 +39,7 @@ export {
 } from './use-diagram';
 export {
   type ContextMenuValue,
+  type NewNodeRequestValue,
   type PlaceValue,
   type ToolInfo,
   type ToolValue,
@@ -49,6 +50,7 @@ export {
   useLabels,
   useMark,
   useMarks,
+  useNewNodeRequest,
   usePlace,
   usePointerType,
   useTool,
@@ -68,7 +70,6 @@ export {
 } from './use-fonts';
 export { type HistoryValue, useHistory } from './use-history';
 export {
-  combineIcons,
   type IconChoices,
   type IconsValue,
   useIcons,
@@ -87,6 +88,7 @@ export {
   useStyle,
   useStyleDefaults,
 } from './use-style';
+export { type UndoStep, useUndoStep } from './use-undo-step';
 export {
   useViewport,
   type ViewportValue,
