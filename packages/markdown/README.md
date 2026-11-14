@@ -64,7 +64,7 @@ With `colors: 'light'`, `'dark'` or `'system'`, each SVG carries its own colours
 
 ## What it writes
 
-- An inline `<svg>` inside a `<figure class="drawsmith">`, not an `<img>`: only inline SVG follows the page's CSS variables.
+- An inline `<svg>` inside a `<figure class="drawsmith">`, not an `<img>`: only inline SVG follows the page's CSS variables. The classes, attributes and variables inside it that a site's stylesheet may rely on are listed in the repository's [COMPATIBILITY.md](../../COMPATIBILITY.md).
 - The SVG is scaled down to fit its column and never up, keeping its proportions (`max-width: 100%; height: auto`).
 - Its accessible name is the fence's `title`, else the kind of diagram; its description is the diagram in words (the steps and connections in reading order).
 - Nothing else: no script, no event handlers, no links, no external requests. Its ids come from a hash of the source and options, so they are the same from build to build and different between diagrams; the same diagram twice on a page gets `-2` after the second one's ids.

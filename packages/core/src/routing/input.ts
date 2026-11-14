@@ -52,12 +52,13 @@ import { roundPx } from '../text/rules';
 import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
+import { type EndPoint, fixedEnd } from './end-point';
 import {
-  anchorOf,
   CORNER_RADIUS,
   DEFAULT_STROKE,
   headRun,
   headsOf,
+  headWidth,
   isSide,
 } from './ends';
 import { type LabelPlan, placeLabels } from './labels';
@@ -164,11 +165,17 @@ export function foldsOf(doc: DiagramDoc): Map<Id, Id> {
 }
 
 /** An edge with an end moved to the collapsed group it folds into; a
- *  port means nothing on that box, so it goes. */
+ *  port and a place mean nothing on that box, so they go. */
 function folded(e: DiagramEdge, from: Id, to: Id): DiagramEdge {
   const out: DiagramEdge = { ...e, from, to };
-  if (from !== e.from) delete out.fromPort;
-  if (to !== e.to) delete out.toPort;
+  if (from !== e.from) {
+    delete out.fromPort;
+    delete out.fromAt;
+  }
+  if (to !== e.to) {
+    delete out.toPort;
+    delete out.toAt;
+  }
   return out;
 }
 
@@ -306,21 +313,46 @@ export class DocRouting {
     return out;
   }
 
-  /** One end of an edge as the router reads it. */
-  private end(id: Id, port: string | undefined, run: number): EdgeEnd {
-    const end: EdgeEnd = { id, run };
+  /** Where an end of `e` on a node is fixed, by the one rule every
+   *  drawer uses (`fixedEnd`), or undefined when it is not. */
+  fixed(e: DiagramEdge, end: 'from' | 'to'): EndPoint | undefined {
+    const id = end === 'from' ? e.from : e.to;
     const node = this.nodeById.get(id);
+    const box = node && this.boxes.get(id);
+    if (!box) return undefined;
+    return fixedEnd(
+      this.shapes,
+      node,
+      box,
+      end === 'from' ? e.fromPort : e.toPort,
+      end === 'from' ? e.fromAt : e.toAt,
+      this.outlineOf(id, box)
+    );
+  }
+
+  /** One end of an edge as the router reads it: a fixed end at its point,
+   *  a side with no place wishing the middle of that side, shared with the
+   *  other ends there. */
+  private end(
+    e: DiagramEdge,
+    which: 'from' | 'to',
+    run: number,
+    width: number | undefined
+  ): EdgeEnd {
+    const id = which === 'from' ? e.from : e.to;
+    const port = which === 'from' ? e.fromPort : e.toPort;
+    const end: EdgeEnd = { id, run };
+    if (width !== undefined) end.width = width;
     // Ports are ignored on an end at a group.
-    if (!node || port === undefined) return end;
-    if (isSide(port)) {
+    if (!this.nodeById.has(id) || port === undefined) return end;
+    const fixed = this.fixed(e, which);
+    if (fixed) {
+      end.port = { x: fixed.x, y: fixed.y };
+      end.sides = [fixed.side];
+    } else if (isSide(port)) {
       end.sides = [port];
-      return end;
+      end.middle = true;
     }
-    const box = this.boxes.get(id) as Rect;
-    const a = anchorOf(this.shapes, node, box, port);
-    if (!a) return end;
-    end.port = { x: a.x, y: a.y };
-    if (a.side) end.sides = [a.side];
     return end;
   }
 
@@ -331,11 +363,17 @@ export class DocRouting {
     const req: EdgeRequest = {
       id: e.id,
       from: this.end(
-        e.from,
-        e.fromPort,
-        headRun(heads.from, stroke) ?? BARE_RUN
+        e,
+        'from',
+        headRun(heads.from, stroke) ?? BARE_RUN,
+        headWidth(heads.from, stroke)
       ),
-      to: this.end(e.to, e.toPort, headRun(heads.to, stroke) ?? BARE_RUN),
+      to: this.end(
+        e,
+        'to',
+        headRun(heads.to, stroke) ?? BARE_RUN,
+        headWidth(heads.to, stroke)
+      ),
     };
     if (e.waypoints && e.waypoints.length > 0)
       req.waypoints = e.waypoints.map(p => ({ x: p.x, y: p.y }));

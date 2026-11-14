@@ -8,6 +8,7 @@ import {
   connectedSelection,
   contentsSelection,
   elementStyle,
+  kindSelection,
   type StoreState,
 } from '@drawsmith/core/edit';
 import { useEffect, useMemo, useRef } from 'react';
@@ -22,8 +23,9 @@ type AnyActionName = SessionActionName | SessionKeyActionName;
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
   /** The action: `undo`, `redo`, `selectAll`, `escape`,
-   *  `selectConnected`, `selectReachable`, `selectContents`, `copyStyle`,
-   *  `pasteStyle`, or one that walks the selection (`WalkActionName`). */
+   *  `selectConnected`, `selectReachable`, `selectContents`,
+   *  `selectNodes`, `selectEdges`, `copyStyle`, `pasteStyle`,
+   *  `fitSelection`, or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
   /** Its name in the editor's words (`actions` in the labels). */
   readonly label: string;
@@ -63,6 +65,21 @@ function enabledFor(
       );
     case 'selectContents':
       return contentsSelection(s.doc, s.selection, s.entered) !== null;
+    case 'fitSelection':
+      // The view is the canvas's.
+      return copied !== null && s.selection.length > 0;
+    case 'selectNodes':
+    case 'selectEdges': {
+      const next = kindSelection(
+        s.doc,
+        s.selection,
+        name === 'selectNodes' ? 'node' : 'edge'
+      );
+      return (
+        next.length !== s.selection.length ||
+        next.some((id, i) => id !== s.selection[i])
+      );
+    }
     case 'copyStyle': {
       const only = s.selection.length === 1 ? s.selection[0] : undefined;
       return (
@@ -123,7 +140,7 @@ export function useAction(
       run: () => {
         if (editor) return editor.perform({ type: name });
         const s = store.getState();
-        if (!enabledFor(name, s, null)) return false;
+        if (!enabledFor(name, s, null) || name === 'fitSelection') return false;
         if (name === 'undo') return store.undo();
         if (name === 'redo') return store.redo();
         if (name === 'selectAll') store.selectAll();
@@ -131,7 +148,15 @@ export function useAction(
         else if (name === 'selectContents') {
           const next = contentsSelection(s.doc, s.selection, s.entered);
           if (next) store.select(next.ids, { entered: next.entered });
-        } else
+        } else if (name === 'selectNodes' || name === 'selectEdges')
+          store.select(
+            kindSelection(
+              s.doc,
+              s.selection,
+              name === 'selectNodes' ? 'node' : 'edge'
+            )
+          );
+        else
           store.select(
             connectedSelection(s.doc, s.selection, name === 'selectReachable'),
             { entered: s.entered }

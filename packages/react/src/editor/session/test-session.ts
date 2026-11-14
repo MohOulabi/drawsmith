@@ -36,7 +36,7 @@ export interface Sessions {
     editor: EditorSession,
     from: Point,
     to: Point,
-    options?: { steps?: number; alt?: boolean }
+    options?: { steps?: number; mod?: boolean }
   ): void;
   key(k: string, init?: KeyboardEventInit): void;
 }
@@ -118,17 +118,17 @@ export function setUpSessions(): Sessions {
       return { store, editor };
     },
     pointer,
-    drag(editor, from, to, { steps = 5, alt = false } = {}) {
-      pointer(editor, svg, 'pointerdown', from, { altKey: alt });
+    drag(editor, from, to, { steps = 5, mod = false } = {}) {
+      pointer(editor, svg, 'pointerdown', from, { ctrlKey: mod });
       for (let i = 1; i <= steps; i++) {
         const p = {
           x: from.x + ((to.x - from.x) * i) / steps,
           y: from.y + ((to.y - from.y) * i) / steps,
         };
-        pointer(editor, window, 'pointermove', p, { altKey: alt });
+        pointer(editor, window, 'pointermove', p, { ctrlKey: mod });
         runFrames();
       }
-      pointer(editor, window, 'pointerup', to, { altKey: alt });
+      pointer(editor, window, 'pointerup', to, { ctrlKey: mod });
       runFrames();
     },
     key(k, init = {}) {

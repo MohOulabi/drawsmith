@@ -83,7 +83,9 @@ export interface StepName {
    *  `setCollapsed` called without their flag, what the first element was
    *  left with. For `bringForward`, `sendBackward`, `bringToFront` and
    *  `sendToBack` that took nodes across the lines, `true` when they went
-   *  behind them and `false` when they came in front. */
+   *  behind them and `false` when they came in front. For `reconnect`
+   *  that left the end on the same side of the same element and only
+   *  moved it along that side, `'along'`. */
   readonly value?: string | number | boolean | null;
 }
 
@@ -433,6 +435,24 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
     );
     if (crossed !== undefined) {
       out.value = el(crossed)?.backdrop === true;
+      return out;
+    }
+  }
+  // A reconnect that kept the end on its side and only moved it along
+  // that side says so.
+  if (command === 'reconnect' && (a.end === 'from' || a.end === 'to')) {
+    const now = el(ids[0]);
+    const was = lookup(n.before, ids[0] as Id)?.el as Rec | undefined;
+    const port = a.end === 'from' ? 'fromPort' : 'toPort';
+    const at = a.end === 'from' ? 'fromAt' : 'toAt';
+    if (
+      now &&
+      was &&
+      now[a.end] === was[a.end] &&
+      now[port] === was[port] &&
+      now[at] !== was[at]
+    ) {
+      out.value = 'along';
       return out;
     }
   }

@@ -86,10 +86,10 @@ export interface EditRouter {
   /** Ends an edit: the edges it changed are kept as they are from now
    *  on, as every other edge is. */
   commit(): void;
-  /** Tells the router that edges have new waypoints (or none): they are
-   *  marked and drawn through them at the next `step`. Their labels stay
-   *  where they were while that spot is on or beside the new line and
-   *  free, as `labelled` places them. */
+  /** Tells the router that edges have new waypoints (or none), or new
+   *  places along their sides: they are marked and drawn through them at
+   *  the next `step`. Their labels stay where they were while that spot is
+   *  on or beside the new line and free, as `labelled` places them. */
   reshape(edges: readonly DiagramEdge[]): void;
   /** Edge `id` drawn through `points` as given, with its end labels and
    *  its middle label placed as they will be once `reshape` draws it
@@ -165,12 +165,17 @@ function spans(points: readonly Point[], r: Rect): boolean {
 const SHAPING = [
   'fromPort',
   'toPort',
+  'fromAt',
+  'toAt',
   'loopSide',
   'fromHead',
   'toHead',
   'variant',
   'messageType',
 ] as const;
+
+/** The shaping fields of one end, which a folded end does not have. */
+const ENDS: readonly string[] = ['fromPort', 'toPort', 'fromAt', 'toAt'];
 
 /**
  * The drawn paths an edit leaves as they are, by edge id, for `r` read
@@ -222,10 +227,12 @@ function keptOf(
     if (
       from !== e.from ||
       to !== e.to ||
-      // A folded end has no port.
+      // A folded end has no port and no place.
       (from === o.from ? o.fromPort : undefined) !== e.fromPort ||
       (to === o.to ? o.toPort : undefined) !== e.toPort ||
-      SHAPING.some(k => k !== 'fromPort' && k !== 'toPort' && o[k] !== e[k]) ||
+      (from === o.from ? o.fromAt : undefined) !== e.fromAt ||
+      (to === o.to ? o.toAt : undefined) !== e.toAt ||
+      SHAPING.some(k => !ENDS.includes(k) && o[k] !== e[k]) ||
       o.style?.strokeWidth !== e.style?.strokeWidth ||
       routingOf(drawn.doc, o) !== routingOf(r.doc, e) ||
       !samePoints(o.waypoints, e.waypoints) ||
@@ -420,9 +427,9 @@ export function createEditRouter(
           plainDirty.add(e.id);
           continue;
         }
-        /* An exact port is a point on the canvas; the router keeps it
-           where it was given, so a port on a moved node is carried along
-           here, in the request the router holds. */
+        /* A fixed end is a point on the canvas; the router keeps it
+           where it was given, so the point of a moved or resized node is
+           worked out again here, in the request the router holds. */
         const now = r.request(e);
         if (now.from.port) req.from.port = now.from.port;
         if (now.to.port) req.to.port = now.to.port;
@@ -477,6 +484,14 @@ export function createEditRouter(
         const edge: DiagramEdge = { ...was };
         if (next.waypoints) edge.waypoints = next.waypoints;
         else delete edge.waypoints;
+        for (const [end, at] of [
+          ['from', 'fromAt'],
+          ['to', 'toAt'],
+        ] as const)
+          if (was[end] === next[end]) {
+            if (next[at] === undefined) delete edge[at];
+            else edge[at] = next[at];
+          }
         r.edges[i] = edge;
         const req = requests.get(next.id);
         if (!req) {
@@ -486,6 +501,9 @@ export function createEditRouter(
         if (next.waypoints?.length)
           req.waypoints = next.waypoints.map(p => ({ x: p.x, y: p.y }));
         else delete req.waypoints;
+        const now = r.request(edge);
+        req.from = now.from;
+        req.to = now.to;
         delete req.route;
         marked.push(next.id);
       }

@@ -28,11 +28,19 @@ export type EditorAction =
   /** Selects what the selected frames hold, or enters the one selected
    *  group that is not drawn and selects everything in it. */
   | { type: 'selectContents' }
+  /** Keeps only the nodes of the selection (a group standing for what it
+   *  holds), or every node when nothing is selected. */
+  | { type: 'selectNodes' }
+  /** Keeps only the lines of the selection and those between its nodes,
+   *  or every line when nothing is selected. */
+  | { type: 'selectEdges' }
   /** Keeps the style of the one selected element, in the session. */
   | { type: 'copyStyle' }
   /** Gives the selection the style kept by `copyStyle`, as one undo
    *  step. */
   | { type: 'pasteStyle' }
+  /** Shows the selection whole, as `EditorSession.fitSelection` does. */
+  | { type: 'fitSelection' }
   /** Moves the selection by key from element to element: to the next or
    *  previous in reading order (`extendNext` and `extendPrevious` add it
    *  to the selection instead), to the nearest in a direction, into a

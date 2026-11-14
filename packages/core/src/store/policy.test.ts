@@ -83,7 +83,10 @@ const SAMPLES: Record<string, Sample> = {
   autoLayoutSelection: {
     args: { ids: ['a', 'b'], places: { a: { x: 5, y: 5 }, b: { x: 9, y: 9 } } },
   },
-  bringForward: { args: { ids: ['a'] } },
+  // b drawn over a, so a step forward has something to pass.
+  bringForward: {
+    args: { ids: ['a'], boxes: { b: { x: 50, y: 10, w: 100, h: 40 } } },
+  },
   bringToFront: { args: { ids: ['a'] } },
   clearWaypoints: { args: { ids: ['e'] } },
   connect: { args: { from: 'a', to: 'k' } },
@@ -96,6 +99,7 @@ const SAMPLES: Record<string, Sample> = {
   insertTemplate: {
     args: { template: doc({ nodes: [{ id: 't', label: 'T' }] }) },
   },
+  matchSize: { args: { ids: ['a', 'k'] } },
   moveBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
   moveGroup: { args: { id: 'g', over: 'a' } },
   reorderByOne: { args: { id: 'a', dir: 'up' } },
@@ -113,6 +117,8 @@ const SAMPLES: Record<string, Sample> = {
   renameGroup: { args: { id: 'g', label: 'H' } },
   reorderElement: { args: { id: 'a', over: 'b' } },
   resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
+  resizeBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
+  reverseEdge: { args: { ids: ['e'] } },
   sendBackward: { args: { ids: ['b'] } },
   sendToBack: { args: { ids: ['b'] } },
   setBackdrop: { args: { ids: ['a'] } },
@@ -409,5 +415,7 @@ describe('over random documents', () => {
       }
     }
     expect(programs).toBeGreaterThan(200);
-  });
+    // Every built-in command twice over 150 documents: a few seconds, more
+    // on a busy machine.
+  }, 30_000);
 });

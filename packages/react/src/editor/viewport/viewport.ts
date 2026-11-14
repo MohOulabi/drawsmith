@@ -72,8 +72,10 @@ export interface MoveOptions {
 export interface ViewportController {
   /** The current viewport. */
   get(): Viewport;
-  /** Moves to a viewport, clamped to the limits. */
-  set(view: Viewport): void;
+  /** Moves to a viewport, clamped to the limits; with `animate` (unless
+   *  the user prefers reduced motion) it glides there as `fit` does.
+   *  Gives the viewport it moves to, as clamped. */
+  set(view: Viewport, options?: MoveOptions): Viewport;
   /** Shows the whole content; it stays fitted through resizes until the
    *  user moves it. */
   fit(options?: { animate?: boolean }): void;
@@ -651,9 +653,14 @@ export function createViewport(
 
   return {
     get: () => view,
-    set(next) {
-      stopAnimation();
-      commit(next);
+    set(next, o) {
+      const target = clampView(next, frame());
+      if (o?.animate) moveTo(target, true, false);
+      else {
+        stopAnimation();
+        commit(target);
+      }
+      return target;
     },
     fit: o => fitNow(o?.animate ?? false),
     zoomTo(zoom, o) {

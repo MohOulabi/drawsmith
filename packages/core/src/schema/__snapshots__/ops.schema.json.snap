@@ -122,6 +122,30 @@
           "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
           "$ref": "#/$defs/PortName"
         },
+        "fromAt": {
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "toAt": {
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelAt": {
+          "description": "Where the middle label's centre sits along the line as it is drawn, before line jumps, by length: 0 at the `from` end, 1 at the `to` end. A label so placed is never moved along its line by anything automatic; where it would cover a node it is drawn at the same fraction beside the line. Absent: the label placer chooses, and `labelOffset` is ignored.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelOffset": {
+          "description": "How far the middle label's centre sits to the side of the line at `labelAt`, in canvas units, positive to the left of the direction of travel from `from` to `to`. Ignored without `labelAt`. Absent: on the line.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
         "routing": {
           "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
           "type": "string",
@@ -277,6 +301,30 @@
         "toPort": {
           "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
           "$ref": "#/$defs/PortName"
+        },
+        "fromAt": {
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "toAt": {
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelAt": {
+          "description": "Where the middle label's centre sits along the line as it is drawn, before line jumps, by length: 0 at the `from` end, 1 at the `to` end. A label so placed is never moved along its line by anything automatic; where it would cover a node it is drawn at the same fraction beside the line. Absent: the label placer chooses, and `labelOffset` is ignored.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelOffset": {
+          "description": "How far the middle label's centre sits to the side of the line at `labelAt`, in canvas units, positive to the left of the direction of travel from `from` to `to`. Ignored without `labelAt`. Absent: on the line.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
         },
         "routing": {
           "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
@@ -665,6 +713,30 @@
         "toPort": {
           "description": "Flow edges: where the edge arrives at the `to` node, a side or a port of its shape. Ignored on messages and on edges that end at a group. Absent, or a port the shape does not define: the router picks.",
           "$ref": "#/$defs/PortName"
+        },
+        "fromAt": {
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end shares the middle of its side evenly with the other ends there.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "toAt": {
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end shares the middle of its side.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelAt": {
+          "description": "Where the middle label's centre sits along the line as it is drawn, before line jumps, by length: 0 at the `from` end, 1 at the `to` end. A label so placed is never moved along its line by anything automatic; where it would cover a node it is drawn at the same fraction beside the line. Absent: the label placer chooses, and `labelOffset` is ignored.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "labelOffset": {
+          "description": "How far the middle label's centre sits to the side of the line at `labelAt`, in canvas units, positive to the left of the direction of travel from `from` to `to`. Ignored without `labelAt`. Absent: on the line.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
         },
         "routing": {
           "description": "Flow edges: how the line is drawn. Only `orthogonal` edges are routed around nodes. Absent: `curved` when the document's layout is `radial` (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal` otherwise.",
@@ -1570,7 +1642,7 @@
       "additionalProperties": false
     },
     "UpdateOp": {
-      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. Keys in `set` are field names and never dotted paths: `\"meta.owner\"` is refused, and is written `\"set\": { \"meta\": { \"owner\": \"payments\" } }`. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`), unless the same update sets the port.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it (through `lifeline` or `lifelineTo`).\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
+      "description": "Changes some fields of one element and leaves the rest as they are.\n\n`unset` is applied first, then `set`. A field set to `null` is cleared, as if it were listed in `unset`. `style` and `meta` are merged one level deep: `\"set\": { \"style\": { \"color\": \"rose\" } }` changes the colour and keeps the rest of the style; `\"unset\": [\"style.fill\"]` clears one style field. Keys in `set` are field names and never dotted paths: `\"meta.owner\"` is refused, and is written `\"set\": { \"meta\": { \"owner\": \"payments\" } }`. A value that cannot be used is left out with a note, so the field takes its default, exactly as `coerceDoc` would treat it.\n\n- `id` cannot change.\n- A node's `x` and `y` are set or cleared together, and so are a group's `x`, `y`, `w` and `h`; an update that would leave them half set is refused.\n- Setting an edge's `from` or `to` to another element reconnects that end and clears that end's port (`fromPort` or `toPort`) and place (`fromAt` or `toAt`), and the edge's `waypoints`, each unless the same update sets it.\n- Changing or clearing an end's port clears its place, unless the same update sets it.\n- Changing a node's `shape` does not touch the ports of its edges.\n- A node's `shape` cannot change away from `lifeline` while other nodes are pinned to it (through `lifeline` or `lifelineTo`).\n- Changing an edge's `variant` to or from `message` adds it to or takes it out of the message order, and message indices follow.",
       "type": "object",
       "properties": {
         "op": {

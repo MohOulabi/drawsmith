@@ -803,6 +803,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/editor/find.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/editor/bar-button.tsx",
           "type": "registry:component"
         },
@@ -1056,6 +1060,19 @@
       ]
     },
     {
+      "name": "drawio-bindings",
+      "type": "registry:lib",
+      "title": "draw.io keys",
+      "description": "draw.io's chords for what both editors do, off by default, for a host to add to the editor's bindings.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/drawio-bindings.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
       "name": "editor",
       "type": "registry:block",
       "title": "Editor",
@@ -1070,6 +1087,7 @@
       "registryDependencies": [
         "@lineweight/command-palette",
         "@lineweight/direction",
+        "@lineweight/drawio-bindings",
         "@lineweight/editor-context-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
@@ -1097,6 +1115,7 @@
         }
       ],
       "registryDependencies": [
+        "@lineweight/drawio-bindings",
         "@lineweight/editor",
         "@lineweight/element-list",
         "@lineweight/history-list",

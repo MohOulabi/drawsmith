@@ -72,6 +72,8 @@ const coordinate = z
 const size = z.number().check(z.gt(0), z.lte(LIMITS.size));
 const inset = z.number().check(z.gte(0), z.lte(LIMITS.inset));
 const messageIndex = z.int().check(z.gte(0), z.lte(LIMITS.messageIndex));
+/** How far along something, from 0 to 1. */
+const fraction = z.number().check(z.gte(0), z.lte(1));
 
 export const ColorSchema: z.ZodMiniType<Color> = z.union(
   [
@@ -260,6 +262,10 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
   toLabel: z.optional(text),
   fromPort: z.optional(PortSchema),
   toPort: z.optional(PortSchema),
+  fromAt: z.optional(fraction),
+  toAt: z.optional(fraction),
+  labelAt: z.optional(fraction),
+  labelOffset: z.optional(coordinate),
   routing: z.optional(z.enum(ROUTINGS)),
   fromHead: z.optional(ArrowHeadSchema),
   toHead: z.optional(ArrowHeadSchema),

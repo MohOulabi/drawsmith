@@ -226,3 +226,103 @@ describe("the export dialog's choices", () => {
     expect(largestFittingScale(box, {})).toBe(3);
   });
 });
+
+interface Binding {
+  keys: string;
+  command?: string;
+  action?: { type: string; name?: string };
+  args?: unknown;
+}
+interface DrawioModule {
+  DRAWIO_BINDINGS: readonly Binding[];
+}
+type Platform = 'apple' | 'other';
+interface KeysModule {
+  DEFAULT_BINDINGS: readonly Binding[];
+  findConflicts(
+    bindings: readonly Binding[],
+    options: { platform: Platform }
+  ): { label: string; bindings: Binding[] }[];
+  createKeymap(
+    bindings: readonly Binding[],
+    options: { platform: Platform }
+  ): (e: {
+    key: string;
+    shiftKey: boolean;
+    altKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+  }) => unknown;
+}
+
+const keysModule = (): Promise<KeysModule> =>
+  import(
+    join(
+      import.meta.dirname,
+      '..',
+      'packages',
+      'react',
+      'src',
+      'editor',
+      'keys',
+      'index.ts'
+    )
+  ) as Promise<KeysModule>;
+
+describe('the draw.io keys', () => {
+  /** What a binding does, in one word. */
+  const does = (b: Binding) =>
+    b.command ?? (b.action?.type === 'host' ? b.action.name : b.action?.type);
+
+  it('meet the defaults on three chords, and win where they are on', async () => {
+    const { DRAWIO_BINDINGS } = await load<DrawioModule>('drawio-bindings.ts');
+    const keys = await keysModule();
+    for (const platform of ['apple', 'other'] as const) {
+      const all = [...keys.DEFAULT_BINDINGS, ...DRAWIO_BINDINGS];
+      // Each conflict, decided: the list's binding comes later, so it is
+      // the one in force. Alt+Shift+R is draw.io's and the default alike.
+      const conflicts = keys
+        .findConflicts(all, { platform })
+        .map(c => c.bindings.map(does).join(' then '))
+        .sort();
+      expect(conflicts).toEqual([
+        'clearWaypoints then clearWaypoints',
+        'setHidden then fit',
+        'ungroup then toggleGrid',
+      ]);
+      const keymap = keys.createKeymap(all, { platform });
+      const mod = platform === 'apple' ? { metaKey: true } : { ctrlKey: true };
+      const press = (key: string) =>
+        keymap({
+          key,
+          shiftKey: true,
+          altKey: false,
+          ctrlKey: false,
+          metaKey: false,
+          ...mod,
+        });
+      expect(press('G')).toMatchObject({ type: 'command', name: 'toggleGrid' });
+      expect(press('H')).toEqual({ type: 'host', name: 'fit' });
+      expect(press('U')).toMatchObject({ type: 'command', name: 'ungroup' });
+      expect(press('I')).toEqual({ type: 'selectNodes' });
+    }
+  });
+
+  it('are off by default', async () => {
+    const { DRAWIO_BINDINGS } = await load<DrawioModule>('drawio-bindings.ts');
+    const keys = await keysModule();
+    const keymap = keys.createKeymap(keys.DEFAULT_BINDINGS, {
+      platform: 'other',
+    });
+    expect(
+      keymap({
+        key: 'U',
+        shiftKey: true,
+        altKey: false,
+        ctrlKey: true,
+        metaKey: false,
+      })
+    ).toBeNull();
+    expect(DRAWIO_BINDINGS.length).toBeGreaterThan(10);
+  });
+});

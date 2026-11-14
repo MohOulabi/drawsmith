@@ -51,19 +51,24 @@ import {
   contextFor,
   type DiagramStore,
   type EditPolicy,
+  editorGrid,
   elementStyle,
   type Gesture,
+  kindSelection,
   lookup,
   moveBy,
   type Op,
   policyAllows,
   policyRefusal,
   type ReplaceOp,
+  type ResizeByArgs,
+  resizeBy,
   type StylePatch,
   styleSelection,
   type TidyArgs,
   tidy,
   tidySelection,
+  unitOf,
 } from '@drawsmith/core/edit';
 import type { FontSet } from '@drawsmith/core/font-set';
 import {
@@ -74,6 +79,7 @@ import {
 import {
   createEditRouter,
   type EditRouter,
+  fixedEnd,
 } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
@@ -102,6 +108,7 @@ import {
   createViewport,
   fitView,
   lowestZoom,
+  type Viewport,
   type ViewportController,
 } from '../viewport';
 import { layOutAgain } from './auto-layout';
@@ -118,8 +125,10 @@ import {
   type SessionGesture,
   type Target,
 } from './gestures';
+import { frameUnder } from './gestures/drop';
 import { createMarquee } from './gestures/marquee';
 import { isPlace, type NodeSpec, type PlaceControls } from './gestures/place';
+import { leastSize } from './gestures/resize';
 import { edgeRouting } from './gestures/waypoints';
 import { type Glide, planGlide } from './glide';
 import type { EditorAction, SessionKeymap } from './keymap';
@@ -136,6 +145,7 @@ import { createRouteMemory } from './routes';
 import {
   describeSelection,
   pastThreshold,
+  pressClick,
   pressDown,
   type SelectionChange,
 } from './selection';
@@ -281,10 +291,18 @@ export interface EditorSession {
   setLabels(labels: Labels): void;
   /** The lowest and highest zoom the view allows now. */
   zoomLimits(): { min: number; max: number };
-  /** Shows the selected elements whole in the middle of the view, never
-   *  larger than their natural size; false when nothing drawn is
-   *  selected. */
+  /** Shows the selected elements whole in the middle of the view, with
+   *  48 px round them, gliding there as `fit` does (a jump under reduced
+   *  motion). A small selection is shown no larger than its natural size;
+   *  asked again with the same selection while the view is still where
+   *  the last call left it, it fills the view, up to 400%. False when
+   *  nothing drawn is selected. */
   fitSelection(): boolean;
+  /** Brings the drawn elements among `ids` into view with 48 px round
+   *  them when any of them is out of view, gliding as the keyboard walk
+   *  does (a jump under reduced motion), keeping the zoom; what does not
+   *  fit is centred. False when none of them is drawn. */
+  reveal(ids: readonly Id[]): boolean;
   /** Adding nodes by click, by dragging in, or in the middle of the
    *  view. */
   readonly place: PlaceControls;
@@ -379,6 +397,8 @@ const WALKS: Record<string, [WalkMove, boolean]> = {
 /** Room kept between an element a walk reaches and the edge of the
  *  view, in screen pixels. */
 const REVEAL_MARGIN = 48;
+/** How far a second `fitSelection` may zoom in, past natural size. */
+const FIT_AGAIN_ZOOM = 4;
 const DEFAULT_ROUTE_BUDGET = 6;
 const DEFAULT_ROUTE_LIMIT = 300;
 /** The registries for a host's definitions, every list checked first: one that
@@ -445,7 +465,7 @@ function onlyMoves(ops: readonly Op[], doc: DiagramDoc): boolean {
       op.op === 'move' ||
       (op.op === 'update' &&
         op.set === undefined &&
-        op.unset?.every(k => k === 'waypoints') === true) ||
+        op.unset?.every(k => EDGE_PLACE.includes(k)) === true) ||
       (op.op === 'replace' && replacesPlace(op, doc))
   );
 }
@@ -460,14 +480,21 @@ function sameWaypoints(
   return a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y);
 }
 
-/** The edges of `doc` whose waypoints differ from those in `was`. */
+/** The edges of `doc` whose waypoints, or places along their sides,
+ *  differ from those in `was`. */
 function rebent(was: DiagramDoc, doc: DiagramDoc): DiagramEdge[] {
   if (was.edges === doc.edges) return [];
   const out: DiagramEdge[] = [];
   doc.edges.forEach((e, i) => {
     const o = was.edges[i]?.id === e.id ? was.edges[i] : undefined;
     const old = o ?? was.edges.find(x => x.id === e.id);
-    if (old && old !== e && !sameWaypoints(old.waypoints, e.waypoints))
+    if (
+      old &&
+      old !== e &&
+      (!sameWaypoints(old.waypoints, e.waypoints) ||
+        old.fromAt !== e.fromAt ||
+        old.toAt !== e.toAt)
+    )
       out.push(e);
   });
   return out;
@@ -479,7 +506,8 @@ function isSquare(doc: DiagramDoc, e: DiagramEdge): boolean {
 }
 
 /** Whether a `replace` changes only where a node or frame is, or an
- *  edge's bend points, as undoing a move does. */
+ *  edge's bend points and the places of its ends along their sides, as
+ *  undoing a move does. */
 function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
   const el = (op.node ?? op.group ?? op.edge) as unknown as Rec | undefined;
   const was =
@@ -492,7 +520,7 @@ function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
 }
 type Rec = Record<string, unknown>;
 const BOX_PLACE: readonly string[] = ['x', 'y'];
-const EDGE_PLACE: readonly string[] = ['waypoints'];
+const EDGE_PLACE: readonly string[] = ['waypoints', 'fromAt', 'toAt'];
 
 function sameRect(a: Rect | undefined, b: Rect): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
@@ -908,6 +936,8 @@ export function createEditor(
     tool: () => tool,
     setTool,
     draw: () => flush(),
+    redraw: () => redraw(),
+    stackAt,
     measurer: () => measurer,
     announce(text) {
       announcement = text;
@@ -967,8 +997,20 @@ export function createEditor(
       viewport.panBy(input.client.x - panLast.x, input.client.y - panLast.y);
       panLast = input.client;
     },
-    end(_input, moved) {
-      if (!moved) selectionChange({ type: 'clear' });
+    end(input, moved) {
+      if (moved) return;
+      // A tap on a frame's body selects the frame, as a click does.
+      const t = targetAt(input.at);
+      const frame = t.kind === 'empty' ? t.frame : undefined;
+      if (frame === undefined) {
+        selectionChange({ type: 'clear' });
+        return;
+      }
+      const st = store.getState();
+      const down = pressDown(st.doc, st.selection, st.entered, frame, false);
+      selectionChange(down.change);
+      if (down.press.on === 'element')
+        selectionChange(pressClick(down.press, frame));
     },
     overlay: () =>
       pointerType === 'touch' || holdRing
@@ -983,8 +1025,27 @@ export function createEditor(
 
   // The store.
 
+  /** The newest undo step last looked at, so a step is said once. */
+  let lastStep: unknown = store.getState().history.undo[0];
+  /** Says, once, that a group became a frame or a frame a group that is
+   *  not drawn, whoever ran it (a key, the inspector, a menu), so a
+   *  person whose container stops being drawn hears why. */
+  function sayFrameChange(): void {
+    const { undo, redo } = store.getState().history;
+    const top = undo[0];
+    if (top === lastStep) return;
+    lastStep = top;
+    // A step just taken, not one undo or redo uncovered.
+    if (redo.length > 0) return;
+    const step = top?.name;
+    if (step?.command !== 'setFrame' || typeof step.value !== 'boolean') return;
+    announcement = labels.frameChanged(step.value);
+    notify();
+  }
+
   const offOps = store.onOps(event => {
     if (destroyed || writing || restoring) return;
+    sayFrameChange();
     if (mine) {
       if (picture) moved(event.doc);
       return;
@@ -1187,8 +1248,14 @@ export function createEditor(
       const wasA = before?.box(e.from);
       const wasB = before?.box(e.to);
       const prior = before?.doc.edges.find(x => x.id === e.id);
-      if (prior && !sameWaypoints(prior.waypoints, e.waypoints)) {
-        // Bent, or given back to the router, since it was drawn.
+      if (
+        prior &&
+        (!sameWaypoints(prior.waypoints, e.waypoints) ||
+          prior.fromAt !== e.fromAt ||
+          prior.toAt !== e.toAt)
+      ) {
+        // Bent, or given back to the router, or an end given another place
+        // along its side, since it was drawn.
         const path = throughPath(
           e.id,
           a,
@@ -1196,7 +1263,9 @@ export function createEditor(
           e.waypoints ?? [],
           isSquare(doc, e)
         );
-        edges.push(labeled(path, labels.get(e.id)?.label));
+        edges.push(
+          labeled(onFixedEnds(doc, e, path, a, b), labels.get(e.id)?.label)
+        );
         continue;
       }
       if (old && wasA && wasB) {
@@ -1205,12 +1274,18 @@ export function createEditor(
         const moves = (d: Point) => d.x !== 0 || d.y !== 0;
         edges.push(
           moves(da) || moves(db)
-            ? carryPath(old, moves(da) ? da : null, moves(db) ? db : null)
+            ? onFixedEnds(
+                doc,
+                e,
+                carryPath(old, moves(da) ? da : null, moves(db) ? db : null),
+                a,
+                b
+              )
             : old
         );
         continue;
       }
-      const path = straightPath(e.id, a, b);
+      const path = onFixedEnds(doc, e, straightPath(e.id, a, b), a, b);
       const size = labels.get(e.id)?.label;
       const [p, q] = path.points as [Point, Point];
       if (size)
@@ -1455,7 +1530,74 @@ export function createEditor(
       zoom: viewport.get().zoom,
       tolerance: HIT_TOLERANCE,
     });
-    return hit ? { kind: 'element', hit } : { kind: 'empty' };
+    if (hit) return { kind: 'element', hit };
+    const frame = frameBodyAt(p);
+    return frame === undefined ? { kind: 'empty' } : { kind: 'empty', frame };
+  }
+
+  /** The drawn frames a press may land in the body of, with how deep each
+   *  is nested, for the picture on screen. */
+  let bodies: {
+    picture: Picture;
+    version: number;
+    frames: Id[];
+    depth: ReadonlyMap<Id, number>;
+  } | null = null;
+
+  /** The innermost drawn frame whose body holds `p`, where no member is.
+   *  A collapsed frame is a node of its own, hit by its box. */
+  function frameBodyAt(p: Point): Id | undefined {
+    const pic = picture;
+    if (!pic) return undefined;
+    if (bodies?.picture !== pic || bodies.version !== pic.version) {
+      const vis = visibility(pic.doc);
+      bodies = {
+        picture: pic,
+        version: pic.version,
+        frames: [...vis.frames],
+        depth: vis.depth,
+      };
+    }
+    if (bodies.frames.length === 0) return undefined;
+    return frameUnder(pic, bodies.frames, bodies.depth, p);
+  }
+
+  /** What a click could select under `p`, topmost first (see
+   *  `GestureContext.stackAt`). */
+  function stackAt(p: Point): Id[] {
+    const st = store.getState();
+    const out: Id[] = [];
+    const seen = new Set<Id>();
+    const add = (id: Id) => {
+      const unit = unitOf(st.doc, id, st.entered);
+      if (seen.has(unit)) return;
+      seen.add(unit);
+      out.push(unit);
+    };
+    for (const h of hitIndex()?.hitTestAll(p, {
+      zoom: viewport.get().zoom,
+      tolerance: HIT_TOLERANCE,
+    }) ?? [])
+      add(h.id);
+    // The frames round the point, innermost first, below what they hold.
+    const pic = picture;
+    if (pic) {
+      frameBodyAt(p);
+      const round = (bodies?.frames ?? []).filter(id => {
+        const b = pic.box(id);
+        return (
+          b !== undefined &&
+          p.x >= b.x &&
+          p.x <= b.x + b.w &&
+          p.y >= b.y &&
+          p.y <= b.y + b.h
+        );
+      });
+      const depth = bodies?.depth;
+      round.sort((a, b) => (depth?.get(b) ?? 0) - (depth?.get(a) ?? 0));
+      for (const id of round) add(id);
+    }
+    return out;
   }
 
   // Moving: the session's own batches.
@@ -1513,6 +1655,35 @@ export function createEditor(
     notify();
   }
 
+  /** A line in a diagram that is not routed, with each fixed end carried
+   *  onto the point every drawer puts it at (`fixedEnd`), at the boxes
+   *  `a` and `b` its ends have now. */
+  function onFixedEnds(
+    doc: DiagramDoc,
+    e: DiagramEdge,
+    path: EdgePath,
+    a: Rect,
+    b: Rect
+  ): EdgePath {
+    const by = (end: 'from' | 'to'): Point | null => {
+      const port = end === 'from' ? e.fromPort : e.toPort;
+      if (port === undefined) return null;
+      const id = end === 'from' ? e.from : e.to;
+      const at = fixedEnd(
+        shapes,
+        doc.nodes.find(n => n.id === id),
+        end === 'from' ? a : b,
+        port,
+        end === 'from' ? e.fromAt : e.toAt
+      );
+      const p = end === 'from' ? path.points[0] : path.points.at(-1);
+      return at && p ? { x: at.x - p.x, y: at.y - p.y } : null;
+    };
+    const from = by('from');
+    const to = by('to');
+    return from || to ? carryPath(path, from, to) : path;
+  }
+
   /** New lines for edges bent or given back to the router in a diagram
    *  that is not routed: through their waypoints, or straight when they
    *  have none and neither end moved (an end that moved carries it). */
@@ -1530,7 +1701,13 @@ export function createEditor(
       if (!a || !b || !p.edge(e.id)) continue;
       if (wps.length === 0 && (deltas.has(e.from) || deltas.has(e.to)))
         continue;
-      const path = throughPath(e.id, a, b, wps, isSquare(p.doc, e));
+      const path = onFixedEnds(
+        p.doc,
+        e,
+        throughPath(e.id, a, b, wps, isSquare(p.doc, e)),
+        a,
+        b
+      );
       out.push(labeled(path, labels.find(l => l.id === e.id)?.label));
     }
     return out;
@@ -1666,7 +1843,13 @@ export function createEditor(
       for (const g of gestures) g.hover?.(hoverPending, t);
       hoverPending = null;
       hoverTarget = t;
-      const id = t.kind === 'element' ? t.hit.id : null;
+      // A frame's body shows the frame as what a click there would take.
+      const id =
+        t.kind === 'element'
+          ? t.hit.id
+          : t.kind === 'empty'
+            ? (t.frame ?? null)
+            : null;
       refreshCursor();
       if (id !== hover) {
         hover = id;
@@ -2058,7 +2241,15 @@ export function createEditor(
    *  selected already, the selection cleared over empty canvas. */
   function openMenu(input: PointerInput, source: 'pointer' | 'touch'): boolean {
     if (destroyed || menuListeners.size === 0 || !picture) return false;
-    const target = targetAt(input.at);
+    const at = targetAt(input.at);
+    // On a frame's body the menu is the frame's, as a click selects it.
+    const target: Target =
+      at.kind === 'empty' && at.frame !== undefined
+        ? {
+            kind: 'element',
+            hit: { kind: 'group', id: at.frame, part: 'frame' },
+          }
+        : at;
     const st = store.getState();
     if (target.kind === 'empty') {
       if (st.selection.length > 0 || st.entered !== null)
@@ -2182,21 +2373,35 @@ export function createEditor(
     };
   }
 
+  /** Where the last `fitSelection` left the view, and for what. */
+  let lastFit: { selection: string; view: Viewport } | null = null;
+
   function fitSelection(): boolean {
-    const box = boxOf(store.getState().selection);
+    const { selection } = store.getState();
+    const box = boxOf(selection);
     if (!box) return false;
     const r = element.getBoundingClientRect();
     const { min, max } = zoomLimits();
+    const key = selection.join('\n');
+    const now = viewport.get();
+    // Asked again while nothing has moved the view: as close as fits.
+    const again =
+      lastFit !== null &&
+      lastFit.selection === key &&
+      Math.abs(lastFit.view.x - now.x) < 0.5 &&
+      Math.abs(lastFit.view.y - now.y) < 0.5 &&
+      Math.abs(lastFit.view.zoom - now.zoom) < 1e-3;
     const view = fitView(
       box,
       { width: r.width, height: r.height },
-      FIT_PADDING,
+      REVEAL_MARGIN,
       min,
       max,
-      1
+      again ? Math.min(max, FIT_AGAIN_ZOOM) : 1
     );
-    if (view) viewport.set(view);
-    return view !== null;
+    if (!view) return false;
+    lastFit = { selection: key, view: viewport.set(view, { animate: true }) };
+    return true;
   }
 
   // Keys.
@@ -2244,24 +2449,43 @@ export function createEditor(
     commitNudge();
   }
 
-  /** Whether a key runs `moveBy`: a nudge, which a run of presses makes
-   *  one undo step of. */
+  /** Whether a key runs `moveBy` or `resizeBy`: a nudge, which a run of
+   *  presses makes one undo step of. */
   function isNudge(action: EditorAction | null): boolean {
-    return (
-      action?.type === 'command' && commands.get(action.name)?.run === moveBy
-    );
+    if (action?.type !== 'command') return false;
+    const run = commands.get(action.name)?.run;
+    return run === moveBy || run === resizeBy;
   }
 
-  /** Runs `moveBy` as one press of a run of nudges, which ends as one
-   *  undo step once the keys rest. */
-  function nudgeWith(args: unknown): boolean {
+  /** `resizeBy`'s arguments with the least size each selected node may
+   *  take at its new width, as its label is measured. */
+  function withLeast(args: unknown): unknown {
+    const a = args as ResizeByArgs;
+    const st = store.getState();
+    const least: Record<Id, { w: number; h: number }> = {};
+    const grid = a.grid ? editorGrid(st.doc) : null;
+    const step = grid && grid.style !== 'none' ? grid.size : 1;
+    for (const id of a.ids ?? st.selection) {
+      const found = lookup(st.doc, id);
+      if (found?.kind !== 'node') continue;
+      const w = (found.el.w ?? a.boxes?.[id]?.w ?? 0) + a.by.x * step;
+      least[id] = leastSize(context, found.el, w);
+    }
+    return { ...a, least };
+  }
+
+  /** Runs `moveBy` or `resizeBy` as one press of a run of nudges, which
+   *  ends as one undo step once the keys rest. */
+  function nudgeWith(run: Command<never>, args: unknown): boolean {
     if (!picture?.editable || press) return false;
     if (store.getState().selection.length === 0) return false;
     if (!nudge) {
       ensureRouter();
       nudge = { gesture: store.gesture(), timer: 0 };
     }
-    runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
+    if (run === resizeBy)
+      runMine(nudge.gesture, resizeBy, withLeast(args) as ResizeByArgs);
+    else runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
     settleMoves();
     win.clearTimeout(nudge.timer);
     nudge.timer = win.setTimeout(commitNudge, NUDGE_RUN_MS);
@@ -2311,6 +2535,8 @@ export function createEditor(
         return true;
       case 'contextMenu':
         return keyMenu();
+      case 'fitSelection':
+        return fitSelection();
       case 'command': {
         const entry = commands.get(action.name);
         if (!entry || press) return false;
@@ -2332,7 +2558,8 @@ export function createEditor(
             refuse({ from: no.from, to: no.to, reason: no.reason });
           return false;
         }
-        if (entry.run === moveBy && fromKey) return nudgeWith(args);
+        if ((entry.run === moveBy || entry.run === resizeBy) && fromKey)
+          return nudgeWith(entry.run, args);
         commitNudge();
         if (
           (entry.run === autoLayout || entry.run === autoLayoutSelection) &&
@@ -2366,6 +2593,22 @@ export function createEditor(
         if (next.length === st.selection.length) return false;
         commitNudge();
         store.select(next, { entered: st.entered });
+        return true;
+      }
+      case 'selectNodes':
+      case 'selectEdges': {
+        const next = kindSelection(
+          st.doc,
+          st.selection,
+          action.type === 'selectNodes' ? 'node' : 'edge'
+        );
+        if (
+          next.length === st.selection.length &&
+          next.every((id, i) => id === st.selection[i])
+        )
+          return false;
+        commitNudge();
+        store.select(next);
         return true;
       }
       case 'selectContents': {
@@ -2409,9 +2652,13 @@ export function createEditor(
     store.select(out.selection, { entered: out.entered });
     if (refreshOverlay()) notify();
     const box = boxesOf(p)(out.at);
-    if (!box) return true;
-    // Brought into view with room round it when any of it is out of
-    // view, gliding as the viewport glides (a jump for reduced motion).
+    if (box) revealBox(box);
+    return true;
+  }
+
+  /** Brings a box into view with room round it when any of it is out of
+   *  view, gliding as the viewport glides (a jump for reduced motion). */
+  function revealBox(box: Rect): void {
     const r = viewport.visibleRect();
     if (
       box.x >= r.x &&
@@ -2419,7 +2666,7 @@ export function createEditor(
       box.x + box.w <= r.x + r.w &&
       box.y + box.h <= r.y + r.h
     )
-      return true;
+      return;
     const z = viewport.get().zoom;
     const m = Math.min(REVEAL_MARGIN / z, r.w / 4, r.h / 4);
     const shift = (lo: number, size: number, from: number, span: number) =>
@@ -2433,6 +2680,12 @@ export function createEditor(
     const dx = shift(box.x, box.w, r.x, r.w);
     const dy = shift(box.y, box.h, r.y, r.h);
     if (dx || dy) viewport.panBy(dx * z, dy * z, { animate: true });
+  }
+
+  function reveal(ids: readonly Id[]): boolean {
+    const box = boxOf(ids);
+    if (!box) return false;
+    revealBox(box);
     return true;
   }
 
@@ -2454,6 +2707,23 @@ export function createEditor(
     const boxes: Record<Id, Rect> = {};
     for (const b of [...picture.geometry.nodes, ...picture.geometry.groups])
       boxes[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+    // Lines by the box round their paths, which a step in paint order
+    // compares them by.
+    for (const e of picture.geometry.edges) {
+      const ps = e.points;
+      if (ps.length === 0) continue;
+      let x0 = Number.POSITIVE_INFINITY;
+      let y0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let y1 = Number.NEGATIVE_INFINITY;
+      for (const p of ps) {
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      }
+      boxes[e.id] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
     return { ...args, boxes };
   }
 
@@ -2814,6 +3084,7 @@ export function createEditor(
     },
     zoomLimits,
     fitSelection,
+    reveal,
     place: placing,
     getContextMenu: () => menu,
     openContextMenu: keyMenu,

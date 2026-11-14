@@ -40,7 +40,10 @@ export type Target =
   | { kind: 'handle'; id: Id; handle: SnapHandle }
   /** A point on element `id` that edges attach to. */
   | { kind: 'port'; id: Id; port: string }
-  | { kind: 'empty' }
+  /** Nothing drawn: empty canvas, or with `frame` the body of that
+   *  drawn frame, where no member is, which a click selects and a drag
+   *  draws the selection rectangle from. */
+  | { kind: 'empty'; frame?: Id }
   /** The handle at the `from` or `to` end of edge `id`. */
   | { kind: 'end'; id: Id; end: 'from' | 'to' }
   /** A handle that bends edge `id`: at bend `index`, or with `middle` at
@@ -128,6 +131,15 @@ export interface GestureContext {
   setTool(tool: string): void;
   /** Draws what a live edit changed now, rather than in the next frame. */
   draw(): void;
+  /** Draws the picture again from the document, as after a change the
+   *  session did not make: for a live edit that added elements, which a
+   *  frame's update does not draw. The new picture comes a little later
+   *  (`picture()` then holds the store's document). */
+  redraw(): void;
+  /** What a click could select under a canvas point, topmost first: each
+   *  element drawn there as a click on it selects it, then the drawn
+   *  frames whose body holds the point, innermost first. */
+  stackAt(at: Point): Id[];
   /** The measurer labels are measured with; null until it is loaded. */
   measurer(): TextMeasurer | null;
   /** Says something in the session's polite announcement. */

@@ -50,8 +50,20 @@ export interface EdgeEnd {
   sides?: Side[];
   /** An exact port: the route ends at this point, leaving at right angles
    *  to the first of `sides` (or to the box side nearest the point). It is
-   *  never moved, not even to spread edges apart. */
+   *  never moved, not even to spread edges apart: the other ends on that
+   *  side are spread round it. */
   port?: Point;
+  /** With one side in `sides` and no `port`: the end wishes the middle of
+   *  that side, and the ends there that wish it share it evenly about the
+   *  middle, rather than sitting in line with their other ends. Absent:
+   *  the router places the end along its side. */
+  middle?: boolean;
+  /** How wide what the route draws at this end is, across the line (an
+   *  arrowhead). Where ends share a side with an end that wishes its
+   *  middle or is fixed, neighbours keep half of each one's width apart
+   *  plus the spacing, and never less than they would otherwise. Absent:
+   *  the line alone. */
+  width?: number;
   /** The straight run the route keeps at this end, from the outline out to
    *  its first corner, for an arrowhead and the corner's rounding. Absent:
    *  the router's `run` at the `to` end, its `margin` at the `from` end. */

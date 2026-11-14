@@ -55,8 +55,8 @@ export const ABILITY_COMMANDS: {
     'setWaypoints',
     'clearWaypoints',
   ],
-  resize: ['resize'],
-  connect: ['connect', 'reconnect', 'connectSelected'],
+  resize: ['resize', 'resizeBy', 'matchSize'],
+  connect: ['connect', 'reconnect', 'connectSelected', 'reverseEdge'],
   editText: ['relabel', 'renameGroup', 'setRow', 'addRow', 'removeRow'],
   delete: ['deleteElements'],
 };
@@ -64,9 +64,9 @@ export const ABILITY_COMMANDS: {
 /** The fields `patch` sets that a switch governs: a patch that sets one
  *  of them gives no ops while its switch is off. */
 export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {
-  move: ['x', 'y', 'waypoints'],
+  move: ['x', 'y', 'waypoints', 'labelAt', 'labelOffset'],
   resize: ['w', 'h'],
-  connect: ['from', 'to', 'fromPort', 'toPort'],
+  connect: ['from', 'to', 'fromPort', 'toPort', 'fromAt', 'toAt'],
   editText: ['label', 'compartments'],
   delete: [],
 };

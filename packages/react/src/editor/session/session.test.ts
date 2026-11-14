@@ -118,11 +118,11 @@ function drag(
   editor: EditorSession,
   from: Point,
   to: Point,
-  { steps = 5, shift = false, release = true, alt = false } = {}
+  { steps = 5, shift = false, release = true, mod = false } = {}
 ): void {
   pointer(svg, 'pointerdown', screen(editor, from), {
     shiftKey: shift,
-    altKey: alt,
+    ctrlKey: mod,
   });
   for (let i = 1; i <= steps; i++) {
     const p = {
@@ -131,7 +131,7 @@ function drag(
     };
     pointer(window, 'pointermove', screen(editor, p), {
       shiftKey: shift,
-      altKey: alt,
+      ctrlKey: mod,
     });
     runFrames();
   }
@@ -293,7 +293,7 @@ describe('dragging', () => {
     const c = center(editor, 'c');
     const pathBefore = editor.getGeometry()?.edges.find(e => e.id === 'ac');
     // Alt held, so nothing snaps.
-    drag(editor, c, { x: c.x - 40, y: c.y + 30 }, { alt: true });
+    drag(editor, c, { x: c.x - 40, y: c.y + 30 }, { mod: true });
     expect(nodeAt(store, 'c')).toEqual({ x: -40, y: 230 });
     const after = editor.getGeometry();
     const frameAfter = after?.groups.find(g => g.id === 'g');
@@ -374,7 +374,7 @@ describe('dragging', () => {
     const { store, editor } = await open();
     store.select(['a', 'b', 'lock']);
     const c = center(editor, 'b');
-    drag(editor, c, { x: c.x + 10, y: c.y + 20 }, { alt: true });
+    drag(editor, c, { x: c.x + 10, y: c.y + 20 }, { mod: true });
     expect(nodeAt(store, 'a')).toEqual({ x: 10, y: 20 });
     expect(nodeAt(store, 'b')).toEqual({ x: 310, y: 20 });
     expect(nodeAt(store, 'lock')).toEqual({ x: 600, y: 0 });
@@ -399,16 +399,16 @@ describe('snapping while moving', () => {
   it('does not snap while Alt is held, and snaps again when it is let go', async () => {
     const { store, editor } = await open();
     const c = center(editor, 'b');
-    drag(editor, c, { x: c.x + 40, y: c.y + 3 }, { release: false, alt: true });
+    drag(editor, c, { x: c.x + 40, y: c.y + 3 }, { release: false, mod: true });
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 3 });
     expect(editor.getOverlay().guides).toEqual([]);
     svg.dispatchEvent(
-      new KeyboardEvent('keyup', { key: 'Alt', bubbles: true })
+      new KeyboardEvent('keyup', { key: 'Control', bubbles: true })
     );
     runFrames();
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 0 });
     expect(editor.getOverlay().guides).toHaveLength(1);
-    key(svg, 'Alt', { altKey: true });
+    key(svg, 'Control', { ctrlKey: true });
     runFrames();
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 3 });
     key(window, 'Escape');
@@ -464,7 +464,7 @@ describe('resizing', () => {
     const box = editor.getGeometry()?.nodes.find(n => n.id === 'a');
     if (!box) throw new Error('no box');
     const se = handleAt(editor, 'se');
-    drag(editor, se, { x: se.x + 60, y: se.y + 30 }, { alt: true });
+    drag(editor, se, { x: se.x + 60, y: se.y + 30 }, { mod: true });
     expect(sizeOf(store, 'a')).toEqual({
       x: 0,
       y: 0,
@@ -493,7 +493,7 @@ describe('resizing', () => {
     const before = sizeOf(store, 'a');
     // 20 by 10 pixels on screen.
     const c = center(editor, 'a');
-    drag(editor, c, { x: c.x + 400, y: c.y + 200 }, { alt: true });
+    drag(editor, c, { x: c.x + 400, y: c.y + 200 }, { mod: true });
     const after = sizeOf(store, 'a');
     expect(after.w).toBe(before.w);
     expect(after.h).toBe(before.h);
@@ -535,7 +535,7 @@ describe('resizing', () => {
       editor.getScene()?.items.find(i => i.id === 'long' && i.part === 'node');
     const e = handleAt(editor, 'e');
     // Far past the left edge: as narrow as the longest word allows.
-    drag(editor, e, { x: e.x - 400, y: e.y }, { alt: true, release: false });
+    drag(editor, e, { x: e.x - 400, y: e.y }, { mod: true, release: false });
     const narrow = sizeOf(store, 'long');
     expect(narrow.x).toBe(0);
     expect(narrow.w).toBeLessThan(was.w);
@@ -545,14 +545,14 @@ describe('resizing', () => {
     pointer(window, 'pointerup', screen(editor, { x: e.x - 400, y: e.y }));
     // And from the bottom, no shorter than those lines.
     const s = handleAt(editor, 's');
-    drag(editor, s, { x: s.x, y: s.y - 300 }, { alt: true });
+    drag(editor, s, { x: s.x, y: s.y - 300 }, { mod: true });
     expect(sizeOf(store, 'long').h).toBe(narrow.h);
     // A node with no label stops at its shape's least size.
     store.select(['a']);
     store.apply([{ op: 'update', id: 'a', unset: ['label'] }]);
     await vi.waitFor(() => expect(editor.getOverlay().handles.length).toBe(8));
     const nw = handleAt(editor, 'nw');
-    drag(editor, nw, { x: nw.x + 500, y: nw.y + 500 }, { alt: true });
+    drag(editor, nw, { x: nw.x + 500, y: nw.y + 500 }, { mod: true });
     const tiny = sizeOf(store, 'a');
     expect([tiny.w, tiny.h]).toEqual([54, 40]);
   });
@@ -595,7 +595,7 @@ describe('resizing', () => {
     store.select(['g']);
     expect(editor.getOverlay().handles).toHaveLength(8);
     const se = handleAt(editor, 'se');
-    drag(editor, se, { x: se.x + 50, y: se.y + 40 }, { alt: true });
+    drag(editor, se, { x: se.x + 50, y: se.y + 40 }, { mod: true });
     expect(store.getState().doc.groups?.[0]).toMatchObject({
       x: -40,
       y: 150,
@@ -605,7 +605,7 @@ describe('resizing', () => {
     const frame = editor.getGeometry()?.groups.find(g => g.id === 'g');
     expect(frame).toMatchObject({ x: -40, y: 150, w: 570, h: 240 });
     const nw = handleAt(editor, 'nw');
-    drag(editor, nw, { x: nw.x + 300, y: nw.y + 300 }, { alt: true });
+    drag(editor, nw, { x: nw.x + 300, y: nw.y + 300 }, { mod: true });
     const g = store.getState().doc.groups?.[0];
     const c = editor.getGeometry()?.nodes.find(n => n.id === 'c');
     if (!g || !c) throw new Error('missing');

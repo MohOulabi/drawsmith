@@ -3,20 +3,29 @@
 import type { Id } from '@drawsmith/core';
 import { relabel, renameGroup } from '@drawsmith/core/edit';
 import {
+  ariaKeys,
   type ElementListItem,
   type ElementListValue,
+  type ElementMatch,
+  formatKeys,
   type ShapeOption,
+  type TextMatch,
   useAbilities,
   useDiagramStore,
+  useEditorSession,
   useElementList,
+  useFindElements,
+  useKeyAction,
   useKeymap,
   useRunCommand,
   useSelection,
   useShapes,
+  useViewport,
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
 import { composing } from '@/components/editor/fields';
+import { FIND_ACTION, FindHostContext } from '@/components/editor/find';
 import { type EditorLabels, useEditorLabels } from '@/components/editor/labels';
 import { ShapePreview } from '@/components/editor/shape-preview';
 import { ChevronIcon } from '@/components/icons/chevron';
@@ -24,6 +33,7 @@ import { EyeIcon } from '@/components/icons/eye';
 import { EyeOffIcon } from '@/components/icons/eye-off';
 import { FrameIcon } from '@/components/icons/frame';
 import { LockIcon } from '@/components/icons/lock';
+import { SearchIcon } from '@/components/icons/search';
 import { UnlockIcon } from '@/components/icons/unlock';
 import { cn } from '@/lib/utils';
 
@@ -48,15 +58,20 @@ interface Row {
   readonly size: number;
   readonly pos: number;
   readonly open: boolean;
+  /** Whether it shows members under it: a frame or group that holds any,
+   *  while a find shows only matches, one that holds a match. */
+  readonly branch: boolean;
 }
 
 /** The rows shown, front first, the group round every element, how many
  *  elements there are in all, and where the section of the top level's
  *  backdrops starts (they are drawn behind everything, so they come last),
- *  or -1 when there are none. */
+ *  or -1 when there are none. With `keep`, only the rows it holds are
+ *  shown, the rest still counted. */
 function flatten(
   items: readonly ElementListItem[],
-  closed: ReadonlySet<Id>
+  closed: ReadonlySet<Id>,
+  keep: ReadonlySet<Id> | null = null
 ): { rows: Row[]; parents: Map<Id, Id>; total: number; section: number } {
   const rows: Row[] = [];
   const parents = new Map<Id, Id>();
@@ -67,16 +82,28 @@ function flatten(
     parent: Id | null,
     shown: boolean
   ) => {
-    const n = list.length;
+    let n = list.length;
+    if (keep) {
+      n = 0;
+      for (const item of list) if (keep.has(item.id)) n++;
+    }
+    let pos = 0;
     // The hook lists back to front; the list shows the front first.
-    for (let i = n - 1; i >= 0; i--) {
+    for (let i = list.length - 1; i >= 0; i--) {
       const item = list[i] as ElementListItem;
       total++;
       if (parent !== null) parents.set(item.id, parent);
+      const kept = keep === null || keep.has(item.id);
       const open = !closed.has(item.id);
-      if (shown) rows.push({ item, depth, parent, size: n, pos: n - i, open });
+      if (kept) pos++;
+      const branch =
+        keep === null
+          ? item.children.length > 0
+          : item.children.some(c => keep.has(c.id));
+      if (shown && kept)
+        rows.push({ item, depth, parent, size: n, pos, open, branch });
       if (item.children.length > 0)
-        walk(item.children, depth + 1, item.id, shown && open);
+        walk(item.children, depth + 1, item.id, shown && kept && open);
     }
   };
   walk(items, 0, null, true);
@@ -117,6 +144,11 @@ export interface ElementRowState {
   readonly backdrop: boolean;
   /** How far it is set in: 0 for an element at the top of the diagram. */
   readonly depth: number;
+  /** While a find is typed: what it found in this element, or null for
+   *  a row shown only because a match is inside it (`data-match` is
+   *  present on a row it found something in). Always null with no
+   *  find. */
+  readonly match: ElementMatch | null;
 }
 
 /** What every row is given besides its element: one object for the
@@ -152,6 +184,8 @@ interface RowProps {
   pos: number;
   height: number;
   open: boolean;
+  branch: boolean;
+  match: ElementMatch | null;
   active: boolean;
   renaming: boolean;
   controls: RowControls;
@@ -170,6 +204,8 @@ function sameRow(a: RowProps, b: RowProps): boolean {
     a.pos === b.pos &&
     a.height === b.height &&
     a.open === b.open &&
+    a.branch === b.branch &&
+    a.match === b.match &&
     a.active === b.active &&
     a.renaming === b.renaming &&
     a.controls === b.controls
@@ -230,7 +266,7 @@ const ElementRow = React.memo(function ElementRow(
 ): React.JSX.Element {
   const { item, controls: c } = props;
   const { words } = c;
-  const group = item.children.length > 0;
+  const group = props.branch;
   const state: ElementRowState = {
     selected: item.selected,
     active: props.active,
@@ -239,6 +275,7 @@ const ElementRow = React.memo(function ElementRow(
     locked: item.locked,
     backdrop: item.backdrop,
     depth: props.depth,
+    match: props.match,
   };
   const toggle = (
     name: 'hidden' | 'locked',
@@ -296,6 +333,7 @@ const ElementRow = React.memo(function ElementRow(
       data-hidden={item.hidden ? '' : undefined}
       data-locked={item.locked ? '' : undefined}
       data-backdrop={item.backdrop ? '' : undefined}
+      data-match={props.match ? '' : undefined}
       data-renaming={props.renaming ? '' : undefined}
       className={cn(
         'group/row absolute inset-x-1.5 flex cursor-default items-center gap-1.5 rounded-soft pe-1 select-none',
@@ -352,7 +390,12 @@ const ElementRow = React.memo(function ElementRow(
             item.hidden && 'text-ink-soft line-through decoration-rule-strong'
           )}
         >
-          {c.renderRow?.(item, state) ?? item.name}
+          {c.renderRow?.(item, state) ??
+            (props.match ? (
+              <MatchedName name={item.name} match={props.match} />
+            ) : (
+              item.name
+            ))}
         </span>
       )}
       {toggle(
@@ -370,6 +413,46 @@ const ElementRow = React.memo(function ElementRow(
     </div>
   );
 }, sameRow);
+
+/** Words with the part a find matched marked. */
+function Marked({ found }: { found: TextMatch }): React.JSX.Element {
+  const { text, start, end } = found;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark
+        data-slot='element-match'
+        className='rounded-[1px] bg-hand-wash text-hand-ink shadow-[0_1px_0_var(--lw-hand)]'
+      >
+        {text.slice(start, end)}
+      </mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+/** A row's name with what a find matched marked: in the name itself when
+ *  the name is what matched, else the name followed by the words that
+ *  did (a label under an own name, a row of a class box). */
+function MatchedName({
+  name,
+  match,
+}: {
+  name: string;
+  match: ElementMatch;
+}): React.JSX.Element {
+  const own = match.found.find(f => f.text === name);
+  if (own) return <Marked found={own} />;
+  const other = match.found[0] as TextMatch;
+  return (
+    <>
+      {name}{' '}
+      <span data-slot='element-match-text' className='text-ink-soft'>
+        <Marked found={other} />
+      </span>
+    </>
+  );
+}
 
 /** The name typed in place: Enter or leaving it renames, Escape leaves
  *  the name as it was. */
@@ -457,7 +540,16 @@ function defaultRowHeight(): number {
  * the backdrops of its list is sent behind the lines, and a backdrop
  * dragged among the other nodes of its list is brought in front, each as
  * one undo step. Only the rows in view are in the page, so thousands of
- * elements stay smooth.
+ * elements stay smooth. A find field at its head narrows the tree to the
+ * elements whose words hold what is typed (`useFindElements`, with case,
+ * accents and the ways of writing Arabic letters ignored), keeping the
+ * groups round each so the tree still reads, marking what matched, and
+ * saying how many in a status region; Enter and Shift+Enter select the
+ * next and previous match and bring it into view on the canvas, focus
+ * staying in the field; Down goes into the tree; Escape empties it and
+ * gives focus back to where it was. Inside an `EditorShell` the field is
+ * what Mod+F (the `find` host action) reaches from anywhere in the
+ * shell; alone, from the canvas.
  */
 export function ElementList({
   rowHeight: given,
@@ -473,7 +565,14 @@ export function ElementList({
   const renames = can.editText;
   const { ids } = useSelection();
   const store = useDiagramStore();
-  const { keymap } = useKeymap();
+  const { keymap, platform } = useKeymap();
+  const findBound = keymap.actionShortcut(FIND_ACTION);
+  const findKeys = findBound
+    ? {
+        label: formatKeys(findBound, { platform }),
+        aria: ariaKeys(findBound, { platform }),
+      }
+    : undefined;
   const commands = useRunCommand();
   const dir = Direction.useDirection();
   const all = useShapes();
@@ -498,11 +597,75 @@ export function ElementList({
   const dragged = React.useRef(false);
   const id = React.useId();
   const headingId = `${id}-heading`;
+  const treeId = `${id}-tree`;
   const rowId = (key: Id) => `${id}-${encodeURIComponent(key)}`;
 
+  // Finding by words: the field, what was typed, and the match the last
+  // Enter stepped to. Groups shut while finding are kept apart from those
+  // shut before, and opened again when the find changes.
+  const findHost = React.useContext(FindHostContext);
+  const session = useEditorSession();
+  const viewport = useViewport();
+  const field = React.useRef<HTMLInputElement>(null);
+  const back = React.useRef<Element | null>(null);
+  const [query, setQuery] = React.useState('');
+  const [step, setStep] = React.useState({ query: '', at: -1 });
+  const [findClosed, setFindClosed] = React.useState<ReadonlySet<Id>>(
+    () => new Set()
+  );
+  const matches = useFindElements(query);
+  const finding = query.trim() !== '';
+  const stepAt = step.query === query ? step.at : -1;
+  const matchOf = React.useMemo(
+    () => new Map(matches.map(m => [m.id, m])),
+    [matches]
+  );
+  const above = React.useMemo(() => {
+    const up = new Map<Id, Id>();
+    const walk = (list: readonly ElementListItem[], parent: Id | null) => {
+      for (const item of list) {
+        if (parent !== null) up.set(item.id, parent);
+        walk(item.children, item.id);
+      }
+    };
+    walk(list.items, null);
+    return up;
+  }, [list.items]);
+  // The matches, and the groups round them so the tree still reads.
+  const keep = React.useMemo(() => {
+    if (!finding) return null;
+    const out = new Set<Id>();
+    for (const m of matches)
+      for (let at: Id | undefined = m.id; at !== undefined; at = above.get(at))
+        out.add(at);
+    return out;
+  }, [finding, matches, above]);
+  const focusField = React.useCallback(() => {
+    const el = field.current;
+    if (!el) return false;
+    el.focus();
+    el.select();
+    return true;
+  }, []);
+  React.useEffect(
+    () => findHost?.offer({ focus: focusField }),
+    [findHost, focusField]
+  );
+  // Outside a shell, the list takes Mod+F from the canvas itself.
+  useKeyAction(FIND_ACTION, () => (findHost ? false : focusField()));
+
+  // A new find shows its first matches from the top: the list may have
+  // been scrolled far down a tree the find has made short.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the query changes
+  React.useLayoutEffect(() => {
+    const el = tree.current;
+    if (el && el.scrollTop !== 0) el.scrollTop = 0;
+    setScroll(0);
+  }, [query]);
+
   const { rows, parents, total, section } = React.useMemo(
-    () => flatten(list.items, closed),
-    [list.items, closed]
+    () => flatten(list.items, keep ? findClosed : closed, keep),
+    [list.items, closed, findClosed, keep]
   );
   const index = React.useMemo(
     () => new Map(rows.map((r, i) => [r.item.id, i])),
@@ -563,8 +726,8 @@ export function ElementList({
 
   // What the rows' handlers read when they run, so the controls given to
   // rows change only with the words and the shapes.
-  const now = React.useRef({ list, rows, rowHeight, section });
-  now.current = { list, rows, rowHeight, section };
+  const now = React.useRef({ list, rows, rowHeight, section, finding });
+  now.current = { list, rows, rowHeight, section, finding };
 
   const controls = React.useMemo<RowControls>(() => {
     /** Dragging a row among the rows beside it in the same list, with a
@@ -647,7 +810,7 @@ export function ElementList({
         mine.current = store.getState().selection.join('\n');
       },
       toggle(key) {
-        setClosed(was => {
+        (now.current.finding ? setFindClosed : setClosed)(was => {
           const next = new Set(was);
           if (!next.delete(key)) next.add(key);
           return next;
@@ -747,6 +910,56 @@ export function ElementList({
     if (handled) e.preventDefault();
   };
 
+  /** Selects the match `by` places on from the last one stepped to, and
+   *  brings it into view in the list and on the canvas; focus stays in
+   *  the field. */
+  const stepBy = (by: 1 | -1) => {
+    const n = matches.length;
+    if (n === 0) return;
+    const at = stepAt < 0 ? (by > 0 ? 0 : n - 1) : (stepAt + by + n) % n;
+    const match = matches[at] as ElementMatch;
+    setStep({ query, at });
+    // Open what holds it, if it was shut while finding.
+    const up: Id[] = [];
+    for (let p = above.get(match.id); p !== undefined; p = above.get(p))
+      up.push(p);
+    if (up.some(p => findClosed.has(p)))
+      setFindClosed(was => new Set([...was].filter(p => !up.includes(p))));
+    setActive(match.id);
+    want.current = match.id;
+    list.select(match.id);
+    mine.current = store.getState().selection.join('\n');
+    viewport.reveal([match.id]);
+  };
+
+  /** Ends a find: the field emptied and focus given back to where it was
+   *  before the field had it. */
+  const endFind = () => {
+    setQuery('');
+    setFindClosed(new Set());
+    const to = back.current;
+    back.current = null;
+    findHost?.ended();
+    if (to instanceof HTMLElement && to.isConnected) to.focus();
+    else session?.focus();
+  };
+
+  const onFindKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !composing(e.nativeEvent)) {
+      e.preventDefault();
+      stepBy(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      endFind();
+    } else if (e.key === 'ArrowDown' && rows.length > 0) {
+      // Down into what was found.
+      e.preventDefault();
+      tree.current?.focus();
+      if (at < 0) go(0);
+    }
+  };
+
   const view = height || UNMEASURED;
   const slots = rows.length + (section >= 0 ? 1 : 0);
   const firstSlot = Math.max(0, Math.floor(scroll / rowHeight) - OVERSCAN);
@@ -757,6 +970,8 @@ export function ElementList({
   const first = section >= 0 && firstSlot > section ? firstSlot - 1 : firstSlot;
   const last = section >= 0 && lastSlot > section ? lastSlot - 1 : lastSlot;
   const sectionId = `${id}-behind`;
+  const stepped = stepAt >= 0 ? matches[stepAt] : undefined;
+  const steppedRow = stepped ? rows[index.get(stepped.id) ?? -1] : undefined;
   const activeRow = at >= 0 ? rows[at] : undefined;
   // The rows in view, and the active row wherever it is, since the tree
   // names it.
@@ -779,7 +994,80 @@ export function ElementList({
           {words.count(total)}
         </span>
       </h2>
-      {rows.length === 0 ? (
+      {total > 0 ? (
+        <div className='shrink-0 px-2 pb-1.5'>
+          {/* The field draws its own frame, so focus shows on it; the
+              glyph and the count sit inside it. */}
+          <div className='relative flex h-7 items-center text-ink-soft'>
+            <SearchIcon
+              size={16}
+              className='pointer-events-none absolute start-2'
+            />
+            <input
+              ref={field}
+              type='search'
+              data-slot='element-search'
+              aria-label={words.find}
+              aria-controls={treeId}
+              aria-keyshortcuts={findKeys?.aria}
+              placeholder={words.findPlaceholder}
+              autoComplete='off'
+              spellCheck={false}
+              dir='auto'
+              enterKeyHint='search'
+              className={cn(
+                'size-full min-w-0 appearance-none rounded-soft border border-rule-strong bg-ground-raised ps-7',
+                // Room for the count or the key at the end.
+                finding ? 'pe-20' : 'pe-12',
+                'text-ui font-medium text-ink placeholder:font-normal placeholder:text-ink-soft [&::-webkit-search-cancel-button]:hidden',
+                'transition-[border-color,box-shadow] duration-(--lw-duration-state) ease-calm hover:border-ink-soft',
+                'outline-none focus:border-hand focus:shadow-[0_0_0_1px_var(--lw-hand)]'
+              )}
+              value={query}
+              onChange={e => setQuery(e.currentTarget.value)}
+              onFocus={e => {
+                const from = e.relatedTarget;
+                if (from && !e.currentTarget.contains(from))
+                  back.current = from;
+              }}
+              onKeyDown={onFindKeyDown}
+            />
+            {finding ? (
+              <span
+                data-slot='element-search-count'
+                aria-hidden='true'
+                className='pointer-events-none absolute end-2 text-meta tabular-nums'
+              >
+                {stepAt >= 0
+                  ? words.foundAt(stepAt + 1, matches.length)
+                  : words.count(matches.length)}
+              </span>
+            ) : findKeys ? (
+              <span
+                aria-hidden='true'
+                className='pointer-events-none absolute end-2 text-meta'
+              >
+                {findKeys.label}
+              </span>
+            ) : null}
+          </div>
+          <span role='status' className='sr-only'>
+            {!finding
+              ? ''
+              : steppedRow
+                ? `${words.foundAt(stepAt + 1, matches.length)}: ${steppedRow.item.name}`
+                : words.found(matches.length)}
+          </span>
+        </div>
+      ) : null}
+      {rows.length === 0 && finding ? (
+        <p
+          data-slot='element-no-match'
+          className='px-3.5 pb-3 text-meta text-ink-soft'
+        >
+          {words.foundNothing(query.trim())}
+        </p>
+      ) : rows.length === 0 ? (
         <p
           data-slot='element-empty'
           className='px-3.5 pb-3 text-meta text-ink-soft'
@@ -789,6 +1077,7 @@ export function ElementList({
       ) : null}
       <div
         ref={tree}
+        id={treeId}
         data-slot='element-tree'
         role='tree'
         aria-labelledby={headingId}
@@ -841,6 +1130,8 @@ export function ElementList({
                 pos={row.pos}
                 height={rowHeight}
                 open={row.open}
+                branch={row.branch}
+                match={keep ? (matchOf.get(row.item.id) ?? null) : null}
                 active={row.item.id === active}
                 renaming={row.item.id === renaming}
                 controls={controls}

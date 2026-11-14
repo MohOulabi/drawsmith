@@ -44,6 +44,9 @@ const OLDER: Reader = {
     'node.style.iconColor',
     'edge.fromLabel',
     'edge.dash',
+    'edge.fromAt',
+    'edge.labelAt',
+    'edge.labelOffset',
     'edge.style.fontWeight',
     'group.collapsed',
     'group.style.radius',
@@ -76,6 +79,14 @@ function enrich(rand: Rand, input: unknown): Obj {
   for (const e of doc.edges as Obj[]) {
     if (chance(0.2)) e.fromLabel = '1';
     if (chance(0.2)) e.dash = true;
+    if (chance(0.2) && e.fromPort === undefined) {
+      e.fromPort = 'bottom';
+      e.fromAt = 0.25;
+    }
+    if (chance(0.1)) {
+      e.labelAt = 0.4;
+      e.labelOffset = -6;
+    }
     if (chance(0.2)) e.toHead = 'diamond';
     if (chance(0.1)) e.routing = 'curved';
     if (chance(0.1)) e.style = { ...(e.style as Obj), fontWeight: 700 };

@@ -78,6 +78,8 @@ const PLAIN: Readonly<Record<string, CommandGroupName>> = {
   setCollapsed: 'edit',
   connectSelected: 'edit',
   clearWaypoints: 'lines',
+  reverseEdge: 'lines',
+  matchSize: 'arrange',
   tidy: 'layout',
   tidySelection: 'layout',
   autoLayout: 'layout',
@@ -125,6 +127,8 @@ function useActionEntries(): readonly PaletteEntry[] {
     useAction('selectConnected'),
     useAction('selectReachable'),
     useAction('selectContents'),
+    useAction('selectNodes'),
+    useAction('selectEdges'),
     useAction('selectNext'),
     useAction('selectPrevious'),
     useAction('extendNext'),
@@ -159,6 +163,7 @@ function useEntries(): readonly PaletteEntry[] {
   const can = useAbilities();
   const view = useViewport();
   const actions = useActionEntries();
+  const zoomToSelection = useAction('fitSelection');
 
   const calls = React.useMemo((): CommandCall[] => {
     const plain = listed
@@ -222,7 +227,13 @@ function useEntries(): readonly PaletteEntry[] {
         id: 'view:fit-selection',
         label: words.fitSelection,
         group: 'view',
-        run: () => view.fitSelection(),
+        ...(zoomToSelection.shortcut
+          ? { shortcut: zoomToSelection.shortcut }
+          : {}),
+        enabled: zoomToSelection.enabled,
+        run: () => {
+          zoomToSelection.run();
+        },
       },
       {
         id: 'view:actual',
@@ -246,7 +257,17 @@ function useEntries(): readonly PaletteEntry[] {
       },
     ];
     return [...actions, ...commands, ...own];
-  }, [actions, values, calls, words, tools, setTool, view, can]);
+  }, [
+    actions,
+    values,
+    calls,
+    words,
+    tools,
+    setTool,
+    view,
+    can,
+    zoomToSelection,
+  ]);
 }
 
 /** Text as it is matched: accents and case ignored. */

@@ -178,8 +178,15 @@ describe('setLocked', () => {
 });
 
 describe('one step in paint order', () => {
+  /* FRAMES without places: with no boxes every node counts as overlapping
+     every other, so a step is one place in the list. */
+  const FLAT: DiagramDoc = {
+    ...FRAMES,
+    nodes: FRAMES.nodes.map(({ x: _x, y: _y, w: _w, h: _h, ...n }) => n),
+  };
+
   it('brings the selection forward one place, keeping its order', () => {
-    expect(order(pure(FRAMES, bringForward, { ids: ['a'] }).doc)).toEqual([
+    expect(order(pure(FLAT, bringForward, { ids: ['a'] }).doc)).toEqual([
       'b',
       'a',
       'c',
@@ -187,7 +194,7 @@ describe('one step in paint order', () => {
       'e',
       'k',
     ]);
-    expect(order(pure(FRAMES, bringForward, { ids: ['a', 'b'] }).doc)).toEqual([
+    expect(order(pure(FLAT, bringForward, { ids: ['a', 'b'] }).doc)).toEqual([
       'c',
       'a',
       'b',
@@ -195,20 +202,22 @@ describe('one step in paint order', () => {
       'e',
       'k',
     ]);
-    expect(order(pure(FRAMES, bringForward, { ids: ['a', 'c'] }).doc)).toEqual([
+    // The selection moves as one: what is behind the element passed
+    // passes it, and c, already past b, stays.
+    expect(order(pure(FLAT, bringForward, { ids: ['a', 'c'] }).doc)).toEqual([
       'b',
       'a',
-      'd',
       'c',
+      'd',
       'e',
       'k',
     ]);
-    expect(pure(FRAMES, bringForward, { ids: ['k'] }).ops).toEqual([]);
-    undoable(FRAMES, bringForward, {}, ['a', 'ab']);
+    expect(pure(FLAT, bringForward, { ids: ['k'] }).ops).toEqual([]);
+    undoable(FLAT, bringForward, {}, ['a', 'ab']);
   });
 
   it('sends the selection back one place, keeping its order', () => {
-    expect(order(pure(FRAMES, sendBackward, { ids: ['k'] }).doc)).toEqual([
+    expect(order(pure(FLAT, sendBackward, { ids: ['k'] }).doc)).toEqual([
       'a',
       'b',
       'c',
@@ -216,7 +225,7 @@ describe('one step in paint order', () => {
       'k',
       'e',
     ]);
-    expect(order(pure(FRAMES, sendBackward, { ids: ['d', 'e'] }).doc)).toEqual([
+    expect(order(pure(FLAT, sendBackward, { ids: ['d', 'e'] }).doc)).toEqual([
       'a',
       'b',
       'd',
@@ -225,21 +234,47 @@ describe('one step in paint order', () => {
       'k',
     ]);
     // At the back already: one more press sends it behind the lines.
-    expect(pure(FRAMES, sendBackward, { ids: ['a'] }).ops).toEqual([
+    expect(pure(FLAT, sendBackward, { ids: ['a'] }).ops).toEqual([
       { op: 'update', id: 'a', set: { backdrop: true } },
     ]);
-    undoable(FRAMES, sendBackward, {}, ['b']);
+    undoable(FLAT, sendBackward, {}, ['b']);
   });
 
   it('brings a frame with what it holds', () => {
     // f3 holds e: e passes k.
-    expect(order(pure(FRAMES, bringForward, { ids: ['f3'] }).doc)).toEqual([
+    expect(order(pure(FLAT, bringForward, { ids: ['f3'] }).doc)).toEqual([
       'a',
       'b',
       'c',
       'd',
       'k',
       'e',
+    ]);
+  });
+
+  it('passes only what overlaps where the boxes are known', () => {
+    // a, b and the frames' members are apart: a step to the front finds
+    // nothing in a's way, and the press does nothing.
+    expect(pure(FRAMES, bringForward, { ids: ['a'] }).ops).toEqual([]);
+    // Laid over d and e, c passes d and stops before e, which it does
+    // not overlap.
+    const over = {
+      ...FRAMES,
+      nodes: FRAMES.nodes.map(n =>
+        n.id === 'c' ? { ...n, x: 320, y: 220, group: 'f1' } : n
+      ),
+    };
+    expect(order(pure(over, bringForward, { ids: ['c'] }).doc)).toEqual([
+      'a',
+      'b',
+      'd',
+      'c',
+      'e',
+      'k',
+    ]);
+    // With nothing it overlaps behind it, a goes behind the lines at once.
+    expect(pure(FRAMES, sendBackward, { ids: ['b'] }).ops).toEqual([
+      { op: 'update', id: 'b', set: { backdrop: true } },
     ]);
   });
 });

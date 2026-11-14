@@ -1,7 +1,18 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Point, ShapeDefinition } from '@drawsmith/core';
-import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import {
+  type DiagramDoc,
+  type Point,
+  type ShapeDefinition,
+  shapeRegistry,
+} from '@drawsmith/core';
+import {
+  createDiagramStore,
+  type DiagramStore,
+  moveBy,
+  patch,
+} from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
+import { fixedEnd } from '@drawsmith/core/routing/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PortHandle } from '../overlay';
 import { createEditor, type EditorSession } from '../session';
@@ -508,6 +519,128 @@ describe('moving an edge end', () => {
       to: 'b',
       fromPort: 'top',
     });
+  });
+});
+
+describe('a fixed end', () => {
+  const PLACED: DiagramDoc = {
+    ...DOC,
+    edges: [
+      {
+        id: 'ab',
+        from: 'a',
+        to: 'b',
+        fromPort: 'bottom',
+        fromAt: 0.2,
+        toPort: 'left',
+        toAt: 0.9,
+      },
+    ],
+  };
+  const shapes = shapeRegistry();
+
+  /** Where the end of `ab` at `end` must be, by the rule every drawer
+   *  uses, at the box its node is drawn at now. */
+  function wanted(
+    editor: EditorSession,
+    store: DiagramStore,
+    end: 'from' | 'to'
+  ) {
+    const e = store.getState().doc.edges.find(x => x.id === 'ab');
+    if (!e) throw new Error('no edge');
+    const id = end === 'from' ? e.from : e.to;
+    const node = store.getState().doc.nodes.find(n => n.id === id);
+    const at = fixedEnd(
+      shapes,
+      node,
+      box(editor, id),
+      end === 'from' ? e.fromPort : e.toPort,
+      end === 'from' ? e.fromAt : e.toAt
+    );
+    return at && { x: at.x, y: at.y };
+  }
+
+  function ends(editor: EditorSession): [Point, Point] {
+    const p = editor.getGeometry()?.edges.find(e => e.id === 'ab')?.points;
+    if (!p) throw new Error('no route');
+    return [p[0] as Point, p.at(-1) as Point];
+  }
+
+  it('stays on its point through a move, its undo and its redo', async () => {
+    const { store, editor } = await open(PLACED);
+    const check = async () => {
+      await vi.waitFor(() =>
+        expect(ends(editor)).toEqual([
+          wanted(editor, store, 'from'),
+          wanted(editor, store, 'to'),
+        ])
+      );
+    };
+    await check();
+    store.run(moveBy, { ids: ['a'], by: { x: 37, y: 18 } });
+    runFrames();
+    await check();
+    store.undo();
+    runFrames();
+    await check();
+    store.redo();
+    runFrames();
+    await check();
+  });
+
+  it('is carried to its point in a diagram too large to route, through undo', async () => {
+    const store = createDiagramStore({ doc: PLACED });
+    const editor = createEditor(svg, { store, worker: false, routeLimit: 0 });
+    editors.push(editor);
+    await vi.waitFor(() => expect(editor.getStatus()).toBe('ok'));
+    runFrames();
+    const first = () => ends(editor)[0];
+    store.run(moveBy, { ids: ['a'], by: { x: 40, y: 10 } });
+    runFrames();
+    await vi.waitFor(() =>
+      expect(first()).toEqual(wanted(editor, store, 'from'))
+    );
+    // A new place, and its undo, take the quick way back.
+    store.run(patch, { id: 'ab', set: { fromAt: 0.8 } });
+    runFrames();
+    await vi.waitFor(() =>
+      expect(first()).toEqual(wanted(editor, store, 'from'))
+    );
+    store.undo();
+    runFrames();
+    await vi.waitFor(() =>
+      expect(first()).toEqual(wanted(editor, store, 'from'))
+    );
+    store.undo();
+    runFrames();
+    await vi.waitFor(() =>
+      expect(first()).toEqual(wanted(editor, store, 'from'))
+    );
+  });
+
+  it('is where the preview puts it while the other end moves', async () => {
+    const { store, editor } = await open(PLACED);
+    store.select(['ab']);
+    runFrames();
+    const end = ends(editor)[1];
+    const to = sidePoint(editor, 'c', 'top');
+    drag(editor, end, to, {
+      via: [{ x: to.x + 40, y: to.y - 60 }],
+      release: false,
+    });
+    const live = (editor.getOverlay().connect?.preview ?? []).map(p => ({
+      ...p,
+    }));
+    expect(live[0]).toEqual(wanted(editor, store, 'from'));
+    pointer(window, 'pointerup', screen(editor, to));
+    await vi.waitFor(() => expect(store.getState().doc.edges[0]?.to).toBe('c'));
+    // The moved end took the side it was dropped on, and no place.
+    expect(store.getState().doc.edges[0]).toMatchObject({
+      fromAt: 0.2,
+      toPort: 'top',
+    });
+    expect(store.getState().doc.edges[0]?.toAt).toBeUndefined();
+    await vi.waitFor(() => expect(ends(editor)[0]).toEqual(live[0]));
   });
 });
 

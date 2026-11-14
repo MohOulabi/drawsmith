@@ -117,14 +117,15 @@ interface DragOptions {
 }
 
 /** A press at `from` in canvas units, moved in `steps` frames to `to`,
- *  and let go unless `release` is false. Alt is held so nothing snaps. */
+ *  and let go unless `release` is false; with `mod`, Ctrl is held, so
+ *  nothing snaps and nothing changes frame. */
 function drag(
   editor: EditorSession,
   from: Point,
   to: Point,
   { steps = 6, release = true, mod = false, each }: DragOptions = {}
 ): void {
-  const init = { altKey: true, ctrlKey: mod };
+  const init = { ctrlKey: mod };
   pointer(svg, 'pointerdown', screen(editor, from), init);
   for (let i = 1; i <= steps; i++) {
     const p = {
@@ -370,7 +371,7 @@ describe('collapsed frames', () => {
     pointer(svg, 'pointerdown', screen(editor, at));
     pointer(window, 'pointerup', screen(editor, at));
     expect(store.getState().selection).toEqual(['f1']);
-    drag(editor, at, { x: at.x + 50, y: at.y + 40 });
+    drag(editor, at, { x: at.x + 50, y: at.y + 40 }, { mod: true });
     expect(node(store, 'c')).toMatchObject({ x: 50, y: 340 });
     expect(node(store, 'd')).toMatchObject({ x: 250, y: 340 });
     const moved = frameBox(editor, 'f1');
@@ -424,8 +425,12 @@ describe('locks and paint order by key', () => {
     expect(node(store, 'a')?.group).toBe(made?.id);
   });
 
-  it('steps the selection forward and back one place', async () => {
-    const { store } = await open();
+  it('steps the selection forward past what it overlaps, and back', async () => {
+    // b laid over a, so a step forward has something to pass.
+    const { store } = await open({
+      ...DOC,
+      nodes: DOC.nodes.map(n => (n.id === 'b' ? { ...n, x: 40 } : n)),
+    });
     store.select(['a']);
     key(svg, ']', { ctrlKey: true, code: 'BracketRight' } as KeyboardEventInit);
     expect(store.getState().doc.nodes.map(n => n.id)).toEqual([

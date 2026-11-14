@@ -124,7 +124,7 @@ function click(
   snap = false
 ): void {
   const p = screen(editor, at);
-  const all = { altKey: !snap, ...init };
+  const all = { ctrlKey: !snap, ...init };
   pointer(svg, 'pointermove', p, all);
   runFrames();
   pointer(svg, 'pointerdown', p, all);
@@ -153,7 +153,7 @@ describe('click to place', () => {
     expect(editor.getTool()).toBe(PLACE_TOOL);
     expect(editor.place.get()).toBe(SPEC);
     const at = { x: 100, y: 400 };
-    pointer(svg, 'pointermove', screen(editor, at), { altKey: true });
+    pointer(svg, 'pointermove', screen(editor, at), { ctrlKey: true });
     runFrames();
     const ghost = editor.getOverlay().ghost;
     expect(ghost).not.toBeNull();
@@ -204,15 +204,29 @@ describe('click to place', () => {
     const { store, editor } = await open();
     editor.place.arm(SPEC);
     const at = { x: 600, y: 220 };
-    pointer(svg, 'pointermove', screen(editor, at), { altKey: true });
+    pointer(svg, 'pointermove', screen(editor, at));
     runFrames();
     expect(editor.getOverlay().drop?.id).toBe('f');
-    click(editor, at);
+    click(editor, at, {}, true);
     expect(added(store)[0]?.group).toBe('f');
+    // With Cmd or Ctrl it lands exactly where it is put, in no frame.
+    editor.place.arm(SPEC);
+    pointer(svg, 'pointermove', screen(editor, at));
+    svg.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Control',
+        ctrlKey: true,
+        bubbles: true,
+      })
+    );
+    runFrames();
+    expect(editor.getOverlay().drop).toBeNull();
+    click(editor, at);
+    expect(added(store)[1]?.group).toBeUndefined();
     expect(store.getState().canUndo).toBe(true);
   });
 
-  it('snaps into line with what is drawn, unless Alt is held', async () => {
+  it('snaps into line with what is drawn, unless Cmd or Ctrl is held', async () => {
     const { store, editor } = await open();
     // A rectangle the size of `a`, its middle 3 units right of a's
     // middle, well below it.
@@ -246,12 +260,12 @@ describe('dragging in from outside the canvas', () => {
     expect(down.defaultPrevented).toBe(true);
     expect(editor.place.get()).toBe(SPEC);
     // Still above the canvas: nothing to show.
-    pointer(palette, 'pointermove', { x: 40, y: 50 }, { altKey: true });
+    pointer(palette, 'pointermove', { x: 40, y: 50 }, { ctrlKey: true });
     expect(editor.getOverlay().ghost).toBeNull();
     const at = { x: 100, y: 400 };
-    pointer(palette, 'pointermove', screen(editor, at), { altKey: true });
+    pointer(palette, 'pointermove', screen(editor, at), { ctrlKey: true });
     expect(editor.getOverlay().ghost).not.toBeNull();
-    pointer(palette, 'pointerup', screen(editor, at), { altKey: true });
+    pointer(palette, 'pointerup', screen(editor, at), { ctrlKey: true });
     expect(added(store)).toHaveLength(1);
     expect(editor.place.get()).toBeNull();
     expect(editor.getOverlay().ghost).toBeNull();

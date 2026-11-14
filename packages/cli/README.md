@@ -128,7 +128,7 @@ docs/flow.drawsmith.json:4:18: error: nodes[0].shape: Expected a built-in shape 
 docs/pie.mmd:1:1: warning: Drawsmith does not draw pie diagrams yet, so this file was skipped. [unsupported-diagram]
 ```
 
-That is `file:line:column: severity: message [code]`, the form editors and CI tools read. The line and column are left out where no place is known, a path into the document comes before the message where there is one, and `<stdin>` stands for standard input. Severities are `error`, `warning` and `info` (shown with `--verbose`). Codes are stable; messages may be reworded.
+That is `file:line:column: severity: message [code]`, the form editors and CI tools read. The line and column are left out where no place is known, a path into the document comes before the message where there is one, and `<stdin>` stands for standard input. Severities are `error`, `warning` and `info` (shown with `--verbose`). Codes are stable; messages may be reworded (see the repository's [COMPATIBILITY.md](../../COMPATIBILITY.md) for what else is kept between releases).
 
 What was written goes to standard output as `wrote docs/img/flow.svg`, then one summary line, unless `--quiet`. When a diagram is written to standard output, those lines go to standard error instead.
 

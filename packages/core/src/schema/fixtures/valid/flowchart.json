@@ -44,7 +44,14 @@
   ],
   "edges": [
     { "id": "e1", "from": "web", "to": "cdn" },
-    { "id": "e2", "from": "mobile", "to": "gw", "label": "HTTPS" },
+    {
+      "id": "e2",
+      "from": "mobile",
+      "to": "gw",
+      "label": "HTTPS",
+      "labelAt": 0.4,
+      "labelOffset": -10
+    },
     { "id": "e3", "from": "cdn", "to": "gw", "routing": "orthogonal" },
     {
       "id": "e4",
@@ -53,7 +60,9 @@
       "label": "REST",
       "routing": "orthogonal",
       "fromPort": "right",
-      "toPort": "left"
+      "fromAt": 0.25,
+      "toPort": "left",
+      "toAt": 1
     },
     { "id": "e5", "from": "orders", "to": "pg", "routing": "straight" },
     {

@@ -425,6 +425,8 @@ const coordinate = num(-LIMITS.coordinate, LIMITS.coordinate);
 const size = num(0, LIMITS.size, EXCLUSIVE);
 const inset = num(0, LIMITS.inset);
 const index = num(0, LIMITS.messageIndex, INTEGER);
+/** How far along something, from 0 to 1. */
+const fraction = num(0, 1);
 const fontSize = num(0, LIMITS.fontSize, EXCLUSIVE);
 const fontWeight = oneOf(FONT_WEIGHTS, {
   normal: 400,
@@ -593,6 +595,10 @@ export const EDGE: Spec = {
   toLabel: text,
   fromPort: port,
   toPort: port,
+  fromAt: fraction,
+  toAt: fraction,
+  labelAt: fraction,
+  labelOffset: coordinate,
   routing: oneOf(ROUTINGS, { bezier: 'curved' }),
   fromHead: arrowHead,
   toHead: arrowHead,

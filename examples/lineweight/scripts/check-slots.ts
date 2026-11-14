@@ -248,6 +248,23 @@ try {
   await browser.mouse('up', from, { clickCount: 1 });
   await Bun.sleep(100);
 
+  // A find in the element list: what matched marked in a name, words
+  // matched after a name they are not in, the count, and nothing found.
+  await evaluate(
+    `${STORE}.apply([{ op: 'update', id: 'ship', set: { name: 'Dispatch' } }], { source: 'user' })`
+  );
+  await focus(browser, '[data-slot=element-search]');
+  await browser.insertText('ship');
+  await until(
+    '!!document.querySelector("[data-slot=element-row][data-match] [data-slot=element-match-text] [data-slot=element-match]") && !!document.querySelector("[data-slot=element-search-count]")',
+    3000
+  );
+  await browser.insertText('zzzz');
+  await until('!!document.querySelector("[data-slot=element-no-match]")', 3000);
+  await key(KEYS.Escape);
+  await evaluate(`${STORE}.undo()`);
+  await Bun.sleep(100);
+
   // A node sent behind the lines: its row in the section of its own, and
   // that step taken back.
   await evaluate(

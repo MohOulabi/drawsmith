@@ -171,9 +171,30 @@ function drawnBoxes(g: Geometry): Record<Id, Rect> {
     out = {};
     for (const b of [...g.nodes, ...g.groups])
       out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+    for (const e of g.edges) {
+      const b = pathBox(e.points);
+      if (b) out[e.id] = b;
+    }
     DRAWN.set(g, out);
   }
   return out;
+}
+
+/** The box round a drawn line, which a step in paint order compares
+ *  lines by. */
+function pathBox(points: readonly { x: number; y: number }[]): Rect | null {
+  if (points.length === 0) return null;
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** `args` as the session gives them to a command: a plain record without

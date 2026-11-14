@@ -29,6 +29,7 @@ import {
   type Driver,
   ENGINE_NAME,
   engineArgument,
+  type Finger,
   type Key,
   META,
   missing,
@@ -46,6 +47,7 @@ import {
   WAIT_MS,
   waitInPage,
 } from '../../react-vite/scripts/chrome.ts';
+import { pageTouch } from '../../react-vite/scripts/events.ts';
 import {
   contrastProblems,
   focus as focusIn,
@@ -1043,8 +1045,9 @@ try {
 
   // A group and a frame in the inspector and the context menu: each with
   // its own words, the field that names it (a group's name, a frame's
-  // title), and the one switch that turns one into the other as one undo
-  // step; in English and Arabic, light and dark, axe clean.
+  // title), and the choice of Group or Frame that turns one into the
+  // other as one undo step and says so in the status region; in English
+  // and Arabic, light and dark, axe clean.
   for (const state of [STATES[0], STATES[1], STATES[2]] as const) {
     if (!state) continue;
     const tag = state.name;
@@ -1069,6 +1072,7 @@ try {
         titleLabel: string;
         toggle: string;
         pressed: string | null;
+        notes: string[];
         kind: string;
       }>(`(() => {
         const q = s => document.querySelector(s);
@@ -1078,19 +1082,24 @@ try {
           fields: [...document.querySelectorAll('[data-slot=inspector] [data-field]')].map(e => e.dataset.field),
           nameLabel: label('[data-slot=inspector] [data-field=name]'),
           titleLabel: label('[data-slot=inspector] [data-field=label]'),
-          toggle: q('[data-slot=inspector] [data-field=frame]')?.textContent ?? '',
-          pressed: q('[data-slot=inspector] [data-field=frame]')?.getAttribute('aria-pressed') ?? null,
+          toggle: q('[data-slot=inspector] [data-field=frame] > span')?.textContent ?? '',
+          pressed: q('[data-slot=inspector] [data-field=frame] [data-state=on]')?.dataset.value ?? null,
+          notes: [...document.querySelectorAll('[data-slot=inspector] [data-field=frame] [data-value]')].map(e => e.dataset.value + ':' + e.textContent),
           kind: q('[data-section=frame]')?.dataset.kind ?? '',
         };
       })()`);
     const g1 = await read();
     check(
-      `${tag}: a group's inspector names it a group, with a name field and the frame switch off`,
+      `${tag}: a group's inspector names it a group, with a name field and Group chosen of Group or Frame, each with its note`,
       g1.line === (ar ? 'مجموعة' : 'Group') &&
         g1.nameLabel === (ar ? 'الاسم' : 'Name') &&
         !g1.fields.includes('label') &&
-        g1.toggle === (ar ? 'رسمها كإطار' : 'Draw as a frame') &&
-        g1.pressed === 'false' &&
+        g1.toggle === (ar ? 'مجموعة أو إطار' : 'Group or frame') &&
+        g1.pressed === 'group' &&
+        g1.notes.join('|') ===
+          (ar
+            ? 'group:المجموعةغير مرسومة؛ تتحرك عناصرها وتُحدَّد معًا.|frame:الإطارمرسوم بحدّ وتعبئة وعنوان.'
+            : 'group:GroupNot drawn; its members move and select as one.|frame:FrameDrawn, with a border, a fill and a title.') &&
         g1.kind === 'group',
       JSON.stringify(g1)
     );
@@ -1118,12 +1127,19 @@ try {
     const steps = await evaluate<number>(
       `${STORE}.getState().history.undo.length`
     );
-    await click(await centreOf('[data-slot=inspector] [data-field=frame]'));
+    await click(
+      await centreOf(
+        '[data-slot=inspector] [data-field=frame] [data-value=frame]'
+      )
+    );
     await until(
       `!!document.querySelector('[data-section=frame][data-kind=frame]')`,
       3000
     );
     const f1 = await read();
+    const saidFrame = await evaluate<string>(
+      'window.lineweightEditor.session().getAnnouncement()'
+    );
     const after = await evaluate<{ frame?: boolean; steps: number }>(`(() => {
       const s = ${STORE}.getState();
       const g = s.doc.groups.find(g => g.id === ${js(made)});
@@ -1137,9 +1153,14 @@ try {
         f1.titleLabel === (ar ? 'العنوان' : 'Title') &&
         !f1.fields.includes('name') &&
         !f1.fields.includes('shape') &&
-        f1.pressed === 'true' &&
+        f1.pressed === 'frame' &&
         f1.fields.includes('collapsed'),
       JSON.stringify({ f1, after })
+    );
+    check(
+      `${tag}: and the status region says it is now a frame`,
+      saidFrame === (ar ? 'صارت إطارًا' : 'Now a frame'),
+      saidFrame
     );
     await picture(`inspector-frame-${tag}`);
     await browser.evaluate(AXE);
@@ -1178,7 +1199,8 @@ try {
         !frameRows.some(r =>
           r.startsWith(`setFrame:${ar ? 'تحويل إلى إطار' : 'Turn into frame'}`)
         ) &&
-        frameRows.some(r => r.startsWith('ungroup:')),
+        frameRows.some(r => r.startsWith('ungroup:')) &&
+        frameRows.some(r => r.startsWith('setCollapsed:')),
       frameRows.join(' | ')
     );
     await evaluate(`${STORE}.select([${js(made)}])`);
@@ -1188,6 +1210,17 @@ try {
     await until(
       `!!document.querySelector('[data-section=frame][data-kind=group]')`,
       3000
+    );
+    const saidGroup = await evaluate<string>(
+      'window.lineweightEditor.session().getAnnouncement()'
+    );
+    check(
+      `${tag}: turned back, the status region says why nothing is drawn round it`,
+      saidGroup ===
+        (ar
+          ? 'صارت مجموعة: لا يُرسم حولها شيء'
+          : 'Now a group: nothing is drawn round it'),
+      saidGroup
     );
     await rightClick(await nodeCentre('paid'));
     await until(`!!document.querySelector(${js(MENU)})`, 3000);
@@ -1221,13 +1254,162 @@ try {
     await evaluate(`${STORE}.select(['storefront'])`);
     await until(`!!document.querySelector('[data-section=frame]')`, 3000);
     const off = await evaluate<{ toggle: boolean; title: boolean }>(`({
-      toggle: document.querySelector('[data-slot=inspector] [data-field=frame]').matches(':disabled'),
+      toggle: [...document.querySelectorAll('[data-slot=inspector] [data-field=frame] button')].every(b => b.matches(':disabled')),
       title: document.querySelector('[data-slot=inspector] [data-field=label]').matches(':disabled'),
     })`);
     check(
-      'read-only: the frame switch and the title are turned off',
+      'read-only: the choice of Group or Frame and the title are turned off',
       off.toggle && off.title,
       JSON.stringify(off)
+    );
+  }
+
+  // A frame's body: a click and a tap select the frame, a drag from it
+  // still draws the rectangle; a line's menu; and draw.io's keys, off
+  // unless the page asks for them.
+  {
+    console.log("\n-- frames by their body, a line's menu, draw.io keys");
+    await load('');
+    const errorsBefore = browser.errors.length;
+    // The sample's Storefront frame, which holds two nodes.
+    const frame = 'storefront';
+    await evaluate(`${STORE}.clearSelection()`);
+    // A point of the frame's body, clear of its border, members and lines.
+    const body = await evaluate<Point | null>(`(() => {
+      const s = window.lineweightEditor.session();
+      const g = s.getGeometry();
+      const f = g.groups.find(b => b.id === ${js(frame)});
+      const z = s.viewport.get().zoom;
+      const near = (p, a, b) => {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) * z < 12;
+      };
+      const pad = 9 / z;
+      // From the bottom up, so the point is below the members.
+      for (let y = f.y + f.h - pad; y > f.y + 30 / z; y -= 2 / z)
+        for (let x = f.x + pad; x < f.x + f.w - pad; x += 2 / z) {
+          const p = { x, y };
+          if (g.nodes.some(n => x > n.x - pad && x < n.x + n.w + pad && y > n.y - pad && y < n.y + n.h + pad)) continue;
+          if (g.edges.some(e => e.points.some((q, i) => i > 0 && near(p, e.points[i - 1], q)))) continue;
+          const c = s.viewport.toClient(x, y);
+          return { x: c.x, y: c.y };
+        }
+      return null;
+    })()`);
+    if (!body) check("a point in the frame's body", false);
+    else {
+      await click(body);
+      const byClick = await evaluate<string[]>(`${STORE}.getState().selection`);
+      await picture('frame-by-body-light');
+      check(
+        "a click on a frame's body selects the frame",
+        byClick.join() === frame,
+        byClick.join()
+      );
+      await evaluate(`${STORE}.clearSelection()`);
+      let id = 500;
+      const touch = async (kind: 'start' | 'end', points: Point[]) => {
+        const fingers: Finger[] = points.map((p, i) => ({ ...p, id: id + i }));
+        if (browser.touch) await browser.touch(kind, fingers);
+        else await evaluate(pageTouch(kind, fingers));
+      };
+      await touch('start', [body]);
+      await touch('end', []);
+      await Bun.sleep(120);
+      id += 2;
+      const byFinger = await evaluate<string[]>(
+        `${STORE}.getState().selection`
+      );
+      check(
+        "a tap on a frame's body selects the frame",
+        byFinger.join() === frame,
+        byFinger.join()
+      );
+      await Bun.sleep(400);
+      // A rectangle from the frame's body round a member it is not under,
+      // out past that member.
+      const aim = await evaluate<{ id: string; past: Point } | null>(`(() => {
+        const s = window.lineweightEditor.session();
+        const at = s.viewport.toCanvas(${body.x}, ${body.y});
+        const z = s.viewport.get().zoom;
+        const ids = ${STORE}.getState().doc.nodes.filter(n => n.group === ${js(frame)}).map(n => n.id);
+        const n = s.getGeometry().nodes.find(n => ids.includes(n.id) && (at.x < n.x || at.x > n.x + n.w));
+        if (!n) return null;
+        const x = at.x < n.x ? n.x + n.w + 6 / z : n.x - 6 / z;
+        const p = s.viewport.toClient(x, n.y - 6 / z);
+        return { id: n.id, past: { x: p.x, y: p.y } };
+      })()`);
+      const past = aim?.past ?? body;
+      await drag(body, past);
+      const boxed = await evaluate<string[]>(`${STORE}.getState().selection`);
+      check(
+        'a drag that starts inside a frame still draws the selection rectangle',
+        !!aim && boxed.includes(aim.id) && !boxed.includes(frame),
+        `${JSON.stringify(aim)} from ${JSON.stringify(body)}: ${boxed.join()}`
+      );
+    }
+
+    // A line's menu reverses it, among the rest.
+    const line = await evaluate<string>(`${STORE}.getState().doc.edges[0].id`);
+    await evaluate(
+      `${STORE}.select([${js(line)}]); window.lineweightEditor.session().focus()`
+    );
+    await press(KEYS.F10, SHIFT);
+    await until(`!!document.querySelector(${js(MENU)})`, 3000);
+    const lineRows = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${MENU} [role=menuitem]`)})].map(e => e.dataset.command ?? e.dataset.action ?? '')`
+    );
+    await press(KEYS.Escape);
+    check(
+      "a line's menu offers reversing it, duplicating it, its order and its lock",
+      [
+        'reverseEdge',
+        'duplicate',
+        'bringForward',
+        'sendBackward',
+        'setLocked',
+      ].every(r => lineRows.includes(r)),
+      lineRows.join(' ')
+    );
+
+    // draw.io's keys: off by default, on with ?drawio.
+    const grid = () =>
+      evaluate<string | null>(
+        `${STORE}.getState().doc.meta?.editor?.grid ?? null`
+      );
+    const G: Key = { key: 'G', code: 'KeyG', keyCode: 71 };
+    await evaluate(
+      `${STORE}.select(['storefront']); window.lineweightEditor.session().focus()`
+    );
+    const gridBefore = await grid();
+    await press(G, SHIFT | MOD);
+    const offByDefault = (await grid()) === gridBefore;
+    await load('?drawio');
+    await evaluate(
+      `${STORE}.select(['storefront']); window.lineweightEditor.session().focus()`
+    );
+    const before = await grid();
+    await press(G, SHIFT | MOD);
+    const turned = await grid();
+    check(
+      "draw.io's keys are off by default, and on with ?drawio Shift+Mod+G shows the grid",
+      offByDefault && before !== turned,
+      `${gridBefore} kept: ${offByDefault}; ${before} -> ${turned}`
+    );
+    await browser.evaluate(AXE);
+    const violations = await evaluate<string[]>(
+      "axe.run(document.querySelector('[data-slot=editor]'), { resultTypes: ['violations'] }).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length))"
+    );
+    check(
+      'axe finds nothing in the editor with draw.io keys on',
+      violations.length === 0,
+      violations.join(', ')
+    );
+    check(
+      'no console errors or warnings from frames by body and draw.io keys',
+      browser.errors.length === errorsBefore,
+      browser.errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
     );
   }
 

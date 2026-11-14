@@ -290,6 +290,118 @@ describe('reconnect', () => {
     undoable(ported, reconnect, { id: 'x', end: 'from', target: 'g1' });
   });
 
+  it('to another node with no port, gives back the side, the place and the bends', () => {
+    const placed = doc({
+      ...FLOW,
+      edges: [
+        {
+          id: 'x',
+          from: 'a',
+          to: 'b',
+          toPort: 'left',
+          toAt: 0.25,
+          fromPort: 'right',
+          fromAt: 0.5,
+          waypoints: [{ x: 10, y: 20 }],
+        },
+      ],
+    });
+    const r = pure(placed, reconnect, { id: 'x', end: 'to', target: 'f' });
+    expect(edge(r.doc, 'x')).toEqual({
+      id: 'x',
+      from: 'a',
+      to: 'f',
+      fromPort: 'right',
+      fromAt: 0.5,
+    });
+    undoable(placed, reconnect, { id: 'x', end: 'to', target: 'f' });
+    // With a side and a place given, the new end takes both.
+    const fixed = pure(placed, reconnect, {
+      id: 'x',
+      end: 'to',
+      target: 'f',
+      port: 'top',
+      at: 0.75,
+    });
+    expect(edge(fixed.doc, 'x')).toMatchObject({ toPort: 'top', toAt: 0.75 });
+    expect(edge(fixed.doc, 'x')?.waypoints).toBeUndefined();
+  });
+
+  it('on the same node, sets or gives back the place and keeps the bends', () => {
+    const placed = doc({
+      ...FLOW,
+      edges: [
+        {
+          id: 'x',
+          from: 'a',
+          to: 'b',
+          toPort: 'left',
+          toAt: 0.25,
+          waypoints: [{ x: 10, y: 20 }],
+        },
+      ],
+    });
+    const along = pure(placed, reconnect, {
+      id: 'x',
+      end: 'to',
+      target: 'b',
+      port: 'left',
+      at: 0.6,
+    });
+    expect(along.ops).toEqual([{ op: 'update', id: 'x', set: { toAt: 0.6 } }]);
+    expect(edge(along.doc, 'x')?.waypoints).toEqual([{ x: 10, y: 20 }]);
+    // A drop on the side's point: the side, its place given back.
+    for (const at of [undefined, null]) {
+      const middle = pure(placed, reconnect, {
+        id: 'x',
+        end: 'to',
+        target: 'b',
+        port: 'left',
+        ...(at === null ? { at } : {}),
+      });
+      expect(middle.ops).toEqual([{ op: 'update', id: 'x', unset: ['toAt'] }]);
+    }
+    // Another side: the place goes with the old one.
+    const top = pure(placed, reconnect, {
+      id: 'x',
+      end: 'to',
+      target: 'b',
+      port: 'top',
+    });
+    expect(edge(top.doc, 'x')).toMatchObject({ toPort: 'top' });
+    expect(edge(top.doc, 'x')?.toAt).toBeUndefined();
+    // The body: neither side nor place.
+    const body = pure(placed, reconnect, { id: 'x', end: 'to', target: 'b' });
+    expect(edge(body.doc, 'x')?.toPort).toBeUndefined();
+    expect(edge(body.doc, 'x')?.toAt).toBeUndefined();
+    // Nothing to change.
+    expect(
+      pure(placed, reconnect, {
+        id: 'x',
+        end: 'to',
+        target: 'b',
+        port: 'left',
+        at: 0.25,
+      }).ops
+    ).toEqual([]);
+  });
+
+  it('keeps a place only with a side of a node', () => {
+    const plain = doc({
+      ...FLOW,
+      edges: [{ id: 'x', from: 'a', to: 'b' }],
+    });
+    for (const args of [
+      { target: 'b', at: 0.5 },
+      { target: 'b', port: 'false', at: 0.5 },
+      { target: 'g1', port: 'top', at: 0.5 },
+      { target: 'b', port: 'top', at: 2 },
+    ]) {
+      const r = pure(plain, reconnect, { id: 'x', end: 'to', ...args });
+      expect(edge(r.doc, 'x')?.toAt, JSON.stringify(args)).toBeUndefined();
+    }
+  });
+
   it('leaves a locked edge', () => {
     const locked = doc({
       ...FLOW,
@@ -889,6 +1001,40 @@ describe('paste and duplicate', () => {
       waypoints: [{ x: 178, y: 53 }],
     });
     expect(pure(FLOW, duplicate, {}).ops).toEqual([]);
+  });
+
+  it('keeps the places along sides and the label place in a copy', () => {
+    const placed = doc({
+      ...FLOW,
+      edges: [
+        {
+          id: 'ab',
+          from: 'a',
+          to: 'b',
+          fromPort: 'right',
+          fromAt: 0.3,
+          toPort: 'left',
+          toAt: 0.9,
+          labelAt: 0.25,
+          labelOffset: -8,
+        },
+      ],
+    });
+    const after = pure(placed, duplicate, {}, { selection: ['a', 'b'] });
+    expect(after.doc.edges.at(-1)).toMatchObject({
+      from: 'n1',
+      to: 'n2',
+      fromPort: 'right',
+      fromAt: 0.3,
+      toPort: 'left',
+      toAt: 0.9,
+      labelAt: 0.25,
+      labelOffset: -8,
+    });
+    const pasted = pure(placed, paste, {
+      elements: collectElements(placed, ['a', 'b']),
+    });
+    expect(pasted.doc.edges.at(-1)).toMatchObject({ fromAt: 0.3, toAt: 0.9 });
   });
 });
 

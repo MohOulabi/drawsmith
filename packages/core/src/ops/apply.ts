@@ -760,15 +760,26 @@ function update(s: State, raw: Rec, i: number): void {
     }
     applySet(kind, next, set, [i, 'set'], s.copy);
   }
-  if (kind === 'edge')
-    // Reconnecting an end drops the port it had there, which belongs to the
-    // old element, unless the update says where on the new one to attach.
-    for (const [end, port] of [
-      ['from', 'fromPort'],
-      ['to', 'toPort'],
-    ] as const)
-      if (next[end] !== old[end] && !(set && Object.hasOwn(set, port)))
-        delete next[port];
+  if (kind === 'edge') {
+    const sets = (key: string): boolean => !!set && Object.hasOwn(set, key);
+    let moved = false;
+    // Reconnecting an end drops the port and the place it had there, which
+    // belong to the old element, unless the update says where on the new
+    // one to attach. A place belongs to its side: when the port changes,
+    // the place goes too, unless the update gives one.
+    for (const [end, port, at] of [
+      ['from', 'fromPort', 'fromAt'],
+      ['to', 'toPort', 'toAt'],
+    ] as const) {
+      if (next[end] !== old[end]) {
+        moved = true;
+        if (!sets(port)) delete next[port];
+      }
+      if (next[port] !== old[port] && !sets(at)) delete next[at];
+    }
+    // The bends belonged to the route to the old element.
+    if (moved && !sets('waypoints')) delete next.waypoints;
+  }
   check(
     s,
     kind,

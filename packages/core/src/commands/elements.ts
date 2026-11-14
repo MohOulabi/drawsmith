@@ -1,6 +1,7 @@
 /* Commands that add, connect, remove and edit single elements. */
 
 import { isSequenceDoc } from '../model/backdrop';
+import { SIDES } from '../model/constants';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -217,22 +218,59 @@ export interface ReconnectArgs {
   target: Id;
   /** Where on the target to attach. Absent: the router picks. */
   port?: PortName;
+  /** Where along the side `port` names the end sits, from 0 to 1, as
+   *  `fromAt` and `toAt` say; the end is then fixed there. Kept only with
+   *  a side of a node. Absent or null: the end shares the middle of its
+   *  side with the other ends there. */
+  at?: number | null;
 }
 
-/** Moves one end of an edge to another node or group, or to another port of
- *  the same one. Locked edges stay. */
+/**
+ * Moves one end of an edge to another node or group, to another port of
+ * the same one, or along its side. Whatever the end does not say goes: an
+ * end moved to another element loses the port and the place it had, and
+ * the edge loses its bends, which belonged to the old route; an end given
+ * another port, or none, loses its place. Locked edges stay.
+ */
 export const reconnect: Command<ReconnectArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
-  if (found?.kind !== 'edge' || !lookup(ctx.doc, args.target)) return NOTHING;
+  const target = lookup(ctx.doc, args.target);
+  if (found?.kind !== 'edge' || !target) return NOTHING;
   if (isLocked(ctx, args.id)) return NOTHING;
+  const e = found.el;
   const portKey = args.end === 'from' ? 'fromPort' : 'toPort';
-  const set: Record<string, unknown> = { [args.end]: args.target };
-  if (args.port !== undefined) set[portKey] = args.port;
-  else if (found.el[args.end] === args.target)
-    return found.el[portKey] === undefined
-      ? NOTHING
-      : { ops: [{ op: 'update', id: args.id, unset: [portKey] }] };
-  return { ops: [{ op: 'update', id: args.id, set }] };
+  const atKey = args.end === 'from' ? 'fromAt' : 'toAt';
+  const at =
+    typeof args.at === 'number' &&
+    args.at >= 0 &&
+    args.at <= 1 &&
+    target.kind === 'node' &&
+    (SIDES as readonly string[]).includes(args.port ?? '')
+      ? args.at
+      : undefined;
+  const set: Record<string, unknown> = {};
+  const unset: string[] = [];
+  const want = (key: string, value: unknown): void => {
+    if (value === undefined) {
+      if ((e as unknown as Record<string, unknown>)[key] !== undefined)
+        unset.push(key);
+    } else if ((e as unknown as Record<string, unknown>)[key] !== value)
+      set[key] = value;
+  };
+  if (e[args.end] !== args.target) {
+    // The op drops the old port, the old place and the bends.
+    set[args.end] = args.target;
+    if (args.port !== undefined) set[portKey] = args.port;
+    if (at !== undefined) set[atKey] = at;
+  } else {
+    want(portKey, args.port);
+    want(atKey, at);
+  }
+  if (Object.keys(set).length === 0 && unset.length === 0) return NOTHING;
+  const op: Op = { op: 'update', id: args.id };
+  if (Object.keys(set).length > 0) op.set = set;
+  if (unset.length > 0) op.unset = unset;
+  return { ops: [op] };
 };
 
 /** Arguments of `setHidden`. */

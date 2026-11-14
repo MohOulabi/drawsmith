@@ -203,3 +203,52 @@ describe('items drawn moved by a transform', () => {
     expect(drawn).toEqual(full.items.filter(i => i.part !== 'background'));
   });
 });
+
+describe('a fixed end carried without routing', () => {
+  const doc: DiagramDoc = {
+    version: 1,
+    nodes: [
+      { id: 'a', x: 0, y: 0, w: 120, h: 60, shape: 'circle' },
+      { id: 'b', x: 300, y: 200, w: 120, h: 60 },
+    ],
+    edges: [
+      {
+        id: 'e',
+        from: 'a',
+        to: 'b',
+        fromPort: 'bottom',
+        fromAt: 0.1,
+        toPort: 'top',
+        toAt: 0.25,
+      },
+    ],
+  };
+
+  it('goes to its point at the box the node has now, as every drawer puts it', async () => {
+    const geometry = await laidOut(doc);
+    const measured = measure(doc, { shapes, measurer });
+    const picture = new Picture(doc, measured, geometry, { shapes }, true);
+    for (const next of [
+      { x: 40, y: 20, w: 120, h: 60 },
+      { x: 40, y: 20, w: 200, h: 90 },
+    ]) {
+      const moved: DiagramDoc = {
+        ...doc,
+        nodes: doc.nodes.map(n => (n.id === 'a' ? { ...n, ...next } : n)),
+      };
+      // A resized node is measured again, as the session does.
+      const again = measure(moved, { shapes, measurer });
+      const text = again.nodes.find(t => t.id === 'a');
+      picture.carry(
+        picture.move(moved, n =>
+          text ? { size: { w: n.w ?? 0, h: n.h ?? 0 }, text } : null
+        ).deltas
+      );
+      const want = await laidOut(moved);
+      const drawn = picture.edge('e')?.points ?? [];
+      const routed = want.edges.find(p => p.id === 'e')?.points ?? [];
+      expect(drawn[0]).toEqual(routed[0]);
+      expect(drawn.at(-1)).toEqual(routed.at(-1));
+    }
+  });
+});

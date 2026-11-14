@@ -332,7 +332,8 @@ export const createWaypoints: GestureFactory = ctx => {
   let press: { id: Id; at: BendAt; origin: Point } | null = null;
   let drag: Drag | null = null;
   let dead = false;
-  let alt = false;
+  /** Cmd (Ctrl) held: no snapping. */
+  let mod = false;
   let guides: readonly SnapGuide[] = NO_GUIDES;
   let handles: readonly BendHandle[] = [];
   let handlesKey = '';
@@ -414,7 +415,7 @@ export const createWaypoints: GestureFactory = ctx => {
     let x = Math.round(d.from.x + dx);
     let y = Math.round(d.from.y + dy);
     let next = NO_GUIDES;
-    if (d.snap && !alt) {
+    if (d.snap && !mod) {
       // A segment snaps as a line along it; a bend as a point.
       const a = d.base[d.at.index] as Point;
       const b = d.base[d.at.index + 1] as Point;
@@ -540,7 +541,7 @@ export const createWaypoints: GestureFactory = ctx => {
       };
       drag = null;
       dead = false;
-      alt = input.alt;
+      mod = input.mod;
       guides = NO_GUIDES;
       return true;
     },
@@ -556,7 +557,7 @@ export const createWaypoints: GestureFactory = ctx => {
         }
         drag = d;
       }
-      alt = input.alt;
+      mod = input.mod;
       drag.pending = input.at;
       drag.last = input.at;
       ctx.schedule();
@@ -597,11 +598,11 @@ export const createWaypoints: GestureFactory = ctx => {
       return true;
     },
     key(e, down) {
-      if (!drag || e.key !== 'Alt') return false;
-      // Alt pressed or let go without the pointer moving: snap again from
-      // where the pointer is.
+      if (!drag || (e.key !== 'Meta' && e.key !== 'Control')) return false;
+      // Cmd or Ctrl pressed or let go without the pointer moving: snap
+      // again from where the pointer is.
       e.preventDefault();
-      alt = down;
+      mod = down;
       drag.pending = drag.last;
       ctx.schedule();
       return true;

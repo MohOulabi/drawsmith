@@ -239,8 +239,10 @@ describe('command registry', () => {
       'no editor has a convention for it, and every free chord near the arrange keys is a browser or system one; the context menu and the command palette offer it',
     setFrame:
       'turns a group into a frame or back, which no editor binds a key to; the inspector, the context menu and the command palette offer it',
-    clearWaypoints:
-      'gives the selected edges back to the router; no key is expected, a host binds one if it wants it',
+    matchSize:
+      'no chord for it is common to the tools people know: the context menu and the command palette offer it',
+    reverseEdge:
+      'no chord for it is common to the tools people know: the context menu and the command palette offer it',
     setGridSize: 'a document setting with a value: a panel',
     toggleGrid:
       "a view setting; the chord others use for it (Mod+') needs Shift on many layouts, so a host binds one if it wants it",
@@ -261,12 +263,48 @@ describe('command registry', () => {
       'no chord for it is common to the tools people know: a palette or a menu runs it',
     selectContents:
       'no chord for it is common to the tools people know: a palette or a menu runs it',
+    selectNodes:
+      "draw.io's Ctrl+Shift+I takes a browser's developer tools chord: the draw.io list binds it, a palette runs it",
+    selectEdges:
+      "draw.io's Ctrl+Shift+E is a browser chord in some: the draw.io list binds it, a palette runs it",
   };
 
   it('leaves the actions it lists unbound', () => {
     const named = new Set(DEFAULT_BINDINGS.map(bindingName));
     for (const name of Object.keys(ACTIONS_NOT_BOUND))
       expect(named.has(name), name).toBe(false);
+  });
+
+  it('zooms to the selection with Shift+2 on the layouts it reads', () => {
+    for (const platform of ['apple', 'other'] as const) {
+      const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
+      const fit = { type: 'fitSelection' };
+      // US English gives @, German and British give ", AZERTY gives 2.
+      for (const key of ['@', '"', '2'])
+        expect(
+          keymap(event(key, { code: 'Digit2', shiftKey: true })),
+          key
+        ).toEqual(fit);
+      expect(keymap(event('2', { code: 'Digit2' }))).toBeNull();
+      // On AZERTY the key alone is é: not a zoom.
+      expect(keymap(event('é', { code: 'Digit2' }))).toBeNull();
+    }
+  });
+
+  it('hands Mod+F to the host as find', () => {
+    const mac = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
+    const other = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+    const find = { type: 'host', name: 'find' };
+    expect(mac(event('f', { metaKey: true }))).toEqual(find);
+    expect(other(event('f', { ctrlKey: true }))).toEqual(find);
+    // Read by its place on a layout that is not Latin.
+    expect(other(event('ب', { code: 'KeyF', ctrlKey: true }))).toEqual(find);
+    expect(mac.actionShortcut('find')).toBe('Mod+F');
+    expect(
+      createKeymap(removeBinding(DEFAULT_BINDINGS, 'find'), {
+        platform: 'apple',
+      })(event('f', { metaKey: true }))
+    ).toBeNull();
   });
 
   it('binds copying and pasting a style as Figma does', () => {

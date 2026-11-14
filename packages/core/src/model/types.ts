@@ -428,6 +428,38 @@ export interface DiagramEdge {
    *  its shape. Ignored on messages and on edges that end at a group.
    *  Absent, or a port the shape does not define: the router picks. */
   toPort?: PortName;
+  /** Flow edges: where along its side the `from` end sits, from 0 to 1,
+   *  when `fromPort` names a side of a node. The side is the side of the
+   *  node's box, in the node's own frame (it would turn and mirror with
+   *  the node): 0 is the left end of a top or bottom side and the top end
+   *  of a left or right side, 1 the other end. The end is drawn on the
+   *  node's outline, at the first point met by a line through that place
+   *  square to the side, coming from outside; where the outline there
+   *  faces more than 45 degrees away from the side (near a diamond's
+   *  corner, or the rounded end of a circle's side), it is drawn at the
+   *  nearest place along the side where the outline faces it within 45
+   *  degrees. The stored value is never changed by that, and the line
+   *  leaves square to the side. Such an end is fixed: nothing automatic
+   *  moves it along its side. Ignored with a named port, without a port,
+   *  on an end at a group, and on messages. Absent: the end shares the
+   *  middle of its side evenly with the other ends there. */
+  fromAt?: number;
+  /** Flow edges: where along its side the `to` end sits, as `fromAt` says
+   *  for the `from` end, with `toPort`. Absent: the end shares the middle
+   *  of its side. */
+  toAt?: number;
+  /** Where the middle label's centre sits along the line as it is drawn,
+   *  before line jumps, by length: 0 at the `from` end, 1 at the `to` end.
+   *  A label so placed is never moved along its line by anything
+   *  automatic; where it would cover a node it is drawn at the same
+   *  fraction beside the line. Absent: the label placer chooses, and
+   *  `labelOffset` is ignored. */
+  labelAt?: number;
+  /** How far the middle label's centre sits to the side of the line at
+   *  `labelAt`, in canvas units, positive to the left of the direction of
+   *  travel from `from` to `to`. Ignored without `labelAt`. Absent: on the
+   *  line. */
+  labelOffset?: number;
   /** Flow edges: how the line is drawn. Only `orthogonal` edges are routed
    *  around nodes. Absent: `curved` when the document's layout is `radial`
    *  (set with `layout`, or implied by `kind: 'mindmap'`), `orthogonal`

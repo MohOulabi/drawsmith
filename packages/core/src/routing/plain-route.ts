@@ -5,14 +5,16 @@
    else the simplest orthogonal line that leaves square from one side and
    arrives square on the other, with a straight run at each end long enough
    for a corner and an arrowhead where the boxes leave room for one. It
-   leaves and arrives at the middle of a side or at the port the edge
-   names, and does not avoid other nodes. */
+   leaves and arrives at the middle of a side, at a fixed end's point
+   (`fixedEnd`) or at the port the edge names, and does not avoid other
+   nodes. */
 
 import type { EdgeLabelSizes, EdgePath, Rect } from '../geometry/types';
 import type { DiagramEdge, DiagramNode, Id, Point, Side } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { clipEnds, type OutlineOf } from './clip-ends';
 import { placeEndLabels } from './end-labels';
+import { fixedEnd } from './end-point';
 import { anchorOf } from './ends';
 
 /** A fixed end: a point on the box's outline and the side it leaves by. */
@@ -325,13 +327,31 @@ export function plainEdge(
   const from = boxes.get(edge.from);
   const to = boxes.get(edge.to);
   if (!from || !to) return undefined;
-  const fromAnchor = anchorOf(
+  const fromNode = nodes.get(edge.from);
+  const toNode = nodes.get(edge.to);
+  const fromOutline = outlineOf(edge.from, from);
+  const toOutline = outlineOf(edge.to, to);
+  // A fixed end is at its point already, on the outline; a side with no
+  // place leaves from its middle, which is clipped onto the outline.
+  const fromFixed = fixedEnd(
     shapes,
-    nodes.get(edge.from),
+    fromNode,
     from,
-    edge.fromPort
+    edge.fromPort,
+    edge.fromAt,
+    fromOutline
   );
-  const toAnchor = anchorOf(shapes, nodes.get(edge.to), to, edge.toPort);
+  const toFixed = fixedEnd(
+    shapes,
+    toNode,
+    to,
+    edge.toPort,
+    edge.toAt,
+    toOutline
+  );
+  const fromAnchor =
+    fromFixed ?? anchorOf(shapes, fromNode, from, edge.fromPort);
+  const toAnchor = toFixed ?? anchorOf(shapes, toNode, to, edge.toPort);
   const boxPoints = simpleRoute(from, to, {
     vertical,
     ...(fromAnchor ? { fromAnchor } : {}),
@@ -341,8 +361,8 @@ export function plainEdge(
   });
   const points = clipEnds(
     boxPoints,
-    outlineOf(edge.from, from),
-    outlineOf(edge.to, to)
+    fromFixed ? undefined : fromOutline,
+    toFixed ? undefined : toOutline
   );
   const path: EdgePath = { id: edge.id, points };
   placeEndLabels(path, labels, obstacles);

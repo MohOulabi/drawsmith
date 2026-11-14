@@ -336,7 +336,16 @@ export function validDoc(
         meta: () => meta(rand),
       }),
     };
-    edges.push(shuffled(rand, e));
+    // The places along a side and the label's place come from a stream
+    // of their own, after the shuffle, so the documents made before they
+    // existed stay the same.
+    const out = shuffled(rand, e);
+    const more = mulberry32(i * 7919 + nEdges);
+    if (more() < 0.5) out.fromAt = pick(more, [0, 0.25, 0.5, 1, more()]);
+    if (more() < 0.3) out.toAt = more();
+    if (more() < 0.2) out.labelAt = more();
+    if (more() < 0.2) out.labelOffset = pick(more, [-12, 0, 8.5]);
+    edges.push(out);
   }
 
   const doc: Obj = {
@@ -394,6 +403,7 @@ const KEYS = [
   'compartments',
   'waypoints',
   'fromPort',
+  'fromAt',
   'toHead',
   'routing',
   '$drawsmith',

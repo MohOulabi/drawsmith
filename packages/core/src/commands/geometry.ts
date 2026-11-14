@@ -119,6 +119,114 @@ export const resize: Command<ResizeArgs> = (ctx, { id, box }) => {
   return { ops };
 };
 
+/** Arguments of `resizeBy`. */
+export interface ResizeByArgs extends TargetArgs {
+  /** How much wider (`x`) and taller (`y`), negative to shrink. */
+  by: Point;
+  /** When true and the document shows a grid, `by` counts grid cells, as
+   *  Mod with an arrow key does. Absent: canvas units. */
+  grid?: boolean;
+  /** Boxes of nodes whose size the document leaves to layout, as the view
+   *  measured them. */
+  boxes?: Readonly<Record<Id, Box>>;
+  /** The least size each node may take, as the view measures its label
+   *  at its new width. Absent: one unit. */
+  least?: Readonly<Record<Id, { w: number; h: number }>>;
+}
+
+/**
+ * Makes the selected nodes wider or taller (or narrower and shorter) by
+ * `by`, keeping their top-left corners, as Mod with an arrow key does: a
+ * run of presses is one undo step in the editor. Nodes already at their
+ * least size in a direction stay so; locked nodes stay as they are.
+ */
+export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
+  const grid = args.grid ? editorGrid(ctx.doc) : null;
+  const step = grid && grid.style !== 'none' ? grid.size : 1;
+  const ops: Op[] = [];
+  const moved = new Set<Id>();
+  for (const id of targets(ctx, args.ids)) {
+    const found = lookup(ctx.doc, id);
+    if (found?.kind !== 'node' || isLocked(ctx, id)) continue;
+    const el = found.el;
+    const box = args.boxes?.[id];
+    const w0 = el.w ?? box?.w;
+    const h0 = el.h ?? box?.h;
+    if (w0 === undefined || h0 === undefined) continue;
+    const least = args.least?.[id] ?? { w: 1, h: 1 };
+    const w = Math.max(Math.ceil(least.w), w0 + args.by.x * step);
+    const h = Math.max(Math.ceil(least.h), h0 + args.by.y * step);
+    if (w === el.w && h === el.h) continue;
+    const set: Record<string, number> = { w, h };
+    // A node placed by layout gets the place it is drawn at, so it grows
+    // from there rather than being laid out again round its new size.
+    if (el.x === undefined && box) {
+      set.x = box.x;
+      set.y = box.y;
+    }
+    ops.push({ op: 'update', id, set });
+    moved.add(id);
+  }
+  if (ops.length === 0) return NOTHING;
+  return { ops: [...ops, ...dropWaypoints(ctx, moved, true)] };
+};
+
+/** Arguments of `matchSize`. */
+export interface MatchSizeArgs extends TargetArgs {
+  /** Which to match. Absent: both. */
+  size?: 'width' | 'height' | 'both';
+  /** Boxes of nodes whose size the document leaves to layout, as the view
+   *  measured them. */
+  boxes?: Readonly<Record<Id, Box>>;
+}
+
+/**
+ * Gives every selected node the width, the height or both of the first
+ * selected node, keeping its top-left corner. Locked nodes stay as they
+ * are.
+ */
+export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
+  const nodes = targets(ctx, args.ids).filter(
+    id => lookup(ctx.doc, id)?.kind === 'node'
+  );
+  const sizeOf = (id: Id) => {
+    const el = lookup(ctx.doc, id)?.el as { w?: number; h?: number };
+    const box = args.boxes?.[id];
+    const w = el.w ?? box?.w;
+    const h = el.h ?? box?.h;
+    return w === undefined || h === undefined ? null : { w, h };
+  };
+  const first = nodes[0];
+  const to = first === undefined ? null : sizeOf(first);
+  if (!to) return NOTHING;
+  const which = args.size ?? 'both';
+  const ops: Op[] = [];
+  const moved = new Set<Id>();
+  for (const id of nodes.slice(1)) {
+    if (isLocked(ctx, id)) continue;
+    const now = sizeOf(id);
+    if (!now) continue;
+    const w = which === 'height' ? now.w : to.w;
+    const h = which === 'width' ? now.h : to.h;
+    const el = lookup(ctx.doc, id)?.el as {
+      w?: number;
+      h?: number;
+      x?: number;
+    };
+    if (w === el.w && h === el.h) continue;
+    const set: Record<string, number> = { w, h };
+    const box = args.boxes?.[id];
+    if (el.x === undefined && box) {
+      set.x = box.x;
+      set.y = box.y;
+    }
+    ops.push({ op: 'update', id, set });
+    moved.add(id);
+  }
+  if (ops.length === 0) return NOTHING;
+  return { ops: [...ops, ...dropWaypoints(ctx, moved, true)] };
+};
+
 /** Arguments of `setWaypoints`. */
 export interface WaypointsArgs {
   /** The edge. */

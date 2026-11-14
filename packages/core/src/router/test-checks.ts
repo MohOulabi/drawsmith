@@ -239,21 +239,43 @@ export interface CrowdedEnd {
  * `spacing` less half a unit, on a side whose straight part had room for
  * every end there at the spacing, with half a gap at each corner. The
  * side an end uses is the way its first stretch leaves the box (into it
- * for a frame's edge to what it holds); ends at an exact port are left
- * out, since their place is given.
+ * for a frame's edge to what it holds). An end at an exact port is
+ * counted against the ends beside it that may move; two exact ports
+ * closer than that are drawn where they are given, and are
+ * `crowdedFixedEnds`' business, not this check's.
  */
 export function crowdedEnds(
   input: RouteInput,
   routes: RoutedEdge[],
   spacing = 8
 ): CrowdedEnd[] {
+  return endPairs(input, routes, spacing).filter(p => !p.fixed);
+}
+
+/** Pairs of exact ports on one side of one box closer than the spacing,
+ *  as `crowdedEnds` finds pairs: places given that way, drawn as given. */
+export function crowdedFixedEnds(
+  input: RouteInput,
+  routes: RoutedEdge[],
+  spacing = 8
+): CrowdedEnd[] {
+  return endPairs(input, routes, spacing)
+    .filter(p => p.fixed)
+    .map(({ fixed: _, ...p }) => p);
+}
+
+function endPairs(
+  input: RouteInput,
+  routes: RoutedEdge[],
+  spacing: number
+): (CrowdedEnd & { fixed: boolean })[] {
   const SIDES = ['right', 'bottom', 'left', 'top'] as const;
   const things = new Map<string, Box & { outline?: Point[][] }>();
   for (const o of input.obstacles) things.set(o.id, o);
   for (const f of input.frames ?? []) things.set(f.id, f);
   for (const t of input.targets ?? []) things.set(t.id, t);
   const reqs = new Map(input.edges.map(e => [e.id, e]));
-  const sides = new Map<string, { id: string; at: number }[]>();
+  const sides = new Map<string, { id: string; at: number; fixed: boolean }[]>();
   for (const r of routes) {
     const e = reqs.get(r.id);
     const n = r.points.length;
@@ -261,7 +283,7 @@ export function crowdedEnds(
     for (const end of [0, 1]) {
       const req = end ? e.to : e.from;
       const b = things.get(req.id);
-      if (!b || req.port) continue;
+      if (!b) continue;
       const p0 = r.points[end ? n - 1 : 0] as Point;
       const p1 = r.points[end ? n - 2 : 1] as Point;
       let s = p1.x > p0.x ? 0 : p1.y > p0.y ? 1 : p1.x < p0.x ? 2 : 3;
@@ -270,12 +292,13 @@ export function crowdedEnds(
       if (inside) s = (s + 2) & 3;
       const key = `${req.id}\n${s}`;
       const at = s & 1 ? p0.x : p0.y;
+      const fixed = req.port !== undefined;
       const list = sides.get(key);
-      if (list) list.push({ id: r.id, at });
-      else sides.set(key, [{ id: r.id, at }]);
+      if (list) list.push({ id: r.id, at, fixed });
+      else sides.set(key, [{ id: r.id, at, fixed }]);
     }
   }
-  const out: CrowdedEnd[] = [];
+  const out: (CrowdedEnd & { fixed: boolean })[] = [];
   for (const [key, list] of [...sides].sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0
   )) {
@@ -300,8 +323,8 @@ export function crowdedEnds(
     if (hi - lo < (list.length + 1) * spacing) continue;
     list.sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : 1));
     for (let i = 1; i < list.length; i++) {
-      const p = list[i - 1] as { id: string; at: number };
-      const q = list[i] as { id: string; at: number };
+      const p = list[i - 1] as (typeof list)[number];
+      const q = list[i] as (typeof list)[number];
       const gap = q.at - p.at;
       if (p.id !== q.id && gap < spacing - 0.5)
         out.push({
@@ -310,6 +333,7 @@ export function crowdedEnds(
           a: p.id,
           b: q.id,
           gap: Math.round(gap * 100) / 100,
+          fixed: p.fixed && q.fixed,
         });
     }
   }

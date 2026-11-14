@@ -3,7 +3,7 @@
    when the zoom changes, never while the canvas is panned; every frame of
    the view is a subscription outside React, for a minimap. */
 
-import type { Point } from '@drawsmith/core';
+import type { Id, Point } from '@drawsmith/core';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { EditorSession } from '../editor/session';
 import type { Rect, Viewport } from '../editor/viewport';
@@ -39,8 +39,17 @@ export interface ViewportValue {
   zoomTo(zoom: number): void;
   /** Shows the whole diagram, never larger than its natural size. */
   fit(): void;
-  /** Shows the selection whole; does nothing when nothing is selected. */
+  /** Shows the selection whole with room round it, gliding there; a
+   *  small selection no larger than its natural size, and asked again
+   *  while the view is still there, filling the view up to 400%
+   *  (`EditorSession.fitSelection`). Does nothing when nothing is
+   *  selected. */
   fitSelection(): void;
+  /** Brings elements into view on the canvas when any of them is out of
+   *  it, gliding as the keyboard walk does and keeping the zoom
+   *  (`EditorSession.reveal`): what a find field does for the match it
+   *  steps to. */
+  reveal(ids: readonly Id[]): void;
   /** A client point (as on a pointer event) in canvas units. */
   toCanvas(clientX: number, clientY: number): Point;
   /** A canvas point in client pixels. */
@@ -120,6 +129,9 @@ export function useViewport(): ViewportValue {
       fit: () => vp?.fit({ animate: true }),
       fitSelection: () => {
         editor?.fitSelection();
+      },
+      reveal: ids => {
+        editor?.reveal(ids);
       },
       toCanvas: (x, y) => vp?.toCanvas(x, y) ?? ORIGIN,
       toClient: (x, y) => vp?.toClient(x, y) ?? ORIGIN,

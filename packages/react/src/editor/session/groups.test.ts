@@ -152,7 +152,7 @@ describe('a group that is not drawn', () => {
     const { store, editor } = await grouped();
     dblclick(editor, { x: 20, y: 20 });
     expect(store.getState().selection).toEqual(['back']);
-    drag(editor, { x: 20, y: 20 }, { x: 30, y: 25 }, { alt: true });
+    drag(editor, { x: 20, y: 20 }, { x: 30, y: 25 }, { mod: true });
     const doc = store.getState().doc;
     expect(where(doc, 'back')).toEqual({ x: 10, y: 5 });
     expect(where(doc, 'a')).toEqual({ x: 40, y: 120 });

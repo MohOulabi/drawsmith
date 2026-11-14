@@ -4,6 +4,7 @@ import { isSequenceDoc } from '../model/backdrop';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
 import type { TargetArgs } from './elements';
+import type { ArrangeArgs, Box } from './geometry';
 import {
   childrenOf,
   isLocked,
@@ -16,7 +17,9 @@ import {
 import {
   type Arrange,
   crossingOps,
+  type Meets,
   nodesInOrder,
+  overlapStep,
   stacked,
   stepped,
 } from './sides';
@@ -229,22 +232,77 @@ function crossableOf(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
   return out;
 }
 
+/** The drawn box of an element: as the view gave it, else as the document
+ *  gives it whole. */
+function boxOf(
+  doc: DiagramDoc,
+  boxes: Readonly<Record<Id, Box>> | undefined,
+  id: Id
+): Box | undefined {
+  const given = boxes?.[id];
+  if (given) return given;
+  const found = lookup(doc, id);
+  if (!found || found.kind === 'edge') return undefined;
+  const { x, y, w, h } = found.el;
+  return x !== undefined &&
+    y !== undefined &&
+    w !== undefined &&
+    h !== undefined
+    ? { x, y, w, h }
+    : undefined;
+}
+
+/** Whether two elements overlap by their boxes, true when either has
+ *  none, so a step without boxes passes the next element. Boxes that only
+ *  touch do not overlap. */
+function meetsBy(
+  doc: DiagramDoc,
+  boxes: Readonly<Record<Id, Box>> | undefined
+): Meets {
+  return (a, b) => {
+    const p = boxOf(doc, boxes, a);
+    const q = boxOf(doc, boxes, b);
+    if (!p || !q) return true;
+    return (
+      p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h
+    );
+  };
+}
+
 /**
- * The ops of an arrange command on `ids`, list by list. Edges and groups
- * move as they always have. Nodes move within their side of the lines; in
- * a document that is not a sequence diagram, a press that finds the
- * selection's nodes already at the edge of their side takes them across
- * (see `sides.ts`).
+ * The ops of an arrange command on `ids`, list by list. Nodes move within
+ * their side of the lines; in a document that is not a sequence diagram, a
+ * press that finds the selection's nodes already at the edge of their side
+ * takes them across (see `sides.ts`). A step passes the nearest element
+ * that overlaps, by `boxes` (the drawn boxes, edges' by their paths) or the
+ * document's own; edges and groups step the same way among their own kind
+ * and never cross. A sequence diagram's nodes step one place, as their
+ * places are layout's.
  */
-function arrange(doc: DiagramDoc, ids: readonly Id[], how: Arrange): Op[] {
+function arrange(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  how: Arrange,
+  boxes?: Readonly<Record<Id, Box>>
+): Op[] {
   const chosen = movedBy(doc, ids);
-  const move = how.all ? stacked : stepped;
+  const meets = meetsBy(doc, boxes);
+  const shown = (el: { id: Id; hidden?: boolean }) => el.hidden !== true;
+  const move = (list: readonly { id: Id; hidden?: boolean }[]): Id[] => {
+    const order = list.map(el => el.id);
+    if (how.all) return stacked(order, chosen, how.front);
+    const hidden = new Set(list.filter(el => !shown(el)).map(el => el.id));
+    return (
+      overlapStep(order, chosen, how.front, meets, id => !hidden.has(id)) ??
+      order
+    );
+  };
   const ops: Op[] = [];
   if (isSequenceDoc(doc))
     ops.push(
       ...reorders(
         doc.nodes,
-        move(
+        (how.all ? stacked : stepped)(
           doc.nodes.map(n => n.id),
           chosen,
           how.front
@@ -252,35 +310,36 @@ function arrange(doc: DiagramDoc, ids: readonly Id[], how: Arrange): Op[] {
       )
     );
   else {
-    const a = nodesInOrder(doc, chosen, crossableOf(doc, ids), how);
+    const a = nodesInOrder(doc, chosen, crossableOf(doc, ids), how, meets);
     ops.push(...reorders(doc.nodes, a.order), ...crossingOps(a));
   }
   for (const list of [doc.edges, doc.groups ?? []])
-    ops.push(
-      ...reorders(
-        list,
-        move(
-          list.map(el => el.id),
-          chosen,
-          how.front
-        )
-      )
-    );
+    ops.push(...reorders(list, move(list)));
   return ops;
 }
 
 /** Brings elements, or the selection, to the front of their side of the
  *  lines, keeping their order; nodes already at the front of the
  *  backdrops are brought in front of the lines. */
-export const bringToFront: Command<TargetArgs> = (ctx, args) => ({
-  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: true, all: true }),
+export const bringToFront: Command<ArrangeArgs> = (ctx, args) => ({
+  ops: arrange(
+    ctx.doc,
+    targets(ctx, args.ids),
+    { front: true, all: true },
+    args.boxes
+  ),
 });
 
 /** Sends elements, or the selection, to the back of their side of the
  *  lines, keeping their order; nodes already at the back of the ordinary
  *  nodes are sent behind the lines, as the rearmost backdrops. */
-export const sendToBack: Command<TargetArgs> = (ctx, args) => ({
-  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: false, all: true }),
+export const sendToBack: Command<ArrangeArgs> = (ctx, args) => ({
+  ops: arrange(
+    ctx.doc,
+    targets(ctx, args.ids),
+    { front: false, all: true },
+    args.boxes
+  ),
 });
 
 /** Arguments of `reorderByOne`. */
@@ -341,13 +400,23 @@ export const moveGroup: Command<ReorderElementArgs> = (ctx, { id, over }) => {
 /** Brings elements, or the selection, one step forward on their side of
  *  the lines; the front backdrops are brought in front of the lines, as
  *  the rearmost ordinary nodes. */
-export const bringForward: Command<TargetArgs> = (ctx, args) => ({
-  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: true, all: false }),
+export const bringForward: Command<ArrangeArgs> = (ctx, args) => ({
+  ops: arrange(
+    ctx.doc,
+    targets(ctx, args.ids),
+    { front: true, all: false },
+    args.boxes
+  ),
 });
 
 /** Sends elements, or the selection, one step back on their side of the
  *  lines; the rearmost ordinary nodes are sent behind the lines, as the
  *  front backdrops. */
-export const sendBackward: Command<TargetArgs> = (ctx, args) => ({
-  ops: arrange(ctx.doc, targets(ctx, args.ids), { front: false, all: false }),
+export const sendBackward: Command<ArrangeArgs> = (ctx, args) => ({
+  ops: arrange(
+    ctx.doc,
+    targets(ctx, args.ids),
+    { front: false, all: false },
+    args.boxes
+  ),
 });

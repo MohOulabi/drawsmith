@@ -228,7 +228,7 @@ describe('routing a document over its positions', () => {
         { id: 'b', x: 700, y: 260 },
       ],
       edges: [
-        { id: 'in', from: 'a', to: 'm1', toPort: 'left' },
+        { id: 'in', from: 'a', to: 'm1', toPort: 'left', toAt: 0.1 },
         { id: 'out', from: 'm2', to: 'b' },
         { id: 'inside', from: 'm1', to: 'm2' },
         { id: 'loose', from: 'a', to: 'b', fromPort: 'bottom', toPort: 'left' },
@@ -254,7 +254,15 @@ describe('routing a document over its positions', () => {
         Math.abs(p.x - box.x - box.w) < 0.01 ||
         Math.abs(p.y - box.y) < 0.01 ||
         Math.abs(p.y - box.y - box.h) < 0.01);
+    // The place goes with the side: the end meets the frame's box where
+    // the router puts it.
     expect(onBox(edge(out.geometry, 'in').points.at(-1))).toBe(true);
+    const folded = new DocRouting(d, out.geometry, sizes).input();
+    expect(folded.edges.find(e => e.id === 'in')?.to).toEqual({
+      id: 'f',
+      run: 22,
+      width: 10.36,
+    });
     expect(onBox(edge(out.geometry, 'out').points[0])).toBe(true);
     // The box is in the way of other edges, as a node is.
     const loose = edge(out.geometry, 'loose').points;
@@ -351,6 +359,15 @@ describe('routing a document over its positions', () => {
         { id: 'b', from: 'r', to: 'r', loopSide: 'left', toHead: 'none' },
         { id: 'c', from: 'd', to: 'r', waypoints: [{ x: 200, y: 400 }] },
         { id: 'd', from: 'd', to: 'r', routing: 'curved' },
+        {
+          id: 'e',
+          from: 'r',
+          to: 'd',
+          fromPort: 'bottom',
+          fromAt: 0.25,
+          toPort: 'right',
+          toAt: 0,
+        },
       ],
     });
     const r = new DocRouting(
@@ -370,15 +387,40 @@ describe('routing a document over its positions', () => {
     // A sharp rectangle needs no outline; anything else gives one.
     expect(input.obstacles.find(o => o.id === 'r')?.outline).toBeUndefined();
     expect(input.obstacles.find(o => o.id === 'd')?.outline).toBeDefined();
-    expect(input.edges.map(e => e.id)).toEqual(['a', 'b', 'c']);
-    const [a, b, c] = input.edges;
+    expect(input.edges.map(e => e.id)).toEqual(['a', 'b', 'c', 'e']);
+    const [a, b, c, e] = input.edges;
+    // A side with a place is an exact port at the point on the outline: a
+    // quarter along the rectangle's bottom; and on the right side of a
+    // diamond wider than it is tall, whose outline nowhere faces right
+    // within 45 degrees, its right corner.
+    expect(e?.from).toEqual({
+      id: 'r',
+      run: 12,
+      port: { x: 330, y: 60 },
+      sides: ['bottom'],
+    });
+    // A solid head: 9 across at this stroke, with its outline.
+    expect(e?.to).toEqual({
+      id: 'd',
+      run: 22,
+      width: 10.36,
+      port: { x: 100, y: 340 },
+      sides: ['right'],
+    });
     expect(a?.from).toEqual({
       id: 'g',
       run: 12,
       port: { x: 100, y: 30 },
       sides: ['right'],
     });
-    expect(a?.to).toEqual({ id: 'r', run: 22, sides: ['left'] });
+    // A side with no place wishes its middle, shared with the others.
+    expect(a?.to).toEqual({
+      id: 'r',
+      run: 22,
+      width: 10.36,
+      sides: ['left'],
+      middle: true,
+    });
     expect(b?.loopSide).toBe('left');
     expect(b?.to.run).toBe(12);
     expect(c?.waypoints).toEqual([{ x: 200, y: 400 }]);

@@ -319,6 +319,9 @@ interface Run {
   /** With `canConnect`: the node under the pointer it refuses, and why. */
   refused: RefusedNode | null;
   pending: boolean;
+  /** Cmd (Ctrl elsewhere) held: no snapping to a point, so the end lands
+   *  on the body under the pointer, or nowhere. */
+  exact: boolean;
 }
 
 export const createConnect: GestureFactory = ctx => {
@@ -452,7 +455,9 @@ export const createConnect: GestureFactory = ctx => {
       x: p.x,
       y: p.y,
     }));
-    const snap = snapPort(at, ports, { zoom, distance: SNAP_REACH });
+    const snap = r.exact
+      ? { port: null }
+      : snapPort(at, ports, { zoom, distance: SNAP_REACH });
     if (snap.port !== null) {
       const cut = snap.port.indexOf('\n');
       return {
@@ -761,10 +766,15 @@ export const createConnect: GestureFactory = ctx => {
   }
 
   function startRun(
-    r: Omit<Run, 'started' | 'left' | 'drop' | 'shown' | 'refused' | 'pending'>
+    r: Omit<
+      Run,
+      'started' | 'left' | 'drop' | 'shown' | 'refused' | 'pending' | 'exact'
+    >,
+    exact = false
   ): void {
     run = {
       ...r,
+      exact,
       started: false,
       left: false,
       drop: null,
@@ -873,19 +883,25 @@ export const createConnect: GestureFactory = ctx => {
         const fixedAt =
           t.end === 'to' ? (pts[0] as Point) : (pts.at(-1) as Point);
         const next = t.end === 'to' ? (pts[1] as Point) : (pts.at(-2) as Point);
-        startRun({
-          kind: 'move',
-          fixed: t.end === 'to' ? e.edge.from : e.edge.to,
-          edge: e.edge,
-          end: t.end,
-          anchor: { at: fixedAt, out: unit(fixedAt, next) },
-          at: input.at,
-        });
+        startRun(
+          {
+            kind: 'move',
+            fixed: t.end === 'to' ? e.edge.from : e.edge.to,
+            edge: e.edge,
+            end: t.end,
+            anchor: { at: fixedAt, out: unit(fixedAt, next) },
+            at: input.at,
+          },
+          input.mod
+        );
         return true;
       }
       if (t.kind === 'port') {
         if (!can(picture, d, t.id)) return false;
-        startRun({ kind: 'new', fixed: t.id, fixedPort: t.port, at: input.at });
+        startRun(
+          { kind: 'new', fixed: t.id, fixedPort: t.port, at: input.at },
+          input.mod
+        );
         return true;
       }
       if (
@@ -894,7 +910,7 @@ export const createConnect: GestureFactory = ctx => {
         t.hit.kind === 'node' &&
         can(picture, d, t.hit.id)
       ) {
-        startRun({ kind: 'new', fixed: t.hit.id, at: input.at });
+        startRun({ kind: 'new', fixed: t.hit.id, at: input.at }, input.mod);
         return true;
       }
       return false;
@@ -904,6 +920,7 @@ export const createConnect: GestureFactory = ctx => {
       if (!r) return;
       r.started = true;
       r.at = input.at;
+      r.exact = input.mod;
       r.pending = true;
       ctx.schedule();
     },
@@ -928,6 +945,13 @@ export const createConnect: GestureFactory = ctx => {
       ctx.changed();
     },
     key(e, down) {
+      if (run && (e.key === 'Meta' || e.key === 'Control')) {
+        // Snapping to points off or on again where the pointer is.
+        run.exact = down;
+        run.pending = true;
+        ctx.schedule();
+        return true;
+      }
       if (!down || e.key !== 'Escape' || run || !isConnectTool(ctx.tool()))
         return false;
       e.preventDefault();

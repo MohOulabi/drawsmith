@@ -8,16 +8,40 @@
 import { NUDGE, NUDGE_FAR } from '../session/keymap';
 import type { KeyBinding } from './keymap';
 
+const ARROWS: readonly [string, number, number][] = [
+  ['ArrowLeft', -1, 0],
+  ['ArrowRight', 1, 0],
+  ['ArrowUp', 0, -1],
+  ['ArrowDown', 0, 1],
+];
+
+/** Ctrl with an arrow grows the selected nodes one way and shrinks them
+ *  the other, by a unit or a grid cell, as the arrows move them: right
+ *  and down grow, left and up shrink. On Apple platforms Cmd with an arrow,
+ *  with or without Shift, never reaches the page and Ctrl with one is the
+ *  system's, so there it is Alt+Shift with an arrow (Alt alone with one
+ *  walks the selection). */
+function growing(): KeyBinding[] {
+  return ARROWS.flatMap(([key, x, y]) =>
+    (
+      [
+        ['Mod', 'other'],
+        ['Alt+Shift', 'apple'],
+      ] as const
+    ).map(([mods, platform]) => ({
+      keys: `${mods}+${key}`,
+      command: 'resizeBy',
+      args: { by: { x, y }, grid: true },
+      repeat: true,
+      platform,
+    }))
+  );
+}
+
 function nudges(prefix: string, step: number): KeyBinding[] {
-  const arrows: [string, number, number][] = [
-    ['ArrowLeft', -1, 0],
-    ['ArrowRight', 1, 0],
-    ['ArrowUp', 0, -1],
-    ['ArrowDown', 0, 1],
-  ];
   // A run of presses is one undo step, and with the grid shown each step
   // is a cell.
-  return arrows.map(([key, x, y]) => ({
+  return ARROWS.map(([key, x, y]) => ({
     keys: prefix + key,
     command: 'moveBy',
     args: { by: { x: x * step, y: y * step }, grid: true },
@@ -36,6 +60,7 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Escape', action: { type: 'escape' }, when: 'always' },
   ...nudges('', NUDGE),
   ...nudges('Shift+', NUDGE_FAR),
+  ...growing(),
 
   { keys: 'Mod+D', command: 'duplicate' },
   { keys: 'Mod+G', command: 'group' },
@@ -61,6 +86,8 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Alt+S', command: 'align', args: { edge: 'bottom' } },
   { keys: 'Alt+Shift+H', command: 'distribute', args: { axis: 'h' } },
   { keys: 'Alt+Shift+V', command: 'distribute', args: { axis: 'v' } },
+  // draw.io's key for giving a line's route back to the router.
+  { keys: 'Alt+Shift+R', command: 'clearWaypoints' },
 
   // The basic keys read Cmd and Ctrl alike on every platform, and Delete,
   // Backspace and Escape work with Shift held too.
@@ -85,6 +112,16 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   // The host's own actions: the session tells whoever listens for the
   // name, and leaves the key to the browser when nobody does.
   { keys: 'Mod+K', action: { type: 'host', name: 'commandPalette' } },
+  // Finding an element by its words, where a host offers a find field
+  // (the design system's element list does); with nobody listening, and
+  // whenever the editor does not have focus, the browser finds in the
+  // page.
+  { keys: 'Mod+F', action: { type: 'host', name: 'find' } },
+
+  // Zooming to the selection, as Figma has it. Shift with the key printed
+  // 2 is read by its place on layouts where Shift changes it (@ on US
+  // English, " on German), and is 2 itself on French AZERTY.
+  { keys: 'Shift+2', action: { type: 'fitSelection' } },
 
   // Copying a style and pasting it onto others, as Figma has it.
   { keys: 'Alt+Mod+C', action: { type: 'copyStyle' } },

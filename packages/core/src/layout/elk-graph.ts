@@ -4,8 +4,9 @@
    Groups become compound nodes, nested as the document nests them, so ELK
    keeps each group's members together and sizes its frame. Edges may start
    or end on a group. Labels go to ELK as edge labels so it leaves room for
-   them. A side named in `fromPort` or `toPort` becomes a port fixed to that
-   side. Everything is read back relative to the root.
+   them. A side named in `fromPort` or `toPort` becomes a port of that end
+   fixed to that side, the ports on a side centred on it. Everything is
+   read back relative to the root.
 
    ELK ids are made here (`n0`, `g0`, `e0`), not taken from the document:
    document ids can be any string, and the suffixes for ports and labels
@@ -18,9 +19,16 @@ import type {
   NodeBox,
   Rect,
 } from '../geometry/types';
-import type { DiagramDoc, DiagramEdge, Id, Side } from '../model';
+import type { DiagramDoc, DiagramEdge, Id, Point, Side } from '../model';
 import { clipEnds, type OutlineOf } from '../routing/clip-ends';
+import {
+  type EndPoint,
+  moveEndTo,
+  sharedPlaces,
+  sideHit,
+} from '../routing/end-point';
 import { portSide } from '../routing/ends';
+import type { OutlinePolygon } from '../shapes/outline';
 import type { ShapeRegistry } from '../shapes/registry';
 import { edgesToReverse } from './cycles';
 import { rootOptions } from './elk-options';
@@ -40,6 +48,14 @@ const ELK_SIDE: Record<Side, string> = {
   right: 'EAST',
   bottom: 'SOUTH',
   left: 'WEST',
+};
+
+/** A node with ends on named sides: each end keeps its side, the ends on
+ *  one side in a row at its middle, which `shareSides` then spaces as the
+ *  router does. */
+const PORT_OPTIONS: Record<string, string> = {
+  'elk.portConstraints': 'FIXED_SIDE',
+  'elk.portAlignment.default': 'CENTER',
 };
 
 /** Which of the three labels of an edge an ELK label is. */
@@ -115,13 +131,16 @@ export function buildElkGraph(
 
   const nodeById = new Map(p.nodes.map(n => [n.id, n]));
   const ports = new Map<Id, ElkPort[]>();
-  const endpoint = (id: Id, port: string | undefined): string => {
+  const endpoint = (id: Id, port: string | undefined, end: string): string => {
     const own = elkId.get(id) as string;
     const node = nodeById.get(id);
     if (!node) return own;
     const side = portSide(shapes, node, port);
     if (!side) return own;
-    const portId = `${own}:${side}`;
+    // A port of its own for each end, so the ends on a side share it
+    // about its middle (see `PORT_OPTIONS`) rather than meeting at one
+    // point.
+    const portId = `${own}:${side}:${end}`;
     let list = ports.get(id);
     if (!list) {
       list = [];
@@ -161,8 +180,8 @@ export function buildElkGraph(
     // End labels stay at their own end when the edge is handed over flipped.
     add('fromLabel', rev ? 'HEAD' : 'TAIL');
     add('toLabel', rev ? 'TAIL' : 'HEAD');
-    const from = endpoint(e.from, e.fromPort);
-    const to = endpoint(e.to, e.toPort);
+    const from = endpoint(e.from, e.fromPort, `${id}t`);
+    const to = endpoint(e.to, e.toPort, `${id}h`);
     edges.push({
       id,
       sources: [rev ? to : from],
@@ -231,7 +250,7 @@ export function buildElkGraph(
         ...(list
           ? {
               ports: list,
-              layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+              layoutOptions: PORT_OPTIONS,
             }
           : {}),
       };
@@ -282,12 +301,98 @@ function straighten(points: ElkPoint[]): void {
   }
 }
 
+/** The middle of the side of `box` along it, and the side's ends. */
+function sideSpan(box: Rect, side: Side): [number, number] {
+  return side === 'top' || side === 'bottom'
+    ? [box.x, box.x + box.w]
+    : [box.y, box.y + box.h];
+}
+
+/**
+ * The ends on a named side with no place, which ELK puts in a row at the
+ * side's middle at its own spacing: where what they draw (their heads)
+ * would not keep the router's spacing between them there, they are spread
+ * about the middle as the router spreads them (`sharedPlaces`, ELK's own
+ * spacing standing for the router's gap), each on the outline, in ELK's
+ * order. Rows whose heads fit are left as ELK drew them.
+ */
+function shareSides(
+  routes: Map<Id, EdgePath>,
+  edgeById: Map<Id, DiagramEdge>,
+  nodeBoxes: Map<Id, Rect>,
+  outline: (id: Id) => OutlinePolygon[] | undefined,
+  sharing: (
+    edge: DiagramEdge,
+    end: 'from' | 'to'
+  ) => { side: Side; width: number } | undefined
+): void {
+  const sides = new Map<
+    string,
+    {
+      id: Id;
+      side: Side;
+      ends: { edge: Id; end: 'from' | 'to'; at: number; width: number }[];
+    }
+  >();
+  for (const [id, path] of routes) {
+    const e = edgeById.get(id);
+    if (!e) continue;
+    for (const end of ['from', 'to'] as const) {
+      const s = sharing(e, end);
+      const node = end === 'from' ? e.from : e.to;
+      if (!s || !nodeBoxes.has(node)) continue;
+      const p = (end === 'from' ? path.points[0] : path.points.at(-1)) as
+        | Point
+        | undefined;
+      if (!p) continue;
+      const key = `${node}\n${s.side}`;
+      const at = s.side === 'top' || s.side === 'bottom' ? p.x : p.y;
+      const one = { edge: id, end, at, width: s.width };
+      const list = sides.get(key);
+      if (list) list.ends.push(one);
+      else sides.set(key, { id: node, side: s.side, ends: [one] });
+    }
+  }
+  for (const { id, side, ends } of [...sides.values()]) {
+    const box = nodeBoxes.get(id) as Rect;
+    ends.sort((a, b) => a.at - b.at || (a.edge < b.edge ? -1 : 1));
+    // ELK's own spacing stands where what the ends draw fits in it.
+    let gap = Number.POSITIVE_INFINITY;
+    let fits = true;
+    for (let k = 1; k < ends.length; k++) {
+      const a = ends[k - 1] as (typeof ends)[number];
+      const b = ends[k] as (typeof ends)[number];
+      gap = Math.min(gap, b.at - a.at);
+      if (b.at - a.at < (a.width + b.width) / 2 + SPACING - 1e-9) fits = false;
+    }
+    if (fits) continue;
+    const [lo, hi] = sideSpan(box, side);
+    const places = sharedPlaces(
+      lo,
+      hi,
+      ends.map(x => x.width),
+      SPACING,
+      Math.min(gap, (hi - lo) / (ends.length + 1))
+    );
+    ends.forEach((x, k) => {
+      const path = routes.get(x.edge) as EdgePath;
+      const p = sideHit(box, outline(id), side, places[k] as number);
+      path.points = moveEndTo(path.points, x.end === 'from', { ...p, side });
+    });
+  }
+}
+
+/** The clearance the router keeps between what neighbouring ends draw:
+ *  its spacing. */
+const SPACING = 8;
+
 /** ELK's answer as geometry, in document order, before rounding, with the
  *  box of every group, drawn or not, as `ends`. Only ELK's node boxes are
  *  read; `frames` fits the groups round them (and may push nodes apart,
  *  which the routes follow). Edge ends on nodes are moved onto the outline
  *  `outlineOf` gives, and ends on groups onto the fitted frame (see
- *  frame-ends.ts); `broken` says one could not be. An edge ELK
+ *  frame-ends.ts); `broken` says one could not be. A fixed end, which
+ *  `fixedAt` gives, is moved onto its point. An edge ELK
  *  gave no route gets the one `fallback` makes from the boxes of every node
  *  and group, drawn or not, keeping its labels clear of `nodes`. */
 export function readElkGraph(
@@ -300,7 +405,17 @@ export function readElkGraph(
     edge: DiagramEdge,
     boxes: Map<Id, Rect>,
     nodes: readonly Rect[]
-  ) => EdgePath | undefined
+  ) => EdgePath | undefined,
+  fixedAt: (
+    edge: DiagramEdge,
+    end: 'from' | 'to',
+    box: Rect,
+    outline: OutlinePolygon[] | undefined
+  ) => EndPoint | undefined,
+  sharing: (
+    edge: DiagramEdge,
+    end: 'from' | 'to'
+  ) => { side: Side; width: number } | undefined
 ): Omit<Geometry, 'bounds'> & { ends: GroupBox[]; broken: boolean } {
   const nodeBoxes = new Map<Id, Rect>();
   const walk = (n: ElkGraph) => {
@@ -366,6 +481,14 @@ export function readElkGraph(
     let pts = clipEnds(points.map(move), outline(edge.from), outline(edge.to));
     pts = onFrame(pts, edge.from, edge.to, true);
     pts = onFrame(pts, edge.to, edge.from, false);
+    // ELK keeps an end to its side only; a fixed end is moved onto its
+    // point, as an end on a group is moved onto its fitted frame.
+    for (const end of ['from', 'to'] as const) {
+      const id = end === 'from' ? edge.from : edge.to;
+      const box = nodeBoxes.get(id);
+      const at = box && fixedAt(edge, end, box, outline(id));
+      if (at) pts = moveEndTo(pts, end === 'from', at);
+    }
     const path: EdgePath = { id, points: pts };
     for (const l of e.labels ?? []) {
       const suffix = l.id.slice(l.id.lastIndexOf(':') + 1);
@@ -381,6 +504,7 @@ export function readElkGraph(
     }
     routes.set(id, path);
   }
+  shareSides(routes, edgeById, nodeBoxes, outline, sharing);
 
   const nodes: NodeBox[] = [];
   for (const n of p.nodes) {

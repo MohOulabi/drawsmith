@@ -8,6 +8,7 @@
 
 import type {
   DiagramDoc,
+  DiagramEdge,
   DiagramNode,
   EdgePath,
   Geometry,
@@ -18,7 +19,7 @@ import type {
   Rect,
   Size,
 } from '@drawsmith/core';
-import type { BoxChange } from '@drawsmith/core/routing/edit';
+import { type BoxChange, fixedEnd } from '@drawsmith/core/routing/edit';
 import {
   type BuildSceneOptions,
   backdropIds,
@@ -539,14 +540,48 @@ export class Picture {
   /** Carries the edges at moved nodes along with them, unrouted. */
   carry(deltas: ReadonlyMap<Id, Point>): Id[] {
     const paths: EdgePath[] = [];
+    const ends = this.fixedEnds();
     for (const e of this.doc.edges) {
       const from = deltas.get(e.from) ?? null;
       const to = deltas.get(e.to) ?? null;
       if (!from && !to) continue;
       const path = this.edge(e.id);
-      if (path) paths.push(carryPath(path, from, to));
+      if (path)
+        paths.push(
+          carryPath(path, ends(e, path, 'from', from), ends(e, path, 'to', to))
+        );
     }
     return this.setPaths(paths);
+  }
+
+  /** How far each end of a carried edge goes when its node moved by `d`:
+   *  as far, or for a fixed end (`fixedEnd`, the rule every drawer uses)
+   *  onto its point at the node's box now, which a resize moves too. */
+  private fixedEnds(): (
+    e: DiagramEdge,
+    path: EdgePath,
+    end: 'from' | 'to',
+    d: Point | null
+  ) => Point | null {
+    let nodes: Map<Id, DiagramNode> | undefined;
+    return (e, path, end, d) => {
+      const port = end === 'from' ? e.fromPort : e.toPort;
+      if (!d || port === undefined) return d;
+      const id = end === 'from' ? e.from : e.to;
+      const box = this.boxes.get(id);
+      nodes ??= new Map(this.doc.nodes.map(n => [n.id, n]));
+      const at =
+        box &&
+        fixedEnd(
+          this.options.shapes,
+          nodes.get(id),
+          box,
+          port,
+          end === 'from' ? e.fromAt : e.toAt
+        );
+      const p = end === 'from' ? path.points[0] : path.points.at(-1);
+      return at && p ? { x: at.x - p.x, y: at.y - p.y } : d;
+    };
   }
 
   /**
@@ -566,13 +601,16 @@ export class Picture {
       else out.push(id);
     }
     const paths: EdgePath[] = [];
+    const ends = this.fixedEnds();
     for (const e of this.doc.edges) {
       const from = m.deltas.get(e.from) ?? null;
       const to = m.deltas.get(e.to) ?? null;
       if (!from && !to) continue;
       const path = this.edge(e.id);
       if (!path) continue;
-      paths.push(carryPath(path, from, to));
+      paths.push(
+        carryPath(path, ends(e, path, 'from', from), ends(e, path, 'to', to))
+      );
       // Both ends carried, by the same distance, with boxes that kept
       // their size: the line moved whole.
       const a = from && m.shifts.get(e.from);

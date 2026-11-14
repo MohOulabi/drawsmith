@@ -554,12 +554,12 @@ describe('dragging a node in from a palette', () => {
     editor.place.begin({ label: 'New', w: 100, h: 40 }, downEvent);
     const p = { x: 500, y: 400 };
     const at = editor.viewport.toCanvas(p.x, p.y);
-    pointer(palette, 'pointermove', p, { altKey: true });
+    pointer(palette, 'pointermove', p, { ctrlKey: true });
     const ghost = editor.getOverlay().ghost;
     const z = editor.viewport.get().zoom;
     expect(ghost?.box.x).toBeCloseTo(at.x - 50, 5);
     expect(ghost?.box.y).toBeCloseTo(at.y - TOUCH_LIFT / z - 20, 5);
-    pointer(palette, 'pointerup', p, { altKey: true });
+    pointer(palette, 'pointerup', p, { ctrlKey: true });
     const n = store.getState().doc.nodes.at(-1);
     expect(n?.label).toBe('New');
     expect(Math.abs((n?.y ?? 0) - (at.y - TOUCH_LIFT / z - 20))).toBeLessThan(

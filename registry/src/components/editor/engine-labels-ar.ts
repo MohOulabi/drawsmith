@@ -198,6 +198,7 @@ export const EDITOR_AR: Labels = {
     frameSelection: 'إحاطة المحدد بإطار',
     group: 'تجميع',
     insertTemplate: 'إدراج قالب',
+    matchSize: 'مطابقة الحجم',
     moveBy: 'نقل',
     moveGroup: 'نقل إلى مجموعة',
     reorderByOne: 'نقل العنصر مكانًا واحدًا',
@@ -211,6 +212,8 @@ export const EDITOR_AR: Labels = {
     renameGroup: 'إعادة تسمية المجموعة',
     reorderElement: 'إعادة ترتيب العنصر',
     resize: 'تغيير الحجم',
+    resizeBy: 'تكبير أو تصغير',
+    reverseEdge: 'عكس اتجاه الخط',
     sendBackward: 'إرجاع خطوة',
     sendToBack: 'إرسال إلى الخلف',
     setBackdrop: 'إرسال خلف الخطوط أو إحضار أمامها',
@@ -245,6 +248,9 @@ export const EDITOR_AR: Labels = {
     copyStyle: 'نسخ التنسيق',
     pasteStyle: 'لصق التنسيق',
     selectContents: 'تحديد المحتوى',
+    fitSelection: 'تكبير إلى التحديد',
+    selectNodes: 'تحديد العقد فقط',
+    selectEdges: 'تحديد الخطوط فقط',
     selectNext: 'تحديد التالي',
     selectPrevious: 'تحديد السابق',
     extendNext: 'إضافة التالي إلى التحديد',
@@ -268,6 +274,8 @@ export const EDITOR_AR: Labels = {
     'لا توجد مساحة لتخطيط المحدد في مكانه دون تغطية مجموعات أخرى.',
   autoLayoutLocked:
     'لا توجد مساحة لتخطيط المخطط حول العقد المقفلة دون أن تغطي إحدى المجموعات غيرها.',
+  frameChanged: frame =>
+    frame ? 'صارت إطارًا' : 'صارت مجموعة: لا يُرسم حولها شيء',
   steps: {
     addNode: w => `إضافة ${w.name || 'عقدة'}`,
     addRow: w => `إضافة صف إلى ${w.name || 'صندوق'}`,
@@ -292,6 +300,7 @@ export const EDITOR_AR: Labels = {
     frameSelection: w => (w.count > 1 ? `إحاطة ${els(w)} بإطار` : 'إضافة إطار'),
     group: w => (w.count > 1 ? `تجميع ${els(w)}` : 'إنشاء مجموعة'),
     insertTemplate: () => 'إدراج قالب',
+    matchSize: w => `مطابقة حجم ${els(w)}`,
     moveBy: w => `نقل ${els(w)}`,
     moveGroup: w => `نقل ${els(w)} في القائمة`,
     reorderByOne: w =>
@@ -299,7 +308,10 @@ export const EDITOR_AR: Labels = {
     moveWaypoint: () => 'نقل انحناءة',
     paste: w => `لصق ${els(w)}`,
     patch: w => `تغيير ${els(w)}`,
-    reconnect: w => `إعادة توصيل ${w.name || 'وصلة'}`,
+    reconnect: w =>
+      w.value === 'along'
+        ? `نقل طرف ${w.name || 'وصلة'} على طول جانبه`
+        : `إعادة توصيل ${w.name || 'وصلة'}`,
     relabel: w =>
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح نص ${els(w)}`,
     removeRow: w => `حذف صف من ${w.name || 'صندوق'}`,
@@ -308,6 +320,8 @@ export const EDITOR_AR: Labels = {
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح عنوان ${els(w)}`,
     reorderElement: w => `إعادة ترتيب ${els(w)}`,
     resize: w => `تغيير حجم ${els(w)}`,
+    resizeBy: w => `تغيير حجم ${els(w)}`,
+    reverseEdge: w => `عكس اتجاه ${els(w)}`,
     sendBackward: w =>
       w.value === true ? `إرسال ${els(w)} خلف الخطوط` : `إرجاع ${els(w)} خطوة`,
     sendToBack: w =>

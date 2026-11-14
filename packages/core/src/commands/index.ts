@@ -10,7 +10,7 @@ export {
 } from './auto-layout';
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
-export { connectedSelection } from './connected';
+export { connectedSelection, kindSelection } from './connected';
 export type { ContentsSelection } from './contents';
 export { contentsSelection } from './contents';
 export type {
@@ -58,6 +58,8 @@ export {
   setBackdrop,
   setHidden,
 } from './elements';
+export type { EndPair } from './ends';
+export { END_PAIRS, reverseEdge } from './ends';
 export type {
   SetCollapsedArgs,
   SetGroupArgs,
@@ -70,9 +72,11 @@ export type {
   ArrangeArgs,
   Box,
   DistributeArgs,
+  MatchSizeArgs,
   MessageYArgs,
   MoveArgs,
   ResizeArgs,
+  ResizeByArgs,
   WaypointArgs,
   WaypointPolicy,
   WaypointsArgs,
@@ -82,10 +86,12 @@ export {
   align,
   clearWaypoints,
   distribute,
+  matchSize,
   moveBy,
   moveWaypoint,
   removeWaypoint,
   resize,
+  resizeBy,
   setMessageY,
   setWaypoints,
 } from './geometry';

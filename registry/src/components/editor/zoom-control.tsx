@@ -1,6 +1,6 @@
 'use client';
 
-import { useSelection, useViewport } from '@drawsmith/react/edit';
+import { useAction, useViewport } from '@drawsmith/react/edit';
 import type * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
 import { useEditorLabels } from '@/components/editor/labels';
@@ -14,6 +14,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Toolbar, ToolbarButton } from '@/components/ui/toolbar';
@@ -28,7 +29,7 @@ export const ZOOM_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.5, 2];
 function ZoomReadout(): React.JSX.Element {
   const words = useEditorLabels();
   const view = useViewport();
-  const { ids } = useSelection();
+  const zoomToSelection = useAction('fitSelection');
   const percent = words.percent(view.zoom);
   // The preset the zoom is at, if any, for the menu's dot.
   const at = ZOOM_PRESETS.find(z => Math.abs(view.zoom - z) < 0.005);
@@ -67,10 +68,17 @@ function ZoomReadout(): React.JSX.Element {
         </DropdownMenuItem>
         <DropdownMenuItem
           inset
-          disabled={ids.length === 0}
-          onSelect={() => view.fitSelection()}
+          data-action='fit-selection'
+          disabled={!zoomToSelection.enabled}
+          aria-keyshortcuts={zoomToSelection.shortcut?.aria}
+          onSelect={() => zoomToSelection.run()}
         >
           {words.fitSelection}
+          {zoomToSelection.shortcut ? (
+            <DropdownMenuShortcut>
+              {zoomToSelection.shortcut.label}
+            </DropdownMenuShortcut>
+          ) : null}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -79,7 +87,7 @@ function ZoomReadout(): React.JSX.Element {
 
 /**
  * The zoom control for the canvas: zoom out, the zoom (a button that
- * opens a menu of zooms, fit and fit selection), zoom in and fit. It is a
+ * opens a menu of zooms, fit and zoom to selection), zoom in and fit. It is a
  * small toolbar of its own, floating on the canvas: one tab stop, the
  * arrow keys moving between its buttons.
  */

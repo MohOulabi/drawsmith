@@ -3,9 +3,9 @@ import type { DiagramDoc } from '../../model/types';
 import { renderDiagram } from '../../render/render';
 import { NOT_DRAWN, notDrawn, notDrawnNotes } from './not-drawn';
 
-/* No field is read but not drawn today. These hold that the first one only
-   has to be listed in NOT_DRAWN: sizing then says so, and so does every
-   caller that passes sizing's notes on. */
+/* A field read but not drawn only has to be listed in NOT_DRAWN: sizing
+   then says so, and so does every caller that passes sizing's notes on.
+   Today the middle label's place is such a field. */
 
 const DOC: DiagramDoc = {
   version: 1,
@@ -17,15 +17,29 @@ const DOC: DiagramDoc = {
   edges: [{ id: 'e', from: 'a', to: 'b', dash: true }],
 };
 
+const LISTED = structuredClone(NOT_DRAWN);
+
 afterEach(() => {
-  for (const list of Object.values(NOT_DRAWN)) list.length = 0;
+  for (const [k, list] of Object.entries(NOT_DRAWN))
+    list.splice(0, list.length, ...LISTED[k as keyof typeof NOT_DRAWN]);
 });
 
 describe('not-drawn', () => {
-  it('is said of nothing today', async () => {
+  it('is said of nothing a document without listed fields sets', async () => {
     expect(notDrawnNotes(DOC, NOT_DRAWN)).toEqual([]);
     const result = await renderDiagram(DOC);
     expect(result.warnings).toEqual([]);
+  });
+
+  it("is said of a label's place, once per field", async () => {
+    const placed: DiagramDoc = {
+      ...DOC,
+      edges: [{ id: 'e', from: 'a', to: 'b', labelAt: 0.3, labelOffset: 4 }],
+    };
+    expect(notDrawnNotes(placed, NOT_DRAWN).map(n => n.message)).toEqual([
+      '"labelAt" on e is read and kept, but this release does not draw it yet.',
+      '"labelOffset" on e is read and kept, but this release does not draw it yet.',
+    ]);
   });
 
   it('names the element and the field', () => {

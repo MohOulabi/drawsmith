@@ -69,6 +69,19 @@ function Duplicate() {
 
 The complete editor (a document bar, a tool rail with the shape palette, an inspector, an element list, a history list, a context menu, a minimap, a zoom control, a command palette, and import and export dialogs) is built only from those hooks, in Lineweight, the design system kept in the repository's `registry/` as a shadcn registry. A host copies it with the shadcn command line and owns it from then on; see `registry/README.md`.
 
+### The pointer with the keys held
+
+What a modifier does while a pointer drags, as people know it from Figma, draw.io and tldraw. Cmd is Control off Apple platforms; a finger has none of them.
+
+| Held | On a move | On a resize | On a bend, an end or a node being placed | On a click | On the selection rectangle |
+| --- | --- | --- | --- | --- | --- |
+| Nothing | Snaps into line and into even spacing, and joins the frame it is dropped in | Snaps the moving edges | Snaps | Selects | Takes what lies wholly inside, nodes and lines |
+| Shift | Keeps to one axis, the one the pointer went further along | Keeps the proportions | | Adds to the selection or takes out | Adds to the selection |
+| Cmd | Exactly where it is put: no snapping, no grid, no change of frame | No snapping, no grid | No snapping, no grid, no frame joined | | |
+| Alt | Drags copies and leaves the originals, as one undo step | Sizes from the centre | | On a selected element, selects the one beneath it | Takes everything it touches |
+
+A press on a line only selects it. A click on a frame's body, where no member is, selects the frame; a drag there draws the selection rectangle, and a frame is moved by its border or its title. Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
+
 ### What a person may do
 
 `EditorRoot`, `Canvas` and `createEditor` take what a person may do, under the names `createDiagramStore` takes it, and write it into the store, which holds it for every key, pointer, hook and control:
@@ -130,7 +143,7 @@ const theme = createTheme({
 <Diagram doc={doc} theme={theme} marks={marks} />;
 ```
 
-Live, the theme's stylesheet carries a rule per word, keyed on `data-drawsmith-mark~="word"` and on `data-drawsmith-piece`, which names the pieces a style reaches: `outline` (a node's outline: colour, fill, weight and dash), `line` (an edge's line or a line of a node's shape: colour, weight and dash), `solid` (filled in the line's colour: a filled arrowhead, a solid part of a shape), `stroke` (outlined in the line's colour at its own weight: an open or hollow arrowhead) `label` (a line of a node's label on its fill: `textColor`, or else the ink that reads on the mark's `fill`, as on a fill the document gives) and `caption` (a line of text on the canvas or a backing, such as an edge's label: `textColor`). These attributes are stable; style pieces by them, never by their order in an item. Changing marks builds no new scene and lays nothing out: each drawn element listens for its own id. They survive scenes drawn again, culling and moves, and the server's markup carries them, so hydration finds what it drew.
+Live, the theme's stylesheet carries a rule per word, keyed on `data-drawsmith-mark~="word"` and on `data-drawsmith-piece`, which names the pieces a style reaches: `outline` (a node's outline: colour, fill, weight and dash), `line` (an edge's line or a line of a node's shape: colour, weight and dash), `solid` (filled in the line's colour: a filled arrowhead, a solid part of a shape), `stroke` (outlined in the line's colour at its own weight: an open or hollow arrowhead) `label` (a line of a node's label on its fill: `textColor`, or else the ink that reads on the mark's `fill`, as on a fill the document gives) and `caption` (a line of text on the canvas or a backing, such as an edge's label: `textColor`). These attributes are stable; style pieces by them, never by their order in an item. Every attribute, class and variable the engine writes into a page, and which of their values may grow, is listed in the repository's [COMPATIBILITY.md](../../COMPATIBILITY.md). Changing marks builds no new scene and lays nothing out: each drawn element listens for its own id. They survive scenes drawn again, culling and moves, and the server's markup carries them, so hydration finds what it drew.
 
 Everything that makes a picture draws the marks it is given into the scene as plain values: `renderDiagram` (and `prepareRender`, `writePrepared`), `renderDiagramPng`, `StaticDiagram`, `drawsmith render --marks <file>`, and the editors' exports, which take the session's marks (`session.getMarkedScene()`). A word the theme gives no style is never in a picture, and a picture made without marks shows no state. Marks are never part of the document.
 

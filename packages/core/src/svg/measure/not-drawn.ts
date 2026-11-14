@@ -20,7 +20,7 @@ export interface MeasureNote {
 export const NOT_DRAWN: Record<'doc' | 'node' | 'edge' | 'group', string[]> = {
   doc: [],
   node: [],
-  edge: [],
+  edge: ['labelAt', 'labelOffset'],
   group: [],
 };
 

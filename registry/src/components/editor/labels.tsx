@@ -110,6 +110,9 @@ export interface EditorLabels {
   readonly alignBottom: string;
   readonly distributeAcross: string;
   readonly distributeDown: string;
+  /** Giving the selected nodes the first one's width, or its height. */
+  readonly matchWidth: string;
+  readonly matchHeight: string;
   /** The grid toggle. */
   readonly grid: string;
   /** The switch to the diagram's text. */
@@ -239,11 +242,11 @@ export interface EditorLabels {
   readonly collapsed: string;
   /** A group and a frame, told apart: the inspector's section for a
    *  group that is not drawn, the field naming it (a name only lists
-   *  show), the switch that draws a group as a frame or stops, what each
-   *  is in one line, and the menu rows that turn one into the other. */
+   *  show), the name of the choice between the two kinds, what each is
+   *  in one line, and the menu rows that turn one into the other. */
   readonly group: string;
   readonly groupName: string;
-  readonly drawAsFrame: string;
+  readonly groupOrFrame: string;
   readonly groupNote: string;
   readonly frameNote: string;
   readonly turnIntoFrame: string;
@@ -375,6 +378,16 @@ export interface EditorLabels {
   readonly importBeside: string;
   readonly importBusy: string;
   importFailed(reason: string): string;
+  /** Finding elements by their words, in the element list's head: the
+   *  field's name and what it shows while empty. */
+  readonly find: string;
+  readonly findPlaceholder: string;
+  /** How many elements hold what is typed, said when it changes. */
+  found(n: number): string;
+  /** Which match the selection is on, beside the field: `2 of 5`. */
+  foundAt(at: number, n: number): string;
+  /** What the list says when no element holds what is typed. */
+  foundNothing(query: string): string;
 }
 
 /** The interface's own English. */
@@ -398,6 +411,8 @@ export const EDITOR_LABELS: EditorLabels = {
   alignBottom: 'Align bottom edges',
   distributeAcross: 'Space evenly across',
   distributeDown: 'Space evenly down',
+  matchWidth: 'Match width',
+  matchHeight: 'Match height',
   grid: 'Snap to grid',
   textView: 'Mermaid',
   commands: 'Commands',
@@ -421,7 +436,7 @@ export const EDITOR_LABELS: EditorLabels = {
   zoomLevel: p => `Zoom ${p}`,
   percent: z => `${Math.round(z * 100)}%`,
   fit: 'Fit to view',
-  fitSelection: 'Fit selection',
+  fitSelection: 'Zoom to selection',
   zoomActual: 'Actual size',
   menu: n =>
     n === 0
@@ -537,11 +552,9 @@ export const EDITOR_LABELS: EditorLabels = {
   collapsed: 'Collapsed',
   group: 'Group',
   groupName: 'Name',
-  drawAsFrame: 'Draw as a frame',
-  groupNote:
-    'Not drawn. It keeps what it holds together: a click selects it, a double click goes inside.',
-  frameNote:
-    'Drawn with its own border, fill and title. Its members are selected one by one.',
+  groupOrFrame: 'Group or frame',
+  groupNote: 'Not drawn; its members move and select as one.',
+  frameNote: 'Drawn, with a border, a fill and a title.',
   turnIntoFrame: 'Turn into frame',
   turnIntoGroup: 'Turn into group without frame',
   link: 'Link',
@@ -662,6 +675,16 @@ export const EDITOR_LABELS: EditorLabels = {
   importBeside: 'Add beside',
   importBusy: 'Adding the diagram…',
   importFailed: reason => `It could not be added: ${reason}`,
+  find: 'Find elements',
+  findPlaceholder: 'Find',
+  found: n =>
+    n === 0
+      ? 'No elements found'
+      : n === 1
+        ? '1 element found'
+        : `${n.toLocaleString('en')} elements found`,
+  foundAt: (at, n) => `${at.toLocaleString('en')} of ${n.toLocaleString('en')}`,
+  foundNothing: query => `No element holds “${query}”.`,
 };
 
 /** Arabic counts: one, two, three to ten, eleven to ninety-nine and the
@@ -703,6 +726,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   alignBottom: 'محاذاة الحواف السفلى',
   distributeAcross: 'توزيع متساوٍ أفقيًا',
   distributeDown: 'توزيع متساوٍ عموديًا',
+  matchWidth: 'مطابقة العرض',
+  matchHeight: 'مطابقة الارتفاع',
   grid: 'الالتقاط إلى الشبكة',
   textView: 'Mermaid',
   commands: 'الأوامر',
@@ -734,7 +759,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   zoomLevel: p => `التكبير ${p}`,
   percent: z => `${Math.round(z * 100)}%`,
   fit: 'ملاءمة العرض',
-  fitSelection: 'ملاءمة التحديد',
+  fitSelection: 'تكبير إلى التحديد',
   zoomActual: 'الحجم الفعلي',
   menu: n =>
     n === 0
@@ -884,10 +909,9 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   collapsed: 'مطويّ',
   group: 'المجموعة',
   groupName: 'الاسم',
-  drawAsFrame: 'رسمها كإطار',
-  groupNote:
-    'غير مرسومة. تجمع ما فيها: نقرة تحددها، ونقرتان متتاليتان تدخلانها.',
-  frameNote: 'مرسوم بحدّه وتعبئته وعنوانه. تُحدَّد عناصره واحدًا واحدًا.',
+  groupOrFrame: 'مجموعة أو إطار',
+  groupNote: 'غير مرسومة؛ تتحرك عناصرها وتُحدَّد معًا.',
+  frameNote: 'مرسوم بحدّ وتعبئة وعنوان.',
   turnIntoFrame: 'تحويل إلى إطار',
   turnIntoGroup: 'تحويل إلى مجموعة بلا إطار',
   link: 'الرابط',
@@ -1011,6 +1035,20 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   importBeside: 'إضافة بجانبه',
   importBusy: 'يُضاف المخطط…',
   importFailed: reason => `تعذّرت الإضافة: ${reason}`,
+  find: 'البحث في العناصر',
+  findPlaceholder: 'بحث',
+  found: n =>
+    n === 0
+      ? 'لم يُعثر على أي عنصر'
+      : `عُثر على ${arabic(n, {
+          one: 'عنصر واحد',
+          two: 'عنصران',
+          few: 'عناصر',
+          many: 'عنصرًا',
+          other: 'عنصر',
+        })}`,
+  foundAt: (at, n) => `${at.toLocaleString('ar')} من ${n.toLocaleString('ar')}`,
+  foundNothing: query => `لا يحتوي أي عنصر على «${query}».`,
 };
 
 const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);

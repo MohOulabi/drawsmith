@@ -3,9 +3,20 @@
    above every line in `nodes` order whatever group holds them, and
    backdrops, painted beneath the lines with the frames, a paint layer per
    depth (the top level, then the members of the groups at each depth).
-   The arrange commands move the selection within its side, as they always
-   did; a press that finds the selection already at the edge of its side
-   takes the nodes across the lines instead. */
+   The arrange commands move the selection within its side; a press that
+   finds the selection already at the edge of its side takes the nodes
+   across the lines instead.
+
+   One step (`sendBackward`, `bringForward`) passes the nearest element
+   that way whose box overlaps the selection's, so every press changes
+   what a person sees, and the selection is at the edge of its side once
+   nothing drawn on that side and overlapping it is left that way: the
+   next press then takes it across. Without boxes every element counts
+   as overlapping, which is plain one-place stepping. A run of steps one
+   way and as many back gives the same picture, since only the order of
+   elements that overlap can be seen. All the way (`sendToBack`,
+   `bringToFront`) goes to the end of the side by place in the list, and
+   the next press crosses. */
 
 import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramGroup, Id } from '../model/types';
@@ -17,6 +28,50 @@ export interface Arrange {
   front: boolean;
   /** All the way to the edge, rather than one step. */
   all: boolean;
+}
+
+/** Whether two elements overlap on the canvas, for a step in paint
+ *  order. True when either has no box. */
+export type Meets = (a: Id, b: Id) => boolean;
+
+/** Every element counts as overlapping every other. */
+export const ALWAYS_MEETS: Meets = () => true;
+
+/**
+ * One step of the chosen ids of `order` towards the front (or the back):
+ * the nearest drawn, unchosen element that way that overlaps a chosen one
+ * behind it (in front of it) is passed by every chosen element behind it
+ * (in front of it), which keep their own order. Null when there is no
+ * such element: the chosen ones are at the edge as far as anyone can see.
+ * @internal
+ */
+export function overlapStep(
+  order: readonly Id[],
+  chosen: ReadonlySet<Id>,
+  front: boolean,
+  meets: Meets,
+  drawn: (id: Id) => boolean
+): Id[] | null {
+  const n = order.length;
+  const seen: Id[] = [];
+  for (let k = 0; k < n; k++) {
+    const j = front ? k : n - 1 - k;
+    const x = order[j] as Id;
+    if (chosen.has(x)) {
+      seen.push(x);
+      continue;
+    }
+    if (seen.length === 0 || !drawn(x) || !seen.some(c => meets(c, x)))
+      continue;
+    const moving = new Set(seen);
+    const rest = order.filter(id => !moving.has(id));
+    const at = rest.indexOf(x);
+    // `seen` was gathered walking away from the edge it moves towards.
+    const block = front ? seen : seen.slice().reverse();
+    rest.splice(front ? at + 1 : at, 0, ...block);
+    return rest;
+  }
+  return null;
 }
 
 /** One step of the chosen ids of `order`: each run of them trades places
@@ -100,7 +155,8 @@ export function nodesInOrder(
   doc: DiagramDoc,
   chosen: ReadonlySet<Id>,
   crossable: ReadonlySet<Id>,
-  how: Arrange
+  how: Arrange,
+  meets: Meets = ALWAYS_MEETS
 ): Arranged {
   const order = doc.nodes.map(n => n.id);
   const groups = new Map<Id, DiagramGroup>();
@@ -140,7 +196,7 @@ export function nodesInOrder(
     }
   });
   const next = order.slice();
-  const move = how.all ? stacked : stepped;
+  const isDrawn = (id: Id) => drawn.has(id);
   /** Whether the chosen drawn nodes of a side are at its edge already:
    *  nothing drawn and unchosen past them that way. */
   const atEdge = (ids: Id[], front: boolean): boolean => {
@@ -156,28 +212,34 @@ export function nodesInOrder(
     return true;
   };
 
+  /** The side `ids` after the move, or null at its edge: by place in the
+   *  list all the way, by what overlaps for a step. */
+  const moved = (ids: Id[], front: boolean): Id[] | null => {
+    if (how.all) return atEdge(ids, front) ? null : stacked(ids, chosen, front);
+    return overlapStep(ids, chosen, front, meets, isDrawn);
+  };
+
   // The ordinary side.
   const o = ordinary.map(i => order[i] as Id);
   const oChosen = o.filter(id => chosen.has(id));
   const down: Id[] = [];
-  if (!how.front && oChosen.length > 0 && atEdge(o, false))
-    for (const id of oChosen)
-      if (crossable.has(id) && drawn.has(id)) down.push(id);
-  if (down.length === 0) placed(next, ordinary, move(o, chosen, how.front));
+  if (oChosen.length > 0) {
+    const r = moved(o, how.front);
+    if (r) placed(next, ordinary, r);
+    else if (!how.front)
+      for (const id of oChosen)
+        if (crossable.has(id) && drawn.has(id)) down.push(id);
+  }
 
   // The backdrops, layer by layer.
   const up: Id[] = [];
   for (const slots of layers.values()) {
     const b = slots.map(i => order[i] as Id);
     if (!b.some(id => chosen.has(id))) continue;
-    if (how.front && atEdge(b, true)) {
-      const crossing = b.filter(id => chosen.has(id) && crossable.has(id));
-      if (crossing.length > 0) {
-        up.push(...crossing);
-        continue;
-      }
-    }
-    placed(next, slots, move(b, chosen, how.front));
+    const r = moved(b, how.front);
+    if (r) placed(next, slots, r);
+    else if (how.front)
+      up.push(...b.filter(id => chosen.has(id) && crossable.has(id)));
   }
 
   let out = next;

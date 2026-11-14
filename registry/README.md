@@ -26,14 +26,14 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `swatch-picker` | The pigment swatches, as a radio group, and the pigments' order, names and swatch classes. |
 | `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
-| `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, and the arrange calls. |
+| `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, and `FindHostContext`, through which a list offers the shell its find field. |
 | `editor-toolbar` | `EditorToolbar`, the document bar. |
 | `tool-rail` | `ToolRail`, `RailItem`: the tools and the shape palette. |
 | `zoom-control` | `ZoomControl`. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `command-palette` | `CommandPalette`. |
 | `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. |
-| `element-list` | `ElementList`, every element as a tree. |
+| `element-list` | `ElementList`, every element as a tree, with a find field at its head. |
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
 | `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
@@ -48,7 +48,7 @@ A host that has copied a part can change anything in it. One that only wants to 
 - Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them).
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
-- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and fit selection on anything drawn.
+- `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and zoom to selection on anything drawn.
 
 ### Slots and states
 
@@ -97,6 +97,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `Inspector`, `TextField`, `NumberField`, `ChoiceField` | `inspector-field` | `data-mixed`, `data-refused` (text it will not set) | `data-field` |
 | `FieldProblem` | `field-problem` | | |
 | `Inspector` | `shape-picker` | | |
+| `Inspector` | `group-or-frame` | | |
 | `ColourField` (each colour in the inspector) | `colour-trigger` | `data-state=open\|closed` (Radix) | |
 | `ColourField` | `colour-chip` | | |
 | `ColourField` | `colour-name` | | |
@@ -113,16 +114,21 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ColourPicker` | `colour-hex` | | |
 | `ElementList` | `element-list` | | |
 | `ElementList` | `element-count` | | |
+| `ElementList` | `element-search` | | |
+| `ElementList` | `element-search-count` | | |
 | `ElementList` | `element-tree` | | |
-| `ElementList` | `element-row` | `data-state=open\|closed` (a frame or group), `data-selected`, `data-active`, `data-hidden`, `data-locked`, `data-backdrop`, `data-renaming` | `data-id`, `data-kind` |
+| `ElementList` | `element-row` | `data-state=open\|closed` (a frame or group), `data-selected`, `data-active`, `data-hidden`, `data-locked`, `data-backdrop`, `data-renaming`, `data-match` (what is typed in the find field is in its words) | `data-id`, `data-kind` |
 | `ElementList` | `element-disclosure` | | |
 | `ElementList` | `element-picture` | | |
 | `ElementList` | `element-name` | | |
+| `ElementList`, what a find matched | `element-match` | | |
+| `ElementList`, the words that matched after a name they are not in | `element-match-text` | | |
 | `ElementList` | `element-toggle` | `data-state=on\|off` | `data-toggle`: `hidden`, `locked` |
 | `ElementList` | `rename` | | |
 | `ElementList` | `element-section` | | |
 | `ElementList` | `drop-line` | | |
 | `ElementList` | `element-empty` | | |
+| `ElementList` | `element-no-match` | | |
 | `HistoryList` | `history-list` | | |
 | `HistoryList` | `history-rows` | | |
 | `HistoryList` | `history-row` | `data-current`, `data-undone`, `data-active` | `data-history`, `data-step` |
@@ -154,3 +160,5 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ImportDialog` | `import-warnings` | | |
 
 The colour picker's eye dropper (`colour-dropper`) is drawn only in a browser that has one (`EyeDropper`), so it is left out of the table the page checks hold.
+
+What a copied part can rely on from the packages it uses, and what this table promises, is in the repository's [COMPATIBILITY.md](../COMPATIBILITY.md).

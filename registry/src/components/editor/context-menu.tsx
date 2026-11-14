@@ -95,6 +95,25 @@ function ActionRow({
   );
 }
 
+/** Zooming to the selection, in the menu's words, with its key. */
+function FitSelectionRow(): React.JSX.Element {
+  const words = useEditorLabels();
+  const value = useAction('fitSelection');
+  return (
+    <ContextMenuItem
+      data-action='fit-selection'
+      disabled={!value.enabled}
+      aria-keyshortcuts={value.shortcut?.aria}
+      onSelect={() => value.run()}
+    >
+      {words.fitSelection}
+      {value.shortcut ? (
+        <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
+      ) : null}
+    </ContextMenuItem>
+  );
+}
+
 /** Cut and copy, written through the asynchronous clipboard: the browser
  *  sends its own copy and cut events only to what has focus, and the menu
  *  has it. Paste is left out, since the browser hands over the clipboard
@@ -206,9 +225,26 @@ function GroupRows({
           label={words[toGroup.word]}
         />
       ) : null}
+      {registered.has('setCollapsed') && frames ? (
+        <CommandRow command='setCollapsed' />
+      ) : null}
       {registered.has('ungroup') ? <CommandRow command='ungroup' /> : null}
     </>
   );
+}
+
+/** For a selection of two or more nodes: giving them the first one's
+ *  size. */
+function NodeRows({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
+  const { doc } = useDoc();
+  const registered = new Set(useCommands().map(c => c.name));
+  const nodes = selection.filter(id => doc.nodes.some(n => n.id === id));
+  if (nodes.length < 2 || !registered.has('matchSize')) return null;
+  return <CommandRow command='matchSize' />;
 }
 
 /** "Reset route", only for an edge that has bends. */
@@ -278,12 +314,7 @@ function ReadOnlyRows({
       <ActionRow action='selectConnected' />
       <ActionRow action='selectReachable' />
       <ContextMenuSeparator />
-      <ContextMenuItem
-        data-action='fit-selection'
-        onSelect={() => view.fitSelection()}
-      >
-        {words.fitSelection}
-      </ContextMenuItem>
+      <FitSelectionRow />
     </>
   );
 }
@@ -318,13 +349,21 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
     return (
       <>
         <ClipboardRows />
+        {row('duplicate')}
         <ContextMenuSeparator />
+        {row('reverseEdge')}
         <ColourRows />
         <RouteRow id={only} />
+        {row('bringForward')}
+        {row('sendBackward')}
+        <ContextMenuSeparator />
         <ActionRow action='copyStyle' />
         <ActionRow action='pasteStyle' />
+        {row('setLocked')}
         <ContextMenuSeparator />
         {row('deleteElements')}
+        <ContextMenuSeparator />
+        <FitSelectionRow />
       </>
     );
   }
@@ -334,6 +373,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('duplicate')}
       <ContextMenuSeparator />
       {row('connectSelected')}
+      <NodeRows selection={request.selection} />
       <ColourRows />
       {row('bringForward')}
       {row('sendBackward')}
@@ -346,6 +386,8 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('setLocked')}
       <ContextMenuSeparator />
       {row('deleteElements')}
+      <ContextMenuSeparator />
+      <FitSelectionRow />
     </>
   );
 }

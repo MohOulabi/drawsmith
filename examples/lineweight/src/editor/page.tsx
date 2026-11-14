@@ -5,6 +5,7 @@ import { createTheme } from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
 import {
   type KeyBinding,
+  removeBinding,
   useDiagramStore,
   useDoc,
   useEditorSession,
@@ -13,7 +14,11 @@ import {
 import * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
 import { EditorContextMenu } from '@/components/editor/context-menu';
-import { Editor, type EditorProps } from '@/components/editor/editor';
+import {
+  DRAWIO_BINDINGS,
+  Editor,
+  type EditorProps,
+} from '@/components/editor/editor';
 import {
   EditorShell,
   NEXT_REGION_ACTION,
@@ -257,6 +262,11 @@ function HostPicker({
 
 /** The host's keys: F8 and Shift+F8 move between regions, so the shell
  *  binds nothing of its own to F6. */
+/** The defaults with draw.io's keys after them, for `?drawio`. */
+function withDrawio(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
+  return [...defaults, ...DRAWIO_BINDINGS];
+}
+
 function hostKeys(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
   return [
     ...defaults,
@@ -382,7 +392,7 @@ const HOOKS = {
  *  editor with the host's own rows and shapes, `?readonly` the editor
  *  read-only, where nothing a person does changes the diagram, `?marks`
  *  a theme with a style for a live state, and `?format` an exporter of the
- *  host's own beside PNG. */
+ *  host's own beside PNG, and `?nofind` the editor with Mod+F unbound. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -414,12 +424,18 @@ export function EditorPage(): React.JSX.Element {
     return {
       picker: q.has('picker'),
       keys: q.has('keys'),
+      nofind: q.has('nofind'),
       two: q.has('two'),
       controlled: q.has('controlled'),
     };
   }, []);
   const readOnly = React.useMemo(
     () => new URLSearchParams(location.search).has('readonly'),
+    []
+  );
+  // `?drawio` adds draw.io's keys, which the registry leaves off.
+  const drawio = React.useMemo(
+    () => new URLSearchParams(location.search).has('drawio'),
     []
   );
   // The page's fonts reach every editor on it, so its font field offers
@@ -471,7 +487,7 @@ export function EditorPage(): React.JSX.Element {
         </Controlled>
       </main>
     );
-  if (host.picker || host.keys)
+  if (host.picker || host.keys || host.nofind)
     return (
       <main className='flex h-dvh flex-col'>
         <h1 className='sr-only'>{w.title}</h1>
@@ -481,6 +497,12 @@ export function EditorPage(): React.JSX.Element {
           {...words}
           {...(host.picker ? { colorPicker: HostPicker } : {})}
           {...(host.keys ? { bindings: hostKeys } : {})}
+          {...(host.nofind
+            ? {
+                bindings: (defaults: readonly KeyBinding[]) =>
+                  removeBinding(defaults, 'find'),
+              }
+            : {})}
         >
           <ForChecks />
         </Editor>
@@ -495,6 +517,7 @@ export function EditorPage(): React.JSX.Element {
         {...words}
         {...(hooks ? HOOKS : {})}
         {...(marked ? { theme: MARKED_THEME } : {})}
+        {...(drawio ? { bindings: withDrawio } : {})}
         readOnly={readOnly}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}

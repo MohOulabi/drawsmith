@@ -1,8 +1,11 @@
 // A press on empty canvas: a click clears the selection, and a drag draws
-// a rectangle that selects what lies wholly inside it on release. A press
-// on an element no other gesture took (a locked node) does the same, but
-// a click on it selects it, as a click on any element does, so it can be
-// unlocked.
+// a rectangle that selects what lies wholly inside it on release, nodes
+// and lines alike; with Alt held as it is let go, everything it touches.
+// A press on an element no other gesture took (a locked node) does the
+// same, but a click on it selects it, as a click on any element does, so
+// it can be unlocked; so does a press on a drawn frame's body, where no
+// member is: a click selects the frame, and a drag draws the rectangle,
+// so the frame's members can be boxed.
 
 import type { Point, Rect } from '@drawsmith/core';
 import {
@@ -46,17 +49,18 @@ export const createMarquee: GestureFactory = ctx => {
       if (t.kind !== 'empty' && t.kind !== 'element') return false;
       press = { on: 'empty', shift: input.shift };
       click = null;
-      if (t.kind === 'element') {
+      const on = t.kind === 'element' ? t.hit.id : t.frame;
+      if (on !== undefined) {
         const st = ctx.store.getState();
         const down = pressDown(
           st.doc,
           st.selection,
           st.entered,
-          t.hit.id,
+          on,
           input.shift
         );
         if (down.press.on === 'element')
-          click = [down.change, pressClick(down.press, t.hit.id)];
+          click = [down.change, pressClick(down.press, on)];
       }
       rect = null;
       pending = null;
@@ -69,7 +73,7 @@ export const createMarquee: GestureFactory = ctx => {
       ctx.schedule();
     },
     frame: update,
-    end(_input, moved) {
+    end(input, moved) {
       if (!press) return;
       const p = press;
       press = null;
@@ -85,7 +89,10 @@ export const createMarquee: GestureFactory = ctx => {
       const r = rect.rect;
       rect = null;
       const st = ctx.store.getState();
-      const found = ctx.index()?.inRect(r, { mode: 'inside' }) ?? [];
+      // Alt: what the rectangle touches, frames by their border or title.
+      const touching = input.alt;
+      const found =
+        ctx.index()?.inRect(r, { mode: touching ? 'touch' : 'inside' }) ?? [];
       const pic = ctx.picture();
       const ids = marqueeSelection(
         st.doc,
@@ -93,7 +100,8 @@ export const createMarquee: GestureFactory = ctx => {
         st.entered,
         st.selection,
         p.shift,
-        id => !!(pic?.node(id) ?? pic?.group(id))
+        id => !!(pic?.node(id) ?? pic?.group(id)),
+        touching
       );
       ctx.select({ type: 'set', ids });
       ctx.changed();

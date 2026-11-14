@@ -24,7 +24,7 @@ export interface NamedCall extends CommandCall {
   readonly Icon?: (props: IconProps) => React.JSX.Element;
 }
 
-/** Align and distribute, in the order the bars and menus show them. The
+/** Align, distribute and match a size, in the order the bars and menus show them. The
  *  session they run through gives them the drawn boxes. */
 export const ALIGN_CALLS: readonly NamedCall[] = [
   {
@@ -74,6 +74,18 @@ export const ALIGN_CALLS: readonly NamedCall[] = [
     name: 'distribute',
     args: { axis: 'v' },
     Icon: DistributeDownIcon,
+  },
+  {
+    id: 'match-width',
+    word: 'matchWidth',
+    name: 'matchSize',
+    args: { size: 'width' },
+  },
+  {
+    id: 'match-height',
+    word: 'matchHeight',
+    name: 'matchSize',
+    args: { size: 'height' },
   },
 ];
 

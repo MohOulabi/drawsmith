@@ -70,3 +70,30 @@ export function connectedSelection(
   ].filter(id => chosen.has(id) && !selected.has(id));
   return [...selection, ...added];
 }
+
+/**
+ * Only the nodes, or only the lines, of the selection: a selected group
+ * stands for what it holds, and lines are those selected and those whose
+ * two ends the selection covers. With nothing selected, every node or
+ * every line of the diagram. Hidden elements are passed over. In document
+ * order.
+ */
+export function kindSelection(
+  doc: DiagramDoc,
+  selection: readonly Id[],
+  kind: 'node' | 'edge'
+): Id[] {
+  const all = selection.length === 0;
+  const covered = new Set(all ? [] : withDescendants(doc, selection));
+  if (kind === 'node')
+    return doc.nodes
+      .filter(n => !n.hidden && (all || covered.has(n.id)))
+      .map(n => n.id);
+  return doc.edges
+    .filter(
+      e =>
+        !e.hidden &&
+        (all || covered.has(e.id) || (covered.has(e.from) && covered.has(e.to)))
+    )
+    .map(e => e.id);
+}

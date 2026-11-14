@@ -82,14 +82,16 @@ export function pressClick(press: Press, hit: Id | undefined): SelectionChange {
 
 /**
  * What a selection rectangle selects: for every element `inRect` found
- * wholly inside it, what a click on it would select, when that lies wholly
- * inside too (a group that is not drawn counts when everything of it that
- * is drawn was found), less anything held by another unit taken, which
- * carries it: a frame inside the rectangle is selected and its members
- * are not, while members of a frame that is not wholly inside are
- * selected as themselves. `drawn` says whether an element is drawn at
- * all (absent: every node and frame is). With Shift, added to the
- * selection there was.
+ * wholly inside it, nodes and lines alike, what a click on it would
+ * select, when that lies wholly inside too (a group that is not drawn
+ * counts when everything of it that is drawn was found), less anything
+ * held by another unit taken, which carries it: a frame inside the
+ * rectangle is selected and its members are not, while members of a frame
+ * that is not wholly inside are selected as themselves. `drawn` says
+ * whether an element is drawn at all (absent: every node and frame is).
+ * With `touching` (Alt held), `found` is what the rectangle touches and a
+ * group that is not drawn counts when any of it was found. With Shift,
+ * added to the selection there was.
  */
 export function marqueeSelection(
   doc: DiagramDoc,
@@ -97,7 +99,8 @@ export function marqueeSelection(
   entered: Id | null,
   before: readonly Id[],
   shift: boolean,
-  drawn: (id: Id) => boolean = () => true
+  drawn: (id: Id) => boolean = () => true,
+  touching = false
 ): Id[] {
   const inside = new Set(found.map(r => r.id));
   const counts = (id: Id): boolean => {
@@ -113,7 +116,7 @@ export function marqueeSelection(
   for (const r of found) {
     const unit = unitOf(doc, r.id, entered);
     if (taken.has(unit)) continue;
-    if (unit !== r.id) {
+    if (unit !== r.id && !touching) {
       if (short.has(unit)) continue;
       if (!wholly(doc, unit, d => inside.has(d) || !counts(d))) {
         short.add(unit);

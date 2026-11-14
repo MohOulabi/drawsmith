@@ -23,7 +23,8 @@
 // selection too; import of Mermaid and JSON pasted and dropped, each one
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
-// scrolling, a selection's cost, going to a step over many moves, and the
+// scrolling, a selection's cost, a letter typed into its find field,
+// going to a step over many moves, and the
 // minimap's redraw and panning. Backdrops, in English and Arabic: the
 // context menu's two rows by pointer and by key, the element list's
 // section of what is behind the lines with rows dragged into and out of
@@ -84,6 +85,7 @@ const MORE_KEYS = {
   Home: { key: 'Home', code: 'Home', keyCode: 36 },
   End: { key: 'End', code: 'End', keyCode: 35 },
 } satisfies Record<string, Key>;
+const BACKSPACE: Key = { key: 'Backspace', code: 'Backspace', keyCode: 8 };
 
 function argument(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -2192,6 +2194,8 @@ try {
       '[data-slot=document-action] *',
       '[role=treeitem]',
       '[data-slot=element-disclosure]',
+      // Finding selects and moves the view, nothing more.
+      '[data-slot=element-search]',
       '[data-id^="action:select"]',
       '[data-id^="action:extend"]',
       '[data-id="action:followEdge"]',
@@ -2557,6 +2561,51 @@ try {
     'a selection at 2,000 elements is shown in the list and the inspector within 100 ms',
     selectMedian < 100,
     `median ${selectMedian.toFixed(1)} ms`,
+    { timing: true }
+  );
+
+  // Finding at 2,000 elements: each letter typed into the element list's
+  // find field, until the list has drawn what it narrowed to, and each
+  // taken away again.
+  // Typed as a person types, so the list draws in the same task as the
+  // key; timed in the page from the input event to the frame after it.
+  await evaluate(`(() => {
+    const field = document.querySelector('[data-slot=element-search]');
+    window.__findCost = { ms: [], rows: [] };
+    field.addEventListener('input', () => {
+      const t0 = performance.now();
+      requestAnimationFrame(() => setTimeout(() => {
+        window.__findCost.ms.push(performance.now() - t0);
+        window.__findCost.rows.push(document.querySelectorAll('${TREE} [role=treeitem]').length);
+      }, 0));
+    });
+    field.focus();
+    return true;
+  })()`);
+  for (const letter of 'gateway') {
+    await browser.insertText(letter);
+    await Bun.sleep(120);
+  }
+  for (let i = 0; i < 'gateway'.length; i++) {
+    await press(BACKSPACE);
+    await Bun.sleep(120);
+  }
+  const findCost = await evaluate<{ ms: number[]; rows: number[] }>(
+    'window.__findCost'
+  );
+  await press(KEYS.Escape);
+  const findMedian = percentile(findCost.ms, 50);
+  const findWorst = Math.max(...findCost.ms);
+  console.log(
+    `     a letter typed into the find field at 2,000 elements, until the list has drawn it: median ${findMedian.toFixed(1)} ms, slowest ${findWorst.toFixed(1)} ms; rows ${findCost.rows.join(' ')}`
+  );
+  check(
+    'a letter typed into the find field at 2,000 elements is drawn in the list within 100 ms',
+    findCost.ms.length === 14 &&
+      findMedian < 100 &&
+      findWorst < 200 &&
+      findCost.rows.every(n => n > 0 && n < 80),
+    `median ${findMedian.toFixed(1)} ms, slowest ${findWorst.toFixed(1)} ms`,
     { timing: true }
   );
 

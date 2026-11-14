@@ -44,6 +44,24 @@ describe('the steps of a history', () => {
     ]);
   });
 
+  it('says when a reconnect only moved an end along its side', () => {
+    const store = createDiagramStore({
+      doc: {
+        ...FLOW,
+        edges: [{ id: 'ab', from: 'a', to: 'b', toPort: 'left' }],
+      },
+    });
+    store.run(C.reconnect, {
+      id: 'ab',
+      end: 'to',
+      target: 'b',
+      port: 'left',
+      at: 0.3,
+    });
+    store.run(C.reconnect, { id: 'ab', end: 'to', target: 'c', port: 'top' });
+    expect(names(store).map(n => n.value)).toEqual([undefined, 'along']);
+  });
+
   it('says which way a flag was turned when the command was not told', () => {
     const store = createDiagramStore({ doc: FLOW });
     store.run(C.setHidden, { ids: ['a'] });

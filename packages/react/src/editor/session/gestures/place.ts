@@ -3,9 +3,10 @@
 // with it, so a click on the canvas places it, or starts a drag from its
 // own palette item outside the canvas, so letting go over the canvas
 // places it. Until then a ghost of the node at its true size follows the
-// pointer over the canvas, snapping as a moved node does (Alt held turns
-// it off) and outlining the frame it would join, by the rule a moved node
-// joins one. Placing is one `addNode`, one undo step, and selects the new
+// pointer over the canvas, snapping as a moved node does and outlining
+// the frame it would join, by the rule a moved node joins one; Cmd (Ctrl
+// elsewhere) held places it exactly where the pointer is, with no
+// snapping, no grid and no frame joined. Placing is one `addNode`, one undo step, and selects the new
 // node; the node has no size of its own, so it is sized by its text as
 // any other.
 //
@@ -86,8 +87,9 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
   let snap: { snapper: Snapper; picture: Picture; version: number } | null =
     null;
   let snapZoom = 0;
-  /** Alt held over the canvas, and where the pointer was last seen. */
-  let alt = false;
+  /** Cmd (Ctrl) held over the canvas, and where the pointer was last
+   *  seen. */
+  let exact = false;
   let last: Point | null = null;
 
   function active(): NodeSpec | null {
@@ -133,13 +135,13 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
   }
 
   /** Where `spec` would land with the pointer at `at`. */
-  function aimAt(spec: NodeSpec, at: Point, alt: boolean): Aim {
+  function aimAt(spec: NodeSpec, at: Point, exactly: boolean): Aim {
     const { w, h } = sizeOf(spec);
     let x = at.x - w / 2;
     let y = at.y - h / 2;
     let next = NO_GUIDES;
     const picture = ctx.picture();
-    if (picture && !alt) {
+    if (picture && !exactly) {
       const r = snapper(picture).move([{ x, y, w, h }], 0, 0, {
         zoom: ctx.zoom(),
       });
@@ -152,7 +154,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     const box: Rect = { x: Math.round(x), y: Math.round(y), w, h };
     const vis = picture ? visibility(picture.doc) : null;
     const frame =
-      picture && vis
+      picture && vis && !exactly
         ? frameUnder(picture, vis.frames, vis.depth, at)
         : undefined;
     const d = ctx.shapes
@@ -234,7 +236,11 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       const start = { x: event.clientX, y: event.clientY };
       const lift = event.pointerType === 'touch' ? TOUCH_LIFT : 0;
       const aimFor = (e: PointerEvent, spec: NodeSpec) =>
-        aimAt(spec, ctx.toCanvas(e.clientX, e.clientY - lift), e.altKey);
+        aimAt(
+          spec,
+          ctx.toCanvas(e.clientX, e.clientY - lift),
+          e.metaKey || e.ctrlKey
+        );
       win.addEventListener(
         'pointermove',
         e => {
@@ -318,18 +324,18 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       const spec = input.tool === PLACE_TOOL ? active() : null;
       if (!spec) return false;
       pressing = true;
-      show(aimAt(spec, input.at, input.alt));
+      show(aimAt(spec, input.at, input.mod));
       return true;
     },
     move(input) {
       const spec = active();
-      if (pressing && spec) show(aimAt(spec, input.at, input.alt));
+      if (pressing && spec) show(aimAt(spec, input.at, input.mod));
     },
     end(input) {
       const spec = active();
       if (!pressing || !spec) return;
       pressing = false;
-      const a = aimAt(spec, input.at, input.alt);
+      const a = aimAt(spec, input.at, input.mod);
       show(null);
       if (!input.shift) {
         armed = null;
@@ -349,15 +355,15 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         if (aim && !drag) show(null);
         return;
       }
-      show(at ? aimAt(spec, at, alt) : null);
+      show(at ? aimAt(spec, at, exact) : null);
     },
     key(e, down) {
       if (drag || !active()) return false;
-      if (e.key === 'Alt') {
+      if (e.key === 'Meta' || e.key === 'Control') {
         // Snapping off or on again where the ghost is.
-        alt = down;
+        exact = down;
         const spec = active();
-        if (spec && last && !pressing) show(aimAt(spec, last, alt));
+        if (spec && last && !pressing) show(aimAt(spec, last, exact));
         return false;
       }
       if (!down || e.key !== 'Escape') return false;
@@ -366,7 +372,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       return true;
     },
     blur() {
-      alt = false;
+      exact = false;
     },
     cursor(target) {
       return active() && (target !== null || pressing || drag)

@@ -2,6 +2,9 @@
 // browser's own clipboard events on the element. Those arrive when the
 // element has focus and the user presses the usual keys or uses the Edit
 // menu, so no key handling and no clipboard permission is needed.
+// Shift+Mod+V pastes in place: the key is seen going down just before the
+// browser's paste event, which carries no keys of its own, and that paste
+// lands at the copied elements' own places, without the offset.
 //
 // Pasted text is untrusted: it only ever goes through `coerceDoc` (inside
 // `readElements`) or `loadMermaid`, and never into the page.
@@ -27,6 +30,10 @@ import {
 } from './fragment';
 import { addBeside, addedCounts } from './insert';
 import { type LayoutContext, mermaidKind } from './mermaid';
+
+/** How long after Shift+Mod+V goes down its paste event may come and
+ *  still be in place, in milliseconds: browsers fire it at once. */
+const IN_PLACE_MS = 1000;
 
 /** What only an editing session knows. Everything is optional: without a
  *  session, pastes land stepped away from where they were copied. */
@@ -127,6 +134,9 @@ export function attachClipboard(
   /** The last text pasted, how many times in a row, and at which point. */
   let last: { text: string; times: number; at: Point | null } | null = null;
   let pointer: [number, number] | null = null;
+  /** When Shift+Mod+V last went down: the paste that follows it at once
+   *  is in place. */
+  let inPlaceAt = Number.NEGATIVE_INFINITY;
   let detached = false;
 
   const report = (r: Omit<ClipboardResult, 'message'>) =>
@@ -237,6 +247,13 @@ export function attachClipboard(
         );
         return;
       }
+      if (performance.now() - inPlaceAt < IN_PLACE_MS) {
+        // In place: where the copied elements were.
+        inPlaceAt = Number.NEGATIVE_INFINITY;
+        last = null;
+        add(elements, { x: 0, y: 0 }, source, notes);
+        return;
+      }
       const at = pointer && context.toCanvas?.(...pointer);
       const same = last?.text === text ? last : null;
       // At the pointer, a paste that has not moved steps away from the last;
@@ -288,6 +305,19 @@ export function attachClipboard(
     ['copy', e => write(e as ClipboardEvent, 'copy')],
     ['cut', e => write(e as ClipboardEvent, 'cut')],
     ['paste', e => onPaste(e as ClipboardEvent)],
+    [
+      'keydown',
+      e => {
+        const k = e as KeyboardEvent;
+        inPlaceAt =
+          k.shiftKey &&
+          (k.metaKey || k.ctrlKey) &&
+          !k.altKey &&
+          (k.code === 'KeyV' || k.key.toLowerCase() === 'v')
+            ? performance.now()
+            : Number.NEGATIVE_INFINITY;
+      },
+    ],
     [
       'pointermove',
       e => {

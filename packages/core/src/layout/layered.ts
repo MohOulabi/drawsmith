@@ -5,9 +5,11 @@
    loads ELK itself, so a page that draws documents with positions, or
    only sequence diagrams, mind maps and trees, never loads it. */
 
-import type { Geometry, Size, Sizes } from '../geometry/types';
+import type { Geometry, NodeBox, Size, Sizes } from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
 import { outlinesFor } from '../routing/clip-ends';
+import { fixedEnd } from '../routing/end-point';
+import { DEFAULT_STROKE, headsOf, headWidth, isSide } from '../routing/ends';
 import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
 import type { ShapeRegistry } from '../shapes/registry';
@@ -74,7 +76,24 @@ export async function layoutLayered(
         p.labels.get(edge.id),
         nodes,
         outlineOf
-      )
+      ),
+    (edge, end, box, outline) =>
+      fixedEnd(
+        shapes,
+        nodeById.get(end === 'from' ? edge.from : edge.to),
+        box,
+        end === 'from' ? edge.fromPort : edge.toPort,
+        end === 'from' ? edge.fromAt : edge.toAt,
+        outline
+      ),
+    (edge, end) => {
+      const port = end === 'from' ? edge.fromPort : edge.toPort;
+      const at = end === 'from' ? edge.fromAt : edge.toAt;
+      if (!isSide(port) || at !== undefined) return undefined;
+      if (!nodeById.has(end === 'from' ? edge.from : edge.to)) return undefined;
+      const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
+      return { side: port, width: headWidth(headsOf(edge)[end], stroke) ?? 0 };
+    }
   );
   const mode = o.routes ?? 'auto';
   let byRouter: Geometry | undefined;
@@ -118,8 +137,14 @@ export async function layoutLayered(
         byRouter = off;
     }
     // ELK's routes are a candidate only when every end on a group could
-    // be moved onto its fitted frame.
-    if (mode === 'auto' && !read.broken) {
+    // be moved onto its fitted frame, and when no end is fixed: ELK keeps
+    // a fixed end to its side, and its route moved onto the point is
+    // never better than the router's to it.
+    if (
+      mode === 'auto' &&
+      !read.broken &&
+      !hasFixedEnd(read.nodes, p, shapes)
+    ) {
       // ELK's routes were drawn for its own frames: they are kept off the
       // borders of the fitted ones, as the router's are.
       routing.keepOffFrames(doc, read, read.ends, shapes);
@@ -132,6 +157,34 @@ export async function layoutLayered(
   }
   const geometry = routes === 'router' ? (byRouter as Geometry) : finish(read);
   return { ok: true, method: 'layered', geometry, notes, routes };
+}
+
+/** Whether an edge drawn has an end fixed at a point of its node. */
+function hasFixedEnd(
+  nodes: readonly NodeBox[],
+  p: Prepared,
+  shapes: ShapeRegistry
+): boolean {
+  const boxes = new Map(nodes.map(n => [n.id, n]));
+  const byId = new Map(p.nodes.map(n => [n.id, n]));
+  return p.edges.some(
+    e =>
+      !e.hidden &&
+      (['from', 'to'] as const).some(end => {
+        const id = end === 'from' ? e.from : e.to;
+        const box = boxes.get(id);
+        return (
+          box !== undefined &&
+          fixedEnd(
+            shapes,
+            byId.get(id),
+            box,
+            end === 'from' ? e.fromPort : e.toPort,
+            end === 'from' ? e.fromAt : e.toAt
+          ) !== undefined
+        );
+      })
+  );
 }
 
 /** Places the middle labels of ELK's routes, which ELK placed beside its

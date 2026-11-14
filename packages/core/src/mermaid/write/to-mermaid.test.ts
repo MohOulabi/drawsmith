@@ -63,6 +63,55 @@ describe('the type written', () => {
     );
     expect(loose.type).toBe('flowchart');
     expect(codes(loose)[0]).toBe('written-as');
+    // Sides are kept as architecture writes them; places on them are not.
+    const placed = toMermaid(
+      doc({
+        kind: 'network',
+        nodes,
+        edges: [
+          {
+            id: 'link:0',
+            from: 'a',
+            to: 'b',
+            fromPort: 'right',
+            fromAt: 0.25,
+            toPort: 'left',
+            labelAt: 0.5,
+          },
+        ],
+      })
+    );
+    expect(placed.text).toBe(sided.text);
+    expect(placed.warnings.map(x => x.message)).toEqual([
+      expect.stringContaining('A place on a side'),
+      expect.stringContaining("A label's place"),
+    ]);
+  });
+
+  it('warns of places on sides and of label places in a flowchart', () => {
+    const w = toMermaid(
+      doc({
+        nodes: [{ id: 'a' }, { id: 'b' }],
+        edges: [
+          {
+            id: 'e',
+            from: 'a',
+            to: 'b',
+            fromPort: 'bottom',
+            fromAt: 0.2,
+            toPort: 'top',
+            toAt: 0.8,
+            labelAt: 0.3,
+            labelOffset: 6,
+          },
+        ],
+      })
+    );
+    expect(w.warnings.map(x => x.message)).toEqual([
+      expect.stringContaining('A port'),
+      expect.stringContaining('A place on a side'),
+      expect.stringContaining("A label's place"),
+    ]);
   });
 
   it('writes the type asked for', () => {

@@ -2,7 +2,7 @@
 
 A headless diagram engine for React that AI can write and people can edit.
 
-**Pre-release.** Nothing is published to npm yet, and the document format and APIs may still change.
+**Pre-release.** Nothing is published to npm yet, and the document format and APIs may still change. What a program can rely on from 1.0, and what it cannot, is in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## What works today
 

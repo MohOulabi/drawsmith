@@ -934,9 +934,10 @@ function LineSection(): React.JSX.Element | null {
   );
 }
 
-/** A group's or a frame's own fields: whether it is drawn as a frame,
- *  as one switch and one undo step, with what that means in one line,
- *  and for a frame whether it is collapsed. */
+/** A group's or a frame's own fields: whether it is a group (not drawn)
+ *  or a frame (drawn), as a choice of two, each with what it means in one
+ *  line and the chosen one marked, one undo step to change; and for a
+ *  frame whether it is collapsed. */
 function GroupSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
@@ -946,27 +947,58 @@ function GroupSection({ id }: { id: Id }): React.JSX.Element | null {
     if (found.el.frame === false) return 'group';
     return found.el.collapsed === true ? 'collapsed' : 'frame';
   });
-  const note = React.useId();
+  const label = React.useId();
   if (kind === undefined) return null;
   const frame = kind !== 'group';
+  const choices = [
+    { value: 'group', name: words.group, note: words.groupNote },
+    { value: 'frame', name: words.frame, note: words.frameNote },
+  ] as const;
   return (
     <InspectorSection
       title={frame ? words.frame : words.group}
       data-section='frame'
       data-kind={frame ? 'frame' : 'group'}
     >
-      <Toggle
+      <div
+        data-slot='inspector-field'
         data-field='frame'
-        pressed={frame}
-        aria-describedby={note}
-        onPressedChange={on => run(setFrame, { ids: [id], frame: on })}
-        className='h-8 w-fit justify-start border-rule-strong edge-line px-2'
+        className='grid gap-1'
       >
-        {words.drawAsFrame}
-      </Toggle>
-      <p id={note} className='text-meta text-ink-soft'>
-        {frame ? words.frameNote : words.groupNote}
-      </p>
+        <span id={label} className='text-meta leading-snug text-ink-soft'>
+          {words.groupOrFrame}
+        </span>
+        <ToggleGroup
+          type='single'
+          aria-labelledby={label}
+          data-slot='group-or-frame'
+          value={frame ? 'frame' : 'group'}
+          onValueChange={next => {
+            if (next === 'frame' || next === 'group')
+              if ((next === 'frame') !== frame)
+                run(setFrame, { ids: [id], frame: next === 'frame' });
+          }}
+          className='grid w-full grid-cols-2'
+        >
+          {choices.map(c => (
+            <ToggleGroupItem
+              key={c.value}
+              value={c.value}
+              data-value={c.value}
+              aria-describedby={`${label}-${c.value}`}
+              className='h-auto flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-start'
+            >
+              <span className='text-body font-medium'>{c.name}</span>
+              <span
+                id={`${label}-${c.value}`}
+                className='text-meta leading-snug text-ink-soft in-data-[state=on]:text-current'
+              >
+                {c.note}
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
       {frame ? (
         <Toggle
           data-field='collapsed'

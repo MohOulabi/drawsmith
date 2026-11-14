@@ -6,6 +6,13 @@ export type {
   Shortcut,
   ShortcutLookup,
 } from './context';
+export {
+  type ElementMatch,
+  findElements,
+  type MatchField,
+  type TextMatch,
+  useFindElements,
+} from './find-elements';
 export { type ActionValue, useAction, useKeyAction } from './use-action';
 export { useBox, useBoxes } from './use-box';
 export { type ClipboardValue, useClipboard } from './use-clipboard';

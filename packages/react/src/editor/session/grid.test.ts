@@ -57,7 +57,7 @@ describe('the grid', () => {
     s.drag(editor, c, { x: c.x + 243, y: c.y + 157 });
     expect(at(store, 'a')).toMatchObject({ x: 240, y: 160 });
     await undo(store, editor);
-    s.drag(editor, c, { x: c.x + 243, y: c.y + 157 }, { alt: true });
+    s.drag(editor, c, { x: c.x + 243, y: c.y + 157 }, { mod: true });
     expect(at(store, 'a')).toMatchObject({ x: 243, y: 157 });
   });
 

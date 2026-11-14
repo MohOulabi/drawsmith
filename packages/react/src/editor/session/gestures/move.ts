@@ -2,9 +2,23 @@
 // when it was selected already), and once the pointer has gone a few
 // pixels the selection moves with it, by whole units, as one undo step.
 // While it moves, the moving set snaps into line and into even spacing
-// with the boxes that stay still, and the guides that hold are drawn;
-// Alt (Option) held turns snapping off. What moves is drawn above
-// everything else until it is let go.
+// with the boxes that stay still, and the guides that hold are drawn.
+// What moves is drawn above everything else until it is let go.
+//
+// The modifiers, each read again as the pointer moves and as it is
+// pressed or let go: Shift keeps the drag to one axis, the one the
+// pointer has gone further along since the press, with the guides along
+// it; Cmd (Ctrl elsewhere) puts things exactly where the pointer takes
+// them, with no snapping, no grid and no change of frame; Alt drags
+// copies and leaves the originals where they are. The copies are made on
+// the first frame Alt is seen, as `duplicate` with no offset would make
+// them, inside the drag's one undo step, and the picture is drawn again
+// with them before they move, so what is shown is always what the
+// document holds; letting go of Alt takes them back and moves the
+// originals instead, and Escape takes back the whole drag. Only what a
+// drag moves is copied: a locked node, and a frame holding one, are not.
+// A backdrop's copy is a backdrop, a member's copy is in its frame or
+// undrawn group, and a frame's copy holds copies of its members.
 //
 // Frames take what is dropped on them. The frame under the pointer (the
 // innermost drawn frame that is not moving) is outlined while the drag is
@@ -21,7 +35,12 @@
 // that group.
 //
 // A press on a locked node is not a move: it is left to the selection
-// rectangle, which selects the node on a click.
+// rectangle, which selects the node on a click. A press on a line only
+// selects it: a drag from a line's body moves nothing.
+//
+// Alt and a click on a selected element under the pointer selects the
+// element under it in paint order, going round to the top after the
+// lowest (a frame's body counting below what it holds).
 //
 // A double click enters the group a click selects, and expands a
 // collapsed frame.
@@ -29,6 +48,7 @@
 import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
 import {
   ancestors,
+  duplicate,
   lookup,
   moveBy,
   setCollapsed,
@@ -109,6 +129,12 @@ interface Drag {
   seated: Map<Id, Id | undefined>;
 }
 
+/** A drag whose copies are made, waiting for the picture to be drawn
+ *  with them. */
+interface Copying {
+  edit: LiveEdit;
+}
+
 function contains(r: Rect, p: Point, pad = 0): boolean {
   return (
     p.x >= r.x - pad &&
@@ -140,10 +166,23 @@ export const createMove: GestureFactory = ctx => {
   let dead = false;
   /** The press only selects: the policy keeps things from moving. */
   let still = false;
-  /** Alt held: no snapping. */
+  /** Alt held: the drag moves copies. */
   let alt = false;
-  /** Cmd (Ctrl) held: no change of frame. */
+  /** Cmd (Ctrl) held: exactly where the pointer goes, with no snapping,
+   *  no grid and no change of frame. */
   let mod = false;
+  /** Shift held: along one axis. */
+  let shift = false;
+  /** Copies made, waiting to be drawn. */
+  let copying: Copying | null = null;
+  /** With Alt, what a click selects instead: the element beneath the
+   *  selected one under the pointer. */
+  let beneath: Id | null = null;
+  /** The pointer, for a drag started again when Alt changes. */
+  let lastAt: Point = { x: 0, y: 0 };
+  /** The selection the copies were made from, given back when they are
+   *  taken back. */
+  let copiedFrom: readonly Id[] | null = null;
   let guides: readonly SnapGuide[] = NO_GUIDES;
   /** The frame a drop would go into, drawn while the drag is over it. */
   let drop: DropOutline | null = null;
@@ -208,6 +247,72 @@ export const createMove: GestureFactory = ctx => {
     };
   }
 
+  /** Starts the drag in `edit`: with Alt, by making the copies first. */
+  function begin(edit: LiveEdit): void {
+    const st = ctx.store.getState();
+    const ids = alt ? movingUnits(st.doc, st.selection) : [];
+    if (ids.length === 0) {
+      drag = start(edit);
+      return;
+    }
+    copiedFrom = st.selection;
+    edit.run(duplicate, { ids, offset: { x: 0, y: 0 } });
+    if (ctx.store.getState().doc === st.doc) {
+      copiedFrom = null;
+      drag = start(edit);
+      return;
+    }
+    copying = { edit };
+    ctx.redraw();
+    ctx.schedule();
+  }
+
+  /** Alt was pressed or let go during the drag: everything so far is
+   *  taken back and the drag starts again, moving copies or originals. */
+  function restart(): void {
+    const edit = drag?.edit ?? copying?.edit;
+    if (drag) ctx.picture()?.lift(null);
+    drag = null;
+    copying = null;
+    guides = NO_GUIDES;
+    drop = null;
+    edit?.cancel();
+    giveBack();
+    const next = ctx.edit();
+    if (!next) {
+      dead = true;
+      return;
+    }
+    begin(next);
+    if (drag) {
+      (drag as Drag).pending = lastAt;
+      (drag as Drag).last = lastAt;
+      ctx.schedule();
+    }
+  }
+
+  /** Once copies are taken back, the originals are selected again, as
+   *  they were before the copies were made. */
+  function giveBack(): void {
+    const sel = copiedFrom;
+    copiedFrom = null;
+    if (sel && ctx.store.getState().selection.join('\n') !== sel.join('\n'))
+      ctx.select({ type: 'set', ids: [...sel] });
+  }
+
+  /** With a selected element under `at`, the one a click with Alt selects:
+   *  the next under it in paint order, going round. Null when nothing
+   *  selected is under the pointer. */
+  function beneathAt(at: Point): Id | null {
+    const st = ctx.store.getState();
+    const stack = ctx.stackAt(at);
+    if (stack.length < 2) return null;
+    const sel = new Set(st.selection);
+    const i = stack.findIndex(id => sel.has(id));
+    if (i < 0) return null;
+    return stack[(i + 1) % stack.length] as Id;
+  }
+
   /** Where each unit sits for now: its innermost frame that its centre
    *  has not left, when that is not its own frame. */
   function seats(d: Drag): Map<Id, Id | undefined> {
@@ -249,12 +354,21 @@ export const createMove: GestureFactory = ctx => {
     d.pending = null;
     let dx = p.x - d.origin.x;
     let dy = p.y - d.origin.y;
+    /** With Shift, the one axis the drag keeps to. */
+    const axis = !shift ? null : Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    if (axis === 'x') dy = 0;
+    if (axis === 'y') dx = 0;
     let next = NO_GUIDES;
-    if (d.snap && !alt) {
+    if (d.snap && !mod) {
       const r = d.snap.move(d.boxes, dx, dy, { zoom: ctx.zoom() });
-      dx = r.dx;
-      dy = r.dy;
-      if (r.guides.length > 0) next = shownGuides(r.guides, r, p);
+      dx = axis === 'y' ? 0 : r.dx;
+      dy = axis === 'x' ? 0 : r.dy;
+      const kept = axis ? r.guides.filter(g => g.axis === axis) : r.guides;
+      const kinds = {
+        x: axis === 'y' ? null : r.x,
+        y: axis === 'x' ? null : r.y,
+      };
+      if (kept.length > 0) next = shownGuides(kept, kinds, p);
     }
     // Whole units, so positions that were whole stay whole; a line a
     // snap found half a unit away is drawn where it is.
@@ -313,6 +427,31 @@ export const createMove: GestureFactory = ctx => {
       if (!found) return false;
       // A locked node does not move: the press draws a rectangle instead.
       if (found.kind === 'node' && found.el.locked) return false;
+      origin = input.at;
+      lastAt = input.at;
+      drag = null;
+      copying = null;
+      copiedFrom = null;
+      dead = false;
+      alt = input.alt;
+      mod = input.mod;
+      shift = input.shift;
+      guides = NO_GUIDES;
+      drop = null;
+      beneath = alt && !input.shift ? beneathAt(input.at) : null;
+      still = !ctx.allows('move') || found.kind === 'edge';
+      if (beneath !== null) {
+        // A selected element is under the pointer: a click selects what
+        // is beneath it, and a drag copies the selection.
+        press = {
+          on: 'element',
+          unit: beneath,
+          wasSelected: true,
+          shift: false,
+        };
+        hit = t.hit.id;
+        return true;
+      }
       const down = pressDown(
         st.doc,
         st.selection,
@@ -322,20 +461,24 @@ export const createMove: GestureFactory = ctx => {
       );
       press = down.press;
       hit = t.hit.id;
-      origin = input.at;
-      drag = null;
-      dead = false;
-      alt = input.alt;
-      mod = input.mod;
-      guides = NO_GUIDES;
-      drop = null;
-      still = !ctx.allows('move');
       ctx.select(down.change);
       return true;
     },
     move(input) {
       if (dead) return;
-      if (!drag) {
+      lastAt = input.at;
+      const changed = drag !== null || copying !== null;
+      if (changed && input.alt !== alt) {
+        alt = input.alt;
+        mod = input.mod;
+        shift = input.shift;
+        restart();
+        return;
+      }
+      alt = input.alt;
+      mod = input.mod;
+      shift = input.shift;
+      if (!drag && !copying) {
         // The policy keeps things from moving: the press only selects.
         if (still) return;
         const edit = ctx.edit();
@@ -343,21 +486,44 @@ export const createMove: GestureFactory = ctx => {
           dead = true;
           return;
         }
-        drag = start(edit);
+        begin(edit);
       }
-      alt = input.alt;
-      mod = input.mod;
+      if (!drag) return;
       drag.pending = input.at;
       drag.last = input.at;
       ctx.schedule();
     },
     frame() {
+      if (copying) {
+        // The copies move once the picture is drawn with them.
+        const c = copying;
+        if (!c.edit.open) {
+          copying = null;
+          return;
+        }
+        if (ctx.picture()?.doc !== ctx.store.getState().doc) {
+          ctx.schedule();
+          return;
+        }
+        copying = null;
+        drag = start(c.edit);
+        drag.pending = lastAt;
+        drag.last = lastAt;
+      }
       if (drag?.pending) apply(drag);
     },
     end(_input, moved) {
       const d = drag;
       drag = null;
       if (dead) return;
+      if (copying) {
+        // Let go before the copies were drawn: they stay where they were
+        // made, on the originals, as the undo step's whole change.
+        const c = copying;
+        copying = null;
+        c.edit.commit();
+        return;
+      }
       if (d) {
         if (d.pending) apply(d);
         guides = NO_GUIDES;
@@ -365,6 +531,11 @@ export const createMove: GestureFactory = ctx => {
         settle(d);
         drop = null;
         d.edit.commit();
+        return;
+      }
+      if (!moved && beneath !== null) {
+        ctx.select({ type: 'unit', id: beneath, toggle: false });
+        beneath = null;
         return;
       }
       if (!moved && press) ctx.select(pressClick(press, hit));
@@ -386,23 +557,38 @@ export const createMove: GestureFactory = ctx => {
     },
     cancel() {
       const d = drag;
+      const c = copying;
       drag = null;
+      copying = null;
       dead = true;
       guides = NO_GUIDES;
       drop = null;
+      beneath = null;
       d?.edit.cancel();
+      c?.edit.cancel();
+      giveBack();
     },
     key(e, down) {
-      if (!drag) return false;
+      if (!drag && !copying) return false;
       const isMod = e.key === 'Meta' || e.key === 'Control';
-      if (e.key !== 'Alt' && !isMod) return false;
-      // Alt, Cmd or Ctrl pressed or let go without the pointer moving:
-      // snap again, and aim again, from where the pointer is.
+      if (e.key !== 'Alt' && e.key !== 'Shift' && !isMod) return false;
+      // A modifier pressed or let go without the pointer moving: snap
+      // again, and aim again, from where the pointer is; Alt starts the
+      // drag again with copies or without them.
       e.preventDefault();
+      if (e.key === 'Alt') {
+        if (alt !== down) {
+          alt = down;
+          restart();
+        }
+        return true;
+      }
       if (isMod) mod = down;
-      else alt = down;
-      drag.pending = drag.last;
-      ctx.schedule();
+      else shift = down;
+      if (drag) {
+        drag.pending = drag.last;
+        ctx.schedule();
+      }
       return true;
     },
     overlay: () => {

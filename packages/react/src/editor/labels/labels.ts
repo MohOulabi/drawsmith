@@ -40,6 +40,7 @@ export type BuiltinCommandName =
   | 'frameSelection'
   | 'group'
   | 'insertTemplate'
+  | 'matchSize'
   | 'moveBy'
   | 'moveGroup'
   | 'reorderByOne'
@@ -53,6 +54,8 @@ export type BuiltinCommandName =
   | 'renameGroup'
   | 'reorderElement'
   | 'resize'
+  | 'resizeBy'
+  | 'reverseEdge'
   | 'sendBackward'
   | 'sendToBack'
   | 'setBackdrop'
@@ -107,6 +110,9 @@ export type SessionKeyActionName =
   | 'copyStyle'
   | 'pasteStyle'
   | 'selectContents'
+  | 'fitSelection'
+  | 'selectNodes'
+  | 'selectEdges'
   | WalkActionName;
 
 /** The actions that move the selection from element to element. */
@@ -198,6 +204,10 @@ export interface Labels {
    *  nodes without a group covering what it does not hold, so nothing
    *  changed. */
   readonly autoLayoutLocked: string;
+  /** Said when a group is turned into a frame (`frame` true) or a frame
+   *  into a group that is not drawn, so a person whose container stops
+   *  being drawn hears why. */
+  frameChanged(frame: boolean): string;
   /** The label of the undo step each built-in command makes, which a
    *  history list shows. The gestures make the steps of the commands they
    *  run: a drag `moveBy`, a resize `resize`, typing `relabel`, a bend
@@ -335,6 +345,7 @@ export const DEFAULT_LABELS: Labels = {
     frameSelection: 'Frame selection',
     group: 'Group',
     insertTemplate: 'Insert template',
+    matchSize: 'Match size',
     moveBy: 'Move',
     moveGroup: 'Move to group',
     reorderByOne: 'Reorder by one place',
@@ -348,6 +359,8 @@ export const DEFAULT_LABELS: Labels = {
     renameGroup: 'Rename group',
     reorderElement: 'Reorder element',
     resize: 'Resize',
+    resizeBy: 'Grow or shrink',
+    reverseEdge: 'Reverse line',
     sendBackward: 'Send backward',
     sendToBack: 'Send to back',
     setBackdrop: 'Send behind lines or bring in front',
@@ -380,6 +393,9 @@ export const DEFAULT_LABELS: Labels = {
     copyStyle: 'Copy style',
     pasteStyle: 'Paste style',
     selectContents: 'Select contents',
+    fitSelection: 'Zoom to selection',
+    selectNodes: 'Select only nodes',
+    selectEdges: 'Select only lines',
     selectNext: 'Select next',
     selectPrevious: 'Select previous',
     extendNext: 'Add next to selection',
@@ -402,6 +418,8 @@ export const DEFAULT_LABELS: Labels = {
   autoLayoutNoRoom: 'No room to lay the selection out here.',
   autoLayoutLocked:
     'No room to lay the diagram out round its locked nodes without one group covering another.',
+  frameChanged: frame =>
+    frame ? 'Now a frame' : 'Now a group: nothing is drawn round it',
   steps: {
     addNode: w => `Added ${or(w.name, 'a node')}`,
     addRow: w => `Added a row to ${or(w.name, 'a box')}`,
@@ -428,13 +446,17 @@ export const DEFAULT_LABELS: Labels = {
     frameSelection: w => (w.count > 1 ? `Framed ${els(w)}` : 'Added a frame'),
     group: w => (w.count > 1 ? `Grouped ${els(w)}` : 'Made a group'),
     insertTemplate: () => 'Inserted a template',
+    matchSize: w => `Matched the size of ${els(w)}`,
     moveBy: w => `Moved ${els(w)}`,
     moveGroup: w => `Moved ${els(w)} in the list`,
     reorderByOne: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
     moveWaypoint: () => 'Moved a bend',
     paste: w => `Pasted ${els(w)}`,
     patch: w => `Changed ${els(w)}`,
-    reconnect: w => `Reconnected ${or(w.name, 'a line')}`,
+    reconnect: w =>
+      w.value === 'along'
+        ? `Moved an end of ${or(w.name, 'a line')} along its side`
+        : `Reconnected ${or(w.name, 'a line')}`,
     relabel: w => (w.value ? `Renamed ${w.value}` : `Cleared ${els(w)}`),
     removeRow: w => `Removed a row from ${or(w.name, 'a box')}`,
     removeWaypoint: () => 'Removed a bend',
@@ -442,6 +464,8 @@ export const DEFAULT_LABELS: Labels = {
       w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
     reorderElement: w => `Reordered ${els(w)}`,
     resize: w => `Resized ${els(w)}`,
+    resizeBy: w => `Resized ${els(w)}`,
+    reverseEdge: w => `Reversed ${els(w)}`,
     sendBackward: w =>
       w.value === true
         ? `Sent ${els(w)} behind the lines`

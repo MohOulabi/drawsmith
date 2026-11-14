@@ -3,8 +3,10 @@
 // `resize` command once a frame inside one live edit, so the label is
 // measured again at the new width, the edges re-route and the frames
 // round it refit as it goes, and the whole drag is one undo step that
-// Escape takes back. The moving edges snap as a move does (Alt turns it
-// off); Shift keeps the proportions. A node never becomes smaller than
+// Escape takes back. The moving edges snap as a move does (Cmd, Ctrl
+// elsewhere, turns it off, the grid too); Shift keeps the proportions,
+// and Alt sizes from the centre, the opposite edges moving as far the
+// other way, as in Figma, with no snapping. A node never becomes smaller than
 // its label needs at its width, nor than its shape's minimum; a frame
 // never smaller than its title or the members it holds.
 
@@ -147,6 +149,19 @@ interface Limits {
   holds?: Rect;
 }
 
+/** The least box a node may take at about width `w`: as narrow as its
+ *  label and its shape allow, and as short as its label needs at the width
+ *  it gets. For resizing by keys, where the command takes the least sizes
+ *  from the session. */
+export function leastSize(
+  ctx: GestureContext,
+  node: DiagramNode,
+  w: number
+): { w: number; h: number } {
+  const lim = nodeLimits(ctx, node);
+  return { w: lim.w, h: lim.h(Math.max(lim.w, w)) };
+}
+
 function nodeLimits(ctx: GestureContext, node: DiagramNode): Limits {
   const { w: _w, h: _h, ...free } = node;
   const label = node.label ?? '';
@@ -213,8 +228,11 @@ interface Run {
 export const createResize: GestureFactory = ctx => {
   let run: Run | null = null;
   let dead = false;
+  /** Alt held: from the centre. */
   let alt = false;
   let shift = false;
+  /** Cmd (Ctrl) held: no snapping and no grid. */
+  let mod = false;
   let guides: readonly SnapGuide[] = NO_GUIDES;
 
   /** What the handles are drawn round: none while the policy keeps
@@ -258,7 +276,7 @@ export const createResize: GestureFactory = ctx => {
     let snapped: { box: Rect; x: string | null; y: string | null } | null =
       null;
     let found: SnapGuide[] = [];
-    if (r.snap && !alt && !shift) {
+    if (r.snap && !mod && !alt && !shift) {
       const s = r.snap.resize(b, r.handle, dx, dy, { zoom: ctx.zoom() });
       snapped = s;
       found = s.guides.length > 0 ? shownGuides(s.guides, s, p) : [];
@@ -271,6 +289,13 @@ export const createResize: GestureFactory = ctx => {
       if (sx > 0) rr += dx;
       if (sy < 0) t += dy;
       if (sy > 0) bb += dy;
+      // From the centre: the opposite edge moves as far the other way.
+      if (alt) {
+        if (sx < 0) rr -= dx;
+        if (sx > 0) l -= dx;
+        if (sy < 0) bb -= dy;
+        if (sy > 0) t -= dy;
+      }
     }
     let w = Math.max(1, rr - l);
     let h = Math.max(1, bb - t);
@@ -305,12 +330,15 @@ export const createResize: GestureFactory = ctx => {
     h = Math.max(Math.ceil(lim.h(w) - 1e-9), Math.round(h));
     // The edges that hold stay; an axis no handle moves stays put unless
     // Shift grows it about its middle.
-    const place = (s: number, start: number, end: number, size: number) =>
-      s < 0
+    const place = (side: number, start: number, end: number, size: number) => {
+      // From the centre, a side the handle moves grows about the middle.
+      const s = alt ? 0 : side;
+      return s < 0
         ? Math.round(end) - size
         : s > 0
           ? Math.round(start)
           : Math.round((start + end) / 2 - size / 2);
+    };
     let x = sx === 0 && !shift ? Math.round(b.x) : place(sx, b.x, b.x + b.w, w);
     let y = sy === 0 && !shift ? Math.round(b.y) : place(sy, b.y, b.y + b.h, h);
     if (sx === 0 && !shift) w = Math.max(w, Math.round(b.w));
@@ -402,6 +430,7 @@ export const createResize: GestureFactory = ctx => {
       dead = false;
       alt = input.alt;
       shift = input.shift;
+      mod = input.mod;
       guides = NO_GUIDES;
       return true;
     },
@@ -414,6 +443,7 @@ export const createResize: GestureFactory = ctx => {
       }
       alt = input.alt;
       shift = input.shift;
+      mod = input.mod;
       r.pending = input.at;
       r.last = input.at;
       ctx.schedule();
@@ -438,9 +468,12 @@ export const createResize: GestureFactory = ctx => {
     },
     key(e, down) {
       const r = run;
-      if (!r?.edit || (e.key !== 'Alt' && e.key !== 'Shift')) return false;
+      const isMod = e.key === 'Meta' || e.key === 'Control';
+      if (!r?.edit || (e.key !== 'Alt' && e.key !== 'Shift' && !isMod))
+        return false;
       e.preventDefault();
       if (e.key === 'Alt') alt = down;
+      else if (isMod) mod = down;
       else shift = down;
       r.pending = r.last;
       ctx.schedule();

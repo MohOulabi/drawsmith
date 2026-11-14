@@ -15,6 +15,7 @@ import {
   useKeymap,
   useLabels,
   usePlace,
+  useViewport,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
@@ -24,10 +25,17 @@ import {
 } from '@/components/editor/command-palette';
 import { EditorContextMenu } from '@/components/editor/context-menu';
 import { EditorToolbar } from '@/components/editor/document-bar';
+import { FIT_ACTION } from '@/components/editor/drawio-bindings';
 import {
   ExportDialog,
   type ExportDialogProps,
 } from '@/components/editor/export-dialog';
+import {
+  FIND_ACTION,
+  type FindField,
+  type FindHost,
+  FindHostContext,
+} from '@/components/editor/find';
 import { ImportDialog } from '@/components/editor/import-dialog';
 import {
   type EditorLabels,
@@ -222,11 +230,12 @@ function typesText(el: Element): boolean {
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]';
 
-/** Where focus goes in a region: a bar's current stop, else its first
- *  element that Tab reaches. */
+/** Where focus goes in a region: a bar's current stop or a tree (the
+ *  element list's, not the find field above it), else its first element
+ *  that Tab reaches. */
 function firstFocusable(region: Element): HTMLElement | null {
   const stop = region.querySelector<HTMLElement>(
-    '[role="toolbar"] [tabindex="0"]'
+    '[role="toolbar"] [tabindex="0"], [role="tree"][tabindex="0"]'
   );
   if (stop) return stop;
   for (const el of region.querySelectorAll<HTMLElement>(FOCUSABLE))
@@ -319,6 +328,50 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       (firstFocusable(region) ?? region).focus();
   }, [over]);
 
+  // Finding from the keyboard: Mod+F, wherever focus is in the shell,
+  // opens the lists column if it is shut and moves focus to the find field
+  // a list there offers; when that find ends, the column goes back as it
+  // was. With no field offered the key is the browser's.
+  const finders = React.useRef<FindField[]>([]);
+  const reopened = React.useRef<'collapsed' | 'over' | null>(null);
+  const [findAsked, setFindAsked] = React.useState(0);
+  const findHost = React.useMemo<FindHost>(
+    () => ({
+      offer(field) {
+        finders.current = [...finders.current, field];
+        return () => {
+          finders.current = finders.current.filter(f => f !== field);
+        };
+      },
+      ended() {
+        const how = reopened.current;
+        reopened.current = null;
+        if (how === 'collapsed') setCollapsed(was => ({ ...was, lists: true }));
+        else if (how === 'over') setOver(was => (was === 'lists' ? null : was));
+      },
+    }),
+    []
+  );
+  const startFind = (): boolean => {
+    if (finders.current.length === 0) return false;
+    if (hasLists && !listsShown) {
+      if (narrow) {
+        setOver('lists');
+        reopened.current = 'over';
+      } else {
+        setCollapsed(was => ({ ...was, lists: false }));
+        reopened.current = 'collapsed';
+      }
+    }
+    setFindAsked(n => n + 1);
+    return true;
+  };
+  // After the column above has taken focus, so the field has it last.
+  React.useEffect(() => {
+    if (findAsked > 0) finders.current[0]?.focus();
+  }, [findAsked]);
+  useKeyAction(FIND_ACTION, startFind);
+
   const toggle = (side: 'lists' | 'panels') => {
     if (narrow) setOver(was => (was === side ? null : side));
     else setCollapsed(was => ({ ...was, [side]: !was[side] }));
@@ -356,6 +409,10 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   // On the canvas the keymap binds the moves, so a host can rebind them.
   useKeyAction(NEXT_REGION_ACTION, () => move(1));
   useKeyAction(PREVIOUS_REGION_ACTION, () => move(-1));
+  // Fitting the view, for a host that binds a key to it (the draw.io
+  // list does).
+  const view = useViewport();
+  useKeyAction(FIT_ACTION, () => view.fit());
 
   // Elsewhere the same bindings are read from the keymap by hand.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -387,6 +444,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       if (typesText(target) && !/^F\d+$/.test(e.key)) return;
       e.preventDefault();
       move(name === NEXT_REGION_ACTION ? 1 : -1);
+    } else if (name === FIND_ACTION) {
+      // In a text field too: Mod+F types nothing.
+      if (startFind()) e.preventDefault();
     } else if (name === COMMAND_PALETTE_ACTION && !typesText(target)) {
       e.preventDefault();
       setPaletteOpen(true);
@@ -466,163 +526,167 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const zoom = slotOf(props.zoomControl, () => <ZoomControl />);
 
   return (
-    // Every region's keys bubble here; the regions themselves are the
-    // controls.
-    // biome-ignore lint/a11y/noStaticElementInteractions: see above
-    <div
-      ref={box}
-      data-slot='editor-frame'
-      data-narrow={narrow || undefined}
-      className='@container/editor flex size-full min-h-0 flex-col'
-      onKeyDown={onKeyDown}
-      onKeyDownCapture={e => {
-        // Escape lets go of an armed shape wherever focus is, even when a
-        // tooltip that was open took the key first.
-        if (e.key === 'Escape' && place.placing) place.cancel();
-      }}
-    >
-      {props.header}
-      {toolbar !== null ? (
-        <div
-          data-slot='editor-region'
-          data-editor-region='toolbar'
-          className='shrink-0'
-        >
-          {toolbar}
-        </div>
-      ) : null}
+    <FindHostContext.Provider value={findHost}>
+      {/* Every region's keys bubble here; the regions themselves are the
+          controls. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
       <div
-        className={cn(
-          'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
-          'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
-        )}
+        ref={box}
+        data-slot='editor-frame'
+        data-narrow={narrow || undefined}
+        className='@container/editor flex size-full min-h-0 flex-col'
+        onKeyDown={onKeyDown}
+        onKeyDownCapture={e => {
+          // Escape lets go of an armed shape wherever focus is, even when a
+          // tooltip that was open took the key first.
+          if (e.key === 'Escape' && place.placing) place.cancel();
+        }}
       >
-        {rail !== null ? (
+        {props.header}
+        {toolbar !== null ? (
           <div
             data-slot='editor-region'
-            data-editor-region='rail'
-            className='flex min-h-0 [grid-area:rail]'
+            data-editor-region='toolbar'
+            className='shrink-0'
           >
-            {rail}
+            {toolbar}
           </div>
         ) : null}
-        {hasLists ? (
-          <section
-            id={listsId}
-            data-slot='editor-region'
-            data-editor-region='lists'
-            data-state={listsShown ? 'open' : 'closed'}
-            aria-label={words.lists}
-            tabIndex={-1}
-            hidden={!listsShown}
-            data-over={(narrow && listsShown) || undefined}
-            className={cn(
-              'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
-              '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
-              rail === null && '@max-[720px]/editor:start-0'
-            )}
-          >
-            {props.lists}
-          </section>
-        ) : null}
         <div
-          data-slot='editor-region'
-          data-editor-region='canvas'
-          className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
-          onPointerDown={() => {
-            if (over) setOver(null);
-          }}
+          className={cn(
+            'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
+            'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
+          )}
         >
-          <Canvas
-            ref={props.ref}
-            // The canvas sits on the page's ground, as paper on a desk; the
-            // diagram's own surfaces stay raised. The drawing's ground is
-            // set to it, not painted over it, so what the engine draws in
-            // the ground's colour (the backing of a line's label, of a frame
-            // title) matches what is around it, with the grid on or off.
-            className='size-full'
-            style={CANVAS_GROUND}
-            {...(props.icons ? { icons: props.icons } : {})}
-            {...(props.onViewportChange
-              ? { onViewportChange: props.onViewportChange }
-              : {})}
-            {...(props.onClipboard ? { onClipboard: props.onClipboard } : {})}
-            {...(props.renderNode ? { renderNode: props.renderNode } : {})}
-            {...(props.renderEdgeLabel
-              ? { renderEdgeLabel: props.renderEdgeLabel }
-              : {})}
-            {...(props.renderEndLabel
-              ? { renderEndLabel: props.renderEndLabel }
-              : {})}
-            {...(props.renderFrameTitle
-              ? { renderFrameTitle: props.renderFrameTitle }
-              : {})}
-            {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
-          />
-          {zoom !== null ? (
+          {rail !== null ? (
             <div
-              data-slot='editor-corner'
-              data-corner='zoom'
-              className='absolute start-4 bottom-4 z-10'
+              data-slot='editor-region'
+              data-editor-region='rail'
+              className='flex min-h-0 [grid-area:rail]'
             >
-              {zoom}
+              {rail}
             </div>
           ) : null}
-          {props.minimap ? (
-            <div
-              data-slot='editor-corner'
-              data-corner='minimap'
-              className='absolute end-4 bottom-4 z-10'
-            >
-              {props.minimap}
-            </div>
-          ) : null}
-          {textShown ? (
+          {hasLists ? (
             <section
-              data-slot='editor-text-view'
-              aria-label={labels.canvas}
-              className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
+              id={listsId}
+              data-slot='editor-region'
+              data-editor-region='lists'
+              data-state={listsShown ? 'open' : 'closed'}
+              aria-label={words.lists}
+              tabIndex={-1}
+              hidden={!listsShown}
+              data-over={(narrow && listsShown) || undefined}
+              className={cn(
+                'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
+                '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
+                rail === null && '@max-[720px]/editor:start-0'
+              )}
             >
-              {props.textView}
+              {props.lists}
+            </section>
+          ) : null}
+          <div
+            data-slot='editor-region'
+            data-editor-region='canvas'
+            className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
+            onPointerDown={() => {
+              if (over) setOver(null);
+            }}
+          >
+            <Canvas
+              ref={props.ref}
+              // The canvas sits on the page's ground, as paper on a desk; the
+              // diagram's own surfaces stay raised. The drawing's ground is
+              // set to it, not painted over it, so what the engine draws in
+              // the ground's colour (the backing of a line's label, of a frame
+              // title) matches what is around it, with the grid on or off.
+              className='size-full'
+              style={CANVAS_GROUND}
+              {...(props.icons ? { icons: props.icons } : {})}
+              {...(props.onViewportChange
+                ? { onViewportChange: props.onViewportChange }
+                : {})}
+              {...(props.onClipboard ? { onClipboard: props.onClipboard } : {})}
+              {...(props.renderNode ? { renderNode: props.renderNode } : {})}
+              {...(props.renderEdgeLabel
+                ? { renderEdgeLabel: props.renderEdgeLabel }
+                : {})}
+              {...(props.renderEndLabel
+                ? { renderEndLabel: props.renderEndLabel }
+                : {})}
+              {...(props.renderFrameTitle
+                ? { renderFrameTitle: props.renderFrameTitle }
+                : {})}
+              {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
+            />
+            {zoom !== null ? (
+              <div
+                data-slot='editor-corner'
+                data-corner='zoom'
+                className='absolute start-4 bottom-4 z-10'
+              >
+                {zoom}
+              </div>
+            ) : null}
+            {props.minimap ? (
+              <div
+                data-slot='editor-corner'
+                data-corner='minimap'
+                className='absolute end-4 bottom-4 z-10'
+              >
+                {props.minimap}
+              </div>
+            ) : null}
+            {textShown ? (
+              <section
+                data-slot='editor-text-view'
+                aria-label={labels.canvas}
+                className='absolute inset-0 z-10 flex flex-col bg-ground-raised'
+              >
+                {props.textView}
+              </section>
+            ) : null}
+          </div>
+          {hasPanels ? (
+            <section
+              id={panelsId}
+              data-slot='editor-region'
+              data-editor-region='panels'
+              data-state={panelsShown ? 'open' : 'closed'}
+              aria-label={words.panels}
+              tabIndex={-1}
+              hidden={!panelsShown}
+              data-over={(narrow && panelsShown) || undefined}
+              className={cn(
+                'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
+                '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
+              )}
+            >
+              {props.panels}
             </section>
           ) : null}
         </div>
-        {hasPanels ? (
-          <section
-            id={panelsId}
-            data-slot='editor-region'
-            data-editor-region='panels'
-            data-state={panelsShown ? 'open' : 'closed'}
-            aria-label={words.panels}
-            tabIndex={-1}
-            hidden={!panelsShown}
-            data-over={(narrow && panelsShown) || undefined}
-            className={cn(
-              'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
-              '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
-            )}
-          >
-            {props.panels}
-          </section>
+        {slotOf(props.contextMenu, () => (
+          <EditorContextMenu />
+        ))}
+        {palette}
+        {ownExport ? (
+          <ExportDialog
+            open={exportOpen}
+            onOpenChange={setExportOpen}
+            {...(props.exporters ? { exporters: props.exporters } : {})}
+            {...(props.exportFileName
+              ? { fileName: props.exportFileName }
+              : {})}
+          />
         ) : null}
+        {ownImport ? (
+          <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+        ) : null}
+        {props.children}
       </div>
-      {slotOf(props.contextMenu, () => (
-        <EditorContextMenu />
-      ))}
-      {palette}
-      {ownExport ? (
-        <ExportDialog
-          open={exportOpen}
-          onOpenChange={setExportOpen}
-          {...(props.exporters ? { exporters: props.exporters } : {})}
-          {...(props.exportFileName ? { fileName: props.exportFileName } : {})}
-        />
-      ) : null}
-      {ownImport ? (
-        <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
-      ) : null}
-      {props.children}
-    </div>
+    </FindHostContext.Provider>
   );
 }
 
@@ -681,6 +745,11 @@ function rootPropsOf(props: EditorShellProps): EditorRootProps {
  * slot filled. The side columns collapse from their toggles, and below
  * `EDITOR_NARROW` of its own width they open over the canvas and close on
  * Escape or a press on the canvas. F6 and Shift+F6 move between regions.
+ * The `find` host action (Mod+F in the default keys) moves focus, from
+ * anywhere in the shell short of a dialog or an open menu, to the find
+ * field a list in it offers (`FindHostContext`), opening the lists
+ * column while the find lasts; with no field, or the binding removed,
+ * the key is the browser's.
  */
 export function EditorShell(props: EditorShellProps): React.JSX.Element {
   const {

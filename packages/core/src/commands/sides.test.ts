@@ -345,3 +345,127 @@ describe('over random documents', () => {
     }
   });
 });
+
+describe('a step by what overlaps', () => {
+  /* a, b and c overlap one another; d lies apart from them; x is a backdrop
+     under a. */
+  const LAID = doc({
+    nodes: [
+      { id: 'x', x: 0, y: 0, w: 200, h: 200, backdrop: true },
+      { id: 'a', x: 10, y: 10, w: 100, h: 50 },
+      { id: 'd', x: 600, y: 0, w: 100, h: 50 },
+      { id: 'b', x: 40, y: 20, w: 100, h: 50 },
+      { id: 'c', x: 60, y: 30, w: 100, h: 50 },
+    ],
+  });
+
+  it('passes the nearest element it overlaps, and nothing apart from it', () => {
+    // a passes d, which it does not overlap, and stops just after b.
+    expect(order(run(LAID, bringForward, ['a']))).toBe('x* d b a c');
+    expect(order(run(LAID, sendBackward, ['c']))).toBe('x* a d c b');
+  });
+
+  it('is at the edge with nothing overlapping that way, and crosses then', () => {
+    // a is behind everything it overlaps: one press sends it behind.
+    expect(order(run(LAID, sendBackward, ['a']))).toBe('x* a* d b c');
+    // d overlaps nothing: at the front and at the back at once.
+    expect(pure(LAID, bringForward, { ids: ['d'] }).ops).toEqual([]);
+    expect(order(run(LAID, sendBackward, ['d']))).toBe('x* a d* b c');
+  });
+
+  it('takes the boxes the view gives over the document’s', () => {
+    // Drawn over c, d is passed by c; b, drawn far off, is not.
+    const boxes = {
+      d: { x: 70, y: 40, w: 100, h: 50 },
+      b: { x: 900, y: 900, w: 100, h: 50 },
+    };
+    const r = pure(LAID, sendBackward, { ids: ['c'], boxes });
+    expect(order(r.doc)).toBe('x* a c d b');
+  });
+
+  it('steps lines among lines by the boxes of their paths', () => {
+    const lines = doc({
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [
+        { id: 'e1', from: 'a', to: 'b' },
+        { id: 'e2', from: 'a', to: 'b' },
+        { id: 'e3', from: 'b', to: 'a' },
+      ],
+    });
+    const boxes = {
+      e1: { x: 0, y: 0, w: 100, h: 10 },
+      e2: { x: 500, y: 0, w: 100, h: 10 },
+      e3: { x: 50, y: 0, w: 100, h: 10 },
+    };
+    const r = pure(lines, bringForward, { ids: ['e1'], boxes });
+    expect(r.doc.edges.map(e => e.id)).toEqual(['e2', 'e3', 'e1']);
+    expect(pure(lines, bringForward, { ids: ['e2'], boxes }).ops).toEqual([]);
+  });
+
+  /** What a reader sees: for each pair of drawn nodes that overlap, which
+   *  is painted above, and which side of the lines each node is on. */
+  function seen(d: DiagramDoc): string {
+    const box = (id: string) =>
+      d.nodes.find(n => n.id === id) as Required<
+        Pick<DiagramDoc['nodes'][number], 'x' | 'y' | 'w' | 'h'>
+      >;
+    const meets = (a: string, b: string) => {
+      const p = box(a);
+      const q = box(b);
+      return (
+        p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h
+      );
+    };
+    const rank = (id: string) => {
+      const n = d.nodes.find(m => m.id === id);
+      return (n?.backdrop ? 0 : d.nodes.length) + d.nodes.indexOf(n as never);
+    };
+    const out: string[] = [];
+    const ids = d.nodes.map(n => n.id).sort();
+    for (const n of ids)
+      out.push(`${n}${d.nodes.find(m => m.id === n)?.backdrop ? '*' : ''}`);
+    for (const a of ids)
+      for (const b of ids)
+        if (a < b && meets(a, b))
+          out.push(`${a}${rank(a) < rank(b) ? '<' : '>'}${b}`);
+    return out.join(' ');
+  }
+
+  it('a run one way and as many back give the same picture', () => {
+    const rand = mulberry32(21);
+    for (let i = 0; i < 300; i++) {
+      const n = 3 + Math.floor(rand() * 6);
+      const nodes = Array.from({ length: n }, (_, k) => ({
+        id: `n${k}`,
+        x: Math.floor(rand() * 300),
+        y: Math.floor(rand() * 300),
+        w: 60 + Math.floor(rand() * 100),
+        h: 40 + Math.floor(rand() * 60),
+        ...(rand() < 0.3 ? { backdrop: true } : {}),
+      }));
+      const d = doc({
+        nodes: [
+          ...nodes.filter(m => m.backdrop),
+          ...nodes.filter(m => !m.backdrop),
+        ],
+      });
+      const id = d.nodes[Math.floor(rand() * d.nodes.length)]?.id as Id;
+      const k = 1 + Math.floor(rand() * 6);
+      const [one, two] =
+        rand() < 0.5
+          ? [sendBackward, bringForward]
+          : [bringForward, sendBackward];
+      const there = presses(d, one, [id], k);
+      const back = presses(there.doc, two, [id], there.n);
+      expect(back.n).toBe(there.n);
+      expect(seen(back.doc)).toBe(seen(d));
+      // Every press changed what a reader sees.
+      let now = d;
+      for (let p = 0; p < there.n; p++) {
+        const next = pure(now, one, { ids: [id] }).doc;
+        expect(seen(next)).not.toBe(seen(now));
+        now = next;
+      }
+    }
+  });
+});

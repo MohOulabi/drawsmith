@@ -15,6 +15,7 @@ import {
   SIDES,
   type Side,
 } from '../model';
+import { headHalfWidth, headLength, headOutline } from '../shapes/heads';
 import { resolvePort, shapePorts } from '../shapes/ports';
 import type { ShapeRegistry } from '../shapes/registry';
 
@@ -26,25 +27,6 @@ export const CORNER_RADIUS = 8;
 const AIR = 4;
 /** No end keeps a shorter run than this. */
 const MIN_RUN = 20;
-
-/* How far back from its tip each head reaches along the line, in the units
-   the scene draws it in at a stroke of 1.6. */
-const HEAD_LENGTH: Record<Exclude<ArrowHead, 'none'>, number> = {
-  solid: 10,
-  open: 9,
-  triangle: 12,
-  diamond: 16,
-  diamondFilled: 16,
-  circle: 9.5,
-  dot: 8.5,
-  cross: 11,
-  bar: 3,
-  lollipop: 12,
-  one: 10,
-  zeroOrOne: 18.5,
-  oneOrMany: 16,
-  zeroOrMany: 22.5,
-};
 
 /** The heads an edge draws at its two ends, as the scene picks them. */
 export function headsOf(edge: DiagramEdge): { from: ArrowHead; to: ArrowHead } {
@@ -64,8 +46,17 @@ export function headRun(head: ArrowHead, stroke: number): number | undefined {
   const scale = Math.max(1, Math.sqrt(stroke / DEFAULT_STROKE));
   return Math.max(
     MIN_RUN,
-    Math.ceil(CORNER_RADIUS + HEAD_LENGTH[head] * scale + AIR)
+    Math.ceil(CORNER_RADIUS + headLength(head) * scale + AIR)
   );
+}
+
+/** How wide what an end with `head` draws is, across a line of `stroke`:
+ *  the head at the scale it grows to on that line, with its outline.
+ *  Undefined for an end with no head, which draws only the line. */
+export function headWidth(head: ArrowHead, stroke: number): number | undefined {
+  if (head === 'none') return undefined;
+  const scale = Math.max(1, Math.sqrt(stroke / DEFAULT_STROKE));
+  return 2 * headHalfWidth(head) * scale + headOutline(stroke);
 }
 
 /**

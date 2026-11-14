@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { DiagramDoc } from '../model/types';
 import { applyOps } from './apply';
 import { doc, ok, refused } from './test-helpers';
 
@@ -400,6 +401,59 @@ describe('update', () => {
       { op: 'update', id: 'e1', set: { from: 'api', label: 'x' } },
     ]);
     expect(same.doc.edges[0]?.fromPort).toBe('right');
+  });
+
+  it('reconnecting an end drops its place and the bends; a new port drops the place', () => {
+    const placed: DiagramDoc = {
+      ...BASE,
+      edges: [
+        {
+          id: 'e1',
+          from: 'api',
+          to: 'worker',
+          fromPort: 'right',
+          fromAt: 0.2,
+          toPort: 'left',
+          toAt: 0.8,
+          waypoints: [{ x: 5, y: 5 }],
+        },
+      ],
+    };
+    const r = ok(placed, [{ op: 'update', id: 'e1', set: { to: 'db' } }]);
+    expect(r.doc.edges[0]).toEqual({
+      id: 'e1',
+      from: 'api',
+      to: 'db',
+      fromPort: 'right',
+      fromAt: 0.2,
+    });
+    const given = ok(placed, [
+      {
+        op: 'update',
+        id: 'e1',
+        set: {
+          to: 'db',
+          toPort: 'top',
+          toAt: 0.5,
+          waypoints: [{ x: 1, y: 2 }],
+        },
+      },
+    ]);
+    expect(given.doc.edges[0]).toMatchObject({
+      toPort: 'top',
+      toAt: 0.5,
+      waypoints: [{ x: 1, y: 2 }],
+    });
+    const side = ok(placed, [
+      { op: 'update', id: 'e1', set: { toPort: 'top' } },
+    ]);
+    expect(side.doc.edges[0]).toMatchObject({ fromAt: 0.2, toPort: 'top' });
+    expect(side.doc.edges[0]?.toAt).toBeUndefined();
+    expect(side.doc.edges[0]?.waypoints).toEqual([{ x: 5, y: 5 }]);
+    const cleared = ok(placed, [
+      { op: 'update', id: 'e1', unset: ['fromPort'] },
+    ]);
+    expect(cleared.doc.edges[0]?.fromAt).toBeUndefined();
   });
 
   it('changing a shape keeps the ports of the node’s edges', () => {

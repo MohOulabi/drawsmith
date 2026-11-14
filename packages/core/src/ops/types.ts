@@ -119,8 +119,11 @@ export interface ConnectOp {
  *   `x`, `y`, `w` and `h`; an update that would leave them half set is
  *   refused.
  * - Setting an edge's `from` or `to` to another element reconnects that end
- *   and clears that end's port (`fromPort` or `toPort`), unless the same
- *   update sets the port.
+ *   and clears that end's port (`fromPort` or `toPort`) and place (`fromAt`
+ *   or `toAt`), and the edge's `waypoints`, each unless the same update
+ *   sets it.
+ * - Changing or clearing an end's port clears its place, unless the same
+ *   update sets it.
  * - Changing a node's `shape` does not touch the ports of its edges.
  * - A node's `shape` cannot change away from `lifeline` while other nodes are
  *   pinned to it (through `lifeline` or `lifelineTo`).

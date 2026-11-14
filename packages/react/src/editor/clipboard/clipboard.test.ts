@@ -265,6 +265,39 @@ describe('paste of our own form', () => {
     });
   });
 
+  it('pastes in place after Shift+Mod+V, whatever came before', () => {
+    const s = setup(DOC, { toCanvas: (x, y) => ({ x: x / 2, y: y / 2 }) });
+    const data = copy(s, ['a', 'b']);
+    fire(s.el, 'paste', data);
+    s.el.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: 900, clientY: 900 })
+    );
+    for (const mod of [{ metaKey: true }, { ctrlKey: true }]) {
+      s.el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'V',
+          code: 'KeyV',
+          shiftKey: true,
+          ...mod,
+        })
+      );
+      fire(s.el, 'paste', data);
+    }
+    const placed = s.store
+      .getState()
+      .doc.nodes.slice(4)
+      .map(n => [n.x, n.y]);
+    expect(placed.slice(2)).toEqual([
+      [0, 0],
+      [300, 0],
+      [0, 0],
+      [300, 0],
+    ]);
+    // A plain paste after it is not in place.
+    fire(s.el, 'paste', data);
+    expect(s.store.getState().doc.nodes.at(-1)?.x).not.toBe(300);
+  });
+
   it('lands at the pointer, centred on it, then steps away there', () => {
     const s = setup(DOC, { toCanvas: (x, y) => ({ x: x / 2, y: y / 2 }) });
     const data = copy(s, ['a', 'b']);

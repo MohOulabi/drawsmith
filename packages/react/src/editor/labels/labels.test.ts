@@ -70,6 +70,12 @@ describe('labels', () => {
     expect(t({ command: 'addNode', ids: ['a'], names: ['Two\nlines'] })).toBe(
       'Added Two lines'
     );
+    expect(
+      t({ command: 'reconnect', ids: ['e'], names: ['Pay'], value: 'along' })
+    ).toBe('Moved an end of Pay along its side');
+    expect(t({ command: 'reconnect', ids: ['e'], names: [''] })).toBe(
+      'Reconnected a line'
+    );
     expect(t({})).toBe('Edited');
     expect(t({ label: 'Imported a sketch' })).toBe('Imported a sketch');
     expect(t({ command: 'custom:load-balance', ids: [] })).toBe('Load balance');
