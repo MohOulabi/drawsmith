@@ -11,7 +11,10 @@ import { testSizes } from './test-sizes';
    after one to load ELK (see schema/test-timing.ts). On a recent laptop, in
    Node, a grouped 500-node sparse graph takes about 0.3 s and the 516-node
    dense one about 0.75 s. The bounds are
-   several times that: they catch a change in kind, not noise. */
+   several times that: they catch a change in kind, not noise. The smallest
+   graph runs first, before the engine's code is warm, so it has the same
+   room as the next one: a shared two-core runner takes about half a second
+   for it. */
 
 async function fastest(doc: DiagramDoc): Promise<number> {
   const sizes = testSizes(doc);
@@ -27,7 +30,7 @@ async function fastest(doc: DiagramDoc): Promise<number> {
 
 describe('layout time', () => {
   it.each([
-    [50, 500],
+    [50, 1_000],
     [200, 1_000],
     [500, 2_000],
   ])(
