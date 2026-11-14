@@ -5,9 +5,12 @@
    Each head is described in its own frame at a scale of 1: the tip at
    0,0, the line arriving from negative `u`, and `v` across the line.
    `inset` is how far back from the tip the line stops, so it never shows
-   through a hollow head. */
+   through a hollow head.
 
-import type { ArrowHead } from '../model/types';
+   A head is drawn at its catalogue size on a line of `DEFAULT_STROKE` and
+   grows with the square root of a thicker stroke. */
+
+import type { ArrowHead, DiagramEdge } from '../model/types';
 
 /** How a head's shape is painted: filled in the edge colour, outlined and
  *  filled with what is behind it (hollow), or stroked only. */
@@ -111,4 +114,33 @@ export function headHalfWidth(head: Exclude<ArrowHead, 'none'>): number {
     if (m.kind === 'circle') half = Math.max(half, m.r);
     else for (const [, v] of m.pts) half = Math.max(half, Math.abs(v));
   return half;
+}
+
+/** The stroke a head is drawn at its catalogue size on, and the stroke
+ *  routing takes for an edge that names none. */
+export const DEFAULT_STROKE = 1.6;
+
+/** The heads an edge draws at its two ends. */
+export function headsOf(edge: DiagramEdge): { from: ArrowHead; to: ArrowHead } {
+  const message = edge.variant === 'message';
+  const type = edge.messageType ?? 'sync';
+  return {
+    from: edge.fromHead ?? 'none',
+    to: edge.toHead ?? (message && type !== 'sync' ? 'open' : 'solid'),
+  };
+}
+
+/** The scale of the heads on a line of `strokeWidth`: `base` (the theme's
+ *  scale when drawing, 1 when leaving room), growing gently with lines
+ *  thicker than `DEFAULT_STROKE`. */
+export function headScale(base: number, strokeWidth: number): number {
+  return base * Math.max(1, Math.sqrt(strokeWidth / DEFAULT_STROKE));
+}
+
+/** How wide what an end with `head` draws is, across a line of `stroke`:
+ *  the head at the scale it grows to on that line, with its outline.
+ *  Undefined for an end with no head, which draws only the line. */
+export function headWidth(head: ArrowHead, stroke: number): number | undefined {
+  if (head === 'none') return undefined;
+  return 2 * headHalfWidth(head) * headScale(1, stroke) + headOutline(stroke);
 }

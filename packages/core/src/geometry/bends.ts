@@ -13,13 +13,16 @@
    a key, a field, Tidy up and a drag all give the same answer without a
    route in hand. */
 
-import { SIDES } from '../model/constants';
+import { isSide } from '../model/constants';
+import { endOf } from '../model/ends';
 import type { DiagramEdge, Id, Point, Side } from '../model/types';
+import { ROUTER_DEFAULTS } from '../router/types';
+import { centre, strictlyInside } from './rect';
 import type { Rect } from './types';
 
 /** Room kept round a moved box, in canvas units: the router's clearance
  *  round a node, inside which a bend could not be reached. */
-export const BEND_CLEARANCE = 12;
+export const BEND_CLEARANCE: number = ROUTER_DEFAULTS.margin;
 
 /** One end of a line that moved without the other, as `prunedBends`
  *  reads it. */
@@ -41,15 +44,6 @@ function gap(r: Rect, p: Point, k: 'x' | 'y'): number {
   if (p[k] < lo) return p[k] - lo;
   if (p[k] > hi) return p[k] - hi;
   return 0;
-}
-
-function inside(r: Rect, p: Point, pad: number): boolean {
-  return (
-    p.x > r.x - pad &&
-    p.x < r.x + r.w + pad &&
-    p.y > r.y - pad &&
-    p.y < r.y + r.h + pad
-  );
 }
 
 /** How far `p` lies out from `side` of `r`, square to it: positive in
@@ -104,7 +98,7 @@ export function prunedBends(
     const w = bends[n] as Point;
     const rest = [...bends.slice(n + 1), far];
     const dropped =
-      inside(end.now, w, clearance) ||
+      strictlyInside(end.now, w, clearance) ||
       (turnsBack(end.now, w, rest, end.side) &&
         !turnsBack(end.was, w, rest, end.side));
     if (!dropped) break;
@@ -119,10 +113,6 @@ export interface MovedBox {
   was: Rect;
   /** The box after. */
   now: Rect;
-}
-
-function centre(r: Rect): Point {
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 
 /** Whether two boxes moved by the same offset and kept their sizes, so a
@@ -144,11 +134,8 @@ function movedEnd(
   end: 'from' | 'to',
   change: MovedBox
 ): MovedEnd {
-  const port = end === 'from' ? e.fromPort : e.toPort;
-  const side = (SIDES as readonly string[]).includes(port ?? '')
-    ? (port as Side)
-    : undefined;
-  return { ...change, side };
+  const { port } = endOf(e, end);
+  return { ...change, side: isSide(port) ? port : undefined };
 }
 
 /** The bends `e` keeps when its ends' boxes change as `moved` says
@@ -175,4 +162,25 @@ export function keptBends(
     : 0;
   if (head === 0 && tail === 0) return wps;
   return rest.slice(0, rest.length - tail);
+}
+
+/** What writing `next` as the bends of `e` changes: the points to write
+ *  (plain copies), null to take every bend off, or undefined when the
+ *  bends stay as they are. Every command, layout and the session turn
+ *  kept bends into a change through this. */
+export function bendsAfter(
+  e: DiagramEdge,
+  next: readonly Point[] | undefined
+): Point[] | null | undefined {
+  const was = e.waypoints;
+  if (next === was) return undefined;
+  if (!next || next.length === 0)
+    return was && was.length > 0 ? null : undefined;
+  if (
+    was &&
+    was.length === next.length &&
+    was.every((p, i) => p.x === next[i]?.x && p.y === next[i]?.y)
+  )
+    return undefined;
+  return next.map(p => ({ x: p.x, y: p.y }));
 }

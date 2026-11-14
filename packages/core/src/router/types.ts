@@ -160,3 +160,18 @@ export interface RouterOptions {
    *  previous one, as a fraction of its cost. Default 0.15. */
   hysteresis?: number;
 }
+
+/** What every field of `RouterOptions` is when it is not given. Code that
+ *  keeps room the way the router does (a clearance round a box, the gap
+ *  between parallel lines, a corner's rounding) reads it from here. */
+export const ROUTER_DEFAULTS: Readonly<Required<RouterOptions>> = {
+  margin: 12,
+  run: 22,
+  cornerRadius: 8,
+  spacing: 8,
+  bendCost: 40,
+  crossingCost: 30,
+  frameCost: 120,
+  borderCost: 0,
+  hysteresis: 0.15,
+};

@@ -29,6 +29,7 @@ import type {
   Sizes,
 } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
+import { END_FIELDS, ENDS, type EndName, endOf } from '../model/ends';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -36,16 +37,18 @@ import type {
   Id,
   Point,
 } from '../model/types';
-import type {
-  EdgeEnd,
-  EdgeRequest,
-  Frame,
-  LabelSlot,
-  Obstacle,
-  RoutedEdge,
-  RouteInput,
-  RouterOptions,
+import {
+  type EdgeEnd,
+  type EdgeRequest,
+  type Frame,
+  type LabelSlot,
+  type Obstacle,
+  ROUTER_DEFAULTS,
+  type RoutedEdge,
+  type RouteInput,
+  type RouterOptions,
 } from '../router';
+import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
 import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
@@ -53,16 +56,8 @@ import { busesOf, busRuns, type EdgeBuses } from './bus';
 import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
-import { type EndPoint, fixedEnd } from './end-point';
-import {
-  BARE_RUN,
-  CORNER_RADIUS,
-  DEFAULT_STROKE,
-  headRun,
-  headsOf,
-  headWidth,
-  isSide,
-} from './ends';
+import { type EndSpec, endSpec } from './end-point';
+import { BARE_RUN, headRun } from './ends';
 import { foldsOf } from './folds';
 import { type LabelPlan, placeLabels } from './labels';
 import { type PlainPlaces, plainEdge, plainPlaces } from './plain-route';
@@ -139,15 +134,20 @@ function isBox(polys: OutlinePolygon[], box: Rect): boolean {
  *  port and a place mean nothing on that box, so they go. */
 function folded(e: DiagramEdge, from: Id, to: Id): DiagramEdge {
   const out: DiagramEdge = { ...e, from, to };
-  if (from !== e.from) {
-    delete out.fromPort;
-    delete out.fromAt;
-  }
-  if (to !== e.to) {
-    delete out.toPort;
-    delete out.toAt;
-  }
+  for (const which of ENDS)
+    if (out[which] !== e[which]) {
+      delete out[END_FIELDS[which].port];
+      delete out[END_FIELDS[which].at];
+    }
   return out;
+}
+
+/** What placing labels again asks beyond the paths and slots: the plan's
+ *  choices (see `LabelPlan`), and the boxes already taken by labels that
+ *  are not placed again. */
+export interface LabelOptions
+  extends Pick<LabelPlan, 'only' | 'onLine' | 'keep' | 'keepOnLine'> {
+  taken?: readonly Rect[];
 }
 
 /**
@@ -190,7 +190,10 @@ export class DocRouting {
     this.doc = doc;
     this.clearFrames = options.clearFrames === true;
     this.shapes = options.shapes ?? shapeRegistry();
-    this.options = { cornerRadius: CORNER_RADIUS, ...options.router };
+    this.options = {
+      cornerRadius: ROUTER_DEFAULTS.cornerRadius,
+      ...options.router,
+    };
     this.nodeById = new Map(
       doc.nodes.filter(n => !n.hidden).map(n => [n.id, n])
     );
@@ -287,20 +290,19 @@ export class DocRouting {
     return out;
   }
 
-  /** Where an end of `e` on a node is fixed, by the one rule every
-   *  drawer uses (`fixedEnd`), or undefined when it is not. */
-  fixed(e: DiagramEdge, end: 'from' | 'to'): EndPoint | undefined {
-    const id = end === 'from' ? e.from : e.to;
-    const node = this.nodeById.get(id);
-    const box = node && this.boxes.get(id);
-    if (!box) return undefined;
-    return fixedEnd(
+  /** How end `which` of `e` meets its node, by the one reading every
+   *  drawer takes (`endSpec`). An end at a group is free: ports are
+   *  ignored there. */
+  spec(e: DiagramEdge, which: EndName): EndSpec {
+    const { id } = endOf(e, which);
+    const box = this.boxes.get(id);
+    return endSpec(
+      e,
+      which,
       this.shapes,
-      node,
+      this.nodeById,
       box,
-      end === 'from' ? e.fromPort : e.toPort,
-      end === 'from' ? e.fromAt : e.toAt,
-      this.outlineOf(id, box)
+      () => box && this.outlineOf(id, box)
     );
   }
 
@@ -309,24 +311,20 @@ export class DocRouting {
    *  other ends there. */
   private end(
     e: DiagramEdge,
-    which: 'from' | 'to',
+    which: EndName,
     run: number,
     width: number | undefined
   ): EdgeEnd {
-    const id = which === 'from' ? e.from : e.to;
-    const port = which === 'from' ? e.fromPort : e.toPort;
-    const end: EdgeEnd = { id, run };
+    const end: EdgeEnd = { id: endOf(e, which).id, run };
     if (width !== undefined) end.width = width;
     const bus = this.buses.get(e.id)?.[which];
     if (bus !== undefined) end.bus = bus;
-    // Ports are ignored on an end at a group.
-    if (!this.nodeById.has(id) || port === undefined) return end;
-    const fixed = this.fixed(e, which);
-    if (fixed) {
-      end.port = { x: fixed.x, y: fixed.y };
-      end.sides = [fixed.side];
-    } else if (isSide(port)) {
-      end.sides = [port];
+    const spec = this.spec(e, which);
+    if (spec.kind === 'fixed') {
+      end.port = { x: spec.point.x, y: spec.point.y };
+      end.sides = [spec.point.side];
+    } else if (spec.kind === 'middle') {
+      end.sides = [spec.side];
       end.middle = true;
     }
     return end;
@@ -448,16 +446,13 @@ export class DocRouting {
   }
 
   /** The middle labels of `paths`, placed clear of every node, frame
-   *  border and title, and of `taken`. */
+   *  border and title, and of `options.taken`. */
   placeLabels(
     paths: EdgePath[],
     slots: Map<Id, LabelSlot[]>,
-    only?: ReadonlySet<Id>,
-    taken: readonly Rect[] = [],
-    onLine = false,
-    keep?: ReadonlyMap<Id, Point>,
-    keepOnLine?: ReadonlySet<Id>
+    options: LabelOptions = {}
   ): void {
+    const { only, taken = [], onLine = false, keep, keepOnLine } = options;
     const middle = new Map<Id, Size>();
     for (const [id, l] of this.labels) if (l.label) middle.set(id, l.label);
     const roundedSlots = new Map<Id, { a: Point; b: Point }[]>();

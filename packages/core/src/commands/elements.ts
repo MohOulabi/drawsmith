@@ -1,7 +1,8 @@
 /* Commands that add, connect, remove and edit single elements. */
 
 import { isSequenceDoc } from '../model/backdrop';
-import { SIDES } from '../model/constants';
+import { isSide } from '../model/constants';
+import { END_FIELDS } from '../model/ends';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -246,24 +247,21 @@ export const reconnect: Command<ReconnectArgs> = (ctx, args) => {
   if (found?.kind !== 'edge' || !target) return NOTHING;
   if (isLocked(ctx, args.id)) return NOTHING;
   const e = found.el;
-  const portKey = args.end === 'from' ? 'fromPort' : 'toPort';
-  const atKey = args.end === 'from' ? 'fromAt' : 'toAt';
+  const { port: portKey, at: atKey } = END_FIELDS[args.end];
   const at =
     typeof args.at === 'number' &&
     args.at >= 0 &&
     args.at <= 1 &&
     target.kind === 'node' &&
-    (SIDES as readonly string[]).includes(args.port ?? '')
+    isSide(args.port)
       ? args.at
       : undefined;
   const set: Record<string, unknown> = {};
   const unset: string[] = [];
-  const want = (key: string, value: unknown): void => {
+  const want = (key: typeof portKey | typeof atKey, value: unknown): void => {
     if (value === undefined) {
-      if ((e as unknown as Record<string, unknown>)[key] !== undefined)
-        unset.push(key);
-    } else if ((e as unknown as Record<string, unknown>)[key] !== value)
-      set[key] = value;
+      if (e[key] !== undefined) unset.push(key);
+    } else if (e[key] !== value) set[key] = value;
   };
   if (e[args.end] !== args.target) {
     // The op drops the old port, the old place and the bends.

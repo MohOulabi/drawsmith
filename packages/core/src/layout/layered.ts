@@ -6,14 +6,15 @@
    only sequence diagrams, mind maps and trees, never loads it. */
 
 import type { Geometry, NodeBox, Size, Sizes } from '../geometry/types';
+import { ENDS, endOf } from '../model/ends';
 import type { DiagramDoc, Id } from '../model/types';
 import { busesOf } from '../routing/bus';
-import { outlinesFor } from '../routing/clip-ends';
-import { fixedEnd } from '../routing/end-point';
-import { DEFAULT_STROKE, headsOf, headWidth, isSide } from '../routing/ends';
+import { type OutlineOf, outlinesFor } from '../routing/clip-ends';
+import { endSpec } from '../routing/end-point';
 import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
 import { routingOf } from '../routing/routing-of';
+import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
 import type { ShapeRegistry } from '../shapes/registry';
 import { buildElkGraph, readElkGraph } from './elk-graph';
 import { runElk } from './elk-runner';
@@ -69,13 +70,9 @@ export async function layoutLayered(
   const buses = busesOf(fresh, shapes);
   const nodeById = new Map(p.nodes.map(n => [n.id, n]));
   const outlineOf = outlinesFor(nodeById, shapes);
-  const read = readElkGraph(
-    result.graph,
-    built,
-    p,
-    outlineOf,
-    nodes => freshFrames(doc, p, nodes, notes),
-    (edge, boxes, nodes) =>
+  const read = readElkGraph(result.graph, built, p, outlineOf, {
+    frames: nodes => freshFrames(doc, p, nodes, notes),
+    fallback: (edge, boxes, nodes) =>
       plainEdge(
         edge,
         boxes,
@@ -86,29 +83,17 @@ export async function layoutLayered(
         nodes,
         outlineOf
       ),
-    (edge, end, box, outline) =>
-      fixedEnd(
-        shapes,
-        nodeById.get(end === 'from' ? edge.from : edge.to),
-        box,
-        end === 'from' ? edge.fromPort : edge.toPort,
-        end === 'from' ? edge.fromAt : edge.toAt,
-        outline
-      ),
-    (edge, end) => {
-      const port = end === 'from' ? edge.fromPort : edge.toPort;
-      const at = end === 'from' ? edge.fromAt : edge.toAt;
-      if (!isSide(port) || at !== undefined) return undefined;
-      if (!nodeById.has(end === 'from' ? edge.from : edge.to)) return undefined;
+    end: (edge, end, box, outline) =>
+      endSpec(edge, end, shapes, nodeById, box, () => outline),
+    drawn: (edge, end) => {
       const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
       const bus = buses.get(edge.id)?.[end];
       return {
-        side: port,
         width: headWidth(headsOf(edge)[end], stroke) ?? 0,
         ...(bus !== undefined && { bus }),
       };
-    }
-  );
+    },
+  });
   const mode = o.routes ?? 'auto';
   let byRouter: Geometry | undefined;
   let routes: 'elk' | 'router' = 'router';
@@ -153,7 +138,7 @@ export async function layoutLayered(
       mode === 'auto' &&
       !read.broken &&
       buses.size === 0 &&
-      !hasFixedEnd(read.nodes, p, shapes)
+      !hasFixedEnd(read.nodes, p, shapes, outlineOf)
     ) {
       // ELK's routes were drawn for its own frames: they are kept off the
       // borders of the fitted ones, as the router's are.
@@ -169,30 +154,24 @@ export async function layoutLayered(
   return { ok: true, method: 'layered', geometry, notes, routes };
 }
 
-/** Whether an edge drawn has an end fixed at a point of its node. */
+/** Whether an edge drawn has an end fixed at a point of its node. The
+ *  outlines are the layout's own, flattened once. */
 function hasFixedEnd(
   nodes: readonly NodeBox[],
   p: Prepared,
-  shapes: ShapeRegistry
+  shapes: ShapeRegistry,
+  outlineOf: OutlineOf
 ): boolean {
   const boxes = new Map(nodes.map(n => [n.id, n]));
   const byId = new Map(p.nodes.map(n => [n.id, n]));
   return p.edges.some(
     e =>
       !e.hidden &&
-      (['from', 'to'] as const).some(end => {
-        const id = end === 'from' ? e.from : e.to;
+      ENDS.some(end => {
+        const { id } = endOf(e, end);
         const box = boxes.get(id);
-        return (
-          box !== undefined &&
-          fixedEnd(
-            shapes,
-            byId.get(id),
-            box,
-            end === 'from' ? e.fromPort : e.toPort,
-            end === 'from' ? e.fromAt : e.toAt
-          ) !== undefined
-        );
+        const outline = () => box && outlineOf(id, box);
+        return endSpec(e, end, shapes, byId, box, outline).kind === 'fixed';
       })
   );
 }

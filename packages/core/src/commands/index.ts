@@ -14,6 +14,8 @@ export {
   autoLayoutRequest,
   autoLayoutSelection,
 } from './auto-layout';
+export { type BendChangeOptions, bendChangeOps } from './bends';
+export type { Box } from './boxes';
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
 export { connectedSelection, kindSelection } from './connected';
@@ -76,7 +78,6 @@ export type {
   AlignArgs,
   AlignEdge,
   ArrangeArgs,
-  Box,
   DistributeArgs,
   LabelAtArgs,
   MatchSizeArgs,
@@ -143,6 +144,7 @@ export {
   abilitiesOf,
   allows,
   askCanConnect,
+  BEND_COMMANDS,
   OPEN_POLICY,
   PATCH_FIELDS,
   policyAllows,

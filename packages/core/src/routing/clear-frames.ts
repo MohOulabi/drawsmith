@@ -22,6 +22,7 @@
 
 import type { EdgePath, GroupBox, NodeBox, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
+import { ROUTER_DEFAULTS } from '../router/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
 import { type BusRun, busRuns, onBusRun } from './bus';
@@ -61,7 +62,7 @@ export interface ClearInput {
 
 /** Room kept from another edge's line running the same way, and the step
  *  between the places a stretch may be slid to. */
-const SPACING = 8;
+const SPACING = ROUTER_DEFAULTS.spacing;
 /** How many places on each side of a border a stretch may be slid to. */
 const STEPS = 4;
 /** The most stretches slid together as one bundle. */

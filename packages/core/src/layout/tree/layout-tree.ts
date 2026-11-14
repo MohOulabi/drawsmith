@@ -46,9 +46,10 @@ import type {
   Point,
 } from '../../model/types';
 import { clipEnds, outlinesFor } from '../../routing/clip-ends';
-import { headRun, headsOf } from '../../routing/ends';
+import { headRun } from '../../routing/ends';
 import { FRAME_PADDING } from '../../routing/frames';
 import { routingOf } from '../../routing/routing-of';
+import { DEFAULT_STROKE, headsOf } from '../../shapes/heads';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { frameInsets, frameMinWidth, type Prepared } from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
@@ -296,7 +297,8 @@ export function placeTree(
       const s = size(id);
       const l = labelInto(id);
       const e = forest.treeEdge.get(id) as DiagramEdge;
-      const run = headRun(headsOf(e).to, e.style?.strokeWidth ?? 1.6) ?? 0;
+      const run =
+        headRun(headsOf(e).to, e.style?.strokeWidth ?? DEFAULT_STROKE) ?? 0;
       indent = Math.max(indent, run, l ? across(l) + 2 * LABEL_PAD : 0);
       width = Math.max(width, across(s));
       const slot = Math.max(down(s), l ? down(l) : 0);
@@ -335,7 +337,7 @@ export function placeTree(
   }
 
   const runOf = (e: DiagramEdge, end: 'from' | 'to') =>
-    headRun(headsOf(e)[end], e.style?.strokeWidth ?? 1.6) ?? 0;
+    headRun(headsOf(e)[end], e.style?.strokeWidth ?? DEFAULT_STROKE) ?? 0;
   /* The part of a child's line its arrowhead takes, below its label. */
   const headRoom = (e: DiagramEdge) =>
     p.labels.get(e.id)?.label ? runOf(e, 'to') : 0;

@@ -246,7 +246,7 @@ export function styleSheet(say: Say): StyleSheet {
         hosts = new Map();
         for (const a of assigns) {
           const host = defs.has(a.cls) ? undefined : hostShapeOf(a.cls);
-          if (host !== undefined) hosts.set(a.id, host as `custom:${string}`);
+          if (host !== undefined) hosts.set(a.id, host);
         }
       }
       return hosts.get(id);

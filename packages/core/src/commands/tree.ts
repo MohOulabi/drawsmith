@@ -11,6 +11,7 @@ import type { Rect } from '../geometry/types';
 import { docTree, isRadialDoc, isTreeDoc } from '../model/tree-doc';
 import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from '../model/types';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
+import type { DrawnBoxesArgs } from './boxes';
 import { isLocked, lookup } from './model';
 import type { Command, CommandContext, CommandResult } from './types';
 
@@ -234,14 +235,12 @@ export const outdent: Command<TreeNodeArgs> = (ctx, args) => {
 };
 
 /** Arguments of `moveSibling`. */
-export interface MoveSiblingArgs extends TreeNodeArgs {
+export interface MoveSiblingArgs extends TreeNodeArgs, DrawnBoxesArgs {
   /** `before` takes it one place earlier among its siblings, `after` one
    *  later. With `boxes`, that is the sibling drawn above it or below it
    *  where siblings are drawn one above another, so the keys follow the
    *  picture on both sides of a mind map. */
   dir: 'before' | 'after';
-  /** The drawn boxes, by id; see `dir`. */
-  boxes?: Readonly<Record<Id, Rect>>;
 }
 
 /**

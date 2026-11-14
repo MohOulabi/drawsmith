@@ -1,4 +1,5 @@
 import { type DiagramNode, SIDES, type Side } from '../model';
+import { isSide } from '../model/constants';
 import { validPorts } from './check';
 import type { ShapeRegistry } from './registry';
 import type { ShapeBox, ShapeDefinition, ShapePort } from './types';
@@ -80,9 +81,9 @@ export function resolvePort(
 ): PortAnchor | undefined {
   if (port === undefined) return undefined;
   const box = shapeBox(registry, node);
-  if ((SIDES as readonly string[]).includes(port)) {
-    const [fx, fy] = SIDE_AT[port as Side];
-    return place(box, port, fx, fy, port as Side);
+  if (isSide(port)) {
+    const [fx, fy] = SIDE_AT[port];
+    return place(box, port, fx, fy, port);
   }
   const p = shapePorts(registry.get(node.shape), node).find(
     q => q.name === port

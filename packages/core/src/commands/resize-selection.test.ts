@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DiagramDoc, DiagramNode, Id } from '../model/types';
+import { createDiagramStore } from '../store/store';
 import { resizeParts, resizeSelection } from './resize-selection';
 import { doc, pure, undoable } from './test-commands';
 
@@ -233,6 +234,19 @@ describe('resizeSelection', () => {
       to: { x: 0, y: 0, w: 450, h: 100 },
     });
     expect(over.doc.edges[1]?.waypoints).toBeUndefined();
+  });
+
+  it('counts the bends it takes off in its undo step', () => {
+    const store = createDiagramStore({ doc: ROW });
+    store.run(resizeSelection, {
+      ids: ['a', 'b'],
+      to: { x: 0, y: 0, w: 450, h: 100 },
+    });
+    expect(store.getState().history.undo[0]?.name).toMatchObject({
+      command: 'resizeSelection',
+      bends: 1,
+      lines: 1,
+    });
   });
 
   it('keeps whole units and puts moved edges on the grid', () => {

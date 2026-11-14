@@ -11,11 +11,20 @@ The whole editor in one element: a document bar with import and export, a tool r
 
 <Example name='whole-editor' />
 
-It is not a package. You copy it into your project with the shadcn command line, from wherever the registry is served, and own its code from then on:
+It is not a package. You copy it into your project with the shadcn command line, from the registry this site serves, and own its code from then on. Name the registry once in your project's `components.json`:
+
+```json title="components.json"
+{
+  "registries": {
+    "@lineweight": "<site-url>/r/{name}.json"
+  }
+}
+```
+
+Then add the two blocks:
 
 ```npm
-npx shadcn@latest add https://<where-it-is-served>/r/lineweight.json
-npx shadcn@latest add https://<where-it-is-served>/r/whole-editor.json
+npx shadcn@latest add @lineweight/lineweight @lineweight/whole-editor
 ```
 
 The first brings the tokens, the second every part of the editor and the primitives they are drawn with. Every region can be replaced by an element of yours or left out with `false`, every part takes `className` and has a stable `data-slot`, and the parts that draw rows let you draw them.

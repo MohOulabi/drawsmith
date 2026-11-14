@@ -568,7 +568,7 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     // A class that carries a host's shape, as the writer adds it.
     for (const a of assignsById.get(id) ?? []) {
       const host = defs.has(a.cls) ? undefined : hostShapeOf(a.cls);
-      if (host !== undefined) node.shape = host as `custom:${string}`;
+      if (host !== undefined) node.shape = host;
     }
 
     const group = memberOf.get(id);

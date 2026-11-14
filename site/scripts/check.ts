@@ -46,6 +46,7 @@ import {
 import { waitInPage } from '../../examples/react-vite/scripts/chrome.ts';
 import { COMING_SOON } from '../lib/coming-soon.ts';
 import { PACKAGE_LINES } from '../lib/packages.ts';
+import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
 import { fileFor, serveSite } from './serve.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -295,10 +296,12 @@ async function main(): Promise<void> {
   const absent = await missing('chrome');
   if (!process.argv.includes('--no-build')) build();
   checkProse();
+  checkHomeData(check);
   const pages = builtPages();
   checkBuild(pages);
   checkLinks(pages);
   checkMermaid(pages);
+  checkHomeBuild(check, pages);
   if (absent) {
     console.log(`${absent}: the checks in the browser SKIPPED`);
     return;
@@ -531,6 +534,15 @@ async function main(): Promise<void> {
       wide.slice(0, 6).join('; ')
     );
     await browser.setScreen(null);
+    // The home page, the editor page and the roadmap (check-home.ts).
+    await checkHomeLive({
+      browser,
+      origin: server.origin,
+      check,
+      until,
+      pictures,
+      mode,
+    });
   } finally {
     stopWatchdog();
     await browser.close();

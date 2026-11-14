@@ -1,11 +1,11 @@
 /* The two ends of a line, and turning a line round. */
 
+import { END_FIELDS } from '../model/ends';
 import type { DiagramEdge } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
 import { isLocked, lookup, targets } from './model';
-import { askCanConnect } from './policy';
-import type { Command, CommandResult } from './types';
+import type { Command, CommandContext, CommandResult } from './types';
 
 /** One field that belongs to an end of a line, as the pair of its `from`
  *  and `to` names, with what each means when absent where the two differ. */
@@ -19,28 +19,30 @@ export interface EndPair {
 }
 
 /**
- * Every field of a line that belongs to one of its ends. Reversing a line
- * swaps each pair; a field added to the format for one end is one line
- * here.
+ * Every field of a line that belongs to one of its ends, from
+ * `END_FIELDS`. Reversing a line swaps each pair.
  */
-export const END_PAIRS: readonly EndPair[] = [
-  { from: 'from', to: 'to' },
-  { from: 'fromPort', to: 'toPort' },
-  { from: 'fromAt', to: 'toAt' },
-  { from: 'fromLabel', to: 'toLabel' },
-  { from: 'fromHead', to: 'toHead', absent: ['none', 'solid'] },
-];
+export const END_PAIRS: readonly EndPair[] = (
+  ['id', 'port', 'at', 'label', 'head'] as const
+).map(k => ({
+  from: END_FIELDS.from[k],
+  to: END_FIELDS.to[k],
+  ...(k === 'head' && { absent: ['none', 'solid'] as const }),
+}));
 
 const NOTHING: CommandResult = { ops: [] };
 
 /** The op that turns line `e` round, or null when it would not change. */
 function reversed(e: DiagramEdge): Op | null {
-  const set: Record<string, unknown> = {};
-  const unset: string[] = [];
-  const put = (key: string, value: unknown, absent: unknown): void => {
+  const set: Partial<Record<keyof DiagramEdge, unknown>> = {};
+  const unset: (keyof DiagramEdge)[] = [];
+  const put = (
+    key: keyof DiagramEdge,
+    value: unknown,
+    absent: unknown
+  ): void => {
     if (value === undefined || value === absent) {
-      if ((e as unknown as Record<string, unknown>)[key] !== undefined)
-        unset.push(key);
+      if (e[key] !== undefined) unset.push(key);
     } else set[key] = value;
   };
   for (const p of END_PAIRS) {
@@ -61,13 +63,14 @@ function reversed(e: DiagramEdge): Op | null {
     if (e.labelOffset !== undefined && e.labelOffset !== 0)
       set.labelOffset = -e.labelOffset;
   }
-  const before = JSON.stringify(e);
-  const after = JSON.stringify(
-    Object.fromEntries(
-      Object.entries({ ...e, ...set }).filter(([k]) => !unset.includes(k))
-    )
-  );
-  if (before === after) return null;
+  // Each value is a string, a number or a list of points, which compare
+  // alike written out.
+  const changed =
+    unset.length > 0 ||
+    (Object.keys(set) as (keyof DiagramEdge)[]).some(
+      k => JSON.stringify(set[k]) !== JSON.stringify(e[k])
+    );
+  if (!changed) return null;
   return {
     op: 'update',
     id: e.id,
@@ -76,32 +79,33 @@ function reversed(e: DiagramEdge): Op | null {
   } as Op;
 }
 
-/**
- * Turns the selected lines round: each end's node, side or port, place
- * along its side, label and head go to the other end, bends are kept in
- * reverse order, and the middle label stays where it is drawn. Messages, whose direction is the conversation, and
- * locked lines are left alone, and so is a line the host's `canConnect`
- * refuses the other way round.
- */
-export const reverseEdge: Command<TargetArgs> = (ctx, args) => {
-  const ops: Op[] = [];
-  const rule = ctx.ignorePolicy ? undefined : ctx.policy.canConnect;
+/** The lines among the targets of `args` that `reverseEdge` would turn
+ *  round: not messages, whose direction is the conversation, and not
+ *  locked. Asked by the policy gate too. @internal */
+export function reversible(
+  ctx: CommandContext,
+  args: TargetArgs
+): DiagramEdge[] {
+  const out: DiagramEdge[] = [];
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (found?.kind !== 'edge' || found.el.variant === 'message') continue;
-    if (isLocked(ctx, id)) continue;
-    const e = found.el;
-    if (
-      rule &&
-      askCanConnect(rule, {
-        from: { id: e.to, port: e.toPort },
-        to: { id: e.from, port: e.fromPort },
-        dragging: 'to',
-        edge: e,
-        doc: ctx.doc,
-      }) !== true
-    )
-      continue;
+    if (!isLocked(ctx, id)) out.push(found.el);
+  }
+  return out;
+}
+
+/**
+ * Turns the selected lines round: each end's node, side or port, place
+ * along its side, label and head go to the other end, bends are kept in
+ * reverse order, and the middle label stays where it is drawn. Messages,
+ * whose direction is the conversation, and locked lines are left alone.
+ * Run through the store, a line the host's `canConnect` refuses the other
+ * way round is left alone too (the policy gate asks for each line).
+ */
+export const reverseEdge: Command<TargetArgs> = (ctx, args) => {
+  const ops: Op[] = [];
+  for (const e of reversible(ctx, args)) {
     const op = reversed(e);
     if (op) ops.push(op);
   }

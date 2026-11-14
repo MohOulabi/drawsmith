@@ -5,12 +5,9 @@
    it leaves the frame square to the border. When neither works the route
    cannot be kept, and layout routes the diagram with the edge router. */
 
+import { strictlyInside } from '../geometry/rect';
 import type { Rect } from '../geometry/types';
 import type { Point } from '../model/types';
-
-function inside(p: Point, r: Rect): boolean {
-  return p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
-}
 
 /** Where the segment from a to b crosses the border of r, from a. */
 function crossings(a: Point, b: Point, r: Rect): { t: number; p: Point }[] {
@@ -60,8 +57,8 @@ export function endOnFrame(
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t,
       });
-      const before = inside(near(c.t - 1e-6), frame);
-      const after = inside(near(c.t + 1e-6), frame);
+      const before = strictlyInside(frame, near(c.t - 1e-6));
+      const after = strictlyInside(frame, near(c.t + 1e-6));
       if (outward ? before && !after : after && !before) {
         if (outward || !cut) cut = { i, p: c.p };
       }

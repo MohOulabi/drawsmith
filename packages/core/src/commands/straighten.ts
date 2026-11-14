@@ -46,6 +46,7 @@ import {
   type Var,
   variable,
 } from '../arrange/vpsc';
+import { unionAll } from '../geometry/rect';
 import type { Rect } from '../geometry/types';
 import type { Id } from '../model/types';
 
@@ -133,23 +134,9 @@ function closePairs(rs: readonly Rect[], d: number): [number, number][] {
   return out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 }
 
-function union(rs: readonly Rect[]): Rect {
-  let x0 = Number.POSITIVE_INFINITY;
-  let y0 = Number.POSITIVE_INFINITY;
-  let x1 = Number.NEGATIVE_INFINITY;
-  let y1 = Number.NEGATIVE_INFINITY;
-  for (const r of rs) {
-    x0 = Math.min(x0, r.x);
-    y0 = Math.min(y0, r.y);
-    x1 = Math.max(x1, r.x + r.w);
-    y1 = Math.max(y1, r.y + r.h);
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-}
-
 /** The box of a frame round its members' boxes. */
 export function fitFrame(f: TidyFrame, members: readonly Rect[]): Rect {
-  const c = union(members);
+  const c = unionAll(members);
   const [t, r, b, l] = f.pad;
   const fit = {
     x: c.x - l,
@@ -157,7 +144,7 @@ export function fitFrame(f: TidyFrame, members: readonly Rect[]): Rect {
     w: Math.max(c.w + l + r, f.minW),
     h: c.h + t + b,
   };
-  return f.bounds ? union([f.bounds, fit]) : fit;
+  return f.bounds ? unionAll([f.bounds, fit]) : fit;
 }
 
 /** Passes made at most: straightening can bring boxes near enough to
@@ -264,7 +251,7 @@ function pass(boxes: readonly TidyBox[], grid: number): Rect[] {
     // inside it, or where they were when that is more.
     const room =
       b.still && b.frame
-        ? union([
+        ? unionAll([
             inset(b.at, b.frame.pad),
             ...ks.map(k => (boxes[k] as TidyBox).at),
           ])

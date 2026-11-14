@@ -162,3 +162,26 @@ export class Buckets {
     return out.sort((a, b) => a - b);
   }
 }
+
+/** Along a side: y for left and right, x for top and bottom. */
+export function lat(p: Point, s: number): number {
+  return s & 1 ? p.x : p.y;
+}
+
+/** `p` with its place along side `s` (see `lat`) set to `v`. */
+export function withLat(p: Point, s: number, v: number): Point {
+  return s & 1 ? { x: v, y: p.y } : { x: p.x, y: v };
+}
+
+/** Where side `s` of `b` is at position `t` along it. */
+export function face(b: Box, s: number, t: number): Point {
+  if (s === 0) return { x: b.x + b.w, y: t };
+  if (s === 2) return { x: b.x, y: t };
+  if (s === 1) return { x: t, y: b.y + b.h };
+  return { x: t, y: b.y };
+}
+
+/** Where side `s` of `b` runs, from its low end to its high end. */
+export function span(b: Box, s: number): [number, number] {
+  return s & 1 ? [b.x, b.x + b.w] : [b.y, b.y + b.h];
+}

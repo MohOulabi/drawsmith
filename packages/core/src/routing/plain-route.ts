@@ -9,10 +9,11 @@
    (`fixedEnd`) or at the port the edge names, and does not avoid other
    nodes. The ends of plain lines on one named side with no place are
    placed by `plainPlaces`, as the router places its own: the ends of one
-   bus at one point, the others spread about the middle with
-   `sharedPlaces`. */
+   bus at one point, the others where the router puts ends sharing a
+   side's middle (`shareMiddle`). */
 
 import type { EdgeLabelSizes, EdgePath, Rect } from '../geometry/types';
+import { ENDS, type EndName, endOf } from '../model/ends';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -21,33 +22,23 @@ import type {
   Point,
   Side,
 } from '../model/types';
+import { shareMiddle } from '../router/ports';
+import { ROUTER_DEFAULTS } from '../router/types';
+import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
+import type { OutlinePolygon } from '../shapes/outline';
 import type { ShapeRegistry } from '../shapes/registry';
 import { busesOf } from './bus';
 import { clipEnds, type OutlineOf } from './clip-ends';
 import { placeEndLabels } from './end-labels';
-import { type EndPoint, fixedEnd, sharedPlaces, sideHit } from './end-point';
-import {
-  anchorOf,
-  CORNER_RADIUS,
-  DEFAULT_STROKE,
-  headsOf,
-  headWidth,
-  isSide,
-} from './ends';
-
-/** A fixed end: a point on the box's outline and the side it leaves by. */
-export interface RouteAnchor {
-  x: number;
-  y: number;
-  side?: Side;
-}
+import { type EndPoint, endSpec, sideHit } from './end-point';
+import { anchorOf } from './ends';
 
 /** How a route is drawn. */
 export interface RouteOptions {
   /** Where the edge leaves `from`. Absent: the middle of a facing side. */
-  fromAnchor?: RouteAnchor;
+  fromAnchor?: EndPoint;
   /** Where the edge arrives at `to`. Absent: the middle of a facing side. */
-  toAnchor?: RouteAnchor;
+  toAnchor?: EndPoint;
   /** Points the line must pass through, in order. */
   waypoints?: readonly Point[];
   /** For boxes that do not face each other: leave vertically (true) or
@@ -76,8 +67,8 @@ export function simpleRoute(from: Rect, to: Rect, o: RouteOptions): Point[] {
   const b = o.toAnchor;
   if (!a && !b) return between(from, to, o.vertical);
   return connect(
-    a ? [withSide(a, from)] : facing(from, to, o.vertical),
-    b ? [withSide(b, to)] : facing(to, from, o.vertical),
+    a ? [{ x: a.x, y: a.y, side: a.side }] : facing(from, to, o.vertical),
+    b ? [{ x: b.x, y: b.y, side: b.side }] : facing(to, from, o.vertical),
     from,
     to
   );
@@ -171,23 +162,7 @@ const OUT: Record<Side, Point> = {
   left: { x: -1, y: 0 },
 };
 
-interface End extends RouteAnchor {
-  side: Side;
-}
-
-/** An anchor with the side it leaves by: its own, else the nearest. */
-function withSide(p: RouteAnchor, r: Rect): End {
-  if (p.side) return { x: p.x, y: p.y, side: p.side };
-  const d: [Side, number][] = [
-    ['top', Math.abs(p.y - r.y)],
-    ['right', Math.abs(r.x + r.w - p.x)],
-    ['bottom', Math.abs(r.y + r.h - p.y)],
-    ['left', Math.abs(p.x - r.x)],
-  ];
-  let best = d[0] as [Side, number];
-  for (const x of d) if (x[1] < best[1]) best = x;
-  return { x: p.x, y: p.y, side: best[0] };
-}
+type End = EndPoint;
 
 /** The middles of the sides of `r` that face `o`, the one along the flow
  *  first. */
@@ -333,14 +308,14 @@ export type PlainPlaces = Map<Id, { from?: EndPoint; to?: EndPoint }>;
 
 /** The spacing kept between what neighbouring ends draw, as the router
  *  keeps it. */
-const SPACING = 8;
+const SPACING = ROUTER_DEFAULTS.spacing;
 
 /**
  * Where the ends of `edges`, plain lines of `doc`, that name a side of
  * their node with no place sit on it: the ends of one bus (`busesOf`) at
  * one point, and the rows on one side, a bus being one, spread about its
- * middle with `sharedPlaces` in the order of their far ends, as the
- * router spreads its own. A line whose two ends are each alone on facing
+ * middle in the order of their far ends, where the router puts its own
+ * (`shareMiddle`). A line whose two ends are each alone on facing
  * sides, with middles out of line by less than the smallest step the
  * corners can draw, has both ends give way by half, and is drawn
  * straight. Ends alone on their side are not listed: they sit at its
@@ -364,13 +339,16 @@ export function plainPlaces(
   }
   const sides = new Map<string, { id: Id; side: Side; ends: One[] }>();
   for (const e of edges)
-    for (const end of ['from', 'to'] as const) {
-      const id = end === 'from' ? e.from : e.to;
-      const port = end === 'from' ? e.fromPort : e.toPort;
-      const at = end === 'from' ? e.fromAt : e.toAt;
-      const far = boxes.get(end === 'from' ? e.to : e.from);
-      if (!isSide(port) || at !== undefined || !nodes.has(id) || !far) continue;
-      if (!boxes.has(id) || e.from === e.to) continue;
+    for (const end of ENDS) {
+      const { id } = endOf(e, end);
+      const box = boxes.get(id);
+      const far = boxes.get(endOf(e, end === 'from' ? 'to' : 'from').id);
+      if (!box || !far || e.from === e.to) continue;
+      const spec = endSpec(e, end, shapes, nodes, box, () =>
+        outlineOf(id, box)
+      );
+      if (spec.kind !== 'middle') continue;
+      const port = spec.side;
       const across = port === 'top' || port === 'bottom';
       const key = `${id}\n${port}`;
       const one: One = {
@@ -401,9 +379,10 @@ export function plainPlaces(
     if (ends.length === 1) {
       const x = ends[0] as One;
       const e = byId.get(x.edge) as DiagramEdge;
-      const o = x.end === 'from' ? 'to' : 'from';
-      const other = o === 'from' ? e.from : e.to;
-      const oport = o === 'from' ? e.fromPort : e.toPort;
+      const { id: other, port: oport } = endOf(
+        e,
+        x.end === 'from' ? 'to' : 'from'
+      );
       const facing: Record<Side, Side> = {
         top: 'bottom',
         bottom: 'top',
@@ -416,7 +395,7 @@ export function plainPlaces(
       const mid = (lo + hi) / 2;
       const there = across ? ob.x + ob.w / 2 : ob.y + ob.h / 2;
       const d = there - mid;
-      if (d !== 0 && Math.abs(d) < 2 * CORNER_RADIUS) {
+      if (d !== 0 && Math.abs(d) < 2 * ROUTER_DEFAULTS.cornerRadius) {
         const p = sideHit(box, outlineOf(id, box), side, mid + d / 2);
         put(x, { x: p.x, y: p.y, side });
       }
@@ -444,12 +423,11 @@ export function plainPlaces(
         farOf(a) - farOf(b) ||
         ((a[0] as One).edge < (b[0] as One).edge ? -1 : 1)
     );
-    const places = sharedPlaces(
+    const places = shareMiddle(
       lo,
       hi,
       rows.map(r => Math.max(...r.map(x => x.width))),
-      SPACING,
-      Math.min(2 * SPACING, (hi - lo) / (rows.length + 1))
+      SPACING
     );
     rows.forEach((row, k) => {
       const p = sideHit(box, outlineOf(id, box), side, places[k] as number);
@@ -478,22 +456,37 @@ export function plainEdge(
   const from = boxes.get(edge.from);
   const to = boxes.get(edge.to);
   if (!from || !to) return undefined;
-  const fromNode = nodes.get(edge.from);
-  const toNode = nodes.get(edge.to);
   const fromOutline = outlineOf(edge.from, from);
   const toOutline = outlineOf(edge.to, to);
   // A fixed end is at its point already, on the outline; a side with no
   // place leaves from its middle, which is clipped onto the outline.
   const placed = places?.get(edge.id);
-  const fromFixed =
-    placed?.from ??
-    fixedEnd(shapes, fromNode, from, edge.fromPort, edge.fromAt, fromOutline);
-  const toFixed =
-    placed?.to ??
-    fixedEnd(shapes, toNode, to, edge.toPort, edge.toAt, toOutline);
-  const fromAnchor =
-    fromFixed ?? anchorOf(shapes, fromNode, from, edge.fromPort);
-  const toAnchor = toFixed ?? anchorOf(shapes, toNode, to, edge.toPort);
+  // Where each end leaves from: its fixed point (or its place on a shared
+  // side), else the middle of the side it names, else the drawer chooses.
+  const endAt = (
+    end: EndName,
+    box: Rect,
+    outline: OutlinePolygon[] | undefined
+  ): { fixed?: EndPoint; anchor?: EndPoint } => {
+    const spec = endSpec(edge, end, shapes, nodes, box, () => outline);
+    const fixed =
+      placed?.[end] ?? (spec.kind === 'fixed' ? spec.point : undefined);
+    if (fixed) return { fixed, anchor: fixed };
+    if (spec.kind !== 'middle') return {};
+    const anchor = anchorOf(
+      shapes,
+      nodes.get(endOf(edge, end).id),
+      box,
+      spec.side
+    );
+    return anchor ? { anchor } : {};
+  };
+  const { fixed: fromFixed, anchor: fromAnchor } = endAt(
+    'from',
+    from,
+    fromOutline
+  );
+  const { fixed: toFixed, anchor: toAnchor } = endAt('to', to, toOutline);
   const boxPoints = simpleRoute(from, to, {
     vertical,
     ...(fromAnchor ? { fromAnchor } : {}),

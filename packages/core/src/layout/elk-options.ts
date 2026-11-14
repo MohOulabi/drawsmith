@@ -4,6 +4,8 @@
    the default ones cost ten times more. */
 
 import type { DiagramKind, Direction } from '../model/types';
+import { headRun } from '../routing/ends';
+import { DEFAULT_STROKE } from '../shapes/heads';
 import type { ElkOptions } from './elk-types';
 import { BASE_SPACING, KIND_SPACING } from './spacing';
 
@@ -109,19 +111,10 @@ const BY_KIND: Partial<Record<DiagramKind, ElkOptions>> = {
   org: { ...BRANDES_KOEPF, ...kindSpacing('org') },
 };
 
-/* The scene draws an arrowhead 10 units long at a stroke of 1.6, growing
-   with the square root of the stroke, and rounds each corner with a radius
-   of 8. The last run into a node must hold a corner and a head, or the head
-   sits on a stretch shorter than itself. */
-const HEAD = 10;
-const HEAD_STROKE = 1.6;
-const CORNER = 8;
-
 /** The room between a node and the first bend of an edge, for the thickest
- *  stroke in the diagram: a corner, a head, and a little air. */
+ *  stroke in the diagram: the run a solid arrowhead keeps on it. */
 export function edgeRoom(maxStroke: number): number {
-  const scale = Math.max(1, Math.sqrt(maxStroke / HEAD_STROKE));
-  return Math.max(20, Math.ceil(CORNER + HEAD * scale + 4));
+  return headRun('solid', maxStroke) ?? 0;
 }
 
 /** The options for the root of the graph. */
@@ -129,7 +122,7 @@ export function rootOptions(
   kind: DiagramKind | undefined,
   direction: Direction | undefined,
   nodes: number,
-  maxStroke = HEAD_STROKE,
+  maxStroke = DEFAULT_STROKE,
   edges = 0
 ): ElkOptions {
   const room = edgeRoom(maxStroke);

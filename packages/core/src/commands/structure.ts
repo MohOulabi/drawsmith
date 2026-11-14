@@ -1,10 +1,12 @@
 /* Commands that change structure: groups and paint order. */
 
+import { overlaps } from '../geometry/rect';
 import { isSequenceDoc } from '../model/backdrop';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
+import { boxOf, type DrawnBoxes } from './boxes';
 import type { TargetArgs } from './elements';
-import type { ArrangeArgs, Box } from './geometry';
+import type { ArrangeArgs } from './geometry';
 import {
   childrenOf,
   isLocked,
@@ -232,40 +234,15 @@ function crossableOf(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
   return out;
 }
 
-/** The drawn box of an element: as the view gave it, else as the document
- *  gives it whole. */
-function boxOf(
-  doc: DiagramDoc,
-  boxes: Readonly<Record<Id, Box>> | undefined,
-  id: Id
-): Box | undefined {
-  const given = boxes?.[id];
-  if (given) return given;
-  const found = lookup(doc, id);
-  if (!found || found.kind === 'edge') return undefined;
-  const { x, y, w, h } = found.el;
-  return x !== undefined &&
-    y !== undefined &&
-    w !== undefined &&
-    h !== undefined
-    ? { x, y, w, h }
-    : undefined;
-}
-
 /** Whether two elements overlap by their boxes, true when either has
  *  none, so a step without boxes passes the next element. Boxes that only
  *  touch do not overlap. */
-function meetsBy(
-  doc: DiagramDoc,
-  boxes: Readonly<Record<Id, Box>> | undefined
-): Meets {
+function meetsBy(doc: DiagramDoc, boxes: DrawnBoxes | undefined): Meets {
   return (a, b) => {
     const p = boxOf(doc, boxes, a);
     const q = boxOf(doc, boxes, b);
     if (!p || !q) return true;
-    return (
-      p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h
-    );
+    return overlaps(p, q);
   };
 }
 
@@ -283,7 +260,7 @@ function arrange(
   doc: DiagramDoc,
   ids: readonly Id[],
   how: Arrange,
-  boxes?: Readonly<Record<Id, Box>>
+  boxes?: DrawnBoxes
 ): Op[] {
   const chosen = movedBy(doc, ids);
   const meets = meetsBy(doc, boxes);

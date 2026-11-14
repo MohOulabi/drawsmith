@@ -12,7 +12,7 @@
    left out of the declaration files. */
 
 import { type ArrangeBox, type ArrangeFrame, arrange } from '../arrange';
-import { keptBends, type MovedBox } from '../geometry/bends';
+import { bendsAfter, keptBends, type MovedBox } from '../geometry/bends';
 import type {
   EdgePath,
   GroupBox,
@@ -158,15 +158,15 @@ export function placeKept(
       ...doc,
       edges: doc.edges.map(e => {
         if (!e.waypoints) return e;
-        const kept =
+        const after = bendsAfter(
+          e,
           placed.has(e.from) || placed.has(e.to)
             ? undefined
-            : keptBends(e, changes, id => boxAt.get(id));
-        if (kept === e.waypoints) return e;
+            : keptBends(e, changes, id => boxAt.get(id))
+        );
+        if (after === undefined) return e;
         const { waypoints: _w, ...rest } = e;
-        return kept && kept.length > 0
-          ? { ...rest, waypoints: kept.map(q => ({ x: q.x, y: q.y })) }
-          : rest;
+        return after ? { ...rest, waypoints: after } : rest;
       }),
     },
     nodes,

@@ -16,6 +16,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  isSide,
   LAYOUTS,
   LIMITS,
   LOOP_SIDES,
@@ -23,7 +24,6 @@ import {
   NOTE_SIDES,
   PALETTE_KEYS,
   ROUTINGS,
-  SIDES,
   VALIGNS,
 } from '../model/constants';
 import {
@@ -222,7 +222,7 @@ function pattern(re: RegExp, max: number, values: readonly string[] = []) {
 function port(value: unknown, f: Field): unknown {
   if (
     typeof value === 'string' &&
-    ((SIDES as readonly string[]).includes(value) ||
+    (isSide(value) ||
       (value.length <= LIMITS.portNameLength && PORT_NAME_RE.test(value)))
   )
     return value;

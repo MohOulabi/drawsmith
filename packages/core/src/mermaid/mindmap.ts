@@ -143,7 +143,7 @@ export function mindmapToDoc(d: MindmapDiagram, w: Warnings): DiagramDoc {
       const node = nodes[st.node] as DiagramNode;
       for (const name of st.names) {
         const host = hostShapeOf(name);
-        if (host !== undefined) node.shape = host as `custom:${string}`;
+        if (host !== undefined) node.shape = host;
         else classes ??= st.span;
       }
     } else if (st.kind === 'accTitle' || st.kind === 'accDescr')

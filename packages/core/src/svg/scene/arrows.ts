@@ -19,12 +19,6 @@ export function headInset(head: ArrowHead, scale: number): number {
   return head === 'none' ? 0 : HEADS[head].inset * scale;
 }
 
-/** The scale of the heads on a line of `strokeWidth`: the theme's scale,
- *  growing gently with lines thicker than the default. */
-export function headScale(arrowScale: number, strokeWidth: number): number {
-  return arrowScale * Math.max(1, Math.sqrt(strokeWidth / 1.6));
-}
-
 /**
  * The paths of one head with its tip at `tip`, pointing along `dir` (the
  * direction the line travels into the tip).

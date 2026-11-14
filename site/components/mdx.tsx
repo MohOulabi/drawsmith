@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { NoteIcon } from '@/components/icons/note';
-import { COMING_SOON } from '~/lib/coming-soon';
 import { readPackages } from '~/lib/packages';
 import type { DocsPage } from '~/lib/source';
 import {
@@ -12,6 +11,7 @@ import {
   CodeBlockTabsTrigger,
 } from './code-block';
 import { Example, RenderedInScript } from './example';
+import { Roadmap } from './roadmap';
 import { Source } from './source';
 
 /** An id for a heading made from words or a package name. */
@@ -79,25 +79,6 @@ export function PackageTable() {
   );
 }
 
-/** What is planned beyond this beta, from its one list. */
-export function ComingSoon() {
-  return (
-    <>
-      {COMING_SOON.map(group => (
-        <section key={group.title}>
-          <h2 id={slugOf(group.title)}>{group.title}</h2>
-          {group.today ? <p>{group.today}</p> : null}
-          <ul>
-            {group.plans.map(plan => (
-              <li key={plan}>{plan}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
-  );
-}
-
 /** Links inside the site go through Next's router; others open as they
  *  are. */
 function Anchor({ href = '', ...props }: ComponentProps<'a'>) {
@@ -145,6 +126,6 @@ export function mdxComponents(): PageComponents {
     RenderedInScript,
     Source,
     PackageTable,
-    ComingSoon,
+    Roadmap,
   };
 }

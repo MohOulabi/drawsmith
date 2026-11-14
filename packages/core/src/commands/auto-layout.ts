@@ -125,7 +125,13 @@ function withoutBounds(g: DiagramGroup): DiagramGroup {
 /** What Auto layout gives back on a line in its scope: its bends, its
  *  ends' places along their sides and its label's place. Sides and named
  *  ports stay. */
-const GIVEN_BACK = ['waypoints', 'fromAt', 'toAt', 'labelAt', 'labelOffset'];
+const GIVEN_BACK: readonly (keyof DiagramEdge)[] = [
+  'waypoints',
+  'fromAt',
+  'toAt',
+  'labelAt',
+  'labelOffset',
+];
 
 /** `e` without what Auto layout gives back. */
 function givenBack(e: DiagramEdge): DiagramEdge {
@@ -141,9 +147,8 @@ function givenBack(e: DiagramEdge): DiagramEdge {
 }
 
 /** The keys of `e` that Auto layout gives back. */
-function setOn(e: DiagramEdge): string[] {
-  const r = e as unknown as Record<string, unknown>;
-  return GIVEN_BACK.filter(k => r[k] !== undefined);
+function setOn(e: DiagramEdge): (keyof DiagramEdge)[] {
+  return GIVEN_BACK.filter(k => e[k] !== undefined);
 }
 
 /** The lines an auto layout gives back: for the whole diagram every line

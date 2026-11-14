@@ -20,6 +20,7 @@
 
 import type { EdgePath, Rect, Size } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
+import { END_FIELDS, ENDS } from '../model/ends';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import {
   createRouter,
@@ -162,21 +163,15 @@ function spans(points: readonly Point[], r: Rect): boolean {
   return x1 > r.x && x0 < r.x + r.w && y1 > r.y && y0 < r.y + r.h;
 }
 
-/** The fields of an edge that decide its route, besides its ends. */
+/** The fields of an edge that decide its route, besides its ends and
+ *  their sides and places (which a folded end does not have). */
 const SHAPING = [
-  'fromPort',
-  'toPort',
-  'fromAt',
-  'toAt',
   'loopSide',
   'fromHead',
   'toHead',
   'variant',
   'messageType',
 ] as const;
-
-/** The shaping fields of one end, which a folded end does not have. */
-const ENDS: readonly string[] = ['fromPort', 'toPort', 'fromAt', 'toAt'];
 
 /**
  * The drawn paths an edit leaves as they are, by edge id, for `r` read
@@ -230,17 +225,19 @@ function keptOf(
     const path = paths.get(e.id);
     const o = edges.get(e.id);
     if (!path || !o) continue;
-    const from = fold.get(o.from) ?? o.from;
-    const to = fold.get(o.to) ?? o.to;
     if (
-      from !== e.from ||
-      to !== e.to ||
-      // A folded end has no port and no place.
-      (from === o.from ? o.fromPort : undefined) !== e.fromPort ||
-      (to === o.to ? o.toPort : undefined) !== e.toPort ||
-      (from === o.from ? o.fromAt : undefined) !== e.fromAt ||
-      (to === o.to ? o.toAt : undefined) !== e.toAt ||
-      SHAPING.some(k => !ENDS.includes(k) && o[k] !== e[k]) ||
+      ENDS.some(w => {
+        const { port, at } = END_FIELDS[w];
+        const end = fold.get(o[w]) ?? o[w];
+        // A folded end has no port and no place.
+        const kept = end === o[w];
+        return (
+          end !== e[w] ||
+          (kept ? o[port] : undefined) !== e[port] ||
+          (kept ? o[at] : undefined) !== e[at]
+        );
+      }) ||
+      SHAPING.some(k => o[k] !== e[k]) ||
       o.style?.strokeWidth !== e.style?.strokeWidth ||
       routingOf(drawn.doc, o) !== routingOf(r.doc, e) ||
       !sameBuses(busesWas, r.buses, members, e.id) ||
@@ -417,27 +414,33 @@ export function createEditRouter(
     // centre while that spot is on it and free, carried with it when its
     // two ends moved together; else the label takes the free spot on the
     // line nearest it.
-    const onLine = new Set<Id>();
+    const keepOnLine = new Set<Id>();
     for (const [id, c] of carried)
       if (place.has(id)) {
         keep.set(id, c);
-        onLine.add(id);
+        keepOnLine.add(id);
       }
     for (const id of place)
       if (!keep.has(id) && !replaced.has(id)) {
         const c = centre(current.get(id)?.label);
         if (c) {
           keep.set(id, c);
-          onLine.add(id);
+          keepOnLine.add(id);
         }
       }
     for (const [id, c] of shaped)
       if (place.has(id)) {
         keep.set(id, c);
-        onLine.delete(id);
+        keepOnLine.delete(id);
         slots.delete(id);
       }
-    r.placeLabels(all, slots, place, taken, true, keep, onLine);
+    r.placeLabels(all, slots, {
+      only: place,
+      taken,
+      onLine: true,
+      keep,
+      keepOnLine,
+    });
     for (const [id, p] of fresh) {
       const was = current.get(id);
       if (was && !before.has(id)) before.set(id, was);
@@ -545,14 +548,12 @@ export function createEditRouter(
         .map(x => (x.id === id ? path : current.get(x.id)))
         .filter((p): p is EdgePath => p !== undefined);
       const c = shaped.get(id) ?? centre(current.get(id)?.label);
-      r.placeLabels(
-        all,
-        new Map(),
-        new Set([id]),
+      r.placeLabels(all, new Map(), {
+        only: new Set([id]),
         taken,
-        true,
-        c ? new Map([[id, c]]) : undefined
-      );
+        onLine: true,
+        ...(c ? { keep: new Map([[id, c]]) } : {}),
+      });
       return path;
     },
     reshape(edges) {
@@ -569,14 +570,13 @@ export function createEditRouter(
         const edge: DiagramEdge = { ...was };
         if (next.waypoints) edge.waypoints = next.waypoints;
         else delete edge.waypoints;
-        for (const [end, at] of [
-          ['from', 'fromAt'],
-          ['to', 'toAt'],
-        ] as const)
+        for (const end of ENDS) {
+          const { at } = END_FIELDS[end];
           if (was[end] === next[end]) {
             if (next[at] === undefined) delete edge[at];
             else edge[at] = next[at];
           }
+        }
         r.edges[i] = edge;
         const req = requests.get(next.id);
         if (!req) {

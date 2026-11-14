@@ -7,10 +7,11 @@
 import type { EdgePath, Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import { closeParallels, crowdedEnds } from '../router/test-checks';
-import type { EdgeRequest } from '../router/types';
+import { type EdgeRequest, ROUTER_DEFAULTS } from '../router/types';
+import { DEFAULT_STROKE, headsOf } from '../shapes/heads';
 import { shapeRegistry } from '../shapes/registry';
 import { type BusRun, busesOf, busRuns, onBusRun } from './bus';
-import { DEFAULT_STROKE, headRun, headsOf } from './ends';
+import { headRun } from './ends';
 import { routingOf } from './input';
 
 /** Rounding to 0.01 can move a point by up to half of that. */
@@ -231,7 +232,7 @@ export function labelsOffLines(g: Geometry, tol = 0.5): string[] {
 }
 
 /** The router's spacing between parallel lines, as routing leaves it. */
-const SPACING = 8;
+const SPACING = ROUTER_DEFAULTS.spacing;
 
 /** Pairs of different orthogonal edges with stretches that run beside each
  *  other nearer than the spacing, but not on one line (see

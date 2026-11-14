@@ -5,6 +5,7 @@ import { jsonCopy } from '../coerce/json';
 import type { Notes } from '../coerce/notes';
 import { describe, finishNotes, note } from '../coerce/notes';
 import { LIMITS } from '../model/constants';
+import { END_FIELDS, ENDS } from '../model/ends';
 import type { DiagramDoc } from '../model/types';
 import { formatPath } from '../schema/issues';
 import type { Kind } from './content';
@@ -767,10 +768,8 @@ function update(s: State, raw: Rec, i: number): void {
     // belong to the old element, unless the update says where on the new
     // one to attach. A place belongs to its side: when the port changes,
     // the place goes too, unless the update gives one.
-    for (const [end, port, at] of [
-      ['from', 'fromPort', 'fromAt'],
-      ['to', 'toPort', 'toAt'],
-    ] as const) {
+    for (const which of ENDS) {
+      const { id: end, port, at } = END_FIELDS[which];
       if (next[end] !== old[end]) {
         moved = true;
         if (!sets(port)) delete next[port];

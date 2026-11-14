@@ -11,8 +11,14 @@ import {
   SEQUENTIAL_IDS,
   unitOf,
 } from '../commands/model';
-import { type EditPolicy, OPEN_POLICY, samePolicy } from '../commands/policy';
+import {
+  BEND_COMMANDS,
+  type EditPolicy,
+  OPEN_POLICY,
+  samePolicy,
+} from '../commands/policy';
 import type { Command, IdFactory } from '../commands/types';
+import { END_FIELDS, ENDS } from '../model/ends';
 import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { CreatedId, OpIssue } from '../ops/result';
@@ -407,20 +413,6 @@ const ARRANGE: ReadonlySet<string> = new Set([
   'sendToBack',
 ]);
 
-/** The steps that may take bends off lines, and say how many. */
-const BENDING: ReadonlySet<string> = new Set([
-  'moveBy',
-  'resize',
-  'resizeBy',
-  'matchSize',
-  'align',
-  'distribute',
-  'tidy',
-  'tidySelection',
-  'autoLayout',
-  'autoLayoutSelection',
-]);
-
 /** How many bends, and places along sides and of labels, the change from
  *  `was` to `doc` took off lines that stayed joined to the same ends. */
 function givenBack(
@@ -440,8 +432,10 @@ function givenBack(
       bends += lost;
       lines++;
     }
-    if (o.fromAt !== undefined && e.fromAt === undefined) places++;
-    if (o.toAt !== undefined && e.toAt === undefined) places++;
+    for (const which of ENDS) {
+      const at = END_FIELDS[which].at;
+      if (o[at] !== undefined && e[at] === undefined) places++;
+    }
     if (o.labelAt !== undefined && e.labelAt === undefined) places++;
   }
   return { bends, lines, places };
@@ -485,7 +479,7 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
       const e = el(id);
       return String(e?.name ?? e?.label ?? '');
     });
-  if (BENDING.has(command)) {
+  if (BEND_COMMANDS.has(command)) {
     const given = givenBack(n.before, doc);
     if (given.bends > 0) {
       out.bends = given.bends;
@@ -511,8 +505,7 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
   if (command === 'reconnect' && (a.end === 'from' || a.end === 'to')) {
     const now = el(ids[0]);
     const was = lookup(n.before, ids[0] as Id)?.el as Rec | undefined;
-    const port = a.end === 'from' ? 'fromPort' : 'toPort';
-    const at = a.end === 'from' ? 'fromAt' : 'toAt';
+    const { port, at } = END_FIELDS[a.end];
     if (
       now &&
       was &&

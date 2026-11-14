@@ -28,10 +28,10 @@ const BACK: Readonly<Record<string, string>> = {
 /** The host's shape a class carries, or undefined for any other class.
  *  The writer's half, which makes the class, is `classOfHostShape` in
  *  `write/host-shapes.ts`, kept apart so the two entries share no code. */
-export function hostShapeOf(cls: string): string | undefined {
+export function hostShapeOf(cls: string): `custom:${string}` | undefined {
   if (!cls.startsWith(PREFIX)) return undefined;
   let bad = false;
-  const name = `custom:${cls
+  const name: `custom:${string}` = `custom:${cls
     .slice(PREFIX.length)
     .replace(/_(.?)/g, (_, c: string) => {
       const back = BACK[c];

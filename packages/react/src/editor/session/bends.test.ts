@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Point } from '@drawsmith/core';
+import { resizeSelection } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
 import { setUpSessions } from './test-session';
 
@@ -99,5 +100,26 @@ describe('bends through a move', () => {
       editor.getGeometry() as { edges: { id: string; points: Point[] }[] }
     ).edges.find(p => p.id === 'ab');
     expect(path?.points).toContainEqual({ x: 250, y: 320 });
+  });
+
+  it('says the bends resizing several together took off', async () => {
+    // Two nodes resized together with a third left alone: the line from
+    // the second to the third loses the bend its node now covers.
+    const { store, editor } = await s.open({
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 100, h: 40 },
+        { id: 'b', label: 'B', x: 200, y: 60, w: 100, h: 40 },
+        { id: 'c', label: 'C', x: 500, y: 0, w: 100, h: 40 },
+      ],
+      edges: [{ id: 'bc', from: 'b', to: 'c', waypoints: [{ x: 400, y: 80 }] }],
+    });
+    store.run(resizeSelection, {
+      ids: ['a', 'b'],
+      to: { x: 0, y: 0, w: 450, h: 100 },
+    });
+    expect(store.getState().doc.edges[0]?.waypoints).toBeUndefined();
+    expect(editor.getAnnouncement()).toBe('1 bend removed from a line');
   });
 });

@@ -1,11 +1,11 @@
 /* Commands about what a frame holds and how it shows: moving elements into
    or out of a group, collapsing a frame to one box, and locking. */
 
+import type { Rect } from '../geometry/types';
 import { docTree, isTreeDoc } from '../model/tree-doc';
 import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
-import type { Box } from './geometry';
 import {
   ancestors,
   childrenOf,
@@ -25,7 +25,7 @@ export interface SetGroupArgs extends TargetArgs {
   /** Bounds for groups this leaves holding nothing that have none of
    *  their own, by id. A group with no members and no bounds is not drawn,
    *  so a frame emptied by a drop takes these to stay on the canvas. */
-  empty?: Readonly<Record<Id, Box>>;
+  empty?: Readonly<Record<Id, Rect>>;
 }
 
 /**

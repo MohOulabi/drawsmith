@@ -286,6 +286,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@drawsmith/core": "workspace:*",
+        "@drawsmith/export": "workspace:*",
         "@drawsmith/markdown": "workspace:*",
         "@drawsmith/react": "workspace:*",
         "@drawsmith/registry": "workspace:*",

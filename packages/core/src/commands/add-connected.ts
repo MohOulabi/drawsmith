@@ -20,19 +20,14 @@
    is not drawn round the node it comes from is joined whenever the frame
    round it is (or it is at the top and no frame is joined). */
 
+import { overlaps, union } from '../geometry/rect';
+import type { Rect } from '../geometry/types';
 import { layerSpacing } from '../layout/spacing';
 import { backdropIds } from '../model/backdrop';
-import type {
-  DiagramDoc,
-  DiagramNode,
-  Id,
-  Point,
-  PortName,
-  Side,
-} from '../model/types';
+import type { DiagramDoc, Id, Point, PortName, Side } from '../model/types';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
+import { boxOf, type DrawnBoxesArgs } from './boxes';
 import { kindEnds } from './elements';
-import type { Box } from './geometry';
 import {
   ancestors,
   childrenOf,
@@ -57,7 +52,7 @@ const FACING: Record<Side, Side> = {
 };
 
 /** Arguments of `addConnectedNode`. */
-export interface AddConnectedNodeArgs {
+export interface AddConnectedNodeArgs extends DrawnBoxesArgs {
   /** The side of the node the new one goes beyond, and the side the line
    *  leaves by. */
   side: Side;
@@ -78,9 +73,6 @@ export interface AddConnectedNodeArgs {
   /** The point the line arrives at. Absent: the middle of the new node's
    *  side that faces the node it comes from. */
   toPort?: PortName;
-  /** Where nodes and frames are drawn, by id. Absent: the places and sizes
-   *  the document gives them. */
-  boxes?: Readonly<Record<Id, Box>>;
 }
 
 /** What `addConnectedNode` would add: the node with its place and frame,
@@ -90,42 +82,6 @@ export interface ConnectedNodePlan {
   from: Id;
   node: NodeContent & { id: Id; x: number; y: number };
   edge: Omit<EdgeContent, 'from' | 'to'> & { id: Id };
-}
-
-function boxOf(
-  doc: DiagramDoc,
-  boxes: AddConnectedNodeArgs['boxes'],
-  id: Id
-): Box | undefined {
-  const given = boxes?.[id];
-  if (given) return given;
-  const found = lookup(doc, id);
-  if (!found || found.kind === 'edge') return undefined;
-  const { x, y, w, h } = found.el as DiagramNode;
-  if (x === undefined || y === undefined || w === undefined || h === undefined)
-    return undefined;
-  return { x, y, w, h };
-}
-
-/** Whether `a` comes within `room` of `b`. */
-function meets(a: Box, b: Box, room: number): boolean {
-  return (
-    a.x < b.x + b.w + room &&
-    b.x < a.x + a.w + room &&
-    a.y < b.y + b.h + room &&
-    b.y < a.y + a.h + room
-  );
-}
-
-function union(a: Box, b: Box): Box {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return {
-    x,
-    y,
-    w: Math.max(a.x + a.w, b.x + b.w) - x,
-    h: Math.max(a.y + a.h, b.y + b.h) - y,
-  };
 }
 
 /** Whether `id` is `group` or inside it. */
@@ -139,10 +95,10 @@ function grownFrame(
   doc: DiagramDoc,
   boxes: AddConnectedNodeArgs['boxes'],
   f: Id,
-  frame: Box,
-  box: Box
-): Box {
-  let held: Box | undefined;
+  frame: Rect,
+  box: Rect
+): Rect {
+  let held: Rect | undefined;
   for (const id of childrenOf(doc, f)) {
     const b = boxOf(doc, boxes, id);
     if (b) held = held ? union(held, b) : b;
@@ -169,7 +125,7 @@ function joinedGroup(
   doc: DiagramDoc,
   boxes: AddConnectedNodeArgs['boxes'],
   from: Id,
-  box: Box,
+  box: Rect,
   at?: Point
 ): Id | undefined {
   const chain = ancestors(doc, from);
@@ -196,11 +152,11 @@ function joinedGroup(
       const b = boxOf(doc, boxes, g);
       if (!b) continue;
       const grown = grownFrame(doc, boxes, g, b, box);
-      const covers = (id: Id, other: Box): boolean =>
+      const covers = (id: Id, other: Rect): boolean =>
         !within(doc, id, g) &&
         !chain.slice(chain.indexOf(g) + 1).includes(id) &&
-        meets(grown, other, 0) &&
-        !meets(b, other, 0);
+        overlaps(grown, other) &&
+        !overlaps(b, other);
       const blocked =
         doc.nodes.some(n => {
           const o = !n.hidden && boxOf(doc, boxes, n.id);
@@ -262,7 +218,7 @@ export function connectedNodePlan(
   const room = along ? spacing.rank : spacing.node;
   const cx = source.x + source.w / 2;
   const cy = source.y + source.h / 2;
-  let box: Box;
+  let box: Rect;
   let group: Id | undefined;
   if (args.at) {
     box = { x: args.at.x - w / 2, y: args.at.y - h / 2, w, h };
@@ -305,18 +261,18 @@ function clearAlong(
   doc: DiagramDoc,
   boxes: AddConnectedNodeArgs['boxes'],
   from: Id,
-  start: Box,
+  start: Rect,
   side: Side,
   room: number
-): Box {
+): Rect {
   const backdrops = backdropIds(doc);
-  const others: Box[] = [];
+  const others: Rect[] = [];
   for (const n of doc.nodes) {
     if (n.hidden || backdrops.has(n.id)) continue;
     const b = boxOf(doc, boxes, n.id);
     if (b) others.push(b);
   }
-  const frames: { id: Id; box: Box }[] = [];
+  const frames: { id: Id; box: Rect }[] = [];
   for (const g of doc.groups ?? []) {
     if (g.frame === false || g.hidden) continue;
     const b = boxOf(doc, boxes, g.id);
@@ -333,7 +289,7 @@ function clearAlong(
     const taken = [
       ...others,
       ...frames.filter(f => !round.has(f.id)).map(f => f.box),
-    ].filter(b => meets(box, b, room));
+    ].filter(b => overlaps(box, b, room));
     if (taken.length === 0) return box;
     // Past every box it comes too near, along the one direction.
     if (side === 'right')

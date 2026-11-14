@@ -1,0 +1,35 @@
+/* The editor page: the beta note, then the editor filling the window. */
+.editor-page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.editor-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  font-size: var(--lw-type-ui);
+}
+.editor-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.editor-back:hover {
+  color: var(--lw-hand-ink);
+}
+.editor-demo {
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-meta);
+}

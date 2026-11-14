@@ -6,8 +6,8 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { mdxComponents, slugOf } from '~/components/mdx';
 import { OnThisPage, PageAnchors } from '~/components/toc';
-import { COMING_SOON } from '~/lib/coming-soon';
 import { readPackages } from '~/lib/packages';
+import { ROADMAP_COLUMNS } from '~/lib/roadmap';
 import { shareName } from '~/lib/share';
 import { SITE, sourceUrl } from '~/lib/site';
 import { type DocsPage, source } from '~/lib/source';
@@ -19,10 +19,10 @@ interface Props {
 /* Pages whose headings a component makes when the site is built, rather
    than the MDX, list them here so "on this page" has them too. */
 function madeHeadings(page: DocsPage): TableOfContents {
-  if (page.url === '/docs/coming-soon')
-    return COMING_SOON.map(g => ({
-      title: g.title,
-      url: `#${slugOf(g.title)}`,
+  if (page.url === '/docs/roadmap')
+    return ROADMAP_COLUMNS.map(c => ({
+      title: c.title,
+      url: `#${c.id}`,
       depth: 2,
     }));
   if (page.url === '/docs/reference/packages')

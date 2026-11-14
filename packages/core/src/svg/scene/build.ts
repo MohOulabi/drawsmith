@@ -1,3 +1,4 @@
+import { holds } from '../../geometry/rect';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import { backdropIds } from '../../model/backdrop';
 import { layoutOf } from '../../model/layout-of';
@@ -14,6 +15,7 @@ import type {
   Point,
   Routing,
 } from '../../model/types';
+import { headScale, headsOf } from '../../shapes/heads';
 import {
   flattenPath,
   insideOutline,
@@ -42,7 +44,7 @@ import type {
 import type { TextBlock, TextFont } from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
 import { beneathEdges, visibility } from '../visibility';
-import { headInset, headPaths, headScale } from './arrows';
+import { headInset, headPaths } from './arrows';
 import {
   BACKGROUND,
   type ColorResolver,
@@ -104,10 +106,6 @@ function grow(e: Extent, r: Rect): void {
   e.y0 = Math.min(e.y0, r.y);
   e.x1 = Math.max(e.x1, r.x + r.w);
   e.y1 = Math.max(e.y1, r.y + r.h);
-}
-
-function contains(r: Rect, p: Point): boolean {
-  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 
 /** `text-anchor` for a label pinned to a physical side. `start` and `end`
@@ -306,10 +304,10 @@ function beneath(ctx: Ctx, end: number, p: Point, q: Point): string {
   for (let i = end - 1; i >= 0; i--) {
     const s = ctx.surfaces[i] as Surface;
     if (!s.outline) {
-      if (contains(s.rect, p)) return s.fill ?? ctx.background;
+      if (holds(s.rect, p)) return s.fill ?? ctx.background;
       continue;
     }
-    if (!contains(s.rect, q) || !insideOutline(s.outline, q)) continue;
+    if (!holds(s.rect, q) || !insideOutline(s.outline, q)) continue;
     if (s.blend) {
       const mixed = `color-mix(in srgb, ${s.blend.color} ${s.blend.percent}%, ${beneath(ctx, i, p, q)})`;
       if (s.blend.ink !== undefined) ctx.mixedInk.set(mixed, s.blend.ink);
@@ -638,15 +636,6 @@ function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
   return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
     ? 'curved'
     : 'orthogonal';
-}
-
-function headsOf(edge: DiagramEdge): { from: ArrowHead; to: ArrowHead } {
-  const message = edge.variant === 'message';
-  const type = edge.messageType ?? 'sync';
-  return {
-    from: edge.fromHead ?? 'none',
-    to: edge.toHead ?? (message && type !== 'sync' ? 'open' : 'solid'),
-  };
 }
 
 function edgeItems(

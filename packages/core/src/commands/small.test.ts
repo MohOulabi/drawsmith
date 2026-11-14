@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../model/types';
+import { policyRefusal, runUnderPolicy } from '../store/gate';
 import { kindSelection } from './connected';
 import { END_PAIRS, reverseEdge } from './ends';
 import { matchSize, resizeBy } from './geometry';
+import { contextFor } from './model';
 import { OPEN_POLICY } from './policy';
 import { doc, pure, undoable } from './test-commands';
 
@@ -123,17 +125,25 @@ describe('reverseEdge', () => {
       edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message' }],
     });
     expect(pure(seq, reverseEdge, { ids: ['m'] }).ops).toEqual([]);
+    // Through the policy gate, a line canConnect refuses the other way
+    // round stays; the others still turn, and with every line refused the
+    // gate says why.
     const policy = {
       ...OPEN_POLICY,
       canConnect: ({ from }: { from: { id: string } }) =>
         from.id === 'b' ? { allowed: false, reason: 'Nothing leaves b' } : true,
     };
-    expect(pure(LINES, reverseEdge, { ids: ['ab'] }, { policy }).ops).toEqual(
-      []
+    const ctx = contextFor(LINES, { policy });
+    expect(runUnderPolicy(ctx, reverseEdge, { ids: ['ab'] }).ops).toEqual([]);
+    expect(policyRefusal(ctx, reverseEdge, { ids: ['ab'] })).toMatchObject({
+      by: 'canConnect',
+      reason: 'Nothing leaves b',
+    });
+    const both = runUnderPolicy(ctx, reverseEdge, { ids: ['ab', 'plain'] });
+    expect(both.ops.map(op => (op as { id: string }).id)).toEqual(['plain']);
+    expect(policyRefusal(ctx, reverseEdge, { ids: ['ab', 'plain'] })).toBe(
+      null
     );
-    expect(
-      pure(LINES, reverseEdge, { ids: ['plain'] }, { policy }).ops
-    ).not.toEqual([]);
   });
 
   it('acts on the selection as one undo step', () => {

@@ -10,12 +10,14 @@
 import { keptBends, type MovedBox } from '../geometry/bends';
 import type { Rect, Size } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
-import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
+import { editingOf } from '../model/editing';
+import type { DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { frameInsets, frameMinWidth } from '../routing/frames';
+import { bendOp } from './bends';
+import { boxOf, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
-import type { Box } from './geometry';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
 import { straighten, type TidyBox } from './straighten';
@@ -24,11 +26,7 @@ import type { Command, CommandContext, CommandResult } from './types';
 const NOTHING: CommandResult = { ops: [] };
 
 /** Arguments of `tidy`. */
-export interface TidyArgs {
-  /** The boxes of nodes and frames as drawn, for those whose place or
-   *  size the document leaves to layout. Without one, an element counts
-   *  only when the document gives its whole box. */
-  boxes?: Readonly<Record<Id, Box>>;
+export interface TidyArgs extends DrawnBoxesArgs {
   /** The size of each frame's title as drawn, so a frame is fitted round
    *  its members as layout fits it. Absent: frames are fitted as if they
    *  had no title. */
@@ -38,35 +36,9 @@ export interface TidyArgs {
 /** Arguments of `tidySelection`. */
 export interface TidySelectionArgs extends TidyArgs, TargetArgs {}
 
-/** Whether a document's own layout places its nodes: a sequence diagram
- *  or a mind map, which have nothing to tidy or resize together. */
-export function placedByLayout(doc: DiagramDoc): boolean {
-  return (
-    doc.kind === 'sequence' ||
-    doc.layout === 'radial' ||
-    (!doc.layout && doc.kind === 'mindmap') ||
-    doc.edges.some(e => e.variant === 'message') ||
-    doc.nodes.some(n => n.shape === 'lifeline')
-  );
-}
-
 /** A group drawn as a frame. */
 function drawn(g: DiagramGroup): boolean {
   return g.frame !== false && !g.hidden;
-}
-
-function full(r: {
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-}): Rect | undefined {
-  return r.x !== undefined &&
-    r.y !== undefined &&
-    r.w !== undefined &&
-    r.h !== undefined
-    ? { x: r.x, y: r.y, w: r.w, h: r.h }
-    : undefined;
 }
 
 /** What a tidy works on: the boxes, and for each its element. */
@@ -89,10 +61,7 @@ function sceneOf(
   const { doc } = ctx;
   const boxes: TidyBox[] = [];
   const at = new Map<Id, number>();
-  const box = (
-    id: Id,
-    el: { x?: number; y?: number; w?: number; h?: number }
-  ) => args.boxes?.[id] ?? full(el);
+  const box = (id: Id) => boxOf(doc, args.boxes, id);
   // The nearest drawn frame round something, skipping groups not drawn;
   // undefined when it sits in a collapsed frame, which moves as one box.
   const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
@@ -110,11 +79,11 @@ function sceneOf(
     isLocked(ctx, id) || ancestors(doc, id).some(a => isLocked(ctx, a));
   const parents: (Id | null)[] = [];
   for (const g of doc.groups ?? []) {
-    const r = box(g.id, g);
+    const r = box(g.id);
     const up = home(g.id);
     if (!drawn(g) || !r || up === undefined) continue;
     const title = args.titles?.[g.id];
-    const bounds = full(g);
+    const bounds = wholeBox(g);
     at.set(g.id, boxes.length);
     parents.push(up);
     boxes.push({
@@ -138,7 +107,7 @@ function sceneOf(
   // Backdrops are left where they are and nothing is kept clear of them.
   const backdrops = backdropIds(doc);
   for (const n of doc.nodes) {
-    const r = box(n.id, n);
+    const r = box(n.id);
     const up = home(n.id);
     if (n.hidden || !r || up === undefined || backdrops.has(n.id)) continue;
     at.set(n.id, boxes.length);
@@ -201,7 +170,7 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
         ops.push({ op: 'move', ids: [b.id], by: { x: dx, y: dy } });
         for (const id of withDescendants(doc, [b.id]))
           if (!shift.has(id)) shift.set(id, { x: dx, y: dy });
-      } else if (full(g)) {
+      } else if (wholeBox(g)) {
         ops.push({
           op: 'update',
           id: b.id,
@@ -270,21 +239,14 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
       known(e.from, a) && known(e.to, b)
         ? keptBends(e, moved, id => drawnAt.get(id))
         : [];
-    if (kept === e.waypoints) continue;
-    if (!kept || kept.length === 0)
-      ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
-    else
-      ops.push({
-        op: 'update',
-        id: e.id,
-        set: { waypoints: kept.map(p => ({ x: p.x, y: p.y })) },
-      });
+    const op = bendOp(e, kept);
+    if (op) ops.push(op);
   }
   return ops;
 }
 
 function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
-  if (placedByLayout(ctx.doc)) return NOTHING;
+  if (!editingOf(ctx.doc).byPosition) return NOTHING;
   const scene = sceneOf(ctx, args, reach);
   if (scene.free < (reach ? 2 : 1)) return NOTHING;
   const grid = editorGrid(ctx.doc);
@@ -326,7 +288,7 @@ export function canTidy(
   whole: boolean,
   ids?: readonly Id[]
 ): boolean {
-  if (placedByLayout(ctx.doc) || !allows(ctx, 'move')) return false;
+  if (!editingOf(ctx.doc).byPosition || !allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
   let free = 0;
   const backdrops = backdropIds(ctx.doc);

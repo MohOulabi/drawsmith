@@ -6,13 +6,15 @@
    always. Locked elements stay where they are. */
 
 import { keptBends, type MovedBox } from '../geometry/bends';
+import type { Rect } from '../geometry/types';
+import { editingOf } from '../model/editing';
 import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
+import { bendOp } from './bends';
+import { boxOf, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
-import type { Box } from './geometry';
 import { ancestors, childrenOf, isLocked, lookup, targets } from './model';
-import { placedByLayout } from './tidy';
 import type { Command, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -32,13 +34,7 @@ export interface ResizeParts {
 
 /** A drawn frame whose author gave it a box: it is scaled as a node is. */
 function bounded(g: DiagramGroup): boolean {
-  return (
-    g.frame !== false &&
-    g.x !== undefined &&
-    g.y !== undefined &&
-    g.w !== undefined &&
-    g.h !== undefined
-  );
+  return g.frame !== false && wholeBox(g) !== undefined;
 }
 
 /**
@@ -103,16 +99,12 @@ export function resizeParts(
 }
 
 /** Arguments of `resizeSelection`. */
-export interface ResizeSelectionArgs extends TargetArgs {
+export interface ResizeSelectionArgs extends TargetArgs, DrawnBoxesArgs {
   /** The new box round what is resized. */
-  to: Box;
+  to: Rect;
   /** The box round what is resized before the change. Absent: the box
    *  round the boxes of the parts (`boxes`, else the document's). */
-  from?: Box;
-  /** The boxes of nodes and groups before the change, as drawn: needed
-   *  for nodes whose place or size layout decides, and for frames fitted
-   *  round what they hold. Absent for an element: the document's. */
-  boxes?: Readonly<Record<Id, Box>>;
+  from?: Rect;
   /** The bend points of lines before the change, for a drag that runs the
    *  command once a frame from where it started. Absent for a line: the
    *  document's. */
@@ -125,23 +117,6 @@ export interface ResizeSelectionArgs extends TargetArgs {
   /** When true and the document shows a grid, the edges of `to` that
    *  moved are put on the nearest grid line first. */
   grid?: boolean;
-}
-
-type Full = { x: number; y: number; w: number; h: number };
-
-function fullBox(el: {
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-}): Full | undefined {
-  const { x, y, w, h } = el;
-  return x === undefined ||
-    y === undefined ||
-    w === undefined ||
-    h === undefined
-    ? undefined
-    : { x, y, w, h };
 }
 
 /** The scale along one axis after the least sizes: never below what
@@ -183,20 +158,12 @@ function axis(
  */
 export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
   const doc = ctx.doc;
-  if (placedByLayout(doc)) return NOTHING;
+  if (!editingOf(doc).byPosition) return NOTHING;
   const parts = resizeParts(doc, targets(ctx, args.ids), ctx.ignorePolicy);
   if (parts.scaled.length === 0) return NOTHING;
-  const boxOf = (id: Id): Full | undefined => {
-    const given = args.boxes?.[id];
-    const el = lookup(doc, id)?.el as
-      | { x?: number; y?: number; w?: number; h?: number }
-      | undefined;
-    if (!el) return undefined;
-    return given ? fullBox(given) : fullBox(el);
-  };
-  const start = new Map<Id, Full>();
+  const start = new Map<Id, Rect>();
   for (const id of parts.scaled) {
-    const b = boxOf(id);
+    const b = boxOf(doc, args.boxes, id);
     if (b && b.w > 0 && b.h > 0) start.set(id, b);
   }
   if (start.size === 0) return NOTHING;
@@ -206,7 +173,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     let y0 = Number.POSITIVE_INFINITY;
     let x1 = Number.NEGATIVE_INFINITY;
     let y1 = Number.NEGATIVE_INFINITY;
-    const take = (b: Full) => {
+    const take = (b: Rect) => {
       x0 = Math.min(x0, b.x);
       y0 = Math.min(y0, b.y);
       x1 = Math.max(x1, b.x + b.w);
@@ -284,31 +251,16 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
       if (!was || was.length === 0) continue;
       const judged = changed.has(e.from) || changed.has(e.to);
       waypoints = judged
-        ? (keptBends({ ...e, waypoints: [...was] }, changed, boxOf) ?? [])
+        ? (keptBends({ ...e, waypoints: [...was] }, changed, id =>
+            boxOf(doc, args.boxes, id)
+          ) ?? [])
         : [];
     } else {
       if (!was || was.length === 0) continue;
       waypoints = was.map(mapPoint);
     }
-    const now = e.waypoints;
-    if (
-      now &&
-      now.length === waypoints.length &&
-      now.every((p, i) => {
-        const q = waypoints[i] as Point;
-        return p.x === q.x && p.y === q.y;
-      })
-    )
-      continue;
-    if (waypoints.length === 0) {
-      if (now) ops.push({ op: 'update', id: e.id, unset: ['waypoints'] });
-      continue;
-    }
-    ops.push({
-      op: 'update',
-      id: e.id,
-      set: { waypoints: waypoints.map(q => ({ x: q.x, y: q.y })) },
-    });
+    const op = bendOp(e, waypoints);
+    if (op) ops.push(op);
   }
   return { ops };
 };

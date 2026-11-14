@@ -1,4 +1,5 @@
 import { LIMITS, SIDES } from '../model';
+import { isSide } from '../model/constants';
 import { PORT_NAME_RE } from '../schema/patterns';
 import type { ShapePort } from './types';
 
@@ -23,7 +24,7 @@ export function portNameProblem(name: unknown): string | undefined {
   if (name.length > LIMITS.portNameLength)
     return `is longer than ${LIMITS.portNameLength} characters`;
   const lower = name.toLowerCase();
-  if (lower === 'auto' || (SIDES as readonly string[]).includes(lower))
+  if (lower === 'auto' || isSide(lower))
     return 'is reserved (a side name or auto, in any case)';
   if (!PORT_NAME_RE.test(name))
     return 'must be letters, digits, _, . or -, not starting with . or -';

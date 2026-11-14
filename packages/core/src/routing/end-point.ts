@@ -21,10 +21,13 @@
    side among the ends there, and the plain line takes its middle. */
 
 import type { Rect } from '../geometry/types';
-import type { DiagramNode, Point, Side } from '../model/types';
+import { isSide } from '../model/constants';
+import { type EndName, endOf } from '../model/ends';
+import type { DiagramEdge, DiagramNode, Id, Point, Side } from '../model/types';
+import { ROUTER_DEFAULTS } from '../router/types';
 import { flattenPath, type OutlinePolygon } from '../shapes/outline';
 import type { ShapeRegistry } from '../shapes/registry';
-import { anchorOf, isSide } from './ends';
+import { anchorOf } from './ends';
 
 /** Where a fixed end sits, and the side it leaves by. */
 export interface EndPoint {
@@ -192,39 +195,6 @@ export function sideHit(
 }
 
 /**
- * Places along a side from `lo` to `hi` for ends that share its middle,
- * in their order, by what each draws across its line (`widths`): about the
- * middle, neighbours half of each one's width apart plus `spacing`, and
- * never less than `gap`; where that does not fit, `gap` apart; where that
- * does not fit either, spread evenly over the side.
- */
-export function sharedPlaces(
-  lo: number,
-  hi: number,
-  widths: readonly number[],
-  spacing: number,
-  gap: number
-): number[] {
-  const n = widths.length;
-  const steps = (wide: boolean): number[] =>
-    widths
-      .slice(1)
-      .map((w, k) =>
-        wide ? Math.max(gap, ((widths[k] as number) + w) / 2 + spacing) : gap
-      );
-  for (const wide of [true, false]) {
-    const step = steps(wide);
-    let total = 0;
-    for (const v of step) total += v;
-    if (total > hi - lo - gap) continue;
-    const out = [(lo + hi) / 2 - total / 2];
-    for (const v of step) out.push((out[out.length - 1] as number) + v);
-    return out;
-  }
-  return widths.map((_, k) => lo + ((k + 1) * (hi - lo)) / (n + 1));
-}
-
-/**
  * Where an end of a line on `node` at `box` is fixed: at the named port
  * `port` of its shape, or at `at` along the side `port` names. Undefined
  * when the end is not fixed: no port, a side with no place, or a name the
@@ -250,10 +220,43 @@ export function fixedEnd(
     );
     return { x: p.x, y: p.y, side: port };
   }
-  const a = anchorOf(shapes, node, box, port);
-  if (!a) return undefined;
-  return { x: a.x, y: a.y, side: a.side ?? 'right' };
+  return anchorOf(shapes, node, box, port);
 }
+
+/**
+ * How one end of a line meets its node, the one reading every drawer
+ * takes (the router's input, ELK's routes and the plain lines): `fixed`
+ * at the point `fixedEnd` gives, `middle` of a side the document names
+ * with no place on it (shared with the other ends there), or `free` for
+ * the drawer to choose (no port, a port the shape does not define, or an
+ * end that is not on a node).
+ */
+export type EndSpec =
+  | { readonly kind: 'fixed'; readonly point: EndPoint }
+  | { readonly kind: 'middle'; readonly side: Side }
+  | { readonly kind: 'free' };
+
+/** How end `which` of `edge` meets its node, placed at `box`; see
+ *  `EndSpec`. Without a box nothing is fixed. `outline` gives the node's
+ *  outline at `box` where the caller keeps it, asked only for an end that
+ *  may be fixed. */
+export function endSpec(
+  edge: DiagramEdge,
+  which: EndName,
+  shapes: ShapeRegistry,
+  nodeById: ReadonlyMap<Id, DiagramNode>,
+  box: Rect | undefined,
+  outline?: () => OutlinePolygon[] | undefined
+): EndSpec {
+  const { id, port, at } = endOf(edge, which);
+  const node = nodeById.get(id);
+  if (!node || port === undefined) return FREE;
+  const point = box && fixedEnd(shapes, node, box, port, at, outline?.());
+  if (point) return { kind: 'fixed', point };
+  return isSide(port) ? { kind: 'middle', side: port } : FREE;
+}
+
+const FREE: EndSpec = { kind: 'free' };
 
 /** A place along a side of a node and where it is drawn, with the way
  *  the outline runs there. */
@@ -369,7 +372,7 @@ const OUT: Record<Side, Point> = {
 
 /** The run kept out of the side when a route has to be joined to a new
  *  end: the router's own clearance. */
-const JOIN_RUN = 12;
+const JOIN_RUN = ROUTER_DEFAULTS.margin;
 
 /** Drops repeated points and the middle of three in a line. */
 function simplify(points: Point[]): Point[] {

@@ -27,6 +27,7 @@ import {
   roundedBoxDistance,
   segmentTouchesBox,
 } from './measure';
+import { boundsOf, grow, unionAll } from './rect';
 import type { EdgePath, Geometry, NodeBox, Rect, Sizes } from './types';
 
 /** The kind of document element a hit or an item is. */
@@ -171,31 +172,6 @@ interface Entry extends IndexedItem {
   /** A backdrop's body: a line or label near the point above it is taken
    *  before the body the point is inside. */
   beneath?: boolean;
-}
-
-function grow(r: Rect, d: number): Rect {
-  return { x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d };
-}
-
-function boundsOf(points: readonly Point[]): Rect {
-  let x0 = Number.POSITIVE_INFINITY;
-  let y0 = Number.POSITIVE_INFINITY;
-  let x1 = Number.NEGATIVE_INFINITY;
-  let y1 = Number.NEGATIVE_INFINITY;
-  for (const p of points) {
-    if (p.x < x0) x0 = p.x;
-    if (p.y < y0) y0 = p.y;
-    if (p.x > x1) x1 = p.x;
-    if (p.y > y1) y1 = p.y;
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-}
-
-function union(boxes: readonly Rect[]): Rect {
-  const corners: Point[] = [];
-  for (const b of boxes)
-    corners.push({ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h });
-  return boundsOf(corners);
 }
 
 /** Computes something on first use and keeps it. */
@@ -395,7 +371,7 @@ export function createDiagramIndex(
         kind: 'group',
         id: g.id,
         part: 'collapsed',
-        box: grow(union(cards), sw / 2),
+        box: grow(unionAll(cards), sw / 2),
         half: sw / 2,
         shape: boxesShape(cards, g.style?.radius ?? th.frameRadius),
       });
@@ -563,7 +539,7 @@ export function createDiagramIndex(
       kind: 'edge',
       id: e.id,
       part: 'edge',
-      box: union(pieces),
+      box: unionAll(pieces),
       half,
       shape: lineShape(drawn),
       ...(pieces.length > 1 ? { pieces } : {}),
@@ -602,7 +578,7 @@ export function createDiagramIndex(
         kind: 'edge',
         id: e.id,
         part: 'edge-label',
-        box: union(rects),
+        box: unionAll(rects),
         half: 0,
         shape: boxesShape(rects),
       });

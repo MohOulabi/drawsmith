@@ -4,6 +4,7 @@
 
 import type { Rect, Size } from '../geometry/types';
 import type { Point } from '../model/types';
+import { ROUTER_DEFAULTS } from '../router/types';
 
 /** Space between a frame's edge and its members, on every side but the top
  *  when the frame has a title. */
@@ -40,7 +41,7 @@ export function titleCorners(frame: Rect, title: Size): [Rect, Rect] {
 
 /** How near a frame's border an edge may run alongside it: the router's
  *  own clearance round what it routes past. */
-export const FRAME_CLEARANCE = 12;
+export const FRAME_CLEARANCE: number = ROUTER_DEFAULTS.margin;
 
 /** Whether the segment from a to b runs along a border of f, nearer than
  *  the clearance, for more than a unit. */

@@ -6,7 +6,8 @@ import type { MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
-import { bendOps, boxOf } from './bends';
+import { bendOps } from './bends';
+import { boxOf, type DrawnBoxes, type DrawnBoxesArgs } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import {
@@ -19,9 +20,6 @@ import {
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
-
-/** A box in canvas units: the same record as `Rect`. */
-export type Box = Rect;
 
 /** The nodes and groups among `ids` that a drag may carry: not edges, not
  *  locked, not a group that holds something locked, not a node without a
@@ -55,11 +53,11 @@ function shifted(
   ctx: CommandContext,
   ids: Iterable<Id>,
   by: Point,
-  boxes: Readonly<Record<Id, Box>> | undefined
+  boxes: DrawnBoxes | undefined
 ): Map<Id, MovedBox> {
   const out = new Map<Id, MovedBox>();
   for (const id of ids) {
-    const was = boxOf(ctx, id, boxes);
+    const was = boxOf(ctx.doc, boxes, id);
     if (was)
       out.set(id, { was, now: { ...was, x: was.x + by.x, y: was.y + by.y } });
   }
@@ -67,16 +65,12 @@ function shifted(
 }
 
 /** Arguments of `moveBy`. */
-export interface MoveArgs extends TargetArgs {
+export interface MoveArgs extends TargetArgs, DrawnBoxesArgs {
   /** The offset. */
   by: Point;
   /** When true and the document shows a grid, `by` counts grid cells, as
    *  the arrow keys move by one. Absent: canvas units. */
   grid?: boolean;
-  /** Boxes of nodes whose size the document leaves to layout, as the view
-   *  measured them, so the bends of lines with one moved end can be
-   *  judged. Without one, such a line keeps its bends. */
-  boxes?: Readonly<Record<Id, Box>>;
 }
 
 /**
@@ -85,6 +79,8 @@ export interface MoveArgs extends TargetArgs {
  * what it holds and nodes pinned to what moves come along. A line with
  * both ends moved is carried whole; one with a single moved end keeps its
  * bends but those it would now turn back at, or that the moved box covers.
+ * A line at a node with no box (neither drawn nor whole in the document)
+ * keeps its bends.
  */
 export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const ids = movable(ctx, targets(ctx, args.ids));
@@ -99,15 +95,11 @@ export const moveBy: Command<MoveArgs> = (ctx, args) => {
 };
 
 /** Arguments of `resize`. */
-export interface ResizeArgs {
+export interface ResizeArgs extends DrawnBoxesArgs {
   /** A node, or a group whose frame is resized. */
   id: Id;
   /** The new box. */
-  box: Box;
-  /** Boxes of nodes whose size or place the document leaves to layout, as
-   *  the view measured them, so the bends of the node's lines can be
-   *  judged. */
-  boxes?: Readonly<Record<Id, Box>>;
+  box: Rect;
 }
 
 /** Gives a node or a group frame a new box. The node's lines keep their
@@ -119,22 +111,19 @@ export const resize: Command<ResizeArgs> = (ctx, args) => {
   if (!found || found.kind === 'edge' || isLocked(ctx, id)) return NOTHING;
   const { x, y, w, h } = box;
   const ops: Op[] = [{ op: 'update', id, set: { x, y, w, h } }];
-  const was = boxOf(ctx, id, args.boxes);
+  const was = boxOf(ctx.doc, args.boxes, id);
   if (found.kind === 'node' && was)
     ops.push(...bendOps(ctx, new Map([[id, { was, now: box }]]), args.boxes));
   return { ops };
 };
 
 /** Arguments of `resizeBy`. */
-export interface ResizeByArgs extends TargetArgs {
+export interface ResizeByArgs extends TargetArgs, DrawnBoxesArgs {
   /** How much wider (`x`) and taller (`y`), negative to shrink. */
   by: Point;
   /** When true and the document shows a grid, `by` counts grid cells, as
    *  Mod with an arrow key does. Absent: canvas units. */
   grid?: boolean;
-  /** Boxes of nodes whose size the document leaves to layout, as the view
-   *  measured them. */
-  boxes?: Readonly<Record<Id, Box>>;
   /** The least size each node may take, as the view measures its label
    *  at its new width. Absent: one unit. */
   least?: Readonly<Record<Id, { w: number; h: number }>>;
@@ -156,8 +145,9 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
     if (found?.kind !== 'node' || isLocked(ctx, id)) continue;
     const el = found.el;
     const box = args.boxes?.[id];
-    const w0 = el.w ?? box?.w;
-    const h0 = el.h ?? box?.h;
+    const was = boxOf(ctx.doc, args.boxes, id);
+    const w0 = was?.w ?? el.w;
+    const h0 = was?.h ?? el.h;
     if (w0 === undefined || h0 === undefined) continue;
     const least = args.least?.[id] ?? { w: 1, h: 1 };
     const w = Math.max(Math.ceil(least.w), w0 + args.by.x * step);
@@ -171,7 +161,6 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
       set.y = box.y;
     }
     ops.push({ op: 'update', id, set });
-    const was = boxOf(ctx, id, args.boxes);
     if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
@@ -179,12 +168,9 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
 };
 
 /** Arguments of `matchSize`. */
-export interface MatchSizeArgs extends TargetArgs {
+export interface MatchSizeArgs extends TargetArgs, DrawnBoxesArgs {
   /** Which to match. Absent: both. */
   size?: 'width' | 'height' | 'both';
-  /** Boxes of nodes whose size the document leaves to layout, as the view
-   *  measured them. */
-  boxes?: Readonly<Record<Id, Box>>;
 }
 
 /**
@@ -198,9 +184,9 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
   );
   const sizeOf = (id: Id) => {
     const el = lookup(ctx.doc, id)?.el as { w?: number; h?: number };
-    const box = args.boxes?.[id];
-    const w = el.w ?? box?.w;
-    const h = el.h ?? box?.h;
+    const box = boxOf(ctx.doc, args.boxes, id);
+    const w = box?.w ?? el.w;
+    const h = box?.h ?? el.h;
     return w === undefined || h === undefined ? null : { w, h };
   };
   const first = nodes[0];
@@ -228,7 +214,7 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
       set.y = box.y;
     }
     ops.push({ op: 'update', id, set });
-    const was = boxOf(ctx, id, args.boxes);
+    const was = boxOf(ctx.doc, args.boxes, id);
     if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
@@ -382,16 +368,11 @@ export const setMessageY: Command<MessageYArgs> = (ctx, { id, y }) => {
 };
 
 /** Arguments of `align` and `distribute`. */
-export interface ArrangeArgs extends TargetArgs {
-  /** Boxes of elements whose size or position the document leaves to
-   *  layout, as the view measured them. Without one, an element counts only
-   *  when the document gives its whole box. */
-  boxes?: Readonly<Record<Id, Box>>;
-}
+export interface ArrangeArgs extends TargetArgs, DrawnBoxesArgs {}
 
 /** The movable units among the targets, with their boxes. */
-function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Box][] {
-  const out: [Id, Box][] = [];
+function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Rect][] {
+  const out: [Id, Rect][] = [];
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (!found || found.kind === 'edge' || isLocked(ctx, id)) continue;
@@ -402,12 +383,7 @@ function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Box][] {
       )
     )
       continue;
-    const { x, y, w, h } = found.el;
-    const box =
-      args.boxes?.[id] ??
-      (x !== undefined && y !== undefined && w !== undefined && h !== undefined
-        ? { x, y, w, h }
-        : undefined);
+    const box = boxOf(ctx.doc, args.boxes, id);
     if (box) out.push([id, box]);
   }
   return out;
@@ -417,8 +393,8 @@ function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Box][] {
  *  bends of lines at what moved kept as a move keeps them. */
 function place(
   ctx: CommandContext,
-  moves: [Id, Box, Point][],
-  boxes: Readonly<Record<Id, Box>> | undefined
+  moves: [Id, Rect, Point][],
+  boxes: DrawnBoxes | undefined
 ): CommandResult {
   const ops: Op[] = [];
   const moved = new Map<Id, MovedBox>();
@@ -462,7 +438,7 @@ export const align: Command<AlignArgs> = (ctx, args) => {
   if (units.length < 2) return NOTHING;
   const boxes = units.map(([, b]) => b);
   const horizontal = ['left', 'center', 'right'].includes(args.edge);
-  let to: (b: Box) => number;
+  let to: (b: Rect) => number;
   if (args.edge === 'left') {
     const m = Math.min(...boxes.map(b => b.x));
     to = () => m;
@@ -505,11 +481,11 @@ export const distribute: Command<DistributeArgs> = (ctx, args) => {
   const units = boxed(ctx, args);
   if (units.length < 3) return NOTHING;
   const h = args.axis === 'h';
-  const center = (b: Box) => (h ? b.x + b.w / 2 : b.y + b.h / 2);
+  const center = (b: Rect) => (h ? b.x + b.w / 2 : b.y + b.h / 2);
   units.sort((a, b) => center(a[1]) - center(b[1]));
-  const c0 = center((units[0] as [Id, Box])[1]);
+  const c0 = center((units[0] as [Id, Rect])[1]);
   const step =
-    (center((units[units.length - 1] as [Id, Box])[1]) - c0) /
+    (center((units[units.length - 1] as [Id, Rect])[1]) - c0) /
     (units.length - 1);
   return place(
     ctx,

@@ -45,6 +45,8 @@ import {
   autoLayout,
   autoLayoutRequest,
   autoLayoutSelection,
+  BEND_COMMANDS,
+  bendChangeOps,
   type CanConnect,
   type Command,
   type CommandRegistry,
@@ -57,7 +59,6 @@ import {
   editorGrid,
   elementStyle,
   type Gesture,
-  keptBends,
   kindSelection,
   lookup,
   type MovedBox,
@@ -1188,18 +1189,12 @@ export function createEditor(
     notify();
   }
 
-  /** The steps that move or resize nodes, whose bends taken off lines
-   *  the session says. Auto layout's history step says its own. */
-  const PRUNING: ReadonlySet<string> = new Set([
-    'moveBy',
-    'resize',
-    'resizeBy',
-    'matchSize',
-    'align',
-    'distribute',
-    'tidy',
-    'tidySelection',
-  ]);
+  /** Whether a step moved or resized nodes and the session says the
+   *  bends it took off lines. Auto layout's history step says its own. */
+  const pruning = (command: string | undefined): boolean =>
+    command !== undefined &&
+    BEND_COMMANDS.has(command) &&
+    !command.startsWith('autoLayout');
   /** The newest undo step looked at for bends taken off. */
   let lastPruned: unknown = store.getState().history.undo[0];
   /** Says, once, how many bends a move or a resize just took off lines
@@ -1212,8 +1207,7 @@ export function createEditor(
     if (top === lastPruned) return;
     lastPruned = top;
     const step = top?.name;
-    if (redo.length > 0 || !step?.bends || !PRUNING.has(step.command ?? ''))
-      return;
+    if (redo.length > 0 || !step?.bends || !pruning(step.command)) return;
     announcement = labels.bendsRemoved(step.bends, step.lines ?? 1);
     notify();
   });
@@ -1351,22 +1345,10 @@ export function createEditor(
       const box = now.get(id);
       if (was && box) changes.set(id, { was, now: box });
     }
-    for (const e of doc.edges) {
-      if (!e.waypoints || e.locked) continue;
-      if (!changes.has(e.from) && !changes.has(e.to)) continue;
-      const kept = keptBends(e, changes, id => now.get(id));
-      if (kept === e.waypoints) continue;
-      ops.push(
-        kept && kept.length > 0
-          ? {
-              op: 'update',
-              id: e.id,
-              set: { waypoints: kept.map(p => ({ x: p.x, y: p.y })) },
-            }
-          : { op: 'update', id: e.id, unset: ['waypoints'] }
-      );
-    }
-    return ops;
+    const locked = new Set(doc.edges.filter(e => e.locked).map(e => e.id));
+    return bendChangeOps(doc, changes, id => now.get(id), {
+      isLocked: id => locked.has(id),
+    });
   }
 
   function measureOptions(m: TextMeasurer): MeasureOptions {

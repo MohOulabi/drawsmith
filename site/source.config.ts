@@ -4,6 +4,7 @@ import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
 import { z } from 'zod';
 import { CODE_HIGHLIGHT } from './lib/code-highlight';
 import { remarkNamedColumns, remarkPageTitle } from './lib/remark-page-title';
+import { remarkSiteUrl } from './lib/remark-site-url';
 
 /* The docs are MDX files under content/docs, with the sidebar in their
    meta.json files. */
@@ -26,7 +27,11 @@ export default defineConfig({
        page's variables, so they follow light and dark with the rest of the
        page. A block the plugin cannot draw stops the build. A fence marked
        `nodraw` stays code and is coloured below. */
-    remarkPlugins: [
+    /* The site's address goes into code first, before the install lines
+       are split by package manager. */
+    remarkPlugins: plugins => [
+      remarkSiteUrl,
+      ...plugins,
       remarkPageTitle,
       remarkNamedColumns,
       [remarkDrawsmith, { colors: 'page', failure: 'throw' }],

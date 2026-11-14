@@ -4,5 +4,17 @@
   "installCommand": "cd .. && bun install --frozen-lockfile",
   "buildCommand": "cd .. && bun run build && cd site && bun run build",
   "outputDirectory": "out",
-  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]"
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]",
+  "redirects": [
+    {
+      "source": "/docs/coming-soon",
+      "destination": "/docs/roadmap#planned",
+      "permanent": true
+    },
+    {
+      "source": "/docs/known-limits",
+      "destination": "/docs/roadmap#known-limits",
+      "permanent": true
+    }
+  ]
 }

@@ -6,6 +6,7 @@ import '@drawsmith/core/fonts.css';
 import './global.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { Document } from '~/components/document';
 import { Providers } from '~/components/providers';
 import { SITE } from '~/lib/site';
 
@@ -35,15 +36,13 @@ export const viewport: Viewport = {
   ],
 };
 
-/* The page's language and direction are set here, once: a translated
-   site gives `lang` and `dir` from its locale, and the layout already
-   reads both sides from logical properties. */
+/* The page's language and direction come from its address (`Document`):
+   the home page has an Arabic twin under /ar, and the layout reads both
+   sides from logical properties. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang='en' dir='ltr' suppressHydrationWarning>
-      <body>
-        <Providers>{children}</Providers>
-      </body>
-    </html>
+    <Document>
+      <Providers>{children}</Providers>
+    </Document>
   );
 }

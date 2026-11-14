@@ -11,6 +11,7 @@ import { SearchIcon } from '@/components/icons/search';
 import { SunIcon } from '@/components/icons/sun';
 import { Kbd } from '@/components/ui/kbd';
 import { SITE } from '~/lib/site';
+import { FRAME_WORDS, type FrameWords } from './frame-words';
 import { GitHubMark, Mark } from './logo';
 import { useSearch } from './providers';
 
@@ -21,8 +22,16 @@ export interface NavSection {
   items: { name: string; url: string; soon?: boolean }[];
 }
 
+/** A link to the same page in the other language. */
+export interface LanguageLink {
+  href: string;
+  /** The other language's name, in that language. */
+  label: string;
+  lang: string;
+}
+
 /** Light or dark, by a press: the reader's system setting until then. */
-export function ModeToggle() {
+export function ModeToggle({ words = FRAME_WORDS }: { words?: FrameWords }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -32,8 +41,8 @@ export function ModeToggle() {
       type='button'
       className='icon-button'
       onClick={() => setTheme(dark ? 'light' : 'dark')}
-      aria-label={dark ? 'Use light mode' : 'Use dark mode'}
-      title={dark ? 'Use light mode' : 'Use dark mode'}
+      aria-label={dark ? words.toLight : words.toDark}
+      title={dark ? words.toLight : words.toDark}
     >
       {dark ? <SunIcon /> : <MoonIcon />}
     </button>
@@ -41,20 +50,28 @@ export function ModeToggle() {
 }
 
 /** The bar every page has: the mark, the search, three links (the docs,
- *  the editor and the source on GitHub) and the mode. `menu` adds the button that opens the sidebar on a narrow
- *  window. */
+ *  the editor and the source on GitHub) and the mode. `menu` adds the
+ *  button that opens the sidebar on a narrow window, and `language` a link
+ *  to the page in its other language. */
 export function Masthead({
   section,
   menu,
+  language,
+  words = FRAME_WORDS,
+  home = '/',
 }: {
   section?: string;
   menu?: { open: boolean; toggle: () => void };
+  language?: LanguageLink;
+  words?: FrameWords;
+  /** Where the mark leads. */
+  home?: string;
 }) {
   const search = useSearch();
   return (
     <header className='masthead'>
       <a className='skip-link' href='#main'>
-        Skip to the page
+        {words.skip}
       </a>
       {menu ? (
         <button
@@ -68,7 +85,7 @@ export function Masthead({
           {menu.open ? <CloseIcon /> : <PanelIcon />}
         </button>
       ) : null}
-      <Link className='lockup' href='/'>
+      <Link className='lockup' href={home}>
         <Mark />
         <span>Drawsmith</span>
       </Link>
@@ -77,7 +94,9 @@ export function Masthead({
           {section}
         </Link>
       ) : null}
-      <span className='version'>0.x · beta</span>
+      <span className='version' dir='ltr'>
+        0.x · beta
+      </span>
       <span className='gap' />
       <button
         type='button'
@@ -86,7 +105,7 @@ export function Masthead({
         aria-haspopup='dialog'
       >
         <SearchIcon />
-        <span>Search the docs</span>
+        <span>{words.search}</span>
         <Kbd>⌘K</Kbd>
       </button>
       <button
@@ -94,39 +113,49 @@ export function Masthead({
         className='icon-button search-button'
         onClick={() => search.setOpen(true)}
         aria-haspopup='dialog'
-        aria-label='Search the docs'
+        aria-label={words.search}
       >
         <SearchIcon />
       </button>
       <nav aria-label='Site'>
         <Link href='/docs' className='wide-only'>
-          Docs
+          {words.docs}
         </Link>
-        <Link
-          href='/docs/start/editing#the-ready-made-editor'
-          className='wide-only'
-        >
-          Editor
+        <Link href='/editor' className='wide-only'>
+          {words.editor}
         </Link>
         <a href={SITE.repository}>
           <GitHubMark />
-          <span className='wide-only'>GitHub</span>
-          <span className='sr-only'>Drawsmith on GitHub</span>
+          <span className='wide-only' aria-hidden='true'>
+            {words.source}
+          </span>
+          <span className='sr-only'>{words.sourceName}</span>
         </a>
+        {language ? (
+          <Link
+            className='language'
+            href={language.href}
+            prefetch={false}
+            lang={language.lang}
+            hrefLang={language.lang}
+          >
+            {language.label}
+          </Link>
+        ) : null}
       </nav>
-      <ModeToggle />
+      <ModeToggle words={words} />
     </header>
   );
 }
 
 /** The beta note under the bar. */
-export function BetaNote() {
+export function BetaNote({ words = FRAME_WORDS }: { words?: FrameWords }) {
   return (
-    <aside className='beta-note' aria-label='Before version 1'>
-      <b>Beta before version 1.</b>
+    <aside className='beta-note' aria-label={words.betaLabel}>
+      <b>{words.betaLead}</b>
       <span>
-        The document format and the API may still change.{' '}
-        <Link href='/docs/reference/compatibility'>What stays stable</Link>
+        {words.betaRest}{' '}
+        <Link href='/docs/reference/compatibility'>{words.stable}</Link>
       </span>
     </aside>
   );

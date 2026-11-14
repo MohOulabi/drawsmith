@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
-import { shareName } from '~/lib/share';
+import { MOVED_PAGES, shareName } from '~/lib/share';
 import { SITE } from '~/lib/site';
 import { source } from '~/lib/source';
 
@@ -15,11 +15,23 @@ const MARK = `data:image/svg+xml,${encodeURIComponent(
 
 const FONTS = join(process.cwd(), '../packages/core/fonts');
 
-/** Every card's file name and the title it carries. */
-function cards(): Map<string, string> {
-  const map = new Map<string, string>([['home.png', SITE.name]]);
+/** One card: its title, and the word in its foot. */
+interface Card {
+  title: string;
+  foot: string;
+}
+
+/** Every card by file name. */
+function cards(): Map<string, Card> {
+  const map = new Map<string, Card>([
+    ['home.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
+    ['home-ar.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
+    ['editor.png', { title: 'The editor', foot: 'A demo' }],
+  ]);
   for (const page of source.getPages())
-    map.set(shareName(page.slugs), page.data.title);
+    map.set(shareName(page.slugs), { title: page.data.title, foot: 'Docs' });
+  for (const moved of MOVED_PAGES)
+    map.set(moved.share, { title: moved.title, foot: 'Docs' });
   return map;
 }
 
@@ -34,7 +46,10 @@ export async function GET(
   { params }: { params: Promise<{ name: string }> }
 ) {
   const { name } = await params;
-  const title = cards().get(name) ?? SITE.name;
+  const { title, foot } = cards().get(name) ?? {
+    title: SITE.name,
+    foot: 'Docs',
+  };
   const bold = readFileSync(join(FONTS, 'Fustat-Bold.ttf'));
   const regular = readFileSync(join(FONTS, 'Fustat-Regular.ttf'));
   return new ImageResponse(
@@ -78,7 +93,7 @@ export async function GET(
           paddingTop: 20,
         }}
       >
-        <span>Docs</span>
+        <span>{foot}</span>
         <span>Beta, before 1.0</span>
       </div>
     </div>,

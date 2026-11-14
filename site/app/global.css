@@ -838,6 +838,182 @@ figure.drawsmith svg {
   border-color: var(--lw-hand);
 }
 
+/* ------------------------------------------------- the roadmap */
+/* A board to read, not to arrange: cards are buttons with the pointer
+   any button has, no handle and no grab. */
+.roadmap {
+  margin-top: var(--lw-space-6);
+}
+.roadmap-filters {
+  display: grid;
+  gap: var(--lw-space-3);
+  margin-bottom: var(--lw-space-5);
+  padding-bottom: var(--lw-space-4);
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+}
+.roadmap-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lw-space-1) var(--lw-space-2);
+}
+.roadmap-filter-label {
+  min-width: 3.5em;
+  font-size: var(--lw-type-meta);
+  font-weight: 600;
+  color: var(--lw-ink-soft);
+}
+.roadmap-filter [data-slot='toggle'][data-state='off'] {
+  border-color: var(--lw-rule);
+}
+.roadmap-count {
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+}
+.roadmap-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: var(--lw-space-5) var(--lw-space-4);
+  align-items: start;
+}
+.roadmap-column {
+  min-width: 0;
+  padding-top: var(--lw-space-3);
+  border-top: var(--lw-stroke-line) solid var(--lw-ink);
+}
+.roadmap-column h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lw-space-2);
+  font-size: var(--lw-type-h3);
+}
+.roadmap-column-count {
+  font: 500 var(--lw-type-meta) var(--lw-font-code);
+  color: var(--lw-ink-soft);
+}
+.roadmap-column-note {
+  margin: var(--lw-space-1) 0 var(--lw-space-3);
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+}
+.roadmap-column ul {
+  display: grid;
+  gap: var(--lw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roadmap-card {
+  display: grid;
+  gap: var(--lw-space-2);
+  width: 100%;
+  padding: var(--lw-space-3);
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink);
+  font: inherit;
+  text-align: start;
+}
+button.roadmap-card {
+  cursor: pointer;
+  transition: border-color var(--lw-duration-state) var(--lw-ease);
+}
+button.roadmap-card:hover {
+  border-color: var(--lw-hand);
+}
+button.roadmap-card:focus-visible {
+  outline: var(--lw-stroke-hand) solid var(--lw-hand);
+  outline-offset: 2px;
+}
+.roadmap-card-title {
+  font-size: var(--lw-type-ui);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.roadmap-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lw-space-1);
+}
+.roadmap-tag {
+  --tag: var(--lw-pigment-graphite);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: var(--lw-stroke-hair) solid
+    color-mix(in oklab, var(--tag) 45%, var(--lw-rule));
+  border-radius: var(--lw-radius-soft);
+  background: color-mix(in oklab, var(--tag) 12%, var(--lw-ground-raised));
+  font-size: var(--lw-type-key);
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--lw-ink);
+}
+.roadmap-tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tag);
+}
+.roadmap-tag[data-kind='limit'] {
+  --tag: var(--lw-pigment-ochre);
+}
+.roadmap-tag[data-kind='feature'] {
+  --tag: var(--lw-pigment-woad);
+}
+.roadmap-tag[data-kind='improvement'] {
+  --tag: var(--lw-pigment-terre-verte);
+}
+.roadmap-tag[data-area] {
+  --tag: var(--lw-pigment-graphite);
+  background: none;
+}
+.roadmap-words {
+  font-size: var(--lw-type-ui);
+  line-height: 1.6;
+  color: var(--lw-ink-soft);
+}
+.roadmap-words code,
+.roadmap-dialog code {
+  font-family: var(--lw-font-code);
+  font-size: 0.9em;
+  color: var(--lw-code-name);
+}
+.roadmap-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lw-space-1) var(--lw-space-4);
+  font-size: var(--lw-type-ui);
+}
+.roadmap-links a {
+  font-weight: 600;
+  text-decoration-line: underline;
+}
+.roadmap-empty {
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+}
+.roadmap-dialog {
+  max-width: 34rem;
+}
+/* With scripts on, the cards hold their words for the dialog from the
+   first paint, so the page does not change shape when the script runs.
+   With scripts off they stay open. */
+@media (scripting: enabled) {
+  .roadmap:not([data-live]) .roadmap-words,
+  .roadmap:not([data-live]) .roadmap-links {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.roadmap-card {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------- search results */
 /* One group a page: its title, then what matched in it, set in from the
    title behind a rule so the eye can tell a page from its passages. */

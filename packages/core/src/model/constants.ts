@@ -133,6 +133,13 @@ export const VALIGNS = ['top', 'middle', 'bottom'] as const;
 /** A side of a node's box, used to pin an edge end. */
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
+/** Whether a port name is one of the four sides. */
+export function isSide(
+  port: string | undefined
+): port is (typeof SIDES)[number] {
+  return port !== undefined && (SIDES as readonly string[]).includes(port);
+}
+
 /** How an edge is drawn between its ends. */
 export const ROUTINGS = ['straight', 'orthogonal', 'curved'] as const;
 

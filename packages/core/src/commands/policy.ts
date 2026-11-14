@@ -72,6 +72,24 @@ export const ABILITY_COMMANDS: {
   delete: ['deleteElements'],
 };
 
+/** The built-in commands that may take bends off lines a person bent, as
+ *  they move, resize or lay out what the lines end at: their undo step
+ *  counts the bends taken off (`StepName.bends`), and the session says
+ *  so. @internal */
+export const BEND_COMMANDS: ReadonlySet<string> = new Set([
+  'moveBy',
+  'resize',
+  'resizeSelection',
+  'resizeBy',
+  'matchSize',
+  'align',
+  'distribute',
+  'tidy',
+  'tidySelection',
+  'autoLayout',
+  'autoLayoutSelection',
+]);
+
 /** The fields `patch` sets that a switch governs: a patch that sets one
  *  of them gives no ops while its switch is off. */
 export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {

@@ -30,6 +30,7 @@
    more. Everything is counted on rounded geometry with whole numbers, so
    the choice is the same in every engine. */
 
+import { overlaps } from '../geometry/rect';
 import type { EdgePath, NodeBox, Rect } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
 import type { DiagramDoc, DiagramEdge, Point } from '../model/types';
@@ -75,15 +76,6 @@ export interface ScoredGeometry {
   edges: readonly EdgePath[];
   /** The frames drawn. Absent: none. */
   groups?: readonly Rect[];
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.w - SLACK &&
-    b.x < a.x + a.w - SLACK &&
-    a.y < b.y + b.h - SLACK &&
-    b.y < a.y + a.h - SLACK
-  );
 }
 
 /** Whether the segment from a to b runs through the inside of r, by more
@@ -193,9 +185,10 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   let labelOverlaps = 0;
   for (let i = 0; i < labels.length; i++) {
     const l = labels[i] as Rect;
-    for (const n of nodeById.values()) if (overlaps(l, n)) labelOverlaps++;
+    for (const n of nodeById.values())
+      if (overlaps(l, n, -SLACK)) labelOverlaps++;
     for (let j = i + 1; j < labels.length; j++)
-      if (overlaps(l, labels[j] as Rect)) labelOverlaps++;
+      if (overlaps(l, labels[j] as Rect, -SLACK)) labelOverlaps++;
   }
   let labelsOnLines = 0;
   for (const p of g.edges) {

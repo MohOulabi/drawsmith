@@ -38,6 +38,7 @@
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
+import { contains, grow, overlaps } from '../geometry/rect';
 import type {
   EdgePath,
   GroupBox,
@@ -141,25 +142,6 @@ function grid<T>(): Grid<T> {
       return out;
     },
   };
-}
-
-function grow(r: Rect, by: number): Rect {
-  return { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  );
-}
-
-function contains(outer: Rect, inner: Rect): boolean {
-  return (
-    inner.x >= outer.x &&
-    inner.y >= outer.y &&
-    inner.x + inner.w <= outer.x + outer.w &&
-    inner.y + inner.h <= outer.y + outer.h
-  );
 }
 
 /** Whether a segment passes through a box (Liang-Barsky). */

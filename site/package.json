@@ -2,17 +2,18 @@
   "name": "@drawsmith/site",
   "version": "0.0.0",
   "private": true,
-  "description": "Drawsmith's site: the docs under /docs, built statically with Next.js and Fumadocs (port 3147).",
+  "description": "Drawsmith's site: the home page, the editor, the docs under /docs and the design system's registry under /r, built statically with Next.js and Fumadocs (port 3147).",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3147",
-    "build": "next build",
+    "build": "bun run --cwd ../registry build:registry && next build",
     "type-check": "fumadocs-mdx && tsc --noEmit && tsc --noEmit -p scripts",
     "check": "bun scripts/check.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
     "@drawsmith/markdown": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "@drawsmith/registry": "workspace:*",
