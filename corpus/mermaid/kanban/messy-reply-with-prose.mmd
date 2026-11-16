@@ -1,0 +1,19 @@
+Here is the board for the migration, grouped by stage. I used four columns and
+kept the cards short so the board stays readable.
+
+```mermaid
+kanban
+  ideas[Ideas]
+    i1[Try the new date picker]
+    i2[Rewrite the importer in small steps]@{ assigned: 'Huda', priority: 'High'
+  doing[Doing]
+    d1[Port the settings screen]@{ ticket: MIG-12, assigned: 'Huda' }
+    d2[Cover the rename with tests
+  done[Done]
+    x1[Remove the old router]
+ stray[This line is indented less than the first column]
+    x2[Delete the feature flag]
+```
+
+Let me know if you want the cards split by owner instead. I can also add priorities
+to every card.

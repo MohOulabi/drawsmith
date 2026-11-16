@@ -11,7 +11,7 @@ export const SITE: {
   branch: string;
 } = {
   name: 'Drawsmith',
-  url: 'https://drawsmith.example',
+  url: 'https://drawsmith.dev',
   description:
     'A headless SVG diagram engine for React that a model can write and people can edit. It draws flowcharts, sequence, class, ER and state diagrams, mind maps and more, from Mermaid or its own document, in the browser and on a server.',
   repository: 'https://github.com/MohOulabi/drawsmith',

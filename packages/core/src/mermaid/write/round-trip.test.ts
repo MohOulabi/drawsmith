@@ -115,6 +115,7 @@ describe('a Mermaid corpus file, written out and read back', {
       'er',
       'state',
       'mindmap',
+      'timeline',
     ].flatMap(f => mermaidFiles(f)),
     ...stressFiles(),
   ].filter(([, text]) => fromMermaid(text).status === 'ok');
@@ -153,7 +154,9 @@ describe('a Mermaid corpus file, written out and read back', {
     files.filter(([, text]) => {
       const t = (fromMermaid(text) as { doc: DiagramDoc }).doc;
       return (
-        toMermaid(t).type !== 'sequence' && toMermaid(t).type !== 'architecture'
+        toMermaid(t).type !== 'sequence' &&
+        toMermaid(t).type !== 'architecture' &&
+        toMermaid(t).type !== 'timeline'
       );
     })
   )('%s keeps a host shape on its plain nodes', (path, text) => {

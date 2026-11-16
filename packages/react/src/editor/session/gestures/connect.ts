@@ -200,8 +200,8 @@ function round4(v: number): number {
 
 /** The node the `end` of `edge` may slide along the sides of: a drawn
  *  node that is not locked, when the other end is on another element and
- *  the diagram keeps the places a person gives a line's ends (not a tree,
- *  whose stems keep their own rule). Undefined otherwise: an end on a
+ *  the diagram keeps the places a person gives a line's ends (`editingOf`:
+ *  not a mind map or a sequence diagram). Undefined otherwise: an end on a
  *  frame or a group has no side to slide along, and a loop's ends keep
  *  their own rule. */
 export function slidesOn(

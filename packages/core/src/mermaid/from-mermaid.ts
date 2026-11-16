@@ -4,24 +4,34 @@
 
 import type {
   ArchitectureDiagram,
+  C4Diagram,
   ClassDiagram,
   ErDiagram,
   FlowchartDiagram,
+  JourneyDiagram,
+  KanbanDiagram,
   MermaidType,
   MindmapDiagram,
+  RequirementDiagram,
   SequenceDiagram,
   StateDiagram,
+  TimelineDiagram,
 } from '../mermaid-parser';
 import { parseMermaid } from '../mermaid-parser';
 import type { DiagramDoc } from '../model/types';
 import { architectureToDoc } from './architecture';
+import { c4ToDoc } from './c4';
 import { classToDoc } from './class';
 import { erToDoc } from './er';
 import { flowchartToDoc } from './flowchart';
+import { journeyToDoc } from './journey';
+import { kanbanToDoc } from './kanban';
 import { mindmapToDoc } from './mindmap';
 import { readParsed } from './reader';
+import { requirementToDoc } from './requirement';
 import { sequenceToDoc } from './sequence';
 import { stateToDoc } from './state';
+import { timelineToDoc } from './timeline';
 import type { MermaidWarning, Warnings } from './warnings';
 
 /** Options for `fromMermaid`. */
@@ -61,7 +71,12 @@ export type MermaidTree =
   | ClassDiagram
   | ErDiagram
   | StateDiagram
-  | MindmapDiagram;
+  | MindmapDiagram
+  | RequirementDiagram
+  | TimelineDiagram
+  | C4Diagram
+  | JourneyDiagram
+  | KanbanDiagram;
 
 /** A Mermaid diagram of a type that is recognised but not read yet. */
 export interface MermaidUnsupported {
@@ -110,7 +125,11 @@ export type FromMermaidResult =
  * - Flowcharts (`flowchart`, `graph`), sequence diagrams
  *   (`sequenceDiagram`), architecture diagrams (`architecture-beta`), class
  *   diagrams (`classDiagram`), ER diagrams (`erDiagram`), state diagrams
- *   (`stateDiagram`) and mind maps (`mindmap`) become documents. Other Mermaid types come back as
+ *   (`stateDiagram`), mind maps (`mindmap`) and requirement diagrams
+ *   (`requirementDiagram`) become documents. Other Mermaid types come back as
+ *   (`stateDiagram`), mind maps (`mindmap`) and C4 diagrams (`C4Context`,
+ *   `C4Container`, `C4Component`, `C4Dynamic`, `C4Deployment`) become
+ *   documents. Other Mermaid types come back as
  *   `unsupported`, naming the type; text with no diagram as `empty`.
  * - Mermaid ids are kept verbatim. Flowchart edges take their Mermaid edge
  *   id (`e1@-->`) or else `link:<n>`, where `n` counts every link from 0 in
@@ -124,7 +143,8 @@ export type FromMermaidResult =
  *   empty for the diagram and the composite state's id inside one (with
  *   `:<n>` for its concurrent region n). A mind map node keeps the id
  *   written before its shape; one with none, or with an id an earlier node
- *   already has, is `node:<n>`, and the edge to each child `link:<n>`. No Mermaid id contains `:` (a
+ *   already has, is `node:<n>`, and the edge to each child `link:<n>`. C4
+ *   relations are `link:<n>`, counted among the relations. No Mermaid id contains `:` (a
  *   quoted ER name or backtick class name that does is wrapped in double
  *   quotes), so these never collide with one, and the same text always
  *   gives the same ids.
@@ -159,5 +179,15 @@ function toDoc(
       return stateToDoc(tree, own);
     case 'mindmap':
       return mindmapToDoc(tree, own);
+    case 'requirement':
+      return requirementToDoc(tree, own);
+    case 'timeline':
+      return timelineToDoc(tree, own);
+    case 'c4':
+      return c4ToDoc(tree, own);
+    case 'journey':
+      return journeyToDoc(tree, own);
+    case 'kanban':
+      return kanbanToDoc(tree, own);
   }
 }

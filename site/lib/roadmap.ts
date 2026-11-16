@@ -437,6 +437,24 @@ export const ROADMAP: RoadmapItem[] = [
       'A handle that turns the selected shapes, as a behaviour a host turns on, so editors that do not want it never show it.',
   },
   {
+    id: 'guide-lines',
+    title: 'Guide lines, checked in every case',
+    status: 'planned',
+    kind: 'improvement',
+    area: 'editor',
+    description:
+      'The guide and helper lines that appear while you drag, resize and place an element, gone through case by case: edges and centres against other elements, equal gaps, frames and what is inside them, sizes while resizing, a line’s end along a side, placing a new shape and touch, zoomed in and out, right to left and inside a group. It comes with snapping as an option an application can turn off or tune.',
+  },
+  {
+    id: 'editor-icons',
+    title: 'Icons in the ready-made editor',
+    status: 'planned',
+    kind: 'improvement',
+    area: 'editor',
+    description:
+      'Picking an icon for a node from a picker that shows each icon and can be searched, an icon node on the shape rail, and the built-in icons on from the start in the ready-made editor. Today the inspector lists the names of the icon sets you give the editor, and shows no icon field when you give none.',
+  },
+  {
     id: 'own-plugins',
     title: 'Plugins of your own',
     status: 'planned',
@@ -480,6 +498,24 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'docs',
     description:
       'A button on each page of the examples gallery that opens the example’s code in an online sandbox, ready to change and run. Until it is here, every example’s code is shown on its page and on GitHub.',
+  },
+  {
+    id: 'charts',
+    title: 'Charts from Mermaid',
+    status: 'considered',
+    kind: 'feature',
+    area: 'formats',
+    description:
+      'Gantt, pie, quadrant, XY and Sankey charts draw quantities on axes or as areas, which is a different job from boxes and lines. They may come in a later release. Today their Mermaid text is recognised and reported as not drawn.',
+  },
+  {
+    id: 'venn',
+    title: 'Venn diagrams',
+    status: 'considered',
+    kind: 'feature',
+    area: 'engine',
+    description:
+      'Sets drawn as overlapping regions, with a label for each overlap. They may come in a later release.',
   },
   {
     id: 'freehand',

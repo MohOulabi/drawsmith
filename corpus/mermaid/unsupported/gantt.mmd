@@ -1,0 +1,16 @@
+gantt
+    title Mobile app release
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+
+    section Design
+    Wireframes           :done,    des1, 2025-03-03, 5d
+    Visual design        :active,  des2, after des1, 8d
+
+    section Build
+    API integration      :         dev1, after des2, 10d
+    Offline mode         :         dev2, after dev1, 7d
+
+    section Launch
+    Beta with testers    :         qa1, after dev2, 6d
+    Store submission     :milestone, rel, after qa1, 0d

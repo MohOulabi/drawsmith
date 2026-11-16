@@ -4,15 +4,20 @@
 import type { DiagramDoc } from '../../model/types';
 import type { DrawingOptions } from '../../svg/drawing-options';
 import { fitsArchitecture, writeArchitecture } from './architecture';
+import { writeC4 } from './c4';
 import { writeClass } from './class';
 import type { MermaidWriteWarning } from './common';
 import { Notes } from './common';
 import { writeEr } from './er';
 import { writeFlowchart } from './flowchart';
 import { writeHostShapes } from './host-shapes';
+import { writeJourney } from './journey';
+import { writeKanban } from './kanban';
 import { writeMindmap } from './mindmap';
+import { writeRequirement } from './requirement';
 import { writeSequence } from './sequence';
 import { writeState } from './state';
+import { isTimelineDoc, writeTimeline } from './timeline';
 
 /** The Mermaid types a document can be written as. */
 export const MERMAID_WRITE_TYPES = [
@@ -23,6 +28,11 @@ export const MERMAID_WRITE_TYPES = [
   'state',
   'mindmap',
   'architecture',
+  'requirement',
+  'timeline',
+  'c4',
+  'journey',
+  'kanban',
 ] as const;
 
 /** A Mermaid type a document can be written as. */
@@ -63,12 +73,21 @@ const WRITERS: Record<MermaidWriteType, Writer> = {
   state: writeState,
   mindmap: writeMindmap,
   architecture: writeArchitecture,
+  requirement: writeRequirement,
+  timeline: (doc, notes) => writeTimeline(doc, notes),
+  c4: writeC4,
+  journey: (doc, notes) => writeJourney(doc, notes),
+  kanban: writeKanban,
 };
 
 /** The types with no classes, which cannot carry a host shape's name. */
 const NO_CLASSES: ReadonlySet<MermaidWriteType> = new Set([
   'sequence',
   'architecture',
+  'timeline',
+  'c4',
+  'journey',
+  'kanban',
 ]);
 
 /** The type a document is written as when the caller names none. */
@@ -78,6 +97,8 @@ function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
     doc.nodes.some(n => n.shape === 'lifeline') ||
     doc.edges.some(e => e.variant === 'message');
   if (kind === 'sequence') return 'sequence';
+  if ((kind === 'free' || kind === 'flowchart') && isTimelineDoc(doc))
+    return 'timeline';
   if (
     kind === 'class' ||
     kind === 'er' ||
@@ -103,7 +124,9 @@ function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
  * - It never throws. A document it cannot read gives an empty flowchart
  *   and an `internal-error` warning.
  * - The type comes from `kind` (or `options.type`); a sequence document is
- *   recognised by its lifelines or messages, a network diagram is written
+ *   recognised by its lifelines or messages, a timeline by the form the import
+ *   gives it (a tree of dashed lines under sections, periods and events),
+ *   a network diagram is written
  *   as `architecture-beta` when every edge names its sides, and anything
  *   else no Mermaid type can carry is written as a flowchart, with a
  *   `written-as` warning.

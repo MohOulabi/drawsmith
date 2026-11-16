@@ -2,9 +2,11 @@
    lines at them. A line a person bent keeps its bends when one end moves;
    only the bends that would make it turn back on itself, or that the moved
    box now covers, go (`prunedBends`). A line whose two ends move by the
-   same offset is carried whole by the `move` op. Mind maps, trees and
-   sequence diagrams keep their own rules: their bends go whenever an end
-   moves, as they always have. */
+   same offset is carried whole by the `move` op. This holds in every
+   diagram where bends can be set (`editingOf(doc).bends`), trees and org
+   charts among them; in a mind map or a sequence diagram, whose layouts
+   draw every line, a bend that arrived with the document goes whenever an
+   end moves. */
 
 import {
   bendsAfter,
@@ -45,8 +47,9 @@ export interface BendChangeOptions {
  * what moved: `moved` gives each moved or resized node's (or group's) box
  * before and after, and `boxAt` the box of an end that stayed. Locked
  * lines keep theirs. A loop keeps its bends through a move and loses them
- * with a new size. In a mind map, a tree or a sequence diagram, every
- * line with an end that moved on its own loses its bends, as before. Moves
+ * with a new size. In a mind map or a sequence diagram, where bends are
+ * not kept (`editingOf`), every line with an end that moved on its own
+ * loses its bends. Moves
  * and resizes, and the session after the layout keeper moved nodes, all
  * call it. @internal
  */

@@ -1,0 +1,33 @@
+Here is the sign-in flow as a C4 dynamic diagram, so you can see the order
+of calls between the parts:
+
+```mermaid
+C4Dynamic
+    title Signing in to the clinic portal
+    ContainerDb(users, "User store", "PostgreSQL", "Accounts and password hashes")
+    Container(spa, "Portal", "Vue", "What patients use")
+    Container_Boundary(api, "API") {
+      Component(signin, "Sign-in controller", "Kotlin", "Checks credentials")
+      Component(tokens, "Token service", "Kotlin", "Issues session tokens")
+      ComponentDb(sessions, "Session table", "Redis")
+      ComponentQueue(audit, "Audit log", "Kafka", "Every sign-in attempt")
+    }
+    Component_Ext(captcha, "Bot check", "Hosted")
+    ComponentDb_Ext(breached, "Breached passwords", "Hash list")
+    ComponentQueue_Ext(sms, "Text messages", "SMS gateway")
+    Rel(spa, signin, "Submits the form", "JSON/HTTPS")
+    Rel(signin, users, "Looks up the account", "SQL")
+    RelIndex(3, signin, tokens, "Asks for a token")
+    Rel(tokens, sessions, "Stores the session")
+    Rel(signin, audit, "Records the attempt")
+    Rel(signin, captcha, "Checks for bots")
+    Rel(signin, breached, "Checks the password")
+    Rel(tokens, sms, "Sends a code")
+    Rel(tokens, spa, "Returns the token")
+    UpdateRelStyle(spa, signin, $textColor="red", $offsetY="-40")
+    Sprinkle(spa, "glitter")
+    Rel(spa, nowhere, "Reports a bug
+```
+
+The `Sprinkle` line is a typo I left in, and the last relation names a part
+that does not exist yet.

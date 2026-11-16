@@ -56,6 +56,7 @@ import * as text from './edit/text.ts';
 import * as timing from './edit/timing.ts';
 import * as tools from './edit/tools.ts';
 import * as touch from './edit/touch.ts';
+import * as treeBends from './edit/tree-bends.ts';
 import * as walk from './edit/walk.ts';
 
 /** The files in the order they run: the first ones share the page the
@@ -89,6 +90,7 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['policy', policy.run],
   ['tools', tools.run],
   ['mindmap', mindmap.run],
+  ['tree-bends', treeBends.run],
 ];
 
 const only = argument('only')?.split(',');

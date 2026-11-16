@@ -40,6 +40,11 @@ export function mermaidSources(): { name: string; text: string }[] {
       'er',
       'state',
       'mindmap',
+      'timeline',
+      'requirement',
+      'c4',
+      'journey',
+      'kanban',
     ].flatMap(dir => list(join(MERMAID, dir), '.mmd')),
     join(MERMAID, 'messy', 'sequence-with-explanations.mmd'),
   ];

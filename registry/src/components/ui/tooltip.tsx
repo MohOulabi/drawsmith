@@ -1,21 +1,29 @@
 'use client';
 
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
-import type * as React from 'react';
+import * as React from 'react';
 import { usePortalContainer } from '@/components/ui/portal-container';
 import { cn } from '@/lib/utils';
 
-/** Gives every tooltip inside it the same delays. Wrap the app in one. */
+/** Whether a `TooltipProvider` is above, so a tooltip used alone can
+ *  bring its own. */
+const Provided = React.createContext(false);
+
+/** Gives every tooltip inside it the same delays, and lets moving from one
+ *  to the next skip the wait. Wrap the app in one. A tooltip with none
+ *  above it still works, with the same delay, on its own. */
 function TooltipProvider({
   delayDuration = 400,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>): React.JSX.Element {
   return (
-    <TooltipPrimitive.Provider
-      data-slot='tooltip-provider'
-      delayDuration={delayDuration}
-      {...props}
-    />
+    <Provided.Provider value={true}>
+      <TooltipPrimitive.Provider
+        data-slot='tooltip-provider'
+        delayDuration={delayDuration}
+        {...props}
+      />
+    </Provided.Provider>
   );
 }
 
@@ -23,7 +31,12 @@ function TooltipProvider({
 function Tooltip(
   props: React.ComponentProps<typeof TooltipPrimitive.Root>
 ): React.JSX.Element {
-  return <TooltipPrimitive.Root data-slot='tooltip' {...props} />;
+  const root = <TooltipPrimitive.Root data-slot='tooltip' {...props} />;
+  return React.useContext(Provided) ? (
+    root
+  ) : (
+    <TooltipProvider>{root}</TooltipProvider>
+  );
 }
 
 /** What the tooltip names; usually `asChild` round a button. */

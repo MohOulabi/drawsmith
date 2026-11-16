@@ -134,6 +134,14 @@ const TOKENS = [
   'note left of ',
   'end note',
   'mindmap\n',
+  'timeline\n',
+  'kanban\n',
+  '@{ ticket: ',
+  'priority: ',
+  'section ',
+  'title ',
+  ' : ',
+  '<br>',
   '::icon(fa fa-book)',
   ':::urgent',
   '))',
@@ -198,6 +206,8 @@ describe('random input', { timeout: 60_000 }, () => {
         'erDiagram\n',
         'stateDiagram-v2\n',
         'mindmap\n',
+        'timeline\n',
+        'kanban\n',
         '',
       ]);
       const text = head + soup(rand, 1 + Math.floor(rand() * 60));
@@ -226,6 +236,8 @@ describe('random input', { timeout: 60_000 }, () => {
         'erDiagram\n',
         'stateDiagram-v2\n',
         'mindmap\n',
+        'timeline\n',
+        'kanban\n',
       ]);
       const text = head + bytes(rand, Math.floor(rand() * 300));
       const p = problem(text, rand() < 0.5);
@@ -359,9 +371,39 @@ const ADVERSARIAL: [string, (n: number) => string][] = [
     'mind map icons',
     n => `mindmap\nroot\n${'::icon(fa fa-x\n:::c d\n'.repeat(n / 22)}`,
   ],
+  ['timeline colons', n => `timeline\n${'a : : b :: c :\n'.repeat(n / 14)}`],
+  [
+    'timeline sections and continuations',
+    n => `timeline\n${'section s\n  : x\n  1 : a : b\n'.repeat(n / 30)}`,
+  ],
+  ['journey colons', n => `journey\n${'a: : b: c: d\n'.repeat(n / 12)}`],
+  [
+    'journey sections and tasks',
+    n => `journey\n${'section s\n  t: 5: x, y,\n  : 3\n'.repeat(n / 30)}`,
+  ],
   [
     'architecture garbage',
     n => `architecture-beta\n${'service a(b)[c] in '.repeat(n / 19)}`,
+  ],
+  [
+    'kanban metadata blocks never closed',
+    n => `kanban\n  c[x]\n${'    a[b]@{ ticket: 1,\n'.repeat(n / 24)}`,
+  ],
+  [
+    'kanban cards on one line',
+    n => `kanban\n  c[x]\n    ${'a[b]@{ '.repeat(n / 7)}`,
+  ],
+  [
+    'requirement blocks never closed',
+    n => `requirementDiagram\n${'requirement a {\n  id: 1\n'.repeat(n / 24)}`,
+  ],
+  [
+    'requirement names never closed',
+    n => `requirementDiagram\nelement "x ${'- traces -> '.repeat(n / 12)}`,
+  ],
+  [
+    'requirement relations on one line',
+    n => `requirementDiagram\na ${'- traces -> b <- '.repeat(n / 18)}`,
   ],
 ];
 

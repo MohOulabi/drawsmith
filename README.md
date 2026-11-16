@@ -23,7 +23,7 @@ export function Example() {
 }
 ```
 
-- Mermaid flowcharts, sequence, class, ER and state diagrams, mind maps and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input. A document can be written back as Mermaid.
+- Mermaid flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input. A document can be written back as Mermaid.
 - Layout by ELK in a Web Worker, drawn as plain SVG, with light and dark themes through CSS variables.
 - A diagram that arrives a little at a time, as a model's reply does, grows on screen without jumping, and settles into its best layout once when the text is complete.
 - Pan and zoom that leave the page's own scrolling alone, and stay smooth on diagrams of thousands of nodes.

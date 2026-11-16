@@ -291,6 +291,84 @@ describe('the corpus class, ER and state diagrams', () => {
   });
 });
 
+describe('the corpus requirement diagrams', () => {
+  const files = mermaidFiles('requirement');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(files)(
+    '%s converts with the manifest counts and detail',
+    (path, text) => {
+      const r = expectCounts(path, text);
+      expect(r.type).toBe('requirement');
+      expect(r.doc.kind).toBe('free');
+      expect(r.doc.nodes.every(n => n.stereotype)).toBe(true);
+      for (const [label, rows] of Object.entries(
+        entry(path).detail?.members ?? {}
+      ))
+        expect(
+          r.doc.nodes.find(n => n.label === label)?.compartments?.flat().length,
+          label
+        ).toBe(rows);
+    }
+  );
+
+  it.each(files)('%s has no warning about its syntax', (path, text) => {
+    const codes = fromMermaid(text).warnings.map(w => w.code);
+    for (const code of [
+      'invalid-line',
+      'foreign-syntax',
+      'unclosed-block',
+      'unexpected-end',
+    ])
+      expect(codes, path).not.toContain(code);
+  });
+});
+
+describe('the corpus user journeys', () => {
+  const files = mermaidFiles('journey');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(files)(
+    '%s converts with the manifest counts and labels',
+    (path, text) => {
+      const r = expectCounts(path, text);
+      expect(r.type).toBe('journey');
+      expect(r.doc.kind).toBe('free');
+      expect(r.doc.layout).toBe('tree');
+      for (const [id, label] of Object.entries(
+        entry(path).detail?.labels ?? {}
+      ))
+        expect(r.doc.nodes.find(n => n.id === id)?.label, id).toBe(label);
+    }
+  );
+
+  it.each(files.filter(([p]) => !p.endsWith('messy-reply-with-prose.mmd')))(
+    '%s has no warning about its syntax or its scores',
+    (path, text) => {
+      const codes = fromMermaid(text).warnings.map(w => w.code);
+      for (const code of ['invalid-line', 'foreign-syntax', 'invalid-value'])
+        expect(codes, path).not.toContain(code);
+    }
+  );
+
+  it('colours a card by its score and leaves a card with a bad score plain', () => {
+    const [path, text] = files.find(([p]) =>
+      p.endsWith('messy-reply-with-prose.mmd')
+    ) as [string, string];
+    const r = expectCounts(path, text);
+    const tasks = r.doc.nodes.filter(n => n.id.startsWith('task:'));
+    expect(
+      tasks.filter(n => n.style?.color).map(n => n.label?.split('\n')[1])
+    ).toEqual(['4/5', '1/5', '5/5']);
+  });
+});
+
 describe('the corpus mind maps', () => {
   const files = mermaidFiles('mindmap');
 
@@ -327,6 +405,107 @@ describe('the corpus mind maps', () => {
     ) as [string, string];
     const doc = expectCounts(path, text).doc;
     expect(doc.nodes.find(n => n.label === 'Risks')?.icon).toBe('warning');
+  });
+});
+
+describe('the corpus C4 diagrams', () => {
+  const files = mermaidFiles('c4');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(files)('%s converts with the manifest counts', (path, text) => {
+    const r = expectCounts(path, text);
+    expect(r.type).toBe('c4');
+    expect(r.doc.kind).toBeUndefined();
+    // Every element carries its type, and every frame its title.
+    expect(r.doc.nodes.every(n => n.stereotype)).toBe(true);
+    expect((r.doc.groups ?? []).every(g => g.label)).toBe(true);
+  });
+
+  it.each(files.filter(([p]) => !p.endsWith('login-dynamic.mmd')))(
+    '%s has no warning about its syntax',
+    (_, text) => {
+      const codes = fromMermaid(text).warnings.map(w => w.code);
+      for (const code of [
+        'invalid-line',
+        'foreign-syntax',
+        'unclosed-block',
+        'unexpected-end',
+        'unterminated-string',
+        'unclosed-bracket',
+        'unknown-target',
+        'invalid-value',
+      ])
+        expect(codes).not.toContain(code);
+    }
+  );
+
+  it('reads the messy chat reply and says what it skipped', () => {
+    const [path, text] = files.find(([p]) =>
+      p.endsWith('login-dynamic.mmd')
+    ) as [string, string];
+    const r = expectCounts(path, text);
+    expect(
+      r.warnings.filter(w => w.severity === 'warning').map(w => w.code)
+    ).toEqual([
+      'invalid-line',
+      'unterminated-string',
+      'unclosed-bracket',
+      'unknown-target',
+    ]);
+    expect(r.doc.edges.map(e => e.label?.split(':')[0])).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+    ]);
+  });
+});
+
+describe('the corpus kanban boards', () => {
+  const files = mermaidFiles('kanban');
+
+  it('has files to check', () => {
+    expect(files.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(files)(
+    '%s converts with the manifest counts and detail',
+    (path, text) => {
+      const r = expectCounts(path, text);
+      expect(r.type).toBe('kanban');
+      expect(r.doc.kind).toBe('free');
+      expect(r.doc.layout).toBe('tree');
+      // Every line is a hidden chain line, and every frame is untitled.
+      expect(r.doc.edges.every(e => e.hidden === true)).toBe(true);
+      expect((r.doc.groups ?? []).every(g => g.label === undefined)).toBe(true);
+    }
+  );
+
+  it.each(files.filter(([p]) => p.includes('sprint') || p.includes('support')))(
+    '%s has no warning at all',
+    (_, text) => {
+      expect(fromMermaid(text).warnings).toEqual([]);
+    }
+  );
+
+  it('says what the messy reply skipped', () => {
+    const [, text] = files.find(([p]) => p.includes('messy')) as [
+      string,
+      string,
+    ];
+    expect(
+      fromMermaid(text)
+        .warnings.filter(w => w.severity === 'warning')
+        .map(w => w.code)
+    ).toEqual(['unclosed-block', 'unclosed-bracket', 'invalid-line']);
   });
 });
 

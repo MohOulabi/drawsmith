@@ -17,6 +17,9 @@ const FILES = [
   ...mermaidFiles('er'),
   ...mermaidFiles('state'),
   ...mermaidFiles('mindmap'),
+  ...mermaidFiles('timeline'),
+  ...mermaidFiles('journey'),
+  ...mermaidFiles('kanban'),
 ];
 
 describe('loadMermaid', () => {

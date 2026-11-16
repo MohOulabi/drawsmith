@@ -1,0 +1,92 @@
+---
+title: Kanban boards
+description: A Mermaid kanban board read as columns of cards, with a card's priority as its colour and its ticket and assignee as lines of its text, written back as a board, and what the editor does with one today.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws, and in the editor
+---
+
+A Mermaid `kanban` board lists columns, and under each column the cards that are in it. Drawsmith reads it onto its tree layout and draws what you would draw on a wall: a column is a frame with a header on top, its cards stand under the header in the order written, and the columns stand side by side with their headers in one row.
+
+## From Mermaid
+
+```mermaid
+kanban
+  todo[Todo]
+    docs[Write the docs]@{ priority: 'High' }
+    tests[Cover the importer]
+  doing[In progress]
+    fix[Fix the label overlap]@{ ticket: DS-12, assigned: 'Layla' }
+  done[Done]
+```
+
+- A line is an id and a label in brackets (`docs[Write the docs]`), a label alone (`[Write the docs]`), or one word that is both (`Todo`). The brackets may be any of the mind map delimiters, which Mermaid draws alike, and a label may be quoted when it holds a bracket.
+- The indentation of the first line is the column level. A line at that level is a column, and a line indented more is a card of the last column. A column with no cards keeps its header.
+- Every header and card is one width, so the columns are one width.
+- `priority` (`Very High`, `High`, `Low` or `Very Low`) is the card's colour: rose, amber, sky or slate.
+- `ticket` is a second line of the card's text, and `assigned` is a last line written `@name`. When the front matter gives `ticketBaseUrl` under `config` and `kanban`, with `#TICKET#` where the ticket goes, the ticket is also the card's link.
+- `label` in the metadata replaces the card's text.
+- The metadata may run over several lines, with a comma or a line break between the pairs, and a value may be in single or double quotes.
+- A repeated id, which Mermaid allows, is renamed to `node:<n>` with a note.
+
+## From JSON
+
+A board is an ordinary document with `layout: 'tree'`. Each column is a group with no title, and its members are a header node and its cards. A hidden line runs from the header to the first card and from each card to the next, which is what makes the layout stand them in a column. Nothing is drawn for the lines.
+
+```json
+{
+  "version": 1,
+  "layout": "tree",
+  "groups": [{ "id": "column:0", "name": "Todo" }],
+  "nodes": [
+    { "id": "todo", "label": "Todo", "w": 240, "shape": "round", "group": "column:0", "style": { "fontWeight": 700 } },
+    { "id": "docs", "label": "Write the docs", "w": 240, "group": "column:0", "style": { "align": "left", "color": "amber" } }
+  ],
+  "edges": [
+    { "id": "link:0", "from": "todo", "to": "docs", "toHead": "none", "hidden": true }
+  ]
+}
+```
+
+Reading Mermaid keeps the ids written before the brackets, and names the rest `node:<n>`, counting every column and card from 0 in the order of the text. A column's frame is `column:<n>`, counting columns from 0, and the line into a card is `link:<n>`, so ids never change meaning while the text grows.
+
+## What is not carried
+
+- **Even gaps across columns.** The tree layout puts cards in rows by depth, and a row is as tall as its tallest card. A short card beside a taller one in another column is followed by a larger gap than its own column's cards would give. The columns stay aligned at the top.
+- **The `icon` key** and any other key a card has no place for. Each is skipped with an `unsupported-feature` warning that gives its line and column, and a priority that is not one of the four gives `invalid-value`.
+- **A card inside a card.** It is read as a card of the same column, with a `flattened-nesting` warning.
+- **A line indented less than the first column.** Mermaid rejects it. It is read as a column, with an `invalid-line` warning.
+- **Metadata on a column**, which has no place for it.
+- **A card's ticket and assignee as separate fields.** They are lines of its text.
+- **Front matter other than `ticketBaseUrl`**, and `%%{ }%%` directives, skipped with `ignored-config`.
+
+## Writing it back
+
+A board has no kind of its own, so `toMermaid` writes one only when you name the type:
+
+```ts
+import { toMermaid } from '@drawsmith/core/mermaid/write';
+
+const { text, warnings } = toMermaid(doc, { type: 'kanban' });
+```
+
+Each top-level group is a column. Its first member is the header and the others are its cards, in the order the hidden lines chain them (else the order of the nodes). A card's text is its first line, a second line is its ticket and a last line starting with `@` is its assignee. A card's colour is written as a priority when it is one of the four priority colours. When every card with a ticket has a link and the links share one form, that form is written as `ticketBaseUrl` in the front matter. A node in no group is written as a column of its own. Reading the text again gives the same document for everything the board can hold, which the corpus tests check.
+
+What a board cannot hold is warned of and left out: lines that are not the chain between cards, other shapes and colours, icons, sizes other than the card width, positions and groups inside groups.
+
+## Editing
+
+A board is edited as any document laid out as a tree is edited: its cards can be selected, dragged, resized, restyled and given text in the editor, and the key bindings that add and move subtopics belong to mind maps, so none apply. Nothing in the editor knows that a card belongs to a column other than through its group, and this has consequences you should plan for.
+
+- **Dragging a card draws it where it is dropped.** The editor keeps every position once the board is drawn, so the card stays there. Dropped over another column's frame it joins that group, and dropped over open canvas it leaves its group. The hidden lines are not changed, so the card keeps its old place in its old chain. The next Auto layout, or reading the document again with no positions, draws the board from the chains and the card goes back to where its lines put it, and a card moved into another column then leaves two frames covering each other.
+- **Writing it back follows the groups and the lines.** A card moved into another column is written in that column. Where it stands in the column is written from the chain and not from where it was dropped.
+- **Deleting a card leaves a gap in its chain.** The card after it has no line into it, so the next Auto layout draws it as a root, in the row of headers, still inside the column's frame.
+- **The tree commands break a column.** `addChild` and `addSibling` add a card with a visible line, and the line is drawn. They are not bound to keys for a board.
+- **The hidden lines can be reached.** They are listed in the element list, which can show or delete them, and Select all takes them too.
+- **A node added with no frame under it** is in no column. It is drawn as a root and written as a column of its own.
+
+To keep a board whole, change its Mermaid text and read it again. The smallest change that would close these is one command for a card, moving it into a column at a place and rewiring the chain, and one for deleting it, joining the cards either side. Neither exists yet.
+
+## Where to go next
+
+- [Mermaid in and out](/docs/packages/core/mermaid) lists every type that is read.
+- [Layouts](/docs/packages/core/layouts) shows the tree layout beside the others.

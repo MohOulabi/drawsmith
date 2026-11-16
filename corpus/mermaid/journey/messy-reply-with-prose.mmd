@@ -1,0 +1,23 @@
+Here is the journey for a new customer, with a score out of five for each step:
+
+```mermaid
+journey
+  title Returning an online order
+  accTitle: Returning an online order
+  : this line has no task name
+  section Starting the return
+    Find the order in the account: 4: Customer
+    Choose the reason for the return: high: Customer
+    Print the return label: 9: Customer, Printer
+    Pack the parcel
+  section At the post office
+    Queue for the counter: 1: Customer
+    Hand over the parcel: 0: Customer
+    Get a receipt: 3.5: Customer
+%% the refund timings are not confirmed yet
+  section Refund
+    Wait for the warehouse to check it: : Customer, Warehouse
+    See the refund in the bank: 5: Customer
+```
+
+I can add a section for exchanges if that helps.

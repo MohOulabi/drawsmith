@@ -267,3 +267,47 @@ describe('what Auto layout gives back', () => {
     expect(plain.getState().history.undo[0]?.name).not.toHaveProperty('places');
   });
 });
+
+describe('Auto layout on an org chart', () => {
+  /* A parent over two children, one line bent by hand and its label
+     placed: an org chart is laid out as a tree. */
+  const ORG: DiagramDoc = doc({
+    kind: 'org',
+    nodes: [
+      { id: 'a', label: 'A', x: 200, y: 0 },
+      { id: 'b', label: 'B', x: 0, y: 240 },
+      { id: 'c', label: 'C', x: 400, y: 240 },
+    ],
+    edges: [
+      {
+        id: 'ab',
+        from: 'a',
+        to: 'b',
+        labelAt: 0.4,
+        waypoints: [
+          { x: 100, y: 120 },
+          { x: 60, y: 120 },
+        ],
+      },
+      { id: 'ac', from: 'a', to: 'c' },
+    ],
+  });
+
+  it('gives bends and label places back, and says how many', () => {
+    const store = createDiagramStore({ doc: ORG });
+    store.run(autoLayout, {
+      places: {
+        a: { x: 180, y: 0 },
+        b: { x: 0, y: 200 },
+        c: { x: 360, y: 200 },
+      },
+    });
+    const ab = store.getState().doc.edges.find(e => e.id === 'ab');
+    expect(ab).toEqual({ id: 'ab', from: 'a', to: 'b' });
+    expect(store.getState().history.undo[0]?.name).toMatchObject({
+      command: 'autoLayout',
+      bends: 2,
+      places: 1,
+    });
+  });
+});

@@ -1,0 +1,24 @@
+C4Context
+  title System context for the city library
+
+  Person(member, "Library member", "Borrows books and reserves study rooms")
+  Person(librarian, "Librarian", "Runs the desk and the catalogue")
+  Person_Ext(visitor, "Visitor", "Reads in the hall without a card")
+
+  Enterprise_Boundary(city, "City council") {
+    System(catalogue, "Catalogue", "Finds books, holds loans and reservations")
+    System(rooms, "Room booking", "Books study rooms by the hour")
+    SystemDb(archive, "Records archive", "Keeps loan history for seven years")
+  }
+
+  System_Ext(payments, "Payment provider", "Takes fines and room fees by card")
+  SystemQueue_Ext(mail, "Mail relay", "Sends reminders and receipts")
+
+  Rel(member, catalogue, "Searches and reserves", "HTTPS")
+  Rel(member, rooms, "Books a room")
+  Rel(librarian, catalogue, "Lends and returns books")
+  BiRel(catalogue, rooms, "Shares member accounts")
+  Rel_D(catalogue, archive, "Writes closed loans")
+  Rel_R(rooms, payments, "Charges fees", "REST")
+  Rel(catalogue, mail, "Queues reminders")
+  Rel_Back(visitor, librarian, "Helps with questions")

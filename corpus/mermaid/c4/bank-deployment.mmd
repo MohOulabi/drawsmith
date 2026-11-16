@@ -1,0 +1,30 @@
+C4Deployment
+  title Deployment of the savings app, live
+
+  Deployment_Node(phone, "Customer's phone", "iOS or Android") {
+    Container(app, "Savings app", "Swift and Kotlin", "Shows balances and goals")
+  }
+
+  Deployment_Node(cloud, "Cloud region", "eu-central-1", "Two zones") {
+    Deployment_Node(edge, "Edge", "Load balancer") {
+      Container(gateway, "API gateway", "Envoy")
+    }
+    Node(cluster, "Cluster", "Kubernetes", "Three worker nodes") {
+      Node_L(pods, "API pods", "Docker") {
+        Container(api, "Savings API", "Java, Spring", "Goals, transfers and interest")
+      }
+      Node_R(jobs, "Batch pods", "Docker") {
+        Container(interest, "Interest job", "Java", "Pays interest every night")
+      }
+    }
+    Deployment_Node(data, "Data", "Managed databases") {
+      ContainerDb(primary, "Primary database", "PostgreSQL 16")
+      ContainerDb(replica, "Read replica", "PostgreSQL 16")
+    }
+  }
+
+  Rel(app, gateway, "Calls", "HTTPS")
+  Rel(gateway, api, "Routes to", "HTTP")
+  Rel(api, primary, "Reads and writes", "JDBC")
+  Rel(interest, primary, "Posts interest", "JDBC")
+  Rel_R(primary, replica, "Streams changes", "WAL")

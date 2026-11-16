@@ -6,7 +6,23 @@
  */
 export type { ScannedText, TypeParser } from './front';
 export { readScanned, scanText } from './front';
+export type {
+  JourneyDiagram,
+  JourneySection,
+  JourneyStatement,
+  JourneyTask,
+  JourneyTitle,
+} from './journey';
+export type { KanbanDiagram, KanbanItem, KanbanStatement } from './kanban';
 export { parseMermaid } from './parse';
+export type {
+  TimelineDiagram,
+  TimelineEvents,
+  TimelinePeriod,
+  TimelineSection,
+  TimelineStatement,
+  TimelineTitle,
+} from './timeline';
 export type {
   ArchEdge,
   ArchEnd,
@@ -16,6 +32,12 @@ export type {
   ArchService,
   ArchSide,
   ArchStatement,
+  C4Arg,
+  C4Block,
+  C4Call,
+  C4Diagram,
+  C4Statement,
+  C4Title,
   ClassAnnotationStmt,
   ClassCssClass,
   ClassDecl,
@@ -67,6 +89,13 @@ export type {
   ParseWarning,
   ParseWarningCode,
   Prop,
+  RequirementBlock,
+  RequirementClasses,
+  RequirementDiagram,
+  RequirementField,
+  RequirementKind,
+  RequirementRelation,
+  RequirementStatement,
   SeqActivation,
   SeqActorData,
   SeqAutonumber,

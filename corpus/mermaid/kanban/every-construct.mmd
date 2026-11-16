@@ -1,0 +1,20 @@
+kanban
+  %% a comment between lines
+  Planned
+    [A card with no id]
+    docs[Write the docs]@{ priority: 'Low' }
+    docs[A second card that repeats the id docs]
+    quoted["A card with a ] bracket in its text"]
+    rounded(Round delimiters draw the same)
+    wide)Cloud delimiters too(
+    lines[Metadata over several lines]@{
+      ticket: DOC-7,
+      assigned: 'Sam, the second reviewer'
+      priority: High
+    }
+    renamed[Text that the label key replaces]@{ label: 'The label key wins', ticket: DOC-8 }
+    extra[Keys the card cannot hold]@{ icon: 'fa:book', colour: 'red', priority: 'Urgent' }
+      nested[A card nested under a card]
+  [Column with no id]
+    onlyone[The only card here]
+  Empty column

@@ -29,7 +29,13 @@ import type {
   Rect,
   Side,
 } from '@drawsmith/core';
-import { isSide, lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
+import {
+  editingOf,
+  isSide,
+  lookup,
+  reconnect,
+  setWaypoints,
+} from '@drawsmith/core/edit';
 import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
 import {
   createSnap,
@@ -360,13 +366,16 @@ export function dragPlain(
 
 /** The edge whose bends can be dragged: the one selected element, when it
  *  is a drawn edge between two different drawn boxes, not locked and not
- *  a message, in a picture whose positions are the document's. */
+ *  a message, in a picture whose positions are the document's and a
+ *  diagram that keeps a line's bends (`editingOf`), so no handle sets a
+ *  bend the next move would drop. */
 export function bendable(
   picture: Picture | null,
   doc: DiagramDoc,
   selection: readonly Id[]
 ): { edge: DiagramEdge; points: Point[] } | null {
   if (!picture?.editable || selection.length !== 1) return null;
+  if (!editingOf(doc).bends) return null;
   const found = lookup(doc, selection[0] as Id);
   if (found?.kind !== 'edge') return null;
   const e = found.el;

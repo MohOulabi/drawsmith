@@ -198,7 +198,7 @@ const partsOnDemand: BunPlugin = {
 const mermaidReadersOnDemand: BunPlugin = {
   name: 'mermaid-readers-on-demand',
   setup(build) {
-    build.onResolve({ filter: /^\.\/read\/[a-z]+$/ }, args =>
+    build.onResolve({ filter: /^\.\/read\/[a-z0-9]+$/ }, args =>
       args.importer.endsWith('/mermaid/load.ts')
         ? {
             path: `@drawsmith/core/internal/mermaid/${args.path.slice(2)}`,
@@ -353,12 +353,17 @@ export default defineConfig([
     entry: [
       'src/mermaid/load.ts',
       'src/mermaid/read/architecture.ts',
+      'src/mermaid/read/c4.ts',
       'src/mermaid/read/class.ts',
       'src/mermaid/read/er.ts',
       'src/mermaid/read/flowchart.ts',
+      'src/mermaid/read/journey.ts',
+      'src/mermaid/read/kanban.ts',
       'src/mermaid/read/mindmap.ts',
+      'src/mermaid/read/requirement.ts',
       'src/mermaid/read/sequence.ts',
       'src/mermaid/read/state.ts',
+      'src/mermaid/read/timeline.ts',
     ],
     ...shared,
     // The core build has already written dist/.

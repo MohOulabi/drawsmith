@@ -70,6 +70,14 @@ for (const [type, words] of [
   ['radar', 'radar-beta'],
   ['treemap', 'treemap-beta'],
   ['zenuml', 'zenuml'],
+  ['swimlane', 'swimlane-beta'],
+  ['usecase', 'usecase-beta'],
+  ['eventmodeling', 'eventmodeling'],
+  ['venn', 'venn-beta'],
+  ['ishikawa', 'ishikawa ishikawa-beta'],
+  ['wardley', 'wardley-beta'],
+  ['cynefin', 'cynefin-beta'],
+  ['treeView', 'treeView-beta'],
   ['info', 'info'],
 ] as const)
   for (const word of words.split(' '))

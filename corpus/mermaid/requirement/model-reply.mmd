@@ -1,0 +1,35 @@
+Here is the requirement diagram for the login flow you asked about. I kept the
+fields short; tell me if you want the verification methods changed.
+
+```mermaid
+requirementDiagram
+
+    Requirement login {
+        id: AUTH-1
+        text: Users sign in with email and password.
+        risk: High
+        verifymethod: Test
+        owner: identity team
+    }
+
+    functionalRequirement lockout {
+        id: AUTH-2
+        text: "After five failed attempts the account is locked for _fifteen_ minutes."
+        risk: severe
+        verifymethod: test
+    }
+
+    element auth_service {
+        type: service
+        docref: services/auth
+    }
+
+    auth_service - satisfies -> login
+    auth_service - satisfies -> lockout
+    login - derives -> lockout
+    e2e_suite - verifies -> login
+    lockout - mitigates -> brute_force
+```
+
+The `e2e_suite` and `brute_force` boxes are not declared yet; I can add them
+as elements if you like.

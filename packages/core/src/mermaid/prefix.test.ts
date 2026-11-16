@@ -33,6 +33,11 @@ const FILES = [
   ...mermaidFiles('er'),
   ...mermaidFiles('state'),
   ...mermaidFiles('mindmap'),
+  ...mermaidFiles('requirement'),
+  ...mermaidFiles('timeline'),
+  ...mermaidFiles('c4'),
+  ...mermaidFiles('journey'),
+  ...mermaidFiles('kanban'),
 ];
 
 /** Why a result is not acceptable, or null. Checked by hand rather than with

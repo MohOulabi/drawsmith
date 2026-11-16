@@ -10,6 +10,7 @@
  * quoted label may run over several lines; it is read to its closing
  * quote, at most 32 lines on.
  */
+import { ancestors, indentReader } from './indent';
 import { base, eachLine, find, headerRest, invalid } from './lines';
 import type { Scan } from './scan';
 import type { Source } from './source';
@@ -22,8 +23,6 @@ import type {
   MindmapStatement,
 } from './types';
 
-/** How far a tab indents: to the next multiple of this. */
-const TAB = 4;
 /** The most lines a quoted label may span. */
 const MAX_LABEL_LINES = 32;
 
@@ -41,44 +40,15 @@ export function parseMindmap(src: Source, sc: Scan): MindmapDiagram {
   const t = src.text;
   const directives = [...sc.directives];
   const body: MindmapStatement[] = [];
-  /** Open ancestors: indentation and node index, indentation rising. */
-  const open: [number, number][] = [];
+  const open = ancestors();
+  const indentOf = indentReader(src);
   let nodes = 0;
-  let sawTab = false;
-  let sawSpace = false;
-  let mixed = false;
   /** Lines before this offset belong to a label already read. */
   let skipTo = 0;
   /** Streaming: a label still open at the end; nothing after it is read. */
   let held = false;
 
   headerRest(src, sc);
-
-  /** The indentation of the line whose text starts at `a`, in columns. */
-  const indentOf = (a: number): number => {
-    let s = a;
-    while (s > 0 && (t[s - 1] === ' ' || t[s - 1] === '\t')) s--;
-    let col = 0;
-    for (let i = s; i < a; i++)
-      if (t[i] === '\t') {
-        sawTab = true;
-        col = Math.floor(col / TAB) * TAB + TAB;
-      } else {
-        sawSpace = true;
-        col++;
-      }
-    if (sawTab && sawSpace && !mixed) {
-      mixed = true;
-      warn(
-        src,
-        'mixed-indentation',
-        'info',
-        'Some lines are indented with tabs and some with spaces; a tab was read as reaching the next multiple of four columns.',
-        span(src, s, a)
-      );
-    }
-    return col;
-  };
 
   /** A label from `[a, b)`: one quoted string, or the text as it is. */
   const labelIn = (a: number, b: number): Label => {
@@ -141,14 +111,9 @@ export function parseMindmap(src: Source, sc: Scan): MindmapDiagram {
   };
 
   const addNode = (node: Omit<MindmapNode, 'parent'>): void => {
-    while (
-      open.length > 0 &&
-      (open[open.length - 1] as [number, number])[0] >= node.indent
-    )
-      open.pop();
-    const up = open[open.length - 1];
-    const out: MindmapNode = up ? { ...node, parent: up[1] } : node;
-    if (!up && nodes > 0)
+    const up = open.enter(node.indent, nodes);
+    const out: MindmapNode = up !== undefined ? { ...node, parent: up } : node;
+    if (up === undefined && nodes > 0)
       warn(
         src,
         'second-root',
@@ -156,7 +121,6 @@ export function parseMindmap(src: Source, sc: Scan): MindmapDiagram {
         'A mind map has one root, and this node is not indented under it; Mermaid rejects the diagram. It was read as the root of a tree of its own.',
         node.span
       );
-    open.push([node.indent, nodes]);
     nodes++;
     body.push(out);
   };

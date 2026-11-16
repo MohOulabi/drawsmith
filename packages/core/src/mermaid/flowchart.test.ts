@@ -763,12 +763,9 @@ describe('outcomes', () => {
   });
 
   it.each([
-    ['timeline\n  title History', 'timeline'],
     ['gantt\n  title Plan', 'gantt'],
     ['pie title Pets\n  "Dogs" : 3', 'pie'],
     ['gitGraph\n  commit', 'gitGraph'],
-    ['journey\n  title Day', 'journey'],
-    ['C4Context\n  title System', 'c4'],
     ['xychart-beta\n  x-axis [a]', 'xychart'],
   ])('names the type of %j', (text, type) => {
     expect(fromMermaid(text)).toMatchObject({ status: 'unsupported', type });

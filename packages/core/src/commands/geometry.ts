@@ -4,6 +4,7 @@
 
 import type { MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
+import { editingOf } from '../model/editing';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { bendOps } from './bends';
@@ -230,7 +231,10 @@ export interface WaypointsArgs {
   waypoints: readonly Point[] | null;
 }
 
-/** Sets an edge's bend points; every waypoint edit sets the whole list. */
+/** Sets an edge's bend points; every waypoint edit sets the whole list.
+ *  Sets none in a diagram whose layout draws every line (`editingOf`:
+ *  a mind map or a sequence diagram), where a bend would not be kept;
+ *  clearing them works everywhere. */
 export const setWaypoints: Command<WaypointsArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'edge' || isLocked(ctx, args.id)) return NOTHING;
@@ -239,6 +243,7 @@ export const setWaypoints: Command<WaypointsArgs> = (ctx, args) => {
     return found.el.waypoints === undefined
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset: ['waypoints'] }] };
+  if (!editingOf(ctx.doc).bends) return NOTHING;
   const waypoints = list.map(p => ({ x: p.x, y: p.y }));
   return { ops: [{ op: 'update', id: args.id, set: { waypoints } }] };
 };
@@ -313,8 +318,9 @@ export interface LabelAtArgs {
 }
 
 /** Sets the place of a line's middle label (`labelAt`, `labelOffset`), or
- *  with `at: null` gives it back to the placer. Not for a locked line or a
- *  sequence message, whose label's place is layout's. */
+ *  with `at: null` gives it back to the placer. Not for a locked line, a
+ *  sequence message, or a line in a diagram whose layout draws every line
+ *  (`editingOf`), whose label's place is layout's. */
 export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'edge' || isLocked(ctx, args.id)) return NOTHING;
@@ -328,7 +334,7 @@ export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset }] };
   }
-  if (!Number.isFinite(args.at)) return NOTHING;
+  if (!Number.isFinite(args.at) || !editingOf(ctx.doc).bends) return NOTHING;
   const at = Math.max(0, Math.min(1, args.at));
   const offset =
     args.offset !== undefined && Number.isFinite(args.offset) ? args.offset : 0;

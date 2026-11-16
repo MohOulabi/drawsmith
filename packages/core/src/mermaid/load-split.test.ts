@@ -91,6 +91,11 @@ const TYPES = [
   'er',
   'state',
   'mindmap',
+  'requirement',
+  'timeline',
+  'c4',
+  'journey',
+  'kanban',
 ];
 
 /** Every file that belongs to one type's reader alone. */

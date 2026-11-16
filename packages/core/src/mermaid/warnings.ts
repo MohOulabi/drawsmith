@@ -56,6 +56,13 @@ export const IMPORT_WARNING_CODES = [
    *  diagram that declares its other participants. Mermaid creates it; the
    *  note is there in case the name is a typo. */
   'undeclared-participant',
+  /** A field a requirement or an element does not have, kept as a row of
+   *  its box. */
+  'unknown-field',
+  /** An edge end drawn as the nearest head the document has: a
+   *  requirement diagram's `contains`, whose circled plus is drawn as a
+   *  circle. */
+  'approximate-head',
   /** The reader for the diagram's type could not be loaded (a dropped
    *  connection, a missing file), so nothing was read. Only the reading
    *  that loads one type at a time reports it. */

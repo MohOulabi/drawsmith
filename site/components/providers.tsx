@@ -53,6 +53,15 @@ export function Providers({ children }: { children: ReactNode }) {
         event.target instanceof HTMLElement &&
         (event.target.isContentEditable ||
           /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
+      // Inside an editor, and on the editor's own page, these keys are the
+      // editor's: its command palette, and a character typed into a node.
+      const inEditor =
+        (event.target instanceof Element &&
+          event.target.closest(
+            '[data-slot="editor-frame"], [role="application"]'
+          ) !== null) ||
+        /\/editor\/?$/.test(window.location.pathname);
+      if (event.defaultPrevented || inEditor) return;
       if (
         (event.key === 'k' && (event.metaKey || event.ctrlKey)) ||
         (event.key === '/' && !typing)

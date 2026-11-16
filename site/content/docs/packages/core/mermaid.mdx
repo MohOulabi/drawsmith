@@ -17,7 +17,12 @@ Mermaid is how most people and models write diagrams, so it is the first way in.
 | `erDiagram` | An ER diagram | Entities with attributes and keys, relations with their cardinality. |
 | `stateDiagram-v2` | A state diagram | States, composite states, concurrent regions, the start and end, notes. |
 | `mindmap` | A mind map | By indentation, with shapes from brackets ([Mind maps](/docs/packages/core/mind-maps)). |
+| `timeline` | A timeline, drawn as a tree | Time periods with their events, in sections with colours of their own ([Timelines](/docs/packages/core/timelines)). |
+| `journey` | A user journey, drawn as a tree | Sections over their tasks, each task a card with its score and actors, coloured by the score ([User journeys](/docs/packages/core/journeys)). |
+| `kanban` | Columns of cards, drawn as a tree | Each column a frame with a header and its cards, a priority as a colour, a ticket and an assignee as lines of text ([Kanban boards](/docs/packages/core/kanban-boards)). |
 | `architecture-beta` | A network diagram | Groups, services with icons, junctions and edges. |
+| `requirementDiagram` | A diagram of boxes | Requirements and elements with their fields, relations labelled with their verb ([Requirement diagrams](/docs/packages/core/requirement-diagrams)). |
+| `C4Context`, `C4Container`, `C4Component`, `C4Dynamic`, `C4Deployment` | A document laid out in layers | Persons, systems, containers and components, boundaries and deployment nodes as frames, every relation form ([C4 diagrams](/docs/packages/core/c4)). |
 
 Other types, such as `gantt` and `pie`, are recognised by their header and give `unsupported` with the type's name, so a page can say "not drawn yet" and show the text. A diagram is found inside a chat reply too: in a fence, after front matter, or after a sentence of prose.
 
@@ -25,7 +30,7 @@ Other types, such as `gantt` and `pie`, are recognised by their header and give 
 
 `fromMermaid(text, { streaming })` from `@drawsmith/core/mermaid` returns `ok` with a valid document and its warnings, `unsupported` with the type, or `empty`, and never throws. It holds every type at once, for servers, scripts and build steps.
 
-`loadMermaid` from `@drawsmith/core/mermaid/load` gives exactly the same, as a promise, loading the reader for the type in hand on first use. A page that only draws flowcharts loads one reader and not seven. The viewer and the editor use it.
+`loadMermaid` from `@drawsmith/core/mermaid/load` gives exactly the same, as a promise, loading the reader for the type in hand on first use. A page that only draws flowcharts loads one reader and not the others. The viewer and the editor use it.
 
 Ids in the text are kept as they are. What Mermaid does not name gets an id that says what it is: `link:<n>` for an edge, `subgraph:<n>` for a group without a title, and `message:<n>`, `note:<n>` and the like in a sequence diagram, each counted in the order of the text, so ids are stable while the text grows.
 

@@ -13,6 +13,14 @@ export const KINDS = [
   'org',
   'network',
   'architecture',
+  'requirement',
+  'c4',
+  'journey',
+  'gantt',
+  'pie',
+  'venn',
+  'timeline',
+  'kanban',
   'free',
 ] as const;
 export type Kind = (typeof KINDS)[number];

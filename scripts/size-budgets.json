@@ -47,8 +47,8 @@
     },
     {
       "entry": "@drawsmith/core/mermaid",
-      "limitKb": 34.5,
-      "source": "The synchronous Mermaid reader holding every diagram type, for servers, the command line and Markdown; 34.2 kB measured, so 34.5 kB."
+      "limitKb": 43.5,
+      "source": "The synchronous Mermaid reader holding every diagram type, for servers, the command line and Markdown; 34.2 kB measured, so 34.5 kB. Reading requirement diagrams, timelines and C4 diagrams took it to 40.6 kB, so 41 kB. Reading user journeys took it to 41.38 kB, so 42 kB. Reading user journeys and kanban boards together took it to 43.30 kB, so 43.5 kB."
     },
     {
       "entry": "@drawsmith/core/mermaid/load",
@@ -60,7 +60,12 @@
         "@drawsmith/core/internal/mermaid/read/class",
         "@drawsmith/core/internal/mermaid/read/er",
         "@drawsmith/core/internal/mermaid/read/state",
-        "@drawsmith/core/internal/mermaid/read/mindmap"
+        "@drawsmith/core/internal/mermaid/read/mindmap",
+        "@drawsmith/core/internal/mermaid/read/requirement",
+        "@drawsmith/core/internal/mermaid/read/timeline",
+        "@drawsmith/core/internal/mermaid/read/c4",
+        "@drawsmith/core/internal/mermaid/read/journey",
+        "@drawsmith/core/internal/mermaid/read/kanban"
       ],
       "source": "loadMermaid, the front end a browser page reads Mermaid through, its readers loaded on demand and left out here; 3.5 kB measured, so 4 kB.",
       "mustNotLoad": ["@drawsmith/core/internal/mermaid/read/*"],
@@ -88,8 +93,8 @@
     },
     {
       "entry": "@drawsmith/core/internal/mermaid/read/er",
-      "limitKb": 10,
-      "source": "The ER diagram reader that loadMermaid loads on demand; 10.0 kB measured, so 10 kB."
+      "limitKb": 10.5,
+      "source": "The ER diagram reader that loadMermaid loads on demand; 10.0 kB measured, so 10 kB. Every reader carries the header table, and recognising eight more Mermaid types took it to 10.06 kB, so 10.5 kB."
     },
     {
       "entry": "@drawsmith/core/internal/mermaid/read/state",
@@ -102,9 +107,34 @@
       "source": "The mind map reader that loadMermaid loads on demand, with its table of Font Awesome names; 6.5 kB measured, so 7 kB."
     },
     {
+      "entry": "@drawsmith/core/internal/mermaid/read/requirement",
+      "limitKb": 10.5,
+      "source": "The requirement diagram reader that loadMermaid loads on demand, with the line walking it shares with the class, ER and state readers; 10.08 kB measured, so 10.5 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/mermaid/read/timeline",
+      "limitKb": 6,
+      "source": "The timeline reader that loadMermaid loads on demand; 5.6 kB measured, so 6 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/mermaid/read/c4",
+      "limitKb": 11,
+      "source": "The C4 reader that loadMermaid loads on demand, with its argument reader and the table of CSS colour names; 10.42 kB measured, so 11 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/mermaid/read/journey",
+      "limitKb": 6,
+      "source": "The user journey reader that loadMermaid loads on demand, with the title and section reading it shares with timelines; 5.58 kB measured, so 6 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/mermaid/read/kanban",
+      "limitKb": 6.5,
+      "source": "The kanban reader that loadMermaid loads on demand, with the indentation reading it shares with the mind map reader; 6.19 kB measured, so 6.5 kB."
+    },
+    {
       "entry": "@drawsmith/core/mermaid/write",
-      "limitKb": 16,
-      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB.",
+      "limitKb": 22.5,
+      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB. Writing requirement diagrams, timelines and C4 diagrams took it to 20.04 kB, so 20.5 kB. Writing kanban boards took it to 21.54 kB, so 22 kB. Writing user journeys and kanban boards together took it to 22.26 kB, so 22.5 kB.",
       "mustNotLoad": ["@drawsmith/core/mermaid"]
     },
     {

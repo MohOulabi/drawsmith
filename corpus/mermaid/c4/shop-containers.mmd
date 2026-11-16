@@ -1,0 +1,47 @@
+C4Container
+title Containers of the online bakery shop
+
+%% every element form, relation form and style call the reader knows
+Person(customer, "Customer", "Orders bread for collection", $link="https://example.com/people/customer")
+Person_Ext(courier, "Courier", "Delivers large orders", $tags="partner")
+
+System_Boundary(shop, "Bakery shop") {
+  Container(web, "Web app", "TypeScript, React", "Shows the menu and the basket")
+  ContainerDb(orders, "Orders database", "PostgreSQL", "Holds orders and payments")
+  ContainerQueue(jobs, "Bake queue", "Redis streams", "Orders waiting for the oven")
+  Container_Boundary(backend, "Back end") {
+    Container(api, "Order API", "Go", "Takes and checks orders")
+    ContainerDb(cache, "Menu cache", "Redis")
+    ContainerQueue(events, "Event bus", "NATS", "Order events")
+    Container_Ext(tax, "Tax rules", "Library", "Prices with VAT")
+  }
+}
+
+Boundary(partners, "Partners", "network") {
+  System_Ext(bank, "Card processor")
+  SystemDb_Ext(ledger, "Partner ledger", "Shared accounts")
+  ContainerDb_Ext(stock, "Flour stock", "MySQL", "The mill's stock levels")
+  ContainerQueue_Ext(dispatch, "Dispatch queue", "SQS")
+  Container_Ext(maps, "Maps", "JavaScript")
+  SystemQueue(alerts, "Alerts", "Paging for the night shift")
+}
+
+Rel(customer, web, "Orders", "HTTPS")
+Rel_Down(web, api, "Calls", "JSON")
+Rel_Up(jobs, api, "Pulls the next order")
+Rel_Left(api, cache, "Reads prices")
+Rel_Right(api, events, "Publishes", $techn="NATS")
+Rel_L(api, tax, "Prices the basket")
+Rel_U(orders, api, "Answers queries")
+RelIndex(7, api, orders, "Stores the order", "SQL")
+Rel(api, bank, "Takes payment", "HTTPS", "Card details never touch the shop")
+BiRel(api, ledger, "Settles accounts")
+Rel_Back(courier, dispatch, "Pick-up requests")
+Rel(api, stock, "Checks flour")
+Rel(web, maps, "Draws the map")
+Rel(api, alerts, "Pages when the oven stops")
+
+UpdateElementStyle(customer, $fontColor="white", $bgColor="navy", $borderColor="navy")
+UpdateElementStyle(bank, $bgColor="lightgrey")
+UpdateRelStyle(customer, web, $textColor="darkgreen", $lineColor="green", $offsetY="-10")
+UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")

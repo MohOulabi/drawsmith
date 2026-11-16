@@ -1,0 +1,38 @@
+requirementDiagram
+
+requirement stopping_distance {
+  id: BRK-1
+  text: The car stops from 100 km/h within 36 metres on dry asphalt.
+  risk: high
+  verifymethod: test
+}
+
+performanceRequirement pedal_response {
+  id: BRK-2
+  text: Brake pressure starts to rise within 150 ms of the pedal moving.
+  risk: medium
+  verifymethod: analysis
+}
+
+functionalRequirement abs_engages {
+  id: BRK-3
+  text: ABS engages when a wheel locks above 10 km/h.
+  risk: high
+  verifymethod: demonstration
+}
+
+element brake_controller {
+  type: firmware
+  docref: firmware/brake-controller/README.md
+}
+
+element track_test {
+  type: test procedure
+  docref: tests/track/stopping.md
+}
+
+stopping_distance - derives -> pedal_response
+stopping_distance - derives -> abs_engages
+brake_controller - satisfies -> pedal_response
+brake_controller - satisfies -> abs_engages
+track_test - verifies -> stopping_distance

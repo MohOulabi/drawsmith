@@ -25,7 +25,6 @@ function doc(
 }
 
 const PLAIN: DocEditing = { byPosition: true, model: null, bends: true };
-const TREE: DocEditing = { byPosition: true, model: null, bends: false };
 const MIND_MAP: DocEditing = {
   byPosition: false,
   model: 'mindmap',
@@ -54,7 +53,8 @@ describe('editingOf', () => {
       if (kind === 'sequence') continue;
       expect(editingOf(doc(kind, 'layered'))).toEqual(PLAIN);
       expect(editingOf(doc(kind, 'radial'))).toEqual(MIND_MAP);
-      expect(editingOf(doc(kind, 'tree'))).toEqual(TREE);
+      // A tree is edited as a plain diagram is, bends and all.
+      expect(editingOf(doc(kind, 'tree'))).toEqual(PLAIN);
       expect(editingOf(doc(kind, 'custom:lanes'))).toEqual({
         byPosition: true,
         model: 'custom:lanes',
@@ -65,7 +65,7 @@ describe('editingOf', () => {
 
   it('takes the layout a kind implies when the document names none', () => {
     expect(editingOf(doc('mindmap', undefined))).toEqual(MIND_MAP);
-    expect(editingOf(doc('org', undefined))).toEqual(TREE);
+    expect(editingOf(doc('org', undefined))).toEqual(PLAIN);
     expect(editingOf(doc('org', undefined, true))).toEqual(PLAIN);
     for (const kind of [
       undefined,

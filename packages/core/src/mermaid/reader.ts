@@ -96,6 +96,11 @@ function read(
     case 'er':
     case 'state':
     case 'mindmap':
+    case 'requirement':
+    case 'timeline':
+    case 'c4':
+    case 'journey':
+    case 'kanban':
       return {
         status: 'ok',
         type: parsed.type,

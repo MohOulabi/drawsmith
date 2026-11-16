@@ -19,12 +19,12 @@ import { placedBounds } from './fragment';
  *  scanner reads one: a flowchart's keyword may take a direction, the others
  *  stand alone. */
 const DRAWN =
-  /^[ \t]*(flowchart(-elk)?|graph|sequenceDiagram|classDiagram(-v2)?|erDiagram|stateDiagram(-v2)?|mindmap|architecture(-beta)?)([ \t]+(TB|TD|BT|LR|RL))?[ \t]*;?\r?$/im;
+  /^[ \t]*(flowchart(-elk)?|graph|sequenceDiagram|classDiagram(-v2)?|erDiagram|stateDiagram(-v2)?|mindmap|timeline|journey|architecture(-beta)?|requirementDiagram|kanban|C4(Context|Container|Component|Dynamic|Deployment))([ \t]+(TB|TD|BT|LR|RL))?[ \t]*;?\r?$/im;
 
 /** A line that is the header of a Mermaid type that cannot be drawn yet,
  *  alone or with a title. */
 const NOT_DRAWN =
-  /^[ \t]*(gantt|pie|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4[A-Z][a-z]+|(sankey|xychart|block|packet|radar|treemap)-beta|kanban|zenuml)([ \t]+(title|showData)\b.*)?\r?$/im;
+  /^[ \t]*(gantt|pie|gitGraph|quadrantChart|(sankey|xychart|block|packet|radar|treemap)-beta|zenuml)([ \t]+(title|showData)\b.*)?\r?$/im;
 
 /** True when the text holds a diagram that can be drawn; the keyword of a
  *  Mermaid type that cannot; null when it holds neither. */

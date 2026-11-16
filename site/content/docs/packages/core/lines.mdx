@@ -15,7 +15,9 @@ An edge's path is the router's unless the document says otherwise. Everything a 
 
 ## Bends that stay
 
-`waypoints` are bends a person set, in canvas units. A line with them is drawn through them, and moving one end keeps them, routing again only the stretch to the nearest bend. Clear bends (`clearWaypoints`) gives the line back to the router.
+`waypoints` are bends a person set, in canvas units. A line with them is drawn through them, and moving one end keeps them, routing again only the stretch to the nearest bend. Moving both ends together carries the bends along. Only a bend the moved node now covers, or one the line would have to turn back at, is taken off, and the editor says how many. Clear bends (`clearWaypoints`) gives the line back to the router, and Auto layout gives back the bends of the lines it lays out.
+
+Bends are kept in every diagram that lets a person set them: flowcharts and the other box and line diagrams, and trees and org charts. In a tree a bent line leaves the parent's shared stem and runs through its bends, while the other lines keep the tree's look. Mind maps and sequence diagrams draw every line themselves, so the editor offers no bend there, and `setWaypoints` and `setLabelAt` change nothing. `editingOf(doc).bends` from `@drawsmith/core/edit` gives the same answer to a program.
 
 ## Where an end sits
 
@@ -23,7 +25,7 @@ An edge's path is the router's unless the document says otherwise. Everything a 
 
 ## Labels placed by hand
 
-`labelAt` puts a line's middle label at that fraction of the line as drawn, and `labelOffset` moves it square to the line. Without them the label is placed where it is free.
+`labelAt` puts a line's middle label at that fraction of the line as drawn, and `labelOffset` moves it square to the line. Without them the label is placed where it is free. A label's place is kept wherever bends are.
 
 ## Lines that run together
 

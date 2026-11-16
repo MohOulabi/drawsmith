@@ -142,14 +142,17 @@ describe('render over the corpus', () => {
     expect(report.files.map(f => f.file)).toEqual(
       [...report.files.map(f => f.file)].sort()
     );
-    // Every file renderDiagram draws gives an SVG per colour mode; the rest
-    // failed for the reason renderDiagram gives.
+    // Every file renderDiagram draws gives an SVG per colour mode; a Mermaid
+    // type that is recognised but not read is skipped, and the rest failed
+    // for the reason renderDiagram gives.
     for (const f of report.files) {
       const text = readFileSync(join(CORPUS, f.file), 'utf8');
       const direct = await renderDiagram(text);
       if (direct.status === 'ok') {
         expect(f.status, f.file).toBe('ok');
         expect(f.outputs, f.file).toHaveLength(2);
+      } else if (direct.status === 'unsupported') {
+        expect(f.status, f.file).toBe('skipped');
       } else {
         expect(f.status, f.file).toBe('failed');
         expect(direct.status, f.file).toBe('empty');
@@ -359,6 +362,18 @@ describe('convert there and back', () => {
       // so a trip through Mermaid gives one start where there were two;
       // write/round-trip.test.ts in core allows the same difference.
       if (name === 'state/media-player-concurrent.drawsmith.json') continue;
+      // A requirement diagram is read as a plain diagram, which convert
+      // writes back as a flowchart, so names a flowchart id cannot hold
+      // are renamed; core's requirement tests hold the trip as its own type.
+      if (name.startsWith('requirement/')) continue;
+      // A journey is written as Mermaid only when its type is named, which
+      // convert does not do, so it comes back as a flowchart of other nodes;
+      // core's journey tests hold the trip as its own type.
+      if (name.startsWith('journey/')) continue;
+      // A kanban board is read as a plain diagram of hidden chains, which
+      // convert writes back as a flowchart; core's kanban tests hold the
+      // trip as its own type.
+      if (name.startsWith('kanban/')) continue;
       expect(shape(join(three, name)), name).toEqual(shape(join(one, name)));
     }
   });

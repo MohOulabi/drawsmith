@@ -1,0 +1,74 @@
+---
+title: Payment service requirements
+---
+requirementDiagram
+  direction LR
+  accTitle: Payment service requirements
+  %% every kind of block
+
+  requirement payments:::key {
+    id: 1
+    text: "Customers can pay by card or by bank transfer."
+    risk: Medium
+    verifymethod: Inspection
+  }
+
+  functionalRequirement refunds {
+    id: 1.1
+    text: "A refund is issued *within* two working days."
+    risk: low
+    verifymethod: test
+  }
+
+  interfaceRequirement card_api {
+    id: 1.2
+    text: "The card gateway is called over **TLS 1.3** only."
+    risk: high
+    verifymethod: inspection
+  }
+
+  performanceRequirement checkout_latency {
+    id: 1.3
+    text: "Checkout answers within 300 ms at the 95th percentile."
+    risk: medium
+    verifymethod: analysis
+  }
+
+  physicalRequirement hsm {
+    id: 1.4
+    text: "Keys are held in a hardware security module."
+    risk: low
+    verifymethod: demonstration
+  }
+
+  designConstraint "pci scope" {
+    id: 1.5
+    text: "Card numbers never leave the PCI zone."
+    risk: high
+    verifymethod: inspection
+  }
+
+  element gateway_service {
+    type: service
+    docRef: services/gateway
+  }
+
+  element "load test" {
+    type: k6 script
+    docref: perf/checkout.js
+  }
+
+  payments - contains -> refunds
+  payments - contains -> card_api
+  refunds - copies -> checkout_latency
+  card_api - refines -> "pci scope"
+  hsm <- traces - card_api
+  gateway_service - satisfies -> card_api
+  "load test" - verifies -> checkout_latency
+  checkout_latency <- derives - payments
+
+  classDef key fill:#fde68a,stroke:#b45309
+  classDef service stroke:#2563eb,stroke-width:2px
+  class gateway_service service
+  hsm:::service
+  style refunds fill:#ecfdf5,color:#065f46

@@ -37,6 +37,11 @@ const LOADERS: Record<ReadType, () => Promise<{ READER: MermaidReader }>> = {
   er: () => import('./read/er'),
   state: () => import('./read/state'),
   mindmap: () => import('./read/mindmap'),
+  requirement: () => import('./read/requirement'),
+  timeline: () => import('./read/timeline'),
+  c4: () => import('./read/c4'),
+  journey: () => import('./read/journey'),
+  kanban: () => import('./read/kanban'),
 };
 
 /** Readers loaded or loading, by type. */

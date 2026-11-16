@@ -7,6 +7,9 @@
  * them however it likes, and an editor can find every statement in the source
  * through its span.
  */
+import type { JourneyDiagram } from './journey';
+import type { KanbanDiagram } from './kanban';
+import type { TimelineDiagram } from './timeline';
 
 /**
  * A stretch of the input. Offsets index the original text in UTF-16 code
@@ -75,6 +78,9 @@ export const PARSE_WARNING_CODES = [
    *  show it; Mermaid counts it as one space, so the two may nest such
    *  lines differently. */
   'mixed-indentation',
+  /** A kanban card nested under a card, read as a card of the same
+   *  column. */
+  'flattened-nesting',
   /** More warnings were found than are reported. */
   'too-many-warnings',
   /** The parser failed unexpectedly. Reported instead of throwing. */
@@ -165,6 +171,14 @@ export const MERMAID_TYPES = [
   'radar',
   'treemap',
   'zenuml',
+  'swimlane',
+  'usecase',
+  'eventmodeling',
+  'venn',
+  'ishikawa',
+  'wardley',
+  'cynefin',
+  'treeView',
   'info',
 ] as const;
 
@@ -994,6 +1008,151 @@ export interface MindmapDiagram extends DiagramBase {
   body: MindmapStatement[];
 }
 
+// --------------------------------------------------------- requirement ---
+
+/** What a requirement diagram's block opens: one of the six requirement
+ *  kinds, or an element. */
+export type RequirementKind =
+  | 'requirement'
+  | 'functionalRequirement'
+  | 'interfaceRequirement'
+  | 'performanceRequirement'
+  | 'physicalRequirement'
+  | 'designConstraint'
+  | 'element';
+
+/** `id: 1`, `text: "..."`, `docref: path` inside a block. */
+export interface RequirementField {
+  /** The field's name as written (`verifymethod`, `docRef`). */
+  key: string;
+  keySpan: Span;
+  /** The value: the rest of the line, or one quoted string, which Mermaid
+   *  reads as Markdown. */
+  value: Label;
+  span: Span;
+}
+
+/** `requirement name {` ... `}`, or `element name {` ... `}`. */
+export interface RequirementBlock {
+  kind: 'block';
+  type: RequirementKind;
+  /** The name, verbatim (quotes removed). */
+  id: string;
+  idSpan: Span;
+  /** `:::` classes after the name. */
+  classes: string[];
+  /** The fields, in source order. */
+  fields: RequirementField[];
+  /** Whether the block was closed with `}`. */
+  closed: boolean;
+  span: Span;
+}
+
+/** `source - verb -> destination`, or `destination <- verb - source`. */
+export interface RequirementRelation {
+  kind: 'relation';
+  /** The source, whichever way the line is written. */
+  from: string;
+  fromSpan: Span;
+  /** The destination. */
+  to: string;
+  toSpan: Span;
+  /** The verb as written (`satisfies`). */
+  verb: string;
+  verbSpan: Span;
+  /** Written `destination <- verb - source`. */
+  reversed: boolean;
+  span: Span;
+}
+
+/** `name:::cls` alone on a line. */
+export interface RequirementClasses {
+  kind: 'classes';
+  id: string;
+  idSpan: Span;
+  classes: string[];
+  span: Span;
+}
+
+/** Any requirement diagram statement. */
+export type RequirementStatement =
+  | RequirementBlock
+  | RequirementRelation
+  | RequirementClasses
+  | FlowDirectionStatement
+  | FlowClassDef
+  | FlowClassAssign
+  | FlowStyle
+  | FlowAccessibility
+  | FlowComment;
+
+/** A requirement diagram (`requirementDiagram`). */
+export interface RequirementDiagram extends DiagramBase {
+  type: 'requirement';
+  body: RequirementStatement[];
+}
+
+// ------------------------------------------------------------------ C4 ---
+
+/** One argument of a C4 call. */
+export interface C4Arg {
+  /** The value: a quoted string without its quotes, or the bare text, with
+   *  the blanks round it left out. */
+  value: string;
+  /** For a named argument (`$link="https://..."`), its name without the
+   *  `$`. Absent for a positional one. */
+  name?: string;
+  /** Whether the value was in double quotes. */
+  quoted: boolean;
+  /** Where the value is, without its quotes. */
+  span: Span;
+}
+
+/** A macro call on one line: `Person(customer, "Customer")`,
+ *  `Rel(web, api, "Calls", "JSON/HTTPS")`. Which macros exist and what
+ *  their arguments mean is the adapter's business. */
+export interface C4Call {
+  kind: 'call';
+  /** The macro's name as written. */
+  name: string;
+  nameSpan: Span;
+  /** The arguments in order. Empty for `Name()`. */
+  args: C4Arg[];
+  span: Span;
+}
+
+/** A call that opens a block with `{` (a boundary or a deployment node),
+ *  with the statements inside it, up to the `}` that closes it. */
+export interface C4Block {
+  kind: 'block';
+  call: C4Call;
+  body: C4Statement[];
+  /** From the call to the closing `}`. */
+  span: Span;
+}
+
+/** `title ...`. */
+export interface C4Title {
+  kind: 'title';
+  text: Label;
+  span: Span;
+}
+
+/** Any C4 statement. */
+export type C4Statement =
+  | C4Call
+  | C4Block
+  | C4Title
+  | FlowAccessibility
+  | FlowComment;
+
+/** A C4 diagram, under any of its five headers (`keyword` says which). */
+export interface C4Diagram extends DiagramBase {
+  type: 'c4';
+  /** The statements, in source order; blocks hold their own. */
+  body: C4Statement[];
+}
+
 // ------------------------------------------------------------- results ---
 
 /** A Mermaid diagram whose type this parser recognises but does not read
@@ -1024,6 +1183,11 @@ export type ParseResult =
   | ErDiagram
   | StateDiagram
   | MindmapDiagram
+  | RequirementDiagram
+  | TimelineDiagram
+  | C4Diagram
+  | JourneyDiagram
+  | KanbanDiagram
   | UnsupportedDiagram
   | NoDiagram;
 

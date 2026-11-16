@@ -1,0 +1,16 @@
+---
+config:
+  kanban:
+    ticketBaseUrl: 'https://tracker.example.com/browse/#TICKET#'
+---
+kanban
+  todo[Todo]
+    t1[Customer cannot export a diagram as PNG]@{ ticket: SUP-1042, assigned: 'Layla', priority: 'Very High' }
+    t2[Arabic labels wrap in the wrong place]@{ ticket: SUP-1051, priority: 'High' }
+    t3[Add a dark theme to the embed snippet]@{ assigned: 'Omar', priority: 'Low' }
+  progress[In progress]
+    p1[Reply to the licensing question]@{ ticket: SUP-1038, assigned: 'Omar' }
+    p2[Reproduce the slow paste of a large flowchart]@{ ticket: SUP-1047, assigned: 'Layla', priority: 'High' }
+  waiting[Waiting for the customer]
+    w1[Ask for the failing document]@{ ticket: SUP-1030, priority: 'Very Low' }
+  closed[Closed]

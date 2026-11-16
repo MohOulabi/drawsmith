@@ -1,0 +1,79 @@
+---
+title: Timelines
+description: A Mermaid timeline read as a tree, with each time period over its events and each section over its periods in its own colour, and written back as a timeline.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws, and in the editor
+---
+
+A Mermaid `timeline` lists time periods, each with the events that happened in it, and may group the periods into sections. Drawsmith reads it onto its tree layout. Each time period is a box, its events hang under it one beneath the next on dashed lines, and each section is a pill over its periods.
+
+## From Mermaid
+
+```mermaid
+timeline
+  title History of social media
+  section Early years
+    2002 : LinkedIn launches
+    2004 : Facebook starts : Flickr opens
+  section Video and mobile
+    2005 : YouTube is founded
+    2010 : Instagram debuts
+```
+
+- `title` is the words in the top left corner.
+- `section` starts a group of the periods after it. Each section has a colour of its own, taken from the palette in turn, and its periods and events share it. With no sections, each period takes the next colour.
+- A line such as `2004 : Facebook starts : Flickr opens` is a period and its events. A line that starts with a colon, such as `: Skype is released`, adds events to the last period. A period alone on its line has no events.
+- `<br>` is a line break inside any text.
+- A period or an event is split at a colon that is followed by a space or ends the line, so a time such as `10:30` stays whole.
+- Periods written before the first section stand on their own, with no colour, ahead of the sections.
+- `timeline TD` draws the periods down the page with their events to the right. The default, `timeline` or `timeline LR`, draws them along a row.
+- `disableMulticolor: true` under `config` and `timeline` in the front matter leaves everything in the one colour.
+
+## From JSON
+
+A timeline document is an ordinary document with `layout: 'tree'`. The lines run from a section to its periods and from a period to its first event, then from each event to the next, with no arrowheads and a dash. Sections are `stadium` nodes, periods are `rect` and events are `round`, and the colour is the `color` of each node's style.
+
+```json
+{
+  "version": 1,
+  "layout": "tree",
+  "nodes": [
+    { "id": "period:0", "label": "2002", "shape": "rect", "style": { "color": "teal" } },
+    { "id": "event:0", "label": "LinkedIn launches", "shape": "round", "style": { "color": "teal" } }
+  ],
+  "edges": [
+    { "id": "link:event:0", "from": "period:0", "to": "event:0", "toHead": "none", "dash": true }
+  ]
+}
+```
+
+Reading Mermaid names the nodes `section:<n>`, `period:<n>` and `event:<n>`, each counted from 0 in the order of the text, and the line into a node `link:` followed by that node's id, so ids never change meaning while the text grows. The title is the node `title`.
+
+## What is not carried
+
+- **The axis.** Mermaid draws an arrow along the periods. Here the layout places the periods and nothing is drawn along them.
+- **Full width section bars.** A section is as wide as its own text, centred over its periods.
+- **Settings other than the title and `disableMulticolor`**, including theme variables and `%%{ }%%` directives. Each is skipped with an `ignored-config` warning.
+- **Accessibility text** (`accTitle` and `accDescr`) has no place in the document and is said so in a warning.
+- **Events before any period.** A line that starts with a colon before the first period is skipped with an `invalid-line` warning.
+
+## Writing it back
+
+A timeline document has no kind of its own. `toMermaid` writes a timeline when the document has the form the import gives one (a tree whose lines are dashed with no arrowheads, with `stadium` sections only at the top, `rect` periods (at the top or under a section) and `round` events), and for any other document you name the type:
+
+```ts
+import { toMermaid } from '@drawsmith/core/mermaid/write';
+
+const { text, warnings } = toMermaid(doc, { type: 'timeline' });
+```
+
+It writes the title, then each section with its periods, and each period with its events on one line. A node under a period, however deep, is written as one of its events, depth first. A document whose nodes carry no colour is written with `disableMulticolor`, so reading the text gives it back. Colons that would split a line, a line break and a word such as `section` at the start of a period are written as entity codes. Reading the text again gives the same document for everything Mermaid can hold, which the corpus tests check. Lines that do not make a tree, labels on the lines, arrowheads and other shapes are warned of and left out.
+
+## Editing
+
+A timeline is edited as a tree document. `addChild` adds an event under a period, or a period under a section, in the same colour, and `addSibling` adds a period beside a period of a section ([Mind maps](/docs/packages/core/mind-maps#editing-the-tree) lists the tree commands). The editor treats a timeline as it treats any document laid out as a tree: its nodes can be dragged, resized and connected as in a graph document, and the layout draws the lines itself. The keys that add subtopics belong to mind maps, so for a timeline the tree commands are run from your own controls.
+
+## Where to go next
+
+- [Mermaid in and out](/docs/packages/core/mermaid) lists every type that is read.
+- [Layouts](/docs/packages/core/layouts) shows the tree layout beside the others.

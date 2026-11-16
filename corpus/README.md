@@ -1,6 +1,6 @@
 # Test corpus
 
-The shared test input for Drawsmith: 91 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
+The shared test input for Drawsmith: 113 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
 
 Realism and variety matter more than count. The diagrams use real service names, real schemas and real protocols, and they cover the syntax that breaks importers: nested subgraphs, edges between subgraphs, fragments, every relation type, Arabic and mixed-direction text, very long labels, and the messy output models produce.
 
@@ -9,8 +9,9 @@ Realism and variety matter more than count. The diagrams use real service names,
 ```
 corpus/
   manifest.json          one entry per file: kind, counts, detail, tags, source, licence, expect
-  mermaid/<kind>/*.mmd   hand-written Mermaid (flowchart, sequence, class, er, state, mindmap, architecture)
+  mermaid/<kind>/*.mmd   hand-written Mermaid (flowchart, sequence, class, er, state, mindmap, timeline, architecture, requirement, c4, journey, kanban)
   mermaid/messy/*.mmd    deliberately messy model-style input
+  mermaid/unsupported/*.mmd  Mermaid of types that are recognised but not read yet
   json/<kind>/*.json     hand-written Drawsmith JSON documents (format version 1)
   json/tree/*.json       hand-written documents laid out as trees (work breakdown, fault, decision and ancestor trees)
   json/templates/*.json  an opening diagram and starter templates
@@ -32,7 +33,7 @@ Every JSON file is a valid version 1 document as it stands: `validateDoc` accept
 | `id` | a stable name for the file |
 | `path` | where the file is, relative to `corpus/` |
 | `format` | `mermaid` or `json` |
-| `kind` | the diagram type: the Mermaid type for a Mermaid file (`flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `architecture`), the document's `kind` for a JSON file |
+| `kind` | the diagram type: the Mermaid type for a Mermaid file (`flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `timeline`, `architecture`, `requirement`, `c4`, `journey`, `kanban`, and `gantt`, `pie` and `venn` for the unsupported ones), the document's `kind` for a JSON file |
 | `nodes`, `edges`, `groups` | what the file holds, counted as the rules below say; `groups` absent means none |
 | `detail` | finer checks where counts alone would miss a wrong import (see below) |
 | `tags` | what the file exercises, for finding files |
@@ -43,11 +44,11 @@ Every JSON file is a valid version 1 document as it stands: `validateDoc` accept
 
 `expect` says what the tests hold the file to:
 
-- `import`: `fromMermaid` reads the Mermaid file into a valid document of the entry's `kind`, with the entry's counts and `detail`.
-- `unsupported`: the Mermaid type is recognised but not read yet; `fromMermaid` reports it as unsupported. No file is in this state today.
+- `import`: `fromMermaid` reads the Mermaid file into a valid document of the entry's `kind` (an `architecture` file into a `network` document, a `timeline` or `requirement` file into a `free` one, a `c4` file into one with no kind, a `journey` file into a `free` one, a `kanban` file into a `free` one), with the entry's counts and `detail`.
+- `unsupported`: the Mermaid type is recognised but not read yet; `fromMermaid` reports it as unsupported. The files in `mermaid/unsupported` are in this state.
 - `valid`: the JSON file is a valid document as it stands.
 
-`packages/core/src/mermaid/corpus.test.ts` holds every entry to its `expect` and its counts ("every manifest entry"), and checks each type's `detail` and that the clean files read with no warning about their syntax. `src/mermaid/write/round-trip.test.ts` writes every file that imports back out as Mermaid and reads it again.
+`packages/core/src/mermaid/corpus.test.ts` holds every entry to its `expect` and its counts ("every manifest entry"), and checks each type's `detail` and that the clean files read with no warning about their syntax. `src/mermaid/write/round-trip.test.ts` writes every file that imports back out as Mermaid and reads it again; the C4 files are written back as C4 by `src/mermaid/write/c4.test.ts`.
 
 `detail` holds:
 
@@ -141,7 +142,29 @@ Every diagram was written for this corpus by the project's author and is MIT lic
 | mermaid/mindmap/product-launch.mmd | mindmap | three levels, an icon line | own | MIT | import |
 | mermaid/mindmap/platform-engineering-shapes.mmd | mindmap | every mind map node shape | own | MIT | import |
 | mermaid/mindmap/rtl-ramadan-campaign.mmd | mindmap | Arabic throughout | own | MIT | import |
+| mermaid/unsupported/gantt.mmd | gantt | a Gantt chart: sections, `after` dependencies, a milestone | own | MIT | unsupported |
+| mermaid/unsupported/pie.mmd | pie | a pie chart with `showData` and a title | own | MIT | unsupported |
+| mermaid/unsupported/venn.mmd | venn | a `venn-beta` diagram: three sets, two unions | own | MIT | unsupported |
 | mermaid/architecture/aws-serverless.mmd | architecture | `architecture-beta` with group, icons and edge ports | own | MIT | import |
+| mermaid/timeline/social-media-history.mmd | timeline | The history of social media platforms in three sections, periods with one to two events and a title | own | MIT | import |
+| mermaid/timeline/product-releases.mmd | timeline | Release history of a billing platform with no sections: each period has a colour of its own | own | MIT | import |
+| mermaid/timeline/launch-day-agenda.mmd | timeline | A launch day run of show as timeline TD: times such as 10:30, a line break, periods before the first section and a period with no events | own | MIT | import |
+| mermaid/timeline/messy-reply-with-prose.mmd | timeline | A model's reply with prose round the fence, an accTitle line, an event line with no period before it and a comment in the middle | own | MIT | import |
+| mermaid/requirement/braking-system.mmd | requirement | Brake system requirements: three requirements derived from one, two elements that satisfy and verify them | own | MIT | import |
+| mermaid/requirement/every-construct.mmd | requirement | Payment service requirements using every requirement kind and every relation verb, reverse arrows, quoted names, Markdown text, classDef, class, ::: and style | own | MIT | import |
+| mermaid/requirement/model-reply.mmd | requirement | A model's reply with a login requirement diagram inside a fence: an unknown field, an unknown risk value and verb, and endpoints never declared | own | MIT | import |
+| mermaid/c4/library-context.mmd | c4 | `C4Context`: persons, systems, a database and an external queue in an enterprise boundary, every relation form | own | MIT | import |
+| mermaid/c4/shop-containers.mmd | c4 | `C4Container`: every container and system form, nested boundaries, named arguments, a link, tags and style calls | own | MIT | import |
+| mermaid/c4/login-dynamic.mmd | c4 | `C4Dynamic` in a chat reply with prose round it: every component form, `RelIndex`, a typo and an unclosed last relation | own | MIT | import |
+| mermaid/c4/bank-deployment.mmd | c4 | `C4Deployment`: nested deployment nodes with types and descriptions, `Node`, `Node_L` and `Node_R` | own | MIT | import |
+| mermaid/journey/working-day.mmd | journey | a working day in two sections: tasks with scores from 1 to 5 and one or two actors each, and a title | own | MIT | import |
+| mermaid/journey/customer-onboarding.mmd | journey | opening a savings account in three sections, with scores from 1 to 5 and up to two actors on each task | own | MIT | import |
+| mermaid/journey/every-construct.mmd | journey | a team offsite: front matter title, tasks before the first section, tasks with no actors, three actors, a line break, an entity code, a comment and an `accTitle` line | own | MIT | import |
+| mermaid/journey/messy-reply-with-prose.mmd | journey | a model's reply with prose round the fence: scores that are words, 9, 0 and 3.5, a task with no score, an empty score, a line with no task name and a comment in the middle | own | MIT | import |
+| mermaid/kanban/sprint-board.mmd | kanban | A sprint board of four columns and eight cards with no metadata | own | MIT | import |
+| mermaid/kanban/support-tickets.mmd | kanban | A support board with tickets, assignees and every priority, ticket links from the front matter and an empty column | own | MIT | import |
+| mermaid/kanban/every-construct.mmd | kanban | Every construct: bare and bracketed nodes, no id, a repeated id, every delimiter, metadata over several lines, the label key, keys a card cannot hold and a card nested under a card | own | MIT | import |
+| mermaid/kanban/messy-reply-with-prose.mmd | kanban | A model's reply with prose round the fence, a metadata block and a label never closed, and a line indented less than the first column | own | MIT | import |
 | json/flowchart/architecture.json | flowchart | the architecture sample as model-style JSON: semantic ids, a group per tier, icons, no positions | own | MIT | valid |
 | json/flowchart/saved-employee-onboarding.json | flowchart | as an editor saves it: positions, nested groups not drawn as frames, ports, a waypoint, fill, grid | own | MIT | valid |
 | json/flowchart/saved-hidden-elements.json | flowchart | a hidden node and a hidden edge | own | MIT | valid |
