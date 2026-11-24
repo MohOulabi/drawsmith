@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { patch } from '@drawsmith/core/edit';
+import { findElements } from '@drawsmith/dom/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { findElements } from '../editor/elements/find';
 import { useFindElements } from './find-elements';
 import { doc, withStore } from './test-root';
 

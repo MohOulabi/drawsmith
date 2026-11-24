@@ -1,4 +1,5 @@
 import { backdropIds } from '../model/backdrop';
+import { laidOutAs } from '../model/layout-of';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -8,6 +9,7 @@ import type {
   Point,
   Routing,
 } from '../model/types';
+import type { DefaultLayout } from '../parts/layouts';
 import { flattenPath, insideOutline } from '../shapes/outline';
 import type { ShapeRegistry } from '../shapes/registry';
 import {
@@ -127,6 +129,9 @@ export interface DiagramIndexOptions {
   theme?: Partial<IndexTheme>;
   /** Builds the box index. Default: `packBoxes`, a static packed index. */
   index?: BoxIndexFactory;
+  /** The layout of a document that names none; see
+   *  `DrawingOptions.defaultLayout`. Give every step the same. */
+  defaultLayout?: DefaultLayout | undefined;
 }
 
 /**
@@ -311,10 +316,11 @@ const RTL_START = /^[^A-Za-z]*[֐-ࣿיִ-﷿ﹰ-﻿]/;
  * costs one box per part.
  */
 export function createDiagramIndex(
-  doc: DiagramDoc,
+  given: DiagramDoc,
   geometry: Geometry,
   options: DiagramIndexOptions
 ): DiagramIndex {
+  const doc = laidOutAs(given, options);
   const th: IndexTheme = { ...INDEX_THEME, ...options.theme };
   const vis = visibility(doc);
   const nodeBoxes = new Map<Id, NodeBox>();

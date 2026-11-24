@@ -320,13 +320,13 @@ describe('checkGraph: module boundaries', () => {
     selfContained: [
       { folder: 'packages/core/src/text', allow: [], reason: 'test' },
       { folder: 'packages/core/src/router', allow: [], reason: 'test' },
-      { folder: 'packages/react/src/snap', allow: ['rbush'], reason: 'test' },
+      { folder: 'packages/dom/src/snap', allow: ['rbush'], reason: 'test' },
     ],
     forbidden: [
       {
-        folder: 'packages/react/src/editor',
+        folder: 'packages/dom/src/session',
         imports: ['react', 'react-dom'],
-        reason: 'no React in the editor',
+        reason: 'no React in the session',
       },
       {
         folder: 'packages/core/src',
@@ -344,11 +344,10 @@ describe('checkGraph: module boundaries', () => {
         devDependencies: { vitest: '^4' },
       }),
       'packages/core/src/index.ts': "export * from './text';\n",
-      'packages/react/package.json': workspacePackage('@drawsmith/react', {
+      'packages/dom/package.json': workspacePackage('@drawsmith/dom', {
         dependencies: { '@drawsmith/core': 'workspace:*', rbush: '^4' },
-        peerDependencies: { react: '^19' },
       }),
-      'packages/react/src/index.ts': "export * from './snap';\n",
+      'packages/dom/src/index.ts': "export * from './snap';\n",
       ...files,
     });
   }
@@ -365,13 +364,13 @@ describe('checkGraph: module boundaries', () => {
         "import type {} from '../index';\n",
       'packages/core/src/text/wrap.test.ts':
         "import { it } from 'vitest';\nimport 'node:fs';\n",
-      'packages/react/src/snap/index.ts': "import RBush from 'rbush';\n",
+      'packages/dom/src/snap/index.ts': "import RBush from 'rbush';\n",
     });
     const result = checkGraph(fixture.root, RULES);
     expect(result.problems).toEqual([]);
     expect(result.applied).toEqual([
       'packages/core/src/text',
-      'packages/react/src/snap',
+      'packages/dom/src/snap',
       'packages/core/src',
     ]);
   });
@@ -393,7 +392,7 @@ describe('checkGraph: module boundaries', () => {
         "import 'zod/mini';",
         "import { readFileSync } from 'node:fs';",
       ].join('\n'),
-      'packages/react/src/snap/index.ts': [
+      'packages/dom/src/snap/index.ts': [
         "import RBush from 'rbush';",
         "import Flatbush from 'flatbush';",
       ].join('\n'),
@@ -402,7 +401,7 @@ describe('checkGraph: module boundaries', () => {
       'packages/core/src/text/index.ts: is a self-contained module but imports "@drawsmith/core" (it may import nothing outside its folder)',
       'packages/core/src/text/index.ts: is a self-contained module but imports "zod/mini" (it may import nothing outside its folder)',
       'packages/core/src/text/index.ts: is a self-contained module but imports "node:fs" (it may import nothing outside its folder)',
-      'packages/react/src/snap/index.ts: is a self-contained module but imports "flatbush" (it may import only rbush)',
+      'packages/dom/src/snap/index.ts: is a self-contained module but imports "flatbush" (it may import only rbush)',
     ]);
   });
 
@@ -418,9 +417,9 @@ describe('checkGraph: module boundaries', () => {
     ]);
   });
 
-  it('fails React in the editor and the React binding in core', () => {
+  it('fails React in the session and the React binding in core', () => {
     fixture = repo({
-      'packages/react/src/editor/gestures.ts': [
+      'packages/dom/src/session/gestures.ts': [
         "import { useEffect } from 'react';",
         "import { createPortal } from 'react-dom/client';",
         "import { wrap } from '@drawsmith/core';",
@@ -430,8 +429,8 @@ describe('checkGraph: module boundaries', () => {
     });
     expect(messages(fixture.root)).toEqual([
       'packages/core/src/svg/index.ts: imports "@drawsmith/react/styles.css" but @drawsmith/react is not declared in its package.json',
-      'packages/react/src/editor/gestures.ts: must not import react but imports "react" (no React in the editor)',
-      'packages/react/src/editor/gestures.ts: must not import react-dom but imports "react-dom/client" (no React in the editor)',
+      'packages/dom/src/session/gestures.ts: must not import react but imports "react" (no React in the session)',
+      'packages/dom/src/session/gestures.ts: must not import react-dom but imports "react-dom/client" (no React in the session)',
       'packages/core/src/svg/index.ts: must not import @drawsmith/react but imports "@drawsmith/react/styles.css" (no binding in core)',
     ]);
   });
@@ -484,8 +483,8 @@ describe('checkGraph: module boundaries', () => {
     expect(result.skipped).toEqual([
       'packages/core/src/text',
       'packages/core/src/router',
-      'packages/react/src/snap',
-      'packages/react/src/editor',
+      'packages/dom/src/snap',
+      'packages/dom/src/session',
     ]);
   });
 });

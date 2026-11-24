@@ -109,7 +109,8 @@ describe('node sizes', () => {
       edges: [],
     };
     const m = measure(d, { shapes: SHAPES, measurer: MEASURER, icons });
-    expect(m.nodes[0]?.iconRoom).toBeGreaterThan(0);
+    expect(m.nodes[0]?.icon?.place).toBe('above');
+    expect(m.nodes[0]?.iconRoom).toBe(0);
     expect(m.sizes.nodes[0]?.h).toBeGreaterThan(plain.size?.h ?? 0);
     expect(m.nodes[1]?.iconRoom).toBe(0);
     expect(m.nodes[2]?.shape).toBe('icon');

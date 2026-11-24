@@ -27,6 +27,7 @@ describe('mind maps', () => {
     expect(r.type).toBe('mindmap');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'mindmap' },
       kind: 'mindmap',
       nodes: [
         { id: 'root', label: 'Launch', shape: 'circle' },

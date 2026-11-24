@@ -35,6 +35,14 @@ describe('drawing on a server', () => {
     expect(html).toContain('Flowchart, left to right, with 3 steps');
   });
 
+  it("keeps a node's link in markup with no script", async () => {
+    const source = `${FLOW}\n  click a "https://example.com/a"`;
+    const html = renderToStaticMarkup(await StaticDiagram({ source }));
+    expect(html).toContain(
+      'data-drawsmith-id="a" style="cursor:pointer"><a href="https://example.com/a"><g '
+    );
+  });
+
   it('tells drawings with leaves stacked from those without', async () => {
     const doc = {
       version: 1,

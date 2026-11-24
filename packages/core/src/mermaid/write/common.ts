@@ -85,6 +85,9 @@ export interface HostShapeLoss {
 /** The warnings of one write, each said once. */
 export class Notes {
   readonly list: MermaidWriteWarning[] = [];
+  /** What the text leaves out: the id of each element skipped and the key
+   *  of each kind of field dropped, for comparing one write with another. */
+  readonly lost: Set<string> = new Set();
   private readonly seen = new Set<string>();
 
   /** Adds a warning; the same `key` (default: code, id and message) is
@@ -99,6 +102,8 @@ export class Notes {
     const k = key ?? `${code}\u0000${id ?? ''}\u0000${message}`;
     if (this.seen.has(k)) return;
     this.seen.add(k);
+    if (code === 'skipped' || code === 'dropped' || code === 'internal-error')
+      this.lost.add(code === 'skipped' ? (id ?? k) : k);
     this.list.push({
       code,
       message,
@@ -311,6 +316,8 @@ export function declarations(
     out.push(`font-weight:${style.fontWeight}`);
   if (style.font !== undefined) out.push(`font-family:${style.font}`);
   for (const k of [
+    'opacity',
+    'shadow',
     'padding',
     'align',
     'valign',

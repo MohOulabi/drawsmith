@@ -5,16 +5,18 @@
 import {
   type DiagramNode,
   type ShapeDefinition,
+  type ShapeDraws,
   type ShapeName,
   type ShapePreview,
   type ShapeSize,
+  shapeDraws,
   shapePreview,
   shapeRegistry,
   withCorners,
 } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { ariaKeys, formatKeys, toolActionName } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
-import { ariaKeys, formatKeys, toolActionName } from '../editor/keys';
 import { type Shortcut, useRootContext } from './context';
 import { useEditorSession, useLabels } from './use-editor';
 
@@ -44,6 +46,10 @@ export interface ShapeOption {
   /** Whether a corner radius changes how it is drawn, so a corner field
    *  means something for it. */
   readonly hasRadius: boolean;
+  /** What it draws of a node's look (`shapeDraws`): a fill, an outline, a
+   *  corner radius, an icon with its label. A panel offers a setting only
+   *  where every selected shape draws it. */
+  readonly draws: ShapeDraws;
   /** The whole definition, for a host that draws more of it. */
   readonly definition: ShapeDefinition;
   /** The key that arms it for placing, from the keymap given to
@@ -107,6 +113,7 @@ export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
             }),
             category: definition.category ?? 'custom',
             hasRadius: definition.radius === true,
+            draws: shapeDraws(definition),
             definition,
           };
         }),

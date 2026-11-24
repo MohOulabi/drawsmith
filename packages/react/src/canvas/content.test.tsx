@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, DiagramNode, Point } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderNode } from '../diagram/content';
-import type { EditorSession } from '../editor/session';
 import { Canvas, type CanvasHandle } from './canvas';
 
 const DOC: DiagramDoc = {

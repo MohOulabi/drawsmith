@@ -15,7 +15,7 @@ import {
   type IconGlyph,
   type IconSet,
 } from './icons';
-import { measure } from './measure/measure';
+import { iconBlock, measure } from './measure/measure';
 import { samples } from './test-docs';
 import { fitProblems } from './test-fits';
 import {
@@ -205,13 +205,26 @@ describe('documents drawn with a complete icon set', () => {
         const size = sizes.get(t.id);
         if (!node || !size) continue;
         const where = `${t.id} (${t.shape})`;
-        /* The glyph ends above where the label starts. */
-        expect(t.icon.y + t.icon.size, where).toBeLessThanOrEqual(
-          t.iconRoom + 0.01
-        );
+        const alone = t.shape === 'icon' || t.figure === 'actor';
+        /* A glyph with room of its own ends above where the label starts.
+           Any other is one block with the words, and keeps no room. */
+        if (alone)
+          expect(t.icon.y + t.icon.size, where).toBeLessThanOrEqual(
+            t.iconRoom + 0.01
+          );
+        else expect(t.iconRoom, where).toBe(0);
         /* Sized to content, the glyph and the label stay in the box. */
         if (node.w === undefined && node.h === undefined) {
-          expect(t.icon.y + t.icon.size, where).toBeLessThanOrEqual(size.h);
+          if (alone)
+            expect(t.icon.y + t.icon.size, where).toBeLessThanOrEqual(size.h);
+          else {
+            const block = iconBlock(t.icon, {
+              w: t.label.w,
+              h: t.label.h + (t.stereotype?.h ?? 0),
+            });
+            expect(block.w, where).toBeLessThanOrEqual(size.w + 0.01);
+            expect(block.h, where).toBeLessThanOrEqual(size.h + 0.01);
+          }
           if (t.shape === 'icon') {
             expect(t.label.w, where).toBeLessThanOrEqual(size.w + 0.01);
             expect(t.iconRoom + t.label.h, where).toBeLessThanOrEqual(

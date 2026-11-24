@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path';
 import { DEFAULT_WEIGHTS } from '../src/flatten/fonts.ts';
 import { svgOf } from '../src/flatten/test-corpus.ts';
 import { bundledFontFiles, renderPng } from '../src/node/index.ts';
+import { probed, shadowProbes } from '../src/node/test-shadows.ts';
 import { renderPng as renderWasm } from '../src/wasm/index.ts';
 import { findChrome, openChrome } from './lib/chrome.ts';
 import { compareImages, type Difference, TOLERANCE } from './lib/diff.ts';
@@ -115,6 +116,20 @@ function samePixels(a: Image, b: Image): boolean {
   );
 }
 
+/**
+ * The most a shadow may differ between Chrome and resvg at one point, in
+ * levels of 255. The share of pixels that differ cannot see a soft
+ * shadow going missing in one of the two: at its deepest it is darker
+ * than the ground by less than the tolerance for anti-aliased edges. So
+ * the document that holds the shadows is also read at the points where a
+ * shadow must be, in light at 2x, where each is deep enough to tell.
+ */
+const SHADOW_LEVELS = 6;
+
+/** Where a shadow differs between the two, or is missing in Chrome. */
+const shadowProblems: string[] = [];
+let shadowsRead = 0;
+
 /** Diagrams whose wasm PNG differs from the server's. */
 const wasmDiffers: string[] = [];
 const rows: Row[] = [];
@@ -159,6 +174,29 @@ try {
         const { native: resvg, wasm } = await pngImage(svg, mode, scale);
         if (!samePixels(resvg, wasm))
           wasmDiffers.push(`${name} (${mode}, ${scale}x)`);
+        if (name === 'golden/scene-words' && mode === 'light' && scale === 2) {
+          const probes = shadowProbes(scene);
+          const ground = probes[0] as (typeof probes)[number];
+          for (const p of probes) {
+            const inChrome = probed(chromeImage, p, scene.viewBox, scale);
+            const inResvg = probed(resvg, p, scene.viewBox, scale);
+            shadowsRead++;
+            const apart = Math.max(
+              ...inChrome.map((v, i) => Math.abs(v - (inResvg[i] as number)))
+            );
+            if (apart > SHADOW_LEVELS)
+              shadowProblems.push(
+                `${p.name}: Chrome ${inChrome} and resvg ${inResvg} are ${apart} levels apart`
+              );
+            const darker =
+              probed(chromeImage, ground, scene.viewBox, scale)[0] -
+              inChrome[0];
+            if (p.expect.kind === 'shadow' && darker < p.expect.least)
+              shadowProblems.push(
+                `${p.name}: Chrome draws it ${darker} levels darker than the ground, under ${p.expect.least}`
+              );
+          }
+        }
         const diff = compareImages(chromeImage, resvg);
         rows.push({
           name,
@@ -239,6 +277,12 @@ shown.forEach((r, i) => {
 });
 writeFileSync(join(OUT, 'index.html'), `${html}</body></html>`);
 console.log(`\ncomparison page: ${join(OUT, 'index.html')}`);
+if (shadowsRead > 0)
+  console.log(
+    shadowProblems.length === 0
+      ? `the shadows of the scene words document agree within ${SHADOW_LEVELS} levels at all ${shadowsRead} points read`
+      : `the shadows of the scene words document differ at ${shadowProblems.length} of ${shadowsRead} points:\n  ${shadowProblems.join('\n  ')}`
+  );
 console.log(
   wasmDiffers.length === 0
     ? `the wasm entry's PNG matches the server's pixel for pixel in all ${rows.length}`
@@ -249,6 +293,14 @@ if (check) {
   const over = rows.filter(r => r.percent > allowance(r));
   if (wasmDiffers.length > 0) {
     console.error('wasm and server PNGs differ: pixel comparison FAILED');
+    process.exit(1);
+  }
+  if (shadowProblems.length > 0 || (!only && shadowsRead === 0)) {
+    console.error(
+      shadowsRead === 0
+        ? 'the shadows of the scene words document were not read: pixel comparison FAILED'
+        : 'shadows differ between Chrome and resvg: pixel comparison FAILED'
+    );
     process.exit(1);
   }
   for (const r of over)

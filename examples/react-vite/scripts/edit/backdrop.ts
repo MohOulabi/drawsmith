@@ -147,12 +147,12 @@ export async function run(page: EditPage): Promise<void> {
     await perform('addNode', { node: SHEET });
     await settle();
     const firstRows = await menuRows();
-    const chose = await choose('Send to back');
+    const chose = await choose('Send all the way to back');
     await need(`${ED()}.getStatus() === 'ok'`);
     await settle();
     check(
       'by the menu: Send to back leaves the large node over the lines (as reported)',
-      firstRows.includes('Send to back') && chose && (await over()),
+      firstRows.includes('Send all the way to back') && chose && (await over()),
       firstRows.join(' | ')
     );
     await shotBoth('backdrop-1-sent-to-back');
@@ -165,7 +165,7 @@ export async function run(page: EditPage): Promise<void> {
     check(
       'by the menu: at the back, the row reads "Send behind lines" and sends it behind them, said once',
       edgeRows.includes('Send behind lines') &&
-        !edgeRows.includes('Send to back') &&
+        !edgeRows.includes('Send all the way to back') &&
         crossed &&
         (await sheetBehind()) &&
         !(await over()) &&

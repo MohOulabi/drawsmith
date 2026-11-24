@@ -17,12 +17,12 @@ import {
   setLocked,
   ungroup,
 } from '@drawsmith/core/edit';
-import { useMemo, useRef } from 'react';
 import {
   type ElementListItem,
   type ElementListMemory,
   elementTree,
-} from '../editor/elements/tree';
+} from '@drawsmith/dom/edit';
+import { useMemo, useRef } from 'react';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
 /** What `useElementList` returns. */

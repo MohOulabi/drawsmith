@@ -70,6 +70,24 @@ describe('selectionScene', () => {
     expect(vb.y + vb.h).toBeGreaterThanOrEqual(a.y + a.h + 10);
   });
 
+  it('gives a record of a type it does not know no room', async () => {
+    const { doc, scene, geometry } = await drawn(FLOW);
+    const image = { type: 'image', href: 'a.png' } as unknown as never;
+    const grown: Scene = {
+      ...scene,
+      items: scene.items.map(i =>
+        i.id === 'A' ? { ...i, elements: [...i.elements, image] } : i
+      ),
+    };
+    const plain = selectionScene(scene, doc, ['A']);
+    const part = selectionScene(grown, doc, ['A']);
+    expect(part?.viewBox).toEqual(plain?.viewBox);
+    expect(Object.values(part?.viewBox ?? {}).every(Number.isFinite)).toBe(
+      true
+    );
+    void geometry;
+  });
+
   it('draws a selected edge alone when its ends are not selected', async () => {
     const { doc, scene, geometry } = await drawn(FLOW);
     const edge = doc.edges.find(e => e.from === 'A' && e.to === 'C');
@@ -131,5 +149,41 @@ describe('selectionScene', () => {
     expect(svg).toContain(`viewBox="${x} ${y} ${w} ${h}"`);
     expect(svg).toContain('data-drawsmith-id="B"');
     expect(svg).not.toContain('data-drawsmith-id="A"');
+  });
+
+  it("takes in a shadow's reach on the sides it falls", async () => {
+    const { doc, scene, geometry } = await drawn(FLOW);
+    const high = { name: 'high', x: 0, y: 6, blur: 16, color: '#0003' };
+    const cast: Scene = {
+      ...scene,
+      items: scene.items.map(i =>
+        i.id === 'A' && i.part === 'node' ? { ...i, shadow: high } : i
+      ),
+    };
+    for (const options of [{ geometry }, {}]) {
+      const plain = selectionScene(scene, doc, ['A'], options)?.viewBox;
+      const grown = selectionScene(cast, doc, ['A'], options)?.viewBox;
+      if (!plain || !grown) throw new Error('nothing drawn');
+      // One and a half blur radii each way, moved 6 down: 24 to the
+      // left and right, 18 up and 30 down.
+      expect(plain.x - grown.x).toBe(24);
+      expect(plain.y - grown.y).toBe(18);
+      expect(grown.w - plain.w).toBe(48);
+      expect(grown.h - plain.h).toBe(48);
+    }
+    // A shadow that falls wholly to one side grows nothing on the other.
+    const aside = { ...high, x: 30, y: -40, blur: 4 };
+    const one: Scene = {
+      ...scene,
+      items: scene.items.map(i =>
+        i.id === 'A' && i.part === 'node' ? { ...i, shadow: aside } : i
+      ),
+    };
+    const plain = selectionScene(scene, doc, ['A'], { geometry })?.viewBox;
+    const grown = selectionScene(one, doc, ['A'], { geometry })?.viewBox;
+    expect(grown?.x).toBe(plain?.x);
+    expect((plain?.y ?? 0) - (grown?.y ?? 0)).toBe(46);
+    expect((grown?.w ?? 0) - (plain?.w ?? 0)).toBe(36);
+    expect(grown?.h).toBe((plain?.h ?? 0) + 46);
   });
 });

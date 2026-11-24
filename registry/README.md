@@ -28,20 +28,21 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
 | `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, `FindHostContext`, through which a list offers the shell its find field, and `FloatingHostContext`, through which what floats over the canvas is reached by one key. |
 | `editor-toolbar` | `EditorToolbar`, the document bar. |
-| `tool-rail` | `ToolRail`, `RailItem`: the tools and the shape palette. |
+| `tool-rail` | `ToolRail`, `RailItem`: the tools, the shape palette and the node that is its icon. |
 | `zoom-control` | `ZoomControl`. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `node-picker` | `NodePicker`, what to make where a new line is dropped on empty canvas. |
 | `selection-bar` | `SelectionBar`, a small bar of actions floating above the selection, off in the shell until its `selectionBar` prop turns it on. |
 | `hover-card` | `HoverCard`, a card beside the element under the pointer or reached by the keyboard, off in the shell until its `hoverCard` prop turns it on. |
 | `command-palette` | `CommandPalette`. |
-| `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. |
+| `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. Under the colours is how opaque the selection is drawn, a slider with its percent beside it: a drag or a run of arrow keys is one undo step, and 100 leaves nothing in the document. Under it is the shadow a node or frame casts (`data-field="shadow"`), None or one of the theme's shadows, offered only where every selected shape draws a fill. It offers a setting only where every selected shape draws it (`useDraws`, from `shapeDraws`): no icon, outline, fill or corner for a text element, and under the icon field the icon's size, colour and place while the nodes have one. |
+| `icon-picker` | `IconPicker`, `IconGrid`, `IconPicture`: a node's icon from the sets given to the editor, as a grid with a search that keeps only what is in sight in the page, or an icon of one's own from SVG code, an SVG file or a name, kept in the document. |
 | `element-list` | `ElementList`, every element as a tree, with a find field at its head. |
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
 | `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
-| `whole-editor` | `Editor`: the shell with every part in place. |
+| `whole-editor` | `Editor`: the shell with every part in place, drawing with the built-in icons of `@drawsmith/icons` unless given `icons` of the host's own, or `null` for none. |
 
 ## Parts that float over the canvas
 
@@ -49,7 +50,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 
 ## Exporters
 
-The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made and the host's `shapes`.
+The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, `inputs` of its own, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made, the host's `shapes` and the values of its own `inputs`. An input is a record with a `type` (`choice` today: an `id`, a `label`, the `choices` and where it starts), drawn as a row after the picture's, side by side for up to four choices and as a list for more, and what a person chooses is kept per exporter for the editor's life. Mermaid declares one, `type`, the diagram type to write, which starts at the type the writer would choose. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them.
 
 An exporter says how much of a diagram it keeps with `grade`:
 
@@ -132,6 +133,25 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ColourField` | `colour-swatches` | | |
 | `ColourField` | `colour-swatch` | `data-state=checked\|unchecked` (Radix) | `data-colour`: `default`, a pigment's palette key, or a hex colour |
 | `ColourField` | `colour-used` | | |
+| `IconField` (the icon in the inspector) | `icon-trigger` | `data-state=open\|closed` (Radix) | |
+| `IconField` | `icon-field-name` | | |
+| `IconField` (while the nodes have an icon) | `icon-settings` | | |
+| `IconPicker` | `icon-picker` | | |
+| `IconPicker` | `icon-search` | | |
+| `IconPicker` | `icon-sets` | | |
+| `IconPicker` | `icon-set` | `data-state=checked\|unchecked` (Radix) | `data-set`: `set-<n>` for the nth set given, or `custom` |
+| `IconPicker` | `icon-set-count` | | |
+| `IconGrid` | `icon-grid` | | |
+| `IconGrid` | `icon-option` | `data-active` (the icon the keys are on) | `data-icon`: the icon's name |
+| `IconPicture` | `icon-picture` | | |
+| `IconPicker` | `icon-empty` | | |
+| `IconPicker` | `icon-name` | | |
+| `IconPicker` | `icon-custom` | | |
+| `IconPicker` | `icon-source` | | |
+| `IconPicker` | `icon-problem` | | |
+| `IconPicker` | `icon-file` | | |
+| `IconPicker` | `icon-preview` | `data-empty` | |
+| `IconPicker` | `icon-keep-colours` | | |
 | `ColourPicker` | `colour-picker` | | |
 | `ColourPicker` | `colour-area` | | |
 | `ColourPicker` | `colour-area-thumb` | | |
@@ -172,6 +192,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ExportDialog` | `export-scope` | | |
 | `ExportDialog` | `export-scope-note` | | |
 | `ExportDialog` | `export-option` | | `data-option`: `scope`, `background`, `colors`, `scale`, `marks` |
+| `ExportDialog` | `export-input` | | `data-input`: the id of an input the chosen exporter declares (`type` for Mermaid); `data-value` on one drawn as a list |
 | `ExportDialog` | `export-preview` | `data-clear` (the ground left out) | |
 | `ExportDialog` | `export-preview-image` | | |
 | `ExportDialog` | `export-facts` | | |

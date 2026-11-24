@@ -24,7 +24,11 @@ import {
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
-import { FRAME_CALLS, TREE_CALLS } from '@/components/editor/arrange';
+import {
+  FRAME_CALLS,
+  ORDER_CALLS,
+  TREE_CALLS,
+} from '@/components/editor/arrange';
 import { useEditorLabels } from '@/components/editor/labels';
 import { PIGMENTS } from '@/components/swatch-picker';
 import {
@@ -186,6 +190,31 @@ function ColourRows(): React.JSX.Element | null {
         </ContextMenuRadioGroup>
       </ContextMenuSubContent>
     </ContextMenuSub>
+  );
+}
+
+/** The four ways of changing what is drawn over what: all the way to the
+ *  front, one step forward, one step backward and all the way to the
+ *  back. Where a step and its all the way would both take the selection
+ *  across the lines they do the same thing in the same words, and the
+ *  step's row stands for both. */
+function OrderRows(): React.JSX.Element {
+  const values = useCommands(ORDER_CALLS);
+  const by = new Map(values.map(v => [v.name, v]));
+  return (
+    <>
+      {ORDER_CALLS.map(call => {
+        const value = by.get(call.name);
+        if (!value) return null;
+        if (
+          call.whole &&
+          value.crossing !== undefined &&
+          by.get(call.pair)?.crossing === value.crossing
+        )
+          return null;
+        return <CommandRow key={call.name} command={call.name} />;
+      })}
+    </>
   );
 }
 
@@ -431,8 +460,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         <BendsRow id={only} />
         <LabelPlaceRow id={only} />
         <EndsRow />
-        {row('bringForward')}
-        {row('sendBackward')}
+        <OrderRows />
         <ContextMenuSeparator />
         <ActionRow action='copyStyle' />
         <ActionRow action='pasteStyle' />
@@ -453,8 +481,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('connectSelected')}
       <NodeRows selection={request.selection} />
       <ColourRows />
-      {row('bringForward')}
-      {row('sendBackward')}
+      <OrderRows />
       <ContextMenuSeparator />
       <ActionRow action='copyStyle' />
       <ActionRow action='pasteStyle' />
@@ -503,7 +530,9 @@ export interface EditorContextMenuProps {
 /**
  * The context menu the canvas asks for (a right click, a long press, the
  * ContextMenu key or Shift+F10), drawn with the registry's context menu at
- * the pointer, or beside the selection when asked for by key. Its rows
+ * the pointer, or beside the selection when asked for by key. A right
+ * click or the same keys on a row of `ElementList` ask for it too, for
+ * that row's element, and focus goes back to the list when it closes. Its rows
  * follow what was asked about: an element, several, an edge or empty
  * canvas; each command row reads its label, state and keys from the same
  * hooks the bars do, and colour is a submenu of the pigments. A read-only
@@ -528,6 +557,14 @@ export function EditorContextMenu({
   const seen = React.useRef<ContextMenuRequest | null>(null);
   if (request && request !== seen.current) count.current += 1;
   seen.current = request;
+  // A menu asked for outside the canvas (a row of the element list)
+  // gives focus back to what had it there.
+  const from = React.useRef<HTMLElement | null>(null);
+  const giveBack = React.useCallback(() => {
+    const to = from.current;
+    if (to?.isConnected) to.focus();
+    else editor?.focus();
+  }, [editor]);
 
   // The registry's context menu opens from a `contextmenu` event on its
   // trigger, so the request is handed to it as one, at the point worked
@@ -535,6 +572,11 @@ export function EditorContextMenu({
   React.useLayoutEffect(() => {
     const el = trigger.current;
     if (!request || !el) return;
+    const had = document.activeElement;
+    from.current =
+      request.outside && had instanceof HTMLElement && had !== document.body
+        ? had
+        : null;
     const at = pointOf(request, rtl);
     el.dispatchEvent(
       new MouseEvent('contextmenu', {
@@ -579,8 +621,7 @@ export function EditorContextMenu({
         // menu gave it to something else.
         requestAnimationFrame(() => {
           const now = document.activeElement;
-          if (!now || now === document.body || !now.isConnected)
-            editor?.focus();
+          if (!now || now === document.body || !now.isConnected) giveBack();
         });
       }}
     >
@@ -599,7 +640,7 @@ export function EditorContextMenu({
           event.preventDefault();
           // A row that opened a text field (Add child) keeps it focused.
           if (!document.activeElement?.closest('.drawsmith-text-field'))
-            editor?.focus();
+            giveBack();
         }}
       >
         {children ? children(request) : <Rows request={request} />}

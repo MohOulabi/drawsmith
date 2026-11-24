@@ -28,6 +28,8 @@ export interface SvgPath {
   /** Which pieces of the node this is, for a mark's style; see
    *  `MarkPiece`. */
   'data-drawsmith-piece'?: string;
+  /** How opaque this part is drawn, from 0 to 1. Absent: 1. */
+  opacity?: number;
 }
 
 /** A straight line. */
@@ -42,6 +44,8 @@ export interface SvgLine {
   /** Which pieces of the node this is, for a mark's style; see
    *  `MarkPiece`. */
   'data-drawsmith-piece'?: string;
+  /** How opaque this part is drawn, from 0 to 1. Absent: 1. */
+  opacity?: number;
 }
 
 /** A run of text. */
@@ -56,6 +60,8 @@ export interface SvgText {
   /** Which pieces of the node this is, for a mark's style; see
    *  `MarkPiece`. */
   'data-drawsmith-piece'?: string;
+  /** How opaque this part is drawn, from 0 to 1. Absent: 1. */
+  opacity?: number;
   text: string;
 }
 
@@ -136,7 +142,8 @@ function paintPath(d: string, paint: ShapePaint, s: ShapeStyle): SvgPath[] {
   }
 }
 
-function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
+/** A part's records as painted, before its own opacity. */
+function paintPart(part: ShapePart, s: ShapeStyle): SvgElement[] {
   switch (part?.type) {
     case 'path':
       return typeof part.d === 'string'
@@ -172,6 +179,16 @@ function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
     default:
       return [];
   }
+}
+
+/** A part's records, each at the part's `opacity` when it gives one below
+ *  1. A value that is not a number from 0 to 1 is read as absent. */
+function partElements(part: ShapePart, s: ShapeStyle): SvgElement[] {
+  const out = paintPart(part, s);
+  const opacity = part?.opacity;
+  if (typeof opacity === 'number' && opacity >= 0 && opacity < 1)
+    for (const el of out) (el as SvgPath).opacity = opacity;
+  return out;
 }
 
 function draw(

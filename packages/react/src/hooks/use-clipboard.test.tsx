@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { setLocked } from '@drawsmith/core/edit';
+import { attachClipboard } from '@drawsmith/dom/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachClipboard } from '../editor/clipboard';
 import { row, withStore } from './test-root';
 import { useClipboard } from './use-clipboard';
 

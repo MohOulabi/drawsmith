@@ -63,6 +63,8 @@ export interface BuiltinIcon extends IconGlyph {
 export interface HostIconSet extends IconSet {
   /** The prefix of every name in the set, as in `prefix:name`. */
   prefix: string;
+  /** What an icon picker shows for the set. */
+  label: string | undefined;
   /** Why `name` is not drawn: not in the set, or the reason its markup
    *  was refused. Undefined when it is drawn. */
   explain(name: string): string | undefined;

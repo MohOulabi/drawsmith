@@ -1,3 +1,4 @@
+import type { DefaultLayout } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { Theme } from '@drawsmith/core/svg';
 
@@ -37,7 +38,8 @@ export function inputFingerprint(
   doc: unknown,
   theme?: Theme,
   stackLeaves?: number,
-  fontSet?: FontSet
+  fontSet?: FontSet,
+  defaultLayout?: DefaultLayout
 ): string {
   const key = inputKey(source, doc);
   const print = `${fnv(key, 0x811c9dc5)}${fnv(key, 0x050c5d1f)}${key.length.toString(16)}`;
@@ -45,8 +47,21 @@ export function inputFingerprint(
   return (
     (theme ? `${print}-${themeKey(theme)}` : print) +
     stack +
-    (fontSet ? `-f${fontSet.id}` : '')
+    (fontSet ? `-f${fontSet.id}` : '') +
+    (defaultLayout ? `-l${defaultLayoutKey(defaultLayout)}` : '')
   );
+}
+
+/** A default layout as text: equal ones give the same text, whatever
+ *  order a record's kinds were written in.
+ *  @internal */
+export function defaultLayoutKey(given: DefaultLayout | undefined): string {
+  if (!given) return '';
+  if (typeof given === 'string') return given;
+  return Object.keys(given)
+    .sort()
+    .map(k => `${k}=${given[k as keyof typeof given]}`)
+    .join(',');
 }
 
 const THEME_KEYS = new WeakMap<Theme, string>();
@@ -65,30 +80,8 @@ export function themeKey(theme: Theme): string {
 }
 
 /** Whether a font set gives any theme key. */
-export function givesKeys(fontSet: FontSet | undefined): fontSet is FontSet {
+function givesKeys(fontSet: FontSet | undefined): fontSet is FontSet {
   return fontSet !== undefined && Object.keys(fontSet.keys).length > 0;
-}
-
-/**
- * `theme` with a font set's keys naming its families first, as
- * `fontSetTheme` in `@drawsmith/core/font-set` gives it (written out here
- * so the viewer and the canvas need not load that entry to scope their
- * colours); `theme` itself when the set gives no key. @internal
- */
-export function keyedTheme(theme: Theme, fontSet: FontSet | undefined): Theme {
-  if (!givesKeys(fontSet)) return theme;
-  const fonts = { ...theme.fonts };
-  for (const [k, family] of Object.entries(fontSet.keys) as [
-    keyof Theme['fonts'],
-    string,
-  ][]) {
-    const quoted = family.includes("'")
-      ? `"${family.replace(/"/g, '')}"`
-      : `'${family}'`;
-    if (!theme.fonts[k].startsWith(quoted))
-      fonts[k] = `${quoted}, ${theme.fonts[k]}`;
-  }
-  return { ...theme, fonts };
 }
 
 /** The print a viewer's root carries for its own theme and the keys of

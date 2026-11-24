@@ -1,0 +1,98 @@
+---
+title: Lay out with your own ELK
+description: ELK run by you behind a layout of your own, for the algorithms and options the built-in layered layout does not offer. When to bring your own ELK and when the built-in one is enough.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+The built-in `layered` layout already runs [ELK](https://eclipse.dev/elk/). The engine loads it, chooses its options and draws its result, and you install nothing. Stay with it for flowcharts, class, ER and state diagrams.
+
+Bring your own ELK when you want something the built-in layout does not offer:
+
+- **Another algorithm.** ELK has more than layers. `stress` and `force` suit networks with no first node, `mrtree` draws trees, `radial` sets a tree in rings, and `rectpacking` and `box` pack boxes that have no lines.
+- **Options of ELK's own.** Spacing, node placement, crossing minimisation, edge routing, and anything else in [ELK's reference](https://eclipse.dev/elk/reference.html). The built-in layout sets these itself and takes none from you.
+- **A graph you already describe for ELK.** If another part of your app lays out with ELK and given options, the same options give the same picture here.
+
+Your ELK goes behind a `LayoutEngine`, the one type a layout of your own has. [Layouts of your own](/docs/packages/core/layouts-of-your-own) explains that type field by field. This page is the whole adapter and where to pass it.
+
+<Example name='elk-layout' />
+
+## Install
+
+Add elkjs, the JavaScript build of ELK, to your app.
+
+```sh
+npm install elkjs
+```
+
+elkjs is licensed under EPL-2.0. It is large, about 480 kB gzipped, so the adapter loads it the first time a layout is asked for. `@drawsmith/core` depends on elkjs too, for the built-in layout. With the same version in your app, your package manager installs it once.
+
+## The adapter
+
+The file is one function, `elkLayout`, that takes ELK's layout options and returns a layout engine named `custom:elk`. Here it is in three parts. The whole file is in the tabs above.
+
+ELK is loaded on first use and kept. `run` is asynchronous, so a layout engine may wait for an import.
+
+<Source file='site/examples/elk-layout.ts' from='// ELK is large' to='^}' />
+
+The adapter builds ELK's graph from the document. `sizes` holds the size of every visible node and of every line's label, and ELK is told both. The document's `direction` becomes `elk.direction`, and your options are spread over it, so they win.
+
+<Source file='site/examples/elk-layout.ts' from='const graph: ElkNode' to='const laid = ' />
+
+ELK gives the top left corner of each node, which is what a document holds. An algorithm that routes its lines gives each line a section, and the adapter returns those as `edges`, routes of the layout's own that are drawn exactly as given. A line ELK gave no section is left out, and the edge router draws it.
+
+<Source file='site/examples/elk-layout.ts' from='const places = new Map' to='^    },' />
+
+## Where to pass it
+
+Make each list once, outside any component, and give it as `layouts`. `defaultLayout` names the layout that documents get when they name none. The viewer takes both.
+
+<Source file='site/examples/elk-example.tsx' from='<Diagram' to='/>' />
+
+The editor takes the same two props on `EditorRoot`.
+
+<Source file='site/examples/elk-example.tsx' from='<EditorRoot' to='</EditorRoot>' />
+
+To keep the built-in layout for most documents and use yours for some, leave `defaultLayout` out and have those documents name it with `layout: 'custom:elk'`. Or give `defaultLayout` by kind, such as `{ network: 'custom:elk' }`.
+
+## Options
+
+The options are ELK's own keys and values, all strings, as ELK's reference lists them. Each set is a list of its own, and the buttons in the example swap one list for another.
+
+<Source file='site/examples/elk-example.tsx' from='const ALGORITHMS' to='^};' />
+
+An option ELK does not know is ignored by ELK. A graph an algorithm refuses makes ELK throw: `radial` takes trees only, for one. The engine then lays the document out with the built-in `layered` layout and adds a warning with the code `custom-layout-failed` that carries ELK's message.
+
+## What it tells an editor
+
+Nothing. The adapter has no `editing` field, so a document it lays out is edited as a plain diagram is. ELK runs once when the editor opens a document whose nodes have no places, and the places it gives are written into the document. After that a person drags nodes, bends lines and moves labels, and each is kept.
+
+A line keeps ELK's route until one of its ends moves. Then the edge router draws that line.
+
+## What Auto layout does
+
+Auto layout in the editor runs your ELK again over the whole document, with the options of the list in use. Every node that is not locked gets the place ELK gives it, and all of it is one undo step. The button in the example is the editor's own `autoLayout` command.
+
+<Source file='site/examples/auto-layout-button.tsx' from='export function' to='^}' />
+
+## The drawing before
+
+This adapter lays everything out again each time. When a diagram changes on screen, it uses `previous`, the drawing before, to slide the new layout so that the nodes drawn before are, on average, where they were.
+
+<Source file='site/examples/hold-still.ts' from='export function holdStill' to='^}' />
+
+ELK can do more with an earlier drawing. Its layered algorithm has interactive strategies that read the places you give the nodes. To use them, set `x` and `y` on each child from `previous.nodes` and pass those strategies in the options.
+
+## What it does not do
+
+- `elkjs/lib/elk.bundled.js` runs ELK in the thread that calls it, so a large graph holds the page while it is laid out. elkjs can run in a Web Worker instead: make it from `elkjs/lib/elk-api` with a `workerFactory`, as its README shows. `run` is asynchronous, so nothing else in the adapter changes.
+- The graph is flat. Frames are not given to ELK, and each is fitted round its members where they fell.
+- ELK ends each line on the box of a node. On a circle or a diamond the line stops at the box and short of the outline.
+- A line's label is set half way along its line, not where ELK would put it.
+- A node a person placed is moved. The adapter ignores `x` and `y` in the document.
+
+## Where to go next
+
+- [Layouts of your own](/docs/packages/core/layouts-of-your-own) has every field of a layout engine and of what it returns.
+- [Layouts](/docs/packages/core/layouts) says what the built-in `layered` layout does with ELK, so you can tell whether you need your own.
+- [Lay out with d3-force](/docs/packages/core/layout-d3-force) is a force layout in a few kB, when ELK is more than you need.

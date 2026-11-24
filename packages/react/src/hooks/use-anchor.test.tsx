@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createDiagramStore } from '@drawsmith/core/edit';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import {
   act,
   cleanup,
@@ -10,7 +11,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { repoFile } from '../diagram/test-files';
-import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts/root';
 import { placeBeside } from './anchor-place';
 import { doc } from './test-root';

@@ -59,13 +59,15 @@ Reading Mermaid names the nodes `section:<n>`, `period:<n>` and `event:<n>`, eac
 
 ## Writing it back
 
-A timeline document has no kind of its own. `toMermaid` writes a timeline when the document has the form the import gives one (a tree whose lines are dashed with no arrowheads, with `stadium` sections only at the top, `rect` periods (at the top or under a section) and `round` events), and for any other document you name the type:
+A timeline document has no kind of its own. A document read from a timeline says so in its `notation`, and `toMermaid(doc)` writes it back as one. A document that does not say where it came from is still written as a timeline when it has the form the import gives one (a tree whose lines are dashed with no arrowheads, with `stadium` sections only at the top, `rect` periods (at the top or under a section) and `round` events). For any other document you name the type:
 
 ```ts
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 
 const { text, warnings } = toMermaid(doc, { type: 'timeline' });
 ```
+
+A timeline that was edited until it holds something a timeline cannot say, such as a frame, is written as the type chosen for the document as it now stands, usually a flowchart, with a `written-as` warning. Naming the type writes the timeline anyway and lists what it leaves out.
 
 It writes the title, then each section with its periods, and each period with its events on one line. A node under a period, however deep, is written as one of its events, depth first. A document whose nodes carry no colour is written with `disableMulticolor`, so reading the text gives it back. Colons that would split a line, a line break and a word such as `section` at the start of a period are written as entity codes. Reading the text again gives the same document for everything Mermaid can hold, which the corpus tests check. Lines that do not make a tree, labels on the lines, arrowheads and other shapes are warned of and left out.
 

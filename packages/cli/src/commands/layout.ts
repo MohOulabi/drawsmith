@@ -150,9 +150,11 @@ async function loadTools(given: Context['options']) {
       ...(theme ? { theme } : {}),
       ...(given.icons ? { icons: given.icons } : {}),
       ...(given.nodeSize ? { nodeSize: given.nodeSize } : {}),
+      ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
     },
     layoutWith: {
       ...(given.layouts ? { layouts: given.layouts } : {}),
+      ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
       ...(given.stackLeaves !== undefined
         ? { stackLeaves: given.stackLeaves }
         : {}),

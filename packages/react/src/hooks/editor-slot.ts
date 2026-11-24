@@ -3,7 +3,7 @@
    ends; with more than one, the one that last had focus is the one the
    hooks see. */
 
-import type { EditorSession } from '../editor/session';
+import type { EditorSession } from '@drawsmith/dom/edit';
 
 /** The sessions of the canvases under one `EditorRoot`. */
 export interface EditorSlot {

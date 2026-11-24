@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE_KEYS } from '../model/constants';
 import { contrast, isHexColor, luminance, mixOklab } from './color';
 import { embeddedCss, scopedThemeCss, themeCss, themeVariables } from './css';
+import { shadowLooks, shadowMissing, shadowVariables } from './shadows';
 import {
   createTheme,
   DEFAULT_THEME,
@@ -146,6 +147,104 @@ describe('the theme', () => {
     const names = (text: string): string[] =>
       [...text.matchAll(/(--drawsmith-[a-z-]+)\s*:/g)].map(m => m[1] ?? '');
     expect(new Set(names(css))).toEqual(new Set(names(themeCss(theme))));
+  });
+});
+
+describe("the theme's shadows", () => {
+  it('has a low and a high one by default, in both modes', () => {
+    expect(shadowLooks(DEFAULT_THEME).map(([name]) => name)).toEqual([
+      'low',
+      'high',
+    ]);
+    expect(shadowVariables(DEFAULT_THEME, 'light')).toEqual([
+      ['--drawsmith-shadow-low', DEFAULT_THEME.light.shadows?.low],
+      ['--drawsmith-shadow-high', DEFAULT_THEME.light.shadows?.high],
+    ]);
+    expect(shadowVariables(DEFAULT_THEME, 'dark', ['high'])).toEqual([
+      ['--drawsmith-shadow-high', DEFAULT_THEME.dark.shadows?.high],
+    ]);
+  });
+
+  it('writes them into the page stylesheet and a scoped one', () => {
+    const css = themeCss(DEFAULT_THEME);
+    expect(css).toContain('--drawsmith-shadow-low: #19151438;');
+    expect(css).toContain('--drawsmith-shadow-high: #000000;');
+    const theme = createTheme({
+      shadows: { glow: { x: 0, y: 0, blur: 12 } },
+      light: { shadows: { glow: '#3f6e9455' } },
+      dark: { shadows: { glow: '#86b0d588' } },
+    });
+    const rules = scopedThemeCss(theme, '[data-x]').split('}');
+    expect(rules[0]).toContain('--drawsmith-shadow-glow:#3f6e9455;');
+    expect(rules[1]).toContain('--drawsmith-shadow-glow:#86b0d588;');
+    expect(rules[1]).toContain('--drawsmith-shadow-low:#000000;');
+  });
+
+  it("gives a mode without a colour the other mode's", () => {
+    const theme = createTheme({
+      shadows: {
+        glow: { x: 0, y: 0, blur: 12 },
+        night: { x: 1, y: 1, blur: 0 },
+      },
+      light: { shadows: { glow: '#3f6e9455' } },
+      dark: { shadows: { night: '#000' } },
+    });
+    const looks = new Map(shadowLooks(theme));
+    expect(looks.get('glow')).toEqual({
+      x: 0,
+      y: 0,
+      blur: 12,
+      light: '#3f6e9455',
+      dark: '#3f6e9455',
+    });
+    expect(looks.get('night')?.light).toBe('#000');
+    expect(shadowMissing(theme, 'glow')).toBeUndefined();
+  });
+
+  it('leaves out what cannot be drawn, and says why', () => {
+    const theme = createTheme({
+      shadows: {
+        'no colour': { x: 0, y: 0, blur: 2 },
+        bare: { x: 0, y: 0, blur: 2 },
+        far: { x: 65, y: 0, blur: 2 },
+        wide: { x: 0, y: 0, blur: 64.5 },
+        odd: { x: 0, y: Number.NaN, blur: 2 },
+        edge: { x: -64, y: 64, blur: 64 },
+      },
+      light: {
+        shadows: {
+          'no colour': '#000',
+          far: '#000',
+          wide: '#000',
+          odd: '#000',
+          edge: '#000',
+          bare: 'black',
+          orphan: '#000',
+        },
+      },
+    });
+    expect(shadowLooks(theme).map(([name]) => name)).toEqual([
+      'low',
+      'high',
+      'edge',
+    ]);
+    expect(shadowMissing(theme, 'orphan')).toBe('defines no shadow "orphan"');
+    expect(shadowMissing(theme, 'toString')).toBe(
+      'defines no shadow "toString"'
+    );
+    expect(shadowMissing(theme, 'bare')).toBe(
+      'gives the shadow "bare" no colour'
+    );
+    expect(shadowMissing(theme, 'far')).toBe(
+      'gives the shadow "far" numbers that cannot be drawn'
+    );
+    expect(shadowLooks(theme)).toBe(shadowLooks(theme));
+  });
+
+  it('is nothing for a theme that has none', () => {
+    const theme = { ...DEFAULT_THEME, shadows: undefined };
+    expect(shadowLooks(theme)).toEqual([]);
+    expect(themeCss(theme)).not.toContain('--drawsmith-shadow');
   });
 });
 

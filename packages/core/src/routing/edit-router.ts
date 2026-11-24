@@ -21,6 +21,7 @@
 import type { EdgePath, Rect, Size } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
 import { END_FIELDS, ENDS } from '../model/ends';
+import { laidOutAs } from '../model/layout-of';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import {
   createRouter,
@@ -316,7 +317,9 @@ export function createEditRouter(
   sizes: RoutingSizes,
   options: CreateEditRouterOptions = {}
 ): EditRouter {
-  const { drawn, ...routing } = options;
+  const { drawn: shown, ...routing } = options;
+  // The picture's document is read under the host's default layout too.
+  const drawn = shown && { ...shown, doc: laidOutAs(shown.doc, routing) };
   const r = new DocRouting(doc, boxes, sizes, routing);
   const input = r.input();
   const { kept, relabel, replaced } = drawn

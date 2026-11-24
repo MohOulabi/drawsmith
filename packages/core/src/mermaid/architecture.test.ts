@@ -28,6 +28,7 @@ describe('architecture diagrams', () => {
     expect(r.type).toBe('architecture');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'architecture' },
       kind: 'network',
       nodes: [
         {

@@ -1,16 +1,159 @@
 ---
 title: Text that arrives
-description: A model's reply drawn as it grows. The line still being written is held back, what was drawn holds still, and the diagram is laid out afresh once when the text stops.
+description: Draw a model's reply as it streams in. What streaming, settleAfter, settle and relayout() do, how a growing diagram holds still, and a real route and page with the AI SDK.
 packages: ['@drawsmith/react']
-runs: In the browser
+runs: In the browser, with the reply streamed from your server
 ---
+
+A model writes its reply a few characters at a time. If you hand each new piece of text to an ordinary diagram renderer, it draws a half-written line, throws errors at a fence that is not closed yet, and lays the whole diagram out again at every token, so boxes jump about. `Diagram` is made for this text: pass the reply so far as `source`, say it is still arriving with `streaming`, and the diagram grows on screen, holding still what it has drawn.
+
+<Source file='site/examples/arriving-text.tsx' from='import { Diagram' to='import { Diagram' />
+
+The reply can be the model's whole answer, prose and all: `Diagram` finds the Mermaid inside a chat reply, in a fence or not. [Mermaid](/docs/packages/core/mermaid) lists the diagram types it reads.
+
+<Example name='stream-replay' />
+
+The demo plays back a reply recorded from a model, piece by piece with the pauses it had, so it runs here with no model and no key. Your page gets the same text from a real stream, as the AI SDK section below shows.
+
+<Part of='steps' />
+
+## Build it, one step at a time
+
+### The smallest case: text that grows
+
+Anything that grows a string works. Here a timer adds six characters every 40 ms, standing in for a stream, and the diagram is told it is still arriving until the whole reply is there:
+
+<Source file='site/examples/arriving-text.tsx' from='function Reply' to='^}' />
 
 <Example name='arriving-text' />
 
-- `streaming` says the text is still arriving. Without it, text that only grows at its end is taken as arriving until it has not changed for `settleAfter`, a second by default. Beside an editor of Mermaid text, pass `streaming={false}`, so typing is drawn at once.
-- Text is read at most once a frame, and each drawing grows from the one on screen, so nodes already drawn hold still.
-- When the text stops it is laid out afresh once (`settle: 'fresh'`). `'keep'` keeps what grew, and `relayout()` on the handle does it by hand.
-- Moved nodes glide and new ones fade in, only by transform and opacity. Nothing moves for a reader who prefers reduced motion, and very large drawings are swapped.
-- The description a screen reader hears is kept until the text is complete, and its summary is said once.
+`streaming` is the one prop that matters. While it is true, the line still being written is held back, so nothing half-written is drawn, and each drawing grows from the one on screen. When it turns false, the diagram is laid out once more, afresh, and everything moves to its new place.
 
-[Draw what a model writes](/docs/use-cases/from-a-model) puts it together with checking what came back.
+### A recorded reply, played back at your speed
+
+The demo at the top works the same way with a reply that has real pauses. `RECORDED` is a list of pieces of text, each with the milliseconds since the one before, and a small hook plays it back at the chosen speed:
+
+<Source file='site/examples/stream-replay.tsx' from='function usePlayback' to='^}' />
+
+The component passes `text` to `source` and `!done` to `streaming`, and two more props that the next sections explain:
+
+<Source file='site/examples/stream-replay.tsx' from='^      <Diagram' to='/>' />
+
+`settle` decides what happens when the reply ends, and the `ref` gives the handle whose `relayout()` the last button calls.
+
+### A real reply, with the AI SDK
+
+In an app, the text comes from a model through your server. With the [AI SDK](https://ai-sdk.dev) the server is one route that streams the model's reply, and the page is one hook, `useCompletion`, that gives the reply so far as `completion` and says whether it is still coming with `isLoading`. Those two go straight into `Diagram`:
+
+<Files names={['ai-diagram.tsx', 'ai-route.ts']} title='A diagram from a model, with the AI SDK' />
+
+The route, `app/api/diagram/route.ts` in a Next.js app, asks the model with `streamText` and returns its stream. The model is named by a plain string, which the AI SDK sends through its gateway with the key from your server's environment. The page posts the prompt to that route with `complete`, and draws `completion` as it grows. Install the two packages beside the Drawsmith ones:
+
+```npm
+npm install ai @ai-sdk/react
+```
+
+These two files are type-checked against the AI SDK's current version with the rest of this site's code. They run only in an app with a server and a model, which is why the demo above plays a recording.
+
+<Part of='names' />
+
+## What each prop does, and what you see
+
+### streaming
+
+`streaming` says whether `source` is still arriving:
+
+<Signature of='DiagramSceneOptions.streaming' />
+
+What you see while it is true: nodes appear beside what they connect to and fade in, what was drawn stays where it is, and a view the reader has not moved keeps the whole diagram in sight. When it turns false, the diagram is laid out afresh once and glides to its final shape.
+
+### settleAfter
+
+With no `streaming` prop at all, the diagram still copes: text that only grows at its end is taken as arriving, until it has not changed for `settleAfter` milliseconds:
+
+<Signature of='DiagramSceneOptions.settleAfter' />
+
+What you see: the same growth, and the final layout a second after the last token. Any other change, such as an edit in the middle of the text, is drawn afresh at once. Pass `streaming={false}` beside an editor of Mermaid text, so a character typed at the end is drawn at once and not taken for a stream.
+
+### settle
+
+`settle` says what happens when the text stops arriving:
+
+<Signature of='DiagramSceneOptions.settle' />
+
+What you see with `fresh`: one last, calm movement of everything into a cleaner layout. With `keep`: nothing moves at the end, and the diagram stays as it grew. Try both in the demo at the top.
+
+### relayout()
+
+`relayout()` lays the diagram out afresh by hand, ignoring where things are now, and moves everything to its new place. It is on the handle a `ref` gives, and on the state `useDiagramScene` returns:
+
+<Signature of='DiagramHandle.relayout' />
+
+What you see: the same final movement as `fresh`, when you ask for it. A host that keeps what grew offers it as a button, as the demo's "Lay out afresh now" does.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### The reply has prose before the diagram
+
+Text that is not a diagram yet, such as a sentence before the fence or a fence with only its header, keeps the diagram in its loading state rather than showing "no diagram". Once the first node is complete, it is drawn. Your own `renderLoading` can say something meanwhile, as [Diagram](/docs/packages/react/diagram#your-own-words-for-loading-empty-and-errors) shows.
+
+### The model writes a type that is not drawn
+
+A Mermaid type that `Diagram` does not draw yet shows as unsupported as soon as its header line is complete, and `renderUnsupported` is given the cleaned Mermaid source, ready for another renderer.
+
+### Checking what came back
+
+When the reply is complete, `onStateChange` gives the final state with `warnings`: what the Mermaid reader skipped, approximated or repaired. A host that checks a model's work reads them there. [Draw what a model writes](/docs/use-cases/from-a-model) puts this together.
+
+### A stop button
+
+When the reader stops the stream, the text ends early as far as `Diagram` is concerned: `isLoading` turns false, `streaming` with it, and what arrived is laid out afresh. Nothing else is needed.
+
+<Part of='how' />
+
+## How it works
+
+Step by step, for each new piece of text:
+
+1. The text is read at most once a frame, however fast tokens come.
+2. The Mermaid reader holds back the last line while it is unfinished, and a block such as an entity's or a class's braces until it closes, so ids already seen keep their meaning and a box arrives once with all its rows.
+3. The document is laid out with the drawing on screen as its starting point: nodes already drawn keep their place, moving only to make room, and new ones go beside their neighbours.
+4. The view carries each item from the old drawing to the new one: moved nodes and frames glide, new items fade in. Only transform and opacity are animated, by the browser's own animations.
+5. A fitted view follows the growing diagram on a damped spring, so the whole stays in sight. A view the reader has moved is left alone.
+
+When the text is complete, it is laid out afresh once (`settle: 'fresh'`) and everything moves in one transition. A screen reader hears the diagram's summary once, then, and not at every line, since the description is kept until the text is complete.
+
+```mermaid
+flowchart LR
+  token([A piece arrives]) --> frame[Read once a frame]
+  frame --> hold[Hold back the unfinished line]
+  hold --> grow[Lay out from the drawing on screen]
+  grow --> glide[Glide moved items, fade in new ones]
+  glide --> token
+  hold -->|streaming turns false| fresh[Lay out afresh once]
+```
+
+Sequence diagrams and mind maps hold still while they arrive and glide once to their final layout at the end, since their rows and branches would otherwise shift at every message.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+Nothing moves for a reader who prefers reduced motion: each drawing replaces the one before at once. That is on purpose, and needs nothing from you.
+
+Very large drawings, above about 1,500 drawn items, are swapped rather than animated, since moving thousands of items at once would cost frames.
+
+Entity diagrams that name their entities before filling them in can still move a few boxes more than once. Ask the model to write each entity whole, or use `settle: 'keep'` with a `relayout()` button.
+
+It does not fetch anything. The text comes from your code: a hook such as `useCompletion`, a fetch you read yourself, or a WebSocket.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Draw what a model writes](/docs/use-cases/from-a-model): the whole job, from the prompt to checking the result.
+- [Diagram](/docs/packages/react/diagram): every prop of the component this page uses.
+- [Large diagrams](/docs/packages/react/large-diagrams): what happens when the reply is very large.
+- [Types](/docs/packages/react/types#api-diagramscenestate): the state, with `streaming`, `pending` and `relayout`.

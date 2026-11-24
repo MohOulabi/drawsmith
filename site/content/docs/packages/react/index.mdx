@@ -1,29 +1,75 @@
 ---
 title: '@drawsmith/react'
-description: Diagram shows a diagram on a page, with pan, zoom and the keyboard, in your page's colours, and draws text from a model as it arrives. The server entry draws on a React server.
+description: Show diagrams in a React app. Diagram reads Mermaid or a document and draws it with pan, zoom and the keyboard, in your page's colours, grows a model's reply as it arrives, and has a server entry for the finished picture in the HTML.
 packages: ['@drawsmith/react']
 runs: In the browser, and on a React server
 ---
 
-`@drawsmith/react` puts the engine on a page. `Diagram` reads Mermaid or a document, lays it out in a Web Worker and draws it as SVG elements, with pan, zoom, a keyboard walk and a description for screen readers. `@drawsmith/react/server` draws the same picture on a server.
+`@drawsmith/react` puts diagrams on a React page. Its main component, `Diagram`, takes Mermaid text or a Drawsmith document, lays it out without holding the page up and draws it as SVG, with pan, zoom, a keyboard walk and a description for screen readers. A second entry, `@drawsmith/react/server`, draws the same picture on a server.
 
-## When you need it
+<Example name='first-diagram' />
 
-- To show diagrams in a React app, or a React server component.
-- Not to edit them: editing is its own entry, [@drawsmith/react/edit](/docs/packages/react-edit), and a page that imports only this one ships no editing code.
-- Not for an SVG string with no React: that is [@drawsmith/core](/docs/packages/core).
+## When you need it, and when you do not
+
+You need it to show diagrams in a React app or in React Server Components: documentation, a dashboard, a chat that draws what a model writes, a status page with live state on the drawing.
+
+You do not need it to let people edit a diagram. Editing is its own entry, [@drawsmith/react/edit](/docs/packages/react-edit), with the canvas and its hooks, and a page that imports only this package ships no editing code. Nor do you need it for an SVG string with no React, in a build step or an API: that is `renderDiagram` in [@drawsmith/core](/docs/packages/core/svg-string).
+
+## Install
 
 ```npm
 npm install @drawsmith/react @drawsmith/core
 ```
 
-Import the two stylesheets once, at the root of your app:
+Load the two stylesheets once, at the root of your app, as a Next.js root layout does here. `theme.css` holds the diagram's colours for light and dark, and `fonts.css` the font its labels are measured in:
 
-<Source file="examples/next-app/app/layout.tsx" from="theme.css" to="fonts.css" />
+<Source file='examples/next-app/app/layout.tsx' from='theme.css' to='fonts.css' />
 
-## Entry points
+Then any client component can draw a diagram:
+
+<Source file='site/examples/first-diagram.tsx' from="import { Diagram }" to='^}' />
 
 <EntryTable entries={['@drawsmith/react', '@drawsmith/react/server']} />
+
+## Its parts, and how they fit
+
+`Diagram` is three parts put together, and each part is public for a view of your own. The hook `useDiagramScene` turns the input into a scene, a list of plain records of what to draw. `SceneItems` and `SceneSvg` draw a scene as SVG. A viewport adds pan, zoom and fit. On a server, `ServerDiagram`, `prepareDiagram` and `StaticDiagram` run the same chain without a browser.
+
+```mermaid
+flowchart TD
+  input([Mermaid or a document]) --> hook[useDiagramScene reads, measures and lays out]
+  input --> server[On a server: ServerDiagram, prepareDiagram, StaticDiagram]
+  hook --> scene[(A scene, plain records of what to draw)]
+  server --> scene
+  scene --> items[SceneItems and SceneSvg draw it as SVG]
+  items --> diagram([Diagram adds pan, zoom and the keyboard])
+```
+
+Around that core, a few props reach further: `renderNode` and its siblings draw nodes and labels with your own React content, `marks` puts live words on elements, `theme` and `colors` set the look, and `streaming` grows a diagram as its text arrives.
+
+## What do you want to do
+
+### Learn it, in this order
+
+- [Diagram](/docs/packages/react/diagram): draw Mermaid or a document, answer clicks, size it, and every prop.
+- [Content of your own](/docs/packages/react/content): cards, avatars and controls inside nodes, and labels and titles of your own.
+- [Text that arrives](/docs/packages/react/streaming): a model's reply drawn as it streams, with the AI SDK.
+- [Theming in React](/docs/packages/react/theming): colours from your CSS, light and dark, and a theme of your own.
+- [Marks](/docs/packages/react/marks): live words on drawn elements, such as running or failed.
+- [Drawing on a server](/docs/packages/react/server): the finished picture in the HTML, with or without script.
+- [Large diagrams](/docs/packages/react/large-diagrams): thousands of nodes, and what the view does at each zoom.
+- [Accessibility and the keyboard](/docs/packages/react/accessibility): what a screen reader hears and every key.
+- [A view of your own](/docs/packages/react/own-view): build a view from the hook and the scene.
+
+### Look something up
+
+- [Components](/docs/packages/react/components): `Diagram`, the server components and the scene components, every prop opened out.
+- [Hooks and functions](/docs/packages/react/hooks): `useDiagramScene`, `drawDiagram`, `prepareDiagram` and the marks functions.
+- [Types](/docs/packages/react/types): the renderer types, the results a drawing gives and the view.
+
+### See it working
+
+- [Examples](/docs/packages/react/examples): every live example of this package, and the apps on GitHub.
 
 ## Use cases that use it
 

@@ -4,9 +4,13 @@ import type { EditorLabels } from '@/components/editor/labels';
 import { AlignCenterIcon } from '@/components/icons/align-center';
 import { AlignLeftIcon } from '@/components/icons/align-left';
 import { AlignRightIcon } from '@/components/icons/align-right';
+import { BringForwardIcon } from '@/components/icons/bring-forward';
+import { BringFrontIcon } from '@/components/icons/bring-front';
 import { DistributeAcrossIcon } from '@/components/icons/distribute-across';
 import { DistributeDownIcon } from '@/components/icons/distribute-down';
 import type { IconProps } from '@/components/icons/icon';
+import { SendBackIcon } from '@/components/icons/send-back';
+import { SendBackwardIcon } from '@/components/icons/send-backward';
 
 /** The interface's words that are plain strings, by key. */
 export type WordKey = {
@@ -231,3 +235,46 @@ export const FRAME_CALLS: readonly NamedCall[] = [
 export const BAR_CALLS: readonly NamedCall[] = ALIGN_CALLS.filter(
   call => call.Icon !== undefined
 );
+
+/** A command that changes what is drawn over what, with its picture. */
+export interface OrderCall extends CommandCall {
+  /** The command that goes the same way by the other amount: one step
+   *  for all the way, all the way for one step. */
+  readonly pair: string;
+  /** Whether it goes all the way, to the front or the back, rather than
+   *  one step past the nearest element it overlaps. */
+  readonly whole: boolean;
+  readonly Icon: (props: IconProps) => React.JSX.Element;
+}
+
+/** The four commands that change what is drawn over what, in the order
+ *  the inspector and the menus show them: all the way to the front, one
+ *  step forward, one step backward, all the way to the back. Each is
+ *  named by the engine's dictionary, which says when its next run would
+ *  take the selection across the lines instead. */
+export const ORDER_CALLS: readonly OrderCall[] = [
+  {
+    name: 'bringToFront',
+    pair: 'bringForward',
+    whole: true,
+    Icon: BringFrontIcon,
+  },
+  {
+    name: 'bringForward',
+    pair: 'bringToFront',
+    whole: false,
+    Icon: BringForwardIcon,
+  },
+  {
+    name: 'sendBackward',
+    pair: 'sendToBack',
+    whole: false,
+    Icon: SendBackwardIcon,
+  },
+  {
+    name: 'sendToBack',
+    pair: 'sendBackward',
+    whole: true,
+    Icon: SendBackIcon,
+  },
+];

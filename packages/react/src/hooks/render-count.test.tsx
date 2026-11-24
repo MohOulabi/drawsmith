@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { createDiagramStore, moveBy, relabel } from '@drawsmith/core/edit';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
-import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts/root';
 import { row } from './test-root';
 import { useDoc, useNode } from './use-diagram';

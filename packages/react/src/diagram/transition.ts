@@ -344,7 +344,9 @@ export function startTransition(
       );
     }
     if (plan.fresh.has(key) || plan.redrawn.has(key))
-      el.animate([{ opacity: 0 }, { opacity: 1 }], {
+      // From nothing to the item's own opacity, whatever that is: one
+      // keyframe at the start, and the browser ends on the value it has.
+      el.animate([{ opacity: 0, offset: 0 }], {
         duration: timing.fadeIn,
         delay,
         easing: 'ease-out',

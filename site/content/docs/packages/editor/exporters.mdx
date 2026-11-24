@@ -10,7 +10,57 @@ The dialog offers the editor's exporters, Drawsmith JSON, Mermaid and SVG, and a
 
 <Example name='editor-png' />
 
-An exporter has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, and `create(context)`, which returns the text or the file, with `warnings`. Its context holds the document or the selection's part of it, the picture the dialog drew, the choices made and your `shapes`. It says how much of a diagram it keeps with `grade`: `whole`, `nearest` (a fixed vocabulary, as Mermaid's, whose losses the dialog lists before the download) or `own`, a format of yours, such as a workflow engine's ([Save, load and hand it on](/docs/use-cases/workflows/save-and-hand-off)).
+An exporter has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, any `inputs` of its own, and `create(context)`, which returns the text or the file, with `warnings`. Its context holds the document or the selection's part of it, the picture the dialog drew, the choices made, your `shapes` and the values of its `inputs`. It says how much of a diagram it keeps with `grade`: `whole`, `nearest` (a fixed vocabulary, as Mermaid's, whose losses the dialog lists before the download) or `own`, a format of yours, such as a workflow engine's ([Save, load and hand it on](/docs/use-cases/workflows/save-and-hand-off)).
+
+### The Mermaid type
+
+When Mermaid is chosen, the dialog shows one more row, **Diagram type**, with the twelve types the writer has: flowchart, sequence, class, entity and state diagrams, mind map, architecture and requirement diagrams, timeline, C4 diagram, user journey and kanban board. It starts at the type `toMermaid` would write for what is exported, which for a document read from Mermaid is the type it was read as ([Which type is written](/docs/packages/core/mermaid#which-type-is-written)). The same holds for a selection.
+
+Choosing another type writes that type. The text shown and the list of what the format cannot carry are made again for it, so a person sees what a type keeps before downloading or copying. Every type is offered for every diagram and none is marked better or worse. The choice is kept while the editor is open and is never written to the document.
+
+### Inputs of your own
+
+The four picture `options` (`background`, `colors`, `scale`, `marks`) are the dialog's. Anything else an exporter needs to ask is an input, which the exporter declares itself:
+
+```tsx
+import type { Exporter } from '@/components/editor/export-dialog';
+
+const csv: Exporter = {
+  id: 'csv',
+  label: 'Node list',
+  extension: 'csv',
+  type: 'text/csv',
+  grade: 'own',
+  inputs: [
+    {
+      type: 'choice',
+      id: 'separator',
+      label: 'Separator',
+      choices: [
+        { value: ',', label: 'Comma' },
+        { value: '\t', label: 'Tab' },
+      ],
+      initial: ',',
+    },
+  ],
+  create: ({ doc, inputs }) =>
+    doc.nodes
+      .map(n => [n.id, n.label ?? ''].join(String(inputs.separator)))
+      .join('\n'),
+};
+```
+
+Each input is a row in the dialog, after the picture's rows, shown while its exporter is chosen. Up to four choices are drawn side by side and more as a list. The value reaches `create` in `context.inputs` under the input's `id`.
+
+| Field | Meaning |
+| --- | --- |
+| `type` | The kind of input. `choice` is the one kind today. |
+| `id` | Unique among the exporter's inputs. The key of its value in `context.inputs`. |
+| `label` | The row's name. |
+| `choices` | The values offered, each with a `value` and a `label`, in the order shown. |
+| `initial` | The value the row starts at, or a function from the context to it, which may be asynchronous. Without it, or when it names no choice, the row starts at the first choice. |
+
+What a person chooses is kept for each exporter while the editor is open, as the picture's choices are, and nowhere else. Later releases may add kinds of input, such as a number, a line of text and a switch. Their values are a string, a number or a boolean, which is how `context.inputs` is typed already. `inputsFor(exporter, context, chosen)` gives the values as `create` receives them, for a dialog of your own.
 
 ## Importing
 

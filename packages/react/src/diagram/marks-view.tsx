@@ -4,6 +4,7 @@
 // hold no hook.
 
 import type { Id } from '@drawsmith/core';
+import type { MarkStore } from '@drawsmith/dom';
 import {
   type Context,
   createContext,
@@ -13,7 +14,6 @@ import {
   useContext,
   useSyncExternalStore,
 } from 'react';
-import type { MarkStore } from './marks';
 
 /** The marks the items below draw, from the view that holds them.
  *  @internal */

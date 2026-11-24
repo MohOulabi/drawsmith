@@ -30,6 +30,7 @@ import type {
 } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
 import { END_FIELDS, ENDS, type EndName, endOf } from '../model/ends';
+import { laidOutAs } from '../model/layout-of';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -37,6 +38,7 @@ import type {
   Id,
   Point,
 } from '../model/types';
+import type { DefaultLayout } from '../parts/layouts';
 import {
   type EdgeEnd,
   type EdgeRequest,
@@ -91,6 +93,9 @@ export interface RoutingOptions {
    *  for it on a fresh layout, whose frames are fitted round their members
    *  and leave no room for a route between them and the border. */
   clearFrames?: boolean;
+  /** The layout of a document that names none; see
+   *  `DrawingOptions.defaultLayout`. Give every step the same. */
+  defaultLayout?: DefaultLayout | undefined;
 }
 
 /** How far off its outline an end may come back before it is moved. */
@@ -187,6 +192,7 @@ export class DocRouting {
     sizes: RoutingSizes,
     options: RoutingOptions = {}
   ) {
+    doc = laidOutAs(doc, options);
     this.doc = doc;
     this.clearFrames = options.clearFrames === true;
     this.shapes = options.shapes ?? shapeRegistry();

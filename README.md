@@ -29,7 +29,7 @@ export function Example() {
 - Pan and zoom that leave the page's own scrolling alone, and stay smooth on diagrams of thousands of nodes.
 - Drawn on a server too: as a Server Component, as markup with no script, or as an SVG string.
 - Described in words for screen readers, with the nodes reachable from the keyboard.
-- Icons from the built-in set, an Iconify set or the cloud vendors' own files.
+- Icons from the built-in set, your own SVG files, an Iconify set or the cloud vendors' own files.
 - Bad input never throws. Other Mermaid diagram types are recognised and reported as not supported yet, with the cleaned source handed back to you.
 - The engine has no React and no DOM, so the same steps run in Node, Bun and workers and give the same SVG bytes.
 
@@ -95,12 +95,13 @@ Org charts and network diagrams. PDF export. An MCP server and AI kit so models 
 | Package | What it holds |
 | --- | --- |
 | `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid |
-| `@drawsmith/react` | The `Diagram` view, and editing in `@drawsmith/react/edit` (the canvas and the hooks) |
+| `@drawsmith/dom` | What knows the DOM and no framework: the viewport and the mark store, and in `@drawsmith/dom/edit` the editing session a page with no framework starts and a binding for another framework is built on |
+| `@drawsmith/react` | The `Diagram` view, and editing in `@drawsmith/react/edit` (the canvas and the hooks), on `@drawsmith/dom` |
 | `@drawsmith/export` | PNG from SVG, through resvg on servers and in workers and the canvas in browsers, and the flattener that makes an SVG any strict renderer can draw |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |
 | `@drawsmith/mcp` | Nothing yet: it is to hold an MCP server over stdio and an HTTP handler to mount in any app |
-| `@drawsmith/icons` | Lucide and Phosphor icons, Iconify sets and a loader for cloud icon sets |
+| `@drawsmith/icons` | Lucide and Phosphor icons, sets from your own SVG files and from Iconify, and a loader for cloud icon sets |
 
 ## Working on it
 

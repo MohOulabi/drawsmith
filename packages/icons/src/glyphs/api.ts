@@ -9,7 +9,7 @@ export const apiIcon: BuiltinIcon = {
   viewBox: [0, 0, 24, 24],
   paths: [
     {
-      d: 'm18 16 4 -4 -4 -4m6 8 -4 4 4 4m14.5 4 -5 16',
+      d: 'M18 16l4 -4 -4 -4M6 8l-4 4 4 4M14.5 4l-5 16',
       paint: 'stroke',
       strokeWidth: 2,
     },

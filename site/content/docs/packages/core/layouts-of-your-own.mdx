@@ -1,0 +1,146 @@
+---
+title: Layouts of your own
+description: A layout is a named function from a document and its sizes to a place for every node. It can draw its own lines, grow from the drawing before, say what an editor may offer, and be the layout your documents get by default.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+A layout decides where every node goes. A document is laid out whenever a viewer draws one whose nodes have no places, once when an editor opens such a document, and each time a person runs Auto layout in an editor. All three run the same thing: the layout of the document.
+
+Four layouts are built in and need nothing from you. `layered` draws graphs in layers with ELK, which the engine loads itself. `tree`, `radial` and the sequence layout are the engine's own code. [Layouts](/docs/packages/core/layouts) says which document gets which.
+
+A layout of your own is one more of these, under a name that starts with `custom:`. It is given what the built-in ones are given, and what it returns is drawn on the same terms. The mind map layout is written as one. Give a list of yours as `layouts` to everything that draws, and keep the array the same between renders. A document asks for one by name in its `layout`, and `defaultLayout` makes one the layout that documents get when they name none.
+
+Any algorithm fits behind it. This page writes a grid by hand to show every part of the contract. [With a layout library](#with-a-layout-library) puts dagre, d3-hierarchy, ELK and d3-force behind the same contract, each on a page of its own.
+
+<Example name='own-layout' />
+
+## With a layout library
+
+A layout library places boxes and knows nothing of documents. A short adapter turns a document and its sizes into the library's graph, runs it, and turns the answer back. Each of these pages has the adapter in full, live, in the viewer and in the editor.
+
+| Library | Use it for | Page |
+| --- | --- | --- |
+| dagre | Layers, with dagre's own ranks and spacing, and its lines drawn as it routed them. | [Lay out with dagre](/docs/packages/core/layout-dagre) |
+| d3-hierarchy | Documents that are trees: a tidy tree, or a cluster with its leaves in one row. | [Lay out with d3-hierarchy](/docs/packages/core/layout-d3-hierarchy) |
+| ELK, run by you | An ELK algorithm or option the built-in `layered` layout does not offer. | [Lay out with your own ELK](/docs/packages/core/layout-elk) |
+| d3-force | Networks with no direction, and diagrams that grow on screen. | [Lay out with d3-force](/docs/packages/core/layout-d3-force) |
+
+None of these libraries is installed with the engine. Each page says what to add to your app.
+
+## The definition
+
+A layout engine is an object with a `name` and a `run` function. `run` is asynchronous, so it can load a library the first time it is asked or do its work in a worker of yours.
+
+```ts
+import type { LayoutEngine } from '@drawsmith/core';
+
+export const column: LayoutEngine = {
+  name: 'custom:column',
+  async run(doc, { sizes }) {
+    const size = new Map(sizes.nodes.map(s => [s.id, s]));
+    let y = 0;
+    const nodes = doc.nodes.map(node => {
+      const s = size.get(node.id);
+      // A hidden node has no size and takes no place.
+      if (!s) return node;
+      const placed = { ...node, x: -s.w / 2, y };
+      y += s.h + 40;
+      return placed;
+    });
+    return { doc: { ...doc, nodes } };
+  },
+};
+```
+
+That is a whole layout. The edge router draws every line, frames are fitted round their members, and the result is rounded as every layout's is.
+
+## What a layout is given
+
+`run(doc, options)` gets a copy of the document and these options.
+
+| Option | What it is |
+| --- | --- |
+| `sizes` | How big every visible node, frame title and line label is. Place nodes at these sizes. A node with no entry is hidden. |
+| `shapes` | The shapes the document is drawn with, built in and yours, for a default size or a named port. |
+| `previous` | Where everything was drawn before, when the caller has it: a diagram being edited in a viewer, or text arriving line by line. Absent on a first drawing. |
+| `signal` | Fires when the caller no longer wants the result, so long work can stop. |
+
+The document says the rest. `doc.direction` is the direction a person chose, `doc.groups` are the frames, and a node that already has `x` and `y` holds a place a person gave it.
+
+## What a layout returns
+
+| Field | What it does |
+| --- | --- |
+| `doc` | The document with `x` and `y` on every node that has a size. It may also set a group's `x`, `y`, `w` and `h`, which a lanes layout does, and a line's `waypoints`. |
+| `edges` | Routes of your own, each `{ id, points }`. Optional. |
+| `notes` | Things to tell the caller, each `{ message, id? }`. Optional. |
+
+A result that leaves a node without a place is not used. The document is then laid out layered, with a note that says why, and so is one whose layout throws.
+
+## Lines of your own
+
+A route in `edges` is drawn exactly as given, from its first point to its last, and nothing is routed round it. This is how a layout draws curves, shared stems or the paths another library worked out. A line you leave out is routed by the edge router, so you can draw some and leave the rest. In the grid above the lines between neighbours are the layout's own, and the long one back to the start is the router's.
+
+<Source file='site/examples/grid-layout.ts' from='// A line between neighbours' to='^      }' />
+
+A route may carry the boxes of its labels as `label`, `fromLabel` and `toLabel`. A box you leave out is set on the route: the middle label half way along it and an end label beside its end. A route with fewer than two points is passed to the router with a `custom-route-unusable` note.
+
+## Growing from the drawing before
+
+When a diagram changes while it is on screen, `previous` holds where everything was. A layout that reads it can keep those nodes where they are and find room for the new ones, so nothing a reader was looking at jumps. The grid keeps each node in its cell and gives a new node the first free one.
+
+<Source file='site/examples/grid-layout.ts' from='// Nodes drawn before' to='^      }' />
+
+A layout may ignore `previous` and lay everything out afresh each time. The viewer lays text that has finished arriving out once more without it.
+
+## What an editor may offer
+
+An editor asks the layout what it keeps, and offers only that. Say it in `editing`.
+
+| Field | Absent | False means |
+| --- | --- | --- |
+| `byPosition` | true | The layout sets every place each time it runs. Places are not written into the document, and nothing adds a node at a point or tidies. |
+| `bends` | true | The layout draws every line. No line has bend handles, end handles that slide or a label to drag, and the commands that set them do nothing. |
+
+A layout that says nothing is edited as a plain diagram is. A layout that runs once and then leaves the nodes where a person drags them needs no `editing` at all.
+
+## Auto layout in an editor
+
+The editor's Auto layout is the command `autoLayout`. It runs the document's layout again, yours when the document gets yours, and writes the places it returns as one undo step. The routes your layout gave are drawn as well.
+
+- The document your layout is given has no `x` and `y` on the nodes to lay out, and no bends on their lines. A locked node keeps its `x` and `y` there and stays where it is, whatever place your layout returns for it.
+- When some nodes are locked, your layout is run a second time with `previous` set to its own first result, moved to where the locked nodes are. A layout that holds to `previous` lands the rest round them.
+- Auto layout of a selection gives your layout the selected nodes alone, with the lines among them, and puts the result back where the selection was.
+- With `byPosition: false` Auto layout does nothing. The editor lays such a document out again after every change, so there is nothing left to do.
+
+`useCommand('autoLayout')` from `@drawsmith/react/edit` gives a control that runs it. Each library page above has one in its example.
+
+## The layout your documents get
+
+`defaultLayout` says which layout a document gets when it names none. Give it wherever you give `layouts`. The document is never changed, and one that names its own `layout` keeps it.
+
+```tsx
+// Every document that names no layout.
+<Diagram doc={doc} layouts={LAYOUTS} defaultLayout='custom:grid' />
+
+// By kind of diagram. The kinds left out keep the engine's choice.
+<Diagram
+  doc={doc}
+  layouts={LAYOUTS}
+  defaultLayout={{ flowchart: 'custom:dagre', org: 'custom:tidy-tree' }}
+/>
+```
+
+It may also name a built-in, such as `tree` for every document. `layoutOf(doc, { defaultLayout })` from `@drawsmith/core/edit` answers which layout a document is drawn with, which is what a layout picker shows, and the command `setLayout` writes your default as no layout at all.
+
+## Options of a layout
+
+A layout's own settings belong to the function that makes it. `gridLayout({ columns: 4 })` returns an engine that holds them. To change them, make the list again and give the new array, and a running viewer or editor lays out again in place.
+
+## What it does not do
+
+- A sequence diagram is always laid out as one. No layout of your own is asked for it.
+- A document whose nodes all have places is drawn as it stands and no layout runs, yours included.
+- Folding a branch and the mind map's look belong to the built-in `radial` and `tree` layouts.
+- A layout cannot change a node's size. Sizes come first, from the theme or `nodeSize`.

@@ -1,28 +1,121 @@
 ---
 title: Theming in React
-description: Colours from the page's CSS variables in light and dark, a mode fixed or following the system, and a Theme object scoped to one diagram.
+description: A diagram's colours from your page's CSS variables in light and dark, a mode fixed or following the reader's system, and a theme of your own scoped to one diagram, with what CSS can change and what only a theme can.
 packages: ['@drawsmith/react']
-runs: In the browser
+runs: In the browser, and on a server
 ---
 
-Every colour a diagram draws is a CSS variable, so a stylesheet restyles every diagram inside the element it is set on:
+A diagram should look like the page it is on. Every colour `Diagram` draws is a CSS variable, such as `--drawsmith-surface` for a node's fill, so your stylesheet can restyle every diagram inside an element, in light and dark. For sizes, weights and corners, which change the layout, there is a theme object, given to one diagram as `theme`.
+
+<Source file='site/examples/brand-theme.tsx' from='import { createTheme' to='import { Diagram' />
+
+The variables are set by `@drawsmith/core/theme.css`, the stylesheet every page with a diagram loads. [Theme variables](/docs/packages/core/theme-variables) lists each one with its value in both modes.
 
 <Example name='themed-diagram' />
 
-## Light and dark
+The wrapper round the diagram sets three variables, and the nodes and lines take them. Switch this site between light and dark: the colours follow, since they read the engine's own palette.
 
-`@drawsmith/core/theme.css` holds both modes: light on `:root`, `.light` and `[data-theme="light"]`, dark on `.dark` and `[data-theme="dark"]`. `colors` on `Diagram` chooses where a diagram's mode comes from:
+<Part of='steps' />
 
-- `page`, the default: from the page, so a `dark` class or a `data-theme` attribute on any ancestor switches it.
-- `system`: from the reader's system setting.
-- `light` or `dark`: always one mode. These set `data-drawsmith-mode` on the diagram's root, which the stylesheet reads.
+## Build it, one step at a time
 
-## A theme for one diagram
+### Load the colours once
 
-`theme` takes a `Theme` from `createTheme` ([Themes](/docs/packages/core/themes)). Its sizes change layout as well as the look. The viewer scopes its colours to its own root, so diagrams with different themes share a page. Keep the theme the same between renders: a new one draws the diagram again.
+`theme.css` holds both modes. Light is set on `:root`, `.light` and `[data-theme="light"]`, and dark on `.dark` and `[data-theme="dark"]`, so a page that switches with a `dark` class or a `data-theme` attribute, as most do, switches every diagram with it:
 
-## What it does not do
+<Source file='examples/next-app/app/layout.tsx' from='theme.css' to='fonts.css' />
 
-- CSS cannot change sizes: those are the theme's.
+With these two lines in place, every diagram on every page has its colours and its font.
 
-Every variable is in [Theme variables](/docs/packages/core/theme-variables).
+### Change colours with CSS
+
+Set the variables on any element round the diagram, and every diagram inside takes them. The example above sets three on a wrapper, reading the engine's own palette so they work in both modes:
+
+<Source file='site/examples/themed-diagram.tsx' from='const look' to='^export function' />
+
+A stylesheet works the same way, scoped to a class of yours, with one rule for each mode if the colours differ.
+
+### Choose where light and dark come from
+
+`colors` on `Diagram` says where its mode comes from:
+
+<Source file='site/examples/diagram-colors.tsx' from='<Diagram source' to='/>' />
+
+<Example name='diagram-colors' />
+
+`page`, the default, follows the page's `dark` class or `data-theme` on any ancestor. `light` and `dark` fix one mode, whatever the page does. `system` follows the reader's system setting. The last three set `data-drawsmith-mode` on the diagram's root, which `theme.css` reads.
+
+### A theme of your own
+
+`createTheme` makes a whole theme from what differs from the default, at any depth: palette colours for each mode, a node's default colour, stroke widths, font weights, corner radii. Give it to `Diagram` as `theme`:
+
+<Source file='site/examples/brand-theme.tsx' from='const brand' to='^});' />
+
+<Example name='brand-theme' />
+
+The theme's colours are scoped to that diagram's root, so diagrams with different themes share a page. Make the theme once, outside the component, as above: a new object draws the diagram again.
+
+<Part of='names' />
+
+## The two props, typed
+
+`colors` is shown first, with what each of its four values does.
+
+<Signature of='DiagramProps.colors' />
+
+<Signature of='DiagramProps.theme' />
+
+`Theme` is described with every field on [Themes](/docs/packages/core/themes). `createTheme` takes any part of it and fills the rest from the default theme.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### Several looks for one diagram
+
+Keep each theme as a constant and pass the one chosen. Switching changes sizes too, so the diagram is laid out again, and nodes glide to their new places:
+
+<Source file='site/examples/theme-switch.tsx' from='export function ThemeSwitch' to='^}' />
+
+The three themes are made once, in `brand-looks.ts` in the example's tabs, and only the one chosen is passed.
+
+<Example name='theme-switch' />
+
+### Content of your own in the same colours
+
+Content you draw inside nodes with `renderNode` sees the same variables, so a card styled with `var(--drawsmith-ink)` and `var(--drawsmith-surface)` follows the diagram's mode and theme. See [Content of your own](/docs/packages/react/content#light-and-dark).
+
+### Text on a palette colour
+
+Each palette colour has two text forms the engine makes to read well: `--drawsmith-<key>-ink`, the colour made dark or light enough for text on the page, and `--drawsmith-<key>-on`, the ink that reads on the colour used as a fill. When you change a palette colour with CSS, set these two too, or text drawn in them may no longer read.
+
+### The first paint on a server
+
+A theme given to `ServerDiagram` or `prepareDiagram` sends its colours with the drawing, so the first paint has them before any script. `colors="system"` sends both modes. See [Drawing on a server](/docs/packages/react/server).
+
+<Part of='how' />
+
+## How it works
+
+The engine never writes a colour into the drawing, only `var(--drawsmith-*)` names and the document's own hex colours. So a change of mode or of a variable restyles the diagram with no new layout and no render: the browser repaints.
+
+A theme is more than colours. Its sizes, paddings and font weights decide how large each node is, so a theme reaches the measuring and the layout as well as the look. That is why it is given to the diagram and not set in CSS. Its colours are written as CSS scoped to the diagram's root with a `data-drawsmith-theme` attribute, so they apply to that diagram alone.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+CSS cannot change sizes, weights, paddings or corners, since the layout was measured with them. Use a theme for those.
+
+A colour a document gives as hex is the document's, and CSS does not change it. Use palette keys, such as `teal`, in documents that should follow the theme.
+
+The default theme's text reads at 4.5 to 1 on every fill it draws, in both modes. Colours you choose are yours to check, as [Accessibility and the keyboard](/docs/packages/react/accessibility#contrast) explains.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Themes](/docs/packages/core/themes): every field of a theme, and making one.
+- [Theme variables](/docs/packages/core/theme-variables): every CSS variable with its light and dark values.
+- [Match your brand](/docs/use-cases/brand): a brand's look across diagrams, the editor and exports.
+- [Content of your own](/docs/packages/react/content): content that follows the same colours.

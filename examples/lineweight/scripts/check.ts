@@ -51,6 +51,7 @@ import {
   ringOfFocused as ringIn,
   TAB_WALK,
 } from '@drawsmith/checks/page-checks';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -192,6 +193,12 @@ try {
         const a = rgba(drawn.getPropertyValue('--drawsmith-' + name));
         const b = rgba(page.getPropertyValue('--lw-' + token));
         if (a.some((v, i) => Math.abs(v - b[i]) > 1)) out.push(name + ' ' + a + ' / ' + b);
+      }
+      // The shadows are the default theme's, which the stylesheet restates.
+      for (const [name, want] of Object.entries(${js({ light: DEFAULT_THEME.light.shadows, dark: DEFAULT_THEME.dark.shadows })}[dark ? 'dark' : 'light'])) {
+        const a = rgba(drawn.getPropertyValue('--drawsmith-shadow-' + name));
+        const b = rgba(want);
+        if (a.some((v, i) => Math.abs(v - b[i]) > (i === 3 ? 0.02 : 3))) out.push('shadow ' + name + ' ' + a + ' / ' + b);
       }
       const outline = svg.querySelector('[data-drawsmith-kind=node] path');
       const weight = outline && outline.getAttribute('stroke-width');

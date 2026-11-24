@@ -73,6 +73,25 @@ const ALLOWED: Record<string, [string, string[]]> = {
       'edge link:9.from: "start:Active:1" -> "start:Active"',
     ],
   ],
+  'mermaid/requirement/model-reply.mmd': [
+    'link:4',
+    [
+      // The reply uses a verb Mermaid does not have, which the import
+      // keeps as the line's label. A requirement diagram can only say one
+      // of its own verbs.
+      'edge link:4.label: "«mitigates»" -> "«traces»"',
+    ],
+  ],
+};
+
+/**
+ * What a round trip may say although the document comes back the same:
+ * the text holds something as the file had it, which Mermaid itself may
+ * not draw.
+ */
+const SAID: Record<string, string[]> = {
+  // Tasks whose score is a word, out of range or missing.
+  'mermaid/journey/messy-reply-with-prose.mmd': ['approximate'],
 };
 
 /** A host's shape for a node written as a rectangle, and one for a
@@ -116,17 +135,23 @@ describe('a Mermaid corpus file, written out and read back', {
       'state',
       'mindmap',
       'timeline',
+      'requirement',
+      'c4',
+      'journey',
+      'kanban',
     ].flatMap(f => mermaidFiles(f)),
     ...stressFiles(),
   ].filter(([, text]) => fromMermaid(text).status === 'ok');
 
   it('has files to check', () => {
-    expect(files.length).toBeGreaterThanOrEqual(53);
+    expect(files.length).toBeGreaterThanOrEqual(69);
   });
 
   it.each(files)('%s gives the same document', (path, text) => {
     const first = expectValidDoc(fromMermaid(text));
     const written = toMermaid(first);
+    // With no type named, the text is of the type the file was.
+    expect(written.type).toBe(first.notation?.type);
     const again = fromMermaid(written.text);
     const second = expectValidDoc(again);
     const [id, allowed] = ALLOWED[path] ?? ['', []];
@@ -134,9 +159,9 @@ describe('a Mermaid corpus file, written out and read back', {
     if (allowed.length) expect(written.warnings.map(w => w.id)).toContain(id);
     else
       expect(
-        written.warnings.filter(w => w.code !== 'dropped'),
+        written.warnings.filter(w => w.code !== 'dropped').map(w => w.code),
         path
-      ).toEqual([]);
+      ).toEqual(SAID[path] ?? []);
     // Nothing the writer wrote is a syntax the reader cannot read.
     for (const code of [
       'invalid-line',
@@ -154,9 +179,15 @@ describe('a Mermaid corpus file, written out and read back', {
     files.filter(([, text]) => {
       const t = (fromMermaid(text) as { doc: DiagramDoc }).doc;
       return (
-        toMermaid(t).type !== 'sequence' &&
-        toMermaid(t).type !== 'architecture' &&
-        toMermaid(t).type !== 'timeline'
+        // The types with classes, which can carry a host shape's name.
+        ![
+          'sequence',
+          'architecture',
+          'timeline',
+          'c4',
+          'journey',
+          'kanban',
+        ].includes(toMermaid(t).type)
       );
     })
   )('%s keeps a host shape on its plain nodes', (path, text) => {
@@ -223,6 +254,7 @@ describe('a backdrop, written out', () => {
     const doc: DiagramDoc = {
       version: 1,
       kind: 'flowchart',
+      notation: { name: 'mermaid', type: 'flowchart' },
       nodes: [
         { id: 'sheet', label: 'Sheet', backdrop: true },
         { id: 'a', label: 'A' },
@@ -250,6 +282,7 @@ describe('a mind map with a folded branch, written out', () => {
     const doc: DiagramDoc = {
       version: 1,
       kind: 'mindmap',
+      notation: { name: 'mermaid', type: 'mindmap' },
       oneSided: true,
       nodes: [
         { id: 'node:0', label: 'Root' },

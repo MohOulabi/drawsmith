@@ -40,7 +40,12 @@ import {
   openBrowser,
 } from '@drawsmith/checks/browser';
 import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
-import { needOf, waitInPage } from '@drawsmith/checks/chrome';
+import {
+  type Need,
+  needOf,
+  type Wait,
+  waitInPage,
+} from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
 import { COMING_SOON } from '../lib/coming-soon.ts';
 import { PACKAGE_LINES } from '../lib/packages.ts';
@@ -52,6 +57,7 @@ import {
 } from './check-docs.ts';
 import { checkGalleryBuild, checkGalleryLive } from './check-gallery.ts';
 import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
+import { standardResults } from './check-standard.ts';
 import { fileFor, serveSite } from './serve.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -274,6 +280,16 @@ function checkReferences(pages: Map<string, string>): void {
     );
 }
 
+/** The rebuilt sections of the docs hold to the docs' standard. */
+function checkStandard(pages: Map<string, string>): void {
+  for (const result of standardResults(pages))
+    check(
+      result.title,
+      result.problems.length === 0,
+      result.problems.slice(0, 8).join('\n     ')
+    );
+}
+
 /* --------------------------------------------------- in the browser */
 
 /* The pages the brief names first (home, a Start page, the guide with a
@@ -332,6 +348,167 @@ const OVERFLOW = `(() => {
   return { scroll: document.documentElement.scrollWidth, width: w, wide };
 })()`;
 
+/** How many browsers share the other docs pages unless `--browsers` says
+ *  otherwise. */
+const BROWSERS = 3;
+
+const AXE = readFileSync(
+  createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
+  'utf8'
+);
+
+/** One browser on the served site, with what a check does to its page. */
+interface SitePage {
+  browser: Driver;
+  until: Wait;
+  need: Need;
+  /** Opens a path and waits until its diagrams are drawn. */
+  open(path: string): Promise<void>;
+  /** Saves a picture of the page under `name`. */
+  picture(name: string): Promise<void>;
+  /** Shows the page in light or in dark. */
+  mode(m: 'light' | 'dark'): Promise<void>;
+}
+
+function sitePage(browser: Driver, origin: string, pictures: string): SitePage {
+  const until = waitInPage(e => browser.evaluate(e));
+  const need = needOf(until);
+  return {
+    browser,
+    until,
+    need,
+    async open(path) {
+      await browser.goto(`${origin}${path}`);
+      await need("document.readyState === 'complete'");
+      // Diagrams drawn in the browser are drawn by the time the check reads.
+      await need(
+        "[...document.querySelectorAll('[data-drawsmith-status]')].every(d => d.dataset.drawsmithStatus !== 'loading')"
+      );
+      await Bun.sleep(300);
+    },
+    async picture(name) {
+      await Bun.sleep(200);
+      writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
+    },
+    async mode(m) {
+      await browser.emulateMedia({ colorScheme: m });
+      await browser.evaluate(
+        `(document.documentElement.classList.toggle('dark', ${m === 'dark'}), document.documentElement.classList.toggle('light', ${m === 'light'}), true)`
+      );
+      await Bun.sleep(150);
+    },
+  };
+}
+
+/** What one browser found wrong on its share of the other docs pages. */
+interface OthersFound {
+  lightBroken: string[];
+  lightViolations: string[];
+  lightFaintCode: string[];
+  darkBroken: string[];
+  darkViolations: string[];
+  darkFaintCode: string[];
+  wide: string[];
+}
+
+/**
+ * Holds `paths` as the named pages are held: no console errors, axe and
+ * code colours in light and dark, and nothing wider than the window at
+ * three widths. It checks nothing itself and gives what it found, so
+ * several browsers can each take a share of the pages.
+ */
+async function checkOthers(
+  { browser, open, picture, mode }: SitePage,
+  paths: string[],
+  pictured: Set<string>,
+  narrow: Set<string>
+): Promise<OthersFound> {
+  const found: OthersFound = {
+    lightBroken: [],
+    lightViolations: [],
+    lightFaintCode: [],
+    darkBroken: [],
+    darkViolations: [],
+    darkFaintCode: [],
+    wide: [],
+  };
+  for (const m of ['light', 'dark'] as const) {
+    const broken = found[`${m}Broken`];
+    const violations = found[`${m}Violations`];
+    const faintCode = found[`${m}FaintCode`];
+    for (const path of paths) {
+      browser.errors.length = 0;
+      await browser.emulateMedia({ colorScheme: m });
+      await open(path);
+      await mode(m);
+      if (browser.errors.length)
+        broken.push(`${path}: ${browser.errors.slice(0, 2).join(' | ')}`);
+      await browser.evaluate(
+        `window.axe ? 0 : (0, eval)(${JSON.stringify(AXE)})`
+      );
+      const seen = await browser.evaluate<
+        { id: string; nodes: number; target: string }[]
+      >(
+        `axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, target: String(v.nodes[0]?.target) })))`
+      );
+      for (const v of seen)
+        violations.push(`${path}: ${v.id} x${v.nodes} (${v.target})`);
+      if (pictured.has(path)) {
+        await browser.evaluate('(scrollTo(0, 0), true)');
+        await picture(`${path.slice(1).replace(/\//g, '-')}-${m}`);
+      }
+      const tabs = await browser.evaluate<number>(
+        "document.querySelectorAll('.code-tab').length"
+      );
+      for (let t = -1; t < tabs; t++) {
+        if (t >= 0)
+          await browser.evaluate(
+            `(document.querySelectorAll('.code-tab')[${t}].dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), true)`
+          );
+        await Bun.sleep(40);
+        const blocks =
+          await browser.evaluate<
+            {
+              label: string;
+              colours: number;
+              worst: number;
+              worstAt: string;
+            }[]
+          >(CODE_COLOURS);
+        for (const b of blocks)
+          if (b.colours < 2 || b.worst < 4.5)
+            faintCode.push(
+              `${path} ${b.label}: ${b.colours} colours, ${b.worst} at "${b.worstAt}"`
+            );
+      }
+    }
+  }
+  for (const width of [390, 768, 1440]) {
+    await browser.setScreen({
+      width,
+      height: 900,
+      scale: 1,
+      mobile: width < 768,
+    });
+    for (const path of paths) {
+      await open(path);
+      const o = await browser.evaluate<{
+        scroll: number;
+        width: number;
+        wide: string[];
+      }>(OVERFLOW);
+      if (width === 390 && narrow.has(path))
+        await picture(`${path.slice(1).replace(/\//g, '-')}-390`);
+      if (o.scroll > o.width || o.wide.length)
+        found.wide.push(
+          `${path} at ${width}: ${o.scroll} > ${o.width} ${o.wide.join(' ')}`
+        );
+    }
+  }
+  await browser.setScreen(null);
+  return found;
+}
+
 async function main(): Promise<void> {
   const absent = await missing('chrome');
   if (!process.argv.includes('--no-build')) build();
@@ -345,6 +522,7 @@ async function main(): Promise<void> {
   checkPublishedVoice();
   checkReferences(pages);
   checkStructure(pages);
+  checkStandard(pages);
   checkGalleryBuild(check, pages, proseProblem);
   if (absent) {
     console.log(`${absent}: the checks in the browser SKIPPED`);
@@ -359,40 +537,16 @@ async function main(): Promise<void> {
     width: WIDTH,
     height: HEIGHT,
   });
+  // The other docs pages are shared out between this browser and these.
+  const beside: Driver[] = [];
   const stopWatchdog = startWatchdog('site check', async () => {
-    await browser.close();
+    await Promise.all([browser, ...beside].map(b => b.close()));
     server.stop();
   });
-  const until = waitInPage(e => browser.evaluate(e));
-  const need = needOf(until);
+  const site = sitePage(browser, server.origin, pictures);
+  const { until, need } = site;
   console.log(`${ENGINE_NAME[engine]}: ${browser.version}`);
-  const AXE = readFileSync(
-    createRequire(join(HERE, 'package.json')).resolve('axe-core/axe.min.js'),
-    'utf8'
-  );
-
-  async function open(path: string): Promise<void> {
-    await browser.goto(`${server.origin}${path}`);
-    await need("document.readyState === 'complete'");
-    // Diagrams drawn in the browser are drawn by the time the check reads.
-    await need(
-      "[...document.querySelectorAll('[data-drawsmith-status]')].every(d => d.dataset.drawsmithStatus !== 'loading')"
-    );
-    await Bun.sleep(300);
-  }
-
-  async function picture(name: string): Promise<void> {
-    await Bun.sleep(200);
-    writeFileSync(join(pictures, `${name}.png`), await browser.screenshot());
-  }
-
-  async function mode(m: 'light' | 'dark'): Promise<void> {
-    await browser.emulateMedia({ colorScheme: m });
-    await browser.evaluate(
-      `(document.documentElement.classList.toggle('dark', ${m === 'dark'}), document.documentElement.classList.toggle('light', ${m === 'light'}), true)`
-    );
-    await Bun.sleep(150);
-  }
+  const { open, picture, mode } = site;
 
   try {
     for (const m of ['light', 'dark'] as const) {
@@ -622,56 +776,28 @@ async function main(): Promise<void> {
     const others = [...pages.keys()]
       .filter(p => p.startsWith('/docs') && !named.has(p))
       .sort();
+    // Each browser takes every `browsers`th page; what they find is read
+    // together, in the pages' order.
+    const browsers = Math.max(1, Number(argument('browsers') ?? BROWSERS) || 1);
+    for (let i = 1; i < browsers; i++)
+      beside.push(await openBrowser(engine, { width: WIDTH, height: HEIGHT }));
+    const shares = await Promise.all(
+      [site, ...beside.map(b => sitePage(b, server.origin, pictures))].map(
+        (page, i) =>
+          checkOthers(
+            page,
+            others.filter((_, at) => at % browsers === i),
+            pictured,
+            narrow
+          )
+      )
+    );
+    const all = (key: keyof OthersFound) =>
+      shares.flatMap(share => share[key]).sort();
     for (const m of ['light', 'dark'] as const) {
-      const broken: string[] = [];
-      const violations: string[] = [];
-      const faintCode: string[] = [];
-      for (const path of others) {
-        browser.errors.length = 0;
-        await browser.emulateMedia({ colorScheme: m });
-        await open(path);
-        await mode(m);
-        if (browser.errors.length)
-          broken.push(`${path}: ${browser.errors.slice(0, 2).join(' | ')}`);
-        await browser.evaluate(
-          `window.axe ? 0 : (0, eval)(${JSON.stringify(AXE)})`
-        );
-        const found = await browser.evaluate<
-          { id: string; nodes: number; target: string }[]
-        >(
-          `axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.length, target: String(v.nodes[0]?.target) })))`
-        );
-        for (const v of found)
-          violations.push(`${path}: ${v.id} x${v.nodes} (${v.target})`);
-        if (pictured.has(path)) {
-          await browser.evaluate('(scrollTo(0, 0), true)');
-          await picture(`${path.slice(1).replace(/\//g, '-')}-${m}`);
-        }
-        const tabs = await browser.evaluate<number>(
-          "document.querySelectorAll('.code-tab').length"
-        );
-        for (let t = -1; t < tabs; t++) {
-          if (t >= 0)
-            await browser.evaluate(
-              `(document.querySelectorAll('.code-tab')[${t}].dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), true)`
-            );
-          await Bun.sleep(40);
-          const blocks =
-            await browser.evaluate<
-              {
-                label: string;
-                colours: number;
-                worst: number;
-                worstAt: string;
-              }[]
-            >(CODE_COLOURS);
-          for (const b of blocks)
-            if (b.colours < 2 || b.worst < 4.5)
-              faintCode.push(
-                `${path} ${b.label}: ${b.colours} colours, ${b.worst} at "${b.worstAt}"`
-              );
-        }
-      }
+      const broken = all(`${m}Broken`);
+      const violations = all(`${m}Violations`);
+      const faintCode = all(`${m}FaintCode`);
       check(
         `all ${others.length} other docs pages load with no console errors, ${m}`,
         broken.length === 0,
@@ -688,29 +814,7 @@ async function main(): Promise<void> {
         [...new Set(faintCode)].slice(0, 5).join('; ')
       );
     }
-    const otherWide: string[] = [];
-    for (const width of [390, 768, 1440]) {
-      await browser.setScreen({
-        width,
-        height: 900,
-        scale: 1,
-        mobile: width < 768,
-      });
-      for (const path of others) {
-        await open(path);
-        const o = await browser.evaluate<{
-          scroll: number;
-          width: number;
-          wide: string[];
-        }>(OVERFLOW);
-        if (width === 390 && narrow.has(path))
-          await picture(`${path.slice(1).replace(/\//g, '-')}-390`);
-        if (o.scroll > o.width || o.wide.length)
-          otherWide.push(
-            `${path} at ${width}: ${o.scroll} > ${o.width} ${o.wide.join(' ')}`
-          );
-      }
-    }
+    const otherWide = all('wide');
     check(
       `nothing overflows on the ${others.length} other docs pages at 390, 768 and 1440 wide`,
       otherWide.length === 0,
@@ -719,7 +823,7 @@ async function main(): Promise<void> {
     await browser.setScreen(null);
   } finally {
     stopWatchdog();
-    await browser.close();
+    await Promise.all([browser, ...beside].map(b => b.close()));
     server.stop();
     console.log(`pictures: ${pictures}`);
   }

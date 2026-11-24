@@ -198,7 +198,7 @@ export function connectedNodePlan(
   const found = lookup(doc, id);
   if (found?.kind !== 'node' || found.el.hidden || isLocked(ctx, id))
     return null;
-  if (!placesByPosition(doc)) return null;
+  if (!placesByPosition(doc, ctx)) return null;
   const source = boxOf(doc, args.boxes, id);
   if (!source) return null;
   const src = found.el;

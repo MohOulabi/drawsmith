@@ -5,7 +5,7 @@
    `packages/core/src/arrange`. Frames are fitted round their members and
    pushed apart when they would overlap. No layout engine is loaded.
 
-   This file is its own entry, `@drawsmith/core/layout/arranged`, which
+   This file is its own entry, `@drawsmith/core/internal/layout/arranged`, which
    layout-doc.ts loads on demand, so a page that only lays documents out
    afresh or draws positions as given never loads the keeper. Its
    functions are for layout, not hosts, so they are tagged @internal and

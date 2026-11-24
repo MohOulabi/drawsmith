@@ -1670,6 +1670,9 @@ try {
         byFinger.join() === frame,
         byFinger.join()
       );
+      // Selected, the frame's body would move it: the rectangle starts
+      // from a frame that is not selected.
+      await evaluate(`${STORE}.clearSelection()`);
       await Bun.sleep(400);
       // A rectangle from the frame's body round a member it is not under,
       // out past that member.
@@ -1688,7 +1691,7 @@ try {
       await drag(body, past);
       const boxed = await evaluate<string[]>(`${STORE}.getState().selection`);
       check(
-        'a drag that starts inside a frame still draws the selection rectangle',
+        'a drag that starts inside a frame that is not selected still draws the selection rectangle',
         !!aim && boxed.includes(aim.id) && !boxed.includes(frame),
         `${JSON.stringify(aim)} from ${JSON.stringify(body)}: ${boxed.join()}`
       );
@@ -2043,7 +2046,13 @@ try {
     await press(KEYS.Escape);
     await Bun.sleep(200);
     // The palette lists the same commands, with Tab for adding a child.
-    await click(await nodeCentre('b'));
+    // The topic is chosen through the store and the canvas given the keys:
+    // the map is not fitted here, so this topic lies under a column, and a
+    // press at its place would land on whatever control the column has
+    // there.
+    await evaluate(
+      `${STORE}.select(['b']); window.lineweightEditor.session().focus()`
+    );
     await press(KEYS.K, MOD);
     await need(
       "document.activeElement?.getAttribute('data-slot') === 'command-input'",

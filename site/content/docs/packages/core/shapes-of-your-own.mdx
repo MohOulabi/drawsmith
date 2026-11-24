@@ -13,12 +13,23 @@ A shape definition is the same type whether it is built in or yours. Give a list
 
 - `name` and `size`: `custom:<name>` and the size of a new node.
 - `outline(w, h, node, corners)`: SVG path data for a box of `w` by `h`, every subpath closed. It is what is drawn, what a click hits, and what a line's end sits on, so an end follows a slanted or curved outline as it does a built-in's. Read the theme's corners from `corners` to round with the theme.
-- `parts`: marks drawn above the outline, such as a stem or an icon.
+- `parts`: marks drawn above the outline, such as a stem or an icon. Each part may give `opacity`, a share from 0 to 1, for a tinted band or a faint rule. It is the part's own, on top of the node's `style.opacity`, and it is in every picture the shape is in.
 - `label`: the box the label is laid out in, when not the whole node.
 - `ports`: named points from 0 to 1 across and down, each with the direction a line leaves in, or a function from the node.
 - `standIn`: the built-in shape a format with fixed shapes writes it as. Absent, a rectangle.
+- `outlinePaint`: how the outline is painted. `none` when the parts draw the body themselves, or when nothing is drawn round the words.
+- `radius`: true when the node's `style.radius` rounds a corner of it.
+- `icon`: false when the shape draws no icon with its label. Absent, a node's icon and label are drawn inside it as one block.
 
 `shapeDefinitionProblem` says why a definition cannot be used, and a list with any problem is refused whole, naming each one.
+
+## What a shape draws
+
+A panel should offer a fill, an outline, a corner radius or an icon only where the shape draws it. `shapeDraws(definition)` answers that from the definition itself, for a built-in and for yours alike. Here a caption says that nothing paints its outline and that it draws no icon, and a panel reads the answer:
+
+<Source file='site/examples/shape-draws.ts' />
+
+The ready-made editor's inspector asks this for every selected shape, and `useShapes` gives the same answer as each shape's `draws` ([The hooks by job](/docs/packages/react-edit/hooks-by-job)).
 
 ## Previews
 
@@ -26,7 +37,27 @@ A shape definition is the same type whether it is built in or yours. Give a list
 
 ## On export
 
-SVG and PNG draw a shape as on screen. The document keeps its name, its ports and your settings, and a reader without the definition draws a rectangle and keeps the name. Mermaid writes it as its stand-in with one warning, and in types with classes carries the name, so reading it back gives the shape again ([Mermaid in and out](/docs/packages/core/mermaid)).
+SVG and PNG draw a shape as on screen, wherever the definition is given. The document keeps its name, its ports and your settings, and a reader without the definition draws a rectangle, keeps the name and says so with a `shape-not-drawn` warning. [What a picture keeps of your look](/docs/packages/core/looks-in-pictures) says what else survives an export, and how to give your shapes to the command line. Mermaid writes it as its stand-in with one warning, and in types with classes carries the name, so reading it back gives the shape again ([Mermaid in and out](/docs/packages/core/mermaid)).
+
+## Packs
+
+Shapes often come with more: the icons they draw, a rule that checks them, a command that sets them up. A pack is those lists kept together, an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`. It is plain data. Nothing is registered, and a pack of shapes alone is a pack.
+
+`combinePacks` from `@drawsmith/core/svg` makes several packs one. Each list is the packs' lists joined in the order given, and the icon sets become one as `combineIcons` makes them, the first set that has a name winning. Give each consumer the lists it takes.
+
+```ts
+import { combinePacks, type Pack } from '@drawsmith/core/svg';
+import { cloud } from './packs/cloud';
+import { network } from './packs/network';
+
+// Made once, outside any component, so each list is checked once.
+export const PARTS: Pack = combinePacks([network, cloud]);
+
+// <EditorRoot shapes={PARTS.shapes} rules={PARTS.rules} commands={PARTS.commands} icons={PARTS.icons} />
+// renderDiagram(source, { shapes: PARTS.shapes, icons: PARTS.icons })
+```
+
+Two definitions of one kind may not share a name. `combinePacks` then throws the error a list with a repeated name gives, naming each repeat and the packs it came from, such as `shapes[2]: custom:hex appears twice (packs[0] and packs[2])`, and combines nothing. Prefix a pack's names with its own word, as in `custom:acme/service`, and two packs never meet.
 
 ## What it does not do
 

@@ -2,7 +2,7 @@
   "name": "@drawsmith/icons",
   "version": "0.0.0",
   "private": true,
-  "description": "Icons for Drawsmith diagrams as plain data: built-in icons drawn from Lucide and Phosphor, one module each; icon sets from Iconify JSON with a licence allowlist; and a loader for the cloud provider icons users download themselves.",
+  "description": "Icons for Drawsmith diagrams as plain data: built-in icons drawn from Lucide and Phosphor, one module each; icon sets from Iconify JSON with a licence allowlist; icon sets from your own SVG files; and a loader for the cloud provider icons users download themselves.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -53,6 +53,16 @@
         "default": "./dist/iconify.cjs"
       }
     },
+    "./svg": {
+      "import": {
+        "types": "./dist/svg.d.ts",
+        "default": "./dist/svg.js"
+      },
+      "require": {
+        "types": "./dist/svg.d.cts",
+        "default": "./dist/svg.cjs"
+      }
+    },
     "./cloud": {
       "import": {
         "types": "./dist/cloud.d.ts",
@@ -76,6 +86,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@phosphor-icons/core": "2.1.1",
+    "@resvg/resvg-js": "2.6.2",
     "@types/bun": "^1.4.4",
     "bunup": "^0.16.32",
     "lucide": "1.72.0",

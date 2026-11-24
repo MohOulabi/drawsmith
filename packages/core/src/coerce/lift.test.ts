@@ -120,7 +120,7 @@ describe('fields and values', () => {
             $drawsmith: {
               shape: 'blob',
               glow: true,
-              style: { shadow: 2, fill: 'not a colour' },
+              style: { bevel: 2, fill: 'not a colour' },
               padding: 'x',
             },
           },

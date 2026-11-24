@@ -6,8 +6,10 @@ import {
 } from '@drawsmith/core';
 import * as edit from '@drawsmith/core/edit';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
-import { createTheme } from '@drawsmith/core/svg';
+import { combineIcons, createTheme, type IconSet } from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
+import { builtinIconSet } from '@drawsmith/icons/all';
+import { svgIconSet } from '@drawsmith/icons/svg';
 import {
   connectedCopy,
   type EditorExtension,
@@ -49,6 +51,23 @@ import { Logo } from '../logo';
 import { EDITOR_FONTS } from './fonts/set';
 import { largeDoc, sampleDoc } from './sample';
 
+/** With `?icons=sets`, the built-in icons and a set of the host's own with
+ *  three thousand icons, each a square at a place of its own, so the icon
+ *  picker is seen with a second set and with far more icons than fit. */
+function hostIcons(): IconSet {
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 3000; i++) {
+    const x = 2 + (i % 15);
+    const y = 2 + (Math.floor(i / 15) % 15);
+    files[`tile-${String(i).padStart(4, '0')}`] =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="${x}" y="${y}" width="6" height="6"/></svg>`;
+  }
+  return combineIcons([
+    builtinIconSet,
+    svgIconSet(files, { prefix: 'grid', label: 'Tiles' }),
+  ]);
+}
+
 /* With `?marks`, Lineweight's theme with a style for the mark `flagged`,
    which the checks set on elements to draw a live state. */
 const MARKED_THEME = createTheme(
@@ -57,7 +76,8 @@ const MARKED_THEME = createTheme(
 );
 
 /** With `?format`, an exporter of the host's own that takes every picture
- *  choice and writes what it was given, for the checks to read. */
+ *  choice and two inputs of its own, and writes what it was given, for the
+ *  checks to read. */
 const HOST_EXPORTER: Exporter = {
   id: 'host',
   label: 'Host notes',
@@ -65,8 +85,32 @@ const HOST_EXPORTER: Exporter = {
   type: 'application/json',
   options: ['background', 'colors', 'scale', 'marks'],
   maxPixels: 40_000_000,
+  inputs: [
+    {
+      type: 'choice',
+      id: 'detail',
+      label: 'Detail',
+      choices: [
+        { value: 'short', label: 'Short' },
+        { value: 'full', label: 'Full' },
+      ],
+      initial: 'full',
+    },
+    {
+      type: 'choice',
+      id: 'order',
+      label: 'Order',
+      choices: ['drawn', 'name', 'kind', 'size', 'place'].map(value => ({
+        value,
+        label: `By ${value}`,
+      })),
+      // Worked out from what is exported.
+      initial: context => (context.doc.nodes.length > 1 ? 'name' : 'drawn'),
+    },
+  ],
   create: (context: ExportContext) =>
     `${JSON.stringify({
+      inputs: context.inputs,
       background: context.background,
       colorMode: context.colorMode,
       scale: context.scale,
@@ -417,7 +461,8 @@ const HOOKS = {
  *  a theme with a style for a live state, and `?format` an exporter of the
  *  host's own beside PNG, `?shapes` a shape of the host's own, and
  *  `?nofind` the editor with Mod+F unbound, `?bar` with the selection
- *  bar and `?cards` with the hover card. */
+ *  bar, `?cards` with the hover card, and `?icons=sets` or `?icons=none`
+ *  with a host's own icon sets or none. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -462,6 +507,16 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('readonly'),
     []
   );
+  // `?icons=sets` adds a large set of the host's own to the built-in
+  // icons, and `?icons=none` gives the editor no icon set at all.
+  const icons = React.useMemo((): Pick<EditorProps, 'icons'> => {
+    const asked = new URLSearchParams(location.search).get('icons');
+    return asked === 'sets'
+      ? { icons: hostIcons() }
+      : asked === 'none'
+        ? { icons: null }
+        : {};
+  }, []);
   // `?nodouble` turns off placing by a double click, and `?doubletext`
   // makes it start a text element.
   const onDouble = React.useMemo((): EditorProps['placeOnDoubleClick'] => {
@@ -574,6 +629,7 @@ export function EditorPage(): React.JSX.Element {
         {...(hostShapes ? { shapes: HOST_SHAPES } : {})}
         readOnly={readOnly}
         placeOnDoubleClick={onDouble}
+        {...icons}
         {...floating}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}

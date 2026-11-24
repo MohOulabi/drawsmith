@@ -5,6 +5,26 @@
 
 import type { Id } from '@drawsmith/core';
 import { placesByPosition, policyAllows } from '@drawsmith/core/edit';
+import {
+  ariaKeys,
+  CONNECT_MANY_TOOL,
+  CONNECT_TOOL,
+  type ConnectionRefusal,
+  type ContextMenuRequest,
+  DEFAULT_LABELS,
+  type DoubleClickRequest,
+  type EditorSession,
+  formatKeys,
+  type Labels,
+  type NewNodeRequest,
+  type NodeSpec,
+  PAN_TOOL,
+  type PlaceOptions,
+  type PointerKind,
+  TEXT_TOOL,
+  type ToolName,
+  toolActionName,
+} from '@drawsmith/dom/edit';
 import { type MarkStore, useMarkOf } from '@drawsmith/react';
 import {
   useCallback,
@@ -13,22 +33,6 @@ import {
   useMemo,
   useSyncExternalStore,
 } from 'react';
-import { ariaKeys, formatKeys, toolActionName } from '../editor/keys';
-import { DEFAULT_LABELS, type Labels, type ToolName } from '../editor/labels';
-import {
-  CONNECT_MANY_TOOL,
-  CONNECT_TOOL,
-  type ConnectionRefusal,
-  type ContextMenuRequest,
-  type DoubleClickRequest,
-  type EditorSession,
-  type NewNodeRequest,
-  type NodeSpec,
-  PAN_TOOL,
-  type PlaceOptions,
-  type PointerKind,
-  TEXT_TOOL,
-} from '../editor/session';
 import {
   RootContext,
   type Shortcut,
@@ -110,7 +114,7 @@ export function useTool(): ToolValue {
   );
   const text = useStoreSelector(
     store,
-    s => policyAllows(s.policy, 'editText') && placesByPosition(s.doc),
+    s => policyAllows(s.policy, 'editText') && placesByPosition(s.doc, s),
     []
   );
   const setTool = useCallback(

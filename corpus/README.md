@@ -1,6 +1,6 @@
 # Test corpus
 
-The shared test input for Drawsmith: 113 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
+The shared test input for Drawsmith: 114 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
 
 Realism and variety matter more than count. The diagrams use real service names, real schemas and real protocols, and they cover the syntax that breaks importers: nested subgraphs, edges between subgraphs, fragments, every relation type, Arabic and mixed-direction text, very long labels, and the messy output models produce.
 
@@ -157,6 +157,7 @@ Every diagram was written for this corpus by the project's author and is MIT lic
 | mermaid/c4/shop-containers.mmd | c4 | `C4Container`: every container and system form, nested boundaries, named arguments, a link, tags and style calls | own | MIT | import |
 | mermaid/c4/login-dynamic.mmd | c4 | `C4Dynamic` in a chat reply with prose round it: every component form, `RelIndex`, a typo and an unclosed last relation | own | MIT | import |
 | mermaid/c4/bank-deployment.mmd | c4 | `C4Deployment`: nested deployment nodes with types and descriptions, `Node`, `Node_L` and `Node_R` | own | MIT | import |
+| mermaid/c4/ticket-components.mmd | c4 | `C4Component`: every component form in a container boundary, with the containers, person and system round it | own | MIT | import |
 | mermaid/journey/working-day.mmd | journey | a working day in two sections: tasks with scores from 1 to 5 and one or two actors each, and a title | own | MIT | import |
 | mermaid/journey/customer-onboarding.mmd | journey | opening a savings account in three sections, with scores from 1 to 5 and up to two actors on each task | own | MIT | import |
 | mermaid/journey/every-construct.mmd | journey | a team offsite: front matter title, tasks before the first section, tasks with no actors, three actors, a line break, an entity code, a comment and an `accTitle` line | own | MIT | import |

@@ -5,17 +5,20 @@ import type {
   Size,
   Sizes,
 } from '../../geometry/types';
+import { laidOutAs } from '../../model/layout-of';
 import { foldedInto, type MindRole, mindRoles } from '../../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  IconPlace,
   Id,
 } from '../../model/types';
+import type { DefaultLayout } from '../../parts/layouts';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { minSizeOf } from '../../shapes/registry';
-import type { ShapeDefinition } from '../../shapes/types';
+import type { ShapeBox, ShapeDefinition } from '../../shapes/types';
 import { roundPx } from '../../text/rules';
 import type { TextMeasurer } from '../../text/types';
 import { breakUnits } from '../../text/wrap';
@@ -26,6 +29,7 @@ import {
   glyphFor,
   ICON_STAND_IN,
   type IconSet,
+  iconsFor,
   type ReadGlyph,
 } from '../icons';
 import { visibility } from '../visibility';
@@ -43,8 +47,11 @@ import {
   fontMeasurer,
   isFontKey,
 } from './fonts';
+import { iconNotes } from './icon-notes';
 import type { MeasureNote } from './not-drawn';
 import { NOT_DRAWN, notDrawnNotes } from './not-drawn';
+import { shadowNotes } from './shadow-notes';
+import { shapeNotes } from './shape-notes';
 import {
   clampText,
   fontFor,
@@ -77,9 +84,32 @@ export interface NodeIcon {
   glyph: ReadGlyph;
   /** Side of the square the glyph is drawn in, in canvas units. */
   size: number;
-  /** Top of that square, from the top of the box. Across, the glyph
-   *  follows the label's alignment (centred unless the node says). */
+  /** For a node whose shape is `icon` and for an actor: the top of that
+   *  square, from the top of the box. Any other node's icon is one block
+   *  with its words, placed by the node's alignment (`iconBlock`). */
   y: number;
+  /** Room between the glyph and the words, 0 when there are none. */
+  gap: number;
+  /** Where the glyph stands by the words: above them, or before or after
+   *  them as they are read. */
+  place: IconPlace;
+}
+
+/**
+ * The size of an icon and a node's words as one block: the glyph above the
+ * words, or beside them, with its gap. Sizing fits the block in the node
+ * and the scene places it by the node's alignment, so both ask here.
+ * Without an icon the block is the words.
+ * @internal
+ */
+export function iconBlock(
+  icon: Pick<NodeIcon, 'size' | 'gap' | 'place'> | undefined,
+  words: Size
+): Size {
+  if (!icon) return words;
+  return icon.place === 'above'
+    ? { w: Math.max(icon.size, words.w), h: icon.size + icon.gap + words.h }
+    : { w: icon.size + icon.gap + words.w, h: Math.max(icon.size, words.h) };
 }
 
 /** A node's text, ready to draw. */
@@ -93,7 +123,9 @@ export interface NodeText {
   label: TextBlock;
   /** `«stereotype»`, drawn above the label or the title. */
   stereotype?: TextBlock;
-  /** Room kept above the label for an icon, from the top of the box. */
+  /** Room kept above the label, from the top of the box, for the glyph of
+   *  a node whose shape is `icon` and for an actor's head. 0 for any other
+   *  node, whose icon is part of its block of words. */
   iconRoom: number;
   /** The icon to draw, when the icon set gives one for the node's icon. */
   icon?: NodeIcon;
@@ -155,7 +187,8 @@ export interface Measured {
    *  names it as `id`, and a sentence naming the font and the elements;
    *  then one `font-face-missing` note for each weight and style of a
    *  family the measurer has no face for (see `TextMeasurer.missingFace`);
-   *  then one `not-drawn` note for each element that sets a field this
+   *  then one `icon-not-drawn` note for each icon name a visible node uses
+   *  that no icon set given draws; then one `not-drawn` note for each element that sets a field this
    *  release reads but does not draw (see `NOT_DRAWN`). Layout's notes have
    *  the same shape. */
   notes: MeasureNote[];
@@ -178,12 +211,16 @@ export interface MeasureOptions {
   measurer: TextMeasurer;
   /** Absent: the default theme. */
   theme?: Theme;
-  /** The icons that will be drawn. Absent: none, so every node is sized
-   *  and drawn as if it had no icon. */
+  /** The icons that will be drawn, after those the document carries
+   *  itself (`DiagramDoc.icons`). Absent: only the document's own, so a
+   *  node naming any other icon is sized and drawn as if it had none. */
   icons?: IconSet;
   /** The size of nodes whose drawing is the host's own; see
    *  `NodeSizer`. */
   nodeSize?: NodeSizer | undefined;
+  /** The layout of a document that names none; see
+   *  `DrawingOptions.defaultLayout`. Give every step the same. */
+  defaultLayout?: DefaultLayout | undefined;
 }
 
 /**
@@ -328,18 +365,32 @@ function fitLabel(
   lineHeight: number,
   pad: Insets,
   iconRoom: number,
+  icon: NodeIcon | undefined,
   stereotype: TextBlock | undefined,
   start: Size,
   free: { w: boolean; h: boolean },
   maxWidth: number,
   fewestLines: boolean
 ): Fitted {
-  const content = (w: number, h: number, blockH: number) =>
-    contentBox(def, node, w, h, pad, iconRoom, blockH);
+  /* An icon and the words are one block: the box is fitted to the block,
+     and the words wrap in what the glyph leaves them. */
+  const beside = icon && icon.place !== 'above' ? icon.size + icon.gap : 0;
+  const over = icon && icon.place === 'above' ? icon.size + icon.gap : 0;
+  const blockH = (words: number): number =>
+    iconBlock(icon, { w: 0, h: words }).h;
+  const content = (w: number, h: number, words: number): ShapeBox => {
+    const c = contentBox(def, node, w, h, pad, iconRoom, blockH(words));
+    return { x: c.x, y: c.y, w: c.w - beside, h: c.h - over };
+  };
   const lh = roundPx(font.size * lineHeight);
   const stH = stereotype?.h ?? 0;
   const grow = (t: TextBlock): Size => {
     const need = stack(stereotype, t);
+    if (icon) {
+      // The words' room is never narrower or shorter than the glyph needs.
+      if (icon.place === 'above') need.w = Math.max(need.w, icon.size);
+      else need.h = Math.max(need.h, icon.size);
+    }
     const fitFrom = (from: Size, sides: { w: boolean; h: boolean }): Size =>
       growToFit((w, h) => content(w, h, need.h), need, from, sides);
     if (!fitsOutline(def) || !free.w || !free.h) return fitFrom(start, free);
@@ -348,7 +399,7 @@ function fitLabel(
        block's top and bottom, taller and the box grows for nothing. Try
        heights from the least the block needs, widening each just enough,
        and keep the smallest box. */
-    const least = Math.max(start.h, need.h + pad.t + pad.b);
+    const least = Math.max(start.h, blockH(need.h) + pad.t + pad.b);
     let best = fitFrom(start, free);
     for (let k = 0; k <= 12; k++) {
       const h = Math.ceil(least * (1 + k * 0.125));
@@ -581,10 +632,14 @@ function measureNode(
   ctx: Ctx,
   node: DiagramNode
 ): { size: Size; text: NodeText } {
-  const glyph = glyphFor(ctx.icons, node.icon);
+  const named = glyphFor(ctx.icons, node.icon);
   const def = ctx.shapes.get(
-    node.shape === 'icon' && !glyph ? ICON_STAND_IN : node.shape
+    node.shape === 'icon' && !named ? ICON_STAND_IN : node.shape
   );
+  /* A shape that draws no icon leaves the node's unread; an actor's head
+     is the lifeline's own figure. */
+  const glyph =
+    def.icon === false && !drawsActorMark(node, def.name) ? undefined : named;
   const theme = ctx.theme.node;
   const own = node.style ?? {};
   const pad = nodePadding(def, own.padding, theme.padding);
@@ -618,18 +673,30 @@ function measureNode(
   let iconRoom = 0;
   if (actor) {
     iconRoom = seq.actorGap + seq.actorHeight + seq.actorGap;
-    if (glyph) icon = { glyph, size: seq.actorHeight, y: seq.actorGap };
+    if (glyph)
+      icon = {
+        glyph,
+        size: seq.actorHeight,
+        y: seq.actorGap,
+        gap: 0,
+        place: 'above',
+      };
   } else if (glyph) {
-    const gap = own.iconGap ?? theme.iconGap;
+    const place = own.iconPlace ?? 'above';
+    const worded = label !== '' || node.stereotype !== undefined;
+    const gap = worded ? (own.iconGap ?? theme.iconGap) : 0;
     let size = own.iconSize ?? theme.iconSize;
     if (own.iconSize === undefined && node.h !== undefined) {
-      /* A height the author fixed holds the glyph and one line of label:
-         the glyph shrinks to fit, down to a size that still reads. */
-      const line = label === '' ? 0 : roundPx(font.size * theme.lineHeight);
-      size = Math.max(12, Math.min(size, node.h - gap - 4 - pad.b - line));
+      /* A height the author fixed holds the glyph and, under it, one line
+         of label: the glyph shrinks to fit, down to a size that still
+         reads. */
+      const line =
+        worded && place === 'above'
+          ? gap + roundPx(font.size * theme.lineHeight)
+          : 0;
+      size = Math.max(12, Math.min(size, node.h - pad.t - pad.b - line));
     }
-    iconRoom = gap + size + 4;
-    icon = { glyph, size, y: gap };
+    icon = { glyph, size, y: 0, gap, place };
   }
   /* A note that names lifelines is stretched over them by layout, so it
      takes its fewest lines at a wider measure rather than a balanced box. */
@@ -641,8 +708,19 @@ function measureNode(
   };
   let size = start;
   let block: TextBlock;
-  if (label === '' && !stereotype) {
+  const empty = label === '' && !stereotype;
+  if (empty) {
     block = text(ctx, '', 1, font, theme.lineHeight);
+    // An icon alone is the block: the box grows to hold it.
+    if (icon && !actor) {
+      const need = { w: icon.size, h: icon.size };
+      size = growToFit(
+        (w, h) => contentBox(def, node, w, h, pad, 0, need.h),
+        need,
+        start,
+        free
+      );
+    }
   } else {
     const fitted = fitLabel(
       ctx,
@@ -653,6 +731,7 @@ function measureNode(
       theme.lineHeight,
       pad,
       iconRoom,
+      actor ? undefined : icon,
       stereotype,
       start,
       free,
@@ -669,23 +748,31 @@ function measureNode(
       h: Math.max(size.h, min.h, free.h ? def.size.h : 0),
     };
   }
-  const need = stack(stereotype, block);
-  const c = contentBox(def, node, size.w, size.h, pad, iconRoom, need.h);
-  if (!holds(c, need)) {
+  /* The words' room: the content box, less what the glyph takes beside or
+     above them. */
+  const part = actor ? undefined : icon;
+  const beside = part && part.place !== 'above' ? part.size + part.gap : 0;
+  const over = part && part.place === 'above' ? part.size + part.gap : 0;
+  const wordsRoom = (words: number): ShapeBox => {
+    const b = contentBox(
+      def,
+      node,
+      size.w,
+      size.h,
+      pad,
+      iconRoom,
+      iconBlock(part, { w: 0, h: words }).h
+    );
+    return { x: b.x, y: b.y, w: b.w - beside, h: b.h - over };
+  };
+  const need = empty ? { w: 0, h: 0 } : stack(stereotype, block);
+  const c = wordsRoom(need.h);
+  if (!empty && !holds(c, need)) {
     /* Nothing fits the size the author fixed: keep the most lines that
        fit, each as wide as a block of that many lines may be, and cut the
        last one with an ellipsis. */
     const stH = stereotype?.h ?? 0;
-    const room = (k: number): number =>
-      contentBox(
-        def,
-        node,
-        size.w,
-        size.h,
-        pad,
-        iconRoom,
-        stH + k * block.lineHeight
-      ).w;
+    const room = (k: number): number => wordsRoom(stH + k * block.lineHeight).w;
     let k = Math.min(
       block.lines.length,
       Math.max(1, Math.floor((c.h - stH + 0.01) / block.lineHeight))
@@ -715,9 +802,10 @@ function measureNode(
  * A text element: words on the canvas with no box, sized by them. With no
  * width of its own it is as wide as its words, wrapping at
  * `maxLabelWidth`; a width the author set is where its words wrap, never
- * narrower than its longest word. Its height always follows its lines, so
- * a height in the document is not read. With no words it keeps the
- * shape's size, so it can still be found and pressed.
+ * narrower than its longest word. It is as tall as its lines, or as tall as
+ * the height the author set when that is more, and its words are placed in
+ * that room by the node's alignment. With no words it keeps the shape's
+ * size, so it can still be found and pressed.
  */
 function measureTextNode(
   ctx: Ctx,
@@ -754,6 +842,7 @@ function measureTextNode(
         : Math.max(min.w, Math.ceil(words.w + across - 0.001));
   const h = Math.max(
     min.h,
+    node.h ?? 0,
     Math.ceil(Math.max(words.h, block.lineHeight) + pad.t + pad.b - 0.001)
   );
   const out: NodeText = {
@@ -837,7 +926,7 @@ function measureGlyphNode(
     placement: 'inside',
     label: block,
     iconRoom: y + size + (under > 0 ? gap : 0),
-    icon: { glyph, size, y },
+    icon: { glyph, size, y, gap: under > 0 ? gap : 0, place: 'above' },
   };
   if (stereotype) out.stereotype = stereotype;
   return { size: { w, h }, text: out };
@@ -1003,13 +1092,14 @@ function measureGroup(
  * Group titles: `Sizes.groupTitles` holds the room a frame's title takes at
  * its top; for a collapsed group it holds the size of the whole box.
  */
-export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
+export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
+  const doc = laidOutAs(given, options);
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx: Ctx = {
     shapes: options.shapes,
     measurer: remember(fontMeasurer(options.measurer, theme)),
     theme,
-    icons: options.icons,
+    icons: iconsFor(doc, options.icons),
     blocks: blocksFor(options.measurer, theme),
   };
   const vis = visibility(doc);
@@ -1089,7 +1179,21 @@ export function measure(doc: DiagramDoc, options: MeasureOptions): Measured {
     if (any) edgeLabels.push(sizes);
   }
   const report = fontReport(ctx.measurer, nodes, groups, edges);
-  report.notes.push(...notDrawnNotes(doc, NOT_DRAWN));
+  const shown = doc.nodes.filter(n => vis.nodes.has(n.id));
+  report.notes.push(
+    ...iconNotes(shown, ctx.icons),
+    ...shapeNotes(shown, ctx.shapes),
+    ...shadowNotes(
+      [
+        ...shown,
+        ...(doc.groups ?? []).filter(
+          g => vis.frames.has(g.id) || vis.collapsed.has(g.id)
+        ),
+      ],
+      ctx.theme
+    ),
+    ...notDrawnNotes(doc, NOT_DRAWN)
+  );
   return {
     sizes: { nodes: nodeSizes, groupTitles, edgeLabels },
     nodes,

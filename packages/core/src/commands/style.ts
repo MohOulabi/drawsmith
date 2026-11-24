@@ -8,6 +8,7 @@ import type {
   DiagramDoc,
   FontName,
   FontWeight,
+  IconPlace,
   Id,
   MessageType,
   Padding,
@@ -33,6 +34,11 @@ export interface StylePatch {
   strokeWidth?: number | null;
   /** Corner radius of nodes and frames. */
   radius?: number | null;
+  /** How opaque the element is drawn, from 0 to 1. */
+  opacity?: number | null;
+  /** The shadow under nodes and frames, by the name the theme gives it.
+   *  Edges take none. */
+  shadow?: string | null;
   /** Label inset of nodes. */
   padding?: number | Padding | null;
   /** Label font. */
@@ -47,6 +53,12 @@ export interface StylePatch {
   shape?: ShapeName;
   /** Node icon. */
   icon?: string | null;
+  /** Colour of a node's icon. Null: the node's colour. */
+  iconColor?: Color | null;
+  /** Side of a node's icon. Null: the theme's. */
+  iconSize?: number | null;
+  /** Where a node's icon stands by its label. Null: above it. */
+  iconPlace?: IconPlace | null;
   /** Flow edge routing. */
   routing?: Routing | null;
   /** Edge marker at the `from` end. */
@@ -80,19 +92,20 @@ const SHARED = [
   'color',
   'textColor',
   'strokeWidth',
+  'opacity',
   'font',
   'fontSize',
   'fontWeight',
 ] as const;
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'padding'],
-  group: [...SHARED, 'fill', 'radius'],
+  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding'],
+  group: [...SHARED, 'fill', 'radius', 'shadow'],
   edge: SHARED,
 } as const;
 
-/** Where a node's label sits: set by `styleSelection`, not part of the
- *  look `elementStyle` copies. */
-const PLACE = ['align', 'valign'];
+/** Where a node's label sits and how its icon is drawn: set by
+ *  `styleSelection`, not part of the look `elementStyle` copies. */
+const PLACE = ['align', 'valign', 'iconColor', 'iconSize', 'iconPlace'];
 
 type Fields = Record<string, unknown>;
 

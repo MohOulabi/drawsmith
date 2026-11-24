@@ -10,7 +10,7 @@ export function DescribeDoc() {
   return (
     <div>
       <StaticDiagram doc={doc} title='Checkout' />
-      <h3 className='example-subhead'>{description.summary}</h3>
+      <p className='example-subhead'>{description.summary}</p>
       <ol className='example-list'>
         {description.lines.map(line => (
           <li key={line}>{line}</li>

@@ -38,6 +38,7 @@ describe('requirement diagrams', () => {
     expect(r.type).toBe('requirement');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'requirement' },
       kind: 'free',
       nodes: [
         {

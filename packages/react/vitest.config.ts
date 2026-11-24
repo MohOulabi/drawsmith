@@ -15,6 +15,13 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      /* The built-in icons, from source as well: only tests read them. */
+      {
+        find: '@drawsmith/icons/all',
+        replacement: fileURLToPath(
+          new URL('../icons/src/all.ts', import.meta.url)
+        ),
+      },
       {
         find: /^@drawsmith\/core\/text\/faces\/(.*)$/,
         replacement: core('text/faces/$1.ts'),
@@ -57,6 +64,19 @@ export default defineConfig({
         replacement: core('schema/index.ts'),
       },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
+      /* The framework-free package, from source as well. */
+      {
+        find: '@drawsmith/dom/edit',
+        replacement: fileURLToPath(
+          new URL('../dom/src/edit.ts', import.meta.url)
+        ),
+      },
+      {
+        find: /^@drawsmith\/dom$/,
+        replacement: fileURLToPath(
+          new URL('../dom/src/index.ts', import.meta.url)
+        ),
+      },
       // The viewer loads the content entry by the package's name.
       {
         find: /^@drawsmith\/react\/content$/,

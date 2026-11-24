@@ -7,6 +7,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { MERMAID_WRITE_TYPES, toMermaid } from '@drawsmith/core/mermaid/write';
 import {
   createKeymap,
   DEFAULT_BINDINGS,
@@ -24,10 +26,13 @@ import {
   choicesFor,
   DEFAULT_EXPORT_CHOICES,
   defaultExporters,
+  EXPORT_MERMAID_TYPES,
   type ExportChoices,
   type ExportContext,
+  type Exporter,
   type ExportResult,
   fitsLimits,
+  inputsFor,
   largestFittingScale,
   mermaidLosses,
   pictureSize,
@@ -197,6 +202,91 @@ describe("the export dialog's choices", () => {
   });
 });
 
+describe("an exporter's own inputs", () => {
+  const context: Omit<ExportContext, 'inputs'> = {
+    doc: { version: 1, nodes: [{ id: 'a' }], edges: [] },
+    session: null,
+    scene: null,
+    colorMode: 'light',
+    background: true,
+    scale: 1,
+  };
+  const exporter: Pick<Exporter, 'inputs'> = {
+    inputs: [
+      {
+        type: 'choice',
+        id: 'detail',
+        label: 'Detail',
+        choices: [
+          { value: 'short', label: 'Short' },
+          { value: 'full', label: 'Full' },
+        ],
+        initial: 'full',
+      },
+      {
+        type: 'choice',
+        id: 'order',
+        label: 'Order',
+        choices: [
+          { value: 'drawn', label: 'As drawn' },
+          { value: 'named', label: 'By name' },
+        ],
+      },
+      {
+        type: 'choice',
+        id: 'size',
+        label: 'Size',
+        choices: [
+          { value: 'one', label: 'One' },
+          { value: 'many', label: 'Many' },
+        ],
+        // Worked out from what is exported and the inputs before it.
+        initial: async c =>
+          c.doc.nodes.length > 1 || c.inputs.detail === 'short'
+            ? 'many'
+            : 'one',
+      },
+    ],
+  };
+
+  it('start at their initial value, or their first choice', async () => {
+    expect(await inputsFor(exporter, context)).toEqual({
+      detail: 'full',
+      order: 'drawn',
+      size: 'one',
+    });
+    expect(await inputsFor({}, context)).toEqual({});
+    expect(await inputsFor(undefined, context)).toEqual({});
+  });
+
+  it('keep what was chosen while it is still one of the choices', async () => {
+    expect(
+      await inputsFor(exporter, context, { detail: 'short', order: 'named' })
+    ).toEqual({ detail: 'short', order: 'named', size: 'many' });
+    expect(
+      await inputsFor(exporter, context, { detail: 'gone', size: 3 })
+    ).toEqual({ detail: 'full', order: 'drawn', size: 'one' });
+  });
+
+  it('pass over an initial value that is not offered, and a kind not known', async () => {
+    const odd = {
+      inputs: [
+        { ...exporter.inputs?.[0], initial: 'neither' },
+        { type: 'number', id: 'margin', label: 'Margin' },
+      ],
+    } as unknown as Pick<Exporter, 'inputs'>;
+    expect(await inputsFor(odd, context)).toEqual({ detail: 'short' });
+  });
+
+  it('are declared by no built-in exporter but Mermaid', async () => {
+    expect(
+      defaultExporters(EDITOR_LABELS)
+        .filter(e => e.inputs?.length)
+        .map(e => e.id)
+    ).toEqual(['mermaid']);
+  });
+});
+
 /** A warning of Mermaid's writer, as the dialog takes them. */
 type WriteWarning = Parameters<typeof mermaidLosses>[0][number];
 /** What a host shape loses, as the writer says it. */
@@ -235,6 +325,7 @@ describe("the export dialog's Mermaid", () => {
     background: true,
     scale: 1,
     shapes,
+    inputs: {},
   };
   const names: Record<string, string> = {
     'custom:step': 'Step',
@@ -266,6 +357,78 @@ describe("the export dialog's Mermaid", () => {
       `تُرسم ${(3).toLocaleString('ar')} عقد أشكالًا بسيطة: Step على هيئة Rounded rectangle.`,
       'لا تُحفظ إعدادات عقدتين.',
     ]);
+  });
+
+  it('offers every type the writer has, by name in both languages, starting at the one it would choose', async () => {
+    expect([...EXPORT_MERMAID_TYPES]).toEqual([...MERMAID_WRITE_TYPES]);
+    for (const words of [EDITOR_LABELS, EDITOR_LABELS_AR]) {
+      const mermaid = defaultExporters(words).find(e => e.id === 'mermaid');
+      const input = mermaid?.inputs?.[0];
+      expect(mermaid?.inputs).toHaveLength(1);
+      expect(input).toMatchObject({
+        type: 'choice',
+        id: 'type',
+        label: words.mermaidType,
+      });
+      expect(input?.choices).toEqual(
+        MERMAID_WRITE_TYPES.map(value => ({
+          value,
+          label: words.mermaidTypes[value],
+        }))
+      );
+      expect(new Set(input?.choices.map(c => c.label)).size).toBe(12);
+    }
+    const mermaid = defaultExporters(EDITOR_LABELS).find(
+      e => e.id === 'mermaid'
+    );
+    const { inputs: _, ...plain } = context;
+    expect(await inputsFor(mermaid, plain)).toEqual({ type: 'flowchart' });
+    const journey = fromMermaid('journey\n  section S\n    a: 3');
+    if (journey.status !== 'ok') throw new Error(journey.status);
+    expect(await inputsFor(mermaid, { ...plain, doc: journey.doc })).toEqual({
+      type: 'journey',
+    });
+    // What was chosen before stays chosen.
+    expect(
+      await inputsFor(
+        mermaid,
+        { ...plain, doc: journey.doc },
+        { type: 'state' }
+      )
+    ).toEqual({ type: 'state' });
+  });
+
+  it('writes the type chosen, and the text and what is lost follow it', async () => {
+    const mermaid = defaultExporters(EDITOR_LABELS).find(
+      e => e.id === 'mermaid'
+    );
+    const journey = fromMermaid('journey\n  section S\n    a: 3');
+    if (journey.status !== 'ok') throw new Error(journey.status);
+    const make = async (type?: string) =>
+      (await mermaid?.create({
+        ...context,
+        doc: journey.doc,
+        inputs: type === undefined ? {} : { type },
+      })) as ExportResult;
+    const own = toMermaid(journey.doc);
+    // The type it would choose, and no type, give what the writer gives
+    // unasked.
+    for (const type of ['journey', undefined, 'not-a-type'])
+      expect(await make(type)).toEqual({
+        content: own.text,
+        warnings: own.warnings.map(w => w.message),
+      });
+    for (const type of MERMAID_WRITE_TYPES) {
+      if (type === 'journey') continue;
+      const asked = toMermaid(journey.doc, { type });
+      expect(await make(type)).toEqual({
+        content: asked.text,
+        warnings: asked.warnings.map(w => w.message),
+      });
+    }
+    expect((await make('sequence')).content).toMatch(/^sequenceDiagram\n/);
+    // Nothing is written to the document.
+    expect(journey.doc.notation).toEqual({ name: 'mermaid', type: 'journey' });
   });
 
   it('gathers many shapes into one line per kind of loss, naming them while they are few', async () => {

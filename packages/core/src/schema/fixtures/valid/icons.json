@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "network",
+  "nodes": [
+    { "id": "shop", "label": "Shop", "shape": "icon", "icon": "doc:mark" },
+    {
+      "id": "api",
+      "label": "API",
+      "icon": "doc:ring",
+      "style": { "iconPlace": "before", "iconSize": 20 }
+    },
+    { "id": "db", "label": "Orders", "icon": "database" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "shop", "to": "api" },
+    { "id": "e2", "from": "api", "to": "db" }
+  ],
+  "icons": [
+    {
+      "id": "mark",
+      "viewBox": [0, 0, 24, 24],
+      "paths": [
+        { "d": "M2 2h20v20H2z", "paint": "fill", "color": "#e11d48" },
+        {
+          "d": "M7 7h10v10H7zM9 9v6h6V9z",
+          "paint": "fill",
+          "fillRule": "evenodd",
+          "color": "#fff"
+        }
+      ],
+      "colors": "keep"
+    },
+    {
+      "id": "ring",
+      "viewBox": [0, 0, 32, 32],
+      "paths": [
+        {
+          "d": "M16 4a12 12 0 1 0 .1 0z",
+          "paint": "stroke",
+          "strokeWidth": 2.5
+        }
+      ]
+    }
+  ]
+}

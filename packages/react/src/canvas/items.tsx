@@ -1,7 +1,7 @@
 // The items of a large scene, as the canvas draws them while editing. A
 // scene above the viewer's culling threshold keeps in the page only what
 // lies within half a view of the view, as the viewer does, plus what is
-// selected; and an item the session moved by a transform (see `itemShift`)
+// selected; and an item the session moved by a transform (its `getItemShift`)
 // is drawn as it was built with the transform on its own group, so a drag
 // of hundreds of nodes changes one attribute on each instead of building
 // and writing every path again. Smaller scenes are drawn by `SceneItems`,
@@ -10,14 +10,23 @@
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import { contains, grow } from '@drawsmith/core/edit';
 import {
+  collectShadows,
   fmt,
+  itemAttributes,
   type Scene,
   type SceneElement,
   type SceneItem,
 } from '@drawsmith/core/svg';
-import { MarkContext, SceneNode, useMarkOf } from '@drawsmith/react';
-import { memo, type ReactElement, useContext } from 'react';
-import { itemShift } from '../editor/session/picture';
+import type { ItemShift } from '@drawsmith/dom/edit';
+import {
+  groupProps,
+  idSafe,
+  MarkContext,
+  SceneNode,
+  ShadowDefs,
+  useMarkOf,
+} from '@drawsmith/react';
+import { memo, type ReactElement, useContext, useId } from 'react';
 
 /** The part of the canvas drawn, in canvas units; null for everything. */
 export type DrawnArea = Rect | null;
@@ -100,23 +109,39 @@ const Elements = memo(function Elements(props: {
 });
 
 interface ItemProps {
-  part: string;
-  kind: string;
+  part: SceneItem['part'];
+  kind: SceneItem['kind'];
   id: Id | undefined;
+  opacity: number | undefined;
+  /** The name of the item's shadow and the id of the filter that draws
+   *  it, as two strings: a record would be new on every build. */
+  shadow: string | undefined;
+  filter: string | undefined;
   elements: SceneElement[];
   x: number;
   y: number;
 }
 
-/** One item, as the viewer draws it, with an optional move. */
+/** One item, as the viewer draws it, with an optional move. It is given
+ *  an item's fields one by one, so one whose fields are the same is not
+ *  drawn again, and never its link: an editor does not follow one. */
 const Item = memo(function Item(props: ItemProps): ReactElement {
-  const { part, kind, id, elements, x, y } = props;
+  const { part, kind, id, opacity, shadow, filter, elements, x, y } = props;
   const mark = useMarkOf(useContext(MarkContext), id);
   return (
     <g
-      className={`drawsmith-${part}`}
-      data-drawsmith-kind={kind}
-      data-drawsmith-id={id}
+      {...groupProps(
+        itemAttributes(
+          {
+            part,
+            kind,
+            id,
+            opacity,
+            shadow: shadow === undefined ? undefined : { name: shadow },
+          },
+          filter
+        )
+      )}
       data-drawsmith-mark={mark}
       transform={
         x !== 0 || y !== 0 ? `translate(${fmt(x)} ${fmt(y)})` : undefined
@@ -136,15 +161,23 @@ export interface CanvasItemsProps {
   /** The item to draw in place of each, as `SceneItems` takes it; given
    *  the item as built, before any move. */
   swap?: ((item: SceneItem) => SceneItem) | undefined;
+  /** The session's `getItemShift`: how far it moved an item by a
+   *  transform. Asked of the session that made the scene and never of a
+   *  module, so a second copy of the session's code on a page cannot draw
+   *  a moved item where it was. */
+  shift: (item: SceneItem) => ItemShift | undefined;
 }
 
 /** The items of a large scene, in paint order. */
 export function CanvasItems(props: CanvasItemsProps): ReactElement {
-  const { scene, only, swap } = props;
+  const { scene, only, swap, shift } = props;
   const out: ReactElement[] = [];
+  /* Asked for each item as it is written, after its move and swap, so
+     every filter an item names is one written here. */
+  const shadows = collectShadows(idSafe(`drawsmith${useId()}`));
   scene.items.forEach((item, index) => {
     if (only && item.id !== undefined && !only.has(item.id)) return;
-    const s = itemShift(item);
+    const s = shift(item);
     const built = s?.base ?? item;
     const shown = swap ? swap(built) : built;
     out.push(
@@ -157,11 +190,19 @@ export function CanvasItems(props: CanvasItemsProps): ReactElement {
         part={shown.part}
         kind={shown.kind}
         id={shown.id}
+        opacity={shown.opacity}
+        shadow={shown.shadow?.name}
+        filter={shadows.of(shown.shadow)}
         elements={shown.elements}
         x={s?.x ?? 0}
         y={s?.y ?? 0}
       />
     );
   });
-  return <>{out}</>;
+  return (
+    <>
+      <ShadowDefs filters={shadows.filters} />
+      {out}
+    </>
+  );
 }

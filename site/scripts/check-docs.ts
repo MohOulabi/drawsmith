@@ -262,6 +262,7 @@ export const PACKAGE_FOLDERS: Record<string, string | null> = {
   react: '@drawsmith/react',
   'react-edit': '@drawsmith/react/edit',
   editor: null,
+  dom: '@drawsmith/dom',
   export: '@drawsmith/export',
   markdown: '@drawsmith/markdown',
   cli: '@drawsmith/cli',

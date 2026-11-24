@@ -19,7 +19,8 @@ import type {
 /** True when each type can stand for the other. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-/** The context a dialog gives is the one a PNG exporter reads. */
+/** The context a dialog gives is the one a PNG exporter reads, the values
+ *  of an exporter's own inputs included. */
 export const CONTEXTS_MATCH: Same<ExportContext, BrowserExportContext> = true;
 
 /** The choices a dialog offers are the ones a PNG exporter names. */

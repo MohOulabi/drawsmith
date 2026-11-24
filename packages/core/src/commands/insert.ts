@@ -7,11 +7,13 @@ import type {
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  DocIcon,
   Id,
   Point,
 } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
+import { copiedIcons, pastedIcons } from './icons';
 import { lookup, targets, withDescendants } from './model';
 import type {
   Command,
@@ -28,6 +30,10 @@ export interface Elements {
   edges: readonly DiagramEdge[];
   /** Groups, in their order. */
   groups: readonly DiagramGroup[];
+  /** The icons of the document they were copied from that the nodes draw
+   *  (`DiagramDoc.icons`), so the copies draw them in another document.
+   *  Absent: none. */
+  icons?: readonly DocIcon[];
 }
 
 /**
@@ -45,12 +51,15 @@ export function collectElements(doc: DiagramDoc, ids: readonly Id[]): Elements {
         grew = true;
       }
   }
+  const nodes = doc.nodes.filter(n => chosen.has(n.id));
+  const icons = copiedIcons(doc, nodes);
   return {
-    nodes: doc.nodes.filter(n => chosen.has(n.id)),
+    nodes,
     groups: (doc.groups ?? []).filter(g => chosen.has(g.id)),
     edges: doc.edges.filter(
       e => chosen.has(e.id) || (chosen.has(e.from) && chosen.has(e.to))
     ),
+    ...(icons.length > 0 ? { icons } : {}),
   };
 }
 
@@ -83,7 +92,8 @@ function shift<T extends Shifted>(el: T, by: Point): T {
  * References among the copies follow them. A reference to something not
  * copied is kept when the document has it, so a member pasted alone lands in
  * its group and an edge copied alone runs between the same nodes again;
- * otherwise it is dropped, and so is an edge that loses an end.
+ * otherwise it is dropped, and so is an edge that loses an end. The
+ * document icons the copies draw are added where the document lacks them.
  */
 export const paste: Command<PasteArgs> = (ctx, args) => {
   const { nodes, edges, groups } = args.elements;
@@ -118,7 +128,9 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const found = lookup(ctx.doc, id);
     return found && kinds.includes(found.kind) ? id : undefined;
   };
-  const ops: Op[] = [];
+  // The glyphs the pasted nodes draw come with them.
+  const icons = pastedIcons(ctx.doc, args.elements.icons ?? []);
+  const ops: Op[] = [...icons.ops];
   const later: Op[] = [];
   const added = new Set<Id>();
   // Parents before the groups nested in them.
@@ -145,6 +157,8 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const inGroup = ref(n.group, ['group']);
     if (inGroup === undefined) delete node.group;
     else node.group = inGroup;
+    const icon = icons.rename(n.icon);
+    if (icon !== undefined) node.icon = icon;
     // `lifeline` pins activation bars, marks and notes; `lifelineTo` is a
     // note's second lifeline. Both follow the copy, or keep naming a
     // lifeline already in the document, or are left out.
@@ -255,7 +269,12 @@ export const insertTemplate: Command<InsertTemplateArgs> = (
     offset = { x: to.x - own.x, y: to.y - own.y };
   }
   return paste(ctx, {
-    elements: { nodes: t.nodes, edges: t.edges, groups: t.groups ?? [] },
+    elements: {
+      nodes: t.nodes,
+      edges: t.edges,
+      groups: t.groups ?? [],
+      ...(t.icons ? { icons: t.icons } : {}),
+    },
     offset,
   });
 };

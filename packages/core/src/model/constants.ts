@@ -130,6 +130,10 @@ export const ALIGNS = ['left', 'center', 'right'] as const;
 /** Vertical alignment of a node's content inside its box. */
 export const VALIGNS = ['top', 'middle', 'bottom'] as const;
 
+/** Where a node's icon stands by its label: above it, or before or after
+ *  it as the label is read. */
+export const ICON_PLACES = ['above', 'before', 'after'] as const;
+
 /** A side of a node's box, used to pin an edge end. */
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
@@ -201,6 +205,20 @@ export const LIMITS = {
   linkLength: 2_048,
   /** Longest port name. */
   portNameLength: 64,
+  /** Longest name of a shadow (`style.shadow`). */
+  shadowNameLength: 32,
+  /** Longest word of a `notation` (its name, type or variant). */
+  notationLength: 64,
   /** Deepest nesting of objects and arrays inside a `meta` value. */
   metaDepth: 32,
+  /** Most icons one document carries (`DiagramDoc.icons`). */
+  docIcons: 256,
+  /** Most paths in one icon the document carries. */
+  iconPaths: 64,
+  /** Longest path data of one such path, in characters. */
+  iconPathLength: 32_768,
 } as const;
+
+/** What a node's `icon` starts with when it names an icon the document
+ *  carries: `doc:<id>` draws the entry of `DiagramDoc.icons` with that id. */
+export const DOC_ICON_PREFIX = 'doc:';

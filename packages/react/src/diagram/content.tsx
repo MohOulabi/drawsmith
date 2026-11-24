@@ -20,6 +20,8 @@ import type {
   Id,
 } from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
+import { settleShadows } from '@drawsmith/core/svg';
+import type { MarkStore } from '@drawsmith/dom';
 import {
   memo,
   type ReactElement,
@@ -31,7 +33,6 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
-import type { MarkStore } from './marks';
 
 /** What is drawn under a host's content: `shape` (the default), the
  *  element's own shape without its label (for an edge label, its backing
@@ -43,6 +44,7 @@ export type ContentUnder = 'shape' | 'nothing' | 'all';
 /** Content with a choice of what is drawn under it; a renderer may return
  *  this or the content alone. */
 export interface HostContent {
+  /** What to draw: any React content, laid out in the element's box. */
   content: ReactNode;
   /** Default `shape`. */
   under?: ContentUnder;
@@ -53,6 +55,7 @@ export interface ContentState {
   /** The element's box (a node's, or an edge label's), in canvas units: the
    *  content is laid out in a box of this size. */
   width: number;
+  /** The box's height, in canvas units, as `width` is its width. */
   height: number;
   /** Selected in an editor; always false in a viewer. */
   selected: boolean;
@@ -237,7 +240,7 @@ function boxesOf(g: Geometry): Map<string, Box> {
  *  it with: the bounds of its points. */
 function titleBox(item: SceneItem): Box | undefined {
   // An item moved by a transform as it is drawn (see the session's
-  // `itemShift`) holds the item as built inside one group.
+  // `getItemShift`) holds the item as built inside one group.
   let els = item.elements;
   let dx = 0;
   let dy = 0;
@@ -595,9 +598,36 @@ export function stripItem(item: SceneItem, under: ContentUnder): SceneItem {
                 !(el.type === 'g' && el.className === 'drawsmith-icon')
             );
     out = { ...item, elements };
+    if (out.shadow) out = fitShadow(out, under);
     made.set(under, out);
   }
   return out;
+}
+
+/**
+ * `item`, which has lost elements, with its shadow fitted to what is
+ * left. An outline that shows nothing casts nothing, so the host's own
+ * card takes the shadow's place. Otherwise the filter keeps the larger
+ * room of the one the item was built with and the one what is left asks
+ * for, since a smaller box needs more of itself to hold the same shadow,
+ * and an item left with nothing to cast from loses its shadow: a filter
+ * on such a group draws nothing at all.
+ */
+function fitShadow(item: SceneItem, under: ContentUnder): SceneItem {
+  const { shadow, ...bare } = item;
+  const left = under === 'nothing' ? undefined : settleShadows([item])[0];
+  const room = left?.shadow?.room;
+  if (!shadow?.room || !room) return bare;
+  return {
+    ...item,
+    shadow: {
+      ...shadow,
+      room: [
+        Math.max(shadow.room[0], room[0]),
+        Math.max(shadow.room[1], room[1]),
+      ],
+    },
+  };
 }
 
 const STRIPPED_LABELS = new WeakMap<SceneItem, Map<string, SceneItem>>();

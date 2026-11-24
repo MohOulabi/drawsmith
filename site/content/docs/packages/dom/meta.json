@@ -1,0 +1,13 @@
+{
+  "title": "@drawsmith/dom",
+  "pages": [
+    "index",
+    "---Guides---",
+    "session",
+    "keys-and-words",
+    "---Reference---",
+    "reference",
+    "---Examples---",
+    "examples"
+  ]
+}

@@ -87,6 +87,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/bring-forward.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/bring-front.tsx",
           "type": "registry:component"
         },
@@ -276,6 +280,10 @@
         },
         {
           "path": "src/components/icons/send-back.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/send-backward.tsx",
           "type": "registry:component"
         },
         {
@@ -893,6 +901,7 @@
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
+        "@lineweight/icon-picker",
         "@lineweight/icons",
         "@lineweight/popover",
         "@lineweight/toolbar",
@@ -1023,10 +1032,35 @@
       ]
     },
     {
+      "name": "icon-picker",
+      "type": "registry:component",
+      "title": "Icon picker",
+      "description": "Chooses a node's icon: a search field, the icon sets apart as choices, a grid of the icons drawn from their glyphs that stays quick with thousands, and an icon of one's own from SVG code, an SVG file or a name, kept in the document.",
+      "dependencies": [
+        "@drawsmith/core",
+        "@drawsmith/icons",
+        "@drawsmith/react",
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "src/components/editor/icon-picker.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ]
+    },
+    {
       "name": "inspector",
       "type": "registry:component",
       "title": "Inspector",
-      "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, place and size, colour, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
+      "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, place and size, colour, opacity and shadow, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
       "files": [
         {
@@ -1065,8 +1099,10 @@
         "@lineweight/dropdown-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
+        "@lineweight/icon-picker",
         "@lineweight/icons",
         "@lineweight/popover",
+        "@lineweight/slider",
         "@lineweight/swatch-picker",
         "@lineweight/toggle",
         "@lineweight/toggle-group",
@@ -1137,7 +1173,7 @@
       "name": "export-dialog",
       "type": "registry:component",
       "title": "Export dialog",
-      "description": "JSON, Mermaid and SVG, and any format a host adds, of the whole diagram or the selection; for a picture the background, the colours, the size and the live states, with a preview of the file and its size; to download or copy.",
+      "description": "JSON, Mermaid and SVG, and any format a host adds, of the whole diagram or the selection; for a picture the background, the colours, the size and the live states, for Mermaid the diagram type, and any inputs a host's exporter declares, with a preview of the file and its size; to download or copy.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
@@ -1154,6 +1190,7 @@
         "@lineweight/input",
         "@lineweight/label",
         "@lineweight/radio-group",
+        "@lineweight/select",
         "@lineweight/utils"
       ]
     },
@@ -1229,7 +1266,8 @@
       "name": "whole-editor",
       "type": "registry:block",
       "title": "Whole editor",
-      "description": "The complete editor in one block: the shell with the element list and history, the inspector and the minimap in place, every region still the host's to replace or leave out.",
+      "description": "The complete editor in one block: the shell with the element list and history, the inspector and the minimap in place, every region still the host's to replace or leave out, and the built-in icons to draw and pick from.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/icons"],
       "files": [
         {
           "path": "src/components/editor/editor.tsx",

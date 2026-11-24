@@ -28,6 +28,7 @@ function usedFields(doc: Obj, out: Set<string>): void {
     if (Array.isArray(v)) for (const x of v) if (isObj(x)) fn(x);
   };
   note('DiagramDoc', doc);
+  note('Notation', doc.notation);
   each(doc.nodes, n => {
     note('DiagramNode', n);
     note('NodeStyle', n.style);
@@ -43,6 +44,10 @@ function usedFields(doc: Obj, out: Set<string>): void {
   each(doc.groups, g => {
     note('DiagramGroup', g);
     note('GroupStyle', g.style);
+  });
+  each(doc.icons, icon => {
+    note('DocIcon', icon);
+    each(icon.paths, p => note('IconPath', p));
   });
 }
 

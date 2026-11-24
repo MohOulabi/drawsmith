@@ -104,7 +104,16 @@ function read(
       return {
         status: 'ok',
         type: parsed.type,
-        doc: toDoc(parsed, own, streaming),
+        // Where the document came from, said here once for every type, so
+        // a writer can give the text back in the type it was read as.
+        doc: {
+          ...toDoc(parsed, own, streaming),
+          notation: {
+            name: 'mermaid',
+            type: parsed.type,
+            ...(parsed.type === 'c4' ? { variant: parsed.keyword } : {}),
+          },
+        },
         warnings: mergeWarnings(parsed.warnings, own),
         tree: parsed,
       };

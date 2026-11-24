@@ -42,6 +42,12 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/text', replacement: core('text/index.ts') },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
+      {
+        find: '@drawsmith/icons/all',
+        replacement: fileURLToPath(
+          new URL('../icons/src/all.ts', import.meta.url)
+        ),
+      },
     ],
   },
 });

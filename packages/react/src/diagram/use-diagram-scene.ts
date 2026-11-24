@@ -9,7 +9,12 @@ import {
   type DiagramResult,
   drawDiagram,
 } from './draw';
-import { inputFingerprint, inputKey, themeKey } from './input-key';
+import {
+  defaultLayoutKey,
+  inputFingerprint,
+  inputKey,
+  themeKey,
+} from './input-key';
 
 /**
  * Options for `useDiagramScene`: what to draw, and how (see
@@ -217,6 +222,7 @@ const DRAWING_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  defaultLayout: true,
   transformScene: true,
   nodeSize: true,
   stackLeaves: true,
@@ -279,6 +285,8 @@ export function useDiagramScene(
     transformScene,
     stackLeaves,
   } = options;
+  // By what it says, so a host may write it in place on every render.
+  const defaultKey = defaultLayoutKey(options.defaultLayout);
   const fontSetId = fontSet?.id;
   const baseKey = useMemo(
     () =>
@@ -288,6 +296,7 @@ export function useDiagramScene(
       objectKey('x', transformScene) +
       (theme ? `t${themeKey(theme)}:` : '') +
       (stackLeaves !== undefined ? `s${stackLeaves}:` : '') +
+      (defaultKey ? `d${defaultKey}:` : '') +
       (fontSetId ? `f${fontSetId}:` : '') +
       inputKey(source, doc),
     [
@@ -300,6 +309,7 @@ export function useDiagramScene(
       fontSetId,
       transformScene,
       stackLeaves,
+      defaultKey,
     ]
   );
   // A prepared drawing of this very input is the first state, here and on
@@ -308,7 +318,15 @@ export function useDiagramScene(
     const p = options.prepared;
     if (
       !p ||
-      p.key !== inputFingerprint(source, doc, theme, stackLeaves, fontSet)
+      p.key !==
+        inputFingerprint(
+          source,
+          doc,
+          theme,
+          stackLeaves,
+          fontSet,
+          options.defaultLayout
+        )
     )
       return LOADING;
     const { key: _, colorsCss: __, themeCss: ___, ...result } = p;

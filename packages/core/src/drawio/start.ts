@@ -142,7 +142,7 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
   }));
   const empty = (page: DrawioPage): DrawioImported => ({
     status: 'ok',
-    doc: { version: 1, nodes: [], edges: [] },
+    doc: { version: 1, notation: { name: 'drawio' }, nodes: [], edges: [] },
     warnings: w.done(),
     page,
     pages,

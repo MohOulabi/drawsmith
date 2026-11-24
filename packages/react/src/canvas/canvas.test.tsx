@@ -65,6 +65,33 @@ describe('Canvas', () => {
     ).toBe(8);
   });
 
+  it('draws a linked node with nothing to follow', async () => {
+    const store = createDiagramStore({
+      doc: {
+        ...DOC,
+        nodes: [
+          { id: 'a', label: 'Start', x: 0, y: 0, link: 'https://example.com' },
+          { id: 'b', label: 'End', x: 240, y: 0 },
+        ],
+      },
+    });
+    const ref = createRef<CanvasHandle>();
+    const { container } = render(<Canvas store={store} ref={ref} />);
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
+    );
+    const scene = ref.current?.getSession()?.getScene();
+    expect(scene?.items.find(i => i.id === 'a')?.href).toBe(
+      'https://example.com'
+    );
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('[data-drawsmith-id="a"] text')).not.toBe(
+      null
+    );
+  });
+
   it('takes its store from the EditorRoot it is inside', async () => {
     const ref = createRef<CanvasHandle>();
     const { container, getByText } = render(

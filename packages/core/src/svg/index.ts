@@ -24,12 +24,16 @@ export {
   type EdgeTheme,
   embeddedCss,
   type FrameTheme,
+  fontSetTheme,
   type MarkPiece,
   type MarkStyle,
   markCss,
   type NodeTheme,
   type SequenceTheme,
+  type Shadow,
   scopedThemeCss,
+  shadowLooks,
+  shadowVariables,
   type TextRole,
   type Theme,
   type ThemeColors,
@@ -48,6 +52,7 @@ export type {
 export { fmt, round2 } from './format';
 export {
   combineIcons,
+  docIconSet,
   drawsIcon,
   type IconGlyph,
   type IconPath,
@@ -69,17 +74,27 @@ export {
 } from './measure/measure';
 export type { MeasureNote } from './measure/not-drawn';
 export type { TextBlock, TextFont } from './measure/text-block';
+export { combinePacks, type Pack } from './packs';
+export { type ItemTags, itemAttributes, itemLink } from './render/item';
 export {
   elementToSvg,
   type RenderSvgOptions,
   renderSvg,
+  shadowFilterSvg,
 } from './render/render-svg';
+export {
+  collectShadows,
+  type ShadowFilter,
+  type ShadowFilters,
+  shadowNames,
+} from './render/shadow';
 export {
   type BuildSceneOptions,
   buildScene,
   buildSceneItems,
 } from './scene/build';
 export { markScene, marksOf } from './scene/marks';
+export { settleShadows } from './scene/shadow';
 export {
   applySceneTransform,
   type SceneTransform,
@@ -94,6 +109,7 @@ export type {
   SceneLine,
   ScenePart,
   ScenePath,
+  SceneShadow,
   SceneText,
 } from './scene/types';
 export * from './shapes';

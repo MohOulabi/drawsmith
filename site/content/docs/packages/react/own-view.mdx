@@ -1,0 +1,115 @@
+---
+title: A view of your own
+description: Build a view that is not Diagram. useDiagramScene runs the whole chain and gives plain state, SceneSvg and SceneItems draw the scene, and drawDiagram does the same with no React.
+packages: ['@drawsmith/react']
+runs: In the browser, in a worker, and in tests
+---
+
+`Diagram` decides a lot for you: how loading looks, where the SVG sits, how pan and zoom work. When you want a different view, such as a thumbnail in a list, a diagram inside your own SVG, or your own way of handling clicks, use the parts `Diagram` is made of. The hook `useDiagramScene` does the work and gives plain state, and `SceneSvg` draws the result.
+
+<Source file='site/examples/own-view.tsx' from='import { SceneSvg' to='import { SceneSvg' />
+
+A scene is the engine's list of what to draw, in paint order: plain records, one per drawn item, each tagged with the element of the document it stands for. It is what sits between the layout and the SVG, and it is the same on a server and in the browser.
+
+<Example name='own-view' />
+
+The diagram is drawn by `SceneSvg` with no viewport, so it does not pan or zoom, and the words under it come from a click handler of the example's own.
+
+<Part of='steps' />
+
+## Build it, one step at a time
+
+### Run the chain with the hook
+
+`useDiagramScene` takes what `Diagram` takes, Mermaid as `source` or a document as `doc`, and returns its state. It reads the input, measures every label, lays the diagram out in a Web Worker and builds the scene:
+
+<Source file='site/examples/own-view.tsx' from='const state = useDiagramScene' to='const state = useDiagramScene' />
+
+The hook gives a new state as the drawing moves through its steps, and the component renders with it.
+
+### Decide what each state looks like
+
+The state has a `status`. It is `loading` until the first drawing is done, then `ok` with the scene, or `unsupported`, `empty` or `error` with what went wrong. Once you have checked for `ok`, TypeScript knows the state has `scene` and `doc`:
+
+<Source file='site/examples/own-view.tsx' from="if (state.status === 'loading')" to='const { doc, scene }' />
+
+Each status is a different shape of state, so the code that draws it is checked by TypeScript.
+
+### Draw the scene
+
+`SceneSvg` draws the scene as a complete `<svg>`, scaled like an image. Every drawn item is a `<g>` carrying `data-drawsmith-kind` and `data-drawsmith-id`, so one handler round it finds what was clicked:
+
+<Source file='site/examples/own-view.tsx' from='const onClick' to='^  };' />
+
+That is the whole view in the example: no pan, no zoom, a click handler of its own and words under it. `clickable` gives the nodes a pointer cursor.
+
+<Part of='names' />
+
+## The hook, typed
+
+`useDiagramScene` takes its options as one object and returns the state:
+
+<Signature of='useDiagramScene' />
+
+The state it returns is `DiagramSceneState`, one of the results with three fields added:
+
+<Signature of='DiagramSceneState' />
+
+`SceneSvg` takes the scene and a few choices:
+
+<Signature of='SceneSvg' />
+
+Its props are those of `SceneItems` with the root's class, style and title.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### The items inside an svg of your own
+
+`SceneItems` draws the items alone, with no `<svg>` round them, for a picture you compose yourself: a diagram beside a chart, or inside a slide. Give your `<svg>` the scene's `viewBox`, and draw the items in it:
+
+<Signature of='SceneItems' />
+
+Each item keeps its paint order, so what is drawn on top stays on top inside your picture.
+
+### No React at all
+
+`drawDiagram` is the same chain as a function: it takes the input and resolves to the result, never throwing. Use it in a Web Worker, a test, or code that is not React. It runs layout in a worker in a browser page and in the calling thread elsewhere:
+
+<Signature of='drawDiagram' />
+
+A cancelled call, through `signal`, resolves to `null`, so a worker can drop a drawing it no longer needs.
+
+### A text box that redraws as someone types
+
+Feed the text to `useDiagramScene` on every change. One drawing runs at a time, and an input that arrives meanwhile waits, replacing any already waiting. The previous result stays on screen with `pending` true, so the view never flashes, and it always ends on the last input.
+
+### Content, marks and colours
+
+These belong to `Diagram`'s view. A scene is drawn with the page's colours from `theme.css`. For content of your own or live marks, use `Diagram`, or draw them yourself over your `SceneSvg`.
+
+<Part of='how' />
+
+## How it works
+
+`Diagram` is this hook, `SceneItems` and a viewport put together. The hook loads the engine on first use, by dynamic `import()`, reads Mermaid with a reader loaded for that type only, measures with the bundled font tables, lays out in the layout engine's Web Worker, and builds the scene. Each step is a pure function of the one before, so a state with the same input gives the same scene.
+
+On a server the hook returns `loading` and does nothing, since layout belongs to the browser there. To draw on a server, use `prepareDiagram` and pass the result as `prepared`, which the hook shows at once, or the components in [Drawing on a server](/docs/packages/react/server).
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+The hook draws nothing itself and gives no pan, zoom or keyboard. For those, use `Diagram`.
+
+`SceneSvg` uses the page's colours. To fix a diagram to light or dark, set `data-drawsmith-mode` to `light` or `dark` on an element round it, which `theme.css` reads.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Diagram](/docs/packages/react/diagram): the ready view built from these parts.
+- [Hooks and functions](/docs/packages/react/hooks): the hook, `drawDiagram` and their options in the reference.
+- [An SVG string](/docs/packages/core/svg-string): the same picture as a string, on a server.
+- [Types](/docs/packages/react/types#api-diagramresult): every result the chain can give.

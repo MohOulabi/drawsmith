@@ -12,6 +12,8 @@ import {
   arabicCount,
 } from '@/lib/arabic-count';
 
+const NUMBER = new Intl.NumberFormat('ar');
+
 /** Nodes counted after a noun, in the genitive. */
 const AR_NODES_OF: ArabicForms = { ...AR_NODES, two: 'عقدتين' };
 
@@ -171,6 +173,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
   textColour: 'لون النص',
+  opacity: 'العتامة',
+  shadow: 'الظل',
+  noShadow: 'بدون',
+  shadows: { low: 'منخفض', high: 'مرتفع' },
   usedColours: 'في هذا المخطط',
   colourPicker: COLOUR_PICKER_LABELS_AR,
   text: 'النص',
@@ -248,6 +254,57 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   cornerRadius: 'نصف قطر الزاوية',
   icon: 'الأيقونة',
   noIcon: 'بلا',
+  iconPicker: {
+    search: 'ابحث عن أيقونة',
+    sets: 'مجموعات الأيقونات',
+    unnamedSet: n => `المجموعة ${NUMBER.format(n)}`,
+    count: n => NUMBER.format(n),
+    custom: 'مخصصة',
+    grid: 'الأيقونات',
+    none: 'لا توجد أيقونة بهذا الاسم.',
+    found: n =>
+      arabicCount(n, {
+        zero: 'لا توجد أيقونات',
+        one: 'أيقونة واحدة',
+        two: 'أيقونتان',
+        few: '# أيقونات',
+        many: '# أيقونة',
+        other: '# أيقونة',
+      }),
+    noIcon: 'بلا أيقونة',
+    remove: 'إزالة الأيقونة',
+    inDocument: 'في هذا المخطط',
+    customName: n => `أيقونة مخصصة ${NUMBER.format(n)}`,
+    source: 'شيفرة SVG أو اسم أيقونة',
+    sourceHint: 'الصق شيفرة SVG أو اكتب اسمًا مثل lucide:home',
+    chooseFile: 'اختر ملف SVG',
+    preview: 'معاينة',
+    keepColours: 'الإبقاء على ألوانها',
+    use: 'استخدام الأيقونة',
+    refused: reason =>
+      reason
+        ? `لا يمكن استخدام هذا الملف. السبب: ${reason}.`
+        : 'لا يمكن استخدام هذا الملف.',
+    tooDetailed: 'هذا الرسم أكثر تفصيلًا من أن يُحفظ في مخطط.',
+    readerMissing: 'تعذّر تحميل قارئ SVG.',
+    fileTooLarge: 'هذا الملف أكبر من أن يكون أيقونة.',
+    fileNotRead: 'تعذّرت قراءة هذا الملف.',
+    setMissing: prefix =>
+      `مجموعة الأيقونات "${prefix}" غير متاحة في هذا المحرر. لا تُجلب الأيقونات من الإنترنت أبدًا.`,
+    nameMissing: name =>
+      `لا توجد في هذا المحرر مجموعة فيها أيقونة باسم "${name}".`,
+    full: 'هذا المخطط يحفظ أقصى ما يمكنه من الأيقونات.',
+    notAdded: 'تعذّرت إضافة هذه الأيقونة.',
+  },
+  iconNode: 'عقدة أيقونة',
+  iconSize: 'حجم الأيقونة',
+  iconColour: 'لون الأيقونة',
+  iconPlace: 'موضع الأيقونة',
+  iconPlaces: {
+    above: 'فوق التسمية',
+    before: 'قبل التسمية',
+    after: 'بعد التسمية',
+  },
   frame: 'الإطار',
   collapsed: 'مطويّ',
   group: 'المجموعة',
@@ -308,6 +365,21 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   exportFormat: 'الصيغة',
   formatJson: 'Drawsmith JSON',
   formatMermaid: 'Mermaid',
+  mermaidType: 'نوع المخطط',
+  mermaidTypes: {
+    flowchart: 'مخطط انسيابي',
+    sequence: 'مخطط تسلسل',
+    class: 'مخطط أصناف',
+    er: 'مخطط كيانات',
+    state: 'مخطط حالات',
+    mindmap: 'خريطة ذهنية',
+    architecture: 'مخطط بنية',
+    requirement: 'مخطط متطلبات',
+    timeline: 'خط زمني',
+    c4: 'مخطط C4',
+    journey: 'رحلة مستخدم',
+    kanban: 'لوحة كانبان',
+  },
   formatSvg: 'صورة SVG',
   exportScope: 'ما الذي يُصدَّر',
   scopeDiagram: 'المخطط كله',

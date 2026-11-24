@@ -1,0 +1,11 @@
+---
+title: Examples
+description: The examples that use the session with no framework, live on the site, each with what it shows.
+packages: ['@drawsmith/dom']
+runs: In the browser
+---
+
+- **An editor with no framework**: a session on one `<svg>`, drawn with `renderSvg`, with the selection, the handles and the selection rectangle ([An editor with no framework](/docs/packages/dom/session)).
+- **An extension turned off and on**: `connectedCopy` given to `createEditor` and changed with `setDefinitions` (on the same page).
+- **Keys and words of your own**: `createKeymap`, `mergeLabels` and `onClipboard` ([Keys, words and the clipboard](/docs/packages/dom/keys-and-words)).
+- The React canvas is the full example of a binding. It draws every part of the overlay and keeps the items that did not change, in [packages/react/src/canvas](https://github.com/MohOulabi/drawsmith/tree/main/packages/react/src/canvas) on GitHub.

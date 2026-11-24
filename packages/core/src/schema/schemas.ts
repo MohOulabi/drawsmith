@@ -20,6 +20,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  ICON_PLACES,
   LAYOUTS,
   LIMITS,
   LOOP_SIDES,
@@ -38,12 +39,15 @@ import type {
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  DocIcon,
   EdgeStyle,
   FontName,
   GroupStyle,
+  IconPath,
   LayoutName,
   Meta,
   NodeStyle,
+  Notation,
   Padding,
   PortName,
   ShapeName,
@@ -51,11 +55,15 @@ import type {
 import { checkMeta } from './meta';
 import {
   CUSTOM_NAME_RE,
+  DOC_ICON_ID_RE,
   FONT_FAMILY_RE,
   HEX_COLOR_RE,
+  ICON_PATH_RE,
   ICON_RE,
   LINK_RE,
+  NOTATION_RE,
   PORT_NAME_RE,
+  SHADOW_RE,
 } from './patterns';
 
 // ------------------------------------------------------------ primitives ---
@@ -134,6 +142,9 @@ export const PortSchema: z.ZodMiniType<PortName> = z.union(
 
 const fontWeight = z.literal(FONT_WEIGHTS);
 const icon = z.string().check(z.regex(ICON_RE, { error: 'invalid-icon' }));
+const shadowName = z
+  .string()
+  .check(z.maxLength(LIMITS.shadowNameLength), z.regex(SHADOW_RE));
 const link = z
   .string()
   .check(
@@ -179,6 +190,8 @@ export const NodeStyleSchema: z.ZodMiniType<NodeStyle> = z.strictObject({
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
   ),
   radius: z.optional(inset),
+  opacity: z.optional(fraction),
+  shadow: z.optional(shadowName),
   padding: z.optional(z.union([inset, PaddingSchema])),
   align: z.optional(z.enum(ALIGNS)),
   valign: z.optional(z.enum(VALIGNS)),
@@ -188,11 +201,13 @@ export const NodeStyleSchema: z.ZodMiniType<NodeStyle> = z.strictObject({
   iconColor: z.optional(ColorSchema),
   iconSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.inset))),
   iconGap: z.optional(inset),
+  iconPlace: z.optional(z.enum(ICON_PLACES)),
 });
 
 export const EdgeStyleSchema: z.ZodMiniType<EdgeStyle> = z.strictObject({
   color: z.optional(ColorSchema),
   strokeWidth: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.strokeWidth))),
+  opacity: z.optional(fraction),
   textColor: z.optional(ColorSchema),
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
@@ -207,6 +222,8 @@ export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
   ),
   radius: z.optional(inset),
+  opacity: z.optional(fraction),
+  shadow: z.optional(shadowName),
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),
@@ -299,10 +316,42 @@ export const GroupSchema: z.ZodMiniType<DiagramGroup> = z.strictObject({
   meta: z.optional(MetaSchema),
 });
 
+export const IconPathSchema: z.ZodMiniType<IconPath> = z.strictObject({
+  d: z
+    .string()
+    .check(z.maxLength(LIMITS.iconPathLength), z.regex(ICON_PATH_RE)),
+  paint: z.enum(['fill', 'stroke']),
+  strokeWidth: z.optional(size),
+  fillRule: z.optional(z.literal('evenodd')),
+  color: z.optional(
+    z.string().check(z.regex(HEX_COLOR_RE, { error: 'invalid-color' }))
+  ),
+});
+
+export const DocIconSchema: z.ZodMiniType<DocIcon> = z.strictObject({
+  id: z.string().check(z.regex(DOC_ICON_ID_RE)),
+  viewBox: z.tuple([coordinate, coordinate, size, size]),
+  paths: z
+    .array(IconPathSchema)
+    .check(z.minLength(1), z.maxLength(LIMITS.iconPaths)),
+  colors: z.optional(z.literal('keep')),
+});
+
+const notationWord = z
+  .string()
+  .check(z.maxLength(LIMITS.notationLength), z.regex(NOTATION_RE));
+
+export const NotationSchema: z.ZodMiniType<Notation> = z.strictObject({
+  name: notationWord,
+  type: z.optional(notationWord),
+  variant: z.optional(notationWord),
+});
+
 export const DocSchema: z.ZodMiniType<DiagramDoc> = z.strictObject({
   $schema: z.optional(z.string().check(z.maxLength(LIMITS.linkLength))),
   version: z.literal(SCHEMA_VERSION),
   kind: z.optional(z.enum(DIAGRAM_KINDS)),
+  notation: z.optional(NotationSchema),
   direction: z.optional(z.enum(DIRECTIONS)),
   layout: z.optional(LayoutSchema),
   oneSided: z.optional(z.boolean()),
@@ -310,5 +359,6 @@ export const DocSchema: z.ZodMiniType<DiagramDoc> = z.strictObject({
   nodes: z.array(NodeSchema),
   edges: z.array(EdgeSchema),
   groups: z.optional(z.array(GroupSchema)),
+  icons: z.optional(z.array(DocIconSchema).check(z.maxLength(LIMITS.docIcons))),
   meta: z.optional(MetaSchema),
 });

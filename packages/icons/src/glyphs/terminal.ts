@@ -7,5 +7,5 @@ export const terminalIcon: BuiltinIcon = {
   library: 'lucide',
   original: 'terminal',
   viewBox: [0, 0, 24, 24],
-  paths: [{ d: 'M12 19h8m4 17 6 -6 -6 -6', paint: 'stroke', strokeWidth: 2 }],
+  paths: [{ d: 'M12 19h8M4 17l6 -6 -6 -6', paint: 'stroke', strokeWidth: 2 }],
 };

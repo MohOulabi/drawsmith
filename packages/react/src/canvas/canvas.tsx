@@ -6,6 +6,20 @@
 import type { DiagramStore, EditPolicy } from '@drawsmith/core/edit';
 import type { Scene, ShowingOptions } from '@drawsmith/core/svg';
 import { backdropIds } from '@drawsmith/core/svg';
+import type { Viewport } from '@drawsmith/dom';
+import {
+  type ClipboardResult,
+  type ContextMenuRequest,
+  createEditor,
+  DEFAULT_LABELS,
+  type EditorAction,
+  type EditorBaseOptions,
+  type EditorOptions,
+  type EditorSession,
+  type KeyInput,
+  type LabelsInput,
+  mergeLabels,
+} from '@drawsmith/dom/edit';
 import {
   CULL_ABOVE,
   createMarks,
@@ -50,22 +64,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ClipboardResult } from '../editor/clipboard';
-import {
-  DEFAULT_LABELS,
-  type LabelsInput,
-  mergeLabels,
-} from '../editor/labels';
-import {
-  type ContextMenuRequest,
-  createEditor,
-  type EditorAction,
-  type EditorBaseOptions,
-  type EditorSession,
-  type KeyInput,
-} from '../editor/session';
-import type { SessionKeymap } from '../editor/session/keymap';
-import type { Viewport } from '../editor/viewport';
 import { RootContext } from '../hooks/context';
 import { givesPolicy, usePolicy, useStorePolicy } from '../parts/policy';
 import { startGlide } from './glide';
@@ -97,7 +95,9 @@ export interface CanvasHandle {
  * set, scene transform, list of shapes, layouts, rules, commands or
  * extensions, or other icons reaches the session in hand (`setTheme`,
  * `setFontSet`, `setSceneTransform`, `setDefinitions`), keeping the
- * selection, the history and the view; it never starts a new one.
+ * selection, the history and the view; it never starts a new one, and
+ * neither does another `snapping` (`setSnapping`), which is compared by
+ * what it says, so it may be written in place.
  * `nodeSize` is read whenever a node is measured and `stackLeaves` at each
  * layout. A theme's colours are given to the
  * canvas, scoped to it, in the mode `colors` says (or for `page`, the
@@ -223,13 +223,34 @@ export function Canvas(props: CanvasProps): ReactElement {
   const icons = props.icons ?? own?.icons;
   const shapes = props.shapes ?? own?.shapes;
   const layouts = props.layouts ?? own?.layouts;
+  const defaultLayout = props.defaultLayout ?? own?.defaultLayout;
   const rules = props.rules ?? own?.rules;
   const commands = props.commands ?? own?.commands;
-  const partsNow = useRef({ icons, shapes, layouts, rules, commands });
-  partsNow.current = { icons, shapes, layouts, rules, commands };
+  const partsNow = useRef({
+    icons,
+    shapes,
+    layouts,
+    defaultLayout,
+    rules,
+    commands,
+  });
+  partsNow.current = {
+    icons,
+    shapes,
+    layouts,
+    defaultLayout,
+    rules,
+    commands,
+  };
   const extensions = props.extensions ?? own?.extensions;
   const extensionsNow = useRef(extensions);
   extensionsNow.current = extensions;
+  // Compared by what it says, so an object written in place, new on every
+  // render, is given to the session once.
+  const snapping = props.snapping ?? own?.snapping;
+  const snappingNow = useRef(snapping);
+  snappingNow.current = snapping;
+  const snappingSays = JSON.stringify(snapping);
   const keys = useRef(root?.keys.keymap);
   keys.current = root?.keys.keymap;
   const onClipboard = useRef(props.onClipboard);
@@ -303,7 +324,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     // Inside an `EditorRoot` the keys and commands are the ones it was given. The
     // session keeps one function for its life, which reads the keymap in
     // force, so a host changing a binding does not start the session again.
-    const keymap: SessionKeymap | undefined = inRoot
+    const keymap: EditorOptions['keymap'] = inRoot
       ? Object.assign(
           (e: KeyInput): EditorAction | null => keys.current?.(e) ?? null,
           { find: (e: KeyInput): unknown => keys.current?.find(e) }
@@ -321,6 +342,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       labels: labelsNow.current,
       ...startParts,
       ...(startExtensions ? { extensions: startExtensions } : {}),
+      snapping: snappingNow.current,
       ...(startTheme ? { theme: startTheme } : {}),
       ...(startTransform ? { transformScene: startTransform } : {}),
       ...(startFontSet ? { fontSet: startFontSet } : {}),
@@ -426,11 +448,21 @@ export function Canvas(props: CanvasProps): ReactElement {
       icons,
       shapes,
       layouts,
+      defaultLayout,
       rules,
       commands,
       extensions,
     });
-  }, [editor, icons, shapes, layouts, rules, commands, extensions]);
+  }, [
+    editor,
+    icons,
+    shapes,
+    layouts,
+    defaultLayout,
+    rules,
+    commands,
+    extensions,
+  ]);
 
   useLayoutEffect(() => {
     if (givenMarks && !isMarkStore(givenMarks)) marks.set(givenMarks);
@@ -439,6 +471,11 @@ export function Canvas(props: CanvasProps): ReactElement {
   useLayoutEffect(() => {
     editor?.setLabels(labels);
   }, [editor, labels]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the value is read when what it says changes, not when its identity does
+  useLayoutEffect(() => {
+    editor?.setSnapping(snappingNow.current);
+  }, [editor, snappingSays]);
 
   useLayoutEffect(() => {
     editor?.setTheme(theme);
@@ -564,13 +601,24 @@ export function Canvas(props: CanvasProps): ReactElement {
   const drawnItems = useMemo(
     () =>
       scene ? (
-        big ? (
-          <CanvasItems scene={scene} only={only} swap={swap} />
+        big && editor ? (
+          <CanvasItems
+            scene={scene}
+            only={only}
+            swap={swap}
+            shift={editor.getItemShift}
+          />
         ) : (
-          <SceneItems scene={scene} swap={swap} group={MarkedGroup} />
+          // An editor never follows a link: a press on a node selects it.
+          <SceneItems
+            scene={scene}
+            swap={swap}
+            group={MarkedGroup}
+            withLinks={false}
+          />
         )
       ) : null,
-    [scene, big, only, swap]
+    [scene, big, only, swap, editor]
   );
   // Merged from far away the items are hidden, so they are left as they
   // were, not drawn again as the scene changes; they catch up, changes

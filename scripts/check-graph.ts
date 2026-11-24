@@ -9,8 +9,8 @@
    Folder level, from scripts/module-boundaries.json:
    - a self-contained module imports nothing from outside its own folder,
      except the packages its rule allows;
-   - a folder never imports the packages its rule forbids (no React in the
-     editor, no @drawsmith/react in core);
+   - a folder never imports the packages its rule forbids (no React in
+     @drawsmith/dom, no @drawsmith/react in core);
    - an entry point never reaches, through its imports, what its rule keeps
      out of it (no editing code and no zod behind core's main entry);
    - a folder outside the packages (the registry) reaches them only by the

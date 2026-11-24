@@ -15,6 +15,7 @@ export {
   themeCss,
   themeVariables,
 } from './css';
+export { fontSetTheme } from './font-keys';
 export {
   MARK_CSS,
   MARK_PIECES,
@@ -27,6 +28,13 @@ export {
   markLooks,
   PIECE_PAINT,
 } from './marks';
+export {
+  type Shadow,
+  type ShadowLook,
+  shadowLooks,
+  shadowMissing,
+  shadowVariables,
+} from './shadows';
 export {
   type ColorMode,
   type CompartmentTheme,

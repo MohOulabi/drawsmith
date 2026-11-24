@@ -7,6 +7,7 @@
 // clip-line.ts).
 
 import type {
+  DefaultLayout,
   DiagramDoc,
   Geometry,
   Id,
@@ -16,6 +17,7 @@ import type {
 import type { DiagramIndex } from '@drawsmith/core/diagram-index';
 import type { Scene } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { defaultLayoutKey } from './input-key';
 
 /**
  * Scenes with more items than this are culled; smaller ones are drawn
@@ -148,6 +150,9 @@ export interface CullingOptions {
   /** The host's own shapes the scene was drawn with, which the index
    *  hits by their outlines. */
   shapes?: readonly ShapeDefinition[] | undefined;
+  /** The layout of a document that names none, as the scene was drawn
+   *  with: it decides which folded branches the index leaves out. */
+  defaultLayout?: DefaultLayout | undefined;
   /** Nodes always drawn, wherever the view is: the one in the tab order
    *  and the one with focus, so the keyboard can always reach them. */
   pinned: readonly (Id | null | undefined)[];
@@ -180,6 +185,14 @@ export interface Culling {
 export function useCulling(options: CullingOptions): Culling {
   const { scene, doc, geometry, live, wantIndex, pinned, corners, shapes } =
     options;
+  // Kept while it says the same, so one written in place on every render
+  // does not build the index again.
+  const kept = useRef(options.defaultLayout);
+  if (
+    defaultLayoutKey(kept.current) !== defaultLayoutKey(options.defaultLayout)
+  )
+    kept.current = options.defaultLayout;
+  const defaultLayout = kept.current;
   const big = scene !== null && scene.items.length > CULL_ABOVE;
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
@@ -198,6 +211,7 @@ export function useCulling(options: CullingOptions): Culling {
         if (!alive) return;
         const index = g.createDiagramIndex(doc, geometry, {
           shapes: core.withCorners(core.shapeRegistry(shapes), corners),
+          defaultLayout,
         });
         setPrepared(prepare(scene, index));
       })
@@ -207,7 +221,17 @@ export function useCulling(options: CullingOptions): Culling {
     return () => {
       alive = false;
     };
-  }, [live, scene, doc, geometry, big, wantIndex, corners, shapes]);
+  }, [
+    live,
+    scene,
+    doc,
+    geometry,
+    big,
+    wantIndex,
+    corners,
+    shapes,
+    defaultLayout,
+  ]);
 
   // A new scene is drawn whole until its own view says otherwise.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new scene only

@@ -1,6 +1,6 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { connectedCopy, createEditor } from '@drawsmith/react/edit';
+import { connectedCopy, createEditor } from '@drawsmith/dom/edit';
 
 // The editing session on one <svg>, with no framework: the code a binding
 // for another framework is built on.

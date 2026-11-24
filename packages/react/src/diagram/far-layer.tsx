@@ -3,7 +3,13 @@
 // enough to need it.
 
 import type { Id } from '@drawsmith/core';
-import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
+import {
+  type ItemTags,
+  itemAttributes,
+  type Scene,
+  type SceneElement,
+  type SceneItem,
+} from '@drawsmith/core/svg';
 import {
   memo,
   type ReactElement,
@@ -18,14 +24,14 @@ import {
   type FarChunk,
   type FarDrawing,
 } from './far';
-import { SceneNode } from './scene';
+import { groupProps, SceneNode } from './scene';
 
 const Chunk = memo(function Chunk(props: { chunk: FarChunk }): ReactElement {
   return (
     <g data-drawsmith-part={props.chunk.part}>
       {props.chunk.paths.map(p => (
         <path
-          key={`${p.fill}|${p.stroke}|${p.strokeWidth}|${p.strokeDasharray}|${p.strokeLinecap}|${p.strokeLinejoin}|${p.fillRule}`}
+          key={`${p.fill}|${p.stroke}|${p.strokeWidth}|${p.strokeDasharray}|${p.strokeLinecap}|${p.strokeLinejoin}|${p.fillRule}|${p.opacity}`}
           {...p}
         />
       ))}
@@ -57,22 +63,34 @@ const Elements = memo(function Elements(props: {
   );
 });
 
+/** What the group of an item drawn alone carries: what every writer of
+ *  items writes, less the tags. Nothing in the merged drawing is an
+ *  element a reader or a stylesheet finds by kind or id. */
+function aloneProps(item: ItemTags): Record<string, string> {
+  return groupProps(
+    itemAttributes(item).filter(([name]) => !name.startsWith('data-'))
+  );
+}
+
 const Single = memo(function Single(props: { item: SceneItem }): ReactElement {
   const { item } = props;
   return (
-    <g className={`drawsmith-${item.part}`}>
+    <g {...aloneProps(item)}>
       <Elements elements={item.elements} />
     </g>
   );
 });
 
 const Moved = memo(function Moved(props: {
-  part: string;
+  kind: SceneItem['kind'];
+  part: SceneItem['part'];
+  opacity: number | undefined;
   elements: SceneElement[];
 }): ReactElement {
+  const { kind, part, opacity, elements } = props;
   return (
-    <g className={`drawsmith-${props.part}`}>
-      <Elements elements={props.elements} />
+    <g {...aloneProps({ kind, part, opacity })}>
+      <Elements elements={elements} />
     </g>
   );
 });
@@ -102,7 +120,13 @@ export function FarItems(props: FarItemsProps): ReactElement {
         ) : (
           <g key={e.key} transform={e.transform}>
             {e.items.map(m => (
-              <Moved key={m.key} part={m.part} elements={m.elements} />
+              <Moved
+                key={m.key}
+                kind={m.kind}
+                part={m.part}
+                opacity={m.opacity}
+                elements={m.elements}
+              />
             ))}
           </g>
         )

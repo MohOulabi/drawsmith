@@ -1,16 +1,26 @@
-/* The layout a document is drawn with: its own `layout`, or the one its
-   kind implies. Layout, the scene and the command that sets a layout all
-   ask it, so they agree. */
+/* The layout a document is drawn with: its own `layout`, or the one the
+   host gives documents that name none, or the one its kind implies.
+   Layout, sizing, the scene, the editor and the command that sets a layout
+   all ask it, so they agree. */
 
+import type { DefaultLayout, HostLayouts } from '../parts/layouts';
 import type { DiagramDoc, Id, LayoutName } from './types';
 
 /**
- * The layout `doc` is laid out with: `layout` when it names one; else
- * `radial` for a mind map, `tree` for an org chart that is a forest, and
- * `layered` for anything else.
+ * The layout `doc` is laid out with: `layout` when it names one; else the
+ * host's `defaultLayout` for a document of its kind, when `host` gives
+ * one; else `radial` for a mind map, `tree` for an org chart that is a
+ * forest, and `layered` for anything else. A sequence diagram is laid out
+ * as one whatever this says.
  */
-export function layoutOf(doc: DiagramDoc): LayoutName {
+export function layoutOf(
+  doc: DiagramDoc,
+  host?: Pick<HostLayouts, 'defaultLayout'>
+): LayoutName {
   if (doc.layout) return doc.layout;
+  const given = host?.defaultLayout;
+  const named = typeof given === 'string' ? given : given?.[doc.kind ?? 'free'];
+  if (named) return named;
   if (doc.kind === 'mindmap') return 'radial';
   return doc.kind === 'org' && isForest(doc) ? 'tree' : 'layered';
 }
@@ -27,4 +37,47 @@ function isForest(doc: DiagramDoc): boolean {
     ended.add(e.to);
   }
   return true;
+}
+
+/** Whether two default layouts say the same: the same name, or the same
+ *  layout for every kind. A host may give a new object on every render,
+ *  and nothing is drawn again for one that says what the last did.
+ *  @internal */
+export function sameDefaultLayout(
+  a: DefaultLayout | undefined,
+  b: DefaultLayout | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a === 'string' || typeof b === 'string') return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys)
+    if (a[k as keyof typeof a] !== b[k as keyof typeof b]) return false;
+  return true;
+}
+
+/** The copy made for each document read under a host's default, so the
+ *  same document gives the same copy while the default says the same. */
+const NAMED = new WeakMap<DiagramDoc, DiagramDoc>();
+
+/**
+ * `doc` as the steps that draw it read it under a host's default layout:
+ * itself when it names a layout or the host's default changes nothing for
+ * it, else a copy that names the layout `layoutOf` gives. The steps that
+ * take `defaultLayout` (sizing, layout, routing, the scene, the index) read
+ * the document through this once, so nothing inside them asks again and
+ * all of them agree with `layoutOf`. The document itself is never changed.
+ * @internal
+ */
+export function laidOutAs(
+  doc: DiagramDoc,
+  host?: Pick<HostLayouts, 'defaultLayout'>
+): DiagramDoc {
+  if (doc.layout || !host?.defaultLayout) return doc;
+  const layout = layoutOf(doc, host);
+  if (layout === layoutOf(doc)) return doc;
+  const made = NAMED.get(doc);
+  if (made?.layout === layout) return made;
+  const copy = { ...doc, layout };
+  NAMED.set(doc, copy);
+  return copy;
 }

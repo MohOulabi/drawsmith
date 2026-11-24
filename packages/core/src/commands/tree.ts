@@ -20,7 +20,7 @@ const NOTHING: CommandResult = { ops: [] };
 /** The node a tree command acts on: `id`, else the one selected node; in a
  *  tree document only. */
 function subject(ctx: CommandContext, id: Id | undefined): Id | undefined {
-  if (!isTreeDoc(ctx.doc)) return undefined;
+  if (!isTreeDoc(ctx.doc, ctx)) return undefined;
   const at = id ?? (ctx.selection.length === 1 ? ctx.selection[0] : undefined);
   return at !== undefined && lookup(ctx.doc, at)?.kind === 'node'
     ? at
@@ -29,11 +29,11 @@ function subject(ctx: CommandContext, id: Id | undefined): Id | undefined {
 
 /** The fields a new branch copies from the line beside it, so a map
  *  drawn with plain lines, or an org chart with its own style, stays so. */
-function lineLike(model: DiagramEdge | undefined, doc: DiagramDoc) {
+function lineLike(model: DiagramEdge | undefined, ctx: CommandContext) {
   const out: Omit<EdgeContent, 'from' | 'to'> = {};
   if (!model) {
     // A mind map's branches have no arrowheads.
-    if (isRadialDoc(doc)) out.toHead = 'none';
+    if (isRadialDoc(ctx.doc, ctx)) out.toHead = 'none';
     return out;
   }
   for (const k of [
@@ -107,7 +107,7 @@ export const addChild: Command<AddChildArgs> = (ctx, args) => {
   const parent = subject(ctx, args.id);
   if (parent === undefined) {
     // An empty map takes its first topic with nothing selected.
-    if (!isTreeDoc(doc) || doc.nodes.length > 0 || args.id !== undefined)
+    if (!isTreeDoc(doc, ctx) || doc.nodes.length > 0 || args.id !== undefined)
       return NOTHING;
     const node: NodeContent = { label: '', ...args.node };
     node.id ??= ctx.newId('node');
@@ -120,7 +120,7 @@ export const addChild: Command<AddChildArgs> = (ctx, args) => {
   const node: NodeContent = {
     ...nodeLike(
       nodeOf(doc, kids[0]) ??
-        (isRadialDoc(doc) ? undefined : nodeOf(doc, parent))
+        (isRadialDoc(doc, ctx) ? undefined : nodeOf(doc, parent))
     ),
     ...args.node,
   };
@@ -128,7 +128,7 @@ export const addChild: Command<AddChildArgs> = (ctx, args) => {
   const edge = {
     ...lineLike(
       lastLine ?? (tree.line.get(parent) as DiagramEdge | undefined),
-      doc
+      ctx
     ),
     id: ctx.newId('edge'),
   };
@@ -175,7 +175,7 @@ export const addSibling: Command<AddChildArgs> = (ctx, args) => {
         op: 'connect',
         from: parent,
         to: node.id,
-        edge: { ...lineLike(line, doc), id: ctx.newId('edge') },
+        edge: { ...lineLike(line, ctx), id: ctx.newId('edge') },
         at: doc.edges.indexOf(line) + 1,
       },
     ],
@@ -311,7 +311,7 @@ export interface MoveUnderArgs {
 export const moveUnder: Command<MoveUnderArgs> = (ctx, args) => {
   const doc = ctx.doc;
   const { id, under } = args;
-  if (!isTreeDoc(doc) || isLocked(ctx, id)) return NOTHING;
+  if (!isTreeDoc(doc, ctx) || isLocked(ctx, id)) return NOTHING;
   if (!nodeOf(doc, id) || !nodeOf(doc, under) || id === under) return NOTHING;
   const tree = docTree(doc);
   for (let at: Id | undefined = under; at !== undefined; ) {
@@ -345,7 +345,7 @@ export const moveUnder: Command<MoveUnderArgs> = (ctx, args) => {
           op: 'connect',
           from: under,
           to: id,
-          edge: { ...lineLike(near, doc), id: edgeId as Id },
+          edge: { ...lineLike(near, ctx), id: edgeId as Id },
           ...(at === undefined ? {} : { at }),
         },
       ],

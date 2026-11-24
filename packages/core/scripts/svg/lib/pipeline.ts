@@ -18,6 +18,7 @@ import { buildScene } from '../../../src/svg/scene/build.ts';
 import type { Scene } from '../../../src/svg/scene/types.ts';
 import { gridLayout } from '../../../src/svg/test-grid.ts';
 import { sequenceGeometry } from '../../../src/svg/test-sequence.ts';
+import { TEST_SHAPE_SETS } from '../../../src/svg/test-shapes.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../../src/text/measure.ts';
 import { iconSetNamed } from './icon-sets.ts';
@@ -37,6 +38,9 @@ export interface Input {
   /** The icon set to draw with, by name (see `icon-sets.ts`). Absent:
    *  none. */
   icons?: string;
+  /** The host's shapes to draw with, by name (see `TEST_SHAPE_SETS`).
+   *  Absent: the built-ins alone. */
+  shapes?: string;
 }
 
 const measurer = createTableMeasurer(DEFAULT_FACES);
@@ -48,7 +52,9 @@ export function draw(input: Input, options: RenderSvgOptions = {}): string {
 
 /** The scene of one document, placed as `draw` places it. */
 export function sceneFor(input: Input): Scene {
-  const shapes = shapeRegistry();
+  const shapes = shapeRegistry(
+    input.shapes === undefined ? undefined : TEST_SHAPE_SETS[input.shapes]
+  );
   const measured = measure(input.doc, {
     shapes,
     measurer,

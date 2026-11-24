@@ -55,7 +55,7 @@ The stand-in is part of the definition, not of the document: a document read whe
 
 The format is at version 1, and later releases add optional fields to it without a new version. `coerceDoc` is how any release reads a document, so that one written by a newer release survives being opened, edited and saved by an older one:
 
-- A field it does not know, or a value it does not know in a closed list (a shape, an arrowhead, a colour name), is kept under the element's `meta.$drawsmith`, in the element's own shape: `{ "meta": { "$drawsmith": { "shape": "blob", "style": { "shadow": true } } } }`. The field takes its default meanwhile.
+- A field it does not know, or a value it does not know in a closed list (a shape, an arrowhead, a colour name), is kept under the element's `meta.$drawsmith`, in the element's own shape: `{ "meta": { "$drawsmith": { "shape": "blob", "style": { "bevel": true } } } }`. The field takes its default meanwhile.
 - When an item of a list (`waypoints`, `branches`, `compartments`) holds a field or a value it does not know, the whole list is kept there as written, once, beside the list read from it.
 - An edge whose end names another edge is left out of the drawing and kept under the document's `meta.$drawsmith.edges` as `{ "at": <its place in the list>, "edge": { ... } }`.
 - A value of the wrong type for a field it knows is dropped, as before: the format never widens a field's type, it adds a sibling field.

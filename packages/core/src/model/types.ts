@@ -17,6 +17,7 @@ import type {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  ICON_PLACES,
   LAYOUTS,
   LOOP_SIDES,
   MESSAGE_TYPES,
@@ -167,15 +168,26 @@ export interface NodeStyle {
   textColor?: Color;
   /** Outline thickness in canvas units; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
+  /** How opaque the node is drawn, its label and icon with it, from 0 (not
+   *  seen, though it is still there to select) to 1. The node is faded as
+   *  one picture, so its outline does not show through its fill.
+   *  Absent: 1. */
+  opacity?: number;
+  /** A shadow under the node, by the name the theme gives it (`low` and
+   *  `high` in the default theme). The whole node casts it, its label and
+   *  icon included, also where they stand outside its outline. A name the
+   *  theme does not define draws none and is reported. Absent: none. */
+  shadow?: string;
   /** Corner radius for shapes with corners. Absent: the shape's default. */
   radius?: number;
   /** Inset of the label from the box edge: one number for every side, or per
    *  side. Absent: 8 on every side. */
   padding?: number | Padding;
-  /** Horizontal alignment of the label. Absent: `center`. */
+  /** Horizontal alignment of the label, with its icon when it has one.
+   *  Absent: `center`. */
   align?: Align;
-  /** Vertical alignment of the label. Absent: `middle`, or `bottom` when the
-   *  node has an icon. */
+  /** Vertical alignment of the label, with its icon when it has one.
+   *  Absent: `middle`. */
   valign?: VAlign;
   /** Label font. Absent: `sans`, the bundled default font. */
   font?: FontName;
@@ -183,14 +195,66 @@ export interface NodeStyle {
   fontSize?: number;
   /** Label font weight. Absent: the theme's label weight. */
   fontWeight?: FontWeight;
-  /** Icon glyph colour. Absent: `color`. */
+  /** Icon glyph colour. Absent: `color`. An icon the document carries
+   *  with `colors: 'keep'`, and a path of a set's icon that keeps a colour,
+   *  are drawn in their own colours whatever this says. */
   iconColor?: Color;
-  /** Icon glyph box size in canvas units. Absent: derived from the node's
-   *  size. */
+  /** Icon glyph box size in canvas units. Absent: the theme's, made
+   *  smaller to fit a height the node fixes. */
   iconSize?: number;
-  /** Gap between the icon and the top of the box, in canvas units. Absent:
-   *  9. */
+  /** Gap between the icon and the label, in canvas units. Absent: the
+   *  theme's, 6. */
   iconGap?: number;
+  /** Where the icon stands by the label: `above` it, or `before` or
+   *  `after` it on the same line, as the label is read (so `before` is on
+   *  the right of right-to-left words). The icon and the label are one
+   *  block, which `align` and `valign` place in the node. A node whose
+   *  shape is `icon` always has its label under its glyph. Absent:
+   *  `above`. */
+  iconPlace?: IconPlace;
+}
+
+/** Where a node's icon stands by its label. */
+export type IconPlace = (typeof ICON_PLACES)[number];
+
+/** One path of an icon's glyph. */
+export interface IconPath {
+  /** SVG path data, in the glyph's view box: path commands and numbers
+   *  only, at most 32,768 characters. */
+  d: string;
+  /** `fill` fills the path; `stroke` draws its outline, with round caps and
+   *  joins, and no fill. */
+  paint: 'fill' | 'stroke';
+  /** For `stroke`: the line width in view box units. Absent: a twelfth of
+   *  the view box's larger side (2 in a 24 box). */
+  strokeWidth?: number;
+  /** For `fill`: `evenodd` when holes are made by direction-free overlap.
+   *  Absent: SVG's default, `nonzero`. */
+  fillRule?: 'evenodd';
+  /** A colour the path keeps whatever the node's colour, as `#rgb` or
+   *  `#rrggbb`, for sets whose terms forbid recolouring. Absent: the node's
+   *  icon colour. Anything that is not a hex colour is ignored. */
+  color?: string;
+}
+
+/**
+ * An icon a document carries: a glyph as checked path data, never SVG
+ * markup. It is read again before it is drawn, as a host set's glyphs are,
+ * so nothing in it reaches a drawing as written.
+ */
+export interface DocIcon {
+  /** Its name in this document: letters, digits, `.`, `_` and `-`, up to 32
+   *  characters. A node names it `doc:<id>`. An editor that adds one names
+   *  it by its content, so the same glyph is kept once. */
+  id: string;
+  /** The glyph's coordinates, as an SVG `viewBox`: left, top, width,
+   *  height. Width and height are greater than 0. */
+  viewBox: [number, number, number, number];
+  /** Drawn in order, one to 64 of them. */
+  paths: IconPath[];
+  /** `keep` draws each path in the colour it carries, as a logo needs.
+   *  Absent: every path is drawn in the node's icon colour. */
+  colors?: 'keep';
 }
 
 /** How an edge looks. Every field is optional and falls back to the theme. */
@@ -201,6 +265,10 @@ export interface EdgeStyle {
   /** Line thickness in canvas units, greater than 0 (hide an edge with
    *  `hidden`). Absent: the theme's edge width. */
   strokeWidth?: number;
+  /** How opaque the line, its heads and the words of its labels are
+   *  drawn, from 0 (not seen) to 1. A label's backing stays as it is, so
+   *  the line never shows through the words. Absent: 1. */
+  opacity?: number;
   /** Colour of the edge's labels. Absent: the theme's ink colour. */
   textColor?: Color;
   /** Font of the edge's labels. Absent: `sans`. */
@@ -226,6 +294,15 @@ export interface GroupStyle {
   textColor?: Color;
   /** Frame outline thickness; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
+  /** How opaque the frame and the words of its title are drawn, from 0
+   *  (not seen) to 1. It does not reach what the frame holds: each member
+   *  has its own. Absent: 1. */
+  opacity?: number;
+  /** A shadow under the frame, by the name the theme gives it (`low` and
+   *  `high` in the default theme). It falls on the canvas and on frames
+   *  beneath, never on what the frame holds. A name the theme does not
+   *  define draws none and is reported. Absent: none. */
+  shadow?: string;
   /** Frame corner radius. Absent: 12. */
   radius?: number;
   /** Title font. Absent: `sans`. */
@@ -610,6 +687,12 @@ export interface DiagramDoc {
   /** What kind of diagram this is. A hint for layout, routing and defaults; it
    *  never changes what is valid. Absent: `free`. */
   kind?: DiagramKind;
+  /** Where the document was read from, set by the reader that made it and
+   *  by nothing else: no command changes it and no export writes it. A
+   *  writer of the same notation reads it to write the document back in the
+   *  type it came in. Never drawn, and never read by layout or validation.
+   *  Absent: not read from a notation, or not known. */
+  notation?: Notation;
   /** Flow direction for layout. Absent: `TB`. */
   direction?: Direction;
   /** The layout algorithm to run when positions are missing or the user asks
@@ -633,7 +716,33 @@ export interface DiagramDoc {
   edges: DiagramEdge[];
   /** The groups. Absent: none. */
   groups?: DiagramGroup[];
+  /** Icons the document carries itself, so it draws them wherever it is
+   *  drawn with no icon set from the host. A node draws one by naming it
+   *  `doc:<id>` in its `icon`, and a name the document carries wins over a
+   *  host set's. At most 256, and ids are unique. Absent: none. */
+  icons?: DocIcon[];
   /** Host data, and the editor's view settings under `meta.editor` (such as
    *  the grid's style and size). Absent: none. */
   meta?: Meta;
+}
+
+/**
+ * Where a document was read from: the notation's name (`mermaid`,
+ * `drawio`), for a notation with several diagram types the type
+ * (`timeline`), and where a type is written in several forms, which one
+ * (the header of a C4 diagram). Each is a short word a reader gives, so a
+ * newer reader's word is kept by a release that does not know it. Code
+ * that meets a name, type or variant it does not know treats it as absent.
+ */
+export interface Notation {
+  /** The notation: `mermaid`, `drawio`, or a host reader's own word. */
+  name: string;
+  /** The diagram type within the notation. For Mermaid it is one of the
+   *  types the Mermaid writer names, such as `flowchart`, `timeline` or
+   *  `c4`. Absent: the notation has one type, or none was said. */
+  type?: string;
+  /** The form of the type as it was written. For a Mermaid C4 diagram it
+   *  is the header, the word the text began with. Absent: the type has one
+   *  form. */
+  variant?: string;
 }

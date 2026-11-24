@@ -243,7 +243,7 @@ export const setWaypoints: Command<WaypointsArgs> = (ctx, args) => {
     return found.el.waypoints === undefined
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset: ['waypoints'] }] };
-  if (!editingOf(ctx.doc).bends) return NOTHING;
+  if (!editingOf(ctx.doc, ctx).bends) return NOTHING;
   const waypoints = list.map(p => ({ x: p.x, y: p.y }));
   return { ops: [{ op: 'update', id: args.id, set: { waypoints } }] };
 };
@@ -334,7 +334,8 @@ export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset }] };
   }
-  if (!Number.isFinite(args.at) || !editingOf(ctx.doc).bends) return NOTHING;
+  if (!Number.isFinite(args.at) || !editingOf(ctx.doc, ctx).bends)
+    return NOTHING;
   const at = Math.max(0, Math.min(1, args.at));
   const offset =
     args.offset !== undefined && Number.isFinite(args.offset) ? args.offset : 0;

@@ -1,11 +1,14 @@
 import type { IconGlyph, IconPath } from '../types';
 import {
+  boxesMeet,
   IDENTITY,
   isIdentity,
   type Matrix,
   multiply,
   num,
   PATH_LIMITS,
+  type PathBox,
+  pathBox,
   scaleOf,
   transformPath,
 } from './path';
@@ -112,6 +115,8 @@ interface Ctx {
   /** Fill and stroke set by class name in a `<style>`. */
   classes: Map<string, Record<string, string>>;
   paths: IconPath[];
+  /** A box round everything the last path fills, when it is a fill. */
+  filled?: PathBox | undefined;
 }
 
 /** A colour as `#rrggbb`, or undefined for anything else. */
@@ -394,20 +399,41 @@ function colorOf(value: string, ctx: Ctx): string | undefined | 'none' {
 
 function emit(ctx: Ctx, path: IconPath): void {
   /* Neighbours with the same paint are drawn as one path, which keeps a
-     glyph made of many small shapes under the path limit. */
+     glyph made of many small shapes under the path limit. Every piece
+     starts with an absolute move (`transformPath` writes one), so a piece
+     is drawn where it was however the piece before it ended.
+
+     Strokes join freely: a line drawn twice in one colour looks the same.
+     Fills join only where they cannot overlap. Filled as one path, two
+     shapes that overlap would cut a hole in each other where they wind
+     opposite ways, or anywhere at all under `evenodd`, and drawn apart
+     they never do. */
   const last = ctx.paths[ctx.paths.length - 1];
+  const box = path.paint === 'fill' ? pathBox(path.d) : undefined;
   if (
     last &&
     last.paint === path.paint &&
     last.color === path.color &&
     last.strokeWidth === path.strokeWidth &&
     last.fillRule === path.fillRule &&
-    last.d.length + path.d.length <= MERGE_LIMIT
+    last.d.length + path.d.length <= MERGE_LIMIT &&
+    (path.paint === 'stroke' ||
+      (box !== undefined &&
+        ctx.filled !== undefined &&
+        !boxesMeet(ctx.filled, box)))
   ) {
     last.d += path.d;
+    if (box && ctx.filled)
+      ctx.filled = [
+        Math.min(ctx.filled[0], box[0]),
+        Math.min(ctx.filled[1], box[1]),
+        Math.max(ctx.filled[2], box[2]),
+        Math.max(ctx.filled[3], box[3]),
+      ];
     return;
   }
   ctx.paths.push(path);
+  ctx.filled = box;
 }
 
 /** Draws `el` and what is under it. Returns a reason when refused. */

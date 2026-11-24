@@ -6,9 +6,15 @@ import type {
   Sizes,
 } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
-import { layoutOf } from '../model/layout-of';
+import { laidOutAs, layoutOf } from '../model/layout-of';
+import { foldedInto } from '../model/tree-doc';
 import type { DiagramDoc, Id } from '../model/types';
-import { type LayoutEngine, layoutRegistry } from '../parts/layouts';
+import {
+  type DefaultLayout,
+  type LayoutEngine,
+  type LayoutResult,
+  layoutRegistry,
+} from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
 import { shapeRegistry } from '../shapes/registry';
 import type { Arranged } from './arranged';
@@ -17,7 +23,15 @@ import type { LayoutSignal, LayoutWorkerFactory } from './elk-runner';
 import type { ElkInstance } from './elk-types';
 import { finish } from './finish';
 import { isSequence, prepare } from './graph';
-import { aborted, failed, type LayoutNote, layoutNote } from './notes';
+import {
+  aborted,
+  failed,
+  LAYOUT_CODES,
+  type LayoutCode,
+  type LayoutNote,
+  layoutNote,
+} from './notes';
+import { ownRoutes } from './own-routes';
 import { allPlaced, placeAsGiven } from './positioned';
 
 /** Options for `layoutDoc`. All optional. */
@@ -30,6 +44,10 @@ export interface LayoutDocOptions {
    *  A list that cannot be used fails the layout with a note naming each
    *  problem. */
   layouts?: readonly LayoutEngine[] | undefined;
+  /** The layout of a document that names none; see
+   *  `DrawingOptions.defaultLayout`. Absent: the engine's choice by
+   *  kind. */
+  defaultLayout?: DefaultLayout | undefined;
   /** Cancels the call. A newer layout of the same diagram passes a fresh
    *  signal and aborts the older one's. */
   signal?: LayoutSignal;
@@ -54,8 +72,9 @@ export interface LayoutDocOptions {
    *  `arranged`). `fresh`: every position is ignored and the document is
    *  laid out afresh. Absent: `keep`. A document whose visible nodes all
    *  have positions is always drawn as given; sequence documents, radial
-   *  documents and custom layouts do not read this, and tree documents
-   *  only when some of their nodes have positions. */
+   *  documents and custom layouts do not read this (a custom layout is
+   *  given the document with whatever positions it holds), and tree
+   *  documents only when some of their nodes have positions. */
   positions?: 'keep' | 'fresh';
   /** The geometry of an earlier version of this diagram, for a diagram
    *  that grows (one edited, or arriving line by line in a model's reply).
@@ -66,7 +85,8 @@ export interface LayoutDocOptions {
    *  whose lifelines keep their columns, for radial documents, whose
    *  branches keep their sides and places, and for tree documents, whose
    *  drawn nodes keep their places unless a new node before them in their
-   *  row pushes them on. */
+   *  row pushes them on. A custom layout is given it as
+   *  `LayoutOptions.previous` and grows from it or not as it chooses. */
   previous?: Geometry;
   /** Tree layouts only: a parent with more leaf children than this sets
    *  them in a column under it, each joined to a trunk, instead of in its
@@ -149,7 +169,11 @@ function notLoaded(name: string, error: unknown): string {
  *   cycle-breaking pass of our own. Edges take ELK's routes, or the edge
  *   router's over ELK's boxes with `routes: 'router'`.
  * - `custom:<name>` layouts run the host's layout of that name from
- *   `options.layouts`, if there is one.
+ *   `options.layouts`, if there is one: its positions are drawn as a
+ *   positioned document's are, the routes it gives for its own lines are
+ *   used as they are, and every other line is routed by the edge router.
+ * - A document that names no layout gets `options.defaultLayout`, when
+ *   the host gives one for its kind, before the engine's own choice.
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
  *   are laid out as a grid of lifelines and message rows, with no engine;
  *   when every lifeline has a position and every message a `y`, those are
@@ -181,7 +205,7 @@ export async function layoutDoc(
 ): Promise<LayoutDocResult> {
   const notes: LayoutNote[] = [];
   try {
-    return await run(doc, sizes, options, notes);
+    return await run(laidOutAs(doc, options), sizes, options, notes);
   } catch (error) {
     return failed(notes, `Layout failed: ${messageOf(error)}`);
   }
@@ -197,7 +221,7 @@ async function run(
   if (o.signal?.aborted) return aborted(notes);
   if (isSequence(doc)) {
     // The sequence layout is its own entry
-    // (`@drawsmith/core/layout/sequence`), loaded on first use.
+    // (`@drawsmith/core/internal/layout/sequence`), loaded on first use.
     let sequence: typeof import('./sequence');
     try {
       sequence = await import('./sequence');
@@ -246,31 +270,58 @@ async function run(
         doc.nodes.some(n => n.x !== undefined)))
   ) {
     // Some nodes may have a place: the layout keeper, its own entry
-    // (`@drawsmith/core/layout/arranged`) loaded on first use, places the
+    // (`@drawsmith/core/internal/layout/arranged`) loaded on first use, places the
     // rest, or gives nothing when no visible node has one after all.
     const { layoutKept } = await import('./arranged');
     const out = await layoutKept(doc, sizes, shapes, o, notes, routed);
     if (out) return out;
   }
   if (asked.startsWith('custom:')) {
-    const custom = await runCustom(doc, sizes, o, shapes, asked, notes);
-    if (custom) return custom;
-  } else if (asked === 'radial' || asked === 'tree') {
-    // The radial and tree layouts are entries of their own
-    // (`@drawsmith/core/layout/radial`, `@drawsmith/core/layout/tree`),
-    // loaded on first use.
-    let part: typeof import('./radial') | typeof import('./tree');
+    const engine = layoutRegistry(o.layouts).get(asked);
+    if (engine) {
+      const custom = await runEngine(doc, sizes, o, shapes, engine, notes);
+      if (custom) return custom;
+    } else
+      notes.push(
+        layoutNote(
+          'custom-layout-missing',
+          `No layout named ${JSON.stringify(asked)} was given here; the diagram was laid out layered.`
+        )
+      );
+  } else if (asked === 'radial') {
+    // The radial layout is an entry of its own
+    // (`@drawsmith/core/internal/layout/radial`), loaded on first use. It
+    // is a layout engine as a host's is, and is run as one.
+    let part: typeof import('./radial');
     try {
-      part = await (asked === 'tree' ? import('./tree') : import('./radial'));
+      part = await import('./radial');
+    } catch (error) {
+      return failed(notes, notLoaded(asked, error));
+    }
+    if (o.signal?.aborted) return aborted(notes);
+    const radial = await runEngine(
+      doc,
+      sizes,
+      o,
+      shapes,
+      part.radialLayout,
+      notes
+    );
+    // A built-in has nothing to fall back on.
+    return radial ?? failed(notes, 'The radial layout gave no positions.');
+  } else if (asked === 'tree') {
+    // The tree layout is an entry of its own
+    // (`@drawsmith/core/internal/layout/tree`), loaded on first use.
+    let part: typeof import('./tree');
+    try {
+      part = await import('./tree');
     } catch (error) {
       return failed(notes, notLoaded(asked, error));
     }
     if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
     const geometry = finish(
-      'layoutTree' in part
-        ? await part.layoutTree(doc, p, sizes, shapes, notes, o)
-        : part.layoutRadial(doc, p, shapes, notes, o.previous)
+      await part.layoutTree(doc, p, sizes, shapes, notes, o)
     );
     if (o.signal?.aborted) return aborted(notes);
     return { ok: true, method: asked, geometry, notes };
@@ -278,7 +329,7 @@ async function run(
   if (o.signal?.aborted) return aborted(notes);
 
   // The layered layout, ELK behind passes of our own, is its own entry
-  // (`@drawsmith/core/layout/layered`), loaded on first use as ELK is.
+  // (`@drawsmith/core/internal/layout/layered`), loaded on first use as ELK is.
   let layered: typeof import('./layered');
   try {
     layered = await import('./layered');
@@ -301,38 +352,42 @@ async function routed(
   return routeDoc(doc, { nodes, groups }, sizes, { shapes });
 }
 
-/** Runs a custom layout. Undefined when it cannot be used, after noting
- *  why, so the document is laid out layered instead. */
-async function runCustom(
+/** Whether a layout engine is one of the engine's own, which fails the
+ *  layout when it fails; a host's is replaced by the layered layout. */
+function isBuiltIn(name: string): boolean {
+  return !name.startsWith('custom:');
+}
+
+/**
+ * Runs a layout engine, a host's or a built-in on the same terms: it is
+ * given a copy of the document, the sizes and the drawing before, and its
+ * result is drawn as a positioned document is, with its own routes used as
+ * they are and every other line routed by the edge router. Undefined when
+ * its result cannot be used, after noting why, so the caller lays the
+ * document out layered instead.
+ */
+async function runEngine(
   doc: DiagramDoc,
   sizes: Sizes,
   o: LayoutDocOptions,
   shapes: ShapeRegistry,
-  name: string,
+  engine: LayoutEngine,
   notes: LayoutNote[]
 ): Promise<LayoutDocResult | undefined> {
-  const engine = layoutRegistry(o.layouts).get(name);
-  if (!engine) {
-    notes.push(
-      layoutNote(
-        'custom-layout-missing',
-        `No layout named ${JSON.stringify(name)} was given here; the diagram was laid out layered.`
-      )
-    );
-    return undefined;
-  }
-  let laid: DiagramDoc | undefined;
+  const name = engine.name;
+  let result: LayoutResult | undefined;
   try {
     // A copy, so an engine that changes what it is given changes nothing.
     const copy = JSON.parse(JSON.stringify(doc)) as DiagramDoc;
-    const result = await engine.run(copy, {
+    result = await engine.run(copy, {
       shapes,
       sizes,
+      ...(o.previous ? { previous: o.previous } : {}),
       ...(o.signal ? { signal: o.signal } : {}),
     });
-    laid = result?.doc;
   } catch (error) {
     if (o.signal?.aborted) return aborted(notes);
+    if (isBuiltIn(name)) throw error;
     notes.push(
       layoutNote(
         'custom-layout-failed',
@@ -342,6 +397,7 @@ async function runCustom(
     return undefined;
   }
   if (o.signal?.aborted) return aborted(notes);
+  const laid = result?.doc;
   if (!laid || typeof laid !== 'object' || !Array.isArray(laid.nodes)) {
     notes.push(
       layoutNote(
@@ -354,7 +410,11 @@ async function runCustom(
   const given = new Set<Id>();
   for (const n of laid.nodes)
     if (Number.isFinite(n.x) && Number.isFinite(n.y)) given.add(n.id);
-  const left = doc.nodes.filter(n => !n.hidden && !given.has(n.id));
+  // What a folded branch hides is not laid out, so it needs no position.
+  const folded = foldedInto(doc);
+  const left = doc.nodes.filter(
+    n => !n.hidden && !folded.has(n.id) && !given.has(n.id)
+  );
   if (left.length > 0 || !Array.isArray(laid.edges)) {
     notes.push(
       layoutNote(
@@ -365,8 +425,52 @@ async function runCustom(
     return undefined;
   }
   const p = prepare(laid, sizes, shapes, notes);
+  for (const note of Array.isArray(result?.notes) ? result.notes : []) {
+    if (!note || typeof note.message !== 'string') continue;
+    const code = (LAYOUT_CODES as readonly string[]).includes(note.code ?? '')
+      ? (note.code as LayoutCode)
+      : 'custom-layout-note';
+    notes.push(
+      layoutNote(
+        code,
+        note.message,
+        typeof note.id === 'string' ? note.id : undefined
+      )
+    );
+  }
   const placed = placeAsGiven(p, notes);
-  const edges = await routed(laid, placed.nodes, placed.ends, sizes, shapes);
+  const own = ownRoutes(result?.edges, p, name, notes);
+  let edges: EdgePath[];
+  if (own.size === 0)
+    edges = await routed(laid, placed.nodes, placed.ends, sizes, shapes);
+  else {
+    // The lines the engine did not draw, and that have somewhere to end,
+    // are routed over the boxes without the lines it drew.
+    const boxed = new Set<Id>();
+    for (const b of placed.nodes) boxed.add(b.id);
+    for (const b of placed.ends) boxed.add(b.id);
+    const rest = new Set<Id>();
+    for (const e of p.edges)
+      if (!e.hidden && !own.has(e.id) && boxed.has(e.from) && boxed.has(e.to))
+        rest.add(e.id);
+    const router = new Map<Id, EdgePath>();
+    if (rest.size > 0) {
+      const paths = await routed(
+        { ...laid, edges: laid.edges.filter(e => rest.has(e.id)) },
+        placed.nodes,
+        placed.ends,
+        sizes,
+        shapes
+      );
+      for (const path of paths) router.set(path.id, path);
+    }
+    // In the document's order, whoever drew each.
+    edges = [];
+    for (const e of doc.edges) {
+      const path = own.get(e.id) ?? router.get(e.id);
+      if (path) edges.push(path);
+    }
+  }
   if (o.signal?.aborted) return aborted(notes);
   const geometry = finish({
     nodes: placed.nodes,

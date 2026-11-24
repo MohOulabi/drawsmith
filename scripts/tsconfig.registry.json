@@ -1,8 +1,10 @@
 {
-  /* The registry's script test: it imports the registry's source through
+  /* The registry's script tests: they import the registry's source through
      the registry's `@/` alias, as vitest.config.ts resolves it, so it is
      checked with the registry's own settings (the DOM, JSX, and the
-     packages by their published names). */
+     packages by their published names). The tests of the site's layout
+     examples are checked here too, since the examples name the packages
+     as a host does. */
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -19,5 +21,10 @@
     "types": ["bun"],
     "paths": { "@/*": ["../registry/src/*"] }
   },
-  "files": ["registry-editor.test.ts"]
+  "files": [
+    "registry-editor.test.ts",
+    "registry-icon-picker.test.tsx",
+    "site-layout-example.test.ts",
+    "site-layout-recipes.test.ts"
+  ]
 }

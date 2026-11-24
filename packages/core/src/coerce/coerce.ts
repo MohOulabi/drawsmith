@@ -30,7 +30,7 @@ import { addNotes, describe, finishNotes, note } from './notes';
  * The key under each element's `meta` where `coerceDoc` keeps what this
  * release could not read: fields it does not know, values it does not know
  * in a closed list, and a whole list when one of its items holds either.
- * Its value mirrors the element (`{ "shape": "blob", "style": { "shadow":
+ * Its value mirrors the element (`{ "shape": "blob", "style": { "bevel":
  * true }, "waypoints": [...] }`), so a later release that knows them lifts
  * them back out. The document's own also holds, under `edges`, each edge
  * left out because an end names an edge, with its place in the list. Hosts

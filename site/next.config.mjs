@@ -22,6 +22,14 @@ const config = {
   agentRules: false,
   outputFileTracingRoot: root,
   turbopack: { root },
+  experimental: {
+    /* At most four workers make the pages. By default Next starts one for
+       every core but one, and each loads the site's code, the engine and
+       the highlighter again, which on a laptop or a hosted builder of 8 GB
+       is more than there is. Next reads this in its build (`cpus` in its
+       config schema); its own docs do not name it. */
+    cpus: 4,
+  },
 };
 
 export default withMDX(config);

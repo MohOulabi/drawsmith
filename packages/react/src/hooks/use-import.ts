@@ -3,13 +3,13 @@
    Mermaid is, or in the diagram's place. */
 
 import type { DiagramDoc } from '@drawsmith/core';
-import { useMemo } from 'react';
 import {
   addBeside,
   type InsertContext,
   type InsertResult,
   replaceDoc,
-} from '../editor/clipboard';
+} from '@drawsmith/dom/edit';
+import { useMemo } from 'react';
 import { useRootContext } from './context';
 import { useEditorSession } from './use-editor';
 

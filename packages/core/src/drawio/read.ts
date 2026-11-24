@@ -557,7 +557,12 @@ export function readPage(model: XmlElement, w: WarningList): DiagramDoc {
       'Positions or sizes beyond what the document allows were brought within it.'
     );
 
-  const doc: DiagramDoc = { version: 1, nodes, edges };
+  const doc: DiagramDoc = {
+    version: 1,
+    notation: { name: 'drawio' },
+    nodes,
+    edges,
+  };
   if (groups.length > 0) doc.groups = groups;
   const background = readColor(model.attrs.get('background'));
   if (background && background !== 'none' && background !== 'invalid')

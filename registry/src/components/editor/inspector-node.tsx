@@ -4,7 +4,7 @@
 // name, its shape with the corner radius and icon, its place and size,
 // and where a line's middle label sits.
 
-import type { DiagramNode, Id } from '@drawsmith/core';
+import type { Color, DiagramNode, IconPlace, Id } from '@drawsmith/core';
 import {
   type Box,
   lookup,
@@ -19,8 +19,10 @@ import {
 } from '@drawsmith/core/edit';
 import {
   MIXED,
+  type Mixed,
   useAbilities,
   useBox,
+  useDiagramStore,
   useEdge,
   useGroup,
   useIcons,
@@ -30,24 +32,40 @@ import {
   useStyle,
   useStyleDefaults,
 } from '@drawsmith/react/edit';
+import { Direction } from 'radix-ui';
 import * as React from 'react';
 import {
-  ChoiceField,
+  type ColorPickerProps,
+  ColourField,
+} from '@/components/editor/colour-field';
+import {
+  FIELD_LABEL,
   InspectorSection,
   NumberField,
   TextField,
   useRead,
 } from '@/components/editor/fields';
 import {
+  IconPicker,
+  IconPicture,
+  KeepColours,
+  useKeptColours,
+} from '@/components/editor/icon-picker';
+import {
   Allowed,
   nameOf,
   shown,
+  useDraws,
   useRun,
   useSetStyle,
 } from '@/components/editor/inspector-parts';
 import { useEditorLabels } from '@/components/editor/labels';
 import { ShapePreview } from '@/components/editor/shape-preview';
+import { AlignTopIcon } from '@/components/icons/align-top';
+import { ChevronDownIcon } from '@/components/icons/chevron-down';
 import { MoreIcon } from '@/components/icons/more';
+import { TextLeftIcon } from '@/components/icons/text-left';
+import { TextRightIcon } from '@/components/icons/text-right';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -56,6 +74,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 
@@ -281,27 +305,7 @@ export function RadiusField(): React.JSX.Element | null {
   const { values } = useStyle();
   const defaults = useStyleDefaults();
   const set = useSetStyle();
-  const all = useShapes();
-  const shapes = useRead(s => {
-    const out = new Set<string>();
-    // What a change reaches: a group that is not drawn stands for what it
-    // holds, a frame for itself.
-    for (const id of styleReach(s.doc, s.selection)) {
-      const found = lookup(s.doc, id);
-      if (found?.kind === 'node')
-        out.add((found.el as DiagramNode).shape ?? 'rect');
-      else if (found?.kind === 'group') out.add('');
-    }
-    return [...out].sort().join('\n');
-  });
-  const rounded = React.useMemo(() => {
-    const byName = new Map(all.map(s => [s.name as string, s]));
-    return shapes.split('\n').every(name => {
-      if (name === '') return true;
-      const shape = byName.get(name);
-      return shape?.hasRadius === true;
-    });
-  }, [all, shapes]);
+  const rounded = useDraws().radius;
   if (!('radius' in values) || !rounded) return null;
   return (
     <NumberField
@@ -317,26 +321,240 @@ export function RadiusField(): React.JSX.Element | null {
   );
 }
 
-/** The selected nodes' icon, from the icon sets given to the editor,
- *  when there are any. */
-export function IconField(): React.JSX.Element | null {
+/** The steps that have opened the picker, so each opens it once. */
+const OPENED = new WeakSet<object>();
+
+/**
+ * Whether the icon picker is open, and a way to open and close it. A
+ * person who adds a node that is its icon (shape `icon`) wants to choose
+ * the icon next, so the picker opens once for each such node, when the
+ * field for it is in the page.
+ */
+function useIconPickerOpen(): [boolean, (open: boolean) => void] {
+  const store = useDiagramStore();
+  const [open, setOpen] = React.useState(false);
+  const step = useRead(s => s.history.undo[0]);
+  React.useEffect(() => {
+    if (step?.name.command !== 'addNode' || OPENED.has(step)) return;
+    const { doc, selection } = store.getState();
+    const node =
+      selection.length === 1
+        ? doc.nodes.find(n => n.id === selection[0])
+        : undefined;
+    if (node?.shape !== 'icon') return;
+    OPENED.add(step);
+    setOpen(true);
+  }, [step, store]);
+  return [open, setOpen];
+}
+
+/**
+ * The selected nodes' icon as one row: its name at the start, and at the
+ * end a button showing the icon with its name ("None" for no icon,
+ * "Custom" for one the document carries). The button opens the icon
+ * picker beside the row.
+ */
+export function IconField({
+  colorPicker,
+}: {
+  colorPicker?: React.ComponentType<ColorPickerProps> | undefined;
+} = {}): React.JSX.Element | null {
   const words = useEditorLabels();
   const icons = useIcons();
   const { values } = useStyle();
-  const names = React.useMemo(
-    () => [...new Set(icons.sets.flatMap(s => s.names))].sort(),
-    [icons.sets]
-  );
-  if (!('icon' in values) || names.length === 0) return null;
+  const id = React.useId();
+  const [open, setOpen] = useIconPickerOpen();
+  const held = useRead(s => s.doc.icons);
+  // The popover opens beside the row, over the canvas next to the panel.
+  const rtl = Direction.useDirection() === 'rtl';
+  // Only where every selected shape draws an icon with its label.
+  const draws = useDraws().icon;
+  if (!('icon' in values) || !draws) return null;
+  const value = values.icon;
+  const name = typeof value === 'string' ? value : undefined;
+  const custom = name?.startsWith('doc:') === true;
+  const kept = custom
+    ? held?.find(icon => `doc:${icon.id}` === name)
+    : undefined;
+  const named =
+    value === MIXED
+      ? words.mixed
+      : name === undefined
+        ? words.noIcon
+        : custom
+          ? words.iconPicker.custom
+          : name;
   return (
-    <ChoiceField
-      field='icon'
-      label={words.icon}
-      value={values.icon}
-      byDefault={words.noIcon}
-      options={names.map(n => ({ value: n, label: n }))}
-      onChange={name => icons.setIcon(name)}
-    />
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <div
+            data-slot='inspector-field'
+            data-field='icon'
+            data-mixed={value === MIXED ? '' : undefined}
+            className='flex min-h-8 items-center justify-between gap-2'
+          >
+            <span id={`${id}-label`} className={FIELD_LABEL}>
+              {words.icon}
+            </span>
+            <PopoverTrigger asChild>
+              <button
+                type='button'
+                data-slot='icon-trigger'
+                aria-labelledby={`${id}-label ${id}-name`}
+                className={cn(
+                  'flex h-8 max-w-[62%] min-w-0 cursor-pointer items-center gap-2 rounded-soft border border-transparent ps-1.5 pe-1 text-meta text-ink',
+                  'transition-[border-color,background-color] duration-(--lw-duration-state) ease-calm',
+                  'outline-none hover:border-rule-strong hover:bg-ground-raised focus-visible:focus-ring',
+                  'data-[state=open]:border-rule-strong data-[state=open]:bg-ground-raised'
+                )}
+              >
+                {name !== undefined ? (
+                  <IconPicture
+                    glyph={kept ?? icons.glyph(name)}
+                    size={16}
+                    colors={kept?.colors}
+                  />
+                ) : null}
+                <span
+                  id={`${id}-name`}
+                  data-slot='icon-field-name'
+                  dir={name !== undefined && !custom ? 'ltr' : undefined}
+                  className={cn(
+                    'truncate',
+                    name !== undefined ? 'font-medium' : 'text-ink-soft'
+                  )}
+                >
+                  {named}
+                </span>
+                <ChevronDownIcon size={14} className='text-ink-soft' />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              side={rtl ? 'right' : 'left'}
+              align='start'
+              sideOffset={22}
+              aria-label={words.icon}
+              data-icon-field=''
+              className='w-[288px] gap-3 p-3'
+            >
+              <IconPicker />
+            </PopoverContent>
+          </div>
+        </PopoverAnchor>
+      </Popover>
+      {value !== null && value !== undefined ? (
+        <IconSettings colorPicker={colorPicker} />
+      ) : null}
+    </>
+  );
+}
+
+const PLACE_ICONS = {
+  before: TextLeftIcon,
+  above: AlignTopIcon,
+  after: TextRightIcon,
+} as const;
+
+/**
+ * How the selected nodes' icon is drawn, shown while they have one: its
+ * size, its colour (the node's own unless one is chosen, and for an icon
+ * the document carries the switch that keeps the colours of its SVG), and
+ * where it stands by the label. A node that is its icon has its label
+ * under it, so it is offered no place.
+ */
+function IconSettings({
+  colorPicker,
+}: {
+  colorPicker: React.ComponentType<ColorPickerProps> | undefined;
+}): React.JSX.Element {
+  const words = useEditorLabels();
+  const { values } = useStyle();
+  const defaults = useStyleDefaults();
+  const set = useSetStyle();
+  const colours = useKeptColours();
+  const id = `icon-place-${React.useId()}`;
+  // A node that is its icon draws it at a size of its own, with the label
+  // under it.
+  const whole = useRead(s =>
+    styleReach(s.doc, s.selection).some(
+      n => (lookup(s.doc, n)?.el as DiagramNode | undefined)?.shape === 'icon'
+    )
+  );
+  const place = values.iconPlace === MIXED ? '' : (values.iconPlace ?? 'above');
+  return (
+    <div data-slot='icon-settings' className='grid gap-2.5'>
+      <NumberField
+        data-field='iconSize'
+        label={words.iconSize}
+        value={values.iconSize ?? null}
+        placeholder={
+          whole
+            ? words.byDefault
+            : (shown(defaults.iconSize) ?? words.byDefault)
+        }
+        min={8}
+        max={400}
+        clearable
+        onCommit={(iconSize, more) => set({ iconSize }, more)}
+      />
+      {colours.kept ? (
+        <KeepColours
+          checked={colours.keeps}
+          onToggle={colours.toggle}
+          data-field='iconColors'
+        />
+      ) : null}
+      {colours.keeps ? null : (
+        <ColourField
+          field='iconColor'
+          label={words.iconColour}
+          value={(values.iconColor ?? null) as Color | null | Mixed}
+          colorPicker={colorPicker}
+          onChange={(iconColor, more) => set({ iconColor }, more)}
+        />
+      )}
+      {whole ? null : (
+        <div
+          data-slot='inspector-field'
+          data-field='iconPlace'
+          data-mixed={values.iconPlace === MIXED ? '' : undefined}
+          className='grid gap-1'
+        >
+          <span id={id} className={FIELD_LABEL}>
+            {words.iconPlace}
+          </span>
+          <ToggleGroup
+            type='single'
+            aria-labelledby={id}
+            value={place}
+            onValueChange={next => {
+              if (next)
+                set({
+                  iconPlace: next === 'above' ? null : (next as IconPlace),
+                });
+            }}
+            className='w-full'
+          >
+            {(['before', 'above', 'after'] as const).map(p => {
+              const Icon = PLACE_ICONS[p];
+              return (
+                <ToggleGroupItem
+                  key={p}
+                  value={p}
+                  data-value={p}
+                  aria-label={words.iconPlaces[p]}
+                  title={words.iconPlaces[p]}
+                  className='h-[30px] px-0'
+                >
+                  <Icon size={18} className='rtl:-scale-x-100' />
+                </ToggleGroupItem>
+              );
+            })}
+          </ToggleGroup>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -447,14 +665,18 @@ export function LabelPlaceSection({
 
 /** The shape section of several elements: the picker and the radius, when
  *  any of them takes either. */
-export function SharedShape(): React.JSX.Element | null {
+export function SharedShape({
+  colorPicker,
+}: {
+  colorPicker?: React.ComponentType<ColorPickerProps> | undefined;
+} = {}): React.JSX.Element | null {
   const { values } = useStyle();
   if (!('shape' in values) && !('radius' in values)) return null;
   return (
     <InspectorSection data-section='label'>
       <ShapePicker />
       <RadiusField />
-      <IconField />
+      <IconField colorPicker={colorPicker} />
     </InspectorSection>
   );
 }

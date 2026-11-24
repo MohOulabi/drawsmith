@@ -172,6 +172,77 @@ describe('run', () => {
     }
   });
 
+  it('draws the built-in icons and warns of an icon no set has', async () => {
+    writeFileSync(
+      join(dir, 'icons.json'),
+      '{\n  "version": 1,\n  "nodes": [{ "id": "a", "label": "A", "icon": "server" }, { "id": "b", "label": "B", "icon": "sever" }],\n  "edges": []\n}\n'
+    );
+    for (const command of ['render', 'layout']) {
+      const io = world(dir);
+      const code = await run(
+        [command, 'icons.json', '--out', join(dir, 'icons-out'), '--json'],
+        io
+      );
+      expect(io.err()).toBe('');
+      expect(code).toBe(0);
+      // Nothing is said of `server`, which the built-in set draws.
+      expect(JSON.parse(io.out()).files[0].problems).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'icon-not-drawn',
+          id: 'b',
+        }),
+      ]);
+    }
+  });
+
+  it('warns of a custom shape no definition draws', async () => {
+    writeFileSync(
+      join(dir, 'shapes.json'),
+      '{\n  "version": 1,\n  "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B", "shape": "custom:card" }],\n  "edges": []\n}\n'
+    );
+    for (const command of ['render', 'layout']) {
+      const io = world(dir);
+      const code = await run(
+        [command, 'shapes.json', '--out', join(dir, 'shapes-out'), '--json'],
+        io
+      );
+      expect(io.err()).toBe('');
+      expect(code).toBe(0);
+      expect(JSON.parse(io.out()).files[0].problems).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'shape-not-drawn',
+          id: 'b',
+        }),
+      ]);
+    }
+  });
+
+  it('draws with the icons given from code in place of the built-in ones', async () => {
+    const io = world(dir);
+    const code = await run(
+      ['render', 'icons.json', '--out', join(dir, 'own-out'), '--json'],
+      io,
+      {
+        icons: {
+          has: name => name === 'sever',
+          get: name =>
+            name === 'sever'
+              ? {
+                  viewBox: [0, 0, 24, 24],
+                  paths: [{ d: 'M1 2h3', paint: 'stroke' }],
+                }
+              : undefined,
+        },
+      }
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(io.out()).files[0].problems).toEqual([
+      expect.objectContaining({ code: 'icon-not-drawn', id: 'a' }),
+    ]);
+  });
+
   it('refuses what standard output cannot hold', async () => {
     expect(
       await run(['render', '-', '--colors', 'light,dark'], world(dir))
@@ -410,6 +481,53 @@ describe('run', () => {
     ).toBe(0);
     const marked = readFileSync(join(dir, 'marked', 'flow.svg'), 'utf8');
     expect(marked.match(/stroke="#ff0000"/g)?.length).toBe(2);
+  });
+
+  it('writes a document as the Mermaid type it was read from, or the one named', async () => {
+    writeFileSync(
+      join(dir, 'day.mmd'),
+      'journey\n  section Work\n    Plan: 4\n'
+    );
+    const there = world(dir);
+    expect(await run(['convert', 'day.mmd', '--to', 'json', '-q'], there)).toBe(
+      0
+    );
+    expect(JSON.parse(there.out()).notation).toEqual({
+      name: 'mermaid',
+      type: 'journey',
+    });
+    writeFileSync(join(dir, 'day.drawsmith.json'), there.out());
+    const back = world(dir);
+    expect(
+      await run(
+        ['convert', 'day.drawsmith.json', '--to', 'mermaid', '-q'],
+        back
+      )
+    ).toBe(0);
+    expect(back.out()).toBe('journey\n  section Work\n    Plan: 4\n');
+    // A type that is named wins over where the document came from.
+    const named = world(dir);
+    expect(
+      await run(
+        ['convert', 'day.drawsmith.json', '--to', 'mermaid', '--type', 'state'],
+        named
+      )
+    ).toBe(0);
+    expect(named.out()).toMatch(/^stateDiagram-v2\n/);
+    const flow = world(dir);
+    expect(
+      await run(
+        ['convert', 'valid.drawsmith.json', '--to', 'mermaid', '--type', 'c4'],
+        flow
+      )
+    ).toBe(0);
+    expect(flow.out()).toMatch(/^C4Context\n/);
+    expect(
+      await run(
+        ['convert', 'day.mmd', '--to', 'json', '--type', 'journey'],
+        world(dir)
+      )
+    ).toBe(2);
   });
 
   it('converts a draw.io file to a document and to Mermaid, and nothing else reads one', async () => {

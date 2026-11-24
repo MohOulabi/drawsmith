@@ -2,7 +2,7 @@
   "name": "@drawsmith/react",
   "version": "0.0.0",
   "private": true,
-  "description": "React bindings for Drawsmith: the Diagram view, the Drawsmith.* editing parts, hooks, the default UI parts and their stylesheet, and the editor and snap modules they sit on.",
+  "description": "React bindings for Drawsmith: the Diagram view, drawing on a server, and editing with the canvas, EditorRoot and the hooks, on the session of @drawsmith/dom.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -71,12 +71,11 @@
     "dev": "bunup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --build",
-    "check:package": "publint && attw --pack . --profile node16",
-    "demo:viewport": "bun scripts/viewport/build-demo.ts",
-    "check:viewport": "bun scripts/viewport/check.ts"
+    "check:package": "publint && attw --pack . --profile node16"
   },
   "dependencies": {
-    "@drawsmith/core": "workspace:*"
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/dom": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -84,6 +83,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@drawsmith/icons": "workspace:*",
     "@fontsource-variable/fustat": "5.3.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

@@ -1,5 +1,6 @@
 import { foldedInto } from '../model/tree-doc';
 import type { DiagramDoc, DiagramGroup, DiagramNode, Id } from '../model/types';
+import type { HostLayouts } from '../parts/layouts';
 
 /**
  * What of a document is drawn. Sizing and the scene both read this, so they
@@ -47,9 +48,14 @@ function ancestors(
   return out;
 }
 
-/** Works out what of `doc` is drawn.
+/** Works out what of `doc` is drawn, under the host's default layout when
+ *  `host` gives one (it decides whether a document's folded branches are
+ *  a tree's).
  *  @internal */
-export function visibility(doc: DiagramDoc): Visibility {
+export function visibility(
+  doc: DiagramDoc,
+  host?: Pick<HostLayouts, 'defaultLayout'>
+): Visibility {
   const groups = new Map<Id, DiagramGroup>();
   for (const g of doc.groups ?? []) if (!groups.has(g.id)) groups.set(g.id, g);
   const nodeIds = new Map<Id, boolean>();
@@ -61,7 +67,7 @@ export function visibility(doc: DiagramDoc): Visibility {
     for (const g of chain) if (g.collapsed) found = g.id;
     return found;
   };
-  const branches = foldedInto(doc);
+  const branches = foldedInto(doc, host);
   for (const n of doc.nodes) {
     if (nodeIds.has(n.id)) continue;
     nodeIds.set(n.id, n.hidden === true);

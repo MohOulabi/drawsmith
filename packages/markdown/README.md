@@ -91,6 +91,7 @@ Words the plugin does not know are left alone for other plugins.
 | `icons` | none | An icon set, such as one from `@drawsmith/icons`. |
 | `shapes` | built-in only | A list of your own shapes, `custom:<name>`, added to the built-in ones. |
 | `layouts` | none | A list of your own layouts, `custom:<name>`, which a document asks for as its `layout`. |
+| `defaultLayout` | none | The layout a document that names none gets: one name, or one for each kind of diagram listed. |
 | `nodeSize` | none | The size of nodes a document gives none, in place of the size of their text. |
 | `stackLeaves` | none | Tree layouts: a parent with more leaf children than this stacks them in a column. |
 | `transformScene` | none | Your own drawing, applied to each scene once it is built. |

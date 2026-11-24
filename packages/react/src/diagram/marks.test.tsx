@@ -13,13 +13,13 @@ import {
 } from '@drawsmith/core/svg';
 import { createTableMeasurer } from '@drawsmith/core/text';
 import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
+import { createMarks, isMark } from '@drawsmith/dom';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RenderNode } from './content';
 import { Diagram } from './diagram';
 import { inputFingerprint } from './input-key';
-import { createMarks, isMark } from './marks';
 import type { PreparedDiagram } from './use-diagram-scene';
 
 afterEach(cleanup);

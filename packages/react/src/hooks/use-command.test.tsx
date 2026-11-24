@@ -7,6 +7,7 @@ import {
   createDiagramStore,
   type DiagramStore,
 } from '@drawsmith/core/edit';
+import { type EditorSession, rebind } from '@drawsmith/dom/edit';
 import {
   act,
   cleanup,
@@ -16,8 +17,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
-import { rebind } from '../editor/keys';
-import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts';
 import { row, withStore } from './test-root';
 import {
@@ -128,6 +127,39 @@ describe('useCommand', () => {
     expect(store.getState().doc.nodes[0]?.label).toBe('T');
   });
 
+  it('turns a host command off with a switch it needs, as a built-in is', () => {
+    const rename: Command<unknown> = ctx => ({
+      ops: ctx.selection.map(id => ({
+        op: 'update' as const,
+        id,
+        set: { label: 'T' },
+      })),
+    });
+    const commands: CommandEntry[] = [
+      { name: 'custom:rename', run: rename, needs: ['editText'] },
+      { name: 'custom:rename-anyway', run: rename },
+    ];
+    const { store, wrapper } = withStore(row(1), { commands });
+    act(() => store.select(['n0']));
+    const calls = [{ name: 'custom:rename' }, { name: 'custom:rename-anyway' }];
+    const { result } = renderHook(() => useCommands(calls), { wrapper });
+    expect(result.current.map(c => c.enabled)).toEqual([true, true]);
+    act(() => store.setPolicy({ abilities: { editText: false } }));
+    // The one that says what it needs turns off; the one that says
+    // nothing runs as it always did.
+    expect(result.current.map(c => c.enabled)).toEqual([false, true]);
+    act(() => {
+      result.current[0]?.run();
+    });
+    expect(store.getState().doc.nodes[0]?.label).not.toBe('T');
+    act(() => {
+      result.current[1]?.run();
+    });
+    expect(store.getState().doc.nodes[0]?.label).toBe('T');
+    act(() => store.setPolicy({ readOnly: true }));
+    expect(result.current.map(c => c.enabled)).toEqual([false, false]);
+  });
+
   it('throws for a name no command has', () => {
     const { wrapper } = withStore(row(1));
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -151,7 +183,7 @@ describe('useCommands', () => {
     expect(names.at(-1)).toBe('custom:tidy');
     expect(result.current.find(c => c.name === 'bringToFront')).toMatchObject({
       name: 'bringToFront',
-      label: 'Bring to front',
+      label: 'Bring all the way to front',
       shortcut: { keys: 'Alt+Mod+]', label: '⌥⌘]', aria: 'Alt+Meta+]' },
       enabled: false,
     });

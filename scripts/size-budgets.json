@@ -21,22 +21,22 @@
     },
     {
       "entry": "@drawsmith/core/edit",
-      "limitKb": 42.5,
-      "source": "Everything that changes a document (ops, the store, history and the commands), which only an editing page loads; 42.2 kB measured, so 42.5 kB."
+      "limitKb": 44.5,
+      "source": "Everything that changes a document (ops, the store, history and the commands), which only an editing page loads; 42.2 kB measured, so 42.5 kB. Raised to 43 kB at 42.8 kB measured: the store holds what the host says about layout and every command answers for the layout a document is drawn with. Raised again for the icons a document carries: reading them in ops as coerceDoc does, the command that keeps a glyph once and takes out unused ones, and bringing them along with copied nodes, 1.3 kB more, so 44.5 kB."
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 9.5,
+      "limitKb": 10.5,
       "external": [
         "elkjs",
         "@drawsmith/core/routing",
-        "@drawsmith/core/layout/arranged",
-        "@drawsmith/core/layout/layered",
-        "@drawsmith/core/layout/sequence",
-        "@drawsmith/core/layout/radial",
-        "@drawsmith/core/layout/tree"
+        "@drawsmith/core/internal/layout/arranged",
+        "@drawsmith/core/internal/layout/layered",
+        "@drawsmith/core/internal/layout/sequence",
+        "@drawsmith/core/internal/layout/radial",
+        "@drawsmith/core/internal/layout/tree"
       ],
-      "source": "The layout entry without elkjs and without the parts it loads on demand (routing, the keeper and the layered, sequence, radial and tree layouts); 9.3 kB measured, so 9.5 kB.",
+      "source": "The layout entry without elkjs and without the parts it loads on demand (routing, the keeper and the layered, sequence, radial and tree layouts); 9.3 kB measured, so 9.5 kB. Raised to 10.5 kB at 10.4 kB measured: a host's layout engine is now run on a built-in's terms here (its own routes checked and given label boxes, its notes, the drawing before, and the host's default layout), which the radial layout goes through too.",
       "mustNotBundle": ["elkjs"]
     },
     {
@@ -133,8 +133,8 @@
     },
     {
       "entry": "@drawsmith/core/mermaid/write",
-      "limitKb": 22.5,
-      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB. Writing requirement diagrams, timelines and C4 diagrams took it to 20.04 kB, so 20.5 kB. Writing kanban boards took it to 21.54 kB, so 22 kB. Writing user journeys and kanban boards together took it to 22.26 kB, so 22.5 kB.",
+      "limitKb": 23,
+      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB. Writing requirement diagrams, timelines and C4 diagrams took it to 20.04 kB, so 20.5 kB. Writing kanban boards took it to 21.54 kB, so 22 kB. Writing user journeys and kanban boards together took it to 22.26 kB, so 22.5 kB. Writing a document back as the type it was read from, unless the type chosen for it keeps more, and a C4 diagram under the header it had, took it to 22.58 kB, so 23 kB.",
       "mustNotLoad": ["@drawsmith/core/mermaid"]
     },
     {
@@ -144,43 +144,43 @@
     },
     {
       "entry": "@drawsmith/core/routing/edit",
-      "limitKb": 41.5,
-      "source": "The router kept for an editing session, with everything routing holds, which only an editing page loads; 41.3 kB measured, so 41.5 kB."
+      "limitKb": 42,
+      "source": "The router kept for an editing session, with everything routing holds, which only an editing page loads; 41.3 kB measured, so 41.5 kB. Raised at 41.53 kB measured, when the built-in shapes began to say which of them draw no icon, so 42 kB."
     },
     {
-      "entry": "@drawsmith/core/layout/arranged",
+      "entry": "@drawsmith/core/internal/layout/arranged",
       "limitKb": 9.5,
       "source": "The layout keeper and its wiring to documents, loaded on demand for documents where only some nodes have a place; 9.1 kB measured, so 9.5 kB.",
       "external": ["@drawsmith/core/routing"]
     },
     {
-      "entry": "@drawsmith/core/layout/layered",
-      "limitKb": 20.5,
+      "entry": "@drawsmith/core/internal/layout/layered",
+      "limitKb": 21,
       "external": ["elkjs", "@drawsmith/core/routing"],
       "mustNotBundle": ["elkjs"],
-      "source": "The layered layout beside ELK (never bundled), loaded on demand for documents laid out afresh; 20.2 kB measured, so 20.5 kB."
+      "source": "The layered layout beside ELK (never bundled), loaded on demand for documents laid out afresh; 20.2 kB measured, so 20.5 kB. Raised at 20.52 kB measured, when the built-in shapes began to say which of them draw no icon, so 21 kB."
     },
     {
-      "entry": "@drawsmith/core/layout/sequence",
+      "entry": "@drawsmith/core/internal/layout/sequence",
       "limitKb": 16,
       "source": "The sequence layout, loaded on demand for sequence documents; 15.6 kB measured, so 16 kB."
     },
     {
-      "entry": "@drawsmith/core/layout/radial",
-      "limitKb": 8,
-      "source": "The radial layout, loaded on demand for mind maps and radial documents; 7.3 kB measured, so 8 kB."
+      "entry": "@drawsmith/core/internal/layout/radial",
+      "limitKb": 9,
+      "source": "The radial layout, loaded on demand for mind maps and radial documents; 7.3 kB measured, so 8 kB. Raised to 9 kB at 8.7 kB measured: it is a layout engine on the terms a host's own has, so it reads the document for itself from the sizes it is given instead of being handed that reading."
     },
     {
-      "entry": "@drawsmith/core/layout/tree",
+      "entry": "@drawsmith/core/internal/layout/tree",
       "limitKb": 9.5,
       "external": ["@drawsmith/core/routing"],
       "source": "The tree layout, loaded on demand for tree documents and org charts that are forests; 9.2 kB measured, so 9.5 kB."
     },
     {
       "entry": "@drawsmith/core/svg",
-      "limitKb": 30,
+      "limitKb": 35.5,
       "mustNotBundle": ["flatbush"],
-      "source": "Sizing, the scene, the SVG string renderer and the theme with the shapes they draw, font tables not counted; 29.7 kB measured, so 30 kB.",
+      "source": "Sizing, the scene, the SVG string renderer and the theme with the shapes they draw, font tables not counted; 30.2 kB measured with the note for an icon that is not drawn and the joining of packs, so 30.5 kB. Raised for the icons a document carries, which sizing draws with before any set it is given, and for an icon and its label placed as one block above or beside each other by the node's alignment; 31.0 kB measured, so 31.5 kB. Raised for a node's link and an element's opacity in the scene: what an item's group carries said once for every writer, with the one link guard, and the builder mixing a faded frame, band or backdrop into the backings over it; 31.67 kB measured, so 32 kB. Raised for shadows: the theme's, resolved once and written as variables, the filters every writer of items asks for, and the box round what an item draws, read from its paths with curves and arcs at their furthest points, which sizes a shadow's filter so it is never cut (2.6 kB of the rise, shared with the picture of a selection), then `style.shadow` read by the builder with the note for a name the theme does not draw; 35.13 kB measured, so 35.5 kB.",
       "mustNotLoad": [
         "@drawsmith/core/text/faces/*",
         "@drawsmith/core/font-set",
@@ -233,23 +233,36 @@
       "entry": "@drawsmith/icons",
       "limitKb": 7,
       "source": "Every built-in icon and createIconSet, the worst case of importing them all by name since a page bundles only those it imports; 5.1 kB measured, so 7 kB.",
-      "mustNotLoad": ["@drawsmith/icons/iconify", "@drawsmith/icons/cloud"]
+      "mustNotLoad": [
+        "@drawsmith/icons/iconify",
+        "@drawsmith/icons/svg",
+        "@drawsmith/icons/cloud"
+      ]
     },
     {
       "entry": "@drawsmith/icons/all",
       "limitKb": 6,
       "source": "Every built-in icon in one set; 4.9 kB measured, so 6 kB.",
-      "mustNotLoad": ["@drawsmith/icons/iconify", "@drawsmith/icons/cloud"]
+      "mustNotLoad": [
+        "@drawsmith/icons/iconify",
+        "@drawsmith/icons/svg",
+        "@drawsmith/icons/cloud"
+      ]
     },
     {
       "entry": "@drawsmith/icons/iconify",
       "limitKb": 8,
-      "source": "The Iconify reader with the SVG reader that reduces icons to path data; 7.0 kB measured, so 8 kB."
+      "source": "The Iconify reader with the SVG reader that reduces icons to path data; 7.3 kB measured, so 8 kB."
+    },
+    {
+      "entry": "@drawsmith/icons/svg",
+      "limitKb": 7,
+      "source": "A host's own SVG files as an icon set, with the SVG reader that reduces icons to path data; 6.4 kB measured, so 7 kB."
     },
     {
       "entry": "@drawsmith/icons/cloud",
       "limitKb": 7,
-      "source": "The cloud icon loader with the same SVG reader; 6.2 kB measured, so 7 kB."
+      "source": "The cloud icon loader over the set of a host's own SVG files, with the same SVG reader; 6.7 kB measured, so 7 kB."
     },
     {
       "entry": "@drawsmith/markdown",
@@ -259,9 +272,9 @@
     },
     {
       "entry": "@drawsmith/export",
-      "limitKb": 9.5,
+      "limitKb": 10,
       "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
-      "source": "The SVG flattener, the export package's main entry; 9.1 kB measured, so 9.5 kB."
+      "source": "The SVG flattener, the export package's main entry; 9.1 kB measured, so 9.5 kB. Raised for writing a drop shadow as the older filter primitives, which a strict renderer draws in the right colour, and for the theme's shadow colours; 9.73 kB measured, so 10 kB."
     },
     {
       "entry": "@drawsmith/export/node",
@@ -271,8 +284,8 @@
     },
     {
       "entry": "@drawsmith/export/wasm",
-      "limitKb": 11,
-      "source": "PNG in workers and edge runtimes over @resvg/resvg-wasm, an optional peer left out here; 10.4 kB measured, so 11 kB."
+      "limitKb": 11.5,
+      "source": "PNG in workers and edge runtimes over @resvg/resvg-wasm, an optional peer left out here; 10.4 kB measured, so 11 kB. Raised with the flattener it holds, for drop shadows as the older filter primitives; 11.08 kB measured, so 11.5 kB."
     },
     {
       "entry": "@drawsmith/export/browser",
@@ -283,7 +296,26 @@
       "entry": "@drawsmith/react",
       "limitKb": 40,
       "external": ["@drawsmith/core", "@drawsmith/react/internal/content"],
-      "source": "The viewer on top of core, held under 40 kB as the path every page that shows a diagram loads; 21.9 kB measured.",
+      "source": "The viewer on top of core, held under 40 kB as the path every page that shows a diagram loads; 21.9 kB measured, with the main entry of @drawsmith/dom (the viewport and the mark store) counted in, as a viewing page loads it.",
+      "mustNotLoad": [
+        "@drawsmith/dom/edit",
+        "@drawsmith/core/font-set",
+        "@drawsmith/core/text/build",
+        "@drawsmith/core/drawio"
+      ]
+    },
+    {
+      "entry": "@drawsmith/dom",
+      "limitKb": 5,
+      "external": ["@drawsmith/core"],
+      "source": "The viewport and the mark store with no framework, which the viewer of every binding loads; 4.3 kB measured, so 5 kB.",
+      "mustNotLoad": ["@drawsmith/dom/edit"]
+    },
+    {
+      "entry": "@drawsmith/dom/edit",
+      "limitKb": 63.5,
+      "external": ["@drawsmith/core", "@drawsmith/dom"],
+      "source": "The editing session with no framework (the session, the keys, the clipboard, the labels, the element tree and snapping) on top of core and the main entry. It was measured inside @drawsmith/react/edit while it shipped there, where the two took 80.7 kB of 82 kB; 62.1 kB measured on its own, so 63.5 kB.",
       "mustNotLoad": [
         "@drawsmith/core/font-set",
         "@drawsmith/core/text/build",
@@ -292,9 +324,9 @@
     },
     {
       "entry": "@drawsmith/react/edit",
-      "limitKb": 80.5,
-      "external": ["@drawsmith/core", "@drawsmith/react"],
-      "source": "The editing session, the canvas and the editing hooks on top of core and the main entry; 79.9 kB measured, so 80.5 kB.",
+      "limitKb": 21,
+      "external": ["@drawsmith/core", "@drawsmith/dom", "@drawsmith/react"],
+      "source": "The canvas, the editing hooks and the parts on top of core, @drawsmith/dom and the main entry. The session they draw is measured as @drawsmith/dom/edit since it became a package of its own; 20.3 kB measured, so 21 kB. The two entries are gzipped apart, so together they measure 1.7 kB more than the 80.7 kB they measured as one file, with nothing added.",
       "mustNotLoad": [
         "@drawsmith/core/font-set",
         "@drawsmith/core/text/build",
@@ -309,15 +341,15 @@
     },
     {
       "entry": "@drawsmith/react/internal/content",
-      "limitKb": 3,
+      "limitKb": 3.5,
       "external": ["@drawsmith/core", "@drawsmith/react"],
-      "source": "A host's own React content in nodes and on labels, loaded on demand by the main entry; 3.0 kB measured, so 3 kB."
+      "source": "A host's own React content in nodes and on labels, loaded on demand by the main entry; 3.0 kB measured, so 3 kB. Raised for fitting a shadow to an item drawn without its words or without anything showing; 3.09 kB measured, so 3.5 kB."
     },
     {
       "entry": "@drawsmith/cli",
-      "limitKb": 18.5,
-      "external": ["@drawsmith/core"],
-      "source": "The drawsmith command, measured with every command bundled in, which loads core's entries by name only when a command needs them; 18.1 kB measured, so 18.5 kB."
+      "limitKb": 19.5,
+      "external": ["@drawsmith/core", "@drawsmith/icons"],
+      "source": "The drawsmith command, measured with every command bundled in, which loads core's entries by name only when a command needs them, and the built-in icons, a dependency of their own with their own budget, the same way; 18.2 kB measured, so 18.5 kB. With --pack on the four commands (the loader, joining packs to what code gives, and its help for each command) 19.09 kB measured, so 19.5 kB."
     },
     {
       "entry": "@drawsmith/cli/font",
@@ -342,9 +374,9 @@
     },
     {
       "module": "snap",
-      "folder": "packages/react/src/snap",
+      "folder": "packages/dom/src/snap",
       "limitKb": 4,
-      "source": "Snapping and guides, rbush included; 2.7 kB measured, so 4 kB."
+      "source": "Snapping and guides over sorted arrays, with no dependency; 2.7 kB measured, so 4 kB."
     }
   ]
 }

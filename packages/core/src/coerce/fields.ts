@@ -16,6 +16,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  ICON_PLACES,
   isSide,
   LAYOUTS,
   LIMITS,
@@ -28,10 +29,14 @@ import {
 } from '../model/constants';
 import {
   CUSTOM_NAME_RE,
+  DOC_ICON_ID_RE,
   FONT_FAMILY_RE,
   HEX_COLOR_RE,
+  ICON_PATH_RE,
   ICON_RE,
+  NOTATION_RE,
   PORT_NAME_RE,
+  SHADOW_RE,
 } from '../schema/patterns';
 import type { JsonCopy } from './json';
 import { toJson } from './json';
@@ -425,7 +430,8 @@ const coordinate = num(-LIMITS.coordinate, LIMITS.coordinate);
 const size = num(0, LIMITS.size, EXCLUSIVE);
 const inset = num(0, LIMITS.inset);
 const index = num(0, LIMITS.messageIndex, INTEGER);
-/** How far along something, from 0 to 1. */
+/** A share of the whole, from 0 to 1: how far along something, or how
+ *  opaque. */
 const fraction = num(0, 1);
 const fontSize = num(0, LIMITS.fontSize, EXCLUSIVE);
 const fontWeight = oneOf(FONT_WEIGHTS, {
@@ -438,6 +444,7 @@ const fontWeight = oneOf(FONT_WEIGHTS, {
 });
 const font = pattern(FONT_FAMILY_RE, Number.POSITIVE_INFINITY, FONT_KEYS);
 const arrowHead = oneOf(ARROW_HEADS);
+const shadow = pattern(SHADOW_RE, LIMITS.shadowNameLength);
 
 const PADDING: Spec = { t: inset, r: inset, b: inset, l: inset };
 const paddingObject = object(PADDING, {
@@ -459,6 +466,8 @@ export const NODE_STYLE: Spec = {
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
   radius: inset,
+  opacity: fraction,
+  shadow,
   padding,
   align: oneOf(ALIGNS),
   valign: oneOf(VALIGNS),
@@ -468,12 +477,14 @@ export const NODE_STYLE: Spec = {
   iconColor: color,
   iconSize: num(0, LIMITS.inset, EXCLUSIVE),
   iconGap: inset,
+  iconPlace: oneOf(ICON_PLACES),
 };
 
 /** The fields of `EdgeStyle`. */
 export const EDGE_STYLE: Spec = {
   color,
   strokeWidth: num(0, LIMITS.strokeWidth, EXCLUSIVE),
+  opacity: fraction,
   textColor: color,
   font,
   fontSize,
@@ -487,6 +498,8 @@ export const GROUP_STYLE: Spec = {
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
   radius: inset,
+  opacity: fraction,
+  shadow,
   font,
   fontSize,
   fontWeight,
@@ -644,12 +657,95 @@ export const GROUP_ALIASES: Record<string, string> = {
   parent: 'group',
 };
 
+/** A glyph's view box: four numbers, the last two greater than 0. */
+function viewBox(value: unknown, f: Field): unknown {
+  if (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every(
+      v =>
+        typeof v === 'number' &&
+        Number.isFinite(v) &&
+        Math.abs(v) <= LIMITS.coordinate
+    ) &&
+    value[2] > 0 &&
+    value[3] > 0
+  )
+    return [...value];
+  return drop(
+    f,
+    `Expected a view box of four numbers, got ${describe(value)}.`
+  );
+}
+
+/** The fields of `IconPath`. */
+export const ICON_PATH: Spec = {
+  d: pattern(ICON_PATH_RE, LIMITS.iconPathLength),
+  paint: oneOf(['fill', 'stroke']),
+  strokeWidth: size,
+  fillRule: oneOf(['evenodd']),
+  color: pattern(HEX_COLOR_RE, 9),
+};
+
+/** The fields of `DocIcon`. An icon with no id, view box or path, or with
+ *  more paths than a glyph may have, is left out. */
+export const DOC_ICON: Spec = {
+  id: pattern(DOC_ICON_ID_RE, Number.POSITIVE_INFINITY),
+  viewBox,
+  paths: list(object(ICON_PATH, undefined, needs('d', 'paint'))),
+  colors: oneOf(['keep']),
+};
+
+const docIconList = list(
+  object(DOC_ICON, undefined, (out, f) => {
+    const paths = out.paths;
+    if (!Array.isArray(paths) || paths.length === 0)
+      return drop(f, 'An icon needs at least one path.');
+    if (paths.length > LIMITS.iconPaths)
+      return drop(f, `An icon has at most ${LIMITS.iconPaths} paths.`);
+    return needs('id', 'viewBox')(out, f);
+  })
+);
+
+/** The icons a document carries: the first of each id, up to
+ *  `LIMITS.docIcons`. */
+const docIcons: Coercer = (value, f) => {
+  const read = docIconList(value, f) as Rec[] | undefined;
+  if (!read) return read;
+  const seen = new Set<unknown>();
+  const out = read.filter(icon => !seen.has(icon.id) && seen.add(icon.id));
+  if (out.length < read.length)
+    tell(
+      f,
+      'dropped-value',
+      `Left out ${read.length - out.length} icons whose id an earlier icon has.`
+    );
+  if (out.length <= LIMITS.docIcons) return out;
+  tell(
+    f,
+    'dropped-value',
+    `A document carries at most ${LIMITS.docIcons} icons; left out the rest.`
+  );
+  return out.slice(0, LIMITS.docIcons);
+};
+docIcons.list = true;
+
+/** The fields of `Notation`. One with no name says nothing and is left
+ *  out. */
+const notationWord = pattern(NOTATION_RE, LIMITS.notationLength);
+export const NOTATION: Spec = {
+  name: notationWord,
+  type: notationWord,
+  variant: notationWord,
+};
+
 /** The document's own fields. `version`, `nodes`, `edges` and `groups` are
  *  read by `coerceDoc` itself; here they pass through untouched. */
 export const DOC: Spec = {
   $schema: pattern(/^/, LIMITS.linkLength),
   version: v => v,
   kind: oneOf(DIAGRAM_KINDS),
+  notation: object(NOTATION, undefined, needs('name')),
   direction: oneOf(DIRECTIONS, { TD: 'TB' }),
   layout: named(LAYOUTS),
   oneSided: bool,
@@ -657,6 +753,7 @@ export const DOC: Spec = {
   nodes: v => v,
   edges: v => v,
   groups: v => v,
+  icons: docIcons,
   meta,
 };
 export const DOC_ALIASES: Record<string, string> = { links: 'edges' };

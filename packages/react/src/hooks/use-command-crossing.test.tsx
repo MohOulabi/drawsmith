@@ -30,14 +30,17 @@ describe('the arrange commands at the lines', () => {
     });
     expect(toBack?.label).toBe('Send behind lines');
     expect(forward).toMatchObject({
-      label: 'Bring forward',
+      label: 'Bring forward one step',
       crossing: undefined,
     });
-    expect(toFront?.label).toBe('Bring to front');
-    expect(back?.searchLabels).toEqual(['Send backward', 'Send behind lines']);
+    expect(toFront?.label).toBe('Bring all the way to front');
+    expect(back?.searchLabels).toEqual([
+      'Send backward one step',
+      'Send behind lines',
+    ]);
     act(() => store.select(['x']));
     expect(result.current[0]).toMatchObject({
-      label: 'Send backward',
+      label: 'Send backward one step',
       enabled: false,
     });
     expect(result.current[2]).toMatchObject({

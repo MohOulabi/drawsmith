@@ -158,7 +158,7 @@ function axis(
  */
 export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
   const doc = ctx.doc;
-  if (!editingOf(doc).byPosition) return NOTHING;
+  if (!editingOf(doc, ctx).byPosition) return NOTHING;
   const parts = resizeParts(doc, targets(ctx, args.ids), ctx.ignorePolicy);
   if (parts.scaled.length === 0) return NOTHING;
   const start = new Map<Id, Rect>();

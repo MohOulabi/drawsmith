@@ -56,6 +56,32 @@ export const stripInternal: BunupPlugin = {
   },
 };
 
+/* Keeps `export type * from` a package as it was written. bunup writes it
+   into the declaration files as `export * from`, which would also declare
+   the other package's values as this entry's, values its JavaScript does
+   not export: a host's import of one would type-check and then fail when
+   it runs. With the word back, such an import is refused by the compiler,
+   which says the name is exported as a type only. */
+export function typeStarsOnly(from: string): BunupPlugin {
+  const star = `export * from "${from}";`;
+  return {
+    name: 'type-stars-only',
+    hooks: {
+      onBuildDone: ({ files }) => {
+        for (const file of files) {
+          if (!file.dts || file.kind !== 'entry-point') continue;
+          const text = readFileSync(file.fullPath, 'utf8');
+          if (!text.includes(star)) continue;
+          writeFileSync(
+            file.fullPath,
+            text.replaceAll(star, `export type * from "${from}";`)
+          );
+        }
+      },
+    },
+  };
+}
+
 function withoutInternal(
   ts: typeof import('typescript'),
   text: string

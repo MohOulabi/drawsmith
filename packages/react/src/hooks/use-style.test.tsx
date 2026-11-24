@@ -147,6 +147,31 @@ describe('useStyle', () => {
   });
 });
 
+describe('useStyle on a shadow', () => {
+  it('reads and sets it on nodes and frames, and has none for an edge', () => {
+    const { result, store } = setup(['a', 'g']);
+    expect(result.current.values.shadow).toBeNull();
+    act(() => {
+      result.current.setStyle({ shadow: 'high' });
+    });
+    expect(result.current.values.shadow).toBe('high');
+    const after = store.getState().doc;
+    expect(after.nodes[0]?.style?.shadow).toBe('high');
+    expect(after.groups?.[0]?.style?.shadow).toBe('high');
+    act(() => store.select(['a', 'b']));
+    expect(result.current.values.shadow).toBe(MIXED);
+    act(() => store.select(['e']));
+    expect('shadow' in result.current.values).toBe(false);
+    // With an edge beside a node it is still the node's to set.
+    act(() => store.select(['a', 'e']));
+    act(() => {
+      result.current.setStyle({ shadow: null });
+    });
+    expect(store.getState().doc.nodes[0]?.style?.shadow).toBeUndefined();
+    expect(store.getState().doc.edges[0]?.style).toEqual({ color: 'rose' });
+  });
+});
+
 describe('useStyle on where a label sits and on a link', () => {
   it('reads alignment as style, mixed where nodes differ, and sets it as one step', () => {
     const { store, wrapper } = withStore(
@@ -216,6 +241,26 @@ describe('useStyle palette names', () => {
   });
 });
 
+describe('useStyle shadows', () => {
+  it("names the theme's shadows in its order, the same list while the theme stays", () => {
+    const plain = renderHook(() => useStyle(), {
+      wrapper: withStore(D).wrapper,
+    });
+    expect(plain.result.current.shadows).toEqual(['low', 'high']);
+    const before = plain.result.current.shadows;
+    plain.rerender();
+    expect(plain.result.current.shadows).toBe(before);
+    const theme = createTheme({
+      shadows: { glow: { x: 0, y: 0, blur: 12 } },
+      light: { shadows: { glow: '#3f6e9455' } },
+    });
+    const own = renderHook(() => useStyle(), {
+      wrapper: withStore(D, { theme }).wrapper,
+    });
+    expect(own.result.current.shadows).toEqual(['low', 'high', 'glow']);
+  });
+});
+
 describe('useStyleDefaults', () => {
   function defaults(selection: string[], d = D) {
     const { store, wrapper } = withStore(d);
@@ -235,6 +280,7 @@ describe('useStyleDefaults', () => {
       fontSize: node.fontSize,
       fontWeight: node.fontWeight,
       strokeWidth: node.strokeWidth,
+      iconSize: node.iconSize,
     });
     expect(defaults(['e']).result.current.fontSize).toBe(
       DEFAULT_THEME.edge.fontSize

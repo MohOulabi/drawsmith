@@ -116,6 +116,25 @@ export function checkStructure(input: unknown): Issue[] {
     }
   }
 
+  // The document's own icons are named apart from its elements.
+  const icons = own(input, 'icons');
+  if (Array.isArray(icons)) {
+    const seen = new Map<string, number>();
+    for (let index = 0; index < icons.length; index++) {
+      const value: unknown = icons[index];
+      const id = isRecord(value) ? own(value, 'id') : undefined;
+      if (typeof id !== 'string') continue;
+      const first = seen.get(id);
+      if (first === undefined) seen.set(id, index);
+      else
+        issues.push({
+          path: formatPath(['icons', index, 'id']),
+          code: 'duplicate-id',
+          message: `Icon id ${JSON.stringify(id)} is already used by the icon at ${formatPath(['icons', first])}.`,
+        });
+    }
+  }
+
   // When a collection is not an array, what exists is unknown, so references
   // are not checked rather than all reported as dangling.
   const resolvable = COLLECTIONS.every(([coll]) => {

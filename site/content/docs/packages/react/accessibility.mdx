@@ -1,24 +1,129 @@
 ---
 title: Accessibility and the keyboard
-description: A diagram is a figure described in words, one tab stop with a keyboard walk along its nodes and lines, still under reduced motion, and drawn in colours that read.
+description: What a screen reader hears from a diagram, every key of the keyboard walk, how motion stops for readers who ask, the colours that read, and what you give so it all works.
 packages: ['@drawsmith/react']
-runs: In the browser
+runs: In the browser, and on a server
 ---
 
-## What a screen reader hears
+A diagram is a picture, and a picture alone says nothing to a reader who cannot see it or cannot use a mouse. `Diagram` is built so that every reader gets the diagram: it is a figure described in words, its nodes can be walked with the keyboard, nothing moves for a reader who asks for no motion, and its colours read. Most of it needs nothing from you but a good `title`.
 
-A diagram is a figure named by its `title`, else its kind, and described in words: its kind and size in one sentence, then what it holds in reading order. `describeDoc` from `@drawsmith/core` is the same text for a page of your own:
+<Source file='site/examples/first-diagram.tsx' from='import { Diagram' to='import { Diagram' />
+
+The words come from the diagram's document, its nodes and the lines (edges) between them, so they are always about what is drawn. [The document](/docs/packages/core/document) explains what a document holds.
 
 <Example name='describe-doc' />
 
-## The keyboard walk
+The example draws a diagram and, under it, the very words a screen reader is given for it.
 
-A diagram is one tab stop with a roving focus: Up and Down walk the nodes in reading order, Right follows a line, Left goes back, and Enter activates, calling `onNodeClick`. Lines and frames are hidden from assistive technology, since the description says them. The editor's walk is in [Keys](/docs/packages/react-edit/keys#keys-walk).
+<Part of='steps' />
 
-## Reduced motion
+## Build it, one step at a time
 
-Nothing glides or fades for a reader who prefers reduced motion: a growing diagram moves at once, and a view brought to a node jumps.
+### Name the diagram
 
-## Contrast
+A diagram is a figure, and `title` is its name, said first. Without one, the name is the kind of diagram, such as "Flowchart", which says little. Give a title that says what it shows:
 
-The default theme's text reads at 4.5 to 1 on every fill it draws, and lines and outlines at 3 to 1, in light and dark. A colour a document or a theme gives is yours to check: each palette colour's `-ink` and `-on` forms are made to read, so set them too when you change a palette colour ([Theme variables](/docs/packages/core/theme-variables)).
+<Source file='site/examples/first-diagram.tsx' from='export function' to='^}' />
+
+A screen reader now names the figure "Signing in" rather than "Flowchart", then reads its description.
+
+### Let the description say the rest
+
+The figure is described in words: one sentence with its kind and size, then what it holds in reading order, each node with where its lines go. You write nothing for this. `describeDoc` from `@drawsmith/core` gives the same words, for a summary or a text alternative of your own:
+
+<Source file='site/examples/describe-doc.tsx' from='export function DescribeDoc' to='^}' />
+
+The summary is one sentence and the lines follow the reading order the keyboard walk uses.
+
+### Make clicks reachable by keyboard
+
+A node that does something when clicked should do it from the keyboard too. `onNodeClick` is called for a click and for Enter or Space on the node the keyboard reached, so one handler covers both, and such nodes are announced as buttons:
+
+<Source file='site/examples/diagram-clicks.tsx' from='onNodeClick' to='onNodeClick' />
+
+<Example name='diagram-clicks' />
+
+Press Tab to reach the diagram, Down to walk its steps and Enter on one.
+
+<Part of='names' />
+
+## The keys, and the names involved
+
+A diagram is one tab stop, however many nodes it has. Inside it, focus moves from node to node:
+
+| Key | What it does |
+| --- | --- |
+| Tab | Reaches the diagram's current node, and leaves the diagram on the next press |
+| Down, Up | The next and previous node in reading order |
+| Right | Follows a line out of the node, again for the next line |
+| Left | Goes back the way it came |
+| Home, End | The first and last node |
+| Enter, Space | Activates the node: its link, or `onNodeClick` |
+| Shift with an arrow | Pans the view |
+| `+`, `-` | Zoom in and out |
+| 0, 1 | Fit the whole diagram, and the natural size |
+
+Two props and one method of the handle are all the names involved:
+
+<Signature of='DiagramProps.title' />
+
+<Signature of='DiagramHandle.focusNode' />
+
+`onNodeClick` is in [Components](/docs/packages/react/components#api-diagramprops-onnodeclick) with every other prop.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### Send focus to a node from your own control
+
+A search box or a list beside the diagram can move the keyboard's focus to a node with the handle's `focusNode`, ready for the arrow keys:
+
+<Source file='site/examples/diagram-handle.tsx' from='focusNode' to='focusNode' />
+
+After the call, the node has focus and the arrow keys walk on from it.
+
+### Nodes that are links
+
+A node whose document gives it a `link` is drawn inside an `<a>`, so it opens, middle-clicks and is announced like any link, and Enter follows it.
+
+The link is part of the scene, on the node's own item as `href`, so every output that can hold a link keeps it: `Diagram`, `ServerDiagram` and `StaticDiagram`, `SceneSvg` and `SceneItems`, the SVG string, the flat SVG and Markdown. A link the document would not keep, such as a `javascript:` address, is never written, also when a scene is built by hand or changed by `transformScene`. `SceneItems` and `SceneSvg` take `withLinks={false}` to draw the same picture with nothing to follow, which is how the editor draws it. A PNG holds no link.
+
+### Motion
+
+Nothing glides or fades for a reader who prefers reduced motion. A diagram that grows as text arrives changes at once, a fitted view jumps rather than eases, and a view brought to a node jumps there. If you animate marks with your own CSS, give the animation a still form under `prefers-reduced-motion` too, as [Marks](/docs/packages/react/marks#motion-such-as-data-flowing-along-a-line) explains.
+
+### A diagram that arrives as text
+
+While a model's reply is still arriving, the description is not read at every line. It is kept until the text is complete, and its summary is said once, in a polite status region.
+
+### Contrast
+
+The default theme's text reads at 4.5 to 1 on every fill it draws, and lines and outlines at 3 to 1, in light and dark. A colour a document or a theme of yours gives is yours to check. Each palette colour's `-ink` and `-on` forms are made to read, so set them too when you change a palette colour ([Theme variables](/docs/packages/core/theme-variables)).
+
+<Part of='how' />
+
+## How it works
+
+The SVG is a figure with the title as its name and the description as its text. Each node is a focusable element with a roving tab index: only the current node is in the tab order, so Tab enters and leaves the diagram in one press, and the arrow keys move the focus from node to node. Lines and frames are hidden from assistive technology, since the description already says what they connect. The node the keyboard is on is always drawn, even in a large diagram where nodes out of view are left out of the page.
+
+A diagram drawn on the server carries the same description in its HTML, so a reader with no script hears it too.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+The description says what the document holds, its labels and its lines. It cannot say what a colour or a position means to you. When colour carries meaning, such as red for a failed step, say it in a label or in the text round the diagram as well.
+
+Content of your own inside nodes is yours to make accessible: a control in it is a control on the page, reached by Tab like any other.
+
+The editing canvas has its own keyboard, described in [Keys](/docs/packages/react-edit/keys).
+
+<Part of='next' />
+
+## Where to go next
+
+- [Diagram](/docs/packages/react/diagram): every prop, including `title` and `onNodeClick`.
+- [Keys](/docs/packages/react-edit/keys): the editor's keys, for a diagram people change.
+- [Theming in React](/docs/packages/react/theming): colours of your own, and keeping them readable.
+- [Large diagrams](/docs/packages/react/large-diagrams): the keyboard walk at every zoom.

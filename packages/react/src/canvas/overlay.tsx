@@ -6,7 +6,6 @@
 // Colours come from the theme's variables only.
 
 import type { Rect } from '@drawsmith/core';
-import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import type {
   BendHandle,
   ConnectOverlay,
@@ -16,8 +15,9 @@ import type {
   Overlay,
   PointerHint,
   ResizeHandle,
-} from '../editor/session';
-import type { SnapGuide } from '../snap';
+  SnapGuide,
+} from '@drawsmith/dom/edit';
+import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import { meets } from './items';
 
 /** Room between an element and its outline, in screen pixels. */
@@ -30,9 +30,14 @@ const EDGE_BAND = 7;
 const RADIUS = 6;
 /** Side of a resize handle, in screen pixels. */
 const HANDLE = 8;
-/** Half the length of the ticks at the ends of a gap marker, in screen
+/** Half the length of the ticks of a gap or size marker, in screen
  *  pixels. */
 const TICK = 4;
+/** How far outside a box its size marker is drawn, in screen pixels:
+ *  beyond the resize handles, which reach 8 px out, and the connection
+ *  points of a selected node, which reach 24 (26 for a finger), so its
+ *  ticks cross neither. */
+const SIZE_OFFSET = 32;
 /** How much larger handles are drawn while the last pointer was a
  *  finger, which hides what it aims at. */
 const TOUCH_SCALE = 1.5;
@@ -258,31 +263,63 @@ function ManyOutlines(props: {
   );
 }
 
-/** A snap guide: a line where boxes line up, or a marker across each of
- *  a run of equal gaps. */
-function Guide(props: { guide: SnapGuide; zoom: number }): ReactElement {
-  const { guide, zoom } = props;
-  const across = guide.axis === 'x';
-  let d = '';
-  if (guide.kind === 'align')
-    d = across
-      ? `M${guide.at} ${guide.from}V${guide.to}`
-      : `M${guide.from} ${guide.at}H${guide.to}`;
-  else {
-    const t = TICK / zoom;
-    for (const g of guide.gaps)
-      d += across
-        ? `M${g.start} ${g.at}H${g.end}M${g.start} ${g.at - t}v${2 * t}M${g.end} ${g.at - t}v${2 * t}`
-        : `M${g.at} ${g.start}V${g.end}M${g.at - t} ${g.start}h${2 * t}M${g.at - t} ${g.end}h${2 * t}`;
+/** The kinds of guide drawn, each as one path, in the order they are
+ *  painted. */
+const GUIDE_KINDS = ['align', 'gap', 'size'] as const;
+
+/** The snap guides, all of one kind as one path: lines where boxes line
+ *  up, a marker across each of a run of equal gaps, and a marker along
+ *  each side of one size. A guide of a kind not known here is not
+ *  drawn. */
+function Guides(props: {
+  guides: readonly SnapGuide[];
+  zoom: number;
+}): ReactElement {
+  const { guides, zoom } = props;
+  const t = TICK / zoom;
+  const out = SIZE_OFFSET / zoom;
+  const d: Record<(typeof GUIDE_KINDS)[number], string> = {
+    align: '',
+    gap: '',
+    size: '',
+  };
+  for (const guide of guides) {
+    const across = guide.axis === 'x';
+    if (guide.kind === 'align')
+      d.align += across
+        ? `M${guide.at} ${guide.from}V${guide.to}`
+        : `M${guide.from} ${guide.at}H${guide.to}`;
+    else if (guide.kind === 'gap')
+      for (const g of guide.gaps)
+        d.gap += across
+          ? `M${g.start} ${g.at}H${g.end}M${g.start} ${g.at - t}v${2 * t}M${g.end} ${g.at - t}v${2 * t}`
+          : `M${g.at} ${g.start}V${g.end}M${g.at - t} ${g.start}h${2 * t}M${g.at - t} ${g.end}h${2 * t}`;
+    else if (guide.kind === 'size')
+      for (const b of guide.boxes) {
+        // Beyond the box's far edge, a tick at each end and the middle.
+        const at = b.at + out;
+        const ticks = [b.start, (b.start + b.end) / 2, b.end];
+        d.size += across
+          ? `M${b.start} ${at}H${b.end}${ticks.map(x => `M${x} ${at - t}v${2 * t}`).join('')}`
+          : `M${at} ${b.start}V${b.end}${ticks.map(y => `M${at - t} ${y}h${2 * t}`).join('')}`;
+      }
   }
   return (
-    <path
-      d={d}
-      fill='none'
-      stroke='var(--drawsmith-guide)'
-      strokeWidth={1}
-      vectorEffect='non-scaling-stroke'
-    />
+    <g className='drawsmith-guides'>
+      {GUIDE_KINDS.map(kind =>
+        d[kind] ? (
+          <path
+            key={kind}
+            data-drawsmith-guide={kind}
+            d={d[kind]}
+            fill='none'
+            stroke='var(--drawsmith-guide)'
+            strokeWidth={1}
+            vectorEffect='non-scaling-stroke'
+          />
+        ) : null
+      )}
+    </g>
   );
 }
 
@@ -385,12 +422,7 @@ export function OverlayLayer(props: {
         />
       ) : null}
       {overlay.guides.length > 0 ? (
-        <g className='drawsmith-guides'>
-          {overlay.guides.map((g, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: guides have no ids, and are drawn again whole when they change
-            <Guide key={i} guide={g} zoom={zoom} />
-          ))}
-        </g>
+        <Guides guides={overlay.guides} zoom={zoom} />
       ) : null}
       {overlay.connect ? (
         <ConnectLayer connect={overlay.connect} zoom={handleZoom} />

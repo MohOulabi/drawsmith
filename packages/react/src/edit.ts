@@ -1,14 +1,67 @@
-/* @drawsmith/react/edit: everything that edits. The editing session, with
-   no framework; the React canvas drawn from it; `EditorRoot` and the hooks every
-   host control is built from; and snapping. A page that imports only
-   @drawsmith/react ships none of it. */
+/* @drawsmith/react/edit: everything that edits in React. The canvas drawn
+   from the editing session; `EditorRoot` and the hooks every host control
+   is built from; and what a React host uses of the session itself, which
+   has no framework and lives in @drawsmith/dom/edit, so that a React host
+   installs and imports this package alone. A page that imports only
+   @drawsmith/react ships none of it.
+
+   `createEditor` is not passed on: in React the canvas starts the
+   session, and a page with no framework imports it from
+   @drawsmith/dom/edit, so there is one place to get it.
+
+   What comes from the other package is named value by value, never as
+   `export *`: this entry is marked 'use client', and a bundler that
+   checks a client boundary must be able to read its names from this file
+   alone. Types are erased, so they come as one line. A test holds the
+   list of values complete. */
+export type {
+  MarkStore,
+  Marks,
+  Viewport,
+  ViewportController,
+} from '@drawsmith/dom';
+export type * from '@drawsmith/dom/edit';
+export {
+  addBeside,
+  addBinding,
+  ariaKeys,
+  attachClipboard,
+  bindingName,
+  CLIPBOARD_TYPE,
+  COMMAND_PALETTE_ACTION,
+  CONNECT_MANY_TOOL,
+  CONNECT_TOOL,
+  connectedCopy,
+  countKinds,
+  createKeymap,
+  createSnap,
+  DEFAULT_BINDINGS,
+  DEFAULT_LABELS,
+  describeSelection,
+  detectPlatform,
+  EMPTY_OVERLAY,
+  elementTree,
+  FIND_ACTION,
+  findConflicts,
+  findElements,
+  formatKeys,
+  MAX_PASTE_CHARS,
+  mergeLabels,
+  NUDGE,
+  NUDGE_FAR,
+  PAN_TOOL,
+  PLACE_TOOL,
+  parseKeys,
+  rebind,
+  removeBinding,
+  replaceDoc,
+  snapPort,
+  stepLabel,
+  TEXT_TOOL,
+  toolActionName,
+  unbindKeys,
+  wordsOf,
+} from '@drawsmith/dom/edit';
 export * from './canvas';
-export type { MarkStore, Marks } from './diagram/marks';
-export * from './editor/clipboard';
-export * from './editor/keys';
-export * from './editor/labels';
-export * from './editor/session';
-export type { Viewport, ViewportController } from './editor/viewport';
 export * from './hooks';
 export * from './parts';
-export * from './snap';

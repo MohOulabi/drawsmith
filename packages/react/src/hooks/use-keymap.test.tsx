@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, renderHook } from '@testing-library/react';
-import { hydrateRoot } from 'react-dom/client';
-import { renderToString } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import {
   addBinding,
   DEFAULT_BINDINGS,
   type KeyBinding,
   rebind,
-} from '../editor/keys';
+} from '@drawsmith/dom/edit';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditorRoot, type EditorRootProps } from '../parts/root';
 import { row, withStore } from './test-root';
 import { useCommand, useKeymap } from './use-command';

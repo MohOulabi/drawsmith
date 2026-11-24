@@ -46,7 +46,8 @@ export interface InspectorProps
  * its kind are its heading; then each section and field shows only when
  * the selection has it: the label, the shape drawn from its own node, the
  * place and size, the colours (each a row that opens swatches and a
- * picker), a node's link, the
+ * picker) with how opaque it is drawn and the shadow it casts under
+ * them, a node's link, the
  * text, the line with its arrowheads drawn, the corner radius where the
  * shape has one, and arranging; for one group or frame, after its name or
  * title, the choice of Group or Frame with its note (and for a frame
@@ -104,10 +105,10 @@ export function InspectorSections({
           <LabelField key={one} id={one} />
           <ShapePicker />
           <RadiusField />
-          <IconField />
+          <IconField colorPicker={colorPicker} />
         </InspectorSection>
       ) : (
-        <SharedShape />
+        <SharedShape colorPicker={colorPicker} />
       )}
       {/* What a group is comes first: drawn as a frame or not. */}
       {one ? <GroupSection id={one} /> : null}

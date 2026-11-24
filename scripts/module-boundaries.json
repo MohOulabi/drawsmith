@@ -22,16 +22,16 @@
       "reason": "The tolerant Mermaid parser. Imports nothing, so it can be published on its own."
     },
     {
-      "folder": "packages/react/src/snap",
-      "allow": ["rbush"],
-      "reason": "Snapping and smart guides over an rbush index. Imports nothing else, so it can be published on its own."
+      "folder": "packages/dom/src/snap",
+      "allow": [],
+      "reason": "Snapping and smart guides over sorted arrays. Imports nothing, so it can be published on its own."
     }
   ],
   "forbidden": [
     {
-      "folder": "packages/react/src/editor",
-      "imports": ["react", "react-dom"],
-      "reason": "the editor layer is framework-free, so it can move into its own package for the web component and other bindings"
+      "folder": "packages/dom/src",
+      "imports": ["react", "react-dom", "@drawsmith/react"],
+      "reason": "the viewport, the mark store and the editing session know the DOM and no framework, so a host with none, and a binding for another, install no React"
     },
     {
       "folder": "packages/core/src",
@@ -57,10 +57,26 @@
   ],
   "entries": [
     {
+      "entry": "packages/dom/src/index.ts",
+      "mustNotReach": [
+        "packages/dom/src/session",
+        "packages/dom/src/keys",
+        "packages/dom/src/clipboard",
+        "packages/dom/src/labels",
+        "packages/dom/src/elements",
+        "packages/dom/src/snap",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "packages/core/src/ops"
+      ],
+      "reason": "everything that edits is reached through @drawsmith/dom/edit, so a page that only shows diagrams ships no editing code"
+    },
+    {
       "entry": "packages/react/src/index.ts",
       "mustNotReach": [
-        "packages/react/src/editor/session",
         "packages/react/src/canvas",
+        "packages/react/src/hooks",
+        "packages/react/src/parts",
         "packages/core/src/store",
         "packages/core/src/commands",
         "packages/core/src/ops"
@@ -193,7 +209,7 @@
         "packages/core/src/arrange",
         "packages/core/src/layout/arranged.ts"
       ],
-      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+      "reason": "the layout keeper is reached only through @drawsmith/core/internal/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/mermaid/index.ts",
@@ -201,7 +217,7 @@
         "packages/core/src/arrange",
         "packages/core/src/layout/arranged.ts"
       ],
-      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+      "reason": "the layout keeper is reached only through @drawsmith/core/internal/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/svg/index.ts",
@@ -209,7 +225,7 @@
         "packages/core/src/arrange",
         "packages/core/src/layout/arranged.ts"
       ],
-      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+      "reason": "the layout keeper is reached only through @drawsmith/core/internal/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/routing/index.ts",
@@ -217,7 +233,7 @@
         "packages/core/src/arrange",
         "packages/core/src/layout/arranged.ts"
       ],
-      "reason": "the layout keeper is reached only through @drawsmith/core/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
+      "reason": "the layout keeper is reached only through @drawsmith/core/internal/layout/arranged, which layout loads on demand for documents where only some nodes have a place, so the main, Mermaid, drawing and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/mermaid/index.ts",
@@ -226,7 +242,7 @@
         "packages/core/src/layout/radial",
         "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/internal/layout/sequence, @drawsmith/core/internal/layout/radial and @drawsmith/core/internal/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     },
     {
       "entry": "packages/core/src/svg/index.ts",
@@ -235,7 +251,7 @@
         "packages/core/src/layout/radial",
         "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/internal/layout/sequence, @drawsmith/core/internal/layout/radial and @drawsmith/core/internal/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     },
     {
       "entry": "packages/core/src/routing/index.ts",
@@ -244,7 +260,7 @@
         "packages/core/src/layout/radial",
         "packages/core/src/layout/tree"
       ],
-      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/layout/sequence, @drawsmith/core/layout/radial and @drawsmith/core/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
+      "reason": "the sequence, radial and tree layouts are reached only through @drawsmith/core/internal/layout/sequence, @drawsmith/core/internal/layout/radial and @drawsmith/core/internal/layout/tree, which layout loads on demand for the documents that use them, so the main, Mermaid, drawing and routing entries never carry them"
     },
     {
       "entry": "packages/core/src/svg/index.ts",
@@ -254,7 +270,7 @@
         "packages/core/src/layout/elk-runner.ts",
         "packages/core/src/layout/cycles.ts"
       ],
-      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/internal/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/mermaid/index.ts",
@@ -264,7 +280,7 @@
         "packages/core/src/layout/elk-runner.ts",
         "packages/core/src/layout/cycles.ts"
       ],
-      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/internal/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/routing/index.ts",
@@ -274,7 +290,7 @@
         "packages/core/src/layout/elk-runner.ts",
         "packages/core/src/layout/cycles.ts"
       ],
-      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/internal/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/routing/edit.ts",
@@ -284,7 +300,7 @@
         "packages/core/src/layout/elk-runner.ts",
         "packages/core/src/layout/cycles.ts"
       ],
-      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
+      "reason": "the layered layout (ELK's graph, its options, the cycle-breaking pass, fitting frames round ELK's boxes and running ELK) is reached only through @drawsmith/core/internal/layout/layered, which layout loads on demand for documents laid out afresh, so the drawing, Mermaid and routing entries never carry it"
     },
     {
       "entry": "packages/core/src/index.ts",
@@ -328,12 +344,20 @@
           "reason": "the checks every routed drawing must pass, shared with the engine's own tests, held here over what the editor draws"
         },
         {
-          "path": "packages/react/src/editor/session/carry",
+          "path": "packages/dom/src/session/carry",
           "reason": "the line the session carries above the routing limit, which the editing check compares with what the canvas draws"
         },
         {
           "path": "packages/react/src/diagram/far",
           "reason": "the far-away thresholds, so the viewer's check finds where each level starts by the numbers the viewer uses"
+        },
+        {
+          "path": "packages/core/src/svg/test-docs",
+          "reason": "the one document that uses each word a scene item carries, which the export check draws in the editor as the engine's own tests draw it"
+        },
+        {
+          "path": "packages/core/src/svg/scene-words.losses",
+          "reason": "the list of what each output does not keep of those words, which the export check reads its expectations from"
         }
       ]
     },

@@ -10,6 +10,7 @@ import type {
   DiagramNode,
   Id,
 } from '../model/types';
+import type { HostLayouts } from '../parts/layouts';
 import { OPEN_POLICY } from './policy';
 import type { CommandContext, ElementKind, IdFactory, NewId } from './types';
 
@@ -177,16 +178,20 @@ export function contextFor(
     newId: options.newId ?? SEQUENTIAL_IDS(doc),
     policy: options.policy ?? OPEN_POLICY,
     ignorePolicy: options.ignorePolicy ?? false,
+    ...(options.layouts ? { layouts: options.layouts } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
   };
 }
 
 /**
  * Whether a person places the nodes of `doc` where they are drawn: false
  * for a sequence diagram and a mind map, whose layouts set every place
- * themselves (`editingOf(doc).byPosition`). Adding a node by a point (a
+ * themselves, and so is a host's layout that says it does
+ * (`editingOf(doc, host).byPosition`). Adding a node by a point (a
  * connected node, a text element, a double click on the canvas) does
- * nothing in those.
+ * nothing in those. `host` is what the host says about layout: a command
+ * context or a store's state.
  */
-export function placesByPosition(doc: DiagramDoc): boolean {
-  return editingOf(doc).byPosition;
+export function placesByPosition(doc: DiagramDoc, host?: HostLayouts): boolean {
+  return editingOf(doc, host).byPosition;
 }

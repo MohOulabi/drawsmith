@@ -1,3 +1,8 @@
+import {
+  DEFAULT_THEME,
+  type SceneTransform,
+  shadowLooks,
+} from '@drawsmith/core/svg';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import {
   createMarks,
@@ -14,6 +19,53 @@ type PageTheme = 'light' | 'dark' | 'auto';
 /** Marks on the diagram's elements, which the page's check changes from
  *  outside React (see `Marks`). */
 const MARKS = createMarks();
+
+/** `?dim=<id>` draws the element of that id at 40%: a host changing the
+ *  scene before it is drawn, through `transformScene`. One function for
+ *  the page's life, so the diagram is not drawn again for it. */
+const DIM = new URLSearchParams(window.location.search).get('dim');
+const dim: SceneTransform | undefined = DIM
+  ? scene => ({
+      ...scene,
+      items: scene.items.map(item =>
+        item.id === DIM && item.part !== 'edge-label'
+          ? { ...item, opacity: 0.4 }
+          : item
+      ),
+    })
+  : undefined;
+
+/** `?cast=<id>` gives the node of that id the theme's `high` shadow, the
+ *  same way: a host adds the theme's record to the item, and the drawing
+ *  works out the room its filter needs. */
+const CAST = new URLSearchParams(window.location.search).get('cast');
+const HIGH = shadowLooks(DEFAULT_THEME).find(([name]) => name === 'high')?.[1];
+const cast: SceneTransform | undefined =
+  CAST && HIGH
+    ? scene => ({
+        ...scene,
+        items: scene.items.map(item =>
+          item.id === CAST && item.part === 'node'
+            ? {
+                ...item,
+                shadow: {
+                  name: 'high',
+                  x: HIGH.x,
+                  y: HIGH.y,
+                  blur: HIGH.blur,
+                  color: `var(--drawsmith-shadow-high,${HIGH.light})`,
+                },
+              }
+            : item
+        ),
+      })
+    : undefined;
+
+/** Both, one after the other, as one function for the page's life. */
+const transformScene: SceneTransform | undefined =
+  dim && cast
+    ? (scene, context) => cast(dim(scene, context), context)
+    : (dim ?? cast);
 
 /** Puts the page's theme on <html>, where theme.css looks for it. */
 function usePageTheme(theme: PageTheme): void {
@@ -303,6 +355,7 @@ export function App({
               onStateChange={onStateChange}
               onViewportChange={v => setZoom(v.zoom)}
               marks={MARKS}
+              transformScene={transformScene}
             />
             <div
               className='zoom'

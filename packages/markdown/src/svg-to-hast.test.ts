@@ -2,6 +2,12 @@ import { renderDiagram } from '@drawsmith/core/render';
 import type { Element, Root, RootContent } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { describe, expect, it } from 'vitest';
+import {
+  HOST_SHAPE_WORDS,
+  SCENE_WORD_LOSSES,
+} from '../../core/src/svg/scene-words.losses';
+import { hostShapes, sceneWords } from '../../core/src/svg/test-docs';
+import { TEST_SHAPE_SETS } from '../../core/src/svg/test-shapes';
 import { svgToHast } from './svg-to-hast';
 import { CORPUS, listFiles, readText } from './test-node';
 
@@ -34,6 +40,92 @@ describe('svgToHast', () => {
         compared++;
       }
     expect(compared).toBeGreaterThan(100);
+  });
+
+  it('reads a link, an opacity and a shadow as an HTML parser does', async () => {
+    expect(SCENE_WORD_LOSSES.markdown.loses).toEqual([]);
+    const source = JSON.stringify(sceneWords().doc);
+    for (const colors of ['page', 'system', 'dark'] as const) {
+      const result = await renderDiagram(source, { colors });
+      if (result.status !== 'ok') throw new Error(result.status);
+      const tree = svgToHast(result.svg);
+      expect(tree).toEqual(parsed(result.svg));
+      const found: Element[] = [];
+      const visit = (el: Element): void => {
+        if (el.tagName === 'a' || el.properties.opacity !== undefined)
+          found.push(el);
+        for (const c of el.children) if (c.type === 'element') visit(c);
+      };
+      visit(tree);
+      expect(
+        found.map(el => [
+          el.tagName,
+          el.properties.href ?? el.properties.opacity,
+        ])
+      ).toEqual([
+        ['g', '0.5'],
+        ['g', '0.5'],
+        ['text', '0.5'],
+        ['text', '0.5'],
+        ['a', 'https://example.com/docs?page=1&tab=2'],
+        ['g', '0.4'],
+        ['g', '0.5'],
+      ]);
+      // The shadows: each filter with its one primitive, named as SVG
+      // names it, and every reference to one that is there.
+      const filters: Element[] = [];
+      const references: string[] = [];
+      const shadows = (el: Element): void => {
+        if (el.tagName === 'filter') filters.push(el);
+        if (typeof el.properties.filter === 'string')
+          references.push(el.properties.filter);
+        for (const c of el.children) if (c.type === 'element') shadows(c);
+      };
+      shadows(tree);
+      expect(filters).toHaveLength(4);
+      for (const f of filters) {
+        expect(f.children).toHaveLength(1);
+        const drop = f.children[0] as Element;
+        expect(drop.tagName).toBe('feDropShadow');
+        expect(Object.keys(drop.properties).sort()).toEqual([
+          'colorInterpolationFilters',
+          'dx',
+          'dy',
+          'floodColor',
+          'stdDeviation',
+        ]);
+      }
+      expect(references).toHaveLength(4);
+      const ids = filters.map(f => `url(#${String(f.properties.id)})`);
+      for (const r of references) expect(ids).toContain(r);
+    }
+  });
+
+  it("reads a host's shape and its parts' opacity as an HTML parser does", async () => {
+    const source = JSON.stringify(hostShapes().doc);
+    const result = await renderDiagram(source, {
+      colors: 'page',
+      shapes: TEST_SHAPE_SETS.card,
+    });
+    if (result.status !== 'ok') throw new Error(result.status);
+    const tree = svgToHast(result.svg);
+    expect(tree).toEqual(parsed(result.svg));
+    const found: string[] = [];
+    const shapes: string[] = [];
+    const visit = (el: Element): void => {
+      if (el.properties.opacity !== undefined)
+        found.push(String(el.properties.opacity));
+      if (el.properties.dataDrawsmithShape !== undefined)
+        shapes.push(String(el.properties.dataDrawsmithShape));
+      for (const c of el.children) if (c.type === 'element') visit(c);
+    };
+    visit(tree);
+    expect(found).toEqual(HOST_SHAPE_WORDS.opacities);
+    expect(shapes).toEqual([
+      'custom:fixture-card',
+      'custom:fixture-card',
+      'rect',
+    ]);
   });
 
   it('reads text with every escape the renderer writes', () => {

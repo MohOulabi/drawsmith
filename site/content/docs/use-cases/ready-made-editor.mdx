@@ -1,20 +1,20 @@
 ---
 title: Add a ready-made diagram editor
 description: A whole editor in one element, copied into your project with the shadcn command line. You own its code from then on, and every region can be replaced or left out.
-packages: ['@drawsmith/react', '@drawsmith/core']
+packages: ['@drawsmith/react', '@drawsmith/core', '@drawsmith/icons']
 runs: In the browser
 ---
 
 ## What you get
 
-A document bar with import and export, a tool rail with the shapes, the canvas with its zoom and minimap, an element list over the history, and an inspector. It is built in Lineweight, Drawsmith's design system, and only from the public hooks, so nothing in it is closed to you.
+A document bar with import and export, a tool rail with the shapes, the canvas with its zoom and minimap, an element list over the history, and an inspector, with sixty built-in icons to draw on nodes and pick from. It is built in Lineweight, Drawsmith's design system, and only from the public hooks, so nothing in it is closed to you.
 
 <Example name='whole-editor' />
 
 ## Packages you need
 
 ```npm
-npm install @drawsmith/react @drawsmith/core
+npm install @drawsmith/react @drawsmith/core @drawsmith/icons
 ```
 
 The editor is not a package. It is a shadcn registry whose blocks ask for each other by the registry's name, and you own its code from then on.
@@ -45,6 +45,7 @@ The first brings the tokens, the second every part of the editor and the primiti
 
 - **Regions and slots.** Replace the rail, the lists, the inspector or the bar ([Regions and slots](/docs/packages/editor/regions)).
 - **Floating parts.** A bar above the selection and a card beside what the pointer rests on ([Selection bar and hover card](/docs/packages/editor/floating)).
+- **Icons.** Your own icon sets beside the built-in ones, or none, and icons people bring as SVG ([Icons in the editor](/docs/packages/editor/icons)).
 - **Exporters.** PNG and formats of your own in the export dialog ([Export dialog](/docs/packages/editor/exporters)).
 - **Languages.** Every word the editor says, in Arabic or any language ([Arabic and right to left](/docs/use-cases/rtl)).
 - **What people may do.** `abilities`, `readOnly` and `canConnect` turn every control off by themselves ([Read-only and limits](/docs/use-cases/read-only)).

@@ -11,7 +11,7 @@ runs: Anywhere, with no editor
 
 ## Commands
 
-A command is a named function from the document and the selection to ops. `store.run(command, args)` runs one as one undo step, under the store's policy. The built-ins are listed in [Commands](/docs/packages/core/commands). Commands of your own are named `custom:<name>`, given as `commands` to the editor, run by name from a key or a palette.
+A command is a named function from the document and the selection to ops. `store.run(command, args)` runs one as one undo step, under the store's policy. The built-ins are listed in [Commands](/docs/packages/core/commands). Commands of your own are named `custom:<name>`, given as `commands` to the editor, run by name from a key or a palette. Each names the switches it needs in `needs`, and one that names none is governed only by `readOnly`.
 
 ## Policy
 

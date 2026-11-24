@@ -1,6 +1,5 @@
-import type { BunPlugin } from 'bun';
 import { defineConfig } from 'bunup';
-import { cleanDist, stripInternal } from '../../bunup.shared';
+import { cleanDist, stripInternal, typeStarsOnly } from '../../bunup.shared';
 
 /* Four builds into one dist/: the client entry is marked 'use client', and
    the server entry is not, since a Server Component must not be. The
@@ -20,27 +19,6 @@ const shared = {
   /* The production JSX runtime: Bun picks the development one unless told,
      and that one is missing from React's production builds. */
   jsx: { runtime: 'automatic' as const, development: false },
-};
-
-/* The editing session imports the viewport and the theme's keys by
-   relative path, so the framework-free editor never names the React
-   package. The main entry holds both already, so built, those imports name
-   the package instead: a page that views and edits loads one copy. */
-const VIEWER_BY_NAME: Record<string, string> = {
-  '../viewport': '/editor/session/session.ts',
-  '../../diagram/input-key': '/editor/session/session.ts',
-  '../../diagram/marks': '/editor/session/session.ts',
-};
-const viewerByName: BunPlugin = {
-  name: 'viewer-by-name',
-  setup(build) {
-    build.onResolve({ filter: /^\.\.\/[a-z./-]+$/ }, args => {
-      const importer = VIEWER_BY_NAME[args.path];
-      return importer && args.importer.endsWith(importer)
-        ? { path: '@drawsmith/react', external: true }
-        : undefined;
-    });
-  },
 };
 
 export default defineConfig([
@@ -75,7 +53,8 @@ export default defineConfig([
     ],
     banner: "'use client';",
     clean: false,
-    plugins: [viewerByName],
+    /* The session's working parts the hooks reach are tagged @internal. */
+    plugins: [stripInternal, typeStarsOnly('@drawsmith/dom/edit')],
   },
   {
     name: 'content',

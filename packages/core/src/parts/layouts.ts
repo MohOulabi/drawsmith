@@ -1,5 +1,5 @@
-import type { Sizes } from '../geometry/types';
-import type { DiagramDoc } from '../model/types';
+import type { EdgePath, Geometry, Sizes } from '../geometry/types';
+import type { DiagramDoc, DiagramKind, Id, LayoutName } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import {
   functionsProblem,
@@ -9,7 +9,9 @@ import {
 } from './registry';
 
 /**
- * What a layout engine is given besides the document.
+ * What a layout engine is given besides the document. The document itself
+ * says the rest: its `direction`, its groups, and any positions its nodes
+ * already hold.
  */
 export interface LayoutOptions {
   /** Where node shapes are looked up: default sizes and named ports. */
@@ -17,6 +19,12 @@ export interface LayoutOptions {
   /** How big every visible node, group title and edge label is. Place nodes
    *  at these sizes. */
   readonly sizes: Sizes;
+  /** Where everything was drawn in an earlier version of this diagram, when
+   *  the caller has one: a diagram being edited, or one arriving line by
+   *  line. An engine that grows from it keeps the nodes it holds where they
+   *  are and places the new ones round them, so nothing that was drawn
+   *  jumps. An engine may ignore it and lay everything out afresh. */
+  readonly previous?: Geometry;
   /** Fires when the caller no longer wants the result. An engine may stop
    *  early; its result is dropped either way. */
   readonly signal?: {
@@ -26,30 +34,105 @@ export interface LayoutOptions {
   };
 }
 
+/** Something a layout engine says about its result, for whoever reads the
+ *  layout's notes. */
+export interface LayoutEngineNote {
+  /** A sentence for people and models. */
+  readonly message: string;
+  /** The element it is about, when it is about one. */
+  readonly id?: Id;
+  /** One of the layout codes (`LayoutCode` in `@drawsmith/core/layout`),
+   *  which the built-in layouts give their notes. A host leaves it out:
+   *  absent, or not one of them, the note is a `custom-layout-note`. */
+  readonly code?: string;
+}
+
 /**
- * What a layout engine returns: the document with a position (`x` and `y`)
- * on every visible node. It may also set group bounds (`x`, `y`, `w`, `h`)
- * and edge waypoints. `layoutDoc` from `@drawsmith/core/layout` turns it
- * into geometry the way it does any positioned document: frames without
- * bounds are fitted around their members, and edges get a plain route
- * through their waypoints. A result that leaves a visible node without a
- * position is not used. It is an object so that fields can be added
- * without breaking engines.
+ * What a layout engine returns.
+ *
+ * `doc` is the document with a position (`x` and `y`) on every node that
+ * is laid out; it may also set group bounds (`x`, `y`, `w`, `h`) and edge
+ * waypoints. `layoutDoc` from `@drawsmith/core/layout` turns it into
+ * geometry the way it does any positioned document: frames without bounds
+ * are fitted around their members. A result that leaves a laid-out node
+ * without a position is not used.
+ *
+ * `edges` are routes of the engine's own, for the lines it draws itself:
+ * curves, shared stems, the paths another library worked out. Each is used
+ * as it is given, ends included, and nothing is routed round it. A line it
+ * leaves out is routed by the edge router through its waypoints, so an
+ * engine that gives none has every line routed, and one that gives some
+ * keeps those and leaves the rest to the router. A label box a route
+ * leaves out is set on the route: the middle label half way along it, an
+ * end label beside its end.
+ *
+ * It is an object so that fields can be added without breaking engines.
  */
 export interface LayoutResult {
   readonly doc: DiagramDoc;
+  /** The engine's own routes, by edge id. Absent: every line is routed by
+   *  the edge router. */
+  readonly edges?: readonly EdgePath[];
+  /** What the engine wants its caller to know, added to the layout's
+   *  notes. Absent: nothing. */
+  readonly notes?: readonly LayoutEngineNote[];
+}
+
+/**
+ * How a document drawn by a layout is edited, for the facets a layout
+ * decides. The editor offers only what the layout keeps: with `byPosition`
+ * false nothing places a node at a point, and with `bends` false no line
+ * has bend, end or label handles.
+ */
+export interface LayoutEditing {
+  /** Whether the places a person gives nodes are written and kept. False
+   *  for a layout that sets every place itself each time it runs, as a
+   *  mind map's does. Absent: true. */
+  readonly byPosition?: boolean;
+  /** Whether a line's bends, the places of its ends and its label's place
+   *  can be set and are kept. False for a layout that draws every line
+   *  itself. Absent: true. */
+  readonly bends?: boolean;
 }
 
 /**
  * A layout of the host's own, which a document asks for with
- * `layout: 'custom:<name>'`; a host gives a list of them as `layouts`. `run`
- * is asynchronous, so an engine can load lazily or work in a worker, and must
- * not change the document it is given (it is given a copy all the same).
+ * `layout: 'custom:<name>'`, or gets when the host's `defaultLayout` names
+ * it; a host gives a list of them as `layouts`. `run` is asynchronous, so
+ * an engine can load lazily or work in a worker, and must not change the
+ * document it is given (it is given a copy all the same).
  */
 export interface LayoutEngine {
   /** `custom:<name>`, as the document names it. */
   readonly name: string;
+  /** How a document this layout draws is edited. Absent: nodes are placed
+   *  by position and bends are kept, as in a plain diagram. */
+  readonly editing?: LayoutEditing;
   run(doc: DiagramDoc, options: LayoutOptions): Promise<LayoutResult>;
+}
+
+/**
+ * The layout a host gives documents that name none: one layout for every
+ * kind of diagram, or one for each kind it lists, the kinds left out
+ * keeping the engine's own choice. A built-in name or one of the host's
+ * own `layouts`. A document's own `layout` always wins, and a sequence
+ * diagram is always laid out as one.
+ */
+export type DefaultLayout =
+  | LayoutName
+  | { readonly [K in DiagramKind]?: LayoutName };
+
+/**
+ * What a host says about layout: its own layouts, and the layout a
+ * document that names none gets. Every options object that draws or edits
+ * carries both, and `layoutOf` and `editingOf` read them from it.
+ */
+export interface HostLayouts {
+  /** The host's own layouts, `custom:<name>`. Absent: none. */
+  readonly layouts?: readonly LayoutEngine[] | undefined;
+  /** The layout of a document that names none; see `DefaultLayout`.
+   *  Absent: the engine's choice by kind. */
+  readonly defaultLayout?: DefaultLayout | undefined;
 }
 
 /** The layout engines a host gave, by name. */
@@ -57,7 +140,12 @@ export type LayoutRegistry = Registry<LayoutEngine>;
 
 /** Why a layout engine cannot be used, or undefined when it can. */
 export function layoutProblem(engine: LayoutEngine): string | undefined {
-  return functionsProblem(engine, ['run']);
+  const problem = functionsProblem(engine, ['run']);
+  if (problem) return problem;
+  const editing: unknown = engine.editing;
+  return editing === undefined || (editing && typeof editing === 'object')
+    ? undefined
+    : 'editing must be an object';
 }
 
 /** Every problem that keeps a list of layouts from being used.

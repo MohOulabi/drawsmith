@@ -13,7 +13,7 @@ Each hook reads the store of the `EditorRoot` it is inside, and re-renders only 
 | --- | --- |
 | Selection | `useSelection` (the ids, select, toggle, enter), `useNode`, `useEdge`, `useGroup`, `useFindElements` |
 | Tools and adding | `useTool` (the tool and every tool with its label), `usePlace` (arm, drag in from a palette, add), `useShapes` (every shape with its preview) |
-| Style | `useStyle` (each field as a value, unset or mixed, and `setStyle`), `useStyleDefaults`, `useIcons`, `useFontFamilies` |
+| Style | `useStyle` (each field as a value, unset or mixed, and `setStyle`), `useStyleDefaults`, `useIcons` (the sets, the document's own icons, the selected nodes' icon, `setIcon` and `addIcon`), `useFontFamilies` |
 | History | `useHistory` (undo, redo, every step by name, `goTo`), `useUndoStep` (a drag of a control as one step) |
 | Commands | `useCommand` (label, enabled, shortcut, run), `useCommands`, `useRunCommand`, `useAction` (the session's own actions) |
 | Clipboard | `useClipboard` (copy and cut from a control) and `useImportDoc` (a document beside, or in place) |

@@ -1,6 +1,16 @@
 import type { DiagramEdge, DiagramNode, Id } from '@drawsmith/core';
 import type { ShowingOptions } from '@drawsmith/core/svg';
 import {
+  createMarks,
+  createViewport,
+  isMarkStore,
+  type MarkOptions,
+  type MarkStore,
+  type Viewport,
+  type ViewportController,
+  type ViewportMode,
+} from '@drawsmith/dom';
+import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
@@ -17,12 +27,6 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  createViewport,
-  type Viewport,
-  type ViewportController,
-  type ViewportMode,
-} from '../editor/viewport';
 import { useBackdrops } from './backdrops';
 import type {
   RenderEdgeLabel,
@@ -34,12 +38,6 @@ import { CULL_ABOVE, useCulling } from './cull';
 import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { FAR_STYLE, type FarLevel, farLevel, farNear, farSizes } from './far';
 import { FarItems, type FarWant, useFarDrawing } from './far-layer';
-import {
-  createMarks,
-  isMarkStore,
-  type MarkOptions,
-  type MarkStore,
-} from './marks';
 import { MarkContext, MarkedGroup } from './marks-view';
 import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
 import { useSlow } from './slow';
@@ -66,7 +64,9 @@ import {
 export interface DiagramHandle {
   /** Shows the whole diagram, never larger than its natural size. */
   fit(): void;
+  /** Zooms in one step about the centre, as `+` does. */
   zoomIn(): void;
+  /** Zooms out one step about the centre, as `-` does. */
   zoomOut(): void;
   /** Zooms about the centre; 1 is the natural size. */
   zoomTo(zoom: number): void;
@@ -111,6 +111,8 @@ export interface DiagramProps
    *  makes the diagram fill that box; without one it takes its own height
    *  at the width it has, never drawn larger than its natural size. */
   className?: string;
+  /** Styles for the root element; a height here fills that box, as one
+   *  from `className` does. */
   style?: CSSProperties;
   /** The accessible name, as the SVG's `<title>` is in `renderSvg`.
    *  Absent: the kind of diagram (`Flowchart`). */
@@ -155,6 +157,8 @@ export interface DiagramProps
   renderEmpty?: (state: DiagramEmpty) => ReactNode;
   /** Replace what is shown when the input cannot be drawn. */
   renderError?: (state: DiagramError) => ReactNode;
+  /** Gives the diagram's handle: fit, zoom, focus a node, lay out afresh
+   *  (see `DiagramHandle`). */
   ref?: Ref<DiagramHandle>;
 }
 
@@ -219,7 +223,7 @@ const MOVES = new Set([
  * all of them in reading order, Right follows an edge out (again for the
  * next edge), Left goes back the way it came, Home and End jump to the
  * first and last, and Enter or Space activates the node (its link, or
- * `onNodeClick`). Shift with an arrow pans; + and - zoom, 0 fits, 1 is the
+ * `onNodeClick`). Shift with an arrow pans; `+` and `-` zoom, 0 fits, 1 is the
  * natural size.
  *
  * Text that arrives a little at a time, as a model's reply does, grows on
@@ -307,13 +311,9 @@ export function Diagram(props: DiagramProps): ReactElement {
   const elements = useMemo(() => {
     const nodes = new Map<Id, DiagramNode>();
     const edges = new Map<Id, DiagramEdge>();
-    const links = new Map<Id, string>();
-    for (const n of ready?.doc.nodes ?? []) {
-      nodes.set(n.id, n);
-      if (n.link) links.set(n.id, n.link);
-    }
+    for (const n of ready?.doc.nodes ?? []) nodes.set(n.id, n);
     for (const e of ready?.doc.edges ?? []) edges.set(e.id, e);
-    return { nodes, edges, links };
+    return { nodes, edges };
   }, [ready?.doc]);
 
   // Keyboard reading order, with where each node's edges lead.
@@ -354,6 +354,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     pinned: [active, current],
     corners: props.theme?.node.radii,
     shapes: props.shapes,
+    defaultLayout: props.defaultLayout,
   });
 
   // How much is drawn for the zoom (see far.ts): read from the view every
@@ -719,7 +720,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       if (!node) return;
       event.preventDefault();
       if (onNodeClick) onNodeClick(id, node, event);
-      else if (event.key === ' ' && elements.links.has(id))
+      else if (event.key === ' ' && (event.target as Element).tagName === 'a')
         (event.target as SVGElement).dispatchEvent(
           new window.MouseEvent('click', { bubbles: true, cancelable: true })
         );
@@ -837,7 +838,6 @@ export function Diagram(props: DiagramProps): ReactElement {
       scene ? (
         <SceneItems
           scene={scene}
-          links={elements.links}
           clickable={[
             ...(clickNodes ? (['node'] as const) : []),
             ...(clickEdges ? (['edge'] as const) : []),
@@ -849,16 +849,7 @@ export function Diagram(props: DiagramProps): ReactElement {
           group={MarkedGroup}
         />
       ) : null,
-    [
-      swap,
-      scene,
-      elements.links,
-      clickNodes,
-      clickEdges,
-      focus,
-      farVisible,
-      cull.cut,
-    ]
+    [swap, scene, clickNodes, clickEdges, focus, farVisible, cull.cut]
   );
 
   const prepared = props.prepared;
@@ -968,6 +959,7 @@ export function Diagram(props: DiagramProps): ReactElement {
                   scene={leaving.before}
                   visible={leaving.leaving}
                   background={false}
+                  withLinks={false}
                 />
               </g>
             ) : null}

@@ -16,7 +16,12 @@
 // A file that stops (a wait that gave up, or anything thrown) counts as
 // one failure and the next file runs. Each file also runs alone, on a
 // freshly loaded page: `bun scripts/edit/<file>.ts`. `--only a,b` runs the
-// named files here, in order.
+// named files here, in order. `--share 2/3` runs the second third of the
+// files that time no frames and `--share timed` those that do, each on a
+// freshly loaded page, so the shares can run side by side and the timed
+// files after them with nothing beside them.
+//
+// run-checks: shares
 //
 // Chrome is found at CHROME_PATH or the standard paths; without the engine
 // asked for the check skips and says so. Screenshots go to the folder given
@@ -26,7 +31,10 @@
 //   bun scripts/check-edit.ts --engine webkit
 //   bun scripts/check-edit.ts --shots /some/folder
 //   bun scripts/check-edit.ts --only snap,resize
+//   bun scripts/check-edit.ts --share timed
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { argument } from '@drawsmith/checks/command-line';
 import * as backdrop from './edit/backdrop.ts';
 import * as bends from './edit/bends.ts';
@@ -34,6 +42,7 @@ import * as canvases from './edit/canvases.ts';
 import * as connect from './edit/connect.ts';
 import * as ends from './edit/ends.ts';
 import * as flow from './edit/flow.ts';
+import * as frameBody from './edit/frame-body.ts';
 import * as frames from './edit/frames.ts';
 import * as groups from './edit/groups.ts';
 import * as hands from './edit/hands.ts';
@@ -91,9 +100,35 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['tools', tools.run],
   ['mindmap', mindmap.run],
   ['tree-bends', treeBends.run],
+  ['frame-body', frameBody.run],
 ];
 
-const only = argument('only')?.split(',');
+/** Whether a file holds frame times, which a busy neighbour would
+ *  stretch: it does when it uses the checks' frame timing. */
+function timed(name: string): boolean {
+  return readFileSync(
+    join(import.meta.dir, 'edit', `${name}.ts`),
+    'utf8'
+  ).includes('@drawsmith/checks/timing');
+}
+
+/** The files of a share: `timed`, or `i/n` for the ith of n runs of the
+ *  rest. */
+function shareOf(share: string): string[] {
+  const names = PARTS.map(([name]) => name);
+  if (share === 'timed') return names.filter(timed);
+  const [i, n] = share.split('/').map(Number);
+  if (!i || !n || i > n) {
+    console.log(`no such share: ${share}`);
+    process.exit(2);
+  }
+  // Runs of neighbours, so a file keeps the files it follows.
+  const rest = names.filter(name => !timed(name));
+  return rest.filter((_, at) => Math.floor((at * n) / rest.length) === i - 1);
+}
+
+const share = argument('share');
+const only = share ? shareOf(share) : argument('only')?.split(',');
 const unknown = only?.filter(name => !PARTS.some(([n]) => n === name)) ?? [];
 if (unknown.length) {
   console.log(`no such part: ${unknown.join(', ')}`);

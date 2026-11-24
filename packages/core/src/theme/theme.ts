@@ -2,6 +2,7 @@ import type { FontKey, FontWeight, PaletteKey } from '../model/types';
 import { DEFAULT_CORNERS, type ShapeCorners } from '../shapes/corners';
 import { alphaOf, contrast, mixOklab, over } from './color';
 import type { MarkStyle } from './marks';
+import type { Shadow } from './shadows';
 
 /**
  * The theme: every value that sizing and drawing read, in one place. The
@@ -43,6 +44,11 @@ export interface ThemeColors {
    *  simply breaks for it. Label text stays in the ink, so a backing given
    *  here must be one the ink reads on. */
   labelBackground?: string;
+  /** The colour each of the theme's shadows is cast in, in this mode, by
+   *  name, with its strength as the colour's alpha: `#rrggbbaa`
+   *  (`--drawsmith-shadow-<name>`). A name this mode leaves out takes the
+   *  other mode's colour. */
+  shadows?: Readonly<Record<string, string>>;
 }
 
 /** How one kind of text is set.
@@ -65,9 +71,9 @@ export interface NodeTheme extends TextRole {
   strokeWidth: number;
   /** The colour of a node that names none. */
   color: PaletteKey;
-  /** Room kept for an icon glyph above the label. */
+  /** Side of the icon drawn with a node's label. */
   iconSize: number;
-  /** Gap between the icon and the top of the box. */
+  /** Gap between that icon and the label. */
   iconGap: number;
   /** Side of the glyph of a node whose shape is `icon`, when it is sized
    *  to its label. */
@@ -259,6 +265,23 @@ export interface Theme {
    * ```
    */
   marks?: Readonly<Record<string, MarkStyle>>;
+  /**
+   * The shadows a document may name in `style.shadow`, by name: where
+   * each falls and how blurred it is, the same in both modes. Its colour
+   * and strength are the mode's (`light.shadows`, `dark.shadows`), and a
+   * name is drawn when it has an entry here and a colour in at least one
+   * mode. The default theme has `low` and `high`. Offsets reach 64 units
+   * either way and a blur 64.
+   *
+   * ```ts
+   * createTheme({
+   *   shadows: { glow: { x: 0, y: 0, blur: 12 } },
+   *   light: { shadows: { glow: '#3f6e9455' } },
+   *   dark: { shadows: { glow: '#86b0d588' } },
+   * });
+   * ```
+   */
+  shadows?: Readonly<Record<string, Shadow>>;
 }
 
 /** The colour mode a theme is drawn in. */
@@ -293,7 +316,7 @@ export const DEFAULT_THEME: Theme = {
     strokeWidth: 1.4,
     color: 'slate',
     iconSize: 28,
-    iconGap: 9,
+    iconGap: 6,
     glyphSize: 40,
     maxGlyphLabelWidth: 150,
     besideGap: 6,
@@ -390,6 +413,7 @@ export const DEFAULT_THEME: Theme = {
       indigo: '#3a4763',
       violet: '#7a5283',
     },
+    shadows: { low: '#19151438', high: '#1915142e' },
   },
   /* Lampblack lifts every pigment to read on its dark ground. Graphite is
      lifted with them, to the lightness of the quietest (madder), as in
@@ -413,6 +437,13 @@ export const DEFAULT_THEME: Theme = {
       indigo: '#95a5c5',
       violet: '#bb95c4',
     },
+    /* A shadow can only darken, and this ground is nearly black already:
+       full black is what still shows on it. */
+    shadows: { low: '#000000', high: '#000000' },
+  },
+  shadows: {
+    low: { x: 0, y: 1, blur: 4 },
+    high: { x: 0, y: 6, blur: 16 },
   },
 };
 

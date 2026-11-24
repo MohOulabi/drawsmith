@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
+import {
+  type ClipboardResult,
+  DEFAULT_LABELS,
+  type Labels,
+} from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ClipboardResult } from '../editor/clipboard';
-import { DEFAULT_LABELS, type Labels } from '../editor/labels';
 import { useCommands, useLabels, useTool } from '../hooks';
 import { EditorRoot } from '../parts';
 import { Canvas } from './canvas';

@@ -15,6 +15,8 @@
 //
 //   bun scripts/check-custom.ts            (from examples/react-vite)
 //   bun scripts/check-custom.ts --shots /some/folder
+//
+// run-checks: alone (it holds frame times)
 
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

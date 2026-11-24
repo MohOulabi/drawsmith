@@ -73,6 +73,16 @@ describe('cloudIconSet', () => {
     expect(set.explain('gcp:none')).toMatch(/no icon/);
   });
 
+  it('takes a label for a picker', () => {
+    const aws = cloudIconSet([{ path: 'a_64.svg', svg: S3 }], {
+      prefix: 'aws',
+      label: 'AWS',
+    });
+    expect(aws.label).toBe('AWS');
+    expect(aws.explain('aws:a')).toBeUndefined();
+    expect(aws.explain('other:a')).toMatch(/not in the set "aws"/);
+  });
+
   it('needs a plain prefix', () => {
     expect(() => cloudIconSet([], { prefix: 'AWS icons' })).toThrow(/prefix/);
   });

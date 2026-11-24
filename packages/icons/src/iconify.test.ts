@@ -114,3 +114,14 @@ describe('iconifySet', () => {
     ]);
   });
 });
+
+describe('what a picker shows for an Iconify set', () => {
+  it('is the name the set gives itself, unless a label is given', () => {
+    const named = set('MIT', {
+      info: { name: 'Acme Icons', license: { spdx: 'MIT' } },
+    });
+    expect(iconifySet(named).label).toBe('Acme Icons');
+    expect(iconifySet(named, { label: 'Ours' }).label).toBe('Ours');
+    expect(iconifySet(set('MIT')).label).toBeUndefined();
+  });
+});

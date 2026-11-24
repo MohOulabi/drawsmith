@@ -10,6 +10,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  ICON_PLACES,
   LAYOUTS,
   LIMITS,
   LOOP_SIDES,
@@ -131,7 +132,7 @@ function meta(rand: Rand): Obj {
   const o = json(rand, 1);
   const m: Obj = typeof o === 'object' && o && !Array.isArray(o) ? o : {};
   // A document coerced before keeps what it could not read here.
-  if (rand() < 0.2) m.$drawsmith = { shape: 'blob', style: { shadow: true } };
+  if (rand() < 0.2) m.$drawsmith = { shape: 'blob', style: { bevel: true } };
   if (rand() < 0.1) {
     let deep: JsonValue = 1;
     for (let i = 0; i < LIMITS.metaDepth - 1; i++) deep = [deep];
@@ -140,7 +141,17 @@ function meta(rand: Rand): Obj {
   return m;
 }
 
-function nodeStyle(rand: Rand): Obj {
+/** An opacity: either end of its range as often as a value between. */
+function opacity(rand: Rand): number {
+  return pick(rand, [0, 1, 0.5, Math.round(rand() * 100) / 100]);
+}
+
+/** A shadow's name: the default theme's two, and one it does not have. */
+function shadow(rand: Rand): string {
+  return pick(rand, ['low', 'high', 'glow-2']);
+}
+
+function nodeStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
   return shuffled(
     rand,
     some(rand, 0.3, {
@@ -166,11 +177,13 @@ function nodeStyle(rand: Rand): Obj {
       iconColor: () => color(rand),
       iconSize: () => number(rand, 1, LIMITS.inset),
       iconGap: () => inset(rand),
+      ...(fade ? { opacity: () => opacity(rand) } : {}),
+      ...(cast ? { shadow: () => shadow(rand) } : {}),
     })
   );
 }
 
-function edgeStyle(rand: Rand): Obj {
+function edgeStyle(rand: Rand, fade: boolean): Obj {
   return some(rand, 0.4, {
     color: () => color(rand),
     strokeWidth: () => number(rand, 0.5, LIMITS.strokeWidth),
@@ -178,10 +191,11 @@ function edgeStyle(rand: Rand): Obj {
     font: () => font(rand),
     fontSize: () => number(rand, 1, LIMITS.fontSize),
     fontWeight: () => pick(rand, FONT_WEIGHTS),
+    ...(fade ? { opacity: () => opacity(rand) } : {}),
   });
 }
 
-function groupStyle(rand: Rand): Obj {
+function groupStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
   return some(rand, 0.4, {
     color: () => color(rand),
     fill: () => color(rand),
@@ -191,6 +205,8 @@ function groupStyle(rand: Rand): Obj {
     font: () => font(rand),
     fontSize: () => number(rand, 1, LIMITS.fontSize),
     fontWeight: () => pick(rand, FONT_WEIGHTS),
+    ...(fade ? { opacity: () => opacity(rand) } : {}),
+    ...(cast ? { shadow: () => shadow(rand) } : {}),
   });
 }
 
@@ -203,6 +219,49 @@ export interface GenerateOptions {
   /** Folded nodes and one-sided mind maps, left out for the same
    *  reason. */
   folds?: boolean;
+  /** Icons the document carries, left out for the same reason. */
+  icons?: boolean;
+  /** Where the document was read from, left out for the same reason. */
+  notation?: boolean;
+  /** An opacity in styles, left out for the same reason. */
+  opacity?: boolean;
+  /** A shadow in the styles of nodes and groups, left out for the same
+   *  reason. */
+  shadows?: boolean;
+}
+
+/** A few icons a document carries, between them using every field. */
+function docIcons(rand: Rand): Obj[] {
+  const out: Obj[] = [];
+  const count = 1 + Math.floor(rand() * 3);
+  for (let i = 0; i < count; i++)
+    out.push(
+      shuffled(rand, {
+        id: `${pick(rand, ['logo', 'a.b_c-d', '0'])}${i}`,
+        viewBox: [0, -2.5, 24, pick(rand, [24, 0.5, LIMITS.size])],
+        paths: [
+          shuffled(rand, {
+            d: 'M2 2h20v20H2z',
+            paint: 'fill',
+            ...some(rand, 0.5, {
+              fillRule: () => 'evenodd',
+              color: () => pick(rand, ['#fff', '#0EA5E9']),
+            }),
+          }),
+          ...(rand() < 0.5
+            ? [
+                shuffled(rand, {
+                  d: ' m4,4 l16 16M20 4 4 20a2 2 0 1 0 4 0 1e1-.5Z',
+                  paint: 'stroke',
+                  ...some(rand, 0.5, { strokeWidth: () => size(rand) }),
+                }),
+              ]
+            : []),
+        ],
+        ...some(rand, 0.5, { colors: () => 'keep' }),
+      })
+    );
+  return out;
 }
 
 /**
@@ -237,7 +296,8 @@ export function validDoc(
         collapsed: () => rand() < 0.5,
         hidden: () => rand() < 0.5,
         locked: () => rand() < 0.5,
-        style: () => groupStyle(rand),
+        style: () =>
+          groupStyle(rand, options.opacity === true, options.shadows === true),
         name: () => texts(rand),
         meta: () => meta(rand),
       }),
@@ -266,7 +326,8 @@ export function validDoc(
           rand() < 0.1 ? 'custom:my-shape' : pick(rand, BUILTIN_SHAPES),
         w: () => size(rand),
         h: () => size(rand),
-        style: () => nodeStyle(rand),
+        style: () =>
+          nodeStyle(rand, options.opacity === true, options.shadows === true),
         icon: () => pick(rand, ['server', 'aws:lambda', 'a.b/c-d']),
         compartments: () => [['+id: int', '+name: string'], [], ['+save()']],
         stereotype: () => texts(rand),
@@ -330,7 +391,7 @@ export function validDoc(
           { x: coordinate(rand), y: coordinate(rand) },
           { y: 0, x: -0.5 },
         ],
-        style: () => edgeStyle(rand),
+        style: () => edgeStyle(rand, options.opacity === true),
         name: () => texts(rand),
         hidden: () => rand() < 0.5,
         locked: () => rand() < 0.5,
@@ -369,6 +430,24 @@ export function validDoc(
   };
   if (groups.length && !doc.groups) doc.groups = groups;
   if (!doc.groups) for (const n of nodes) delete n.group;
+  if (options.icons && rand() < 0.5) {
+    const icons = docIcons(rand);
+    doc.icons = icons;
+    // Some nodes draw one of them.
+    for (const n of nodes)
+      if (rand() < 0.3) {
+        n.icon = `doc:${(pick(rand, icons) as Obj).id}`;
+        n.style = { ...(n.style as Obj), iconPlace: pick(rand, ICON_PLACES) };
+      }
+  }
+  if (options.notation && rand() < 0.5)
+    doc.notation = {
+      name: pick(rand, ['mermaid', 'drawio', 'other.reader']),
+      ...some(rand, 0.5, {
+        type: () => pick(rand, ['flowchart', 'timeline', 'c4', 'later-type']),
+        variant: () => pick(rand, ['C4Container', 'v2']),
+      }),
+    };
   return shuffled(rand, doc) as unknown as DiagramDoc;
 }
 

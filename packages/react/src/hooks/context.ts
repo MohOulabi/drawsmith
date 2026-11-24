@@ -10,6 +10,14 @@ import type {
 } from '@drawsmith/core/edit';
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { SceneTransform, Theme } from '@drawsmith/core/svg';
+import type { MarkStore } from '@drawsmith/dom';
+import type {
+  EditorBaseOptions,
+  KeyBinding,
+  Keymap,
+  Labels,
+  Platform,
+} from '@drawsmith/dom/edit';
 import {
   type Context,
   createContext,
@@ -17,10 +25,6 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
-import type { MarkStore } from '../diagram/marks';
-import type { KeyBinding, Keymap, Platform } from '../editor/keys';
-import type { Labels } from '../editor/labels';
-import type { EditorBaseOptions } from '../editor/session/parts';
 import type { EditorSlot } from './editor-slot';
 
 /** A command's keyboard shortcut, in the forms a control needs. */

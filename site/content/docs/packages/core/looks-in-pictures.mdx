@@ -1,0 +1,108 @@
+---
+title: What a picture keeps of your look
+description: A look survives an export when it is in the scene. The theme, a shape definition and transformScene put it there. A page's stylesheet and React content do not. With how to give your shapes to the command line.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+Every output is drawn from one thing, the scene: a plain list of what to draw, built from the document, the theme and the definitions you give. The viewer, the editor's canvas, an SVG string, a PNG, the Markdown plugins and the command line all draw that same list. So one rule decides what an export keeps.
+
+**A look survives an export when it is in the scene.**
+
+What the document says is always there: a node's colour, its fill, its opacity, its shadow, its link. Beyond the document, three things put a look into the scene, and two things people reach for first do not.
+
+| Where the look lives | In the scene | In an SVG string, a PNG and the command line |
+| --- | --- | --- |
+| A theme, given as `theme` | Yes | Kept |
+| A shape definition, given in `shapes` | Yes | Kept |
+| A function given as `transformScene` | Yes | Kept |
+| A stylesheet of your page | No | Lost |
+| React content from `renderNode` | No | Lost. The plain shape and label are drawn |
+
+## The three that survive
+
+### A theme
+
+A theme holds every size, weight, corner and colour a drawing uses, and the look of live states. Give the same theme to everything that draws and every picture agrees with the page. The command line takes one as a file, with `render --theme <file>`. [Themes](/docs/packages/core/themes) shows how to make one.
+
+### A shape of your own
+
+A shape definition is data and pure functions, so the engine draws it wherever it runs. Its `parts` draw what sits on the outline, and each part may give its own `opacity`, which is how this card gets a tinted band without leaving the scene.
+
+<Example name='kept-looks' />
+
+The picture above is markup made when this page was built. No script draws it, and a PNG of the same document shows the same card. [Shapes of your own](/docs/packages/core/shapes-of-your-own) covers the whole definition.
+
+### transformScene
+
+`transformScene` is a function from the built scene to the scene to draw. It runs where the scene is built, so what it changes is changed in every output. Use it for a look that depends on the document in a way a theme and a shape cannot say.
+
+<Source file='site/examples/kept-looks-transform.ts' />
+
+It must be pure, and it cannot change a size layout has already used. Sizes belong in the theme, or in `nodeSize`.
+
+## The two that do not
+
+### A stylesheet of your page
+
+CSS your page puts on `.drawsmith-node` or any other class styles the live view and nothing else. A saved SVG opened in another program, a PNG and the command line never load your page's stylesheet, so the look is gone there. Move it into the theme: a colour into the palette, a line width into the node's or the edge's, a corner into the corner scale.
+
+One picture still follows the page. An SVG drawn with `colors: 'page'` and placed inline takes its colours from the theme stylesheet the page loads. That is the theme's own variables at work, and it carries colours only.
+
+### React content
+
+A card drawn by `renderNode` is React, and React content runs only in a browser. `ServerDiagram`, `StaticDiagram`, an SVG string and every PNG draw such a node as its plain shape and label.
+
+Where a picture must show what the card shows, draw it with a shape of your own. The shape's parts draw the band, the rule and the icon in every output, and `renderNode` stays for what only a live page can do, such as a button or an input. Both can be given at once: the shape is drawn beneath, and the content lies over it on the page. [The workflow builder's steps](/docs/use-cases/workflows/steps) are made this way.
+
+## When a definition is missing
+
+A node whose shape is `custom:<name>` is drawn as a plain rectangle wherever the definition for that name was not given. The document keeps the name, so nothing is lost, and the drawing says what happened. Its warnings hold one `shape-not-drawn` warning for each such name, with the nodes that use it. `renderDiagram`, `useDiagramScene` and `<Diagram>` give it in their `warnings`, and the command line lists it among a file's problems ([Warnings](/docs/packages/core/warnings)).
+
+The cure is always the same. Give the definition to the thing that draws.
+
+## Give your shapes to the command line
+
+`drawsmith render`, `layout`, `check` and `convert` take `--pack <module>`. The module's default export, or its export named `pack`, is a pack: an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`.
+
+```js title="diagrams/pack.mjs"
+const BAND = 14;
+
+export default {
+  shapes: [
+    {
+      name: 'custom:card',
+      size: { w: 150, h: 64 },
+      standIn: 'round',
+      outline: (w, h) => `M0 0H${w}V${h}H0Z`,
+      parts: w => [
+        { type: 'path', d: `M0 0H${w}V${BAND}H0Z`, paint: 'solid', opacity: 0.25 },
+      ],
+      label: (w, h) => ({ x: 0, y: BAND, w, h: h - BAND }),
+    },
+  ],
+};
+```
+
+```sh
+drawsmith render 'docs/**/*.drawsmith.json' --out docs/img --pack diagrams/pack.mjs
+```
+
+- `render` draws with the pack's shapes, layouts and icons, and `layout` lays out with them.
+- `check` runs the pack's rules over every file and lists what they find as errors.
+- `convert --to mermaid` writes each of the pack's shapes as its stand-in, with a warning that says so.
+- The flag may repeat. The packs are joined in the order given, as `combinePacks` joins them, and two definitions of one kind with one name are refused.
+- A pack's icons are drawn first and the built-in icons after them.
+- A module that cannot be loaded, or that exports no pack, stops the command with exit code 2 before any file is read.
+
+**The module is imported and run.** It runs with the rights of whoever runs the command, as any script does. Name only a file you trust. Never pass a path that came from a document, a diagram or a request.
+
+Which modules load depends on what runs the command. JavaScript loads everywhere: `.mjs`, `.cjs`, and `.js` read as the nearest `package.json` says. TypeScript, as `.ts` or `.mts`, loads under Bun, and under a Node that strips types without a flag, which is 22.18 and later. On an older Node, give JavaScript.
+
+The same pack serves your app. Spread its lists into `Diagram`, `EditorRoot` or `renderDiagram`, and the page, the server and the shell draw one look ([Packs](/docs/packages/core/shapes-of-your-own#packs)).
+
+## What it does not do
+
+- Mermaid has a fixed set of shapes, so it cannot draw yours. `toMermaid` writes each as its stand-in and says so ([Mermaid in and out](/docs/packages/core/mermaid)).
+- A PNG holds no link. Export the SVG where a link must be followed.
+- A shape cannot hold HTML. That is `renderNode`, on a live page ([Content of your own](/docs/packages/react/content)).

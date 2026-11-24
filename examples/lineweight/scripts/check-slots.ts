@@ -153,6 +153,26 @@ try {
     3000
   );
   await closeFloating();
+  // The icon field's picker: the grid with the keys on an icon, a search
+  // that finds nothing, and Custom with a name no set has.
+  await click(await centreOf('[data-slot=inspector] [data-slot=icon-trigger]'));
+  await need('!!document.querySelector("[data-slot=icon-option]")', 3000);
+  // An icon chosen, so its settings are drawn under the field.
+  await click(await centreOf('[data-slot=icon-option][data-icon=database]'));
+  await need('!!document.querySelector("[data-slot=icon-settings]")', 3000);
+  await evaluate('document.querySelector("[data-slot=icon-grid]").focus()');
+  await key(KEYS.ArrowRight);
+  await focus(browser, '[data-slot=icon-search]');
+  await browser.insertText('nothing has this name');
+  await need('!!document.querySelector("[data-slot=icon-empty]")', 3000);
+  await evaluate(
+    'document.querySelector("[data-slot=icon-set][data-set=custom]").click()'
+  );
+  await need('!!document.querySelector("[data-slot=icon-source]")', 3000);
+  await focus(browser, '[data-slot=icon-source]');
+  await browser.insertText('nosuchicon');
+  await need('!!document.querySelector("[data-slot=icon-problem]")', 3000);
+  await closeFloating();
   await page.select('cart', 'paid');
   const edge = await evaluate<string>(`${STORE}.getState().doc.edges[0].id`);
   await page.select(edge);

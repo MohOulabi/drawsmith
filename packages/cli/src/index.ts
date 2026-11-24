@@ -125,10 +125,39 @@ async function checkParts(options: CliRunOptions): Promise<void> {
   }
 }
 
+/** `given` with the packs of the `--pack` modules: the lists given from
+ *  code first, then each pack's in the order of the flags, and the packs'
+ *  icons before any given from code. Two definitions of one kind with one
+ *  name are a usage mistake (exit 2). */
+async function withPacks(
+  given: CliRunOptions,
+  modules: readonly string[],
+  cwd: string
+): Promise<CliRunOptions> {
+  if (modules.length === 0) return given;
+  const packs = await (await import('./pack')).readPacks(modules, cwd);
+  const { combinePacks } = await import('@drawsmith/core/svg');
+  const { shapes, layouts, rules, icons } = given;
+  try {
+    const all = combinePacks([{ shapes, layouts, rules }, ...packs, { icons }]);
+    return {
+      ...given,
+      ...(all.shapes ? { shapes: all.shapes } : {}),
+      ...(all.layouts ? { layouts: all.layouts } : {}),
+      ...(all.rules ? { rules: all.rules } : {}),
+      ...(all.icons ? { icons: all.icons } : {}),
+    };
+  } catch (error) {
+    throw new UsageError(
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+}
+
 async function runParsed(
   parsed: Parsed,
   io: CliIo,
-  options: CliRunOptions
+  given: CliRunOptions
 ): Promise<number> {
   if (parsed.command === 'help') {
     io.stdout(parsed.text);
@@ -138,6 +167,7 @@ async function runParsed(
     io.stdout(`${version()}\n`);
     return 0;
   }
+  const options = await withPacks(given, parsed.packs, io.cwd);
   await checkParts(options);
   // A --font-set module wins over the font set given from code.
   const setModule =
@@ -147,6 +177,22 @@ async function runParsed(
   const fontSet = setModule
     ? await (await import('./font-set')).readFontSet(setModule, io.cwd)
     : undefined;
+  /* The built-in icons are drawn with unless the host gave its own from
+     code, as the bundled fonts are measured with unless a font set is
+     given. Only the commands that size nodes load them. */
+  let icons: CliRunOptions['icons'];
+  if (
+    (parsed.command === 'render' || parsed.command === 'layout') &&
+    !given.icons
+  ) {
+    icons = (await import('@drawsmith/icons/all')).builtinIconSet;
+    // A pack's icons are drawn first, then the built-in ones.
+    if (options.icons)
+      icons = (await import('@drawsmith/core/svg')).combineIcons([
+        options.icons,
+        icons,
+      ]);
+  }
 
   const { inputs, unmatched } = await collectInputs(parsed.files, io);
   const stdin = inputs.some(i => i.shown === '-');
@@ -191,7 +237,11 @@ async function runParsed(
     io,
     printer,
     inputs,
-    options: fontSet ? { ...options, fontSet } : options,
+    options: {
+      ...options,
+      ...(fontSet ? { fontSet } : {}),
+      ...(icons ? { icons } : {}),
+    },
   };
 
   let reports: FileReport[];

@@ -126,7 +126,8 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 
 /**
  * The stylesheet a live view carries for the levels, keyed on `data-drawsmith-far` on
- * its `<svg>`. Level 1 hides the text and icons of every item; level 2
+ * its `<svg>`. Level 1 hides the text and icons of every item and
+ * switches every shadow off, which from that far is a smudge; level 2
  * hides every item but the one in the tab order, the one with focus
  * (which stay real, focusable elements over the merged drawing) and those
  * a host has marked (see `Marks`), which are drawn alone over it with
@@ -137,6 +138,7 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 export const FAR_STYLE: string = [
   '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
   '.drawsmith-diagram[data-drawsmith-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not([data-drawsmith-mark]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
+  '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-shadow]{filter:none}',
   '.drawsmith-diagram:not([data-drawsmith-far="2"]) .drawsmith-far{display:none}',
 ].join('');
 
@@ -149,6 +151,9 @@ export interface FarLook {
   strokeDasharray?: string;
   strokeLinecap?: 'round' | 'butt';
   strokeLinejoin?: 'round';
+  /** Below 1 only: pieces of one opacity are one path, so each fades as
+   *  its item does. */
+  opacity?: number;
 }
 
 /** One merged path: every piece of one look in one chunk. */
@@ -178,7 +183,10 @@ export type FarEntry =
  *  the same transform are drawn in one group carrying it. */
 export interface FarMoved {
   key: string;
-  part: string;
+  kind: SceneItem['kind'];
+  part: SceneItem['part'];
+  /** The item's own opacity, when it has one. */
+  opacity?: number | undefined;
   elements: SceneElement[];
 }
 
@@ -336,6 +344,20 @@ function translation(transform: string | undefined): [number, number] {
   return m ? [Number(m[1]), Number(m[2] ?? 0)] : [0, 0];
 }
 
+/** The key pieces of one look share. */
+function lookKey(style: FarLook): string {
+  return [
+    style.fill,
+    style.fillRule ?? '',
+    style.stroke,
+    style.strokeWidth ?? '',
+    style.strokeDasharray ?? '',
+    style.strokeLinecap ?? '',
+    style.strokeLinejoin ?? '',
+    style.opacity ?? '',
+  ].join('|');
+}
+
 function lookOf(el: {
   fill?: string;
   fillRule?: 'evenodd';
@@ -344,6 +366,7 @@ function lookOf(el: {
   strokeDasharray?: string;
   strokeLinecap?: 'round' | 'butt';
   strokeLinejoin?: 'round';
+  opacity?: number;
 }): { look: string; style: FarLook } {
   const style: FarLook = {
     fill: el.fill ?? 'none',
@@ -353,17 +376,20 @@ function lookOf(el: {
     ...(el.strokeDasharray && { strokeDasharray: el.strokeDasharray }),
     ...(el.strokeLinecap && { strokeLinecap: el.strokeLinecap }),
     ...(el.strokeLinejoin && { strokeLinejoin: el.strokeLinejoin }),
+    ...(el.opacity !== undefined && el.opacity < 1 && { opacity: el.opacity }),
   };
-  const look = [
-    style.fill,
-    style.fillRule ?? '',
-    style.stroke,
-    style.strokeWidth ?? '',
-    style.strokeDasharray ?? '',
-    style.strokeLinecap ?? '',
-    style.strokeLinejoin ?? '',
-  ].join('|');
-  return { look, style };
+  return { look: lookKey(style), style };
+}
+
+/** `piece` as it is drawn inside something at `opacity`: the two
+ *  multiply, as nested groups' do. */
+function faded(piece: Piece, opacity: number | undefined): Piece {
+  if (opacity === undefined || !(opacity < 1)) return piece;
+  const style = {
+    ...piece.style,
+    opacity: Math.round((piece.style.opacity ?? 1) * opacity * 1000) / 1000,
+  };
+  return { look: lookKey(style), style, d: piece.d };
 }
 
 /** Pieces of elements drawn at (0, 0), cached by the element list, so an
@@ -405,13 +431,15 @@ function piecesOf(elements: readonly SceneElement[]): Pieces {
         el.x1,
         el.y1
       );
-    } else if (el.className !== 'drawsmith-icon') {
+    } else if (el.type === 'g' && el.className !== 'drawsmith-icon') {
       const inner = piecesOf(el.children);
       const [dx, dy] = translation(el.transform);
-      for (const p of inner.list)
+      for (const given of inner.list) {
+        const p = faded(given, el.opacity);
         list.push(
           dx === 0 && dy === 0 ? p : { ...p, d: shiftPath(p.d, dx, dy).d }
         );
+      }
       if (Number.isNaN(x) && !Number.isNaN(inner.x)) {
         x = inner.x + dx;
         y = inner.y + dy;
@@ -432,7 +460,13 @@ function itemPieces(item: SceneItem): Pieces {
   if (known) return known;
   const elements =
     item.part === 'edge' ? edgeLine(item.elements) : item.elements;
-  const out = piecesOf(elements);
+  // The item's own opacity joins here and not in `piecesOf`, whose pieces
+  // are kept by the element list: two items may share one list.
+  const at = piecesOf(elements);
+  const out =
+    item.opacity !== undefined && item.opacity < 1
+      ? { ...at, list: at.list.map(p => faded(p, item.opacity)) }
+      : at;
   ITEM_PIECES.set(item, out);
   return out;
 }
@@ -805,7 +839,13 @@ export function createFarBuilder(): FarBuilder {
           ) {
             const byMove = moved[rank(item.part)] as Map<string, FarMoved[]>;
             const list = byMove.get(g.transform);
-            const m = { key, part: a.part, elements: g.children };
+            const m = {
+              key,
+              kind: a.kind,
+              part: a.part,
+              opacity: a.opacity,
+              elements: g.children,
+            };
             if (list) list.push(m);
             else byMove.set(g.transform, [m]);
           } else single(a, key);

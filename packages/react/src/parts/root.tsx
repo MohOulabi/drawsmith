@@ -10,7 +10,20 @@ import {
   type IdFactory,
   type OpsEvent,
   type SelectionEvent,
+  sameDefaultLayout,
 } from '@drawsmith/core/edit';
+import {
+  ariaKeys,
+  createKeymap,
+  DEFAULT_BINDINGS,
+  detectPlatform,
+  type EditorBaseOptions,
+  formatKeys,
+  type KeyBinding,
+  type LabelsInput,
+  mergeLabels,
+  type Platform,
+} from '@drawsmith/dom/edit';
 import { createMarks, isMarkStore, type MarkStore } from '@drawsmith/react';
 import {
   type ReactNode,
@@ -21,17 +34,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  ariaKeys,
-  createKeymap,
-  DEFAULT_BINDINGS,
-  detectPlatform,
-  formatKeys,
-  type KeyBinding,
-  type Platform,
-} from '../editor/keys';
-import { type LabelsInput, mergeLabels } from '../editor/labels';
-import type { EditorBaseOptions } from '../editor/session';
 import {
   type KeymapValue,
   RootContext,
@@ -150,12 +152,14 @@ const PART_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  defaultLayout: true,
   transformScene: true,
   nodeSize: true,
   stackLeaves: true,
   rules: true,
   commands: true,
   extensions: true,
+  snapping: true,
 } satisfies Record<Exclude<keyof EditorBaseOptions, 'marks'>, true>) as Exclude<
   keyof EditorBaseOptions,
   'marks'
@@ -166,7 +170,15 @@ const PART_KEYS = Object.keys({
 function useBaseOptions(props: EditorRootProps): EditorBaseOptions {
   const kept = useRef<EditorBaseOptions>({});
   const before = kept.current;
-  if (PART_KEYS.some(k => props[k] !== before[k])) {
+  // A default layout or a choice about snapping written in place says the
+  // same on every render.
+  const changed = (k: (typeof PART_KEYS)[number]) =>
+    k === 'defaultLayout'
+      ? !sameDefaultLayout(props[k], before[k])
+      : k === 'snapping'
+        ? !sameJson(props[k], before[k])
+        : props[k] !== before[k];
+  if (PART_KEYS.some(changed)) {
     const out: Record<string, unknown> = {};
     for (const k of PART_KEYS) if (props[k] !== undefined) out[k] = props[k];
     kept.current = out as EditorBaseOptions;

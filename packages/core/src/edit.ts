@@ -20,9 +20,10 @@ export {
   type EditingModel,
   editingOf,
 } from './model/editing';
-/** The layout a document is laid out with, which the editor asks to
- *  leave layout's own label places alone. @internal */
-export { layoutOf } from './model/layout-of';
+/** The layout a document is laid out with: its own, the host's default
+ *  for it, or the engine's choice. A layout picker shows this. */
+/** Whether two default layouts say the same. @internal */
+export { layoutOf, sameDefaultLayout } from './model/layout-of';
 export * from './ops';
 export * from './parts/commands';
 export type { EditingOptions } from './parts/editing-options';

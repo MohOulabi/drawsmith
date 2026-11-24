@@ -6,12 +6,15 @@ import { validateDoc } from '../schema/validate';
 import { coerceDoc } from './coerce';
 import {
   DOC,
+  DOC_ICON,
   EDGE,
   EDGE_STYLE,
   GROUP,
   GROUP_STYLE,
+  ICON_PATH,
   NODE,
   NODE_STYLE,
+  NOTATION,
 } from './fields';
 import { mulberry32, validDoc } from './test-docs';
 
@@ -25,7 +28,14 @@ const FIXTURES = listFiles(here('../schema/fixtures/valid'), '.json').map(
 
 const rand = mulberry32(20261112);
 const GENERATED = Array.from({ length: 1_500 }, () =>
-  validDoc(rand, 12, { backdrops: true, folds: true })
+  validDoc(rand, 12, {
+    backdrops: true,
+    folds: true,
+    icons: true,
+    notation: true,
+    opacity: true,
+    shadows: true,
+  })
 );
 
 function roundTrips(doc: unknown): void {
@@ -64,6 +74,11 @@ describe('a valid document comes back unchanged', { timeout: 60_000 }, () => {
     };
     for (const doc of GENERATED) {
       note('DiagramDoc', doc);
+      note('Notation', doc.notation);
+      for (const icon of doc.icons ?? []) {
+        note('DocIcon', icon);
+        for (const p of icon.paths) note('IconPath', p);
+      }
       for (const n of doc.nodes) {
         note('DiagramNode', n);
         note('NodeStyle', n.style);
@@ -120,6 +135,9 @@ describe('the field specs match the schema', () => {
     NodeStyle: NODE_STYLE,
     EdgeStyle: EDGE_STYLE,
     GroupStyle: GROUP_STYLE,
+    DocIcon: DOC_ICON,
+    Notation: NOTATION,
+    IconPath: ICON_PATH,
   };
   it.each(Object.entries(SPECS))('%s', (type, spec) => {
     const keys = OBJECT_TYPES.find(([t]) => t === type)?.[1] ?? [];

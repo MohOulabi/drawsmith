@@ -354,11 +354,51 @@ export interface PathLimits {
 
 export const PATH_LIMITS: PathLimits = { maxLength: 32_768, maxNumbers: 8_192 };
 
+/** A box as left, top, right, bottom. */
+export type PathBox = [number, number, number, number];
+
 /**
- * `d` with `m` applied, as path data: unchanged (with its whitespace
- * tidied) when `m` is the identity, else rewritten with absolute moves,
- * lines and curves. Undefined when `d` is not path data or is over the
- * limits.
+ * A box that holds everything `d` draws: the box round its end points and
+ * control points, which a curve never leaves. Undefined when `d` is not
+ * path data or is over the limits.
+ */
+export function pathBox(
+  d: string,
+  limits: PathLimits = PATH_LIMITS
+): PathBox | undefined {
+  if (typeof d !== 'string' || d.length > limits.maxLength) return undefined;
+  const raw = scan(d, limits.maxNumbers);
+  if (!raw) return undefined;
+  const box: PathBox = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
+  for (const s of absolute(raw)) {
+    if (s.k === 'Z') continue;
+    for (let i = 0; i < s.p.length; i += 2) {
+      const x = s.p[i] as number;
+      const y = s.p[i + 1] as number;
+      if (x < box[0]) box[0] = x;
+      if (y < box[1]) box[1] = y;
+      if (x > box[2]) box[2] = x;
+      if (y > box[3]) box[3] = y;
+    }
+  }
+  return box;
+}
+
+/** Whether two boxes share any point. */
+export function boxesMeet(a: PathBox, b: PathBox): boolean {
+  return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+}
+
+/**
+ * `d` with `m` applied, as path data starting with an absolute move:
+ * otherwise as written (with its whitespace tidied) when `m` is the
+ * identity, else rewritten with absolute moves, lines and curves. Undefined
+ * when `d` is not path data or is over the limits.
  */
 export function transformPath(
   d: string,
@@ -372,7 +412,20 @@ export function transformPath(
     out.length <= limits.maxLength ? out : undefined;
   if (isIdentity(m))
     return fits(
-      raw.map(({ c, n }) => `${c}${n.map(v => num(v)).join(' ')}`).join('')
+      raw
+        .map(({ c, n }, i) => {
+          const list = n.map(v => num(v));
+          /* A path's first move is from the origin whichever case it is
+             written in. Written absolute, the path means the same when it
+             follows another in one `d`. The pairs after a relative move are
+             relative lines, and say so once the move is absolute. */
+          if (i === 0 && c === 'm') {
+            const rest = list.slice(2);
+            return `M${list[0]} ${list[1]}${rest.length ? `l${rest.join(' ')}` : ''}`;
+          }
+          return `${c}${list.join(' ')}`;
+        })
+        .join('')
     );
   const pt = (x: number, y: number): string =>
     `${num(m[0] * x + m[2] * y + m[4])} ${num(m[1] * x + m[3] * y + m[5])}`;

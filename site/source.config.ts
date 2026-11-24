@@ -3,6 +3,7 @@ import { pageSchema } from 'fumadocs-core/source/schema';
 import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
 import { z } from 'zod';
 import { CODE_HIGHLIGHT } from './lib/code-highlight';
+import { remarkCodeLinks } from './lib/remark-code-links';
 import { remarkNamedColumns, remarkPageTitle } from './lib/remark-page-title';
 import { remarkSiteUrl } from './lib/remark-site-url';
 
@@ -37,6 +38,8 @@ export default defineConfig({
       ...plugins,
       remarkPageTitle,
       remarkNamedColumns,
+      /* A code name with a reference entry links to it, on every page. */
+      remarkCodeLinks,
       [remarkDrawsmith, { colors: 'page', failure: 'throw' }],
     ],
     rehypeCodeOptions: CODE_HIGHLIGHT,

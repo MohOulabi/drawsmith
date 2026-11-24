@@ -1,6 +1,6 @@
 ---
 title: Behaviours a host turns on
-description: What a document can say is the same for every editor. How a person's hands change it is yours to choose. The connected copy, what a double click places, and answering a click on a connection point or the canvas yourself.
+description: What a document can say is the same for every editor. How a person's hands change it is yours to choose. The connected copy, snapping and its guides, what a double click places, and answering a click on a connection point or the canvas yourself.
 packages: ['@drawsmith/react/edit']
 runs: In the editor
 ---
@@ -15,21 +15,79 @@ The format, the drawing and the commands that change a document are the same for
 
 Keep the list in a module constant. A changed list reaches a running editor in place, what was taken out taken off and what was added attached, with the selection, the history and the view kept. A new array on every render would only be checked again each time. The ready-made editor takes the same prop.
 
-Without React, `createEditor` takes the list too, and `setDefinitions` changes it on a running session:
-
-<Source file='site/examples/editor-without-react.ts' />
+Without React, `createEditor` takes the list too, and `setDefinitions` changes it on a running session ([An editor with no framework](/docs/packages/dom/session#changing-a-running-session)).
 
 ## Answering a click on a connection point yourself
 
 An extension is a function given the canvas element, the store and a context, which returns what takes it off again. `ctx.onPortClick` calls its listener with a `PortClickRequest` once the press has ended, so the listener may change the document at once. The request holds the node and the point clicked as `from`, the `side`, the point on screen as `client` and on the canvas as `at`, and `input`, a pointer or a finger. `connectedCopy` is this and nothing more:
 
-<Source file='packages/react/src/editor/session/connected-copy.ts' from='export const connectedCopy' to='  );' />
+<Source file='packages/dom/src/session/connected-copy.ts' from='export const connectedCopy' to='  );' />
 
 In React the session is reached with `useEditorSession()`, whose `onPortClick` is the same. Here a click opens a small menu at the point instead of a copy, and the chosen shape is added beyond that side. It leaves out `{ ghost: true }`, since the copy a ghost shows is not what the menu will make.
 
 <Example name='port-click-picker' />
 
 `addConnectedNode` asks the store's `canConnect` and says its reason when it refuses, opens the new node's text field once it is drawn, and brings it into view, whichever way it was run. Every listener is told of each click, so two extensions that each add a node make two.
+
+## What an extension is given
+
+The context is small on purpose. It holds what an extension needs and nothing of the session's insides.
+
+- `toCanvas(clientX, clientY)`: a point on screen in canvas units.
+- `visibleRect()`: the part of the canvas in view.
+- `perform(action)`: does what a key would, a command by name included.
+- `geometry()`: where everything is drawn now.
+- `layoutContext()`: what the session measures and lays out with now, its shapes, measurer, icons, theme and words. It is what `addBeside` and `attachClipboard` take, so elements an extension brings in are laid out as the session would lay them out. Ask each time, since a theme or a list given later changes the answer.
+- `onPortClick(listener, options)`: each click on a connection point.
+
+## The clipboard
+
+Copy, cut and paste on the canvas are an extension as well, built on the same context. It is the one extension that is on without being asked for: the session attaches it after yours. `createEditor` takes `clipboard: false` to leave it out, which is the one way to turn it off, for an application with a clipboard of its own. Such an application passes its own in `extensions`. `attachClipboard` is the function the built-in one calls, so a clipboard that differs only in what it is told, such as one that shows each result with a function of your own, is a few lines.
+
+```ts
+import { attachClipboard, type EditorExtension } from '@drawsmith/react/edit';
+
+const ownClipboard: EditorExtension = (element, store, ctx) =>
+  attachClipboard(element, store, {
+    ...ctx.layoutContext(),
+    toCanvas: ctx.toCanvas,
+    visibleRect: ctx.visibleRect,
+    onResult: result => showMessage(result.message),
+  });
+```
+
+## Snapping and its guides
+
+Snapping is on in every editor, and `snapping` chooses how it behaves. `EditorRoot`, `Canvas`, the ready-made `Editor` and `createEditor` all take it.
+
+```tsx
+import { Canvas, EditorRoot } from '@drawsmith/react/edit';
+
+export function Editor() {
+  return (
+    <EditorRoot defaultDoc={doc} snapping={{ distance: 8, sameSize: false }}>
+      <Canvas />
+    </EditorRoot>
+  );
+}
+```
+
+- `distance`: how far a snap reaches, in screen pixels. It is 6 when left out and is kept between 1 and 32.
+- `align`: a dragged box lines up its edges and its centre with the boxes that stay. Every line that holds is drawn, so a box as wide as its neighbour shows three.
+- `spacing`: a dragged box takes the gap its neighbours keep, and each equal gap is marked.
+- `sameSize`: a resized box takes the width or height of a box in its own row or column, and both are marked.
+
+Each switch is on unless it is `false`. `snapping={false}` turns everything off, the grid included, which is what holding Cmd (Ctrl off Apple platforms) does for one drag. To keep only the grid a document shows, set the three switches to `false`.
+
+The value is compared by what it says, so an object written in place does no harm. A changed value reaches the running editor at the next pointer move, with the selection, the history and the view kept.
+
+The guides are drawn in `--drawsmith-guide`. All the guides of one kind are one path inside `.drawsmith-guides`, which carries `data-drawsmith-guide` with the kind, so a stylesheet can give a kind its own look:
+
+```css
+.drawsmith-guides [data-drawsmith-guide='size'] {
+  stroke-dasharray: 4 3;
+}
+```
 
 ## What else is raised for whoever listens
 

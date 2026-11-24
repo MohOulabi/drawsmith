@@ -835,6 +835,12 @@
           "exclusiveMinimum": 0,
           "maximum": 100
         },
+        "opacity": {
+          "description": "How opaque the line, its heads and the words of its labels are drawn, from 0 (not seen) to 1. A label's backing stays as it is, so the line never shows through the words. Absent: 1.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
         "textColor": {
           "description": "Colour of the edge's labels. Absent: the theme's ink colour.",
           "$ref": "#/$defs/Color"
@@ -1043,6 +1049,18 @@
           "type": "number",
           "minimum": 0,
           "maximum": 10000
+        },
+        "opacity": {
+          "description": "How opaque the frame and the words of its title are drawn, from 0 (not seen) to 1. It does not reach what the frame holds: each member has its own. Absent: 1.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "shadow": {
+          "description": "A shadow under the frame, by the name the theme gives it (`low` and `high` in the default theme). It falls on the canvas and on frames beneath, never on what the frame holds. A name the theme does not define draws none and is reported. Absent: none.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9-]+$"
         },
         "font": {
           "description": "Title font. Absent: `sans`.",
@@ -1315,6 +1333,18 @@
           "minimum": 0,
           "maximum": 10000
         },
+        "opacity": {
+          "description": "How opaque the node is drawn, its label and icon with it, from 0 (not seen, though it is still there to select) to 1. The node is faded as one picture, so its outline does not show through its fill. Absent: 1.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "shadow": {
+          "description": "A shadow under the node, by the name the theme gives it (`low` and `high` in the default theme). The whole node casts it, its label and icon included, also where they stand outside its outline. A name the theme does not define draws none and is reported. Absent: none.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
         "padding": {
           "description": "Inset of the label from the box edge: one number for every side, or per side. Absent: 8 on every side.",
           "anyOf": [
@@ -1329,7 +1359,7 @@
           ]
         },
         "align": {
-          "description": "Horizontal alignment of the label. Absent: `center`.",
+          "description": "Horizontal alignment of the label, with its icon when it has one. Absent: `center`.",
           "type": "string",
           "enum": [
             "left",
@@ -1338,7 +1368,7 @@
           ]
         },
         "valign": {
-          "description": "Vertical alignment of the label. Absent: `middle`, or `bottom` when the node has an icon.",
+          "description": "Vertical alignment of the label, with its icon when it has one. Absent: `middle`.",
           "type": "string",
           "enum": [
             "top",
@@ -1367,20 +1397,29 @@
           ]
         },
         "iconColor": {
-          "description": "Icon glyph colour. Absent: `color`.",
+          "description": "Icon glyph colour. Absent: `color`. An icon the document carries with `colors: 'keep'`, and a path of a set's icon that keeps a colour, are drawn in their own colours whatever this says.",
           "$ref": "#/$defs/Color"
         },
         "iconSize": {
-          "description": "Icon glyph box size in canvas units. Absent: derived from the node's size.",
+          "description": "Icon glyph box size in canvas units. Absent: the theme's, made smaller to fit a height the node fixes.",
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 10000
         },
         "iconGap": {
-          "description": "Gap between the icon and the top of the box, in canvas units. Absent: 9.",
+          "description": "Gap between the icon and the label, in canvas units. Absent: the theme's, 6.",
           "type": "number",
           "minimum": 0,
           "maximum": 10000
+        },
+        "iconPlace": {
+          "description": "Where the icon stands by the label: `above` it, or `before` or `after` it on the same line, as the label is read (so `before` is on the right of right-to-left words). The icon and the label are one block, which `align` and `valign` place in the node. A node whose shape is `icon` always has its label under its glyph. Absent: `above`.",
+          "type": "string",
+          "enum": [
+            "above",
+            "before",
+            "after"
+          ]
         }
       },
       "additionalProperties": false

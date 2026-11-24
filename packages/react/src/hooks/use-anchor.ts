@@ -6,10 +6,15 @@
    sits on changes, or it shows or hides. */
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
+import {
+  boxesBox,
+  type EditorSession,
+  type Outline,
+  type Overlay,
+  pointsBox,
+} from '@drawsmith/dom/edit';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { DURATION, EASE } from '../canvas/glide';
-import type { EditorSession, Outline, Overlay } from '../editor/session';
-import { boxesBox, pointsBox } from '../editor/session/rects';
 import { type AnchorSide, type ClientRect, placeBeside } from './anchor-place';
 import { useEditorSession } from './use-editor';
 

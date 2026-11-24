@@ -5,6 +5,8 @@
 // where the field sits, what its text looks like) is the session's; this
 // only builds the element, focuses it and reports what happens in it.
 
+import type { Viewport } from '@drawsmith/dom';
+import type { EditorSession, FieldEvent, TextField } from '@drawsmith/dom/edit';
 import { SCENE_STYLE } from '@drawsmith/react';
 import {
   type CSSProperties,
@@ -12,8 +14,6 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
-import type { EditorSession, FieldEvent, TextField } from '../editor/session';
-import type { Viewport } from '../editor/viewport';
 
 const LAYER: CSSProperties = {
   position: 'absolute',

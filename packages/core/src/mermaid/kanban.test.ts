@@ -29,6 +29,7 @@ describe('kanban boards', () => {
     expect(r.type).toBe('kanban');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'kanban' },
       kind: 'free',
       layout: 'tree',
       groups: [

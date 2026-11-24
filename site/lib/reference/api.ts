@@ -47,33 +47,66 @@ const programs = new Map<
   { checker: ts.TypeChecker; file: ts.SourceFile }
 >();
 
-/** The program over one declaration file of a built package. */
-function load(path: string) {
+/** The declaration files the first program reads, so the usual ones share
+ *  one program from the start. */
+const FIRST_ROOTS: readonly string[] = [
+  'packages/react/dist/index.d.ts',
+  'packages/react/dist/server.d.ts',
+  'packages/react/dist/edit.d.ts',
+  'packages/core/dist/index.d.ts',
+  'packages/core/dist/svg/index.d.ts',
+  'packages/core/dist/edit.d.ts',
+];
+
+/** The one program every declaration file is read through: a program per
+ *  file would parse the packages' shared declarations again for each. A
+ *  file not in it yet makes a new program over every file asked for so
+ *  far, which takes the old one's place. */
+let shared:
+  | { roots: string[]; program: ts.Program; checker: ts.TypeChecker }
+  | undefined;
+
+/** A built package's declaration file, read through the shared program. */
+export function load(path: string) {
   const full = join(ROOT, path);
   const known = programs.get(full);
   if (known) return known;
-  const program = ts.createProgram([full], {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    skipLibCheck: true,
-    strict: true,
-    noEmit: true,
-    jsx: ts.JsxEmit.ReactJSX,
-    // The registry's files reach each other as a host's copies do.
-    baseUrl: ROOT,
-    paths: { '@/*': ['registry/src/*'] },
-  });
-  const file = program.getSourceFile(full);
+  if (!shared?.roots.includes(full)) {
+    const roots = [
+      ...new Set([
+        ...(shared?.roots ?? FIRST_ROOTS.map(p => join(ROOT, p))),
+        full,
+      ]),
+    ];
+    const program = ts.createProgram(roots, {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true,
+      strict: true,
+      noEmit: true,
+      jsx: ts.JsxEmit.ReactJSX,
+      // The registry's files reach each other as a host's copies do.
+      baseUrl: ROOT,
+      paths: { '@/*': ['registry/src/*'] },
+    });
+    shared = { roots, program, checker: program.getTypeChecker() };
+    programs.clear();
+  }
+  const file = shared.program.getSourceFile(full);
   if (!file) throw new Error(`${path} could not be read`);
-  const made = { checker: program.getTypeChecker(), file };
+  const made = { checker: shared.checker, file };
   programs.set(full, made);
   return made;
 }
 
 /** A type as written, without the numbers the bundled declarations add
  *  to names they hold twice (`Rect5` is `Rect`). */
-function written(type: ts.Type, checker: ts.TypeChecker, at: ts.Node): string {
+export function written(
+  type: ts.Type,
+  checker: ts.TypeChecker,
+  at: ts.Node
+): string {
   return checker
     .typeToString(
       type,
@@ -85,7 +118,7 @@ function written(type: ts.Type, checker: ts.TypeChecker, at: ts.Node): string {
     .replace(/\b([A-Z][A-Za-z]*[a-z])\d+\b/g, '$1');
 }
 
-function docOf(symbol: ts.Symbol, checker: ts.TypeChecker): string {
+export function docOf(symbol: ts.Symbol, checker: ts.TypeChecker): string {
   return ts.displayPartsToString(symbol.getDocumentationComment(checker));
 }
 
@@ -94,7 +127,7 @@ function internalOf(symbol: ts.Symbol): boolean {
 }
 
 /** The exported symbols of a declaration file, by name, aliases followed. */
-function exportsOf(path: string): Map<string, ts.Symbol> {
+export function exportsOf(path: string): Map<string, ts.Symbol> {
   const { checker, file } = load(path);
   const module = checker.getSymbolAtLocation(file);
   const out = new Map<string, ts.Symbol>();
@@ -114,7 +147,16 @@ function fieldsOf(
   checker: ts.TypeChecker,
   at: ts.Node
 ): FieldInfo[] {
-  if (!(type.flags & ts.TypeFlags.Object) && !type.isIntersection()) return [];
+  const objects = (t: ts.Type): boolean =>
+    Boolean(t.flags & ts.TypeFlags.Object) ||
+    (t.isIntersection() && t.types.every(objects));
+  const ok =
+    objects(type) ||
+    (type.isUnion() &&
+      type.types.every(
+        t => objects(t) || Boolean(t.flags & ts.TypeFlags.Undefined)
+      ));
+  if (!ok) return [];
   const callable = type.getCallSignatures().length > 0;
   if (callable) return [];
   return checker.getPropertiesOfType(type).map(p => ({

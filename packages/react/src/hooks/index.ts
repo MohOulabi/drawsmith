@@ -2,18 +2,6 @@
    colour or icon picker, an element list, undo) reads a value and calls a
    setter from these, and needs nothing else. */
 
-export {
-  type ElementMatch,
-  findElements,
-  type MatchField,
-  type TextMatch,
-} from '../editor/elements/find';
-export {
-  type ElementListItem,
-  type ElementListMemory,
-  type ElementTreeOptions,
-  elementTree,
-} from '../editor/elements/tree';
 export type {
   KeymapValue,
   Shortcut,

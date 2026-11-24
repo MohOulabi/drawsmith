@@ -1,13 +1,140 @@
 ---
 title: Large diagrams
-description: Thousands of nodes stay smooth. What is out of view is not in the page, and what is too small to see is merged into a few paths as the view zooms out.
+description: Thousands of nodes, panned and zoomed smoothly. What the view does at each zoom level, what each technique means, what you need to do (mostly nothing) and the options there are.
 packages: ['@drawsmith/react']
 runs: In the browser
 ---
 
-- **Layout off the page's thread.** Layout runs in a Web Worker, so a large diagram never holds the page up, and a slow first drawing says which step it is on.
-- **Only what is in view.** Above 1,500 drawn items, the server and the first render draw the whole scene, and from then on the page keeps only the items within half a view of the view. The node the keyboard reached is always drawn.
-- **Merged from far away.** Below about 2.5 pixels of label size, text and icons are hidden. Below about 5 pixels of a node, nodes and lines are merged into one path per look, built ahead of time, so crossing a level only sets an attribute.
-- **Marked elements stay.** A marked element is kept as its own element over the merged drawing, so a run stays visible zoomed out.
+A diagram of a few thousand nodes is tens of thousands of SVG elements. Drawn whole, a browser repaints all of them on every frame of a pan, and the page stutters. `Diagram` keeps such a diagram smooth by itself: it lays it out off the page's thread, keeps in the page only what is near the view, and draws less of what is too small to see. You use the same component as for a small diagram.
 
-Panning and zooming 2,000 nodes stays within a frame. The [roadmap](/docs/roadmap) says where a very large drawing can still drop frames.
+<Source file='site/examples/large-diagram.tsx' from='import { Diagram' to='import { Diagram' />
+
+The demo below is a made-up map of 2,000 services in 20 frames, every node placed, so it opens at once. It loads only when you ask, since its document is large.
+
+<Example name='large-diagram' />
+
+The line above the diagram reads, as you move, the zoom, which level of drawing the view is at and how many of the 2,000 nodes are in the page.
+
+<Part of='steps' />
+
+## What to watch for, one zoom level at a time
+
+### Near: everything, but only what is in view
+
+Zoom in on one frame, to 100% or more. Every node is drawn with its text. The count of nodes in the page drops to a few hundred: only the items within half a view of the view are in the page, and the rest are left out until the view comes near them. Pan, and items ahead of you are put in before you reach them.
+
+```drawsmith title="Only the items near the view are in the page"
+{
+  "version": 1,
+  "groups": [
+    { "id": "near", "label": "Half a view round it: in the page", "x": 140, "y": 40, "w": 520, "h": 280 },
+    { "id": "view", "label": "What the reader sees", "group": "near", "x": 270, "y": 110, "w": 260, "h": 150 }
+  ],
+  "nodes": [
+    { "id": "a", "label": "Drawn", "group": "view", "x": 300, "y": 170, "w": 90, "h": 40, "style": { "color": "teal", "fill": "teal" } },
+    { "id": "b", "label": "Drawn", "group": "view", "x": 410, "y": 170, "w": 90, "h": 40, "style": { "color": "teal", "fill": "teal" } },
+    { "id": "c", "label": "Ready", "group": "near", "x": 170, "y": 170, "w": 80, "h": 40, "style": { "color": "sky" } },
+    { "id": "d", "label": "Ready", "group": "near", "x": 550, "y": 170, "w": 80, "h": 40, "style": { "color": "sky" } },
+    { "id": "e", "label": "Left out", "x": 20, "y": 170, "w": 90, "h": 40, "style": { "color": "slate" } },
+    { "id": "f", "label": "Left out", "x": 690, "y": 170, "w": 90, "h": 40, "style": { "color": "slate" } }
+  ],
+  "edges": []
+}
+```
+
+This is called culling. It starts above about 1,500 drawn items, which is a diagram of about 400 to 500 nodes. Below that, the whole diagram is drawn, since every frame of a pan already takes a fraction of a frame's time.
+
+### Further out: shapes and lines, no text
+
+Zoom out until labels would be under about 2.5 pixels tall. The text and icons go, and the line above says "text hidden". Text that small cannot be read, and it is the most costly thing to draw. Nothing is rebuilt: one attribute on the `<svg>` hides it.
+
+### Far away: a few merged paths
+
+Zoom out further, until nodes would be under about 5 pixels across. Nodes, lines and label backings are merged into one path for each look, in chunks over a grid, so the browser draws a few hundred paths in place of thousands of elements. Nodes keep their outline and lines lose their arrowheads, which could not be seen. Frames are drawn one by one without their titles.
+
+```mermaid
+flowchart LR
+  near([Near: every item, with text]) -->|labels under 2.5 px| notext[Shapes and lines, text hidden]
+  notext -->|nodes under 5 px| merged[A few merged paths]
+  merged -->|zoom back in| notext
+  notext -->|zoom back in| near
+```
+
+Each level is taken a little past its threshold and given up a little before it on the way back, so a zoom resting near a threshold does not flicker between the two. The merged drawing is built ahead of time, between frames, as the zoom nears it, so crossing a level never holds up a frame.
+
+### Back in, and the keyboard
+
+Zoom back in and everything returns. At every level the node the keyboard is on, and the one in the tab order, stay real elements, so Tab and the arrow keys keep working. Elements you have marked (see [Marks](/docs/packages/react/marks)) stay drawn over the merged paths with their mark, so a run you are watching stays visible from far away.
+
+<Part of='names' />
+
+## What you write, and the names involved
+
+For all of this you write nothing more than for a small diagram. The demo's code passes a document to `Diagram` and gives it a height:
+
+<Source file='site/examples/large-diagram.tsx' from='^      <Diagram' to='/>' />
+
+The demo reads the view through `onViewportChange`, called at most once a frame while the view moves with a `Viewport`:
+
+<Signature of='Viewport' />
+
+The level the view draws at is the `data-drawsmith-far` attribute on its `<svg>`: absent near, `1` with text hidden, `2` merged. It is a stable attribute, so your own CSS or code may read it, as the demo does.
+
+The diagram's document is made by a function in `large-doc.ts`, in the demo's tabs: 2,000 nodes, each with `x`, `y`, `w` and `h`. A document with every node placed needs no layout engine at all.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### The first drawing takes a while
+
+Laying out thousands of nodes takes a second or more. Layout runs in a Web Worker, so the page stays responsive, and after half a second the diagram says which step it is on, such as "Laying out 2,000 nodes…". Say it in your own words with `renderLoading`, which is given the step as `progress`:
+
+<Source file='site/examples/diagram-states.tsx' from='renderLoading' to='),' />
+
+While the first drawing is running, the words change with the step.
+
+### Skip the layout altogether
+
+A document whose nodes all have positions is drawn from them, with no layout engine loaded. Save positions once, from the editor or with the command line's `layout`, and a large diagram opens at once, as the demo does.
+
+### Start loading before the diagram is needed
+
+`preloadDiagram` starts loading the engine without drawing anything. Call it on a hover or a route change that leads to a large diagram, so the first drawing does not wait for the download:
+
+<Signature of='preloadDiagram' />
+
+It returns at once. What it starts loading is cached, so the drawing that follows finds it ready.
+
+### Your own content in many nodes
+
+Content of your own is HTML, and HTML for thousands of nodes is costly. It is rendered only for nodes in sight, and hidden from the first far level on, where the node's plain shape and label are drawn instead. See [Content of your own](/docs/packages/react/content).
+
+<Part of='how' />
+
+## How it works
+
+Each part works without React. The view is checked every frame against the edge of what is in the page, and the set of items is replaced only when the view nears that edge, so a pan of a few pixels renders nothing. Lines that reach far outside the drawn area are cut to it, so a long line costs no more than a short one. The far levels are a stylesheet keyed on one attribute, so changing level sets that attribute and nothing else. The merged drawing is built 400 items at a time between frames and kept hidden until it is needed.
+
+On the server and in the first render, the whole scene is drawn, so the HTML holds the complete picture and search engines and screen readers see all of it. Culling begins once the view is live in the browser.
+
+Layout keeps its cost in step too. Above 300 lines, the router that draws the cleanest routes is not loaded, and the layout engine's own routes are kept. Above 2,000 lines, parallel lines are packed closer, since with that many the channels between them, not the nodes, set the size of the drawing.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+The thresholds are not options. They are set where a browser starts to struggle, and the same for every diagram, so the view behaves the same everywhere.
+
+A very large drawing can still miss a frame now and then while zooming, in the browser's own painting rather than in this code. The [roadmap](/docs/roadmap) tracks it.
+
+Server markup, an SVG string, PNG exports and the editor's minimap draw the whole scene, with no culling, since a picture has no view to cull to.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Diagram](/docs/packages/react/diagram): every prop, including `onViewportChange` and the handle.
+- [Marks](/docs/packages/react/marks): words on elements that stay visible from far away.
+- [Layouts](/docs/packages/core/layouts): how a large diagram is laid out, and how to keep its positions.
+- [Accessibility and the keyboard](/docs/packages/react/accessibility): the keyboard walk that works at every level.

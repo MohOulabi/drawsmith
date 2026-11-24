@@ -458,6 +458,98 @@ describe('createFarBuilder', () => {
   });
 });
 
+describe('opacity from far away', () => {
+  /** Each merged path's opacity, by its fill. */
+  function opacities(
+    drawing: FarDrawing
+  ): Record<string, (number | undefined)[]> {
+    const out: Record<string, (number | undefined)[]> = {};
+    for (const e of drawing.entries)
+      if (e.type === 'chunk')
+        for (const p of e.chunk.paths) {
+          out[p.fill] ??= [];
+          out[p.fill]?.push(p.opacity);
+        }
+    return out;
+  }
+
+  it('keeps a faded item out of the path of its opaque neighbours', () => {
+    const drawing = createFarBuilder().build(
+      sceneOf([FRAME, AB, TITLE, { ...A, opacity: 0.4 }, B, C])
+    );
+    expect(opacities(drawing)['var(--drawsmith-teal-soft)']).toEqual([
+      0.4,
+      undefined,
+    ]);
+  });
+
+  it('reads the opacity from the item, not from the elements two items share', () => {
+    const drawing = createFarBuilder().build(
+      sceneOf([
+        { ...A, opacity: 0.4 },
+        { ...A, id: 'a2' },
+      ])
+    );
+    expect(opacities(drawing)['var(--drawsmith-teal-soft)']).toEqual([
+      0.4,
+      undefined,
+    ]);
+  });
+
+  it("multiplies the opacity of nested records with the item's", () => {
+    const shape = A.elements[0];
+    const item: SceneItem = {
+      ...A,
+      opacity: 0.5,
+      elements: [
+        {
+          type: 'g',
+          opacity: 0.5,
+          children: [{ ...shape, opacity: 0.8 }],
+        },
+      ],
+    };
+    const drawing = createFarBuilder().build(sceneOf([item]));
+    expect(opacities(drawing)['var(--drawsmith-teal-soft)']).toEqual([0.2]);
+  });
+
+  it('carries it on an item drawn alone and on one a transform moves', () => {
+    const b = createFarBuilder();
+    b.build(SCENE);
+    const faded: SceneItem = { ...A, opacity: 0.4 };
+    const moved: SceneItem = {
+      ...faded,
+      elements: [
+        { type: 'g', transform: 'translate(5 5)', children: A.elements },
+      ],
+    };
+    const drawing = b.build(
+      sceneOf([{ ...FRAME, opacity: 0.3 }, AB, TITLE, moved, B, C])
+    );
+    const frame = drawing.entries.find(e => e.type === 'item');
+    expect(frame?.type === 'item' && frame.item.opacity).toBe(0.3);
+    const group = drawing.entries.find(e => e.type === 'moved');
+    expect(group?.type === 'moved' && group.items[0]).toMatchObject({
+      kind: 'node',
+      part: 'node',
+      opacity: 0.4,
+    });
+  });
+});
+
+describe('a record of a type not known here', () => {
+  it('is left out of the merged drawing and stops nothing', () => {
+    const image = {
+      type: 'image',
+      href: 'a.png',
+    } as unknown as SceneItem['elements'][number];
+    const item: SceneItem = { ...A, elements: [image, ...A.elements] };
+    const drawing = createFarBuilder().build(sceneOf([item, B]));
+    expect(pathsByFill(drawing)['var(--drawsmith-teal-soft)']).toHaveLength(1);
+    expect(JSON.stringify(drawing)).not.toContain('image');
+  });
+});
+
 describe('backdrops from far away', () => {
   const sheet = node('sheet', 0, 0, 'var(--drawsmith-rose-soft)');
   const scene = sceneOf([sheet, FRAME, AB, TITLE, A, B, C]);

@@ -158,7 +158,7 @@ describe('add', () => {
           color: 'teal',
           w: '120',
           shape: 'blob',
-          shadow: true,
+          bevel: true,
         },
       },
     ]);
@@ -167,7 +167,7 @@ describe('add', () => {
       label: 'Queue',
       w: 120,
       style: { color: 'teal' },
-      meta: { $drawsmith: { shape: 'blob', shadow: true } },
+      meta: { $drawsmith: { shape: 'blob', bevel: true } },
     });
     expect(r.notes.map(n => n.code)).toEqual([
       'converted',
@@ -928,15 +928,15 @@ describe('fields this release does not know', () => {
     });
     const before = JSON.stringify(d);
     const r = ok(d, [
-      { op: 'update', id: 'a', set: { shadow: true, style: { color: 'x1' } } },
+      { op: 'update', id: 'a', set: { bevel: true, style: { color: 'x1' } } },
     ]);
     expect(JSON.stringify(d)).toBe(before);
     expect(r.doc.nodes[0]?.meta).toEqual({
       host: 1,
-      $drawsmith: { style: { glow: 1, color: 'x1' }, shadow: true },
+      $drawsmith: { style: { glow: 1, color: 'x1' }, bevel: true },
     });
     expect(r.notes.map(n => [n.path, n.code])).toEqual([
-      ['[0].set.shadow', 'kept-unknown-field'],
+      ['[0].set.bevel', 'kept-unknown-field'],
       ['[0].set.style.color', 'kept-unknown-value'],
     ]);
   });

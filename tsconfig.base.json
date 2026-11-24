@@ -39,25 +39,26 @@
        a build. A subpath entry point of a package is listed on its own. */
     "paths": {
       "@drawsmith/*": ["./packages/*/src/index.ts"],
+      "@drawsmith/icons/all": ["./packages/icons/src/all.ts"],
       "@drawsmith/core/edit": ["./packages/core/src/edit.ts"],
       "@drawsmith/core/diagram-index": [
         "./packages/core/src/geometry/query.ts"
       ],
       "@drawsmith/core/graph": ["./packages/core/src/graph/index.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
-      "@drawsmith/core/layout/arranged": [
+      "@drawsmith/core/internal/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"
       ],
-      "@drawsmith/core/layout/layered": [
+      "@drawsmith/core/internal/layout/layered": [
         "./packages/core/src/layout/layered.ts"
       ],
-      "@drawsmith/core/layout/radial": [
+      "@drawsmith/core/internal/layout/radial": [
         "./packages/core/src/layout/radial/index.ts"
       ],
-      "@drawsmith/core/layout/tree": [
+      "@drawsmith/core/internal/layout/tree": [
         "./packages/core/src/layout/tree/index.ts"
       ],
-      "@drawsmith/core/layout/sequence": [
+      "@drawsmith/core/internal/layout/sequence": [
         "./packages/core/src/layout/sequence/index.ts"
       ],
       "@drawsmith/core/drawio": ["./packages/core/src/drawio/index.ts"],
@@ -79,6 +80,7 @@
       "@drawsmith/core/font-set": ["./packages/core/src/font-set/index.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
+      "@drawsmith/dom/edit": ["./packages/dom/src/edit.ts"],
       "@drawsmith/react/edit": ["./packages/react/src/edit.ts"],
       "@drawsmith/react/internal/content": ["./packages/react/src/content.ts"]
     }

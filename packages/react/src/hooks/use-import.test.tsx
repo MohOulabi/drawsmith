@@ -61,6 +61,7 @@ describe('useImportDoc', () => {
     const now = store.getState().doc;
     expect(now.kind).toBe('sequence');
     expect(now.direction).toBeUndefined();
+    expect(now.notation).toEqual({ name: 'mermaid', type: 'sequence' });
     expect(now.nodes.map(n => n.id).sort()).toEqual(['Alice', 'Bob']);
     expect(now.nodes.every(n => n.x !== undefined)).toBe(true);
     expect(now.edges).toHaveLength(1);
@@ -81,5 +82,33 @@ describe('useImportDoc', () => {
     });
     expect(store.getState().doc.nodes).toEqual(next.nodes);
     expect(store.getState().doc.edges).toEqual([]);
+  });
+
+  it('takes where the document was read from, and clears it when there is none', async () => {
+    const { store, wrapper } = withStore(DOC);
+    const { result } = renderHook(() => useImportDoc(), { wrapper });
+    const map = doc({
+      kind: 'mindmap',
+      notation: { name: 'mermaid', type: 'mindmap' },
+      oneSided: true,
+      nodes: [{ id: 'z', label: 'Only', x: 10, y: 20 }],
+    });
+    await act(async () => {
+      await result.current.replace(map);
+    });
+    expect(store.getState().doc.notation).toEqual(map.notation);
+    expect(store.getState().doc.oneSided).toBe(true);
+    // A document added beside leaves the diagram's own as it is.
+    await act(async () => {
+      await result.current.beside(mermaid('flowchart TD\n  a --> c'));
+    });
+    expect(store.getState().doc.notation).toEqual(map.notation);
+    await act(async () => {
+      await result.current.replace(
+        doc({ nodes: [{ id: 'y', label: 'Plain', x: 0, y: 0 }] })
+      );
+    });
+    expect(store.getState().doc.notation).toBeUndefined();
+    expect(store.getState().doc.oneSided).toBeUndefined();
   });
 });

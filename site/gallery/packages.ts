@@ -26,9 +26,13 @@ export function needsOf(example: string): {
       if (name) found.add(name);
     if (text.includes("from '@/components/editor/")) registry = true;
   }
-  // The ready-made editor is built on the editing entry, and the viewer
-  // and the editor draw through the engine, so both are installed.
-  if (registry) found.add('@drawsmith/react');
+  // The ready-made editor is built on the editing entry and draws with
+  // the built-in icons, and the viewer and the editor draw through the
+  // engine, so all three are installed.
+  if (registry) {
+    found.add('@drawsmith/react');
+    found.add('@drawsmith/icons');
+  }
   if (found.size) found.add('@drawsmith/core');
   return { packages: [...found].sort(), registry };
 }

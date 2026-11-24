@@ -32,6 +32,7 @@ describe('class diagrams', () => {
     expect(r.type).toBe('class');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'class' },
       kind: 'class',
       nodes: [
         {

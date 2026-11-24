@@ -1,6 +1,6 @@
 # @drawsmith/icons
 
-Icons for Drawsmith diagrams, as plain data: no React, no DOM, no runtime dependency on any icon library. Pass a set to the engine (`measure(doc, { ..., icons })`) or to `<Diagram icons={...} />`, and every node whose `icon` the set has draws it: above the label in a box, or as the whole node for shape `icon`.
+Icons for Drawsmith diagrams, as plain data: no React, no DOM, no runtime dependency on any icon library. Pass a set to the engine (`measure(doc, { ..., icons })`) or to `<Diagram icons={...} />`, and every node whose `icon` the set has draws it: above the label in a box, or as the whole node for shape `icon`. A node that names an icon no set draws is drawn without one, and the drawing's warnings say so with the code `icon-not-drawn`.
 
 ## Built-in icons
 
@@ -19,6 +19,36 @@ import { builtinIconSet } from '@drawsmith/icons/all';
 ```
 
 The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `certificate`, [Phosphor](https://phosphoricons.com) (MIT, regular weight). Each icon says which in `library` and `original`; `THIRD-PARTY-NOTICES.md` holds both licences. They are generated into `src/glyphs` by `bun run generate` from the libraries, which are dev dependencies only.
+
+A set says what a picker needs: `label` is the name shown for it and `names()` lists its icons in order. `createIconSet` takes a `label` and lists each icon you gave it once. The built-in set is labelled "Built-in" and lists all sixty.
+
+## Your own icons, from SVG files
+
+Give the SVG text of each icon under the name you want, with a prefix for the set:
+
+```ts
+import { svgIconSet } from '@drawsmith/icons/svg';
+import gateway from './icons/gateway.svg?raw';
+import ledger from './icons/ledger.svg?raw';
+
+const acme = svgIconSet({ gateway, ledger }, { prefix: 'acme', label: 'Acme' });   // `acme:gateway`
+```
+
+Each value is a whole `<svg>` file as text. A bundler's raw import, a file read on a server and a string in your code all work. Icons are drawn in the node's icon colour. Pass `glyphColors: 'keep'` to keep the colours the files give. `acme.explain('acme:gateway')` says why an icon is not drawn. To use the set beside the built-in icons, join them with `combineIcons`, shown below.
+
+An icon that is a React component cannot be passed in, because the engine draws path data and never runs a component. Turn it into SVG text once and pass that:
+
+```tsx
+import { renderToStaticMarkup } from 'react-dom/server';
+import { GatewayIcon } from './icons';
+
+const drawn = svgIconSet(
+  { gateway: renderToStaticMarkup(<GatewayIcon />) },
+  { prefix: 'acme' }
+);
+```
+
+A set is given by the page that draws. An icon that should travel with one diagram instead, such as a logo a person brought into the editor, is kept in the document itself: `icons` on the document holds its path data and a node names it `doc:<id>`, so the diagram draws it anywhere with no set given. The ready-made editor's icon picker reads such an icon with `svgIconSet` and writes it there.
 
 ## Your own icons, from Iconify JSON
 
@@ -50,7 +80,7 @@ const files = readdirSync(dir, { recursive: true })
 const aws = cloudIconSet(files, { prefix: 'aws' });   // `aws:amazon-simple-storage-service`
 ```
 
-Names come from the file names with the providers' decorations removed (`cloudIconName` shows how); where an icon comes in several sizes, the largest is used. Icons keep their own colours, since Azure's terms forbid recolouring. Keep the files and the resulting diagrams within the provider's terms.
+`cloudIconSet` is `svgIconSet` with the names worked out from the providers' file names and the colours kept. Names come from the file names with the providers' decorations removed (`cloudIconName` shows how); where an icon comes in several sizes, the largest is used. Icons keep their own colours, since Azure's terms forbid recolouring. Keep the files and the resulting diagrams within the provider's terms.
 
 ## Safety
 

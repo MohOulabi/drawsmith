@@ -5,35 +5,56 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ShapeDefinition } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
+import { hostShapes, sceneWords } from '../../../core/src/svg/test-docs';
+import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { type NodePngOptions, renderPng } from './index';
 import { decodePng } from './test-png';
 
 /** One diagram drawn one way. */
 export interface PixelCase {
   name: string;
-  mermaid: string;
+  /** Mermaid text, or a document as JSON text. */
+  source: string;
   options: NodePngOptions;
+  /** The host's shapes it is drawn with. Absent: the built-ins alone. */
+  shapes?: readonly ShapeDefinition[];
 }
 
 const FLOW = 'flowchart LR\n  A[Start] --> B{Ready?}\n  B -->|yes| C[Ship]';
 
 export const PIXEL_CASES: readonly PixelCase[] = [
-  { name: 'flowchart, light, 1x', mermaid: FLOW, options: {} },
+  { name: 'flowchart, light, 1x', source: FLOW, options: {} },
   {
     name: 'flowchart, dark, 2x, transparent',
-    mermaid: FLOW,
+    source: FLOW,
     options: { scale: 2, colors: 'dark', background: false },
   },
   {
     name: 'sequence with Arabic, light, 2x',
-    mermaid: 'sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: مرحبا',
+    source: 'sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: مرحبا',
     options: { scale: 2 },
   },
   {
     name: 'emoji labels, light, 1x',
-    mermaid: 'flowchart LR\n  A[Launch 🚀] --> B[Done ✅]',
+    source: 'flowchart LR\n  A[Launch 🚀] --> B[Done ✅]',
     options: {},
+  },
+  {
+    // A link, which a PNG cannot hold, and opacity on a node over
+    // another, on a line and on a frame.
+    name: 'scene words, light, 2x',
+    source: JSON.stringify(sceneWords().doc),
+    options: { scale: 2 },
+  },
+  {
+    // A host's shape with parts at an opacity of their own, once more
+    // on a faded node, and a shape with no definition.
+    name: 'host shapes, light, 2x',
+    source: JSON.stringify(hostShapes().doc),
+    options: { scale: 2 },
+    shapes: TEST_SHAPE_SETS.card,
   },
 ];
 
@@ -49,7 +70,10 @@ export const PIXELS_FILE: string = join(
 
 /** The size and a hash of the decoded pixels of one case. */
 export async function pixelHash(c: PixelCase): Promise<string> {
-  const drawn = await renderDiagram(c.mermaid);
+  const drawn = await renderDiagram(
+    c.source,
+    c.shapes ? { shapes: c.shapes } : {}
+  );
   if (drawn.status !== 'ok') throw new Error(`${c.name}: ${drawn.status}`);
   const image = decodePng((await renderPng(drawn.svg, c.options)).png);
   const hash = createHash('sha256').update(image.data).digest('hex');

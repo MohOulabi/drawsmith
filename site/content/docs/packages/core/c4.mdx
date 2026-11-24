@@ -62,7 +62,7 @@ Each of these is said in a warning with a line and column:
 
 ## Writing it back
 
-`toMermaid(doc, { type: 'c4' })` writes a document as C4. The document does not store which of the five headers it came from, so the writer works it out from what the document holds: frames that look like deployment nodes give `C4Deployment`, labels that all start with a number give `C4Dynamic`, and otherwise components, containers or neither give `C4Component`, `C4Container` or `C4Context`. Each element is written as the call its stereotype names, frames as the boundary their type names, and a line by its heads and sides. Hex colours are written with `UpdateElementStyle` and `UpdateRelStyle`. Reading the text back gives the same document. A node with no C4 type is written as a `System`, with a warning.
+A document read from C4 says so in its `notation`, with the header it had, so `toMermaid(doc)` writes it back as C4 under that same header. For any other document you name the type with `toMermaid(doc, { type: 'c4' })`, and the writer works the header out from what the document holds: frames that look like deployment nodes give `C4Deployment`, labels that all start with a number give `C4Dynamic`, and otherwise components, containers or neither give `C4Component`, `C4Container` or `C4Context`. Each element is written as the call its stereotype names, frames as the boundary their type names, and a line by its heads and sides. Hex colours are written with `UpdateElementStyle` and `UpdateRelStyle`. Reading the text back gives the same document. A node with no C4 type is written as a `System`, with a warning.
 
 ```ts
 import { fromMermaid } from '@drawsmith/core/mermaid';
@@ -70,11 +70,11 @@ import { toMermaid } from '@drawsmith/core/mermaid/write';
 
 const read = fromMermaid(text);
 if (read.status === 'ok') {
-  const { text: c4, warnings } = toMermaid(read.doc, { type: 'c4' });
+  const { text: c4, warnings } = toMermaid(read.doc);
 }
 ```
 
-Without `type`, the document is written as a flowchart, which keeps the boxes, frames and lines but not the element types.
+A document that was not read from C4, with no `type` given, is written as a flowchart, which keeps the boxes, frames and lines but not the element types. So is one read from C4 and then edited until it holds something C4 cannot say that a flowchart can. A `written-as` warning says so.
 
 ## Where to go next
 

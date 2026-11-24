@@ -6,6 +6,7 @@ import {
   TEXT_TOOL,
   useAbilities,
   useCommand,
+  useIcons,
   usePlace,
   useShapes,
   useTool,
@@ -13,6 +14,7 @@ import {
 import { Direction } from 'radix-ui';
 import * as React from 'react';
 import { BarButton, type BarButtonProps } from '@/components/editor/bar-button';
+import { IconPicture } from '@/components/editor/icon-picker';
 import {
   type ShapeCategoryName,
   useEditorLabels,
@@ -194,6 +196,37 @@ function RailShape({
     />
   );
 }
+
+/** The node that is its icon, with a label under it: placed as the shapes
+ *  are, drawing the first icon the editor has until another is chosen in
+ *  the picker, which the inspector opens for it. */
+function RailIconNode(): React.JSX.Element {
+  const words = useEditorLabels();
+  const icons = useIcons();
+  const [shape] = useShapes(ICON_SHAPE);
+  const first = icons.sets.find(set => set.names.length > 0)?.names[0];
+  const spec = React.useMemo<NodeSpec>(
+    () => ({ shape: 'icon', ...(first ? { icon: first } : {}) }),
+    [first]
+  );
+  const glyph = first ? icons.glyph(first) : undefined;
+  return (
+    <RailItem
+      spec={spec}
+      label={words.iconNode}
+      data-shape='icon'
+      icon={
+        glyph || !shape ? (
+          <IconPicture glyph={glyph} size={20} />
+        ) : (
+          <ShapePreview shape={shape} size={22} />
+        )
+      }
+    />
+  );
+}
+
+const ICON_SHAPE: readonly string[] = ['icon'];
 
 /** One tool, pressed while it is the tool in force, with its key in the
  *  tooltip. Pressing a tool that is on gives the pointer back to select.
@@ -506,6 +539,9 @@ export interface ToolRailProps
   shapes?: readonly (readonly [string, number])[];
   /** Whether to offer every shape under "More shapes". Default true. */
   more?: boolean;
+  /** Whether to offer the node that is its icon after the shapes. Default
+   *  true. */
+  iconNode?: boolean;
   /** Drawn at the rail's foot: a toggle of the lists column. */
   end?: React.ReactNode;
   /** What the rail offers to add, in place of the shapes: `RailItem`s of
@@ -518,7 +554,8 @@ export interface ToolRailProps
 
 /**
  * The tool rail on the inline-start side: the select tool, the common
- * shapes drawn from their own nodes, every other shape in a popover, the
+ * shapes drawn from their own nodes, the node that is its icon, every
+ * other shape in a popover, the
  * connect tools and framing the selection. It is one toolbar: one tab
  * stop, Up and Down moving through it, Home and End to its ends. A press
  * on a shape arms it for the next press on the canvas, a drag brings it
@@ -529,6 +566,7 @@ export interface ToolRailProps
 export function ToolRail({
   shapes = RAIL_SHAPES,
   more = true,
+  iconNode = true,
   end,
   items,
   renderShape,
@@ -578,6 +616,7 @@ export function ToolRail({
                 render={renderShape}
               />
             ))}
+            {iconNode ? <RailIconNode /> : null}
             {more ? <MoreShapes render={renderShape} /> : null}
           </>
         )}

@@ -97,7 +97,7 @@
         "default": "./dist/layout/elk-worker.cjs"
       }
     },
-    "./layout/arranged": {
+    "./internal/layout/arranged": {
       "import": {
         "types": "./dist/layout/arranged.d.ts",
         "default": "./dist/layout/arranged.js"
@@ -107,7 +107,7 @@
         "default": "./dist/layout/arranged.cjs"
       }
     },
-    "./layout/layered": {
+    "./internal/layout/layered": {
       "import": {
         "types": "./dist/layout/layered.d.ts",
         "default": "./dist/layout/layered.js"
@@ -117,7 +117,7 @@
         "default": "./dist/layout/layered.cjs"
       }
     },
-    "./layout/sequence": {
+    "./internal/layout/sequence": {
       "import": {
         "types": "./dist/layout/sequence/index.d.ts",
         "default": "./dist/layout/sequence/index.js"
@@ -127,7 +127,7 @@
         "default": "./dist/layout/sequence/index.cjs"
       }
     },
-    "./layout/radial": {
+    "./internal/layout/radial": {
       "import": {
         "types": "./dist/layout/radial/index.d.ts",
         "default": "./dist/layout/radial/index.js"
@@ -137,7 +137,7 @@
         "default": "./dist/layout/radial/index.cjs"
       }
     },
-    "./layout/tree": {
+    "./internal/layout/tree": {
       "import": {
         "types": "./dist/layout/tree/index.d.ts",
         "default": "./dist/layout/tree/index.js"

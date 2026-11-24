@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/core" },
+    { "path": "packages/dom" },
     { "path": "packages/react" },
     { "path": "packages/export" },
     { "path": "packages/markdown" },

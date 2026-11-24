@@ -5,5 +5,11 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": []
+  "ignore": [],
+  "fixed": [
+    [
+      "@drawsmith/dom",
+      "@drawsmith/react"
+    ]
+  ]
 }

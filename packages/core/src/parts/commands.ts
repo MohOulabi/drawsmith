@@ -49,6 +49,7 @@ import {
   setBackground,
   setCollapsed,
   setDirection,
+  setDocIcon,
   setFrame,
   setGrid,
   setGridSize,
@@ -66,8 +67,10 @@ import {
   toggleGrid,
   ungroup,
 } from '../commands';
+import { ABILITIES } from '../commands/policy';
 import type { Command } from '../commands/types';
 import type { ApplyResult, DiagramStore, RunOptions } from '../store/store';
+import type { CommandEntry } from './command-entry';
 import {
   functionsProblem,
   listProblems,
@@ -75,21 +78,7 @@ import {
   registryFor,
 } from './registry';
 
-/** A command under a name, so a command palette or a keyboard map can list
- *  it and run it by name. */
-export interface CommandEntry {
-  /** A built-in command's name (`addNode`), or `custom:<name>`. */
-  readonly name: string;
-  /** Takes any arguments: `runCommand` passes them through unchecked, so a
-   *  host command should read them defensively. */
-  readonly run: Command<never>;
-  /** What a palette shows. Absent: the palette makes one from the name. */
-  readonly label?: string;
-  /** Whether it needs arguments to do anything (true) or acts on the
-   *  selection with none (false), so a palette knows whether to list it.
-   *  Absent: not said. */
-  readonly takesArgs?: boolean;
-}
+export type { CommandEntry } from './command-entry';
 
 /** The built-in commands, by their stable names: the names they are
  *  exported under. */
@@ -141,6 +130,7 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   setBackground,
   setCollapsed,
   setDirection,
+  setDocIcon,
   setFrame,
   setGrid,
   setGridSize,
@@ -173,7 +163,16 @@ export function commandProblem(entry: CommandEntry): string | undefined {
       ? 'label must be a string'
       : entry.takesArgs !== undefined && typeof entry.takesArgs !== 'boolean'
         ? 'takesArgs must be true or false'
-        : undefined)
+        : entry.needs !== undefined && !isAbilityList(entry.needs)
+          ? `needs must be a list of ${ABILITIES.slice(0, -1).join(', ')} and ${ABILITIES.at(-1)}`
+          : undefined)
+  );
+}
+
+function isAbilityList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(a => (ABILITIES as readonly unknown[]).includes(a))
   );
 }
 
@@ -207,6 +206,7 @@ export function runCommand(
   if (!entry) throw new Error(`runCommand: no command is named ${name}`);
   return store.run(entry.run as Command<unknown>, args, {
     command: name,
+    needs: entry.needs,
     ...options,
   });
 }

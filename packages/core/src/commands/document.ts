@@ -62,13 +62,15 @@ export interface LayoutArgs {
   layout: LayoutName;
 }
 
-/** Sets the layout algorithm. */
+/** Sets the layout algorithm. The layout the document would get with
+ *  none of its own (the host's default for it, else the engine's choice)
+ *  is written as no layout at all. */
 export const setLayout: Command<LayoutArgs> = (ctx, args) =>
   field(
     ctx.doc.layout,
     'layout',
     args.layout,
-    layoutOf({ ...ctx.doc, layout: undefined })
+    layoutOf({ ...ctx.doc, layout: undefined }, ctx)
   );
 
 /** The grid styles the editor draws; `none` is no grid. */

@@ -323,6 +323,10 @@ function Strip() {
 }
 
 const TWO = new URLSearchParams(window.location.search).has('two');
+/** `?nosnapping`: the host turns snapping off. */
+const NO_SNAPPING = new URLSearchParams(window.location.search).has(
+  'nosnapping'
+);
 
 function EditPage() {
   usePageTheme();
@@ -361,7 +365,11 @@ function EditPage() {
   // `EditorRoot`, so the hooks reach its session; a second canvas has an `EditorRoot`
   // of its own.
   return (
-    <EditorRoot store={first} extensions={EXTENSIONS}>
+    <EditorRoot
+      store={first}
+      extensions={EXTENSIONS}
+      {...(NO_SNAPPING ? { snapping: false } : {})}
+    >
       <div className='edit-page'>
         <header className='bar'>
           <div className='brand'>

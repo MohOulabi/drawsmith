@@ -248,6 +248,9 @@ export interface ExportContext {
   /** The host's own shapes, as the editor draws with them; absent when
    *  there are none. A picture draws them as the scene does already. */
   readonly shapes?: readonly ShapeDefinition[] | undefined;
+  /** The values of the inputs an exporter declares itself, by id. The PNG
+   *  exporter declares none and reads none. */
+  readonly inputs: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** The choices of an export dialog a picture exporter takes:

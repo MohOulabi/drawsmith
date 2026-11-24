@@ -7,7 +7,7 @@
 // reduced motion.
 
 import type { Geometry, Rect } from '@drawsmith/core';
-import type { Glide } from '../editor/session';
+import type { Glide } from '@drawsmith/dom/edit';
 
 /** How long a glide runs, in milliseconds, and how it eases: what a part
  *  that follows an element glides with too. */
@@ -43,7 +43,8 @@ export function startGlide(
     if (kind === null || id === null) continue;
     if (kind === 'edge') {
       if (glide.redrawn.has(id))
-        el.animate([{ opacity: 0 }, { opacity: 1 }], {
+        // To the item's own opacity, which need not be 1.
+        el.animate([{ opacity: 0, offset: 0 }], {
           duration: DURATION,
           easing: 'ease-in',
         });

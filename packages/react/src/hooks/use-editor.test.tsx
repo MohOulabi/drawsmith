@@ -8,6 +8,8 @@ import {
 } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { createTheme } from '@drawsmith/core/svg';
+import type { Viewport } from '@drawsmith/dom';
+import type { ContextMenuRequest, EditorSession } from '@drawsmith/dom/edit';
 import {
   act,
   cleanup,
@@ -17,8 +19,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
-import type { ContextMenuRequest, EditorSession } from '../editor/session';
-import type { Viewport } from '../editor/viewport';
 import { EditorRoot } from '../parts';
 import {
   type ContextMenuValue,

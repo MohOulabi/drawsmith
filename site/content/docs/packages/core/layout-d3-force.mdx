@@ -1,0 +1,104 @@
+---
+title: Lay out with d3-force
+description: d3-force behind a layout of your own. A layout that is not in layers at all, and one that starts from the drawing before so a growing diagram stays calm.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+Use this for a picture with no first node and no direction: who knows whom, which services talk, how pages link. [d3-force](https://d3js.org/d3-force) pulls the ends of each line together and pushes every node off the others, and the picture is where the two balance.
+
+It is also the layout that gains most from `previous`, the drawing before. A simulation that starts where the nodes already are moves them little, so a diagram that grows on screen stays calm.
+
+d3-force goes behind a `LayoutEngine`, the one type a layout of your own has. [Layouts of your own](/docs/packages/core/layouts-of-your-own) explains that type field by field. This page is the whole adapter and where to pass it.
+
+<Example name='force-layout' />
+
+## Install
+
+d3-force is a package of yours, not of the engine. Add it to your app, with its types.
+
+```sh
+npm install d3-force
+npm install --save-dev @types/d3-force
+```
+
+It is ISC licensed and adds a few kB to a page that lays out with it.
+
+## The adapter
+
+The file is one function, `forceLayout`, that returns a layout engine named `custom:force`. Here it is in three parts. The whole file is in the tabs above.
+
+Each visible node becomes a body of the simulation, with its size from `sizes`. A node that was drawn before starts where it was, read from `previous`. Every other node starts in a cell of a square grid.
+
+<Source file='site/examples/force-layout.ts' from='const was = new Map' to='^      });' />
+
+The grid matters more than it looks. Left without a start, d3 puts nodes on a spiral worked out with sines, and the last digit of a sine can differ from one JavaScript engine to another. A simulation magnifies that, so a page drawn on a server would not match the same page in a browser. The grid is plain arithmetic.
+
+Each line between two visible nodes becomes a link. In a drawing that grows, a new node starts beside a drawn node it is linked to.
+
+<Source file='site/examples/force-layout.ts' from='const body = new Map' to='^      }' />
+
+Then the forces. Lines pull, a charge pushes, and a circle round each box keeps boxes off each other. d3 would run the simulation on a timer and move things frame by frame. A layout returns once, so the adapter stops the timer and runs the simulation to rest in a loop.
+
+<Source file='site/examples/force-layout.ts' from='const simulation = ' to='simulation.tick();' />
+
+The loop is the same every time. d3-force makes its own random numbers from a fixed start, so with the starts above one document gives one picture.
+
+Last the lines. A force layout reads best with straight lines, and the edge router draws lines with square corners. So the adapter draws each line itself, from box to box along the line between the two middles, and returns them as `edges`.
+
+<Source file='site/examples/force-layout.ts' from='// Each line runs straight' to='^    },' />
+
+`leave` finds where that line crosses the box it starts in.
+
+<Source file='site/examples/force-layout.ts' from='/** Where the line from' to='^}' />
+
+## Where to pass it
+
+Make the list once, outside any component, and give it as `layouts`. `defaultLayout` names the layout that documents get when they name none. The viewer takes both.
+
+<Source file='site/examples/force-example.tsx' from='<Diagram' to='/>' />
+
+The editor takes the same two props on `EditorRoot`.
+
+<Source file='site/examples/force-example.tsx' from='<EditorRoot' to='</EditorRoot>' />
+
+A document can also ask for it by name with `layout: 'custom:force'`.
+
+## Options
+
+`distance` is how long a line wants to be and `charge` is how hard nodes push each other. They go to `forceLayout`, which holds them.
+
+<Source file='site/examples/force-example.tsx' from='const LAYOUTS' to='const LAYOUTS' />
+
+## The drawing before
+
+When a document changes while the viewer shows it, the viewer passes the drawing on screen as `previous`. The adapter does two things with it. Bodies start where their nodes were drawn, and a new node starts beside a drawn node it is linked to. And the simulation starts with less heat, `alpha(0.1)` in place of 1, so it settles from there and does not shake everything loose.
+
+Press Add a person in the example a few times. The people drawn before shift to make room, far less than a fresh layout would move them. Press Start again, and with no drawing to start from the five settle afresh.
+
+A first drawing has no `previous`, and neither has the layout an editor runs when it opens a document.
+
+## What it tells an editor
+
+Nothing. The adapter has no `editing` field, so a document it lays out is edited as a plain diagram is. The simulation runs once when the editor opens a document whose nodes have no places, and the places are written into the document. After that a person drags nodes where they like, and each stays.
+
+A line keeps its straight route until one of its ends moves. Then the edge router draws that line, with square corners, until Auto layout is run.
+
+## What Auto layout does
+
+Auto layout in the editor runs the simulation again over the whole document. Every node that is not locked gets a place and every line is straight again, as one undo step. The button in the example is the editor's own `autoLayout` command.
+
+<Source file='site/examples/auto-layout-button.tsx' from='export function' to='^}' />
+
+## What it does not do
+
+- Lines end on the box of a node. On a circle or a diamond the line stops at the box and short of the outline.
+- Lines may cross nodes. Forces keep boxes apart and know nothing of lines. A longer `distance` or a stronger `charge` gives them room.
+- Frames are not part of the simulation. Each is fitted round its members where they came to rest.
+- The simulation runs to rest in one go, about 300 steps. That is quick for tens of nodes and slow for thousands.
+
+## Where to go next
+
+- [Layouts of your own](/docs/packages/core/layouts-of-your-own) has every field of a layout engine and of what it returns.
+- [Lay out with your own ELK](/docs/packages/core/layout-elk) has ELK's `stress` and `force` algorithms, for larger networks.
+- [Text that arrives](/docs/packages/react/streaming) shows the viewer passing the drawing before as a model's reply grows.

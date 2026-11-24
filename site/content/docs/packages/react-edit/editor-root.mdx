@@ -12,7 +12,7 @@ runs: In the browser
 - `defaultDoc`: the root makes its own store and keeps the document.
 - `doc` with `onChange` or `onOps`: you keep it. A `doc` equal to the store's is you passing back what was reported and changes nothing, and any other is loaded, which empties the history ([Save and load](/docs/packages/react-edit/save-and-load)).
 - `store`: a store you made with `createDiagramStore`, shared with code outside React.
-- What people may do (`abilities`, `readOnly`, `canConnect`), the keys (`bindings`), the words (`labels`), and the drawing options (`theme`, `shapes`, `commands`, `rules`, `extensions` and the rest), given once for every canvas inside.
+- What people may do (`abilities`, `readOnly`, `canConnect`), the keys (`bindings`), the words (`labels`), and the drawing options (`theme`, `shapes`, `commands`, `rules`, `extensions`, `snapping` and the rest), given once for every canvas inside.
 
 Two roots share nothing. On a server a root only makes its store.
 
@@ -22,8 +22,6 @@ Two roots share nothing. On a server a root only makes its store.
 
 ## With no framework
 
-`createEditor(svg, { store })` is the same session on one `<svg>` element with no React, the base for a binding of another framework:
-
-<Source file='site/examples/editor-without-react.ts' />
+The session a canvas draws has no React in it. A page with no framework starts the same session on one `<svg>` element with `createEditor`, which is in `@drawsmith/dom/edit` ([An editor with no framework](/docs/packages/dom/session)).
 
 Every prop is in [Hooks](/docs/packages/react-edit/hooks), and every command in [Commands](/docs/packages/core/commands).

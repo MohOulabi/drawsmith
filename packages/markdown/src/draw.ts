@@ -96,6 +96,7 @@ const DRAWING_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  defaultLayout: true,
   transformScene: true,
   nodeSize: true,
   stackLeaves: true,
@@ -227,6 +228,9 @@ export async function drawBlock(
     ...(options.fontSet ? [`font-set:${options.fontSet.id}`] : []),
     ...(options.stackLeaves !== undefined
       ? [`stack-leaves:${options.stackLeaves}`]
+      : []),
+    ...(options.defaultLayout
+      ? [`default-layout:${JSON.stringify(options.defaultLayout)}`]
       : []),
   ]);
   // The id prefix is part of the drawing, so it comes from the key's text

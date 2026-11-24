@@ -5,6 +5,7 @@
     "react",
     "react-edit",
     "editor",
+    "dom",
     "export",
     "markdown",
     "cli",

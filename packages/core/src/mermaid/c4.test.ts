@@ -102,6 +102,7 @@ describe('C4 diagrams', () => {
     expect(r.type).toBe('c4');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'c4', variant: 'C4Container' },
       nodes: [
         {
           id: 'user',

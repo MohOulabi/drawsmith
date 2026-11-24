@@ -30,6 +30,7 @@ describe('state diagrams', () => {
     expect(r.type).toBe('state');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'state' },
       kind: 'state',
       nodes: [
         {

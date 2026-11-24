@@ -40,6 +40,18 @@ Ids in the text are kept as they are. What Mermaid does not name gets an id that
 
 <Example name='mermaid-round-trip' />
 
+### Which type is written
+
+The type is chosen in this order:
+
+1. **The type you name.** `toMermaid(doc, { type: 'state' })` writes a state diagram whatever the document is, and lists what that type leaves out. `MERMAID_WRITE_TYPES` holds the twelve names.
+2. **The type the document was read from.** Every reader notes where a document came from in its `notation` field: `{ name: 'mermaid', type: 'timeline' }` for a timeline, and for C4 the header too, as `variant`. `toMermaid(doc)` writes that type again. This is how a timeline, a requirement or C4 diagram, a user journey and a kanban board, which have no document kind of their own, go back as what they were.
+3. **The type chosen from the document.** With no notation, the type comes from the document's `kind` and from what it holds. A sequence diagram is known by its lifelines and messages, a timeline by its form, and a network diagram whose every line names its sides is written as `architecture-beta`.
+
+A document can be edited past the type it was read from. A timeline with a frame drawn round two periods holds something no timeline can say. When the type from the notation would leave out an element or a kind of field that the type from step 3 keeps, `toMermaid` writes the step 3 type and adds one `written-as` warning that names both types. Name the type yourself to have the first one anyway.
+
+Nothing but a reader sets `notation`. No command changes it and no export writes it, and it is never drawn. A reader of your own may set it to its own words, and code that meets a name or a type it does not know treats the field as absent ([The document format](/docs/packages/core/format#notation)).
+
 ## What does not round trip
 
 - **Positions, sizes and palette colours.** Mermaid has no place for them. They are left out with one `dropped` warning per kind of field. Keep the JSON document when you need them.

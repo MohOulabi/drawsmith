@@ -83,7 +83,11 @@ describe('fuzz', { timeout: 60_000 }, () => {
           rand,
           rand() < 0.5
             ? pick(rand, fixtures)
-            : validDoc(rand, 12, { backdrops: true, folds: true })
+            : validDoc(rand, 12, {
+                backdrops: true,
+                folds: true,
+                opacity: true,
+              })
         )
       );
   });

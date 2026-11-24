@@ -227,6 +227,15 @@ export const ROADMAP: RoadmapItem[] = [
       'Digits inside Arabic lines are set slightly wider in a server PNG than in Chrome. The difference is a fraction of a digit and never moves a line.',
   },
   {
+    id: 'png-links',
+    title: 'A PNG holds no links',
+    status: 'limit',
+    kind: 'limit',
+    area: 'export',
+    description:
+      'A link on a node is kept in the viewer, in the SVG and in Markdown. A PNG is pixels and holds none. Export the SVG where a link must be followed.',
+  },
+  {
     id: 'png-bytes',
     title: 'Same PNG bytes on one kind of machine',
     status: 'limit',
@@ -383,13 +392,13 @@ export const ROADMAP: RoadmapItem[] = [
       'Shapes turned by any angle and flipped, in the document and in every drawing of it.',
   },
   {
-    id: 'shadow-opacity',
-    title: 'Shadow and opacity',
+    id: 'shadow',
+    title: 'Shadows',
     status: 'planned',
     kind: 'feature',
     area: 'engine',
     description:
-      'A shadow and an opacity on shapes and lines, as part of their style, in a release after this one.',
+      'A shadow under shapes and frames, as part of their style, in a release after this one.',
   },
   {
     id: 'plantuml',
@@ -443,16 +452,7 @@ export const ROADMAP: RoadmapItem[] = [
     kind: 'improvement',
     area: 'editor',
     description:
-      'The guide and helper lines that appear while you drag, resize and place an element, gone through case by case: edges and centres against other elements, equal gaps, frames and what is inside them, sizes while resizing, a line’s end along a side, placing a new shape and touch, zoomed in and out, right to left and inside a group. It comes with snapping as an option an application can turn off or tune.',
-  },
-  {
-    id: 'editor-icons',
-    title: 'Icons in the ready-made editor',
-    status: 'planned',
-    kind: 'improvement',
-    area: 'editor',
-    description:
-      'Picking an icon for a node from a picker that shows each icon and can be searched, an icon node on the shape rail, and the built-in icons on from the start in the ready-made editor. Today the inspector lists the names of the icon sets you give the editor, and shows no icon field when you give none.',
+      'The guide and helper lines that appear while you drag, resize and place an element, gone through case by case: edges and centres against other elements, equal gaps, frames and what is inside them, sizes while resizing, a line’s end along a side, placing a new shape and touch, zoomed in and out, right to left and inside a group. Today a drag shows every line that holds, equal gaps and a matching size while resizing, and snapping is an option an application can turn off or tune.',
   },
   {
     id: 'own-plugins',

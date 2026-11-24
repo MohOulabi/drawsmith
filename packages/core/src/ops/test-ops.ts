@@ -114,7 +114,7 @@ function nodeFields(rand: Rand, p: Pools): Obj {
   if (rand() < 0.2) o.color = pick(rand, [...PALETTE_KEYS, 'blurple']);
   if (rand() < 0.2) o.style = { fill: '#fff', fontWeight: 'bold' };
   if (rand() < 0.1) o.text = 'via alias';
-  if (rand() < 0.1) o.shadow = true;
+  if (rand() < 0.1) o.bevel = true;
   if (rand() < 0.15)
     o.meta = { acme: { id: 7 }, $drawsmith: { shape: 'blob' } };
   if (rand() < 0.05) o.locked = true;

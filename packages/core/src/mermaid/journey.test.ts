@@ -39,6 +39,7 @@ describe('user journeys', () => {
     expect(r.type).toBe('journey');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'journey' },
       kind: 'free',
       layout: 'tree',
       nodes: [
@@ -224,9 +225,12 @@ describe('user journeys written back', () => {
     }
   );
 
-  it('does not take a journey document for one without being told', () => {
+  it('is written as a journey without being told, when the import made it', () => {
     const first = expectValidDoc(fromMermaid('journey\n  section S\n    a: 3'));
-    expect(toMermaid(first).type).toBe('flowchart');
+    expect(toMermaid(first).type).toBe('journey');
+    // The form alone does not say so.
+    const { notation: _, ...plain } = first;
+    expect(toMermaid(plain).type).toBe('flowchart');
   });
 
   it('writes the title, sections and tasks in order', () => {

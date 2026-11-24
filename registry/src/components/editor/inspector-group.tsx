@@ -17,7 +17,7 @@ import {
   useStyle,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
-import { ALIGN_CALLS } from '@/components/editor/arrange';
+import { ALIGN_CALLS, ORDER_CALLS } from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
 import {
   InspectorSection,
@@ -29,12 +29,10 @@ import { useEditorLabels } from '@/components/editor/labels';
 import { AlignBottomIcon } from '@/components/icons/align-bottom';
 import { AlignMiddleIcon } from '@/components/icons/align-middle';
 import { AlignTopIcon } from '@/components/icons/align-top';
-import { BringFrontIcon } from '@/components/icons/bring-front';
 import { EyeIcon } from '@/components/icons/eye';
 import { EyeOffIcon } from '@/components/icons/eye-off';
 import type { IconProps } from '@/components/icons/icon';
 import { LockIcon } from '@/components/icons/lock';
-import { SendBackIcon } from '@/components/icons/send-back';
 import { UnlockIcon } from '@/components/icons/unlock';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -170,8 +168,11 @@ function allSelected(state: StoreState, key: 'locked' | 'hidden'): boolean {
   );
 }
 
-/** Align and space evenly when there are enough to, to front and to
- *  back, lock and hide: one small toolbar, one tab stop. */
+/** Align and space evenly when there are enough to, the four ways of
+ *  changing what is drawn over what (all the way to the front, one step
+ *  forward, one step backward, all the way to the back, each off only
+ *  when it would change nothing), lock and hide: one small toolbar, one
+ *  tab stop. */
 export function ArrangeSection({
   count,
 }: {
@@ -179,8 +180,7 @@ export function ArrangeSection({
 }): React.JSX.Element {
   const words = useEditorLabels();
   const values = useCommands(ALIGN_CALLS);
-  const front = useCommand('bringToFront');
-  const back = useCommand('sendToBack');
+  const order = useCommands(ORDER_CALLS);
   const lock = useCommand('setLocked');
   const hide = useCommand('setHidden');
   const locked = useRead(s => allSelected(s, 'locked'));
@@ -210,22 +210,21 @@ export function ArrangeSection({
               );
             })
           : null}
-        <BarButton
-          data-command='bringToFront'
-          label={front.label}
-          icon={<BringFrontIcon />}
-          shortcut={front.shortcut}
-          enabled={front.enabled}
-          onClick={() => front.run()}
-        />
-        <BarButton
-          data-command='sendToBack'
-          label={back.label}
-          icon={<SendBackIcon />}
-          shortcut={back.shortcut}
-          enabled={back.enabled}
-          onClick={() => back.run()}
-        />
+        {ORDER_CALLS.map(call => {
+          const value = order.find(v => v.name === call.name);
+          if (!value) return null;
+          return (
+            <BarButton
+              key={call.name}
+              data-command={call.name}
+              label={value.label}
+              icon={<call.Icon />}
+              shortcut={value.shortcut}
+              enabled={value.enabled}
+              onClick={() => value.run()}
+            />
+          );
+        })}
         <BarButton
           data-command='setLocked'
           label={locked ? words.unlock : words.lock}

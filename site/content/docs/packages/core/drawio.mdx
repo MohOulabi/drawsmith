@@ -52,6 +52,8 @@ What it gives:
 
 Ids are the cells' own. A cell with no id, or with an id another cell already has, is given another, with a warning.
 
+The document says where it came from: its `notation` is `{ name: 'drawio' }`. Nothing reads that today. It is there so a later writer, or code of your own, can tell a document that began as a draw.io page.
+
 ## What is carried
 
 **Shapes.** A vertex's shape is read from `shape=` in its style, else from a style name at its start (`ellipse;whiteSpace=wrap;`), else it is a rectangle. A rounded rectangle whose `arcSize` is 50 or more is a `stadium`, and one with any other `arcSize` keeps its corner radius. A vertex that holds other vertices, or whose style says `container=1`, is a frame (see Groups below).

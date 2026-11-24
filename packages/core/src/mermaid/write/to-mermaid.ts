@@ -41,8 +41,10 @@ export type MermaidWriteType = (typeof MERMAID_WRITE_TYPES)[number];
 /** Options for `toMermaid`: the type, and the host's `shapes` as every
  *  consumer takes them, which give each host shape its stand-in. */
 export interface ToMermaidOptions extends Pick<DrawingOptions, 'shapes'> {
-  /** The type to write. Absent: chosen from the document's `kind` and, for
-   *  `free` or no kind, from what it holds. */
+  /** The type to write. Absent: the Mermaid type the document was read
+   *  from (its `notation`) while that type still holds what the document
+   *  does, else chosen from the document's `kind` and, for `free` or no
+   *  kind, from what it holds. */
   type?: MermaidWriteType;
 }
 
@@ -117,13 +119,84 @@ function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
   return 'flowchart';
 }
 
+/** The Mermaid type the document says it was read from, when it names a
+ *  writer. */
+function readType(doc: DiagramDoc): MermaidWriteType | undefined {
+  const { name, type } = doc?.notation ?? {};
+  return name === 'mermaid' &&
+    typeof type === 'string' &&
+    Object.hasOwn(WRITERS, type)
+    ? (type as MermaidWriteType)
+    : undefined;
+}
+
+/** One write: the text, and what it left out. */
+interface Written extends ToMermaidResult {
+  lost: ReadonlySet<string>;
+}
+
+/** Writes `doc` as `type`, or as the type chosen for it when none is
+ *  given; `asked` says the caller named the type. */
+function write(
+  doc: DiagramDoc,
+  options: ToMermaidOptions,
+  given: MermaidWriteType | undefined,
+  asked: boolean
+): Written {
+  const notes = new Notes();
+  let type: MermaidWriteType = 'flowchart';
+  try {
+    type = given ?? chooseType(doc, notes);
+    const hosts = writeHostShapes(
+      doc,
+      options.shapes,
+      type,
+      !NO_CLASSES.has(type),
+      notes
+    );
+    if (
+      asked &&
+      doc.kind !== undefined &&
+      doc.kind !== type &&
+      !(
+        doc.kind === 'free' ||
+        (doc.kind === 'network' && type === 'architecture')
+      )
+    )
+      notes.add(
+        'written-as',
+        `The ${doc.kind} document is written as a ${type} diagram, as asked.`
+      );
+    const text = WRITERS[type](hosts.doc, notes, hosts.classes);
+    return { type, text, warnings: notes.list, lost: notes.lost };
+  } catch (error) {
+    notes.add(
+      'internal-error',
+      `The writer failed: ${error instanceof Error ? error.message : String(error)}.`
+    );
+    return {
+      type,
+      text: `${type === 'flowchart' ? 'flowchart' : type}\n`,
+      warnings: notes.list,
+      lost: notes.lost,
+    };
+  }
+}
+
 /**
  * Writes a document as Mermaid text, the way a person would write it, so a
  * diagram edited in Drawsmith can go back into a README or a chat.
  *
  * - It never throws. A document it cannot read gives an empty flowchart
  *   and an `internal-error` warning.
- * - The type comes from `kind` (or `options.type`); a sequence document is
+ * - The type is `options.type` when given. Otherwise it is the Mermaid type
+ *   the document was read from (`doc.notation`), which is how a timeline, a
+ *   requirement or C4 diagram, a user journey and a kanban board go back
+ *   as what they were. A document edited since may hold what that type
+ *   cannot say: when writing it that way leaves out an element or a kind
+ *   of field that the type chosen from the document itself keeps, the
+ *   chosen type is written instead, with a `written-as` warning.
+ * - With neither, the type is chosen from `kind`; a sequence document is
  *   recognised by its lifelines or messages, a timeline by the form the import
  *   gives it (a tree of dashed lines under sections, periods and events),
  *   a network diagram is written
@@ -148,44 +221,21 @@ export function toMermaid(
   doc: DiagramDoc,
   options: ToMermaidOptions = {}
 ): ToMermaidResult {
-  const notes = new Notes();
-  let type: MermaidWriteType = 'flowchart';
-  try {
-    type =
-      options.type !== undefined && options.type in WRITERS
-        ? options.type
-        : chooseType(doc, notes);
-    const hosts = writeHostShapes(
-      doc,
-      options.shapes,
-      type,
-      !NO_CLASSES.has(type),
-      notes
-    );
-    if (
-      options.type !== undefined &&
-      doc.kind !== undefined &&
-      doc.kind !== options.type &&
-      !(
-        doc.kind === 'free' ||
-        (doc.kind === 'network' && type === 'architecture')
-      )
-    )
-      notes.add(
-        'written-as',
-        `The ${doc.kind} document is written as a ${type} diagram, as asked.`
-      );
-    const text = WRITERS[type](hosts.doc, notes, hosts.classes);
-    return { type, text, warnings: notes.list };
-  } catch (error) {
-    notes.add(
-      'internal-error',
-      `The writer failed: ${error instanceof Error ? error.message : String(error)}.`
-    );
-    return {
-      type,
-      text: `${type === 'flowchart' ? 'flowchart' : type}\n`,
-      warnings: notes.list,
-    };
+  const asked =
+    options.type !== undefined && Object.hasOwn(WRITERS, options.type)
+      ? options.type
+      : undefined;
+  let out = write(doc, options, asked, asked !== undefined);
+  const read = asked === undefined ? readType(doc) : undefined;
+  if (read !== undefined && read !== out.type) {
+    const kept = write(doc, options, read, false);
+    const chosen = out;
+    if ([...kept.lost].every(l => chosen.lost.has(l))) out = kept;
+    else
+      out.warnings.push({
+        code: 'written-as',
+        message: `The document was read from a ${read} diagram and now holds what one cannot say; it is written as a ${out.type} diagram.`,
+      });
   }
+  return { type: out.type, text: out.text, warnings: out.warnings };
 }

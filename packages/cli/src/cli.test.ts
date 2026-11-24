@@ -269,6 +269,101 @@ describe('the command line', () => {
     expect(version.stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
   });
 
+  it('loads a pack from every form of module, the same in Node and Bun', () => {
+    const dir = folder('packs');
+    const body = (typed: boolean): string =>
+      `const hex${typed ? ': { name: string; [key: string]: unknown }' : ''} = {
+  name: 'custom:hex',
+  size: { w: 120, h: 60 },
+  standIn: 'hexagon',
+  outline: (w${typed ? ': number' : ''}, h${typed ? ': number' : ''}) =>
+    \`M10,0 H\${w - 10} L\${w},\${h / 2} L\${w - 10},\${h} H10 L0,\${h / 2} Z\`,
+  parts: (w${typed ? ': number' : ''}) => [
+    { type: 'path', d: \`M10,0 H\${w - 10} V12 H10 Z\`, paint: 'solid', opacity: 0.25 },
+  ],
+};
+`;
+    mkdirSync(join(dir, 'esm'));
+    mkdirSync(join(dir, 'cjs'));
+    writeFileSync(join(dir, 'esm', 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(dir, 'cjs', 'package.json'), '{ "type": "commonjs" }\n');
+    const forms: Record<string, string> = {
+      'pack.mjs': `${body(false)}export default { shapes: [hex] };\n`,
+      'named.mjs': `${body(false)}export const pack = { shapes: [hex] };\n`,
+      'esm/pack.js': `${body(false)}export default { shapes: [hex] };\n`,
+      'pack.cjs': `${body(false)}module.exports = { shapes: [hex] };\n`,
+      'named.cjs': `${body(false)}exports.pack = { shapes: [hex] };\n`,
+      'cjs/pack.js': `${body(false)}module.exports = { shapes: [hex] };\n`,
+      'pack.ts': `${body(true)}export default { shapes: [hex] };\n`,
+      'pack.mts': `${body(true)}export const pack = { shapes: [hex] };\n`,
+    };
+    for (const [name, text] of Object.entries(forms))
+      writeFileSync(join(dir, name), text);
+    writeFileSync(
+      join(dir, 'hex.json'),
+      '{ "version": 1, "nodes": [{ "id": "a", "shape": "custom:hex", "label": "A" }], "edges": [] }\n'
+    );
+    // Node reads TypeScript only where it strips types without a flag.
+    const nodeReadsTypes =
+      spawnSync('node', ['-p', 'process.features.typescript'], {
+        encoding: 'utf8',
+      }).stdout.trim() === 'strip';
+    const drawn = new Set<string>();
+    let runs = 0;
+    for (const runtime of RUNTIMES)
+      for (const name of Object.keys(forms)) {
+        if (runtime === 'node' && /\.m?ts$/.test(name) && !nodeReadsTypes)
+          continue;
+        const out = join(dir, `out-${runtime}-${name.replace(/\W/g, '-')}`);
+        const ran = drawsmith(
+          runtime,
+          ['render', 'hex.json', '--out', out, '--pack', name, '--json'],
+          { cwd: dir }
+        );
+        expect([runtime, name, ran.stderr]).toEqual([runtime, name, '']);
+        expect(ran.code).toBe(0);
+        expect((JSON.parse(ran.stdout) as Report).files[0]?.problems).toEqual(
+          []
+        );
+        const svg = readFileSync(join(out, 'hex.svg'), 'utf8');
+        expect(svg).toContain('data-drawsmith-shape="custom:hex"');
+        expect(svg).toContain('opacity="0.25"');
+        drawn.add(svg);
+        runs++;
+      }
+    expect(runs).toBeGreaterThanOrEqual(14);
+    expect(drawn.size).toBe(1);
+
+    for (const runtime of RUNTIMES) {
+      const missing = drawsmith(
+        runtime,
+        ['check', 'hex.json', '--pack', 'nowhere.mjs'],
+        { cwd: dir }
+      );
+      expect(missing.code).toBe(2);
+      expect(missing.stderr).toMatch(
+        /^drawsmith: Cannot load the pack nowhere\.mjs: /
+      );
+      const without = drawsmith(
+        runtime,
+        ['render', 'hex.json', '--out', join(dir, 'plain'), '--json'],
+        { cwd: dir }
+      );
+      expect(
+        (JSON.parse(without.stdout) as Report).files[0]?.problems.map(
+          p => p.code
+        )
+      ).toEqual(['shape-not-drawn']);
+      const mermaid = drawsmith(
+        runtime,
+        ['convert', 'hex.json', '--to', 'mermaid', '--pack', 'pack.cjs'],
+        { cwd: dir }
+      );
+      expect(mermaid.code).toBe(0);
+      expect(mermaid.stdout).toContain('  a{{A}}\n');
+    }
+  });
+
   it('reads standard input and writes standard output', () => {
     const flow = 'flowchart LR\n  a[Start] --> b[End]\n';
     const outs = RUNTIMES.map(runtime => {
@@ -362,18 +457,6 @@ describe('convert there and back', () => {
       // so a trip through Mermaid gives one start where there were two;
       // write/round-trip.test.ts in core allows the same difference.
       if (name === 'state/media-player-concurrent.drawsmith.json') continue;
-      // A requirement diagram is read as a plain diagram, which convert
-      // writes back as a flowchart, so names a flowchart id cannot hold
-      // are renamed; core's requirement tests hold the trip as its own type.
-      if (name.startsWith('requirement/')) continue;
-      // A journey is written as Mermaid only when its type is named, which
-      // convert does not do, so it comes back as a flowchart of other nodes;
-      // core's journey tests hold the trip as its own type.
-      if (name.startsWith('journey/')) continue;
-      // A kanban board is read as a plain diagram of hidden chains, which
-      // convert writes back as a flowchart; core's kanban tests hold the
-      // trip as its own type.
-      if (name.startsWith('kanban/')) continue;
       expect(shape(join(three, name)), name).toEqual(shape(join(one, name)));
     }
   });

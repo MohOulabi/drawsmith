@@ -65,13 +65,15 @@ Reading Mermaid names the nodes `section:<n>` and `task:<n>`, each counted from 
 
 ## Writing it back
 
-A journey document has no kind of its own, and `toMermaid` does not take a tree for a journey by its form, so you name the type:
+A journey document has no kind of its own. A document read from a journey says so in its `notation`, and `toMermaid(doc)` writes it back as one. `toMermaid` does not take a tree for a journey by its form, so for a document made any other way you name the type:
 
 ```ts
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 
 const { text, warnings } = toMermaid(doc, { type: 'journey' });
 ```
+
+A journey that was edited until it holds something a journey cannot say that a flowchart can is written as a flowchart, with a `written-as` warning. Naming the type writes the journey anyway.
 
 It writes the title, then each section with its tasks in order, reading each card's lines as the name, the score and the actors. A score line of `4/5` is written as `4`, and any other score line is written as it stands. A node under a task, however deep, is written as one more task of its section, depth first. A colon, a semicolon, a hash and a line break in text are written as entity codes. Reading the text again gives the same document for everything Mermaid can hold, which the corpus tests check. Lines that do not make a tree, labels on the lines, arrowheads, other shapes and a card colour that does not match its score are warned of.
 

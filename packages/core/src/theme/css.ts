@@ -1,5 +1,6 @@
 import { FONT_KEYS, PALETTE_KEYS } from '../model/constants';
 import { markCss } from './marks';
+import { shadowVariables } from './shadows';
 import {
   type ColorMode,
   faintTint,
@@ -79,10 +80,12 @@ export function themeCss(theme: Theme): string {
   const light = [
     ...fontVariables(theme),
     ...themeVariables(theme, 'light'),
+    ...shadowVariables(theme, 'light'),
     ...editorVariables(theme, 'light'),
   ];
   const dark = [
     ...themeVariables(theme, 'dark'),
+    ...shadowVariables(theme, 'dark'),
     ...editorVariables(theme, 'dark'),
   ];
   const lines = (sel: string, vars: [string, string][]): string =>
@@ -113,6 +116,7 @@ export function themeCss(theme: Theme): string {
 export function scopedThemeCss(theme: Theme, scope: string): string {
   const mode = (m: ColorMode): [string, string][] => [
     ...themeVariables(theme, m),
+    ...shadowVariables(theme, m),
     ...editorVariables(theme, m),
   ];
   const dark = ':is(.dark,[data-theme="dark"],[data-drawsmith-mode="dark"])';
@@ -140,20 +144,26 @@ export type Colors = 'light' | 'dark' | 'system' | 'page';
  * The CSS a standalone SVG embeds, scoped to its root element's id so two
  * diagrams on one page never style each other. `system` follows the
  * reader's `prefers-color-scheme`; `page` embeds nothing and leaves the
- * colours to the page's `theme.css`.
+ * colours to the page's `theme.css`. `shadows` names the theme's shadows
+ * the drawing uses, whose colours are embedded with the rest; a drawing
+ * that uses none carries none.
  */
 export function embeddedCss(
   theme: Theme,
   colors: Colors,
-  rootId: string
+  rootId: string,
+  shadows: readonly string[] = []
 ): string {
   if (colors === 'page') return '';
   const sel = `#${rootId}`;
   const fonts = fontVariables(theme);
-  if (colors !== 'system')
-    return block(sel, [...fonts, ...themeVariables(theme, colors)]);
+  const mode = (m: ColorMode): [string, string][] => [
+    ...themeVariables(theme, m),
+    ...(shadows.length ? shadowVariables(theme, m, shadows) : []),
+  ];
+  if (colors !== 'system') return block(sel, [...fonts, ...mode(colors)]);
   return (
-    block(sel, [...fonts, ...themeVariables(theme, 'light')]) +
-    `@media (prefers-color-scheme:dark){${block(sel, themeVariables(theme, 'dark'))}}`
+    block(sel, [...fonts, ...mode('light')]) +
+    `@media (prefers-color-scheme:dark){${block(sel, mode('dark'))}}`
   );
 }

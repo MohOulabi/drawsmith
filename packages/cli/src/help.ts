@@ -45,6 +45,9 @@ Reads Mermaid files (.mmd, .mermaid) and Drawsmith documents (.json,
 bytes. With - the diagram is read from standard input and the SVG written
 to standard output.
 
+Icons are drawn from the built-in set of @drawsmith/icons. A node that
+names an icon the set does not have is drawn without one, with a warning.
+
 Options:
   -o, --out <folder>      Where to write. Default: beside each input. Inputs
                           in different folders keep their folders below it,
@@ -74,6 +77,10 @@ Options:
                           is a font set made with createFontSet: labels are
                           measured and drawn with its faces, and a PNG
                           draws with their files.
+      --pack <module>     A module whose default export (or pack export) is
+                          a pack: your own shapes, layouts and icons are
+                          drawn with. Repeatable. The module is run as your
+                          own code is, so name only a file you trust.
       --theme <file>      A JSON file of theme overrides: sizes, weights and
                           colours to draw with in place of the defaults, such
                           as {"node": {"fontSize": 16}}.
@@ -104,6 +111,16 @@ A draw.io file's first page is read; the others are named in a warning.
 
 Options:
       --to <format>     mermaid or json. Required.
+      --pack <module>   A module whose default export (or pack export) is
+                        a pack: with --to mermaid, each of its shapes is
+                        written as its stand-in. Repeatable. The module is
+                        run as your own code is, so name only a file you
+                        trust.
+      --type <type>     With --to mermaid, the Mermaid type to write:
+                        flowchart, sequence, class, er, state, mindmap,
+                        architecture, requirement, timeline, c4, journey or
+                        kanban. Without it, each document is written as the
+                        type it was read from, or the one chosen for it.
   -o, --out <folder>    Where to write. Without it, a single input is written
                         to standard output; several inputs need a folder.
       --strict          Count a Mermaid type that cannot be read yet as a
@@ -128,6 +145,11 @@ Exits with 1 when any file is invalid, so a build can stop on it.
 
 Options:
       --strict    Count a Mermaid type that is not drawn yet as a failure.
+      --pack <module>
+                  A module whose default export (or pack export) is a pack:
+                  its rules are run over every input, and what they find
+                  is listed as errors. Repeatable. The module is run as
+                  your own code is, so name only a file you trust.
 
 Examples:
   drawsmith check 'docs/**/*.drawsmith.json'
@@ -166,6 +188,10 @@ Options:
       --font-set <module>
                         A module whose default export (or fontSet export) is
                         a font set made with createFontSet, to measure with.
+      --pack <module>   A module whose default export (or pack export) is
+                        a pack: your own shapes and layouts are laid out
+                        with. Repeatable. The module is run as your own code
+                        is, so name only a file you trust.
 
 Examples:
   drawsmith layout 'diagrams/**/*.drawsmith.json' --write

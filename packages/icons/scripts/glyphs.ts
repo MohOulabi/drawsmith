@@ -47,12 +47,16 @@ function phosphorMarkup(original: string): string {
   );
 }
 
+/** The SVG a library gives for a catalogue entry, before it is read. */
+export async function sourceMarkup(entry: CatalogEntry): Promise<string> {
+  return entry.library === 'lucide'
+    ? await lucideMarkup(entry.original)
+    : phosphorMarkup(entry.original);
+}
+
 /** One catalogue entry read from its library. */
 export async function readEntry(entry: CatalogEntry): Promise<BuiltinIcon> {
-  const markup =
-    entry.library === 'lucide'
-      ? await lucideMarkup(entry.original)
-      : phosphorMarkup(entry.original);
+  const markup = await sourceMarkup(entry);
   const read = readGlyph(markup, { mode: 'mono' });
   if (!read.ok)
     throw new Error(`${entry.library} ${entry.original}: ${read.reason}`);

@@ -8,7 +8,10 @@ import type {
   ShapeDefinition,
 } from '@drawsmith/core';
 import { collectElements } from '@drawsmith/core/edit';
-import type { MermaidWriteWarning } from '@drawsmith/core/mermaid/write';
+import type {
+  MermaidWriteType,
+  MermaidWriteWarning,
+} from '@drawsmith/core/mermaid/write';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import {
   type EditorSession,
@@ -36,6 +39,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 /** The canvas as an export sees it: what it draws, and the selection the
@@ -55,6 +65,9 @@ export interface ExportSession {
     getState(): { readonly selection: readonly Id[] };
   };
 }
+
+/** The value of one of an exporter's own inputs. */
+export type ExportInputValue = string | number | boolean;
 
 /** What an exporter's `create` is given. A choice the exporter does not take
  *  (see `Exporter.options`) comes as it was before the dialog had
@@ -81,7 +94,43 @@ export interface ExportContext {
    *  exporter that writes each as the stand-in its definition names;
    *  absent when there are none. */
   readonly shapes?: readonly ShapeDefinition[] | undefined;
+  /** The value of each input the exporter declares itself (see
+   *  `Exporter.inputs`), by the input's id; empty when it declares
+   *  none. */
+  readonly inputs: Readonly<Record<string, ExportInputValue>>;
 }
+
+/** One value a choice input offers, and the words it is shown as. */
+export interface ExportInputChoice {
+  readonly value: string;
+  readonly label: string;
+}
+
+/** An input that is one of a few named values, drawn as a row of choices,
+ *  or as a list when there are many. */
+export interface ExportChoiceInput {
+  readonly type: 'choice';
+  /** Unique among the exporter's inputs: the key of its value in
+   *  `ExportContext.inputs`. */
+  readonly id: string;
+  /** The row's name. */
+  readonly label: string;
+  /** The values, in the order shown. */
+  readonly choices: readonly ExportInputChoice[];
+  /** The value it starts at, or a function that works it out from what is
+   *  exported (the context's `inputs` then hold the inputs before this
+   *  one). Absent, or not one of the choices: the first choice. */
+  readonly initial?:
+    | string
+    | ((context: ExportContext) => string | Promise<string>);
+}
+
+/** An input of an exporter's own, which the dialog draws as a row while
+ *  the exporter is chosen and gives to `create` in the context. `choice`
+ *  is the one kind today. Other kinds (a number, a line of text, a switch)
+ *  may join later, so code that reads a list of inputs looks at `type`
+ *  and passes over a kind it does not know. */
+export type ExportInput = ExportChoiceInput;
 
 /** What an exporter makes: text or a file, and what it could not keep. */
 export interface ExportResult {
@@ -142,6 +191,10 @@ export interface Exporter {
   /** The choices this exporter takes, which the dialog offers while it is
    *  chosen and gives in the context. Absent: none. */
   readonly options?: readonly ExportOption[];
+  /** Inputs of its own, beyond the picture's choices: each is a row in
+   *  the dialog, after the picture's, and its value comes in the context's
+   *  `inputs`. Absent: none. */
+  readonly inputs?: readonly ExportInput[];
   /** How much of a diagram it keeps (see `ExportGrade`). The warnings of
    *  one that is not whole are listed as what the format will not carry.
    *  Absent: `whole`. */
@@ -162,16 +215,19 @@ export interface Exporter {
 export type ExportScope = 'diagram' | 'selection';
 
 /** The part of `doc` a copy of `ids` takes: the elements, what their
- *  groups hold, and the edges whose ends both come. */
+ *  groups hold, the edges whose ends both come, and the icons of the
+ *  document's own that the nodes draw. */
 export function selectionDoc(doc: DiagramDoc, ids: readonly Id[]): DiagramDoc {
   const part = collectElements(doc, ids);
   const kept = new Set<Id>([
     ...part.nodes.map(n => n.id),
     ...part.groups.map(g => g.id),
   ]);
-  const { groups: _groups, ...rest } = doc;
+  const { groups: _groups, icons: _icons, ...rest } = doc;
   return {
     ...rest,
+    // Only the icons of the document's own that these nodes draw.
+    ...(part.icons ? { icons: [...part.icons] } : {}),
     nodes: part.nodes.map(n =>
       n.group !== undefined && !kept.has(n.group)
         ? (({ group: _group, ...node }) => node)(n)
@@ -212,6 +268,38 @@ export function choicesFor(
     scale: takes('scale') ? chosen.scale : 1,
     marks: takes('marks') && marked ? chosen.marks : true,
   };
+}
+
+/**
+ * The values of an exporter's own inputs, as `create` is given them: what
+ * was `chosen` for each input while it is still one of its choices, else
+ * the input's initial value, else its first choice. `context` is what is
+ * exported, for an initial value worked out from it.
+ */
+export async function inputsFor(
+  exporter: Pick<Exporter, 'inputs'> | undefined,
+  context: Omit<ExportContext, 'inputs'>,
+  chosen: Readonly<Record<string, ExportInputValue>> = {}
+): Promise<Record<string, ExportInputValue>> {
+  const inputs: Record<string, ExportInputValue> = {};
+  for (const input of exporter?.inputs ?? []) {
+    // A kind of input this dialog does not know has no value.
+    if (input.type !== 'choice') continue;
+    const offered = (v: unknown): v is string =>
+      input.choices.some(c => c.value === v);
+    let value: string | undefined;
+    const kept = chosen[input.id];
+    if (offered(kept)) value = kept;
+    else {
+      const first =
+        typeof input.initial === 'function'
+          ? await input.initial({ ...context, inputs: { ...inputs } })
+          : input.initial;
+      value = offered(first) ? first : input.choices[0]?.value;
+    }
+    if (value !== undefined) inputs[input.id] = value;
+  }
+  return inputs;
 }
 
 /** A picture's size: in diagram units as an SVG of `box` says it, and in
@@ -305,9 +393,28 @@ export function mermaidLosses(
   return [...out, ...others];
 }
 
+/** The Mermaid types an export can be written as, in the order the row
+ *  lists them: the writer's own list, named here because the writer is
+ *  loaded only when Mermaid is chosen. */
+export const EXPORT_MERMAID_TYPES: readonly MermaidWriteType[] = [
+  'flowchart',
+  'sequence',
+  'class',
+  'er',
+  'state',
+  'mindmap',
+  'architecture',
+  'requirement',
+  'timeline',
+  'c4',
+  'journey',
+  'kanban',
+];
+
 /** The exporters every editor has: Drawsmith JSON, Mermaid (its writer
- *  loaded only when chosen, each host shape written as its stand-in) and
- *  SVG of the dialog's picture, in the colours, with the ground and the
+ *  loaded only when chosen, each host shape written as its stand-in, the
+ *  type an input of its own that starts at the type the writer would
+ *  choose) and SVG of the dialog's picture, in the colours, with the ground and the
  *  live states chosen. `shapeName` gives a shape's name in the editor's
  *  words for what Mermaid loses; absent, the name as written. */
 export function defaultExporters(
@@ -328,9 +435,33 @@ export function defaultExporters(
       label: words.formatMermaid,
       extension: 'mmd',
       grade: 'nearest',
-      create: async ({ doc, shapes }) => {
+      inputs: [
+        {
+          type: 'choice',
+          id: 'type',
+          label: words.mermaidType,
+          choices: EXPORT_MERMAID_TYPES.map(value => ({
+            value,
+            label: words.mermaidTypes[value],
+          })),
+          // The type the writer chooses for what is exported.
+          initial: async ({ doc, shapes }) => {
+            const { toMermaid } = await import('@drawsmith/core/mermaid/write');
+            return toMermaid(doc, shapes ? { shapes } : {}).type;
+          },
+        },
+      ],
+      create: async ({ doc, shapes, inputs }) => {
         const { toMermaid } = await import('@drawsmith/core/mermaid/write');
-        const out = toMermaid(doc, shapes ? { shapes } : {});
+        const options = shapes ? { shapes } : {};
+        // The type the writer chooses is written as it writes it unasked,
+        // with what it says of its choice; another is asked for by name.
+        const chosen = toMermaid(doc, options);
+        const type = EXPORT_MERMAID_TYPES.find(t => t === inputs.type);
+        const out =
+          type === undefined || type === chosen.type
+            ? chosen
+            : toMermaid(doc, { ...options, type });
         return {
           content: out.text,
           warnings: mermaidLosses(out.warnings, words, shapeName),
@@ -391,11 +522,20 @@ function download(content: string | Blob, name: string, type: string): void {
 }
 
 /** What the dialog remembers between one opening and the next, for the
- *  editor's life: the exporter last chosen and the picture's choices. */
+ *  editor's life: the exporter last chosen, the picture's choices, and
+ *  what was chosen for each exporter's own inputs, by exporter id. */
 interface Remembered {
   exporter?: string;
   choices: ExportChoices;
+  inputs: Record<string, Record<string, ExportInputValue>>;
 }
+
+/** No inputs chosen: one object, so an exporter with none never looks
+ *  changed. */
+const NO_INPUTS: Readonly<Record<string, ExportInputValue>> = {};
+
+/** The most choices drawn side by side; more are a list. */
+const MOST_CHOICES_ACROSS = 4;
 
 type Made =
   | { status: 'busy' }
@@ -428,6 +568,7 @@ function ChoiceRow<T extends string>({
   onChange,
   describedBy,
   says = 'data-choice',
+  slot = 'option',
 }: {
   option: string;
   name: string;
@@ -437,12 +578,25 @@ function ChoiceRow<T extends string>({
   describedBy?: string;
   /** The attribute each choice carries its value in. */
   says?: string;
+  /** Whether the row is one of the dialog's own options or an input of
+   *  the exporter's, which says how it is named in the page. */
+  slot?: 'option' | 'input';
 }): React.JSX.Element {
   const id = React.useId();
+  // An exporter's input is named as one, in place of the option's names.
+  const named: Record<string, string | undefined> =
+    slot === 'input'
+      ? {
+          'data-slot': 'export-input',
+          'data-option': undefined,
+          'data-input': option,
+        }
+      : {};
   return (
     <div
       data-slot='export-option'
       data-option={option}
+      {...named}
       className='grid gap-x-3 gap-y-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center'
     >
       <span id={`${id}-name`} className='text-meta font-[650] text-ink'>
@@ -468,6 +622,43 @@ function ChoiceRow<T extends string>({
           </div>
         ))}
       </RadioGroup>
+    </div>
+  );
+}
+
+/** A row with a list to choose from, for an input with many choices. */
+function ListRow({
+  input,
+  value,
+  onChange,
+}: {
+  input: ExportChoiceInput;
+  value: string;
+  onChange(next: string): void;
+}): React.JSX.Element {
+  const id = React.useId();
+  return (
+    <div
+      data-slot='export-input'
+      data-input={input.id}
+      data-value={value}
+      className='grid gap-x-3 gap-y-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center'
+    >
+      <span id={id} className='text-meta font-[650] text-ink'>
+        {input.label}
+      </span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-labelledby={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {input.choices.map(c => (
+            <SelectItem key={c.value} value={c.value} data-choice={c.value}>
+              {c.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -571,6 +762,23 @@ function ExportBody({
     setChoices(all);
     remembered.choices = all;
   };
+  // What was chosen for each exporter's own inputs, and the values the
+  // file shown was made with, which the rows show.
+  const [chosenInputs, setChosenInputs] = React.useState(remembered.inputs);
+  const ownInputs = (exporter && chosenInputs[exporter.id]) || NO_INPUTS;
+  const [given, setGiven] = React.useState<{
+    exporter: string;
+    inputs: Readonly<Record<string, ExportInputValue>>;
+  }>({ exporter: '', inputs: NO_INPUTS });
+  const chooseInput = (input: string, value: ExportInputValue) => {
+    if (!exporter) return;
+    const all = {
+      ...chosenInputs,
+      [exporter.id]: { ...chosenInputs[exporter.id], [input]: value },
+    };
+    setChosenInputs(all);
+    remembered.inputs = all;
+  };
 
   // The document, selection and marks as the dialog opened, so what is
   // shown does not change while it is read.
@@ -582,8 +790,12 @@ function ExportBody({
   }));
   const takes = (o: ExportOption) => exporter?.options?.includes(o) === true;
   const picture = exporter?.type?.startsWith('image/') === true;
-  const given = choicesFor(exporter, choices, opened.canvas, opened.marked);
-  const { background, colorMode, scale, marks } = given;
+  const { background, colorMode, scale, marks } = choicesFor(
+    exporter,
+    choices,
+    opened.canvas,
+    opened.marked
+  );
 
   const [made, setMade] = React.useState<Made>({ status: 'busy' });
   React.useEffect(() => {
@@ -615,7 +827,7 @@ function ExportBody({
           box: sized,
           fits: largestFittingScale(sized, exporter),
         };
-      const out = await exporter.create({
+      const context = {
         doc: selection.length
           ? selectionDoc(opened.doc, selection)
           : opened.doc,
@@ -625,7 +837,10 @@ function ExportBody({
         background,
         scale,
         ...(hostShapes ? { shapes: hostShapes } : {}),
-      });
+      };
+      const inputs = await inputsFor(exporter, context, ownInputs);
+      if (live) setGiven({ exporter: exporter.id, inputs });
+      const out = await exporter.create({ ...context, inputs });
       const result =
         typeof out === 'string' || out instanceof Blob ? { content: out } : out;
       return {
@@ -659,6 +874,7 @@ function ExportBody({
     scale,
     marks,
     hostShapes,
+    ownInputs,
   ]);
 
   const text =
@@ -720,7 +936,10 @@ function ExportBody({
           ))}
         </RadioGroup>
       </fieldset>
-      {opened.ids.length > 0 || takes('background') || takes('colors') ? (
+      {opened.ids.length > 0 ||
+      takes('background') ||
+      takes('colors') ||
+      exporter?.inputs?.length ? (
         <div className='grid gap-3'>
           {opened.ids.length > 0 ? (
             <div data-slot='export-scope' className='grid gap-1'>
@@ -797,6 +1016,33 @@ function ExportBody({
               onChange={v => choose({ marks: v === 'drawn' })}
             />
           ) : null}
+          {(exporter?.inputs ?? []).map(input => {
+            if (input.type !== 'choice') return null;
+            // The value the file shown was made with; none until the
+            // first is worked out.
+            const value =
+              given.exporter === exporter?.id
+                ? String(given.inputs[input.id] ?? '')
+                : '';
+            return input.choices.length > MOST_CHOICES_ACROSS ? (
+              <ListRow
+                key={input.id}
+                input={input}
+                value={value}
+                onChange={v => chooseInput(input.id, v)}
+              />
+            ) : (
+              <ChoiceRow
+                key={input.id}
+                slot='input'
+                option={input.id}
+                name={input.label}
+                value={value}
+                choices={input.choices}
+                onChange={v => chooseInput(input.id, v)}
+              />
+            );
+          })}
         </div>
       ) : null}
       {picture && exporter ? (
@@ -952,10 +1198,12 @@ export interface ExportDialogProps {
 /**
  * The export dialog: choose an exporter (Drawsmith JSON, Mermaid, SVG and
  * whatever a host adds), the whole diagram or the selection, and for a
- * picture the ground, the colours, the size and the live states; see a
+ * picture the ground, the colours, the size and the live states, and
+ * whatever inputs the exporter declares for itself; see a
  * small preview of the very file, its size, and what the exporter cannot
- * keep; then download it or copy its text. The choices are kept while
- * the dialog stays mounted, so a second export starts from the first.
+ * keep; then download it or copy its text. The choices, and what was
+ * chosen for each exporter's inputs, are kept while the dialog stays
+ * mounted, so a second export starts from the first.
  * Mermaid's writer is loaded only when Mermaid is chosen.
  */
 export function ExportDialog({
@@ -977,6 +1225,7 @@ export function ExportDialog({
   // document, never in the browser's storage.
   const remembered = React.useRef<Remembered>({
     choices: DEFAULT_EXPORT_CHOICES,
+    inputs: {},
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -17,6 +17,6 @@ Give them to `EditorRoot`, which holds the store every canvas inside shares. A c
 ## What it does not do
 
 - A program's own edits are never asked: `applyOps`, or `store.run` with `ignorePolicy`.
-- A host command that calls a built-in inside its own body is governed only by `readOnly`.
+- It does not read a command of your own to see what it changes. Such a command names the switches it needs in `needs` ([Commands of your own](/docs/packages/core/commands#commands-of-your-own)). One that names none is governed only by `readOnly`, even when it calls a built-in inside its own body.
 
 Which commands each switch governs is in [Commands](/docs/packages/core/commands).

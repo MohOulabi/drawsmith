@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+
+import type { Viewport } from '@drawsmith/dom';
 import type {
   EditorSession,
   FieldEvent,
   FieldReply,
   TextField,
-} from '../editor/session';
-import type { Viewport } from '../editor/viewport';
+} from '@drawsmith/dom/edit';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { fieldStyle, TextFieldLayer } from './text-field';
 
 afterEach(cleanup);

@@ -26,6 +26,7 @@ export interface FlatCheckOptions {
 const REFUSED_ELEMENTS: ReadonlySet<string> = new Set([
   'foreignObject',
   'style',
+  'feDropShadow',
 ]);
 
 function unquote(name: string): string {
@@ -37,7 +38,8 @@ function unquote(name: string): string {
  * What a strict renderer would draw wrongly in `svg`, one line each, or an
  * empty list when nothing is left: no `var(`, no `color-mix()` or newer
  * colour syntax, no `context-stroke` or `context-fill`, no
- * `auto-start-reverse`, no `foreignObject`, no `<style>`, no `class`
+ * `auto-start-reverse`, no `foreignObject`, no `<style>`, no
+ * `feDropShadow` (written as the older filter primitives), no `class`
  * (which only a stylesheet gives meaning), no `direction` or
  * `unicode-bidi`, and only families and weights that exist as faces.
  */

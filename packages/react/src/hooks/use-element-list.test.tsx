@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { patch } from '@drawsmith/core/edit';
+import type { ElementListItem } from '@drawsmith/dom/edit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ElementListItem } from '../editor/elements/tree';
 import { doc, withStore } from './test-root';
 import { useElementList } from './use-element-list';
 

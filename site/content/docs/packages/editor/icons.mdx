@@ -1,0 +1,102 @@
+---
+title: Icons in the editor
+description: The ready-made editor draws with the built-in icons from the start. Its inspector has an icon picker with a search, your own sets beside the built-in one, and icons people bring as SVG, which are kept in the document.
+runs: In the editor
+---
+
+<Example name='editor-icons' />
+
+## What is there with no setup
+
+`Editor` draws nodes with the sixty built-in icons of `@drawsmith/icons` and offers them in the inspector. A person adds an icon in two ways:
+
+- **On a node.** Select a node and open **Icon** in the inspector. The icon is drawn above the node's label.
+- **As a node.** The tool rail on the left has an item named **Icon node**. It is the last of the shapes, after the note and before the three dots of More shapes, and it shows the icon it will place. It is placed like any shape (a press arms it for the next press on the canvas, a drag brings it in, Enter adds one in the middle of the view). The node is its icon with a label under it, and the picker opens for it as soon as it is placed.
+
+## The icon's settings
+
+While the selected nodes have an icon, three settings stand under the icon field:
+
+- **Icon size**, a number. Left empty, the theme decides.
+- **Icon colour**, through the same control as the other colours. Left at Default, the icon takes the node's colour.
+- **Icon place**: before the label, above it or after it. The icon and the label are one block, which the text alignment controls place in the node ([Icons in nodes](/docs/packages/icons/in-nodes) shows each).
+
+They are the node's `style.iconSize`, `style.iconColor` and `style.iconPlace`, so the diagram draws the same wherever it is drawn. A node that is its icon has its label under it and is offered no place.
+
+## Which shapes are offered an icon
+
+The inspector offers only what the selected shape draws. A text element draws words alone, so it is offered no icon field, no outline, no fill and no line weight. A diamond is offered an icon and no corner radius. A shape of your own is asked the same way, through what its definition says of itself ([Shapes of your own](/docs/packages/core/shapes-of-your-own)).
+
+## The picker
+
+- A search field narrows every set at once, and each set says how many icons the search left it.
+- The sets are choices of their own: each set under its `label`, then **Custom**.
+- A grid draws the icons themselves. The chosen one is marked and its name is under the grid, beside **Remove icon**.
+- Only the icons in sight are in the page, so a set of thousands stays quick.
+- By keyboard: Down from the search field goes into the grid, the arrow keys move through it (mirrored in a right to left page), Home and End go to the ends of a row, Page Up and Page Down move by what is in sight, Enter chooses, and a letter typed over the grid goes on searching.
+
+## Your own sets, or none
+
+`icons` on `Editor` takes one set, or several made one with `combineIcons`. Each set is a choice in the picker under its `label`, with the names its `names()` lists.
+
+<Source file='site/examples/editor-icons.tsx' from='const acme = svgIconSet' to='  );' />
+
+- Leave `icons` out for the built-in set alone.
+- Give your own sets without the built-in one to offer only yours.
+- Give `null` for no set at all. The picker then offers Custom alone.
+- `EditorShell` and `EditorRoot` draw with exactly the `icons` you give them, and with none when you give none.
+- Sets come from your SVG files ([Your own SVG files](/docs/packages/icons/own-svg)), from Iconify ([Sets from Iconify](/docs/packages/icons/iconify)) or from the cloud providers' downloads ([Cloud provider icons](/docs/packages/icons/cloud)).
+
+## An icon a person brings
+
+**Custom** takes one of three things in one field, shows a preview of what will be used, and waits for **Use icon**:
+
+- **SVG code**, pasted in.
+- **An SVG file**, chosen from disk with **Choose an SVG file**.
+- **A name** such as `lucide:home`, for an icon of a set you gave the editor.
+
+Nothing is ever fetched. A name whose set the editor was not given is refused, and the field says the set is not available.
+
+SVG is read once by the same reader that reads your own sets. It keeps only what draws (paths, basic shapes and their colours) and refuses a file that holds a script, a link, an image or text, with the reason shown beside the field.
+
+### Kept in the document
+
+An icon brought as SVG is stored in the document itself, in `icons`, as path data and never as SVG markup. The node names it `doc:<id>`.
+
+```json
+{
+  "version": 1,
+  "nodes": [{ "id": "shop", "label": "Shop", "icon": "doc:1k2j3h4g5f6d" }],
+  "edges": [],
+  "icons": [
+    {
+      "id": "1k2j3h4g5f6d",
+      "viewBox": [0, 0, 24, 24],
+      "paths": [{ "d": "M2 2h20v20H2z", "paint": "fill", "color": "#e11d48" }],
+      "colors": "keep"
+    }
+  ]
+}
+```
+
+- The diagram draws the same anywhere: in the viewer, on a server, in SVG and PNG exports, from the command line and in Markdown, with no icon set given.
+- The same glyph is stored once, however many nodes draw it. The editor names it by its content.
+- Copying nodes into another document brings the icons they draw.
+- An icon no node draws any more is taken out of the document the next time one is added.
+- A document carries at most 256 icons, and the editor refuses an SVG whose paths hold more than 65,536 characters of path data.
+- Mermaid has no place for such an icon. A diagram written as Mermaid keeps the node and its name, and the icon is not drawn when that text is read back.
+
+### Its colours
+
+A custom icon is drawn in the node's icon colour, like every other icon, and Icon colour changes that colour. **Keep its own colours** draws it in the colours its SVG gave, which is what a logo needs. The switch is in the picker and under the icon field, and while it is on there is no icon colour to choose.
+
+## A picker of your own
+
+The picker is built on `useIcons` from `@drawsmith/react/edit`, and so can yours be:
+
+- `sets` lists each set with its `label` and names, and `document` lists the icons the document carries.
+- `glyph(name)` gives the path data to draw an icon with.
+- `setIcon(name)` gives the selected nodes an icon, or takes it off with `null`.
+- `addIcon({ viewBox, paths, colors })` stores a glyph in the document and draws it on the selected nodes, as one undo step.
+
+To leave the icon node out of the tool rail, give the editor a rail of your own with `iconNode={false}`: `<Editor toolRail={<ToolRail iconNode={false} />} />`.

@@ -9,25 +9,50 @@ import {
   svgElementToString,
   withCorners,
 } from '@drawsmith/core';
-import { ABILITY_COMMANDS, BUILTIN_COMMANDS } from '@drawsmith/core/edit';
-import { DEFAULT_THEME, themeVariables } from '@drawsmith/core/svg';
+import { ABILITY_COMMANDS } from '@drawsmith/core/edit';
+import {
+  DEFAULT_THEME,
+  shadowLooks,
+  themeVariables,
+} from '@drawsmith/core/svg';
 import { BUILTIN_ICONS } from '@drawsmith/icons/all';
 import type { ReactNode } from 'react';
-import {
-  readCommands,
-  readFunctions,
-  readInterface,
-  readUnexported,
-} from '~/lib/reference/api';
+import type { CommandInfo, ExportInfo, FieldInfo } from '~/lib/reference/api';
+import { recorded } from '~/lib/reference/data';
+
+/* What the declarations say is read once before the build into the
+   reference data (`scripts/reference-data.ts`), so no page worker loads
+   a compiler program of its own. */
+const readCommands = (): CommandInfo[] => recorded('commands');
+const readFunctions = (types: string): ExportInfo[] => recorded('hooks', types);
+const readUnexported = (types: string): string[] => recorded('inside', types);
+const readInterface = (types: string, name: string): FieldInfo[] =>
+  recorded('interface', types, name);
+
 import { CODE_LISTS, readCodes } from '~/lib/reference/codes';
 import { commentAbove } from '~/lib/reference/comments';
+import { linkFor } from '~/lib/reference/names';
 import {
   FORMAT_SECTIONS,
   HOOK_ENTRIES,
   type JsonSchema,
   VALUE_TYPES,
 } from '~/lib/reference/sections';
-import { Paragraphs, refId, Words } from '~/lib/reference/words';
+import {
+  Paragraphs as PlainParagraphs,
+  Words as PlainWords,
+  refId,
+} from '~/lib/reference/words';
+
+/** A comment's words, each code name with an entry linked to it. */
+function Words({ text }: { text: string }) {
+  return <PlainWords text={text} link={code => linkFor(code)} />;
+}
+
+/** A comment's paragraphs, linked as `Words` links. */
+function Paragraphs({ text }: { text: string }) {
+  return <PlainParagraphs text={text} link={code => linkFor(code)} />;
+}
 
 /** The repository's root, from the site's folder. */
 const ROOT = join(process.cwd(), '..');
@@ -188,7 +213,7 @@ function abilityOf(name: string): string | undefined {
 /** Every built-in command by name, its arguments and the switch that
  *  governs it, from the published declarations. */
 export function CommandReference() {
-  const commands = readCommands(Object.keys(BUILTIN_COMMANDS).sort());
+  const commands = readCommands();
   return (
     <div className='reference-list'>
       {commands.map(command => {
@@ -250,9 +275,8 @@ export function CommandReference() {
 export function HookReference({ entry }: { entry: string }) {
   const info = HOOK_ENTRIES.find(e => e.name === entry);
   if (!info) throw new Error(`no hook entry is named ${entry}`);
-  const isHook = (n: string) => /^use[A-Z]/.test(n);
-  const hooks = readFunctions(info.types, isHook);
-  const inside = readUnexported(info.types, isHook);
+  const hooks = readFunctions(info.types);
+  const inside = readUnexported(info.types);
   return (
     <>
       <div className='reference-list'>
@@ -497,6 +521,52 @@ export function VariableReference() {
                   );
                 })
               )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2 id='shadows'>The shadows</h2>
+        <p>
+          One variable for each shadow the theme defines: the colour the shadow
+          is cast in, with its strength as the colour's alpha. Where a shadow
+          falls and how blurred it is are numbers of the theme.
+        </p>
+        <div className='table-wrap'>
+          <table className='reference-table'>
+            <thead>
+              <tr>
+                <th scope='col'>Variable</th>
+                <th scope='col'>Light</th>
+                <th scope='col'>Dark</th>
+                <th scope='col'>Where it falls</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shadowLooks(DEFAULT_THEME).map(([key, look]) => {
+                const name = `--drawsmith-shadow-${key}`;
+                return (
+                  <tr
+                    key={name}
+                    id={refId('variable', name)}
+                    data-variable={name}
+                  >
+                    <td>
+                      <code>{name}</code>
+                    </td>
+                    <td>
+                      <Swatch value={look.light} />
+                    </td>
+                    <td>
+                      <Swatch value={look.dark} />
+                    </td>
+                    <td>
+                      {look.x} across and {look.y} down, blurred by {look.blur}.
+                      Named <code>{key}</code> in <code>style.shadow</code>.
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

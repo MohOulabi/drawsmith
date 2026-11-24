@@ -9,6 +9,8 @@
 //
 //   bun run check            (from examples/react-vite)
 //   bun run check --shots /some/folder
+//
+// run-checks: alone (it holds frame times)
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +34,7 @@ import {
   waitInPage,
 } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
+import { pngIntoPage } from '@drawsmith/checks/pictures';
 import {
   createPace,
   FRAME_START,
@@ -2082,6 +2085,196 @@ try {
       `[...document.querySelectorAll('.segmented label')].find(l => l.textContent === 'Light').click()`
     );
   }
+
+  // An item drawn below full opacity fades in to that opacity and never
+  // past it: its opacity is read every frame while its sample streams. A
+  // fade that ended at 1 would show it in full and drop it back.
+  console.log('\na faded item while it streams');
+  await browser.goto(`${ORIGIN}/?sample=checkout&dim=tax`);
+  await need(
+    `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy')`
+  );
+  const fade = await evaluate<{
+    most: number;
+    least: number;
+    end: number;
+    frames: number;
+  }>(`new Promise(resolve => {
+    const root = document.querySelector('${PLAY}');
+    const button = document.querySelector('[data-testid=stream]');
+    let most = 0;
+    let least = 1;
+    let end = NaN;
+    let frames = 0;
+    let quietSince = 0;
+    let started = false;
+    const tick = now => {
+      const g = root.querySelector('[data-drawsmith-kind="node"][data-drawsmith-id="tax"]');
+      const streaming = button.textContent !== 'Stream it';
+      started ||= streaming;
+      // Read only once the stream has begun, so the drawing that was on
+      // the page before it is not counted.
+      if (g && started) {
+        const o = +getComputedStyle(g).opacity;
+        most = Math.max(most, o);
+        least = Math.min(least, o);
+        end = o;
+        frames++;
+      }
+      const done = started && !streaming && !root.hasAttribute('aria-busy');
+      if (!done) quietSince = 0;
+      else if (!quietSince) quietSince = now;
+      if (quietSince && now - quietSince > 1500) return resolve({ most, least, end, frames });
+      requestAnimationFrame(tick);
+    };
+    button.click();
+    requestAnimationFrame(tick);
+  })`);
+  check(
+    'a node drawn at 40% fades in to 40% and is never shown above it',
+    fade.frames > 0 &&
+      fade.most <= 0.401 &&
+      fade.least < 0.4 &&
+      Math.abs(fade.end - 0.4) < 0.001,
+    `opacity from ${fade.least.toFixed(3)} to ${fade.most.toFixed(3)}, ending at ${fade.end.toFixed(3)}, over ${fade.frames} frames`
+  );
+
+  // A shadow, on the page as each engine draws it. Safari's engine draws
+  // nothing at all for an item whose filter is not in the page, so the
+  // node's own body is read as well as the ground under it, each against
+  // the same picture with the filter switched off.
+  console.log('\na shadow on a node');
+  await browser.emulateMedia({ colorScheme: 'light' });
+  await browser.goto(`${ORIGIN}/?sample=checkout&cast=tax`);
+  await need(
+    `document.querySelector('${PLAY}')?.dataset.drawsmithStatus === 'ok' && !document.querySelector('${PLAY}').hasAttribute('aria-busy') && !!document.querySelector('${PLAY} [data-drawsmith-id="tax"][data-drawsmith-kind="node"]')`
+  );
+  await evaluate('document.fonts.ready.then(() => true)');
+  await settle();
+  const CAST = `document.querySelector('${PLAY} [data-drawsmith-id="tax"][data-drawsmith-kind="node"]')`;
+  const castNode = await evaluate<{
+    shadow: string | null;
+    resolves: boolean;
+    primitive: string | null;
+    color: string;
+    box: { x: number; y: number; width: number; height: number };
+    zoom: number;
+  }>(`(() => {
+    const g = ${CAST};
+    const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
+    const f = id ? document.getElementById(id) : null;
+    const r = g.querySelector('.drawsmith-shape path').getBoundingClientRect();
+    return {
+      shadow: g.getAttribute('data-drawsmith-shadow'),
+      resolves: !!f && f.localName === 'filter' && f.closest('svg') === g.closest('svg'),
+      primitive: f?.firstElementChild?.localName ?? null,
+      color: f?.firstElementChild ? getComputedStyle(f.firstElementChild).floodColor : '',
+      box: { x: r.left, y: r.top, width: r.width, height: r.height },
+      zoom: g.closest('svg').getScreenCTM().a,
+    };
+  })()`);
+  check(
+    "a shadowed node names its shadow and a filter of its own svg, whose colour is the theme's variable",
+    castNode.shadow === 'high' &&
+      castNode.resolves &&
+      castNode.primitive === 'feDropShadow' &&
+      /25, 21, 20/.test(castNode.color),
+    `${castNode.shadow}, resolves ${castNode.resolves}, ${castNode.primitive}, ${castNode.color}`
+  );
+  // The node and the ground round it, with the shadow and with it
+  // switched off: under the node the first is darker, and the node's own
+  // body is the same in both.
+  const reach = Math.ceil(36 * castNode.zoom);
+  const castClip = {
+    x: Math.floor(castNode.box.x) - reach,
+    y: Math.floor(castNode.box.y) - reach,
+    width: Math.ceil(castNode.box.width) + 2 * reach,
+    height: Math.ceil(castNode.box.height) + 2 * reach,
+  };
+  const castShot = await browser.screenshot(castClip, 1);
+  await Bun.write(join(shots, '20-shadow.png'), castShot);
+  await pngIntoPage(evaluate, 'castPixels', castShot);
+  await evaluate(`${CAST}.style.filter = 'none'`);
+  await settle();
+  await pngIntoPage(
+    evaluate,
+    'barePixels',
+    await browser.screenshot(castClip, 1)
+  );
+  await evaluate(`${CAST}.style.filter = ''`);
+  const castRead = await evaluate<{
+    under: [number, number];
+    body: [number, number];
+    ground: [number, number];
+  }>(`(() => {
+    const k = window.castPixels.width / ${castClip.width};
+    const at = (image, x, y) => image.data[(Math.round(y * k) * image.width + Math.round(x * k)) * 4];
+    const both = (x, y) => [at(window.castPixels, x, y), at(window.barePixels, x, y)];
+    const left = ${reach + castNode.box.x - Math.floor(castNode.box.x)};
+    const top = ${reach + castNode.box.y - Math.floor(castNode.box.y)};
+    return {
+      // Off the middle, where a line leaves the node.
+      under: both(left + ${castNode.box.width * 0.15}, top + ${castNode.box.height} + ${Math.max(2, 3 * castNode.zoom)}),
+      body: both(left + ${Math.max(6, 9 * castNode.zoom)}, top + ${castNode.box.height / 2}),
+      ground: both(2, 2),
+    };
+  })()`);
+  check(
+    'the ground under a shadowed node is darker for its shadow',
+    castRead.under[1] - castRead.under[0] >= 8,
+    `${castRead.under[0]} with the shadow, ${castRead.under[1]} without`
+  );
+  check(
+    'the shadowed node itself is drawn: its body is as without the filter, and is not the ground',
+    Math.abs(castRead.body[0] - castRead.body[1]) <= 2 &&
+      Math.abs(castRead.body[0] - castRead.ground[0]) >= 4,
+    `body ${castRead.body[0]} with the shadow and ${castRead.body[1]} without, ground ${castRead.ground[0]}`
+  );
+  // The colour is the mode's: a change of mode changes the variable and
+  // nothing in the drawing, and the same filter casts in the new colour.
+  const filterBefore = await evaluate<string | null>(
+    `${CAST}.getAttribute('filter')`
+  );
+  await browser.emulateMedia({ colorScheme: 'dark' });
+  await settle();
+  const inDark = await evaluate<{
+    filter: string | null;
+    color: string;
+  }>(`(() => {
+    const g = ${CAST};
+    const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
+    const f = id ? document.getElementById(id) : null;
+    return { filter: g.getAttribute('filter'), color: f?.firstElementChild ? getComputedStyle(f.firstElementChild).floodColor : '' };
+  })()`);
+  await browser.emulateMedia({ colorScheme: 'light' });
+  await settle();
+  check(
+    "in the dark mode the same filter casts in that mode's colour",
+    inDark.filter === filterBefore && /^rgba?\(0, 0, 0/.test(inDark.color),
+    `${inDark.color}; ${filterBefore} then ${inDark.filter}`
+  );
+  // From far away the shadow is switched off by the view's stylesheet.
+  const farCast = await evaluate<{
+    far: string | null;
+    near: string;
+    filter: string;
+  }>(`(async () => {
+    const svg = document.querySelector('${PLAY} svg');
+    const g = ${CAST};
+    const near = getComputedStyle(g).filter;
+    const had = svg.getAttribute('data-drawsmith-far');
+    svg.setAttribute('data-drawsmith-far', '1');
+    const filter = getComputedStyle(g).filter;
+    if (had === null) svg.removeAttribute('data-drawsmith-far');
+    else svg.setAttribute('data-drawsmith-far', had);
+    return { far: had, near, filter };
+  })()`);
+  check(
+    'near, the shadow is drawn; at the first far level it is switched off',
+    farCast.near !== 'none' && farCast.filter === 'none',
+    `near ${farCast.near}, far ${farCast.filter}`
+  );
+  await browser.emulateMedia({ colorScheme: null });
 
   check(
     'no console errors',

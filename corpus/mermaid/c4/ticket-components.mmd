@@ -1,0 +1,26 @@
+C4Component
+  title Components of the ticket office API
+
+  Person(clerk, "Box office clerk", "Sells and refunds tickets at the counter")
+  Container(web, "Booking site", "TypeScript, React", "Where the public buys tickets")
+  ContainerDb(store, "Ticket store", "PostgreSQL", "Seats, holds and sales")
+  System_Ext(printer, "Ticket printer", "Prints at the counter")
+
+  Container_Boundary(api, "Ticket office API") {
+    Component(routes, "Routes", "Go, chi", "Reads requests and checks who is asking")
+    Component(seats, "Seat map", "Go", "Knows which seats are free for a show")
+    Component(holds, "Holds", "Go", "Keeps a seat for ten minutes while someone pays")
+    ComponentDb(cache, "Show cache", "Redis", "Tonight's shows and their prices")
+    ComponentQueue(outbox, "Receipt outbox", "NATS", "Receipts waiting to be sent")
+    Component_Ext(pay, "Card client", "Go library", "Talks to the card processor")
+  }
+
+  Rel(clerk, web, "Sells tickets with")
+  Rel(web, routes, "Calls", "JSON over HTTPS")
+  Rel(routes, seats, "Asks for free seats")
+  Rel(routes, holds, "Holds and releases seats")
+  Rel_R(seats, cache, "Reads shows")
+  Rel_D(holds, store, "Writes holds and sales", "SQL")
+  Rel(holds, pay, "Takes payment")
+  Rel(holds, outbox, "Queues a receipt")
+  Rel_Back(printer, routes, "Sends tickets to print")

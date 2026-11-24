@@ -4,7 +4,11 @@
    hosts through `@drawsmith/core/edit`; nothing here may import them. */
 
 export {
+  type DefaultLayout,
+  type HostLayouts,
+  type LayoutEditing,
   type LayoutEngine,
+  type LayoutEngineNote,
   type LayoutOptions,
   type LayoutRegistry,
   type LayoutResult,

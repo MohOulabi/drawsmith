@@ -17,6 +17,8 @@
 //   bun scripts/check-floating.ts                      (from examples/lineweight)
 //   bun scripts/check-floating.ts --pictures /some/folder
 //   bun scripts/check-floating.ts --engine webkit
+//
+// run-checks: alone (it holds frame times)
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

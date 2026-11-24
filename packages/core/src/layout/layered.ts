@@ -1,7 +1,7 @@
 /* The layered layout: ELK's layered algorithm behind our own
    cycle-breaking pass, frames fitted round ELK's boxes, and edges routed by
    ELK or by the edge router, whichever reads better. It is its own entry
-   (`@drawsmith/core/layout/layered`), which layout loads on demand as it
+   (`@drawsmith/core/internal/layout/layered`), which layout loads on demand as it
    loads ELK itself, so a page that draws documents with positions, or
    only sequence diagrams, mind maps and trees, never loads it. */
 

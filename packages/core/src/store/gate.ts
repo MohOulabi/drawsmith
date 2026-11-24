@@ -97,6 +97,8 @@ function connections(
           selection: ctx.selection,
           entered: ctx.entered,
           policy: ctx.policy,
+          layouts: ctx.layouts,
+          defaultLayout: ctx.defaultLayout,
         }),
         args as AddConnectedNodeArgs
       );
@@ -218,12 +220,23 @@ function connections(
  *  to run it with (narrowed when only some of its lines may be turned). */
 type Gate = { refusal: PolicyRefusal } | { args: unknown };
 
-/** The policy's answer for `command` run with `args` in `ctx`; see
- *  `policyRefusal`. */
-function gate(ctx: CommandContext, command: unknown, args: unknown): Gate {
+/** The policy's answer for `command` run with `args` in `ctx`, `needs`
+ *  being the switches its entry says it needs; see `policyRefusal`. */
+function gate(
+  ctx: CommandContext,
+  command: unknown,
+  args: unknown,
+  needs: readonly Ability[] | undefined
+): Gate {
   if (ctx.ignorePolicy) return { args };
   const policy = ctx.policy;
   if (policy.readOnly === true) return { refusal: { by: 'readOnly' } };
+  // What the command's entry says it needs, in the order of the switches,
+  // so the reason is the same whatever order the entry names them in.
+  if (needs?.length)
+    for (const a of ABILITIES)
+      if (needs.includes(a) && !policyAllows(policy, a))
+        return { refusal: { by: 'ability', ability: a } };
   const name = builtinName(command);
   if (name === undefined) return { args };
   if (name === 'patch') {
@@ -273,15 +286,18 @@ function gate(ctx: CommandContext, command: unknown, args: unknown): Gate {
  * is off (`patch` by the fields it sets), and a connecting one when the
  * host's `canConnect` says no. `reverseEdge` asks for each line and is
  * refused only when every line is; `runUnderPolicy` runs it on the lines
- * allowed. Locks are the commands' own business.
+ * allowed. A host's command is refused the same way while a switch it
+ * says it needs (`needs`, its entry's) is off, and by nothing but
+ * read-only when it says none. Locks are the commands' own business.
  * @internal
  */
 export function policyRefusal(
   ctx: CommandContext,
   command: unknown,
-  args: unknown
+  args: unknown,
+  needs?: readonly Ability[]
 ): PolicyRefusal | null {
-  const g = gate(ctx, command, args);
+  const g = gate(ctx, command, args, needs);
   return 'refusal' in g ? g.refusal : null;
 }
 
@@ -293,8 +309,9 @@ const NOTHING: CommandResult = { ops: [] };
 export function runUnderPolicy<A>(
   ctx: CommandContext,
   command: Command<A>,
-  args: A
+  args: A,
+  needs?: readonly Ability[]
 ): CommandResult {
-  const g = gate(ctx, command, args);
+  const g = gate(ctx, command, args, needs);
   return 'refusal' in g ? NOTHING : command(ctx, g.args as A);
 }

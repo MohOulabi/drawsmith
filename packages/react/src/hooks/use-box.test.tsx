@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Rect } from '@drawsmith/core';
 import { createDiagramStore, moveBy } from '@drawsmith/core/edit';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import {
   act,
   cleanup,
@@ -10,7 +11,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Canvas } from '../canvas';
-import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts/root';
 import { doc } from './test-root';
 import { useBox, useBoxes } from './use-box';

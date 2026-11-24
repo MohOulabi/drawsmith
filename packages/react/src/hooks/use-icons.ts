@@ -1,9 +1,15 @@
 /* Icon sets and the selected nodes' icon: what a host's own icon picker is
    built on. */
 
-import { type ApplyResult, styleSelection } from '@drawsmith/core/edit';
+import {
+  type ApplyResult,
+  type DocIconContent,
+  setDocIcon,
+  styleSelection,
+} from '@drawsmith/core/edit';
 import {
   combineIcons,
+  docIconSet,
   type IconGlyph,
   type IconSet,
 } from '@drawsmith/core/svg';
@@ -27,17 +33,26 @@ export interface IconsValue {
   /** The sets given to `EditorRoot` as `icons`, in order: the sets
    *  `combineIcons` was given, or the one set. */
   readonly sets: readonly IconChoices[];
+  /** The icons the document carries itself (`DiagramDoc.icons`), each named
+   *  `doc:<id>`: what was added with `addIcon` and is still drawn. Its
+   *  `label` is undefined. */
+  readonly document: IconChoices;
   /** The selected nodes' icon: a name, `null` for none, `MIXED` when they
    *  differ; undefined when no node is selected (or every one is locked). */
   readonly current: StyleField<string> | undefined;
-  /** The icons given to `EditorRoot`, the set the canvas draws with; an
-   *  empty set when none were given. */
+  /** The icons given to `EditorRoot`, the sets the canvas draws with after
+   *  the document's own; an empty set when none were given. */
   readonly combined: IconSet;
-  /** The glyph for a name, from the first set that has it. */
+  /** The glyph for a name, from the document's own icons, then the first
+   *  set that has it. */
   glyph(name: string): IconGlyph | undefined;
   /** Sets the selected nodes' icon, or clears it with `null`, as one undo
    *  step. */
   setIcon(name: string | null): ApplyResult;
+  /** Keeps a glyph in the document and draws it on the selected nodes, as
+   *  one undo step (`setDocIcon`): the diagram then draws it anywhere, with
+   *  no icon set. */
+  addIcon(icon: DocIconContent): ApplyResult;
 }
 
 function namesOf(set: IconSet): readonly string[] {
@@ -69,15 +84,22 @@ export function useIcons(): IconsValue {
     }));
   }, [icons]);
   const combined = useMemo(() => icons ?? combineIcons(NO_SETS), [icons]);
+  const kept = useStoreSelector(store, s => s.doc.icons, []);
+  const document = useMemo(() => {
+    const set = (kept && docIconSet({ icons: kept })) ?? combineIcons(NO_SETS);
+    return { label: undefined, set, names: namesOf(set) };
+  }, [kept]);
   return useMemo(
     () => ({
       sets,
+      document,
       current,
       combined,
-      glyph: (name: string) => combined.get(name),
+      glyph: (name: string) => document.set.get(name) ?? combined.get(name),
       setIcon: (name: string | null) =>
         store.run(styleSelection, { style: { icon: name } }),
+      addIcon: (icon: DocIconContent) => store.run(setDocIcon, { icon }),
     }),
-    [sets, current, combined, store]
+    [sets, document, current, combined, store]
   );
 }

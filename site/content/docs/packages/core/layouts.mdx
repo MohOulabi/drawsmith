@@ -13,14 +13,14 @@ runs: Browsers, Node, Bun and workers
 
 | Layout | Used for | How |
 | --- | --- | --- |
-| `layered` | Flowcharts, class, ER and state diagrams, any graph | ELK in layers, in a Web Worker in a browser, with the lines routed and the better of two routings kept. |
+| `layered` | Flowcharts, class, ER and state diagrams, any graph | ELK in layers, in a Web Worker in a browser, with the lines routed and the better of two routings kept. The engine loads ELK and sets its options. For other ELK algorithms and options see [Lay out with your own ELK](/docs/packages/core/layout-elk). |
 | `tree` | Org charts whose every node has one parent | Rows by depth, each parent over its children, the lines of one parent sharing a trunk. |
 | `radial` | Mind maps | Branches round the root on two sides, sized by what they hold ([Mind maps](/docs/packages/core/mind-maps)). |
 | sequence | Sequence diagrams | Lifelines in columns, a row per message, never ELK. |
 | positions | A document whose nodes all have places | Nothing is laid out. Frames are fitted and lines routed. |
 | arranged | A document where only some nodes have places | Those stay exactly where they are, and the rest are placed beside their neighbours. |
 
-A document's own `layout` wins. Without one, a mind map is radial, an org chart that is a tree is a tree, and anything else is layered.
+A document's own `layout` wins. Without one it gets the layout you name in `defaultLayout`, if you give one for its kind. Otherwise a mind map is radial, an org chart that is a tree is a tree, and anything else is layered.
 
 ## Growing without jumping
 
@@ -28,7 +28,7 @@ Given `previous`, an earlier layout of the same diagram, `layoutDoc` keeps what 
 
 ## In the editor
 
-Auto layout lays the whole diagram or the selection out afresh as one undo step, keeping locked nodes where they are. Tidy up only straightens what is drawn, never moving a node far ([Commands](/docs/packages/core/commands#command-autolayout)).
+Auto layout lays the whole diagram or the selection out afresh as one undo step, keeping locked nodes where they are. It runs the layout the document gets, so with a layout of your own in `layouts` it runs yours ([Auto layout in an editor](/docs/packages/core/layouts-of-your-own#auto-layout-in-an-editor)). Tidy up only straightens what is drawn, never moving a node far ([Commands](/docs/packages/core/commands#command-autolayout)).
 
 ## Large diagrams
 
@@ -36,5 +36,6 @@ Above 300 lines ELK's own routes are kept and the router is never loaded, and ab
 
 ## What it does not do
 
-- Layouts of your own are given as `layouts`, named `custom:<name>`, and a document names one in `layout`.
+- It does not hold every algorithm. A layout of your own is given as `layouts`, named `custom:<name>`, and a document names one in `layout` or gets it from `defaultLayout` ([Layouts of your own](/docs/packages/core/layouts-of-your-own)).
+- It does not include dagre, d3-hierarchy or d3-force. Each goes behind a layout of your own in a short adapter: [dagre](/docs/packages/core/layout-dagre), [d3-hierarchy](/docs/packages/core/layout-d3-hierarchy), [d3-force](/docs/packages/core/layout-d3-force).
 - A fresh layout is not always where Tidy up would leave it: Tidy up straightens the few units ELK leaves nodes out of line.

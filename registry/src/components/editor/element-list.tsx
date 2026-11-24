@@ -10,6 +10,7 @@ import {
   type TextMatch,
   useAbilities,
   useDiagramStore,
+  useEditorSession,
   useElementList,
   useKeymap,
   useRunCommand,
@@ -542,7 +543,11 @@ function defaultRowHeight(): number {
  * order. It is one tab stop: Up and Down move, Home and End go to the
  * ends, typing finds a row by name, Right opens and Left closes (mirrored
  * right to left), Enter or Space selects, and the editor's keys for
- * hiding and locking act on the row. Backdrops at the top of the diagram
+ * hiding and locking act on the row. A right click on a row, or the
+ * ContextMenu key or Shift+F10 on the row the keys are on, asks for the
+ * canvas's context menu for that element (`EditorContextMenu`, where one
+ * is drawn), selecting it first unless it is selected already. Backdrops
+ * at the top of the diagram
  * are listed last, under a heading of their own ("Behind lines"), shown
  * only when there is one; a node row dragged onto that heading or among
  * the backdrops of its list is sent behind the lines, and a backdrop
@@ -573,6 +578,7 @@ export function ElementList({
   const renames = can.editText;
   const { ids } = useSelection();
   const store = useDiagramStore();
+  const session = useEditorSession();
   const { keymap } = useKeymap();
   const commands = useRunCommand();
   const dir = Direction.useDirection();
@@ -882,6 +888,13 @@ export function ElementList({
     } else if (command === 'setHidden' || command === 'setLocked') {
       if (row) commands.run(command, { ids: [row.item.id] });
     } else if (
+      bound &&
+      'action' in bound &&
+      bound.action.type === 'contextMenu'
+    ) {
+      // The keys that ask for the canvas's menu ask for the row's here.
+      handled = row !== undefined && askMenu(row.item.id, null);
+    } else if (
       key.length === 1 &&
       !e.ctrlKey &&
       !e.metaKey &&
@@ -892,6 +905,40 @@ export function ElementList({
       if (hit >= 0) go(hit);
     } else handled = false;
     if (handled) e.preventDefault();
+  };
+
+  /** Asks for the canvas's context menu for the element of row `key`, at
+   *  the pointer or, with none, under the row's name: the element is
+   *  selected first unless it is selected already, so the menu acts on
+   *  it, or on the whole selection when it is part of one. False where
+   *  no menu is drawn. */
+  const askMenu = (key: Id, pointer: { x: number; y: number } | null) => {
+    const row = document.getElementById(rowId(key));
+    if (!session || !row || renaming !== null) return false;
+    const box = row.getBoundingClientRect();
+    const client = pointer ?? {
+      x: dir === 'rtl' ? box.right - 24 : box.left + 24,
+      y: box.bottom,
+    };
+    if (!session.openContextMenu({ id: key, client })) return false;
+    setActive(key);
+    mine.current = store.getState().selection.join('\n');
+    return true;
+  };
+
+  /** A right click on a row asks for its menu. Asked for by key, the
+   *  browser names the tree itself, and the menu is for the row the keys
+   *  are on. Where no menu is drawn the browser's own opens. */
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('input')) return;
+    const pressed = target?.closest<HTMLElement>('[data-slot="element-row"]');
+    const key =
+      pressed?.dataset.id ??
+      (target === tree.current ? rows[at]?.item.id : undefined);
+    if (key === undefined) return;
+    if (askMenu(key, pressed ? { x: e.clientX, y: e.clientY } : null))
+      e.preventDefault();
   };
 
   const view = height || UNMEASURED;
@@ -964,6 +1011,7 @@ export function ElementList({
         hidden={rows.length === 0}
         className='group/tree relative min-h-0 flex-1 overflow-y-auto pb-2 text-ui text-ink outline-none focus-visible:focus-ring-inset'
         onKeyDown={onKeyDown}
+        onContextMenu={onContextMenu}
         onFocus={e => {
           if (e.target === tree.current && active === null && rows.length > 0)
             go(ids[0] === undefined ? 0 : (index.get(ids[0]) ?? 0));

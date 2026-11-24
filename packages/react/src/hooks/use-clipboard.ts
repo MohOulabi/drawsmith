@@ -12,8 +12,8 @@ import {
   runUnderPolicy,
   type StoreState,
 } from '@drawsmith/core/edit';
+import { copyFragment } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
-import { copyFragment } from '../editor/clipboard/fragment';
 import { useRootContext, useStoreSelector } from './context';
 
 /** What `useClipboard` returns. */

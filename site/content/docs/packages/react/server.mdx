@@ -1,23 +1,121 @@
 ---
 title: Drawing on a server
-description: ServerDiagram, a Server Component the browser never draws again, prepareDiagram for a drawing handed to Diagram, and StaticDiagram, markup with no script.
+description: Put the finished diagram in the HTML. ServerDiagram for a Server Component, prepareDiagram for a drawing handed to Diagram, and StaticDiagram for markup with no script, with what each sends and what it cannot.
 packages: ['@drawsmith/react']
-runs: On a React server, and in a static build
+runs: On a React server, in a static build, and then in the browser
 ---
 
-`@drawsmith/react/server` draws with layout in the same task it starts in and reads nothing random, so a prerender with Next's `cacheComponents` on takes it with no wrapper.
+`Diagram` draws in the browser, so a page rendered on a server holds no picture until the script runs. When the picture should be in the HTML, for a fast first paint, for search engines or for readers without script, draw it on the server. The server entry has three ways, from most to least interactive, and none needs a worker or a browser.
+
+<Source file='site/examples/prepared-diagram.tsx' from='import { prepareDiagram' to='import { prepareDiagram' />
+
+They take the same input as `Diagram`, Mermaid text as `source` or a document as `doc`, and draw it with the same engine, laid out in the same task they start in.
 
 <Example name='server-diagram' />
 
-- `ServerDiagram` is a Server Component: the finished SVG is in the HTML, and the browser adds pan, zoom and the keyboard without drawing it again.
-- `prepareDiagram` gives a drawing to pass to `Diagram` as `prepared`, matched to its input, so hydrating draws nothing again.
-- `StaticDiagram` is markup and nothing else, which follows the page between light and dark:
+This picture was drawn when the page was built. Its SVG is in the page's HTML, and the browser only added pan, zoom and the keyboard to it.
+
+<Part of='steps' />
+
+## Build it, one step at a time
+
+### A Server Component with the picture in the HTML
+
+`ServerDiagram` is a React Server Component. It draws the diagram on the server and renders `Diagram` with that drawing, so the HTML has the finished SVG and the browser adds pan, zoom and the keyboard without drawing it again:
+
+<Source file='site/examples/server-diagram.tsx' from='const source' to='^}' />
+
+That is the example above, drawn when this page was built. In Next.js, use it in any server component, such as a page. It reads nothing random and finishes within the task it starts in, so Next's prerender with `cacheComponents` on takes it with no wrapper.
+
+### A drawing prepared on the server, clicks in the browser
+
+A Server Component cannot pass functions to the browser, so `ServerDiagram` takes no `onNodeClick`. When you need one, prepare the drawing on the server with `prepareDiagram` and give it to `Diagram` in a client component of your own, with the same `source`:
+
+<Example name='prepared-diagram' />
+
+The server half awaits `prepareDiagram` and passes its result as a prop. The result is plain JSON, so it crosses to the browser like any prop:
+
+<Source file='site/examples/prepared-diagram.tsx' from='async function Prepared' to='^}' />
+
+The client half is an ordinary `Diagram` with `prepared`. The drawing carries a fingerprint of the input it was made from: `Diagram` shows it at once when its own input matches, and draws later inputs as usual.
+
+<Source file='site/examples/prepared-client.tsx' from='export function PreparedView' to='^}' />
+
+The same pair works with any server rendering: a loader, `getServerSideProps`, or a build step that writes the prepared JSON into the page.
+
+### Markup with no script at all
+
+`StaticDiagram` is the diagram as markup and nothing else: no script runs for it, in the page or after. It scales like an image, never beyond its natural size, carries its description for screen readers, and follows the page between light and dark:
+
+<Source file='site/examples/static-diagram.tsx' from='const source' to='^}' />
 
 <Example name='static-diagram' />
 
-## What it does not do
+Use it for documentation built to plain HTML, a page that should load no script, or any place a diagram only needs to be seen.
 
-- Functions cannot travel to the page, so your own `shapes`, `layouts`, `icons`, `nodeSize` and `transformScene` are drawn with on the server and never sent. Give the browser the same ones.
-- For an SVG string, use `renderDiagram` from [@drawsmith/core](/docs/packages/core/svg-string).
+<Part of='names' />
 
-The props are in [Components](/docs/packages/react/components#props-server-diagram).
+## The three, typed
+
+`ServerDiagram` is an async Server Component, given the same input as `Diagram`:
+
+<Signature of='ServerDiagram' />
+
+`ServerDiagramProps` is the subset of `Diagram`'s props a server can send: the input, the root's look and the drawing options, without callbacks or a ref.
+
+<Signature of='prepareDiagram' />
+
+Its result, `PreparedDiagram`, is the drawing with a fingerprint of its input, plain JSON for the page.
+
+<Signature of='StaticDiagram' />
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### Your own shapes, layouts, icons or sizes
+
+Functions and your own definitions cannot travel from the server to the browser. `shapes`, `layouts`, `icons`, `nodeSize` and `transformScene` are drawn with on the server and are not sent, so the first picture is right. Give the browser's `Diagram` the same ones, for the drawings it makes later, when the input changes.
+
+### A theme of your own, or a font set
+
+Give the server and the browser the same `theme` and `fontSet`. They are part of the fingerprint, so `Diagram` knows the prepared drawing as its own only when they match. The theme's colours are sent with the drawing, so the first paint has them, and a font set's files stay on the server.
+
+### Following the reader's light or dark setting
+
+With `colors="system"`, the server also prepares the colours of both modes as CSS, so a page rendered on a server follows the reader's setting from its first paint, before any script. With the default, `page`, the colours come from your page's `theme.css` and its `dark` class or `data-theme`.
+
+### Marks drawn on the server
+
+`ServerDiagram` sends the marks it is given as they stand, written on its markup, so the first paint shows them and the browser can change them later. `StaticDiagram` draws them into its picture. See [Marks](/docs/packages/react/marks).
+
+### An SVG string, with no React
+
+For a file, an API response or a build step that is not React, `renderDiagram` from `@drawsmith/core/render` gives the diagram as an SVG string. See [An SVG string](/docs/packages/core/svg-string).
+
+<Part of='how' />
+
+## How it works
+
+On the server there is no Web Worker, so layout runs in the calling thread, in the same task: the drawing is finished when the promise resolves, with nothing left on a timer. Ids in the markup come from the input's fingerprint and a count, never from chance, so the server and the browser agree on every id and hydration finds what was drawn.
+
+`ServerDiagram` is `prepareDiagram` and `Diagram` together: it prepares the drawing, then renders `Diagram` with `prepared`. `Diagram` is imported by the package's own name, so it stays a client component in your bundle.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+Nodes drawn with your own React content are drawn on the server with their plain shape and label, in the boxes `nodeSize` gives, since content is React that runs only in the browser. `ServerDiagram` cannot take a `renderNode`, which is a function. Prepare the drawing with `prepareDiagram` and give a client `Diagram` your `renderNode`: it draws your content once the page is live.
+
+`ServerDiagram` takes no callbacks, as no Server Component can. Use `prepareDiagram` with a client component, as above.
+
+The server entry needs the two stylesheets on the page as `Diagram` does: `@drawsmith/core/theme.css` for the colours and `@drawsmith/core/fonts.css` for the font the labels were measured in.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Draw on a server or in a build step](/docs/use-cases/on-a-server): the whole job, with a static site and an API route.
+- [Diagram](/docs/packages/react/diagram): the component the browser runs.
+- [Theming in React](/docs/packages/react/theming): colours and themes on both sides.
+- [Hooks and functions](/docs/packages/react/hooks#api-preparediagram): `prepareDiagram` and the prepared drawing in the reference.

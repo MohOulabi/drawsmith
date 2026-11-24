@@ -3,11 +3,18 @@
 // The inspector's sections for how the selection looks: its colours, its
 // text, its line with the arrowheads, and a line's ends.
 
-import type { ArrowHead, Color, FontWeight, Routing } from '@drawsmith/core';
-import { lookup, type StylePatch } from '@drawsmith/core/edit';
+import type {
+  ArrowHead,
+  Color,
+  DiagramNode,
+  FontWeight,
+  Routing,
+} from '@drawsmith/core';
+import { lookup, type StylePatch, styleReach } from '@drawsmith/core/edit';
 import {
   MIXED,
   type Mixed,
+  useAbilities,
   useCommand,
   useEdgeEnds,
   useFontFamilies,
@@ -23,6 +30,7 @@ import {
 } from '@/components/editor/colour-field';
 import {
   ChoiceField,
+  FIELD_LABEL,
   InspectorSection,
   NumberField,
   useRead,
@@ -31,6 +39,7 @@ import { HeadGlyph } from '@/components/editor/head-glyph';
 import {
   Allowed,
   shown,
+  useDraws,
   useSetStyle,
 } from '@/components/editor/inspector-parts';
 import { type HeadName, useEditorLabels } from '@/components/editor/labels';
@@ -41,12 +50,127 @@ import { DashIcon } from '@/components/icons/dash';
 import { TextCenterIcon } from '@/components/icons/text-center';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
+import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Toolbar } from '@/components/ui/toolbar';
 
+/**
+ * How opaque the selection is drawn, in percent: a slider with the number
+ * beside it. The document keeps a fraction, and none at all at 100, which
+ * is what an element that says nothing is drawn at, so fading something
+ * and bringing it back leaves the document as it was. A drag is one undo
+ * step and so is a run of arrow keys; elements that differ read as mixed
+ * and are left alone until a value is chosen.
+ */
+function OpacityField(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const { values } = useStyle();
+  const { readOnly } = useAbilities();
+  const set = useSetStyle();
+  // Whether the slider's next change follows another of the same drag or
+  // run of keys.
+  const running = React.useRef(false);
+  const rest = () => {
+    running.current = false;
+  };
+  if (!('opacity' in values)) return null;
+  const mixed = values.opacity === MIXED;
+  const percent =
+    typeof values.opacity === 'number' ? Math.round(values.opacity * 100) : 100;
+  const write = (next: number, continued: boolean) => {
+    const whole = Math.min(100, Math.max(0, Math.round(next)));
+    set({ opacity: whole === 100 ? null : whole / 100 }, continued);
+  };
+  return (
+    <div
+      data-slot='inspector-field'
+      data-field='opacity'
+      data-mixed={mixed ? '' : undefined}
+      className='grid gap-1'
+    >
+      <span className={FIELD_LABEL}>{words.opacity}</span>
+      <div className='grid grid-cols-[minmax(0,1fr)_84px] items-center gap-3'>
+        <Slider
+          value={[percent]}
+          min={0}
+          max={100}
+          step={1}
+          disabled={readOnly}
+          thumbLabels={[words.opacity]}
+          thumbProps={{
+            'aria-valuetext': mixed
+              ? words.mixed
+              : words.percent(percent / 100),
+          }}
+          // Elements that differ have no one value to draw as chosen.
+          className={
+            mixed ? '[&_[data-slot=slider-range]]:bg-rule-strong' : undefined
+          }
+          onPointerDown={rest}
+          onPointerUp={rest}
+          onPointerCancel={rest}
+          onBlur={rest}
+          onValueChange={([next]) => {
+            if (next === undefined) return;
+            write(next, running.current);
+            running.current = true;
+          }}
+        />
+        <NumberField
+          label={words.opacity}
+          axis='%'
+          value={mixed ? MIXED : percent}
+          min={0}
+          max={100}
+          step={1}
+          onCommit={(next, more) => {
+            if (next !== null) write(next, more);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The shadow the selection casts: None, then each shadow the theme draws,
+ * by its name in the labels, or as the theme writes it when the labels
+ * have none. A name the theme does not draw is listed as written, so it
+ * can be seen and cleared. Offered for frames, and for nodes only where
+ * every selected shape draws a fill, so words with no box are not offered
+ * one; a line casts none.
+ */
+function ShadowField({ fill }: { fill: boolean }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const { values, shadows } = useStyle();
+  const set = useSetStyle();
+  if (!('shadow' in values) || !fill) return null;
+  const value = values.shadow;
+  const names =
+    typeof value === 'string' && !shadows.includes(value)
+      ? [...shadows, value]
+      : shadows;
+  return (
+    <ChoiceField
+      field='shadow'
+      label={words.shadow}
+      value={value}
+      byDefault={words.noShadow}
+      options={names.map(name => ({
+        value: name,
+        label: Object.hasOwn(words.shadows, name)
+          ? words.shadows[name as keyof typeof words.shadows]
+          : name,
+      }))}
+      onChange={shadow => set({ shadow })}
+    />
+  );
+}
+
 /** The colours of the selection, one row each: the outline (or an
- *  edge's line), the fill and the text. */
+ *  edge's line), the fill and the text; and under them how opaque it is
+ *  drawn and the shadow it casts. */
 export function ColourSection({
   colorPicker,
 }: {
@@ -60,13 +184,21 @@ export function ColourSection({
       s.selection.length > 0 &&
       s.selection.every(id => lookup(s.doc, id)?.kind === 'edge')
   );
-  if (!('color' in values) && !('fill' in values) && !('textColor' in values))
+  // A colour is offered only where every selected shape draws it: words
+  // with no box have no outline and no fill.
+  const draws = useDraws();
+  const has = {
+    color: 'color' in values && draws.outline,
+    fill: 'fill' in values && draws.fill,
+    textColor: 'textColor' in values,
+  };
+  if (!has.color && !has.fill && !has.textColor && !('opacity' in values))
     return null;
   const value = (key: 'color' | 'fill' | 'textColor') =>
     (values[key] ?? null) as Color | null | Mixed;
   return (
     <InspectorSection title={words.colour} data-section='colour'>
-      {'color' in values ? (
+      {has.color ? (
         <ColourField
           field='color'
           label={lines ? words.line : words.outline}
@@ -75,7 +207,7 @@ export function ColourSection({
           onChange={(color, more) => set({ color }, more)}
         />
       ) : null}
-      {'fill' in values ? (
+      {has.fill ? (
         <ColourField
           field='fill'
           label={words.fill}
@@ -84,7 +216,7 @@ export function ColourSection({
           onChange={(fill, more) => set({ fill }, more)}
         />
       ) : null}
-      {'textColor' in values ? (
+      {has.textColor ? (
         <ColourField
           field='textColor'
           label={words.textColour}
@@ -93,6 +225,8 @@ export function ColourSection({
           onChange={(textColor, more) => set({ textColor }, more)}
         />
       ) : null}
+      <OpacityField />
+      <ShadowField fill={draws.fill} />
     </InspectorSection>
   );
 }
@@ -113,17 +247,41 @@ const VALIGN_ICONS = {
   bottom: AlignBottomIcon,
 } as const;
 
+/** Words read from the right start on the right. */
+const RTL_FIRST =
+  /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+
 /** Where the selected nodes' labels sit, across and up and down: style
  *  fields like the rest, each change one undo step. A field left to the
- *  default reads as the default (centred, in the middle). */
+ *  default reads as the default: centred and in the middle for a node, and
+ *  for text elements, whose words start where they are read from, their
+ *  reading side and the top. */
 function TextAlign(): React.JSX.Element | null {
   const words = useEditorLabels();
   const { values } = useStyle();
   const set = useSetStyle();
   const id = `align-${React.useId()}`;
+  // What the nodes are drawn with when they say nothing: `text` for text
+  // elements read from the left, `text-rtl` from the right, else `box`.
+  const kind = useRead(s => {
+    const nodes = styleReach(s.doc, s.selection).flatMap(n => {
+      const found = lookup(s.doc, n);
+      return found?.kind === 'node' ? [found.el as DiagramNode] : [];
+    });
+    if (nodes.length === 0 || nodes.some(n => n.shape !== 'text')) return 'box';
+    return nodes.every(n => RTL_FIRST.test(n.label ?? ''))
+      ? 'text-rtl'
+      : 'text';
+  });
   if (!('align' in values)) return null;
-  const across = values.align === MIXED ? '' : (values.align ?? 'center');
-  const down = values.valign === MIXED ? '' : (values.valign ?? 'middle');
+  const byDefault = {
+    align: kind === 'box' ? 'center' : kind === 'text' ? 'left' : 'right',
+    valign: kind === 'box' ? 'middle' : 'top',
+  } as const;
+  const across =
+    values.align === MIXED ? '' : (values.align ?? byDefault.align);
+  const down =
+    values.valign === MIXED ? '' : (values.valign ?? byDefault.valign);
   return (
     <div
       data-slot='inspector-field'
@@ -144,7 +302,10 @@ function TextAlign(): React.JSX.Element | null {
           onValueChange={next => {
             if (next)
               set({
-                align: next === 'center' ? null : (next as 'left' | 'right'),
+                align:
+                  next === byDefault.align
+                    ? null
+                    : (next as 'left' | 'center' | 'right'),
               });
           }}
           className='w-full'
@@ -173,7 +334,10 @@ function TextAlign(): React.JSX.Element | null {
           onValueChange={next => {
             if (next)
               set({
-                valign: next === 'middle' ? null : (next as 'top' | 'bottom'),
+                valign:
+                  next === byDefault.valign
+                    ? null
+                    : (next as 'top' | 'middle' | 'bottom'),
               });
           }}
           className='w-full'
@@ -316,7 +480,10 @@ export function LineSection(): React.JSX.Element | null {
   const set = useSetStyle();
   const routingId = React.useId();
   const edges = 'fromHead' in values || 'routing' in values || 'dash' in values;
-  if (!edges && !('strokeWidth' in values)) return null;
+  // A weight is offered only where every selected shape draws an outline.
+  const outlined = useDraws().outline;
+  const weight = 'strokeWidth' in values && outlined;
+  if (!edges && !weight) return null;
   const routing = values.routing;
   const dash = values.dash;
   return (
@@ -349,7 +516,7 @@ export function LineSection(): React.JSX.Element | null {
         </div>
       ) : null}
       <div className='grid grid-cols-2 items-end gap-2'>
-        {'strokeWidth' in values ? (
+        {weight ? (
           <NumberField
             data-field='strokeWidth'
             label={words.lineWeight}

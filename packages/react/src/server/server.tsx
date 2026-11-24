@@ -13,16 +13,17 @@ import type { MarkOptions, ShowingOptions } from '@drawsmith/core/svg';
 import {
   DEFAULT_THEME,
   embeddedCss,
+  fontSetTheme,
   markScene,
   marksOf,
   scopedThemeCss,
+  shadowNames,
 } from '@drawsmith/core/svg';
 import { Diagram, type DiagramProps } from '@drawsmith/react';
 import type { CSSProperties, ReactElement } from 'react';
 import { type DiagramInput, drawDiagram } from '../diagram/draw';
 import {
   inputFingerprint,
-  keyedTheme,
   themeScope,
   viewerThemeKey,
 } from '../diagram/input-key';
@@ -32,9 +33,9 @@ import type { PreparedDiagram } from '../diagram/use-diagram-scene';
 
 /**
  * Options for drawing on a server: the drawing's (see `ShowingOptions`).
- * Give `Diagram` the same theme, font set and `stackLeaves`, which the
- * fingerprint holds, so it knows the drawing made here as its own. The
- * host's own definitions and functions (`shapes`, `layouts`, `icons`,
+ * Give `Diagram` the same theme, font set, `stackLeaves` and
+ * `defaultLayout`, which the fingerprint holds, so it knows the drawing
+ * made here as its own. The host's own definitions and functions (`shapes`, `layouts`, `icons`,
  * `nodeSize`, `transformScene`) are used here and not sent: the browser
  * shows the drawing as made here, and a host gives `Diagram` the same ones
  * for the drawings it makes later. `colors: 'system'` also prepares the
@@ -88,12 +89,16 @@ export async function prepareDiagram(
     input.doc,
     options.theme,
     options.stackLeaves,
-    fontSet
+    fontSet,
+    options.defaultLayout
   );
   // the theme drawn with: the host's, with the keys the font set gives
+  const base = options.theme ?? DEFAULT_THEME;
   const theme =
     options.theme || fontSet
-      ? keyedTheme(options.theme ?? DEFAULT_THEME, fontSet)
+      ? fontSet
+        ? fontSetTheme(fontSet, base)
+        : base
       : undefined;
   const scope = viewerThemeKey(options.theme, fontSet);
   const own =
@@ -107,7 +112,15 @@ export async function prepareDiagram(
     ...result,
     key,
     ...own,
-    colorsCss: { id, css: embeddedCss(theme ?? DEFAULT_THEME, 'system', id) },
+    colorsCss: {
+      id,
+      css: embeddedCss(
+        theme ?? DEFAULT_THEME,
+        'system',
+        id,
+        shadowNames(result.scene.items)
+      ),
+    },
   };
 }
 
@@ -156,7 +169,7 @@ export async function ServerDiagram(
   const marks = marksOf(givenMarks);
   // What the fingerprint holds and the page can take goes to the browser;
   // the host's definitions and functions stay here.
-  const { colors, theme, stackLeaves, fontSet } = options;
+  const { colors, theme, stackLeaves, fontSet, defaultLayout } = options;
   const sent: DiagramProps = {
     ...(source !== undefined ? { source } : {}),
     ...(doc !== undefined ? { doc } : {}),
@@ -168,6 +181,7 @@ export async function ServerDiagram(
     ...(colors !== undefined ? { colors } : {}),
     ...(theme !== undefined ? { theme } : {}),
     ...(stackLeaves !== undefined ? { stackLeaves } : {}),
+    ...(defaultLayout !== undefined ? { defaultLayout } : {}),
     ...(fontSet ? { fontSet: forPage(fontSet) } : {}),
     ...(marks ? { marks } : {}),
   };
@@ -193,9 +207,16 @@ function forPage(set: FontSet): FontSet {
  *  follows the reader's setting with CSS of its own), the host's marks,
  *  drawn into the picture as the theme styles them, and the root's. */
 export interface StaticDiagramProps extends PrepareDiagramOptions, MarkOptions {
+  /** Mermaid text, bare or inside a chat reply. Takes precedence over
+   *  `doc`. */
   source?: string;
+  /** A Drawsmith document, or any JSON value (or JSON text) that should be
+   *  one; it is repaired by `coerceDoc`. Used when `source` is absent. */
   doc?: unknown;
+  /** Classes for the root element. */
   className?: string;
+  /** Styles for the root element; the picture scales to its width, never
+   *  beyond its natural size. */
   style?: CSSProperties;
   /** The accessible name. Absent: the kind of diagram. */
   title?: string;
@@ -284,6 +305,7 @@ export async function StaticDiagram(
       >
         <SceneItems
           scene={markScene(p.scene, marks, options.theme ?? DEFAULT_THEME)}
+          idPrefix={id}
         />
       </svg>
       <div id={`${id}-desc`} style={HIDDEN}>

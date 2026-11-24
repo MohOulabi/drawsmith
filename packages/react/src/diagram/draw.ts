@@ -429,6 +429,7 @@ async function draw(
     icons: options.icons,
     nodeSize: options.nodeSize,
     ...(theme ? { theme } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
   });
   const previous =
     options.previous && (options.streaming || sharesMost(doc, options.previous))
@@ -438,6 +439,7 @@ async function draw(
   const laid = await e.layoutDoc(doc, measured.sizes, {
     shapes,
     ...(options.layouts ? { layouts: options.layouts } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
     ...(previous ? { previous } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }
@@ -468,6 +470,8 @@ async function draw(
   const scene = e.buildScene(doc, measured, laid.geometry, {
     shapes,
     ...(theme ? { theme } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
+
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),

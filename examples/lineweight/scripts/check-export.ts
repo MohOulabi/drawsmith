@@ -23,7 +23,12 @@
 // ranges and only for the scripts drawn), the warning at the PNG's limit
 // on the 2,000-node sample, what Mermaid lists as lost of a host's
 // shapes before the download (light, dark and Arabic) and JSON listing
-// nothing, Arabic, axe with the dialog open, a narrow
+// nothing, the rows of a host exporter's own inputs (side by side and as
+// a list, each value reaching the exporter and kept for the editor's
+// life), Mermaid's diagram type (the twelve types, starting at the one
+// the writer would choose or the document was read as, by pointer and by
+// key, the text and what is lost following it), Arabic, axe with the
+// dialog open, a narrow
 // editor and a read-only one. Pictures go to the folder given with
 // --pictures (or a temporary one).
 //
@@ -47,17 +52,22 @@ import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import { buildExample } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
 import {
+  focus,
   js,
   KEYS,
   KNOWN_IN_WEBKIT,
   press,
 } from '@drawsmith/checks/page-checks';
 import type { DiagramDoc } from '@drawsmith/core';
-import { toMermaid } from '@drawsmith/core/mermaid/write';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { MERMAID_WRITE_TYPES, toMermaid } from '@drawsmith/core/mermaid/write';
+import { renderSvg } from '@drawsmith/core/svg';
 import { DEFAULT_LABELS } from '@drawsmith/react/edit';
 import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
 import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
 import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
+import { SCENE_WORD_LOSSES } from '../../../packages/core/src/svg/scene-words.losses.ts';
+import { sceneWords } from '../../../packages/core/src/svg/test-docs.ts';
 import { editorPage, SESSION, STORE } from './editor-page.ts';
 
 const HERE = join(import.meta.dir, '..');
@@ -210,6 +220,29 @@ const HOSTED = {
     { id: 'ws', from: 'worker', to: 'store' },
   ],
 };
+/** A user journey as Mermaid reads it, which says where it came from,
+ *  with its nodes placed in a row for each section. */
+const JOURNEY: DiagramDoc = (() => {
+  const read = fromMermaid(
+    'journey\n  section Morning\n    Plan the day: 4: Me\n    Write: 5: Me\n  section Evening\n    Go home: 2: Me, Cat\n'
+  );
+  if (read.status !== 'ok') throw new Error('the journey was not read');
+  return {
+    ...read.doc,
+    nodes: read.doc.nodes.map((n, i) => ({
+      ...n,
+      x: (i % 3) * 240,
+      y: Math.floor(i / 3) * 160,
+    })),
+  };
+})();
+/** The first section and its first task. */
+const JOURNEY_PART = JOURNEY.nodes
+  .filter(n => /Morning|Plan the day/.test(n.label ?? ''))
+  .map(n => n.id);
+/** The document that uses each word a scene item carries, and its link. */
+const WORDS: DiagramDoc = sceneWords().doc;
+const WORDS_LINK = WORDS.nodes.find(n => n.id === 'linked')?.link ?? '';
 const DIALOG = '[data-dialog=export]';
 const DOWNLOAD = `${DIALOG} [data-action=export-download]`;
 
@@ -259,6 +292,38 @@ function lostList(): Promise<{
       items: [...list.querySelectorAll('li')].map(li => li.textContent.trim()),
     };
   })()`);
+}
+
+/** The text the dialog shows for a format that is not a picture. */
+function shownText(): Promise<string> {
+  return evaluate<string>(
+    `document.querySelector('${DIALOG} [data-slot=export-text]')?.value ?? ''`
+  );
+}
+
+/** The value shown in the row of an exporter's own input: the radio
+ *  chosen, or what a list says. */
+function inputValue(input: string): Promise<string | null> {
+  return evaluate<string | null>(`(() => {
+    const row = document.querySelector('${DIALOG} [data-input=${input}]');
+    if (!row) return null;
+    const on = row.querySelector('[role=radio][data-state=checked]');
+    return on ? on.dataset.choice : (row.dataset.value ?? null);
+  })()`);
+}
+
+/** Opens the list of an exporter's own input and takes `value` from it. */
+async function chooseFromList(input: string, value: string): Promise<boolean> {
+  await click(
+    await centreOf(`${DIALOG} [data-input=${input}] [data-slot=select-trigger]`)
+  );
+  await need('!!document.querySelector("[data-slot=select-content]")', 3000);
+  await settle();
+  await click(
+    await centreOf(`[data-slot=select-content] [data-choice=${value}]`)
+  );
+  await until('!document.querySelector("[data-slot=select-content]")', 3000);
+  return made();
 }
 
 async function openDialog(): Promise<boolean> {
@@ -1078,6 +1143,232 @@ try {
   );
   await closeDialog();
 
+  // An exporter's own inputs: rows after the picture's, few choices side
+  // by side and many as a list, each value given to the exporter.
+  console.log("\n-- an exporter's own inputs");
+  await loadRow('?format');
+  await openDialog();
+  await chooseFormat('host');
+  const rowOrder = await evaluate<string[]>(
+    `[...document.querySelectorAll('${DIALOG} [data-slot=export-option], ${DIALOG} [data-slot=export-input]')].map(e => e.dataset.option ?? 'input:' + e.dataset.input)`
+  );
+  const hostText = async (): Promise<{ inputs?: Record<string, unknown> }> =>
+    JSON.parse(await shownText()) as { inputs?: Record<string, unknown> };
+  const firstInputs = (await hostText()).inputs;
+  check(
+    "a host exporter's inputs are rows after the picture's, starting at the value it names and at the one it works out from the diagram",
+    rowOrder.join() === 'background,colors,scale,input:detail,input:order' &&
+      JSON.stringify(firstInputs) ===
+        JSON.stringify({ detail: 'full', order: 'name' }) &&
+      (await inputValue('detail')) === 'full' &&
+      (await inputValue('order')) === 'name',
+    `${rowOrder.join()}; ${JSON.stringify(firstInputs)}`
+  );
+  await click(
+    await centreOf(`${DIALOG} [data-input=detail] [data-choice=short]`)
+  );
+  await made();
+  const byPointer = (await hostText()).inputs;
+  await chooseFromList('order', 'kind');
+  const byList = (await hostText()).inputs;
+  await shoot('dialog-host-inputs');
+  const inputViolations = (await axeViolations(browser)).map(describeViolation);
+  check(
+    'a choice by pointer and one from the list each reach the exporter, and axe finds nothing',
+    byPointer?.detail === 'short' &&
+      byPointer?.order === 'name' &&
+      byList?.detail === 'short' &&
+      byList?.order === 'kind' &&
+      inputViolations.length === 0,
+    `${JSON.stringify(byPointer)}; ${JSON.stringify(byList)}; ${inputViolations.join('; ')}`
+  );
+  // Another exporter has none of these rows; back at this one they are as
+  // they were left, and so they are when the dialog opens again.
+  await chooseFormat('svg');
+  const svgInputs = await evaluate<number>(
+    `document.querySelectorAll('${DIALOG} [data-slot=export-input]').length`
+  );
+  await chooseFormat('host');
+  const keptInputs = (await hostText()).inputs;
+  await closeDialog();
+  await openDialog();
+  await made();
+  const reopened = (await hostText()).inputs;
+  await closeDialog();
+  check(
+    "the inputs are the exporter's alone, and what was chosen is kept for the editor's life",
+    svgInputs === 0 &&
+      JSON.stringify(keptInputs) ===
+        JSON.stringify({ detail: 'short', order: 'kind' }) &&
+      JSON.stringify(reopened) === JSON.stringify(keptInputs),
+    `${svgInputs}; ${JSON.stringify(keptInputs)}; ${JSON.stringify(reopened)}`
+  );
+
+  // Mermaid's type: every type the writer has, starting at the one it
+  // would choose, the text and what is lost following the choice.
+  console.log('\n-- the Mermaid type');
+  await loadRow('');
+  const untouched = await evaluate<string>(
+    `JSON.stringify(${STORE}.getState().doc)`
+  );
+  await openDialog();
+  await chooseFormat('mermaid');
+  const typeRow = await evaluate<{ name: string; shown: string }>(`(() => {
+    const row = document.querySelector('${DIALOG} [data-input=type]');
+    return {
+      name: row?.querySelector('span')?.textContent ?? '',
+      shown: row?.querySelector('[data-slot=select-trigger]')?.textContent ?? '',
+    };
+  })()`);
+  const flowText = await shownText();
+  check(
+    'Mermaid has a row for the diagram type, which starts at the type the writer would choose',
+    typeRow.name === EDITOR_LABELS.mermaidType &&
+      typeRow.shown === EDITOR_LABELS.mermaidTypes.flowchart &&
+      (await inputValue('type')) === 'flowchart' &&
+      flowText === toMermaid(ROW as DiagramDoc).text,
+    `${JSON.stringify(typeRow)}; ${JSON.stringify(flowText.slice(0, 60))}`
+  );
+  await click(
+    await centreOf(`${DIALOG} [data-input=type] [data-slot=select-trigger]`)
+  );
+  await need('!!document.querySelector("[data-slot=select-content]")', 3000);
+  await settle();
+  const offered = await evaluate<{ value: string; label: string }[]>(
+    `[...document.querySelectorAll('[data-slot=select-content] [role=option]')].map(o => ({ value: o.dataset.choice, label: o.textContent.trim() }))`
+  );
+  await shoot('dialog-mermaid-type-list');
+  await click(await centreOf('[data-slot=select-content] [data-choice=state]'));
+  await made();
+  const asState = toMermaid(ROW as DiagramDoc, { type: 'state' });
+  const stateText = await shownText();
+  const stateLost = await lostList();
+  await shoot('dialog-mermaid-type-state');
+  check(
+    "the list names the twelve types in the writer's order, none graded or disabled; choosing one writes that type, and the text and what is lost follow it",
+    JSON.stringify(offered) ===
+      JSON.stringify(
+        MERMAID_WRITE_TYPES.map(value => ({
+          value,
+          label: EDITOR_LABELS.mermaidTypes[value],
+        }))
+      ) &&
+      (await evaluate<number>(
+        `document.querySelectorAll('${DIALOG} [data-input=type] [aria-disabled=true], ${DIALOG} [data-input=type] [disabled]').length`
+      )) === 0 &&
+      (await inputValue('type')) === 'state' &&
+      stateText === asState.text &&
+      JSON.stringify(stateLost?.items ?? []) ===
+        JSON.stringify(asState.warnings.map(w => w.message)),
+    `${JSON.stringify(offered.map(o => o.value))}; ${JSON.stringify(stateText.slice(0, 60))}; ${JSON.stringify(stateLost)}`
+  );
+  // By key: the list opens on the type chosen, and Down then Enter takes
+  // the next.
+  await focus(
+    browser,
+    `${DIALOG} [data-input=type] [data-slot=select-trigger]`
+  );
+  await press(browser, KEYS.Enter);
+  await need('!!document.querySelector("[data-slot=select-content]")', 3000);
+  await settle();
+  await press(browser, KEYS.ArrowDown);
+  await press(browser, KEYS.Enter);
+  await until('!document.querySelector("[data-slot=select-content]")', 3000);
+  await made();
+  const byKey = await inputValue('type');
+  const keyText = await shownText();
+  const savedAt = await save();
+  const savedText = await textOf(savedAt);
+  const typeViolations = (await axeViolations(browser)).map(describeViolation);
+  await closeDialog();
+  await openDialog();
+  await made();
+  const typeKept = await inputValue('type');
+  await closeDialog();
+  check(
+    "by key the next type is chosen; the file saved is the text shown, the choice is kept for the editor's life, nothing is written to the document, and axe finds nothing",
+    byKey === 'mindmap' &&
+      keyText === toMermaid(ROW as DiagramDoc, { type: 'mindmap' }).text &&
+      savedText === keyText &&
+      typeKept === 'mindmap' &&
+      untouched ===
+        (await evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`)) &&
+      typeViolations.length === 0,
+    `${byKey}; ${typeKept}; ${typeViolations.join('; ')}`
+  );
+
+  // A document read from Mermaid starts at the type it was read as, the
+  // whole of it and a selection of it alike.
+  await page.load('');
+  await evaluate(`${STORE}.load(${js(JOURNEY)})`);
+  await need(
+    `${SESSION}.getGeometry()?.nodes.length === ${JOURNEY.nodes.length}`,
+    10_000
+  );
+  await settle();
+  await openDialog();
+  await chooseFormat('mermaid');
+  const wholeType = await inputValue('type');
+  const wholeText = await shownText();
+  await closeDialog();
+  await page.select(...JOURNEY_PART);
+  await openDialog();
+  await made();
+  const partType = await inputValue('type');
+  const partText = await shownText();
+  const partScope = await chosen('scope');
+  await closeDialog();
+  check(
+    'a user journey read from Mermaid is offered as a user journey, whole and as a selection, with the document as it was',
+    wholeType === 'journey' &&
+      wholeText === toMermaid(JOURNEY).text &&
+      wholeText.startsWith('journey\n') &&
+      partScope === 'selection' &&
+      partType === 'journey' &&
+      partText.startsWith('journey\n') &&
+      partText !== wholeText &&
+      partText.includes('Plan the day') &&
+      !partText.includes('Go home') &&
+      JSON.stringify(JOURNEY.notation) ===
+        (await evaluate<string>(
+          `JSON.stringify(${STORE}.getState().doc.notation)`
+        )),
+    `${wholeType}, ${partScope}, ${partType}; ${JSON.stringify(partText)}`
+  );
+
+  await loadRow('?lang=ar');
+  await openDialog();
+  await chooseFormat('mermaid');
+  const arType = await evaluate<{ name: string; shown: string }>(`(() => {
+    const row = document.querySelector('${DIALOG} [data-input=type]');
+    return {
+      name: row?.querySelector('span')?.textContent ?? '',
+      shown: row?.querySelector('[data-slot=select-trigger]')?.textContent ?? '',
+    };
+  })()`);
+  await click(
+    await centreOf(`${DIALOG} [data-input=type] [data-slot=select-trigger]`)
+  );
+  await need('!!document.querySelector("[data-slot=select-content]")', 3000);
+  await settle();
+  const arOffered = await evaluate<string[]>(
+    `[...document.querySelectorAll('[data-slot=select-content] [role=option]')].map(o => o.textContent.trim())`
+  );
+  await shoot('dialog-mermaid-type-list-ar');
+  await press(browser, KEYS.Escape);
+  await until('!document.querySelector("[data-slot=select-content]")', 3000);
+  await closeDialog();
+  check(
+    "in Arabic the row and every type are in the Arabic dictionary's words",
+    arType.name === EDITOR_LABELS_AR.mermaidType &&
+      arType.shown === EDITOR_LABELS_AR.mermaidTypes.flowchart &&
+      JSON.stringify(arOffered) ===
+        JSON.stringify(
+          MERMAID_WRITE_TYPES.map(t => EDITOR_LABELS_AR.mermaidTypes[t])
+        ),
+    `${JSON.stringify(arType)}; ${arOffered.join(', ')}`
+  );
+
   // Arabic, right to left, with the arrows mirrored.
   console.log('\n-- Arabic');
   await loadRow('?lang=ar');
@@ -1134,6 +1425,186 @@ try {
     scale: 1,
     mobile: false,
   });
+  // The document that uses each word a scene item carries: a link,
+  // opacity on a node, a line and a frame, and a shadow on three nodes and
+  // a frame. The canvas draws the link's
+  // node with nothing to follow, the SVG the dialog saves is `renderSvg`
+  // of the session's scene byte for byte, and the PNG, which cannot hold a
+  // link, is that picture.
+  console.log('\n-- a link and opacity');
+  await page.load('');
+  await evaluate(`${STORE}.load(${js(WORDS)})`);
+  await need(`${SESSION}.getGeometry()?.nodes.length === 11`, 10_000);
+  await evaluate(`${STORE}.select([])`);
+  await settle();
+  const drawnWords = await evaluate<{
+    links: number;
+    href: string | null;
+    style: string | null;
+    faded: string[];
+    cast: string[];
+    unresolved: string[];
+  }>(`(() => {
+    const root = document.querySelector('.drawsmith-canvas');
+    const over = root.querySelector('[data-drawsmith-kind=node][data-drawsmith-id=over]');
+    const scene = ${SESSION}.getScene();
+    return {
+      links: root.querySelectorAll('svg a').length,
+      href: scene.items.find(i => i.part === 'node' && i.id === 'linked')?.href ?? null,
+      style: over ? getComputedStyle(over).opacity : null,
+      faded: [...root.querySelectorAll('[data-drawsmith-kind][opacity]')].map(g => g.getAttribute('class') + ' ' + g.dataset.drawsmithId + ' ' + g.getAttribute('opacity')),
+      cast: [...root.querySelectorAll('[data-drawsmith-kind][data-drawsmith-shadow]')].map(g => g.getAttribute('class') + ' ' + g.dataset.drawsmithId + ' ' + g.dataset.drawsmithShadow + (g.hasAttribute('filter') && getComputedStyle(g).filter !== 'none' ? ' drawn' : ' not drawn')),
+      unresolved: [...root.querySelectorAll('[filter]')].filter(g => { const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter'))?.[1]; const f = id && document.getElementById(id); return !f || f.localName !== 'filter' || f.closest('svg') !== g.closest('svg') || f.firstElementChild?.localName !== 'feDropShadow'; }).map(g => g.dataset.drawsmithId),
+    };
+  })()`);
+  await shoot('words-canvas');
+  check(
+    `the canvas draws a linked node with nothing to follow, as ${js(SCENE_WORD_LOSSES.canvas.loses)} says`,
+    drawnWords.links === 0 && drawnWords.href === WORDS_LINK,
+    `${drawnWords.links} links drawn, the scene's is ${drawnWords.href}`
+  );
+  check(
+    'the canvas draws a faded frame, line and node at their opacity',
+    drawnWords.style === '0.4' &&
+      js(drawnWords.faded) ===
+        js([
+          'drawsmith-frame faded 0.5',
+          'drawsmith-edge half 0.5',
+          'drawsmith-node over 0.4',
+          'drawsmith-node low-faded 0.5',
+        ]),
+    `${drawnWords.style}; ${drawnWords.faded.join(', ')}`
+  );
+  check(
+    'the canvas draws a shadow under the frame and the three nodes that name one, each by a filter in its own svg',
+    js(drawnWords.cast) ===
+      js([
+        'drawsmith-frame cast high drawn',
+        'drawsmith-node low-faded low drawn',
+        'drawsmith-node small high drawn',
+        'drawsmith-node glyph low drawn',
+      ]) && drawnWords.unresolved.length === 0,
+    `${drawnWords.cast.join(', ')}; unresolved: ${drawnWords.unresolved.join(', ')}`
+  );
+  const wordsScene = await evaluate<string>(
+    `JSON.stringify(${SESSION}.getMarkedScene())`
+  );
+  const wordsTheme = await evaluate<string>(`JSON.stringify(${SESSION}.theme)`);
+  await openDialog();
+  await chooseFormat('svg');
+  const wordsSvgAt = await save();
+  const wordsSvg = await textOf(wordsSvgAt);
+  const wantSvg = `${renderSvg(JSON.parse(wordsScene), {
+    colors: 'light',
+    background: true,
+    theme: JSON.parse(wordsTheme),
+  })}\n`;
+  const wordsOf = (svg: string): string[] =>
+    svg.match(/<a href="[^"]*">| opacity="[^"]*"/g) ?? [];
+  check(
+    'the SVG the dialog saves is renderSvg of the scene, byte for byte',
+    wordsSvg === wantSvg,
+    wordsSvg === wantSvg
+      ? ''
+      : `${wordsSvg.length} characters against ${wantSvg.length}`
+  );
+  check(
+    'that SVG keeps the link round its node and every opacity',
+    js(wordsOf(wordsSvg)) ===
+      js([
+        ' opacity="0.5"',
+        ' opacity="0.5"',
+        ' opacity="0.5"',
+        ' opacity="0.5"',
+        `<a href="${WORDS_LINK.replace('&', '&amp;')}">`,
+        ' opacity="0.4"',
+        ' opacity="0.5"',
+      ]),
+    wordsOf(wordsSvg).join(' ')
+  );
+  const filtersOf = (svg: string): { defined: string[]; used: string[] } => ({
+    defined: [...svg.matchAll(/<filter id="([^"]+)"/g)].map(m => m[1] ?? ''),
+    used: [...svg.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(m => m[1] ?? ''),
+  });
+  const savedFilters = filtersOf(wordsSvg);
+  check(
+    'that SVG keeps every shadow: four references, each to a filter it holds',
+    savedFilters.used.length === 4 &&
+      savedFilters.used.every(id => savedFilters.defined.includes(id)),
+    `${savedFilters.used.length} references, ${savedFilters.defined.length} filters`
+  );
+  await shoot('words-dialog-svg');
+  await chooseFormat('png');
+  await until(`!document.querySelector(${js(DOWNLOAD)})?.disabled`, 30_000);
+  const wordsPngAt = await save();
+  await shoot('words-dialog-png');
+  // The PNG against that SVG drawn at twice its size, at points clear of
+  // any text: where the faded node lies over the other, on each alone, in
+  // the faded frame and on the ground.
+  const wordsPixels = await evaluate<{
+    w: number;
+    h: number;
+    sw: number;
+    sh: number;
+    points: Record<string, [number[], number[]]>;
+  }>(`(async () => {
+    const png = await window.__pixels(window.__saved[${wordsPngAt}].blob);
+    const svg = await window.__pixels(window.__saved[${wordsSvgAt}].blob, 2);
+    const text = await window.__saved[${wordsSvgAt}].blob.text();
+    const vb = /viewBox="([^"]+)"/.exec(text)[1].split(/[\\s,]+/).map(Number);
+    const g = ${SESSION}.getGeometry();
+    const box = id => g.nodes.find(n => n.id === id);
+    const over = box('over'), under = box('under'), small = box('small');
+    const frame = g.groups.find(f => f.id === 'faded');
+    const x0 = Math.max(over.x, under.x), x1 = Math.min(over.x + over.w, under.x + under.w);
+    const y0 = Math.max(over.y, under.y), y1 = Math.min(over.y + over.h, under.y + under.h);
+    const at = (x, y) => {
+      const px = Math.round((x - vb[0]) * 2), py = Math.round((y - vb[1]) * 2);
+      const read = p => [...p.data.slice((py * p.width + px) * 4, (py * p.width + px) * 4 + 4)];
+      return [read(png), read(svg)];
+    };
+    return {
+      w: png.width, h: png.height, sw: svg.width, sh: svg.height,
+      points: {
+        both: at(x0 + (x1 - x0) * 0.8, y0 + (y1 - y0) * 0.6),
+        over: at(over.x + over.w * 0.9, over.y + over.h * 0.85),
+        under: at(under.x + under.w * 0.1, under.y + under.h * 0.2),
+        frame: at(frame.x + 8, frame.y + frame.h - 8),
+        shadow: at(small.x + small.w / 2, small.y + small.h + 2),
+        ground: at(vb[0] + 3, vb[1] + 3),
+      },
+    };
+  })()`);
+  const apart = (a: number[], b: number[]): number =>
+    Math.max(...a.slice(0, 3).map((v, i) => Math.abs(v - (b[i] ?? 0))));
+  const pngAt = (name: string): number[] => wordsPixels.points[name]?.[0] ?? [];
+  const off = Object.entries(wordsPixels.points).filter(
+    ([, [png, svg]]) => apart(png, svg) > 6
+  );
+  check(
+    'the PNG the dialog saves is that picture: the same size at 2x and the same colour at each point read',
+    wordsPixels.w === wordsPixels.sw &&
+      wordsPixels.h === wordsPixels.sh &&
+      off.length === 0,
+    `${wordsPixels.w} by ${wordsPixels.h} against ${wordsPixels.sw} by ${wordsPixels.sh}; ${off.map(([name, [png, svg]]) => `${name}: ${png.join(' ')} against ${svg.join(' ')}`).join('; ')}`
+  );
+  check(
+    'in the PNG the faded node shows the node under it, and the faded frame the ground',
+    apart(pngAt('both'), pngAt('over')) > 10 &&
+      apart(pngAt('both'), pngAt('under')) > 10 &&
+      apart(pngAt('over'), pngAt('ground')) > 2 &&
+      apart(pngAt('frame'), pngAt('ground')) > 10,
+    Object.entries(wordsPixels.points)
+      .map(([name, [png]]) => `${name} ${png.join(' ')}`)
+      .join('; ')
+  );
+  check(
+    'in the PNG the small node casts its shadow on the ground under it',
+    (pngAt('ground')[0] ?? 0) - (pngAt('shadow')[0] ?? 0) >= 12,
+    `shadow ${pngAt('shadow').join(' ')}, ground ${pngAt('ground').join(' ')}`
+  );
+  await closeDialog();
+
   await page.load('?readonly');
   const before = await evaluate<string>(
     `JSON.stringify(${STORE}.getState().doc)`

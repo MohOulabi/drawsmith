@@ -1,0 +1,32 @@
+---
+title: Keys, words and the clipboard
+description: Give a session with no framework key bindings of your own, your own language, and a say in what copy, cut and paste did, with createKeymap, mergeLabels and onClipboard.
+packages: ['@drawsmith/dom']
+runs: In the browser
+---
+
+The keyboard map and the words of a session are data you pass to `createEditor`. Leave them out and the session uses the default bindings for the reader's platform and the English words.
+
+<Source file='site/examples/dom-keys.ts' />
+
+## Keys
+
+A binding is an object with `keys` and what they do: a `command` of the document with its `args`, or an `action` of the session or of your page. `DEFAULT_BINDINGS` is the list the session starts with, and `createKeymap` turns a list into the function the session asks about each key. A later binding for the same keys wins, so your own go after the defaults.
+
+- `addBinding`, `rebind`, `removeBinding` and `unbindKeys` make a changed list from a list.
+- `findConflicts` names the bindings that share keys.
+- `formatKeys` writes keys as the reader's platform shows them, for a menu or a tooltip, and `ariaKeys` writes them for `aria-keyshortcuts`.
+
+Every default binding is listed on [Keys](/docs/packages/react-edit/keys). The list is the same in React and without it.
+
+## Words
+
+Every string the session says is in one dictionary, `Labels`: the names of commands and tools, what it tells a screen reader, the hints near the pointer. `DEFAULT_LABELS` is the English one. `mergeLabels` puts the words you give over it and leaves the rest English, and `session.setLabels` changes the words of a running session.
+
+Every key of the dictionary is listed on [Labels](/docs/packages/react-edit/labels-reference).
+
+## The clipboard
+
+Copy, cut and paste work on the element unless `createEditor` is given `clipboard: false`. A paste takes what Drawsmith copied, a document as JSON, Mermaid text or a draw.io diagram. `onClipboard` is told what each one did: the operation, whether it worked, and how many elements it took.
+
+For a clipboard or an importer of your own, `attachClipboard` is the built-in one as a function, and `addBeside` and `replaceDoc` put a document beside what is drawn or in its place.

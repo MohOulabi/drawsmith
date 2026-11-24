@@ -1,4 +1,10 @@
-import type { DiagramNode } from '../model/types';
+import { DOC_ICON_PREFIX } from '../model/constants';
+import type {
+  DiagramDoc,
+  DiagramNode,
+  DocIcon,
+  IconPath,
+} from '../model/types';
 import { isHexColor } from '../theme/color';
 import { type PathCommand, readPath } from './glyph-path';
 
@@ -20,24 +26,7 @@ import { type PathCommand, readPath } from './glyph-path';
  * the engine, so nothing a set holds reaches the SVG as it was given.
  */
 
-/** One path of a glyph. */
-export interface IconPath {
-  /** SVG path data, in the glyph's view box. */
-  d: string;
-  /** `fill` fills the path; `stroke` draws its outline, with round caps and
-   *  joins, and no fill. */
-  paint: 'fill' | 'stroke';
-  /** For `stroke`: the line width in view box units. Absent: a twelfth of
-   *  the view box's larger side (2 in a 24 box). */
-  strokeWidth?: number;
-  /** For `fill`: `evenodd` when holes are made by direction-free overlap.
-   *  Absent: SVG's default, `nonzero`. */
-  fillRule?: 'evenodd';
-  /** A colour the path keeps whatever the node's colour, as `#rgb` or
-   *  `#rrggbb`, for sets whose terms forbid recolouring. Absent: the node's
-   *  icon colour. Anything that is not a hex colour is ignored. */
-  color?: string;
-}
+export type { IconPath };
 
 /** A glyph: paths in a view box, drawn scaled to a square. */
 export interface IconGlyph {
@@ -80,6 +69,57 @@ export function combineIcons(sets: readonly IconSet[]): IconSet {
     get: name => find(name)?.get(name),
     sets,
   };
+}
+
+const DOC_SETS = new WeakMap<readonly DocIcon[], IconSet>();
+
+/**
+ * The icons `doc` carries (`DiagramDoc.icons`) as a set, each named
+ * `doc:<id>`, or undefined when it carries none. An icon is drawn in the
+ * node's icon colour unless it says `colors: 'keep'`. The set is made once
+ * for each list, so the same document gives the same set.
+ */
+export function docIconSet(
+  doc: Pick<DiagramDoc, 'icons'>
+): IconSet | undefined {
+  const list = doc.icons;
+  if (!Array.isArray(list) || list.length === 0) return undefined;
+  let set = DOC_SETS.get(list);
+  if (set) return set;
+  const glyphs = new Map<string, IconGlyph>();
+  for (const icon of list) {
+    const name = DOC_ICON_PREFIX + icon.id;
+    if (glyphs.has(name)) continue;
+    glyphs.set(
+      name,
+      icon.colors === 'keep'
+        ? icon
+        : {
+            viewBox: icon.viewBox,
+            paths: icon.paths.map(({ color: _, ...path }) => path),
+          }
+    );
+  }
+  const names = [...glyphs.keys()];
+  set = {
+    has: name => glyphs.has(name),
+    get: name => glyphs.get(name),
+    names: () => names,
+  };
+  DOC_SETS.set(list, set);
+  return set;
+}
+
+/** The icons `doc` is drawn with: those it carries, then the host's
+ *  `icons`. What every drawing of a document measures with.
+ *  @internal */
+export function iconsFor(
+  doc: DiagramDoc,
+  icons: IconSet | undefined
+): IconSet | undefined {
+  const own = docIconSet(doc);
+  if (!own) return icons;
+  return icons ? combineIcons([own, icons]) : own;
 }
 
 /** Most paths one glyph may have. */

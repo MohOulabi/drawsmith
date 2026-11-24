@@ -246,7 +246,7 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
 }
 
 function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
-  if (!editingOf(ctx.doc).byPosition) return NOTHING;
+  if (!editingOf(ctx.doc, ctx).byPosition) return NOTHING;
   const scene = sceneOf(ctx, args, reach);
   if (scene.free < (reach ? 2 : 1)) return NOTHING;
   const grid = editorGrid(ctx.doc);
@@ -288,7 +288,7 @@ export function canTidy(
   whole: boolean,
   ids?: readonly Id[]
 ): boolean {
-  if (!editingOf(ctx.doc).byPosition || !allows(ctx, 'move')) return false;
+  if (!editingOf(ctx.doc, ctx).byPosition || !allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
   let free = 0;
   const backdrops = backdropIds(ctx.doc);

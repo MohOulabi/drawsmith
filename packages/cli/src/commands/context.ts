@@ -17,7 +17,9 @@ export interface Context {
 /**
  * What a host calling `run` from code may give beyond the command line:
  * the drawing's options (see `DrawingOptions`), which `render` and
- * `layout` draw and lay out with (a `--theme` file wins over `theme`),
+ * `layout` draw and lay out with (a `--theme` file wins over `theme`,
+ * and `icons` replaces the built-in icons, which are drawn with when none
+ * are given),
  * and whose `shapes` give `convert --to mermaid` each host shape's
  * stand-in,
  * the marks `render` draws (see `MarkOptions`; a `--marks` file wins over

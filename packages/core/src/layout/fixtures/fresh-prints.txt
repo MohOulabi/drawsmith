@@ -2,7 +2,8 @@ mermaid/architecture/aws-serverless.mmd 97d13e981a8a1ef8
 mermaid/c4/bank-deployment.mmd d249be5997255863
 mermaid/c4/library-context.mmd 0c0e76d4a76b18e5
 mermaid/c4/login-dynamic.mmd a70566000aa68aa9
-mermaid/c4/shop-containers.mmd 3505bb682d4c717b
+mermaid/c4/shop-containers.mmd 36b2b2f3970c7d03
+mermaid/c4/ticket-components.mmd 2136896386f52b69
 mermaid/class/ecommerce-domain.mmd 1e8377dcc57adfe8
 mermaid/class/generics-lollipop-self.mmd 338827981eea076e
 mermaid/class/library-lending.mmd 92292eaeac4da074
@@ -35,7 +36,7 @@ mermaid/journey/working-day.mmd 486bc28faaf9c97b
 mermaid/kanban/every-construct.mmd 0a31d6b43dc0ee2d
 mermaid/kanban/messy-reply-with-prose.mmd b864cdf972f9c7b5
 mermaid/kanban/sprint-board.mmd bb59ba32b477cd3a
-mermaid/kanban/support-tickets.mmd eec37632eb6bd955
+mermaid/kanban/support-tickets.mmd e18767daf0752d8c
 mermaid/messy/class-unclosed-brace.mmd ca0261667bc06293
 mermaid/messy/er-lines-under-flowchart.mmd empty
 mermaid/messy/mixed-case-keywords.mmd 7216abd26a6ef09b

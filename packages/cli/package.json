@@ -59,7 +59,8 @@
     "check:package": "publint && attw --pack . --profile node16"
   },
   "dependencies": {
-    "@drawsmith/core": "workspace:*"
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/icons": "workspace:*"
   },
   "peerDependencies": {
     "@drawsmith/export": "workspace:*",

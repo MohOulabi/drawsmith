@@ -22,7 +22,13 @@ export type ShapeBox = Rect;
  */
 export type ShapePaint = 'body' | 'line' | 'ink' | 'solid' | 'none';
 
-/** A static piece of drawing that belongs to the shape, in the node's own coordinates. */
+/**
+ * A static piece of drawing that belongs to the shape, in the node's own
+ * coordinates. Each kind takes `opacity`, how opaque the part is drawn,
+ * from 0 to 1: a tinted band, a faint rule. It is the part's own, on top of
+ * the node's `style.opacity`, which fades the whole node. Absent, or not a
+ * number from 0 to 1: 1.
+ */
 export type ShapePart =
   | {
       type: 'path';
@@ -30,6 +36,8 @@ export type ShapePart =
       d: string;
       /** Absent: `line`. */
       paint?: ShapePaint;
+      /** How opaque the part is drawn, from 0 to 1. Absent: 1. */
+      opacity?: number;
     }
   | {
       type: 'line';
@@ -37,6 +45,8 @@ export type ShapePart =
       y1: number;
       x2: number;
       y2: number;
+      /** How opaque the part is drawn, from 0 to 1. Absent: 1. */
+      opacity?: number;
     }
   | {
       type: 'text';
@@ -48,6 +58,8 @@ export type ShapePart =
       size?: number;
       /** Absent: `middle`. */
       anchor?: 'start' | 'middle' | 'end';
+      /** How opaque the part is drawn, from 0 to 1. Absent: 1. */
+      opacity?: number;
     };
 
 /**
@@ -122,6 +134,11 @@ export interface ShapeDefinition {
    *  a corner a radius rounds, so a corner field means something. Absent:
    *  false. */
   radius?: boolean;
+  /** False when a node of this shape draws no icon with its label, so its
+   *  `icon` is not read and an icon field means nothing: words alone, a
+   *  figure with its label under it. Absent: true, the icon and the label
+   *  are drawn as one block inside the shape. */
+  icon?: boolean;
   /** The category a palette lists it under. The built-ins are in
    *  `basic`, `flowchart`, `state`, `uml` or `general`; a host shape may
    *  name one of those or a category of its own. Absent: a host's own

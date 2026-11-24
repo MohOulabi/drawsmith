@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "@fontsource-variable/fustat": "^5.3.0",
     "@fontsource/cascadia-mono": "^5.3.0",

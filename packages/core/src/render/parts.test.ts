@@ -60,12 +60,15 @@ describe("a host's shape and layout", () => {
     expect(writePrepared(p, { colors: 'page' })).toContain('L120,30');
   });
 
-  it('are not there without the lists: rect, and layered with a note', async () => {
+  it('are not there without the lists: rect and layered, each with a note', async () => {
     const r = await renderDiagram(DOC);
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
     expect(r.svg).not.toContain('custom:hex');
-    expect(r.warnings.map(w => w.code)).toEqual(['custom-layout-missing']);
+    expect(r.warnings.map(w => w.code)).toEqual([
+      'shape-not-drawn',
+      'custom-layout-missing',
+    ]);
   });
 
   it('fail the drawing, naming each problem, when a list cannot be used', async () => {

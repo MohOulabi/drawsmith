@@ -1,0 +1,21 @@
+---
+title: Your own SVG files
+description: Icons of your own from their SVG text, each under a name you choose with a prefix for the set, reduced to path data before anything is drawn.
+packages: ['@drawsmith/icons']
+runs: Everywhere the engine draws
+---
+
+<Source file='packages/icons/README.md' from="import { svgIconSet } from '@drawsmith/icons/svg';" to="const acme = svgIconSet" lang='ts' />
+
+- Each value is a whole `<svg>` file as text. A bundler's raw import, a file read on a server and a string in your code all work.
+- A node names an icon as `prefix:name`, here `acme:gateway`. The prefix is lower-case letters, digits and dashes.
+- `label` is what the editor's icon picker shows for the set, and the picker offers the names in the order you gave them ([Icons in the editor](/docs/packages/editor/icons)).
+- Icons are drawn in the node's icon colour. Pass `glyphColors: 'keep'` to keep the colours the files give.
+- Every icon is reduced to path data before it is drawn. Scripts, links, images and text are refused, and `set.explain(name)` says why an icon is not drawn.
+- To use the set beside the built-in icons, join them with `combineIcons` ([Sets from Iconify](/docs/packages/icons/iconify) shows how).
+
+## Icons that are React components
+
+A component cannot be passed in, because the engine draws path data and never runs a component. Turn it into SVG text once and pass that:
+
+<Source file='packages/icons/README.md' from="import { renderToStaticMarkup } from 'react-dom/server';" to="{ prefix: 'acme' }" lang='tsx' />

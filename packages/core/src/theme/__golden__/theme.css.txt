@@ -53,6 +53,8 @@
   --drawsmith-sky-faint: #f8f9fa;
   --drawsmith-sky-ink: #3f6e94;
   --drawsmith-sky-on: #ece8e8;
+  --drawsmith-shadow-low: #19151438;
+  --drawsmith-shadow-high: #1915142e;
   --drawsmith-selection: #c8361b;
   --drawsmith-guide: #c8361b;
 }
@@ -104,6 +106,8 @@
   --drawsmith-sky-faint: #201c1c;
   --drawsmith-sky-ink: #86b0d5;
   --drawsmith-sky-on: #191514;
+  --drawsmith-shadow-low: #000000;
+  --drawsmith-shadow-high: #000000;
   --drawsmith-selection: #ff6a4d;
   --drawsmith-guide: #ff6a4d;
 }

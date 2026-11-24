@@ -1,10 +1,18 @@
 import type { DiagramDoc, Id } from '../../model/types';
 
 /** A note from sizing: a font no face measured, a weight or style a
- *  family has no face for, or a field read but not drawn. Layout's notes
- *  have the same shape. */
+ *  family has no face for, an icon no set draws, a host's shape with no
+ *  definition, a shadow the theme does not draw, or a field read but not
+ *  drawn. Layout's notes have the same
+ *  shape. */
 export interface MeasureNote {
-  code: 'font-not-measured' | 'font-face-missing' | 'not-drawn';
+  code:
+    | 'font-not-measured'
+    | 'font-face-missing'
+    | 'icon-not-drawn'
+    | 'shape-not-drawn'
+    | 'shadow-not-drawn'
+    | 'not-drawn';
   message: string;
   id?: Id;
 }

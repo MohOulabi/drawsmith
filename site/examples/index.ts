@@ -1,8 +1,10 @@
 import type { ComponentType } from 'react';
 import { DescribeDoc } from './describe-doc';
 import { DrawioFile } from './drawio-file';
+import { KeptLooks } from './kept-looks';
 import { MermaidRoundTrip } from './mermaid-round-trip';
 import { ModelOutput } from './model-output';
+import { PreparedExample } from './prepared-diagram';
 import { ServerDrawn } from './server-diagram';
 import { NoScript } from './static-diagram';
 
@@ -21,6 +23,10 @@ export interface ExampleEntry {
   doc?: string;
   /** Where its code runs, for the head of the example. */
   runs: string;
+  /** What to try and what the reader will see, shown above the result. */
+  try?: string;
+  /** Heavy to load or to run: it waits until the reader asks for it. */
+  heavy?: boolean;
 }
 
 /** Every live example, by the name an MDX page gives `<Example>`. */
@@ -31,6 +37,112 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: ['first-diagram.tsx'],
     runs: 'in the browser',
   },
+  'diagram-clicks': {
+    title: 'Clicks on nodes and lines',
+    live: true,
+    files: ['diagram-clicks.tsx'],
+    runs: 'in the browser',
+    try: 'Click a step, then a line. Or press Tab to reach the diagram, Down to walk the steps and Enter on one.',
+  },
+  'diagram-handle': {
+    title: 'Buttons of your own',
+    live: true,
+    files: ['diagram-handle.tsx'],
+    runs: 'in the browser',
+    try: 'Zoom in twice, then Fit. Focus the check moves keyboard focus to that node, ready for the arrow keys.',
+  },
+  'diagram-states': {
+    title: 'Every state in your own words',
+    live: true,
+    files: ['diagram-states.tsx'],
+    runs: 'in the browser',
+    try: 'Choose gantt for a type that is not drawn yet, prose for text with no diagram, and empty for nothing at all.',
+  },
+  'diagram-colors': {
+    title: 'Where light and dark come from',
+    live: true,
+    files: ['diagram-colors.tsx'],
+    runs: 'in the browser',
+    try: 'Switch this site between light and dark with the button at the top: with page the diagram follows, with light or dark it does not, and system follows your computer.',
+  },
+  'marks-basic': {
+    title: 'Words on drawn elements',
+    live: true,
+    files: ['marks-basic.tsx'],
+    runs: 'in the browser',
+    try: 'Press Test fails: the step turns red at once, and nothing else on the page is drawn again.',
+  },
+  'marks-content': {
+    title: 'A mark read by content of your own',
+    live: true,
+    files: ['marks-content.tsx'],
+    runs: 'in the browser',
+    try: 'Press Finish the next step: each card reads its own mark as state.mark.',
+  },
+  'content-first': {
+    title: 'Every node a card',
+    live: true,
+    files: ['content-first.tsx'],
+    runs: 'in the browser',
+    try: 'Each step is drawn by one function: the same card, sized by nodeSize before layout. Every node here is a box, which a card fills exactly.',
+  },
+  'content-box': {
+    title: 'The box content is laid out in',
+    live: true,
+    files: ['content-box.tsx'],
+    runs: 'in the browser',
+    try: 'The dashed line is each node’s box. On the diamond, the ellipse and the cylinder its corners lie outside the shape, and the centred label stays inside.',
+  },
+  'content-kinds': {
+    title: 'Each kind of node drawn its own way',
+    live: true,
+    files: ['content-kinds.tsx'],
+    runs: 'in the browser',
+    try: 'An avatar for the person, cards for the services, a queue with its count, and the check and the store left to the engine. Click and drag to pan: the content moves with the drawing.',
+  },
+  'content-states': {
+    title: 'Selected, pointed at, light and dark',
+    live: true,
+    files: ['content-states.tsx'],
+    runs: 'in the browser',
+    try: 'Point at a card, then click it: the renderer is told hovered and selected. Press Dark: it is told the colours changed.',
+  },
+  'content-control': {
+    title: 'A button inside a node',
+    live: true,
+    files: ['content-control.tsx'],
+    runs: 'in the browser',
+    try: 'Press Approve: the count goes up and the view does not pan, because the button takes its own clicks.',
+  },
+  'content-labels': {
+    title: 'Labels and a frame title of your own',
+    live: true,
+    files: ['content-labels.tsx'],
+    runs: 'in the browser',
+    try: 'The middle labels are chips with a figure from the edge’s meta, the end labels are counts, and the frame’s title carries its region.',
+  },
+  'stream-replay': {
+    title: 'A recorded reply, played back',
+    live: true,
+    files: ['stream-replay.tsx'],
+    runs: 'in the browser, with no model and no key',
+    try: 'Press Play again and watch nodes arrive beside what they connect to. Choose Slow to see the held back line, or Keep what grew to see the end without the fresh layout.',
+  },
+  'large-diagram': {
+    title: 'Two thousand services',
+    live: true,
+    files: ['large-diagram.tsx'],
+    runs: 'in the browser',
+    heavy: true,
+    try: 'Press the three buttons, or zoom with a pinch or Ctrl and the wheel. Near, only the nodes round the view are in the page. Further out the text goes, and from far away the boxes merge into a few paths.',
+  },
+  'own-view': {
+    title: 'A view of your own',
+    live: true,
+    files: ['own-view.tsx'],
+    runs: 'in the browser',
+    try: 'Click a step: the handler round the svg finds which one by its data-drawsmith-id.',
+  },
   'arriving-text': {
     title: 'A reply as it arrives',
     live: true,
@@ -38,6 +150,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     runs: 'in the browser',
   },
   'themed-diagram': {
+    try: 'The diagram takes its colours from variables set on the element round it, in light and dark alike.',
     title: 'A look from CSS variables',
     live: true,
     files: ['themed-diagram.tsx'],
@@ -56,10 +169,23 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: ['server-diagram.tsx'],
     runs: 'when the page is built',
   },
+  'prepared-diagram': {
+    title: 'Prepared on the server, clickable in the browser',
+    component: PreparedExample,
+    files: ['prepared-diagram.tsx'],
+    runs: 'when the page is built, then in the browser',
+    try: 'The picture was in the HTML before any script ran. Click a step: the handler is the client component’s.',
+  },
   'static-diagram': {
     title: 'Markup with no script',
     component: NoScript,
     files: ['static-diagram.tsx'],
+    runs: 'when the page is built',
+  },
+  'kept-looks': {
+    title: 'A card of your own, in a picture',
+    component: KeptLooks,
+    files: ['kept-looks.tsx'],
     runs: 'when the page is built',
   },
   'own-controls': {
@@ -76,6 +202,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     runs: 'in the browser',
   },
   'walk-the-drawing': {
+    try: 'Press Run it: each step is marked running, then done, and the lines it takes are marked flowing.',
     title: 'A drawing walked step by step',
     live: true,
     files: ['walk-the-drawing.tsx'],
@@ -88,6 +215,14 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: ['whole-editor.tsx'],
     doc: 'checkout.drawsmith.json',
     runs: 'in the browser',
+  },
+  'editor-icons': {
+    title: 'The editor with icons of your own',
+    live: true,
+    files: ['editor-icons.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+    try: 'Select a node and open Icon in the inspector. Choose Acme for the two icons this page gives, or Custom to paste SVG code of your own. Then change its size, colour and place under the field. In the tool rail, the item after the note shape is the icon node: press it, then press the canvas.',
   },
   'selection-note': {
     title: 'A note above the selection',
@@ -109,6 +244,14 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: ['connected-copy.tsx'],
     doc: 'checkout.drawsmith.json',
     runs: 'in the browser',
+  },
+  'dom-editor': {
+    title: 'An editor with no framework',
+    live: true,
+    files: ['dom-editor.ts', 'dom-editor-page.tsx'],
+    doc: 'checkout.drawsmith.json',
+    runs: 'in the browser',
+    try: 'Click a step, drag it, then press Delete and Ctrl or Cmd with Z. Drag on the empty canvas to select several.',
   },
   'port-click-picker': {
     title: 'A picker on a connection point',
@@ -177,6 +320,41 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     files: ['layout-switch.tsx'],
     runs: 'in the browser',
+  },
+  'own-layout': {
+    title: 'A grid layout of your own',
+    live: true,
+    files: ['own-layout.tsx', 'grid-layout.ts'],
+    runs: 'in the browser',
+    try: 'Press Add a step: the steps drawn stay in their cells and the new one takes the next. Remove the second step, and its cell stays empty until Start again.',
+  },
+  'dagre-layout': {
+    title: 'A layered layout by dagre',
+    live: true,
+    files: ['dagre-example.tsx', 'dagre-layout.ts'],
+    runs: 'in the browser',
+    try: 'Press Add a service: dagre lays everything out again and the drawing stays where it was. Press Editor, drag a service away, then press Auto layout to have dagre put it back.',
+  },
+  'tidy-tree-layout': {
+    title: 'A tree by d3-hierarchy',
+    live: true,
+    files: ['tidy-tree-example.tsx', 'tidy-tree-layout.ts'],
+    runs: 'in the browser',
+    try: 'Press A line across: the document is no longer a tree, the router draws that line and the layout says so below. Press Editor, select a person and press Delete, and the tree closes up.',
+  },
+  'elk-layout': {
+    title: 'ELK with options of your own',
+    live: true,
+    files: ['elk-example.tsx', 'elk-layout.ts'],
+    runs: 'in the browser',
+    try: 'Press radial and mrtree to lay the same network out with another ELK algorithm. Press Editor, drag a machine, then press Auto layout.',
+  },
+  'force-layout': {
+    title: 'A force layout by d3-force',
+    live: true,
+    files: ['force-example.tsx', 'force-layout.ts'],
+    runs: 'in the browser',
+    try: 'Press Add a person a few times: the people drawn before move a little and the new one finds room. Press Start again, and the first five settle afresh.',
   },
   lines: {
     title: 'Lines of every kind',
@@ -268,6 +446,27 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     files: ['icon-nodes.tsx'],
     runs: 'in the browser',
+  },
+  'icon-places': {
+    title: 'Where an icon stands',
+    live: true,
+    files: ['icon-places.tsx'],
+    runs: 'in the browser',
+    try: 'Compare the top row, where only the place of the icon changes, with the tall nodes under it, where alignment moves the icon and the label together.',
+  },
+  'icon-styles': {
+    title: 'An icon sized and coloured',
+    live: true,
+    files: ['icon-styles.tsx'],
+    runs: 'in the browser',
+    try: 'The last node is a text element. It names the same icon as the others and draws none.',
+  },
+  'icon-in-document': {
+    title: 'Icons the document carries',
+    live: true,
+    files: ['icon-in-document.tsx'],
+    runs: 'in the browser',
+    try: 'No icon set is given here. Both marks come from the document, one in its own colours and one in the node colour.',
   },
   'kind-flowchart': {
     title: 'A flowchart from Mermaid, to edit',

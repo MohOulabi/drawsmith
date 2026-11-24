@@ -1,5 +1,7 @@
 'use client';
 
+import type { IconSet } from '@drawsmith/core/svg';
+import { builtinIconSet } from '@drawsmith/icons/all';
 import type * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
 import {
@@ -15,7 +17,12 @@ import { Minimap } from '@/components/editor/minimap';
 /** What `Editor` takes: everything `EditorShell` takes, with its columns
  *  and minimap filled unless given, and the parts inside them. */
 export interface EditorProps
-  extends Omit<EditorShellProps, 'lists' | 'panels' | 'minimap'> {
+  extends Omit<EditorShellProps, 'lists' | 'panels' | 'minimap' | 'icons'> {
+  /** The icons nodes are drawn with and the icon picker offers: absent for
+   *  the built-in icons of `@drawsmith/icons`, a set (or several made one
+   *  by `combineIcons`) for the host's own, or null for none. Icons a
+   *  document carries itself are drawn either way. */
+  icons?: IconSet | null;
   /** The lists column: absent for the element list over the history
    *  list, false for none, or an element in its place. */
   lists?: SlotContent;
@@ -46,7 +53,8 @@ function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
  * The whole editor in one element: the shell with every part in place.
  * The document bar with import and export, the tool rail, the canvas with
  * its zoom control and minimap, the element list over the history list
- * beside the rail, and the inspector on the far side. Every region is
+ * beside the rail, and the inspector on the far side, with the built-in
+ * icons to draw and to pick from. Every region is
  * still the host's to replace (an element) or leave out (false), and
  * everything `EditorShell` takes passes through. This is what a host
  * copies to have the complete editor in one step.
@@ -58,6 +66,7 @@ export function Editor({
   panels,
   minimap,
   colorPicker,
+  icons,
   ...props
 }: EditorProps): React.JSX.Element {
   const elements = slotOf(elementList, () => (
@@ -77,6 +86,7 @@ export function Editor({
   return (
     <EditorShell
       {...props}
+      {...(icons === null ? {} : { icons: icons ?? builtinIconSet })}
       lists={column}
       panels={slotOf(panels, () => (
         <Inspector {...(colorPicker ? { colorPicker } : {})} />

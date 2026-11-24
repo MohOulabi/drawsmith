@@ -103,6 +103,8 @@ export {
   setMessageY,
   setWaypoints,
 } from './geometry';
+export type { DocIconContent, SetDocIconArgs } from './icons';
+export { docIconName, setDocIcon } from './icons';
 export type {
   DuplicateArgs,
   Elements,

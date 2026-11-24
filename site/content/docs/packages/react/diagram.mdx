@@ -1,33 +1,157 @@
 ---
 title: Diagram
-description: The viewer. It reads Mermaid or a document, lays it out in a worker and draws it, with pan, zoom, a keyboard walk and a description, sized like an image or to the box you give it.
+description: The component that shows a diagram. It reads Mermaid or a document, lays it out off the page's thread and draws it with pan, zoom and the keyboard, sized like an image or to the box you give it.
 packages: ['@drawsmith/react']
 runs: In the browser, with its first picture from the server when you have one
 ---
 
-`Diagram` is the hook `useDiagramScene`, the drawing and a viewport put together. Its first render is a still picture fitted by its viewBox, the same on a server and in the browser, and the viewport takes over before the first paint.
+`Diagram` is the one component most pages need. Give it Mermaid text or a Drawsmith document and it draws the diagram as SVG, with pan, zoom, a keyboard walk along its nodes and a description for screen readers. It edits nothing, so a page that only shows diagrams ships no editing code.
+
+<Source file='site/examples/first-diagram.tsx' from='import { Diagram' to='import { Diagram' />
+
+A document is the JSON a diagram is made of: its nodes, the lines between them (edges) and the frames round groups of them. [The document](/docs/packages/core/document) explains it. Mermaid text is read into a document first, so everything below holds for both.
 
 <Example name='first-diagram' />
 
-## Sizing
+Above is a flowchart drawn from five lines of Mermaid. Drag to pan, pinch or hold Ctrl with the wheel to zoom, or press Tab and walk it with the arrow keys.
 
-Without a height from the page it sizes itself like a responsive image, never larger than its natural size. Give it a height with `className` or `style` and it fits the drawing inside.
+<Part of='steps' />
 
-## Pan and zoom
+## Build it, one step at a time
 
-A two finger swipe pans, a pinch or Ctrl with the wheel zooms about the pointer, and a drag pans once it has moved a few pixels, so a click on a node stays a click. Embedded in a page it never takes a scroll it cannot use, so the page keeps scrolling. A `ref` gives `fit`, `zoomIn`, `zoomOut`, `zoomTo`, `reset`, `getViewport`, `focusNode` and `relayout`.
+### Install the packages and their two stylesheets
 
-## Clicks
+`Diagram` comes from `@drawsmith/react`, and the engine it draws with from `@drawsmith/core`:
 
-`onNodeClick` and `onEdgeClick` are called with the id and the document's element, by a click, a tap, or Enter on the node the keyboard reached.
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
 
-## States
+The diagram's colours are CSS variables and its labels are measured in the bundled font, so the page needs two stylesheets, once, at the root of your app. In a Next.js app that is the root layout:
 
-Bad input never throws. `renderLoading`, `renderUnsupported`, `renderEmpty` and `renderError` replace the quiet default states. A slow first drawing says which step it is on after half a second ("Laying out 2,000 nodes…").
+<Source file='examples/next-app/app/layout.tsx' from='theme.css' to='fonts.css' />
 
-## What it does not do
+Without `theme.css` the diagram has no colours. Without `fonts.css` labels are drawn in a fallback font, wider or narrower than they were measured, so they spill out of their boxes.
 
-- It edits nothing and ships no editing code ([@drawsmith/react/edit](/docs/packages/react-edit)).
-- Floating parts placed by an element work in the editor only.
+### Draw some Mermaid
 
-Every prop is in [Components](/docs/packages/react/components#props-diagram).
+`Diagram` runs in the browser, so in Next.js its file starts with `'use client'`. Pass the text as `source`, and give it a `title`, the name a screen reader says:
+
+<Source file='site/examples/first-diagram.tsx' from='const source' to='^}' />
+
+That is the whole example above. The first render is a still picture, the same on a server and in the browser, and the interactive view takes over before the first paint, so nothing jumps.
+
+### Or draw a document
+
+A document goes in `doc` in place of `source`. It may be the object, or JSON text, or anything that should be one: it is repaired before it is drawn, so bad input never throws.
+
+<Source file='site/examples/document-diagram.tsx' from='import doc' to='^}' />
+
+The document here is a JSON file imported by the component, so a bundler checks it is there at build time.
+
+<Example name='document-diagram' />
+
+### Answer a click
+
+`onNodeClick` is called with the node's id and the node itself when a node is clicked, tapped, or reached with the keyboard and activated with Enter or Space. A drag that pans is not a click. `onEdgeClick` is called when a line or its label is clicked:
+
+<Source file='site/examples/diagram-clicks.tsx' from='export function DiagramClicks' to='^}' />
+
+The words under the diagram change with each click, from the node or line the handler was given.
+
+<Example name='diagram-clicks' />
+
+### Size it
+
+Without a height from the page, the diagram sizes itself like a responsive image: as wide as its container, as tall as the drawing needs at that width, and never larger than its natural size. Give it a height, with `className` or `style`, and it fits the drawing inside that box instead, as the click example does with `style={{ height: 280 }}`.
+
+<Part of='names' />
+
+## Every prop, opened out
+
+`Diagram` takes one object of props, `DiagramProps`. It extends `DiagramSceneOptions`, what to draw and how, and the colour and mark options every view takes. Here is the component with every prop, the long list folded:
+
+<Signature of='Diagram' />
+
+A `ref` on `Diagram` gives its handle, `DiagramHandle`, for buttons of your own:
+
+<Signature of='DiagramHandle' />
+
+Every method does nothing while no diagram is shown, so a button can call it at any time.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### Buttons of your own for zoom and fit
+
+The handle's methods do what the keyboard does. Call them from your own controls:
+
+<Source file='site/examples/diagram-handle.tsx' from='export function DiagramButtons' to='^}' />
+
+Each button calls one method of the handle. Fit and the zoom steps glide, except for a reader who prefers reduced motion.
+
+<Example name='diagram-handle' />
+
+### Your own words for loading, empty and errors
+
+A diagram that cannot be drawn never throws. It shows a quiet state, and four props replace them: `renderLoading`, `renderUnsupported` (a Mermaid type that cannot be drawn yet), `renderEmpty` and `renderError`. Each is given the state it replaces, typed, so `renderUnsupported` can show the cleaned Mermaid source for another renderer:
+
+<Source file='site/examples/diagram-states.tsx' from='const states' to='^};' />
+
+<Example name='diagram-states' />
+
+A first drawing that takes more than half a second says which step it is on, such as "Laying out 2,000 nodes…". `renderLoading` is given that step as `progress` and `slow`, true once the half second has passed.
+
+### Know what was drawn, and what was said about it
+
+`onStateChange` is called with every new state: its `status`, the document drawn, its description in words, and `warnings`, what the Mermaid reader, the repair of the document and layout had to say. A host that checks what a model wrote reads them here. Each warning says which step gave it in `from`.
+
+### A whole page to pan, or a diagram in an article
+
+`mode` decides who gets the wheel. `embedded`, the default, behaves like a scroll container: a wheel over a diagram that has nowhere to move scrolls the page. `full-page` takes every wheel gesture, for a canvas that fills the window. `interactive={false}` makes a still picture with no pan, zoom or keyboard.
+
+### Colours and themes
+
+`colors` fixes the diagram to `light` or `dark`, follows the reader's system with `system`, or leaves it to the page, the default. `theme` changes sizes and colours together. Both are explained in [Theming in React](/docs/packages/react/theming).
+
+<Part of='how' />
+
+## How it works
+
+`Diagram` is three parts put together, each public on its own. The hook `useDiagramScene` reads the input, measures every label, lays the diagram out and builds a scene, a list of plain records of what to draw. `SceneItems` draws those records as SVG elements. A viewport adds pan, zoom and fit, and sets the view as one transform without rendering React.
+
+```mermaid
+flowchart LR
+  input([source or doc]) --> read[Read Mermaid or repair the document]
+  read --> measure[Measure every label]
+  measure --> layout[Lay out, in a Web Worker]
+  layout --> scene[Build the scene]
+  scene --> svg[Draw it as SVG]
+  svg --> view[Pan, zoom and the keyboard]
+```
+
+Layout runs in a Web Worker in the browser, so a large diagram never holds the page up. The engine and the Mermaid reader for the type in hand are loaded on first use, and `preloadDiagram` starts loading them early, on hover or on a route change.
+
+One drawing runs at a time. An input that arrives while another is drawn waits, replacing any input already waiting, so a diagram fed by a text box keeps up with typing, never shows an older drawing after a newer one, and always ends on the last input.
+
+A new document that shares at least half its nodes with the one on screen grows from it: what was drawn keeps its place and new nodes are placed beside their neighbours. A document that is mostly new is laid out afresh.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+It edits nothing. For editing, the canvas and its hooks are in [@drawsmith/react/edit](/docs/packages/react-edit), a separate entry, so a page that only views loads none of it.
+
+It draws in the browser. For the finished picture in the HTML, use `ServerDiagram`, and for markup with no script at all, `StaticDiagram`, both in [Drawing on a server](/docs/packages/react/server).
+
+Its look comes from the theme and CSS variables. To draw a node with your own React content, see [Content of your own](/docs/packages/react/content). To build a view that is not `Diagram`, see [A view of your own](/docs/packages/react/own-view).
+
+<Part of='next' />
+
+## Where to go next
+
+- [Content of your own](/docs/packages/react/content): cards, avatars and controls inside nodes.
+- [Text that arrives](/docs/packages/react/streaming): a model's reply drawn as it streams in.
+- [Accessibility and the keyboard](/docs/packages/react/accessibility): what a screen reader hears and every key.
+- [Components](/docs/packages/react/components#api-diagram): `Diagram` in the reference.

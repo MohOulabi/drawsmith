@@ -2,6 +2,11 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import {
+  addBinding,
+  DEFAULT_BINDINGS,
+  type EditorSession,
+} from '@drawsmith/dom/edit';
+import {
   act,
   cleanup,
   fireEvent,
@@ -11,8 +16,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
-import { addBinding, DEFAULT_BINDINGS } from '../editor/keys';
-import type { EditorSession } from '../editor/session';
 import { EditorRoot } from '../parts';
 import { withStore } from './test-root';
 import { type ActionValue, useAction, useKeyAction } from './use-action';

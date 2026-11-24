@@ -1,27 +1,123 @@
 ---
 title: Marks
-description: A host's own words on drawn elements, such as running or failed, styled by the theme. Changing one lays nothing out and draws only that element again.
+description: Put your own words, such as running or failed, on drawn elements, and give each word a look in the theme. A changed mark redraws only its element, and every picture draws the same look.
 packages: ['@drawsmith/react']
 runs: In the browser, and in every picture
 ---
 
-A mark store holds up to eight words per element id. `createMarks()` makes one, `<Diagram marks>` takes it, and `marks.update({ id: 'word' })` changes what it names. Each drawn element listens for its own id, so a mark changes with no layout, no new scene and no render of anything else. Press Run it:
+A diagram often stands for something that changes: a pipeline whose steps run, a network whose links fail. Marks show that state on the drawing without touching the document. You put a word on an element by its id, such as `running` on a step, and the theme says how each word looks. Changing a mark lays nothing out and redraws only that element, so marks can change many times a second.
+
+<Source file='site/examples/marks-basic.tsx' from='import { createMarks' to='import { createMarks' />
+
+An element is anything the document holds with an id: a node, a line (an edge) or a group. A mark is one to eight words of letters, digits and hyphens, such as `running` or `failed retried`.
+
+<Example name='marks-basic' />
+
+Each button changes one mark in a store, and the step it names restyles itself at once.
+
+<Part of='steps' />
+
+## Build it, one step at a time
+
+### Give each word a look
+
+A mark draws nothing until the theme gives its word a style. A mark style uses the same words a document's own style does: `color`, `fill`, `textColor`, `strokeWidth` and `dash`:
+
+<Source file='site/examples/marks-basic.tsx' from='const theme' to='^});' />
+
+Two words now have a look: `passed` draws the element's outline green and thicker, and `failed` red and filled.
+
+### Make a store of marks
+
+`createMarks` makes a store that holds the marks outside React. Make it once for the life of the component, here with `useMemo`, starting with one mark:
+
+<Source file='site/examples/marks-basic.tsx' from='const marks = useMemo' to='const marks = useMemo' />
+
+The store lives outside React state, so changing it causes no render of the component that holds it.
+
+### Give the store to the diagram, and change it
+
+Pass the store as `marks` with the theme, and change it from anywhere: an event handler, a timer, a message from your server. `update` changes the marks named and leaves the rest, and `set` replaces them all:
+
+<Source file='site/examples/marks-basic.tsx' from='<button type=' to='Clear every mark' />
+
+Pressing a button changes one mark in the store. The element listening for that id restyles itself, and nothing else on the page renders.
+
+<Part of='names' />
+
+## The store and the options, typed
+
+`createMarks` makes the store, with the marks to start with:
+
+<Signature of='createMarks' />
+
+The store it returns, `MarkStore`:
+
+<Signature of='MarkStore' />
+
+The `marks` prop takes a store or plain marks, `Marks`, an object from element id to words:
+
+<Signature of='MarkOptions' />
+
+A store is the way to change marks often. Plain marks are handed to the view's own store whenever the object changes, which is convenient for marks that come with a render anyway.
+
+`isMark` says whether a string may be a mark, and `isMarkStore` whether a value is a store rather than plain marks.
+
+<Part of='cases' />
+
+## The cases you meet next
+
+### A run walked through the drawing
+
+Marks change one at a time as something walks the diagram. Here the drawing is read as a graph and each step is marked `running`, then `done`, and the lines it takes `flowing`, a dashed line:
 
 <Example name='walk-the-drawing' />
 
-## How a mark looks
+The words could as well come from a runner on your server, sent to the page as events, with the page calling `marks.update` for each.
 
-The theme's `marks` give each word a style in the words a document's own style uses: `color`, `fill`, `textColor`, `strokeWidth` and `dash`. Live, it is CSS keyed on `data-drawsmith-mark` and on each drawn piece's `data-drawsmith-piece`. Every picture, `renderDiagram`, PNG and `StaticDiagram` included, draws the same style from the same map.
+### A mark read by your own content
 
-## Motion
+A node drawn with `renderNode` is told its mark as `state.mark`, so a card can show a status chip with no listener of its own. When only the mark changes, only that node's content is drawn again:
 
-Motion is a page's own CSS on the stable pieces, with a still form under reduced motion, as [Show a run live](/docs/use-cases/workflows/live-run) does for data moving along a line.
+<Source file='site/examples/marks-content.tsx' from='const renderNode' to='^);' />
 
-## In content of your own
+The chip reads `waiting` until the step's mark is set, then the mark itself.
 
-A `renderNode` is told the element's mark as `state.mark`, so a card can show a status chip with no listener of its own.
+<Example name='marks-content' />
 
-## What it does not do
+### Motion, such as data flowing along a line
 
-- Marks are never part of the document.
-- A word the theme gives no style draws nothing in a picture.
+Every drawn piece carries a stable `data-drawsmith-piece` attribute (`outline`, `line`, `solid`, `stroke`, `label`, `caption`), and every marked group `data-drawsmith-mark`. Your page's CSS can animate them, such as moving the dashes of a line marked `flowing`. Give the animation a still form under `prefers-reduced-motion`, and know that pictures draw the still look. [Show a run live](/docs/use-cases/workflows/live-run) has the recipe.
+
+### Marks in a picture
+
+`StaticDiagram`, `renderDiagram`, PNG export and the command line all take `marks` and draw them into the picture as the theme styles them, from the same table, so a saved picture shows the state as it stood. A store is read once, as it stands.
+
+<Part of='how' />
+
+## How it works
+
+Each drawn element listens to the store for its own id. When its mark changes it sets `data-drawsmith-mark` on its groups, and the theme's stylesheet, which holds a rule for each word, restyles it. No layout runs, no scene is built and no React component renders except that element's own small listener.
+
+A picture has no stylesheet to change, so for pictures the same styles are drawn into the scene as plain values. Both come from the theme's `marks`, so the live view and the picture agree.
+
+At the far zoom levels of a large diagram, marked elements stay drawn as themselves over the merged paths, so a run stays visible from far away.
+
+<Part of='limits' />
+
+## What it does not do, and the way round
+
+Marks are never part of the document. Saving the document saves no marks, and loading one shows none. Keep the state where it lives, in your app or your server, and set the marks from it.
+
+A word the theme gives no style draws nothing. In a live view your own CSS may still style it by `data-drawsmith-mark`, but a picture shows nothing for it. Give every word you use a style in the theme.
+
+A value that is not a mark, such as a sentence with punctuation, is left out with one warning on the console, so nothing a host passes reaches the page unchecked.
+
+<Part of='next' />
+
+## Where to go next
+
+- [Show a run live](/docs/use-cases/workflows/live-run): a workflow run shown with marks, motion included.
+- [Content of your own](/docs/packages/react/content): cards that read `state.mark`.
+- [Theming in React](/docs/packages/react/theming): the theme that holds each word's look.
+- [Hooks and functions](/docs/packages/react/hooks#api-createmarks): the marks functions in the reference.

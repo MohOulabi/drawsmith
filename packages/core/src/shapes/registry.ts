@@ -79,6 +79,8 @@ export function shapeDefinitionProblem(
       return `${k} must be a function`;
   if (d.radius !== undefined && typeof d.radius !== 'boolean')
     return 'radius must be true or false';
+  if (d.icon !== undefined && typeof d.icon !== 'boolean')
+    return 'icon must be true or false';
   if (d.category !== undefined && typeof d.category !== 'string')
     return 'category must be a string';
   if (

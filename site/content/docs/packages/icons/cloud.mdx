@@ -9,4 +9,4 @@ The providers let customers draw architecture diagrams with their icons, but not
 
 <Source file='packages/icons/README.md' from="import { readFileSync, readdirSync } from 'node:fs';" to="const aws = cloudIconSet" lang='ts' />
 
-Names come from the file names with the providers' decorations removed, and where an icon comes in several sizes the largest is used. Icons keep their own colours, since Azure's terms forbid recolouring. Every icon is reduced to path data before it is drawn: scripts, links, images and text are refused, and `set.explain(name)` says why an icon is not drawn.
+Names come from the file names with the providers' decorations removed, and where an icon comes in several sizes the largest is used. Pass `label`, such as `AWS`, for what an icon picker shows. For SVG files of your own under names you choose, use [`svgIconSet`](/docs/packages/icons/own-svg), which this is built on. Icons keep their own colours, since Azure's terms forbid recolouring. Every icon is reduced to path data before it is drawn: scripts, links, images and text are refused, and `set.explain(name)` says why an icon is not drawn.

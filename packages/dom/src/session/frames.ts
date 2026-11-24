@@ -1,0 +1,122 @@
+// Group frames while things move. Layout fits a frame round its members
+// with room for its title; a drag moves members a frame at a time, so the
+// frames that hold them are fitted again here, by the same rule, without
+// laying anything out.
+
+import type { DiagramDoc, Id, Rect, Size } from '@drawsmith/core';
+import { frameInsets, frameMinWidth } from '@drawsmith/core/routing/edit';
+import { round2 } from '@drawsmith/core/svg';
+
+/** Which group holds what, read once per document. */
+export interface FrameTree {
+  /** The group each node or group sits in directly. */
+  parent: ReadonlyMap<Id, Id>;
+  /** The nodes and groups each group holds directly. */
+  members: ReadonlyMap<Id, readonly Id[]>;
+  /** Groups whose author gave the frame its bounds. */
+  bounded: ReadonlySet<Id>;
+  /** The title size of each group that has one. */
+  titles: ReadonlyMap<Id, Size>;
+}
+
+/** Reads the nesting of `doc` and the title sizes from its measured
+ *  sizes. */
+export function frameTree(
+  doc: DiagramDoc,
+  titles: readonly (Size & { id: Id })[]
+): FrameTree {
+  const parent = new Map<Id, Id>();
+  const members = new Map<Id, Id[]>();
+  const add = (group: Id | undefined, id: Id) => {
+    if (group === undefined) return;
+    parent.set(id, group);
+    const list = members.get(group);
+    if (list) list.push(id);
+    else members.set(group, [id]);
+  };
+  for (const g of doc.groups ?? []) add(g.group, g.id);
+  for (const n of doc.nodes) add(n.group, n.id);
+  return {
+    parent,
+    members,
+    bounded: boundedFrames(doc),
+    titles: new Map(titles.map(t => [t.id, { w: t.w, h: t.h }])),
+  };
+}
+
+/** The groups of `doc` whose frame has bounds of its own. */
+export function boundedFrames(doc: DiagramDoc): Set<Id> {
+  const bounded = new Set<Id>();
+  for (const g of doc.groups ?? [])
+    if (
+      g.x !== undefined &&
+      g.y !== undefined &&
+      g.w !== undefined &&
+      g.h !== undefined
+    )
+      bounded.add(g.id);
+  return bounded;
+}
+
+/** The groups holding `id`, innermost first. */
+export function groupsAround(tree: FrameTree, id: Id): Id[] {
+  const out: Id[] = [];
+  for (let g = tree.parent.get(id); g !== undefined; g = tree.parent.get(g)) {
+    // A valid document has no nesting loop; this only stops a bad one.
+    if (out.includes(g)) break;
+    out.push(g);
+  }
+  return out;
+}
+
+/**
+ * The frame of a group fitted round its members as they are in `boxes`,
+ * as layout fits it: the members' bounds, the padding and title room
+ * round them, and at least wide enough for the title. Undefined when it
+ * holds nothing that has a box.
+ */
+export function fitFrame(
+  tree: FrameTree,
+  id: Id,
+  boxes: ReadonlyMap<Id, Rect>
+): Rect | undefined {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const m of tree.members.get(id) ?? []) {
+    const b = boxes.get(m);
+    if (!b) continue;
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w);
+    y1 = Math.max(y1, b.y + b.h);
+  }
+  if (!Number.isFinite(x0)) return undefined;
+  const title = tree.titles.get(id);
+  const [t, r, b, l] = frameInsets(title);
+  const x = x0 - l;
+  const y = y0 - t;
+  return {
+    x: round2(x),
+    y: round2(y),
+    w: round2(Math.max(x1 + r - x, frameMinWidth(title))),
+    h: round2(y1 + b - y),
+  };
+}
+
+/** The groups round the elements in `moved`, deepest first, so a frame is
+ *  fitted after every frame it holds. */
+export function framesToFit(tree: FrameTree, moved: Iterable<Id>): Id[] {
+  const depth = new Map<Id, number>();
+  for (const id of moved) {
+    const around = groupsAround(tree, id);
+    around.forEach((g, i) => {
+      // The outermost group is at depth 0.
+      depth.set(g, around.length - 1 - i);
+    });
+  }
+  return [...depth.keys()].sort(
+    (a, b) => (depth.get(b) ?? 0) - (depth.get(a) ?? 0)
+  );
+}

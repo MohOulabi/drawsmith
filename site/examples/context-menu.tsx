@@ -16,10 +16,28 @@ function Menu() {
   const { request, close } = useContextMenu();
   const duplicate = useCommand('duplicate');
   const remove = useCommand('deleteElements');
+  const menu = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (request) first.current?.focus();
   }, [request]);
+  // The canvas closes the menu when it is pressed. Everything else is the
+  // page's: a press anywhere outside the menu closes it, and so does a
+  // scroll, since the menu is placed on the screen and would be left behind.
+  useEffect(() => {
+    if (!request) return;
+    const outside = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [request, close]);
   if (!request) return null;
   const run = (go: () => void) => {
     go();
@@ -27,6 +45,7 @@ function Menu() {
   };
   return (
     <div
+      ref={menu}
       role='menu'
       aria-label='The selection'
       className='example-menu'

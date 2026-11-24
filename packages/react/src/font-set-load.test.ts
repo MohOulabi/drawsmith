@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { createDiagramStore } from '@drawsmith/core/edit';
 import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
+import { createEditor } from '@drawsmith/dom/edit';
 import { describe, expect, it, vi } from 'vitest';
 import { drawDiagram } from './diagram/draw';
-import { createEditor } from './editor/session/session';
-import { setUpSessions } from './editor/session/test-session';
+import { setUpSessions } from './test-session';
 
 // Counts the loads of the font set's entry: its factory runs the first
 // time anything imports it.

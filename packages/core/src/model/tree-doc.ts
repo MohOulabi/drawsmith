@@ -8,19 +8,24 @@
    that would close a cycle; so a second parent or a line back up the tree
    never takes a node away from the parent written first. */
 
+import type { HostLayouts } from '../parts/layouts';
 import { layoutOf } from './layout-of';
 import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from './types';
 
+/** What the readers here take of a host: the layout it gives documents
+ *  that name none, as `layoutOf` reads it. */
+export type LayoutDefault = Pick<HostLayouts, 'defaultLayout'>;
+
 /** Whether `doc` is drawn as a tree: a mind map round its root, or a tree
  *  in rows. Folding and the tree commands apply to these documents. */
-export function isTreeDoc(doc: DiagramDoc): boolean {
-  const layout = layoutOf(doc);
+export function isTreeDoc(doc: DiagramDoc, host?: LayoutDefault): boolean {
+  const layout = layoutOf(doc, host);
   return layout === 'radial' || layout === 'tree';
 }
 
 /** Whether `doc` is drawn as a mind map, round its root. */
-export function isRadialDoc(doc: DiagramDoc): boolean {
-  return layoutOf(doc) === 'radial';
+export function isRadialDoc(doc: DiagramDoc, host?: LayoutDefault): boolean {
+  return layoutOf(doc, host) === 'radial';
 }
 
 /** Whether a line is one a tree is read from: a flow line between two
@@ -100,9 +105,9 @@ export function descendantsOf(tree: DocTree, id: Id): Id[] {
  * into: in a tree document, every node below a node with `collapsed`. Empty
  * for any other document, and when nothing is folded.
  */
-export function foldedInto(doc: DiagramDoc): Map<Id, Id> {
+export function foldedInto(doc: DiagramDoc, host?: LayoutDefault): Map<Id, Id> {
   const out = new Map<Id, Id>();
-  if (!doc.nodes.some(n => n.collapsed) || !isTreeDoc(doc)) return out;
+  if (!doc.nodes.some(n => n.collapsed) || !isTreeDoc(doc, host)) return out;
   const tree = docTree(doc);
   const shown = new Set<Id>();
   for (const n of doc.nodes) if (!n.hidden) shown.add(n.id);
@@ -130,9 +135,12 @@ export type MindRole = 'root' | 'branch' | 'leaf' | 'inner';
 /** The part each visible node plays in a mind map, for a document drawn
  *  round its root; empty for any other. A folded node keeps the part it
  *  plays open. */
-export function mindRoles(doc: DiagramDoc): Map<Id, MindRole> {
+export function mindRoles(
+  doc: DiagramDoc,
+  host?: LayoutDefault
+): Map<Id, MindRole> {
   const out = new Map<Id, MindRole>();
-  if (!isRadialDoc(doc)) return out;
+  if (!isRadialDoc(doc, host)) return out;
   const tree = docTree(doc);
   for (const n of doc.nodes) {
     if (n.hidden || out.has(n.id)) continue;

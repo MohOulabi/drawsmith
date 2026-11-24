@@ -104,6 +104,10 @@ export interface Driver {
   ): Promise<void>;
   /** Text typed into what has focus, as one input. */
   insertText(text: string): Promise<void>;
+  /** Chooses files in the file input `selector` finds, as a person does
+   *  in the browser's own file dialog, which never opens: the input gets
+   *  the files at `paths` and says so with its `change` event. */
+  chooseFiles(selector: string, paths: readonly string[]): Promise<void>;
   /** A trackpad pinch about `at`, where the engine can make one. */
   pinch?(at: Point, scale: number): Promise<void>;
   /** Fingers put down, moved or lifted, where the engine can make several
@@ -376,6 +380,17 @@ async function openChrome(options: OpenOptions): Promise<Driver> {
       async insertText(text) {
         await cdp.send('Input.insertText', { text });
       },
+      async chooseFiles(selector, paths) {
+        const found = (await cdp.send('Runtime.evaluate', {
+          expression: `document.querySelector(${JSON.stringify(selector)})`,
+        })) as { result: { objectId?: string } };
+        if (!found.result.objectId)
+          throw new Error(`no file input matches ${selector}`);
+        await cdp.send('DOM.setFileInputFiles', {
+          files: [...paths],
+          objectId: found.result.objectId,
+        });
+      },
       async touch(type, fingers) {
         if (!touching) {
           await cdp.send('Emulation.setTouchEmulationEnabled', {
@@ -567,6 +582,9 @@ async function openWebKit(options: OpenOptions): Promise<Driver> {
       },
       async insertText(text) {
         await page.keyboard.insertText(text);
+      },
+      async chooseFiles(selector, paths) {
+        await page.setInputFiles(selector, [...paths]);
       },
       async screenshot(clip) {
         return await page.screenshot(clip ? { clip } : {});

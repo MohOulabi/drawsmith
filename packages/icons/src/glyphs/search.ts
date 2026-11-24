@@ -9,7 +9,7 @@ export const searchIcon: BuiltinIcon = {
   viewBox: [0, 0, 24, 24],
   paths: [
     {
-      d: 'm21 21 -4.34 -4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z',
+      d: 'M21 21l-4.34 -4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z',
       paint: 'stroke',
       strokeWidth: 2,
     },

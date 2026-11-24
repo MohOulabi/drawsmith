@@ -34,11 +34,13 @@ describe('elementStyle', () => {
       color: 'indigo',
       textColor: null,
       strokeWidth: null,
+      opacity: null,
       font: null,
       fontSize: 18,
       fontWeight: null,
       fill: 'sky',
       radius: 4,
+      shadow: null,
       padding: null,
     });
     expect(elementStyle(DOC, 'ab')).toMatchObject({

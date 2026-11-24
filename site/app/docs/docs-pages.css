@@ -372,3 +372,214 @@ ol.example-list {
 .prose > ul.shape-grid > li + li {
   margin-top: 0;
 }
+
+/* ------------------------------------- the API, opened out from types */
+.api-entries {
+  max-width: 880px;
+}
+.api-entry {
+  padding: var(--lw-space-5) 0;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  scroll-margin-top: 76px;
+}
+.api-entry h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lw-space-3);
+  margin: 0 0 var(--lw-space-2);
+  font-size: var(--lw-type-h3);
+}
+.api-entry h3 code {
+  font-size: 1em;
+}
+.api-title {
+  color: inherit;
+  text-decoration: none;
+}
+.api-kind,
+.api-default,
+.api-from {
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-ui);
+  font-weight: 400;
+}
+.api-about {
+  max-width: 72ch;
+}
+.api-about p + p {
+  margin-top: var(--lw-space-2);
+}
+.api-entry .code-block,
+.api-signature .code-block {
+  margin-top: var(--lw-space-3);
+}
+.api-signature {
+  margin-top: var(--lw-space-4);
+  max-width: 880px;
+}
+.api-signature > .api-about {
+  margin-top: var(--lw-space-3);
+}
+.api-label,
+.api-nested-title {
+  margin-top: var(--lw-space-4);
+  font-size: var(--lw-type-ui);
+  font-weight: 600;
+  color: var(--lw-ink-soft);
+}
+.api-members {
+  list-style: none;
+  margin: var(--lw-space-2) 0 0;
+  padding: 0;
+  border-top: var(--lw-stroke-hair) solid var(--lw-rule);
+}
+.api-member {
+  padding: var(--lw-space-2) 0 var(--lw-space-3);
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  scroll-margin-top: 76px;
+  min-width: 0;
+}
+.api-member-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--lw-space-3);
+  min-width: 0;
+}
+.api-name {
+  font-weight: 600;
+}
+.api-type {
+  color: var(--lw-ink-soft);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.api-type a {
+  color: var(--lw-hand-ink);
+}
+.api-member > .api-about {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+}
+.api-union {
+  margin: var(--lw-space-2) 0 0;
+  padding-left: 1.2em;
+  font-size: 0.9375rem;
+  max-width: 72ch;
+}
+.api-union li + li {
+  margin-top: 2px;
+}
+.api-nested {
+  margin: var(--lw-space-2) 0 0 var(--lw-space-4);
+  padding-left: var(--lw-space-3);
+  border-left: var(--lw-stroke-line) solid var(--lw-rule);
+}
+.api-nested .api-nested-title {
+  margin-top: var(--lw-space-2);
+}
+details.api-nested > summary,
+details.api-fold > summary {
+  cursor: pointer;
+  margin-top: var(--lw-space-2);
+  font-size: var(--lw-type-ui);
+  font-weight: 600;
+  color: var(--lw-ink-soft);
+}
+.api-used,
+.api-more {
+  margin-top: var(--lw-space-3);
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+}
+.api-index {
+  max-width: 880px;
+  margin-top: var(--lw-space-4);
+  display: grid;
+  gap: var(--lw-space-4);
+}
+.api-index-title {
+  font-weight: 600;
+}
+.api-index ul {
+  list-style: none;
+  margin: var(--lw-space-2) 0 0;
+  padding: 0;
+}
+.api-index li {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--lw-space-3);
+  padding: 4px 0;
+  border-top: var(--lw-stroke-hair) solid var(--lw-rule);
+  font-size: 0.9375rem;
+}
+.api-index li > span {
+  color: var(--lw-ink-soft);
+}
+@media (max-width: 640px) {
+  .api-index li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .api-nested {
+    margin-left: var(--lw-space-2);
+  }
+}
+
+/* ------------------------------------------- live examples, added parts */
+.example-try {
+  margin: 0;
+  padding: var(--lw-space-2) 14px;
+  border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+  background: var(--lw-ground-raised);
+}
+.example-files {
+  margin: 0;
+  padding: var(--lw-space-2) 14px;
+  border-top: var(--lw-stroke-hair) solid var(--lw-rule);
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+}
+.example-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lw-space-3);
+  min-height: 160px;
+  justify-content: center;
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-ui);
+}
+.example-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+}
+.example-controls select {
+  height: 30px;
+  padding: 0 8px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink);
+  font: inherit;
+}
+.example-note {
+  margin: var(--lw-space-2) 0 0;
+  font-size: var(--lw-type-ui);
+  color: var(--lw-ink-soft);
+}
+/* A type in a member list reads as quiet text, not as a chip. */
+.prose .api-member-head code.api-type,
+.prose .api-union code.api-type,
+.prose .api-union-line code.api-type {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.875rem;
+}

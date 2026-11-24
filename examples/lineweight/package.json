@@ -10,12 +10,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts",
-    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts --engine webkit"
+    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts",
+    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts --engine webkit"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
     "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
     "@drawsmith/react": "workspace:*",
     "@drawsmith/registry": "workspace:*",
     "@fontsource-variable/fustat": "^5.3.0",

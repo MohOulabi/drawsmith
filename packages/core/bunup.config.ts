@@ -148,14 +148,16 @@ const routingOnDemand: BunPlugin = {
 
 /* Layout loads the layout keeper only for documents where some nodes have
    a place and some do not, by a dynamic `import('./arranged')`. Built, that
-   import names the published entry, `@drawsmith/core/layout/arranged`, as
-   routing's does. */
+   import names the published entry,
+   `@drawsmith/core/internal/layout/arranged`, as routing's does. The entry
+   is under `internal` because it exists only for that import and is not
+   for hosts. */
 const arrangedOnDemand: BunPlugin = {
   name: 'arranged-on-demand',
   setup(build) {
     build.onResolve({ filter: /^\.\/arranged$/ }, args =>
       args.importer.endsWith('/layout/layout-doc.ts')
-        ? { path: '@drawsmith/core/layout/arranged', external: true }
+        ? { path: '@drawsmith/core/internal/layout/arranged', external: true }
         : undefined
     );
   },
@@ -164,14 +166,16 @@ const arrangedOnDemand: BunPlugin = {
 /* Layout loads the sequence, radial, tree and layered layouts only for the
    documents that use them, by a dynamic `import('./sequence')` and the
    like. Built, those imports name the published entries,
-   `@drawsmith/core/layout/sequence` and the rest, as routing's does, so a
-   page that draws only flowcharts never loads the sequence layout, and one
-   that draws only documents with positions never loads ELK's glue. */
+   `@drawsmith/core/internal/layout/sequence` and the rest, as routing's
+   does, so a page that draws only flowcharts never loads the sequence
+   layout, and one that draws only documents with positions never loads
+   ELK's glue. The entries are under `internal` because they exist only for
+   those imports and are not for hosts. */
 const PART_ENTRIES: Record<string, string> = {
-  './layered': '@drawsmith/core/layout/layered',
-  './sequence': '@drawsmith/core/layout/sequence',
-  './radial': '@drawsmith/core/layout/radial',
-  './tree': '@drawsmith/core/layout/tree',
+  './layered': '@drawsmith/core/internal/layout/layered',
+  './sequence': '@drawsmith/core/internal/layout/sequence',
+  './radial': '@drawsmith/core/internal/layout/radial',
+  './tree': '@drawsmith/core/internal/layout/tree',
 };
 const partsOnDemand: BunPlugin = {
   name: 'layout-parts-on-demand',
@@ -290,9 +294,10 @@ export default defineConfig([
      demand, and the router kept for editing another (`./routing/edit`), so a
      read-only page never loads it. The layout keeper, for documents where
      only some nodes have a place, is another entry layout loads on demand
-     (`./layout/arranged`), and so are the layered, sequence, radial and tree
-     layouts (`./layout/layered`, `./layout/sequence`, `./layout/radial`,
-     `./layout/tree`). Hit testing and culling over a spatial index are
+     (`./internal/layout/arranged`), and so are the layered, sequence, radial
+     and tree layouts (`./internal/layout/layered`,
+     `./internal/layout/sequence`, `./internal/layout/radial`,
+     `./internal/layout/tree`). Hit testing and culling over a spatial index are
      their own entry (`./diagram-index`), so a page that shows a small diagram
      loads them only when it needs them. A document read as a graph, for a
      program that runs what is drawn, is another (`./graph`). Drawing a source to an SVG string

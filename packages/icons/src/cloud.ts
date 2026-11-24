@@ -7,8 +7,9 @@
  * The icons keep their own colours, since Azure's terms forbid changing
  * them, and any icon whose SVG holds anything but drawing is refused.
  */
-import { type GlyphColors, readGlyph } from './read/svg';
-import type { HostIconSet, IconGlyph } from './types';
+import type { GlyphColors } from './read/svg';
+import { svgIconSet } from './svg';
+import type { HostIconSet } from './types';
 
 /** One file of a downloaded icon archive: its path inside the archive (or
  *  folder) and its text. */
@@ -25,6 +26,8 @@ export interface CloudIconOptions {
   /** Absent: `keep`, the provider's own colours. `mono` draws every icon in
    *  the node's icon colour, which providers' terms may not allow. */
   glyphColors?: GlyphColors;
+  /** What an icon picker shows for the set, such as `AWS`. */
+  label?: string;
 }
 
 /** Most files read into one set. */
@@ -63,7 +66,8 @@ function sizeOf(path: string): number {
  * An icon set from the SVG files of a provider's icon archive. Files that
  * are not `.svg` are ignored; where several files give one name (the same
  * icon at 16, 32, 48 and 64), the largest is used. Each file is read when
- * its icon is first drawn.
+ * its icon is first drawn. It is `svgIconSet` (`@drawsmith/icons/svg`) with
+ * names taken from the providers' file names and their colours kept.
  *
  * In Node, after unpacking the archive the provider publishes:
  *
@@ -83,12 +87,6 @@ export function cloudIconSet(
   files: Iterable<CloudIconFile>,
   options: CloudIconOptions
 ): HostIconSet {
-  const prefix = options.prefix;
-  if (typeof prefix !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix))
-    throw new Error(
-      'A cloud icon set needs a `prefix` of lower-case letters, digits and dashes, such as "aws".'
-    );
-  const mode = options.glyphColors ?? 'keep';
   const chosen = new Map<string, CloudIconFile>();
   let count = 0;
   for (const file of files) {
@@ -107,44 +105,24 @@ export function cloudIconSet(
     const had = chosen.get(name);
     if (!had || sizeOf(file.path) > sizeOf(had.path)) chosen.set(name, file);
   }
-  const read = new Map<string, IconGlyph | string>();
-  const load = (name: string): IconGlyph | string => {
-    const cached = read.get(name);
-    if (cached !== undefined) return cached;
-    const file = chosen.get(name);
-    let out: IconGlyph | string;
-    if (!file) out = `the set "${prefix}" has no icon "${name}"`;
-    else {
-      const g = readGlyph(file.svg, { mode });
-      out = g.ok ? g.glyph : `${file.path}: ${g.reason}`;
-    }
-    read.set(name, out);
-    return out;
-  };
-  const local = (name: string): string | undefined =>
-    typeof name === 'string' && name.startsWith(`${prefix}:`)
-      ? name.slice(prefix.length + 1)
-      : undefined;
+  const svgs: Record<string, string> = Object.create(null);
+  for (const [name, file] of chosen) svgs[name] = file.svg;
+  const set = svgIconSet(svgs, {
+    prefix: options?.prefix,
+    label: options.label,
+    glyphColors: options.glyphColors ?? 'keep',
+  });
   return {
-    prefix,
-    has(name) {
-      const n = local(name);
-      return n !== undefined && typeof load(n) !== 'string';
-    },
-    get(name) {
-      const n = local(name);
-      if (n === undefined) return undefined;
-      const g = load(n);
-      return typeof g === 'string' ? undefined : g;
-    },
+    ...set,
+    /* A refused file is named, since the name alone does not say which of
+       an archive's files it came from. */
     explain(name) {
-      const n = local(name);
-      if (n === undefined) return `"${name}" is not in the set "${prefix}"`;
-      const g = load(n);
-      return typeof g === 'string' ? g : undefined;
-    },
-    names() {
-      return [...chosen.keys()].map(n => `${prefix}:${n}`);
+      const why = set.explain(name);
+      const file =
+        typeof name === 'string' && name.startsWith(`${set.prefix}:`)
+          ? chosen.get(name.slice(set.prefix.length + 1))
+          : undefined;
+      return why !== undefined && file ? `${file.path}: ${why}` : why;
     },
   };
 }

@@ -118,6 +118,10 @@
   --drawsmith-violet-faint: #faf8fa;
   --drawsmith-violet-ink: #7a5283;
   --drawsmith-violet-on: #ece8e8;
+  /* The drawing's shadows: the colour each is cast in, its strength as
+     the colour's alpha. */
+  --drawsmith-shadow-low: #19151438;
+  --drawsmith-shadow-high: #1915142e;
 }
 
 /* --------------------------------------------------------- Lampblack */
@@ -201,6 +205,8 @@
   --drawsmith-violet-faint: #221c1c;
   --drawsmith-violet-ink: #bb95c4;
   --drawsmith-violet-on: #191514;
+  --drawsmith-shadow-low: #000000;
+  --drawsmith-shadow-high: #000000;
 }
 
 /* ------------------------------------------- the same in both modes */

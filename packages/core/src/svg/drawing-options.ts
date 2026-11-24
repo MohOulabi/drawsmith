@@ -8,7 +8,7 @@
 
 import type { FontSet } from '../font-set';
 import type { DiagramNode, Id } from '../model/types';
-import type { LayoutEngine } from '../parts/layouts';
+import type { DefaultLayout, LayoutEngine } from '../parts/layouts';
 import type { ShapeDefinition } from '../shapes/types';
 import type { Colors, Theme } from '../theme';
 import type { IconSet } from './icons';
@@ -55,6 +55,15 @@ export interface DrawingOptions {
    *  its `layout`; checked as `shapes` is. A document asking for a layout
    *  not given is laid out layered, with a note. Absent: none. */
   layouts?: readonly LayoutEngine[] | undefined;
+  /** The layout documents that name none are given: one layout for every
+   *  kind of diagram (`'tree'`, `'custom:grid'`), or one for each kind
+   *  listed (`{ flowchart: 'custom:dagre' }`), the kinds left out keeping
+   *  the engine's own choice. A document's own `layout` always wins, the
+   *  document is never changed, and a sequence diagram is always laid out
+   *  as one. A name not among `layouts` is laid out layered, with a note.
+   *  Absent: the engine's choice (radial for a mind map, a tree for an
+   *  org chart that is one, layered otherwise). */
+  defaultLayout?: DefaultLayout | undefined;
   /** The host's own drawing, applied to every scene once it is built: see
    *  `SceneTransform`. Keep the same function between calls. */
   transformScene?: SceneTransform | undefined;

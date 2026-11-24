@@ -4,11 +4,15 @@
 // node or an edge looks like.
 
 import type { Id, Rect } from '@drawsmith/core';
-import type {
-  Scene,
-  SceneElement,
-  SceneItem,
-  SceneKind,
+import {
+  collectShadows,
+  itemAttributes,
+  itemLink,
+  type Scene,
+  type SceneElement,
+  type SceneItem,
+  type SceneKind,
+  type ShadowFilter,
 } from '@drawsmith/core/svg';
 import {
   type ComponentType,
@@ -18,6 +22,7 @@ import {
   type ReactNode,
   type Ref,
   type SVGProps,
+  useId,
 } from 'react';
 import { clipEdgeElements } from './clip-line';
 
@@ -41,18 +46,22 @@ export const SCENE_STYLE: CSSProperties = {
   direction: 'ltr',
 };
 
-/** Whether a link is one a page can open safely: http, https, mailto, or a
- *  relative reference. `coerceDoc` already drops anything else; this is a
- *  second guard for scenes built by hand. */
-export function isSafeLink(href: string): boolean {
-  const scheme = /^\s*([a-z][a-z0-9+.-]*):/i.exec(href);
-  return !scheme || /^(https?|mailto)$/i.test(scheme[1] ?? '');
+/** The attributes of an item's group, as `itemAttributes` gives them, as
+ *  the props React takes: the same names, with `class` as `className`.
+ *  @internal */
+export function groupProps(
+  attributes: readonly (readonly [name: string, value: string])[]
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of attributes)
+    out[name === 'class' ? 'className' : name] = value;
+  return out;
 }
 
 /** One element record drawn as the SVG element it names, with its
- *  children.
+ *  children. A record of a type not known here draws nothing.
  *  @internal */
-export function SceneNode({ el }: { el: SceneElement }): ReactElement {
+export function SceneNode({ el }: { el: SceneElement }): ReactElement | null {
   switch (el.type) {
     case 'g': {
       const { type: _, children, ...props } = el;
@@ -78,15 +87,20 @@ export function SceneNode({ el }: { el: SceneElement }): ReactElement {
       const { type: _, ...props } = el;
       return <line {...props} />;
     }
+    default:
+      return null;
   }
 }
 
 /** Props of `SceneItems`. */
 export interface SceneItemsProps {
   scene: Scene;
-  /** Links to open from nodes, by node id. A node with one is drawn inside
-   *  an `<a>`, so it opens, middle-clicks and focuses like any link. */
-  links?: ReadonlyMap<Id, string>;
+  /** Whether an item with a link (a node's `link`, which the scene
+   *  carries on the node's own item) is drawn inside an `<a>`, so it
+   *  opens, middle-clicks and focuses like any link. Default true. False
+   *  draws the same picture with nothing to follow, for a view where a
+   *  press means something else, as in an editor. */
+  withLinks?: boolean;
   /** Kinds of item that react to a click, drawn with a pointer cursor. */
   clickable?: readonly SceneKind[];
   /** Whether to paint the background item. Default true. */
@@ -109,6 +123,13 @@ export interface SceneItemsProps {
   swap?: ((item: SceneItem) => SceneItem) | undefined;
   /** Draws each item's group in place of a plain `<g>`. */
   group?: ItemGroup | undefined;
+  /**
+   * What the ids of the shadow filters start with, which must differ
+   * between two drawings on one page. Letters, digits, `-` and `_` only;
+   * anything else is dropped. Absent: an id React makes, the same on a
+   * server and in the browser. A Server Component gives its own.
+   */
+  idPrefix?: string | undefined;
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -140,13 +161,16 @@ interface ItemProps {
   /** Hidden from assistive technology. */
   hidden: boolean;
   group: ItemGroup | undefined;
+  /** The id of the filter that draws the item's shadow, which the same
+   *  pass over the items wrote. */
+  filter: string | undefined;
 }
 
 /** One item. Memoised, so a view that draws again when the set of items in
  *  sight changes only creates the items that came into it. */
 const Item = memo(
   function Item(props: ItemProps): ReactElement {
-    const { item, href, pointer, reach, hidden, group: Group } = props;
+    const { item, href, pointer, reach, hidden, group: Group, filter } = props;
     const children: ReactNode = item.elements.map((el, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
       <SceneNode key={i} el={el} />
@@ -161,10 +185,8 @@ const Item = memo(
       'data-drawsmith-focus': item.id,
       style: { outline: 'none' },
     };
-    const groupProps = {
-      className: `drawsmith-${item.part}`,
-      'data-drawsmith-kind': item.kind,
-      'data-drawsmith-id': item.id,
+    const group = {
+      ...groupProps(itemAttributes(item, filter)),
       'aria-hidden': hidden || undefined,
       ...(target && !safe ? { ...target, role: reach.role } : {}),
       style:
@@ -183,11 +205,11 @@ const Item = memo(
       children
     );
     return Group ? (
-      <Group itemId={item.id} {...groupProps}>
+      <Group itemId={item.id} {...group}>
         {inner}
       </Group>
     ) : (
-      <g {...groupProps}>{inner}</g>
+      <g {...group}>{inner}</g>
     );
   },
   (a, b) =>
@@ -196,6 +218,7 @@ const Item = memo(
     a.pointer === b.pointer &&
     a.hidden === b.hidden &&
     a.group === b.group &&
+    a.filter === b.filter &&
     a.reach?.label === b.reach?.label &&
     a.reach?.tabIndex === b.reach?.tabIndex &&
     a.reach?.role === b.reach?.role
@@ -208,17 +231,71 @@ const Item = memo(
  * what was clicked with `closest('[data-drawsmith-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
-  const { scene, links, clickable, focus, visible, cut, swap } = props;
+  return props.idPrefix === undefined ? (
+    <NamedItems {...props} />
+  ) : (
+    <Items {...props} prefix={props.idPrefix} />
+  );
+}
+
+/** The items under an id of React's own. A component apart, so a caller
+ *  that gives a prefix, as a Server Component does, calls no hook. */
+function NamedItems(props: SceneItemsProps): ReactElement {
+  return <Items {...props} prefix={`drawsmith${useId()}`} />;
+}
+
+/**
+ * The filters a pass over the items handed out ids for, as the `<defs>`
+ * that goes inside the same `<svg>`; nothing when there are none.
+ * @internal
+ */
+export function ShadowDefs(props: {
+  filters: readonly ShadowFilter[];
+}): ReactElement | null {
+  if (props.filters.length === 0) return null;
+  return (
+    <defs>
+      {props.filters.map(f => (
+        <filter
+          key={f.id}
+          id={f.id}
+          x={f.x}
+          y={f.y}
+          width={f.width}
+          height={f.height}
+        >
+          <feDropShadow
+            dx={f.dx}
+            dy={f.dy}
+            stdDeviation={f.stdDeviation}
+            floodColor={f.color}
+            // In the colours as written, as the SVG string says why.
+            colorInterpolationFilters='sRGB'
+          />
+        </filter>
+      ))}
+    </defs>
+  );
+}
+
+/** What an id may hold of a prefix a caller or React gave.
+ *  @internal */
+export function idSafe(prefix: string): string {
+  return prefix.replace(/[^A-Za-z0-9_-]/g, '');
+}
+
+function Items(props: SceneItemsProps & { prefix: string }): ReactElement {
+  const { scene, clickable, focus, visible, cut, swap } = props;
   const out: ReactElement[] = [];
+  /* Each item is asked for its filter as it is written, after any swap,
+     and the filters written are the ones asked for: a reference to a
+     filter that is not in the page would draw no item at all in Safari. */
+  const shadows = collectShadows(idSafe(props.prefix));
   scene.items.forEach((given, index) => {
     if (props.background === false && given.part === 'background') return;
     if (visible && !visible.has(index)) return;
     const item = swap ? swap(given) : given;
-    const link =
-      item.kind === 'node' && item.id !== undefined
-        ? links?.get(item.id)
-        : undefined;
-    const href = link !== undefined && isSafeLink(link) ? link : undefined;
+    const href = props.withLinks === false ? undefined : itemLink(item);
     const pointer =
       href !== undefined || (clickable?.includes(item.kind) ?? false);
     const reach =
@@ -238,15 +315,24 @@ export function SceneItems(props: SceneItemsProps): ReactElement {
         reach={reach}
         hidden={focus !== undefined && reach === undefined}
         group={props.group}
+        filter={shadows.of(drawn.shadow)}
       />
     );
   });
-  return <>{out}</>;
+  return (
+    <>
+      <ShadowDefs filters={shadows.filters} />
+      {out}
+    </>
+  );
 }
 
 /** Props of `SceneSvg`. */
 export interface SceneSvgProps extends SceneItemsProps {
+  /** Classes for the `<svg>`. */
   className?: string;
+  /** Styles for the `<svg>`; give it a width or a height to size the
+   *  picture, which otherwise takes one canvas unit per pixel. */
   style?: CSSProperties;
   /** The accessible name. Absent: the scene's (`Flowchart`). */
   title?: string;

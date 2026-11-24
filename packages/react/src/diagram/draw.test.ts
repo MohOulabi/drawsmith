@@ -1,3 +1,4 @@
+import { builtinIconSet } from '@drawsmith/icons/all';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type DiagramProgress, drawDiagram } from './draw';
 import { corpusFile, corpusFiles } from './test-files';
@@ -85,9 +86,19 @@ describe('drawDiagram', () => {
 
   it('draws a document, and repairs one that needs it', async () => {
     const doc = JSON.parse(corpusFile('json/flowchart/architecture.json'));
-    const result = await drawDiagram({ doc }, OPTIONS);
+    const result = await drawDiagram(
+      { doc },
+      { ...OPTIONS, icons: builtinIconSet }
+    );
     expect(result?.status).toBe('ok');
     expect(result?.warnings).toEqual([]);
+
+    // The same document with no icon set says which icons are not drawn.
+    const bare = await drawDiagram({ doc }, OPTIONS);
+    expect(bare?.status).toBe('ok');
+    expect(new Set(bare?.warnings.map(w => w.code))).toEqual(
+      new Set(['icon-not-drawn'])
+    );
 
     const sloppy = await drawDiagram(
       { doc: { nodes: [{ id: 'a', label: 'A' }, { label: 'B' }], edges: [] } },
@@ -97,6 +108,48 @@ describe('drawDiagram', () => {
     expect(
       sloppy?.warnings.filter(w => w.from === 'document').map(w => w.code)
     ).toContain('added-version');
+  });
+
+  it('says which custom shapes no definition draws', async () => {
+    const doc = {
+      version: 1,
+      nodes: [
+        { id: 'a', label: 'A', shape: 'custom:card' },
+        { id: 'b', label: 'B', shape: 'custom:badge' },
+      ],
+      edges: [],
+    };
+    const bare = await drawDiagram({ doc }, OPTIONS);
+    expect(bare?.status).toBe('ok');
+    expect(bare?.warnings).toEqual([
+      expect.objectContaining({
+        from: 'layout',
+        code: 'shape-not-drawn',
+        id: 'a',
+      }),
+      expect.objectContaining({
+        from: 'layout',
+        code: 'shape-not-drawn',
+        id: 'b',
+      }),
+    ]);
+
+    const given = await drawDiagram(
+      { doc },
+      {
+        ...OPTIONS,
+        shapes: [
+          {
+            name: 'custom:card',
+            size: { w: 120, h: 60 },
+            outline: (w: number, h: number) => `M0 0H${w}V${h}H0Z`,
+          },
+        ],
+      }
+    );
+    expect(given?.warnings).toEqual([
+      expect.objectContaining({ code: 'shape-not-drawn', id: 'b' }),
+    ]);
   });
 
   it('reads a document given as JSON text', async () => {

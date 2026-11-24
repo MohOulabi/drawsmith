@@ -1,6 +1,7 @@
 'use client';
 
 import type { PaletteKey } from '@drawsmith/core';
+import type { MermaidWriteType } from '@drawsmith/core/mermaid/write';
 import * as React from 'react';
 import {
   COLOUR_PICKER_LABELS,
@@ -225,6 +226,15 @@ export interface EditorLabels {
   readonly outline: string;
   readonly fill: string;
   readonly textColour: string;
+  /** How opaque the selection is drawn, for the slider and its number. */
+  readonly opacity: string;
+  /** The shadow the selection casts, for its choice. */
+  readonly shadow: string;
+  /** The choice of no shadow. */
+  readonly noShadow: string;
+  /** The default theme's shadows by name. A name the theme adds is shown
+   *  as written. */
+  readonly shadows: Readonly<Record<'low' | 'high', string>>;
   /** Over the hex colours a document already uses, in a colour field's
    *  popover. */
   readonly usedColours: string;
@@ -270,6 +280,57 @@ export interface EditorLabels {
   /** The icon field, and its choice of none. */
   readonly icon: string;
   readonly noIcon: string;
+  /** The icon picker the icon field opens. */
+  readonly iconPicker: {
+    /** The search field. */
+    readonly search: string;
+    /** The row of choices: each icon set, then Custom. */
+    readonly sets: string;
+    /** A set that has no label of its own, by its count among those. */
+    unnamedSet(n: number): string;
+    /** How many icons a choice offers, after its name. */
+    count(n: number): string;
+    readonly custom: string;
+    /** The grid of icons. */
+    readonly grid: string;
+    /** What the grid says when the search leaves nothing. */
+    readonly none: string;
+    /** What a screen reader hears after a search. */
+    found(count: number): string;
+    /** Under the grid when the nodes have no icon. */
+    readonly noIcon: string;
+    readonly remove: string;
+    /** The icons the document carries, and one of them by its place. */
+    readonly inDocument: string;
+    customName(n: number): string;
+    /** The field that takes SVG code or a name, and its hint. */
+    readonly source: string;
+    readonly sourceHint: string;
+    readonly chooseFile: string;
+    readonly preview: string;
+    readonly keepColours: string;
+    readonly use: string;
+    /** Why SVG code is refused, round the reader's own reason. */
+    refused(reason: string): string;
+    readonly tooDetailed: string;
+    readonly readerMissing: string;
+    readonly fileTooLarge: string;
+    readonly fileNotRead: string;
+    /** A name whose set the editor was not given, and a name no set
+     *  has. */
+    setMissing(prefix: string): string;
+    nameMissing(name: string): string;
+    /** The document carries as many icons as it can, or refused one. */
+    readonly full: string;
+    readonly notAdded: string;
+  };
+  /** The icon node in the tool rail. */
+  readonly iconNode: string;
+  /** How a node's icon is drawn, under the icon field. */
+  readonly iconSize: string;
+  readonly iconColour: string;
+  readonly iconPlace: string;
+  readonly iconPlaces: Readonly<Record<'above' | 'before' | 'after', string>>;
   readonly frame: string;
   readonly collapsed: string;
   /** A group and a frame, told apart: the inspector's section for a
@@ -343,6 +404,10 @@ export interface EditorLabels {
   readonly exportFormat: string;
   readonly formatJson: string;
   readonly formatMermaid: string;
+  /** The name of the row that chooses the Mermaid type an export is
+   *  written as, and each type's name. */
+  readonly mermaidType: string;
+  readonly mermaidTypes: Readonly<Record<MermaidWriteType, string>>;
   readonly formatSvg: string;
   readonly exportScope: string;
   readonly scopeDiagram: string;
@@ -592,6 +657,10 @@ export const EDITOR_LABELS: EditorLabels = {
   outline: 'Outline',
   fill: 'Fill',
   textColour: 'Text colour',
+  opacity: 'Opacity',
+  shadow: 'Shadow',
+  noShadow: 'None',
+  shadows: { low: 'Low', high: 'High' },
   usedColours: 'In this diagram',
   colourPicker: COLOUR_PICKER_LABELS,
   text: 'Text',
@@ -655,6 +724,49 @@ export const EDITOR_LABELS: EditorLabels = {
   cornerRadius: 'Corner radius',
   icon: 'Icon',
   noIcon: 'None',
+  iconPicker: {
+    search: 'Search icons',
+    sets: 'Icon sets',
+    unnamedSet: n => `Set ${n}`,
+    count: n => n.toLocaleString('en'),
+    custom: 'Custom',
+    grid: 'Icons',
+    none: 'No icon has that name.',
+    found: n => (n === 1 ? '1 icon' : `${n.toLocaleString('en')} icons`),
+    noIcon: 'No icon',
+    remove: 'Remove icon',
+    inDocument: 'In this diagram',
+    customName: n => `Custom icon ${n}`,
+    source: 'SVG code or an icon name',
+    sourceHint: 'Paste SVG code, or type a name such as lucide:home',
+    chooseFile: 'Choose an SVG file',
+    preview: 'Preview',
+    keepColours: 'Keep its own colours',
+    use: 'Use icon',
+    refused: reason =>
+      reason
+        ? `This SVG cannot be used because ${reason}.`
+        : 'This SVG cannot be used.',
+    tooDetailed: 'This SVG is too detailed to keep in a diagram.',
+    readerMissing: 'The SVG reader could not be loaded.',
+    fileTooLarge: 'That file is too large for an icon.',
+    fileNotRead: 'That file could not be read.',
+    setMissing: prefix =>
+      `The icon set "${prefix}" is not available in this editor. Icons are never fetched from the internet.`,
+    nameMissing: name =>
+      `No icon set in this editor has an icon named "${name}".`,
+    full: 'This diagram already keeps as many icons as it can.',
+    notAdded: 'This icon could not be added.',
+  },
+  iconNode: 'Icon node',
+  iconSize: 'Icon size',
+  iconColour: 'Icon colour',
+  iconPlace: 'Icon place',
+  iconPlaces: {
+    above: 'Above the label',
+    before: 'Before the label',
+    after: 'After the label',
+  },
   frame: 'Frame',
   collapsed: 'Collapsed',
   group: 'Group',
@@ -711,6 +823,21 @@ export const EDITOR_LABELS: EditorLabels = {
   exportFormat: 'Format',
   formatJson: 'Drawsmith JSON',
   formatMermaid: 'Mermaid',
+  mermaidType: 'Diagram type',
+  mermaidTypes: {
+    flowchart: 'Flowchart',
+    sequence: 'Sequence diagram',
+    class: 'Class diagram',
+    er: 'Entity diagram',
+    state: 'State diagram',
+    mindmap: 'Mind map',
+    architecture: 'Architecture diagram',
+    requirement: 'Requirement diagram',
+    timeline: 'Timeline',
+    c4: 'C4 diagram',
+    journey: 'User journey',
+    kanban: 'Kanban board',
+  },
   formatSvg: 'SVG picture',
   exportScope: 'What to export',
   scopeDiagram: 'Whole diagram',

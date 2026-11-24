@@ -77,6 +77,9 @@ export interface IconifyOptions {
    *  icons give are kept. Absent: `keep` for a set that says it is
    *  multi-colour (`info.palette`), `mono` otherwise. */
   glyphColors?: GlyphColors;
+  /** What an icon picker shows for the set. Absent: the name the set gives
+   *  itself (`info.name`), if any. */
+  label?: string;
 }
 
 /** A set refused for its licence. */
@@ -229,8 +232,10 @@ export function iconifySet(
       ? name.slice(prefix.length + 1)
       : undefined;
 
+  const named = json.info?.name;
   return {
     prefix,
+    label: options.label ?? (typeof named === 'string' ? named : undefined),
     has(name) {
       const n = local(name);
       return n !== undefined && typeof load(n) !== 'string';

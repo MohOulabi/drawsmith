@@ -12,10 +12,10 @@ import {
   moveBy,
 } from '@drawsmith/core/edit';
 import type { IconSet } from '@drawsmith/core/svg';
+import type { EditorBaseOptions, EditorExtension } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactElement, type RefObject } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { EditorBaseOptions, EditorExtension } from '../editor/session';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditorRoot } from '../parts';
 import { COLUMN, HEX, HEX_PATH } from '../test-parts';
 import { Canvas, type CanvasHandle } from './canvas';
@@ -158,4 +158,63 @@ describe("a host's definitions on a running editor", () => {
     unmount();
     expect(seen).toEqual(['svg', 'off']);
   });
+});
+
+describe("a host's choice about snapping", () => {
+  /** A canvas once its session draws, and a watch on what the session is
+   *  told about snapping. */
+  async function watched(
+    make: (snapping: EditorBaseOptions['snapping']) => ReactElement,
+    ref: RefObject<CanvasHandle | null>
+  ) {
+    const view = render(make(undefined));
+    await waitFor(() =>
+      expect(ref.current?.getSession()?.getStatus()).toBe('ok')
+    );
+    const session = ref.current?.getSession();
+    if (!session) throw new Error('no session');
+    return { ...view, session, told: vi.spyOn(session, 'setSnapping') };
+  }
+
+  for (const [from, make] of [
+    [
+      'Canvas',
+      (store: DiagramStore, ref: RefObject<CanvasHandle | null>) =>
+        (snapping: EditorBaseOptions['snapping']) => (
+          <Canvas store={store} ref={ref} snapping={snapping} />
+        ),
+    ],
+    [
+      'EditorRoot',
+      (store: DiagramStore, ref: RefObject<CanvasHandle | null>) =>
+        (snapping: EditorBaseOptions['snapping']) => (
+          <EditorRoot store={store} snapping={snapping}>
+            <Canvas ref={ref} />
+          </EditorRoot>
+        ),
+    ],
+  ] as const)
+    it(`reaches the session in hand from ${from}, once for each thing it says`, async () => {
+      const store = createDiagramStore({ doc: DOC });
+      const ref = createRef<CanvasHandle>();
+      const page = make(store, ref);
+      const { rerender, session, told } = await watched(page, ref);
+      rerender(page({ align: false }));
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(told).toHaveBeenLastCalledWith({ align: false });
+      // The same choice written again in place is a new object each
+      // render, and says nothing new.
+      rerender(page({ align: false }));
+      rerender(page({ align: false }));
+      expect(told).toHaveBeenCalledTimes(1);
+      rerender(page(false));
+      expect(told).toHaveBeenCalledTimes(2);
+      expect(told).toHaveBeenLastCalledWith(false);
+      rerender(page(false));
+      expect(told).toHaveBeenCalledTimes(2);
+      rerender(page(undefined));
+      expect(told).toHaveBeenCalledTimes(3);
+      expect(told).toHaveBeenLastCalledWith(undefined);
+      expect(ref.current?.getSession()).toBe(session);
+    });
 });

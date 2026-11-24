@@ -13,7 +13,7 @@ runs: Node, Bun, workers, browsers and build steps
 
 - `colors`: `system` (both modes, by the reader's setting), `page` (every colour a variable from the page's `theme.css`), `light` or `dark`.
 - `title`: the accessible name, else the kind of diagram. `direction` in place of the diagram's own. `background`: `false` for none.
-- The drawing options every renderer takes: `theme`, `fontSet`, `icons`, `shapes`, `layouts`, `nodeSize`, `stackLeaves`, `transformScene` and `marks`.
+- The drawing options every renderer takes: `theme`, `fontSet`, `icons`, `shapes`, `layouts`, `defaultLayout`, `nodeSize`, `stackLeaves`, `transformScene` and `marks`.
 
 ## One layout, several pictures
 
@@ -24,6 +24,14 @@ runs: Node, Bun, workers, browsers and build steps
 ## The steps underneath
 
 `measure`, `buildScene` and `renderSvg` from `@drawsmith/core/svg` are the chain `renderDiagram` runs, each a plain function of the one before, for a program that wants the scene itself. `renderSvg(scene)` writes what a viewer drew, as [Export pictures](/docs/use-cases/export-pictures) does.
+
+## Links and opacity
+
+A node's `link` is written as an `<a href>` round the node, directly inside its group, and only when it is a link a document keeps. `style.opacity` is written as the `opacity` attribute of each group the element draws, so the element fades as one picture. Both come through flattening, and a PNG keeps the opacity and holds no link.
+
+## Shadows
+
+An element with `style.shadow` is written with `data-drawsmith-shadow`, the shadow's name, and a `filter` that points at a `<filter>` in a `<defs>` at the top of the same SVG. Elements drawn alike share one filter. The filter's colour is the shadow's variable with the light colour as its fallback, so the SVG follows the page's mode when it is placed inline and still draws on its own. A drawing that uses no shadow has no `<defs>` and no filter. Shadows come through flattening, which writes each one with the older filter primitives every renderer knows, and a PNG keeps them.
 
 ## What it does not do
 

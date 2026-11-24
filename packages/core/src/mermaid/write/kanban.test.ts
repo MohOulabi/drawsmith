@@ -104,8 +104,10 @@ describe('a kanban board, written out and read back', () => {
     expect(codes(w)).toContain('dropped');
   });
 
-  it('is not chosen for a document by its form', () => {
+  it('is chosen for a document read from one, never by its form', () => {
     const first = doc('kanban\n  c[Col]\n    a[A]');
-    expect(toMermaid(first).type).toBe('flowchart');
+    expect(toMermaid(first).type).toBe('kanban');
+    const { notation: _, ...plain } = first;
+    expect(toMermaid(plain).type).toBe('flowchart');
   });
 });

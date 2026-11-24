@@ -471,7 +471,7 @@ describe('unknown fields and values are kept under meta', () => {
         meta: { acme: { id: 7 } },
         nodes: [
           { id: 'a', shape: 'blob', owner: { team: 'x' } },
-          { id: 'b', style: { color: 'orange', shadow: 2, padding: { z: 1 } } },
+          { id: 'b', style: { color: 'orange', bevel: 2, padding: { z: 1 } } },
         ],
         edges: [{ from: 'a', to: 'b', toHead: 'arrow', weight: 3 }],
         groups: [{ id: 'g', kind: 'zone' }],
@@ -528,11 +528,11 @@ describe('unknown fields and values are kept under meta', () => {
               "meta": {
                 "$drawsmith": {
                   "style": {
+                    "bevel": 2,
                     "color": "orange",
                     "padding": {
                       "z": 1,
                     },
-                    "shadow": 2,
                   },
                 },
               },
@@ -548,7 +548,7 @@ describe('unknown fields and values are kept under meta', () => {
           "nodes[0].shape | kept-unknown-value | "blob" is not a value this release knows; kept under meta, and the default applies.",
           "nodes[0].owner | kept-unknown-field | "owner" is not a field this release knows; kept under meta.",
           "nodes[1].style.color | kept-unknown-value | "orange" is not a value this release knows; kept under meta, and the default applies.",
-          "nodes[1].style.shadow | kept-unknown-field | "shadow" is not a field this release knows; kept under meta.",
+          "nodes[1].style.bevel | kept-unknown-field | "bevel" is not a field this release knows; kept under meta.",
           "nodes[1].style.padding.z | kept-unknown-field | "z" is not a field this release knows; kept under meta.",
           "groups[0].kind | kept-unknown-field | "kind" is not a field this release knows; kept under meta.",
           "edges[0].toHead | kept-unknown-value | "arrow" is not a value this release knows; kept under meta, and the default applies.",
@@ -565,7 +565,7 @@ describe('unknown fields and values are kept under meta', () => {
         nodes: [
           {
             id: 'a',
-            meta: { [COERCE_META_KEY]: { style: { shadow: 1 } } },
+            meta: { [COERCE_META_KEY]: { style: { bevel: 1 } } },
             style: { glow: true },
           },
           { id: 'b', meta: { [COERCE_META_KEY]: 'host value' }, wat: 1 },
@@ -582,8 +582,8 @@ describe('unknown fields and values are kept under meta', () => {
               "meta": {
                 "$drawsmith": {
                   "style": {
+                    "bevel": 1,
                     "glow": true,
-                    "shadow": 1,
                   },
                 },
               },

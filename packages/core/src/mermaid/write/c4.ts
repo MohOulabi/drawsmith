@@ -2,7 +2,8 @@
  * A document as a Mermaid C4 diagram, the reverse of how the import reads
  * one.
  *
- * - The header is not stored: it is worked out from what the document
+ * - The header is the one the document was read under, when its
+ *   `notation` says so. Otherwise it is worked out from what the document
  *   holds. A frame with a description, or a frame whose type is not one
  *   of the three fixed boundary types in a document with no person or
  *   system, makes it `C4Deployment`; relations whose
@@ -95,8 +96,23 @@ function args(required: string[], optional: string[]): string {
   return out.join(', ');
 }
 
+/** The five headers. */
+const HEADERS = [
+  'C4Context',
+  'C4Container',
+  'C4Component',
+  'C4Dynamic',
+  'C4Deployment',
+];
+
 /** The header the document is written under. */
 function header(doc: DiagramDoc): string {
+  const { name, type, variant = '' } = doc.notation ?? {};
+  const read =
+    name === 'mermaid' && type === 'c4'
+      ? HEADERS.find(h => h.toLowerCase() === variant.toLowerCase())
+      : undefined;
+  if (read) return read;
   const types = doc.nodes.map(n => n.stereotype ?? '');
   const framed = (doc.groups ?? []).map(g => parts(g.label, true));
   const deployment =

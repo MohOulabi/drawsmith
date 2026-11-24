@@ -27,10 +27,15 @@ import {
   tidy,
   tidySelection,
 } from '@drawsmith/core/edit';
+import {
+  DEFAULT_LABELS,
+  drawnBoxes,
+  type EditorSession,
+  type Labels,
+  withDrawnBoxes,
+  wordsOf,
+} from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
-import { DEFAULT_LABELS, type Labels, wordsOf } from '../editor/labels';
-import type { EditorSession } from '../editor/session';
-import { drawnBoxes, withDrawnBoxes } from '../editor/session/boxes';
 import {
   type KeymapValue,
   type Shortcut,
@@ -122,6 +127,8 @@ function contextOf(state: StoreState): CommandContext {
     selection: state.selection,
     entered: state.entered,
     policy: state.policy,
+    layouts: state.layouts,
+    defaultLayout: state.defaultLayout,
   });
 }
 
@@ -149,7 +156,8 @@ function commandOutlook(
     ops = runUnderPolicy(
       contextOf(state),
       entry.run as Command<unknown>,
-      args
+      args,
+      entry.needs
     ).ops;
   } catch {
     return 'off';
@@ -268,6 +276,7 @@ function runVia(
   if (!editor || options !== undefined)
     return store.run(entry.run as Command<unknown>, args, {
       command: entry.name,
+      needs: entry.needs,
       ...options,
     });
   const before = store.getState().version;

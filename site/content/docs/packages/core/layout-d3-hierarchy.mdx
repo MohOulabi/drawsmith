@@ -1,0 +1,110 @@
+---
+title: Lay out with d3-hierarchy
+description: d3-hierarchy behind a layout of your own. A tidy tree or a cluster for documents that are trees, what happens when a document is not one, in the viewer and in the editor.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws
+---
+
+Use this when your documents are trees and you want [d3-hierarchy](https://d3js.org/d3-hierarchy) to place them: its tidy tree, or its cluster, which sets every leaf in one row. The built-in `tree` layout needs none of this. It draws an org chart in rows already.
+
+d3-hierarchy goes behind a `LayoutEngine`, the one type a layout of your own has. [Layouts of your own](/docs/packages/core/layouts-of-your-own) explains that type field by field. This page is the whole adapter and where to pass it.
+
+<Example name='tidy-tree-layout' />
+
+## Install
+
+d3-hierarchy is a package of yours, not of the engine. Add it to your app, with its types.
+
+```sh
+npm install d3-hierarchy
+npm install --save-dev @types/d3-hierarchy
+```
+
+It is ISC licensed and adds a few kB to a page that lays out with it.
+
+## The adapter
+
+The file is one function, `tidyTreeLayout`, that returns a layout engine named `custom:tidy-tree`. Here it is in four parts. The whole file is in the tabs above.
+
+A document is nodes and lines, and d3 wants a tree. So the adapter reads the trees first. A root is a node that no line points at. Each tree is walked level by level, and the first line to reach a node is its branch. Every other line is left for later.
+
+<Source file='site/examples/tidy-tree-layout.ts' from='// Read the trees.' to='^      }' />
+
+d3 lays out one tree, so the roots hang under a root that is never drawn. `tree` is the tidy tree and `cluster` is the one with its leaves in a row. d3 gives every node the same room, which here is the room of the largest node and a gap.
+
+<Source file='site/examples/tidy-tree-layout.ts' from='// d3 wants one root' to=')(root);' />
+
+d3 answers with the middle of each node, across in `x` and by depth in `y`. The adapter turns that to the document's `direction` and to top left corners.
+
+<Source file='site/examples/tidy-tree-layout.ts' from='// d3 gives the middle' to='const { dx, dy }' />
+
+Last come the lines. d3 places nodes and draws nothing, so the adapter draws each branch itself: out of the middle of the parent's far side, a turn half a gap further on, and into the middle of the child's near side. These go back as `edges`, routes of the layout's own, which are drawn exactly as given.
+
+<Source file='site/examples/tidy-tree-layout.ts' from='// A branch leaves the middle' to='^      }' />
+
+## When the document is not a tree
+
+Nothing stops a person or a model from giving a node two parents, or a line back to the root. The adapter still lays every node out, since a result that leaves a node without a place is not used.
+
+- **A second line into a node, or a line that closes a ring.** The node stays under the parent its first line comes from. The other line is no branch, so the adapter leaves it out of `edges` and the edge router draws it round the boxes.
+- **Several roots.** Each is a tree of its own, side by side in the first row.
+- **A ring with no way in.** It is rooted at its first node in the document.
+
+The adapter says what it left in `notes`, which arrive among the layout's warnings with the code `custom-layout-note`. The example reads them from the viewer's `onStateChange` and shows the sentence under the drawing.
+
+<Source file='site/examples/tidy-tree-layout.ts' from='const drawn = ' to='^    },' />
+
+The router does not know where the branches run, so a line it draws may lie along one for a stretch.
+
+## Where to pass it
+
+Make the list once, outside any component, and give it as `layouts`. Here `defaultLayout` is given by kind of diagram: an org chart gets the tree, and every other kind keeps the layout it would have had.
+
+<Source file='site/examples/tidy-tree-example.tsx' from='<Diagram' to='/>' />
+
+The editor takes the same two props on `EditorRoot`.
+
+<Source file='site/examples/tidy-tree-example.tsx' from='<EditorRoot' to='</EditorRoot>' />
+
+A document can also ask for it by name with `layout: 'custom:tidy-tree'`.
+
+## Options
+
+`kind` chooses between `tree` and `cluster`, and `gap` is the room between neighbours and between rows. Each set of options is a list of its own.
+
+<Source file='site/examples/tidy-tree-example.tsx' from='const KINDS' to='^};' />
+
+## What it tells an editor
+
+The adapter declares `editing: { byPosition: false, bends: false }`.
+
+<Source file='site/examples/tidy-tree-layout.ts' from="name: 'custom:tidy-tree'" to='editing:' />
+
+`byPosition: false` says the tree sets every place each time it runs. So the editor writes no places into the document and lays out again after each change: delete a person and the tree closes up, rename one and the row makes room. Nothing is dragged to a point, since the next layout would put it back.
+
+`bends: false` says the tree draws every line. So no line has bend handles, ends that slide or a label to drag.
+
+Leave `editing` out to have the tree run once and then let a person arrange the result, as the [dagre layout](/docs/packages/core/layout-dagre) does.
+
+## What Auto layout does
+
+Nothing here. Auto layout writes places into the document, and this layout keeps none. The tree has been laid out again after every change already.
+
+## The drawing before
+
+d3 lays the whole tree out again each time. When a diagram changes on screen, the adapter uses `previous`, the drawing before, to slide the new layout so that the nodes drawn before are, on average, where they were. A new person then opens a gap in their row and the rest of the drawing holds.
+
+<Source file='site/examples/hold-still.ts' from='export function holdStill' to='^}' />
+
+## What it does not do
+
+- Every node gets the room of the largest. One wide node spreads the whole tree. Set `gap` smaller, or give nodes a width in the document.
+- Line labels are set half way along their branch, which is on the turn. Short labels read well there and long ones may meet.
+- Frames are not given to d3. Each frame is fitted round its members where they fell.
+- Folding a branch and the leaves set in a column belong to the built-in `tree` layout.
+
+## Where to go next
+
+- [Layouts of your own](/docs/packages/core/layouts-of-your-own) has every field of a layout engine and of what it returns.
+- [Layouts](/docs/packages/core/layouts) shows the built-in `tree` and `radial` layouts on the same kind of document.
+- [Warnings](/docs/packages/core/warnings) lists the codes a layout's notes arrive with.

@@ -14,9 +14,26 @@ describe('createIconSet', () => {
     expect(set.has('nowhere')).toBe(false);
     expect(set.has('cloud')).toBe(false);
   });
+
+  it('offers a picker each icon once, in order, and not the aliases', () => {
+    const set = createIconSet([serverIcon, databaseIcon, serverIcon], {
+      aliases: { db: 'database' },
+      label: 'Mine',
+    });
+    expect(set.label).toBe('Mine');
+    expect(set.names?.()).toEqual(['server', 'database']);
+    expect(createIconSet([serverIcon]).label).toBeUndefined();
+  });
 });
 
 describe('the built-in icons', () => {
+  it('are one labelled set that lists every name', () => {
+    expect(builtinIconSet.label).toBe('Built-in');
+    expect(builtinIconSet.names?.()).toEqual(BUILTIN_ICONS.map(i => i.name));
+    expect(builtinIconSet.names?.()).not.toContain('disk');
+    expect(builtinIconSet.has('disk')).toBe(true);
+  });
+
   it('has every name once, each from Lucide or Phosphor', () => {
     const names = BUILTIN_ICONS.map(i => i.name);
     expect(new Set(names).size).toBe(names.length);

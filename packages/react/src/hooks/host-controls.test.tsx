@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
+
+import type { ElementListItem } from '@drawsmith/dom/edit';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EditorRoot } from '../parts';
 import {
-  type ElementListItem,
   MIXED,
   useCommand,
   useDiagramStore,

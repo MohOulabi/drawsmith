@@ -12,6 +12,7 @@ import {
   unitOf,
 } from '../commands/model';
 import {
+  type Ability,
   BEND_COMMANDS,
   type EditPolicy,
   OPEN_POLICY,
@@ -19,10 +20,16 @@ import {
 } from '../commands/policy';
 import type { Command, IdFactory } from '../commands/types';
 import { END_FIELDS, ENDS } from '../model/ends';
+import { sameDefaultLayout } from '../model/layout-of';
 import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { CreatedId, OpIssue } from '../ops/result';
 import type { Op } from '../ops/types';
+import type {
+  DefaultLayout,
+  HostLayouts,
+  LayoutEngine,
+} from '../parts/layouts';
 import { builtinName, runUnderPolicy } from './gate';
 import type { Open, Packed } from './history';
 import { absorb, pack, unpack } from './history';
@@ -61,6 +68,12 @@ export interface StoreState {
   /** What a person may do, as last given; see `EditPolicy`. The same
    *  object until it is set to something that says otherwise. */
   readonly policy: EditPolicy;
+  /** The host's own layouts, as last given (`setLayouts`): commands read
+   *  what each keeps when edited from them. Absent: none. */
+  readonly layouts?: readonly LayoutEngine[] | undefined;
+  /** The layout of a document that names none, as last given; see
+   *  `DefaultLayout`. Absent: the engine's choice by kind. */
+  readonly defaultLayout?: DefaultLayout | undefined;
 }
 
 /**
@@ -209,6 +222,11 @@ export interface RunOptions extends ApplyOptions {
   /** The name the command was run under, for its step's name. Absent: its
    *  built-in name, when it is a built-in command. */
   command?: string;
+  /** The switches this run needs on, for a command the policy does not
+   *  know: with one of them off it gives no ops, as a built-in command
+   *  its switch governs gives none. `runCommand` and the editor pass a
+   *  host command's own `needs` (see `CommandEntry`). Absent: none. */
+  needs?: readonly Ability[] | undefined;
 }
 
 /** How a gesture or a transaction is opened. */
@@ -277,8 +295,11 @@ export interface Gesture {
 }
 
 /** Options of `createDiagramStore`, with what a person may do (see
- *  `EditPolicy`), which `setPolicy` changes later. */
-export interface StoreOptions extends EditPolicy {
+ *  `EditPolicy`), which `setPolicy` changes later, and what the host says
+ *  about layout (`layouts`, `defaultLayout`), which `setLayouts` changes
+ *  later. An editor given either writes it here, so a host that makes an
+ *  editor gives them to the editor alone. */
+export interface StoreOptions extends EditPolicy, HostLayouts {
   /** The first document; it must be valid, as `coerceDoc` returns. Absent:
    *  an empty document. */
   doc?: DiagramDoc;
@@ -318,6 +339,12 @@ export interface DiagramStore {
    *  hears of it as of any change. A policy that says the same as the one
    *  held changes nothing. */
   setPolicy(policy: EditPolicy): void;
+  /** Replaces what the host says about layout, in place: its own layouts
+   *  and the layout of a document that names none. Commands then answer
+   *  for the layout the document is drawn with (`editingOf`, `setLayout`,
+   *  the tree commands). The same lists and a default that says the same
+   *  change nothing. */
+  setLayouts(host: HostLayouts): void;
   /** Replaces the document with a valid one. A history boundary: both
    *  stacks are emptied, the selection is cleared. False when `ifVersion`
    *  is given and stale. */
@@ -607,6 +634,8 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     gesture: false,
     history: { undo: [], redo: [], dropped: 0 },
     policy: policyFrom(options),
+    layouts: options.layouts,
+    defaultLayout: options.defaultLayout,
   };
   let undoStack: Step[] = [];
   let dropped = 0;
@@ -710,6 +739,9 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       gesture: gesture !== null,
       history,
       policy,
+      layouts: 'layouts' in next ? next.layouts : prev.layouts,
+      defaultLayout:
+        'defaultLayout' in next ? next.defaultLayout : prev.defaultLayout,
     };
     if (doc !== prev.doc && source)
       notice.change = {
@@ -729,6 +761,8 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       state.canRedo === prev.canRedo &&
       state.gesture === prev.gesture &&
       state.policy === prev.policy &&
+      state.layouts === prev.layouts &&
+      state.defaultLayout === prev.defaultLayout &&
       history === was;
     if (quiet) state = prev;
     else queue.push(notice);
@@ -876,8 +910,10 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       newId: ids(state.doc),
       policy: state.policy,
       ignorePolicy: opts.ignorePolicy ?? false,
+      layouts: state.layouts,
+      defaultLayout: state.defaultLayout,
     });
-    const result = runUnderPolicy(ctx, command, args);
+    const result = runUnderPolicy(ctx, command, args, opts.needs);
     const select = opts.select ?? result.select;
     return apply(
       result.ops,
@@ -986,6 +1022,16 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       act(() => {
         const next = policyFrom(policy);
         if (!samePolicy(next, state.policy)) commit({ policy: next });
+      }),
+
+    setLayouts: host =>
+      act(() => {
+        const same = sameDefaultLayout(host.defaultLayout, state.defaultLayout);
+        if (host.layouts !== state.layouts || !same)
+          commit({
+            layouts: host.layouts,
+            defaultLayout: same ? state.defaultLayout : host.defaultLayout,
+          });
       }),
 
     load: (doc, opts = {}) =>

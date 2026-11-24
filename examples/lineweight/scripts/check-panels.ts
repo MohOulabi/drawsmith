@@ -5,8 +5,10 @@
 // contrast, a ring in the hand on every tab stop, and F6 reaching the
 // filled columns; then, in English and in Arabic, the inspector changing a
 // label, a shape, a colour (a pigment, a drag and a run of keys in the
-// picker, a hex typed, the default) and a size by typing and by arrow keys, each
-// with its number of undo steps, mixed values across two different nodes
+// picker, a hex typed, the default), a size by typing and by arrow keys and
+// an opacity by its slider's pointer and keys and by its number, a shadow
+// by pointer and by keys drawn through its filter and None taking it out,
+// each with its number of undo steps, mixed values across two different nodes
 // never written back, an unusable link said to be so, an input method's
 // Enter not committing, and with nothing selected the direction and the
 // grid's style and size; the element list selecting both ways,
@@ -35,6 +37,8 @@
 //   bun scripts/check-panels.ts                      (from examples/lineweight)
 //   bun scripts/check-panels.ts --pictures /some/folder
 //   bun scripts/check-panels.ts --engine webkit
+//
+// run-checks: alone (it holds frame times)
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -754,6 +758,271 @@ try {
         typedBack === 1,
       `${w0} > ${typedW} > ${steppedW}, back ${stepsBack} then ${typedBack}`
     );
+
+    // How opaque the node is drawn: the slider dragged and fadedByKeys by its
+    // keys, each run one undo step, the number typed, the canvas following,
+    // and 100 leaving nothing in the document.
+    const THUMB = `${field('opacity')} [role=slider]`;
+    const PERCENT = `${field('opacity')} input`;
+    const opacityOf = (): Promise<number | undefined> =>
+      nodeOf('cart', 'style?.opacity') as Promise<number | undefined>;
+    const fadedIs = (value: string): string =>
+      `doc.nodes.find(n => n.id === 'cart').style?.opacity === ${value}`;
+    /** The slider as the page shows it, with the node as the canvas draws
+     *  it. */
+    const opacityShown = (): Promise<{
+      now: string | null;
+      text: string | null;
+      name: string | null;
+      number: string;
+      drawn: string | null;
+    }> =>
+      evaluate(`(() => {
+        const thumb = document.querySelector(${js(THUMB)});
+        return {
+          now: thumb.getAttribute('aria-valuenow'),
+          text: thumb.getAttribute('aria-valuetext'),
+          name: thumb.getAttribute('aria-label'),
+          number: document.querySelector(${js(PERCENT)}).value,
+          drawn: document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"]`)}).getAttribute('opacity'),
+        };
+      })()`);
+    /** Drags the thumb to `share` of the way along the track. */
+    const slideTo = async (share: number): Promise<void> => {
+      const track = await evaluate<{ left: number; width: number; y: number }>(
+        `(() => { const r = document.querySelector(${js(`${field('opacity')} [data-slot=slider]`)}).getBoundingClientRect(); return { left: r.left, width: r.width, y: r.top + r.height / 2 }; })()`
+      );
+      await drag(await centreOf(THUMB), {
+        x: track.left + track.width * (state.rtl ? 1 - share : share),
+        y: track.y,
+      });
+    };
+    await select('cart');
+    const unfaded = await opacityShown();
+    await slideTo(0.4);
+    const slid = await opacityOf();
+    const slidShown = await opacityShown();
+    await picture(`opacity-${tag}`);
+    const slidPercent = Math.round((slid ?? 1) * 100);
+    const slidBack = await undoSteps(fadedIs('undefined'));
+    check(
+      `${tag}: the opacity slider reads 100% for a node that says nothing, a drag fades the node on the canvas to the whole percent it shows, and the drag is one undo step`,
+      unfaded.now === '100' &&
+        unfaded.text === '100%' &&
+        unfaded.number === '100' &&
+        unfaded.drawn === null &&
+        unfaded.name ===
+          (state.rtl ? EDITOR_LABELS_AR : EDITOR_LABELS).opacity &&
+        slid !== undefined &&
+        slidPercent > 25 &&
+        slidPercent < 55 &&
+        slid === slidPercent / 100 &&
+        slidShown.now === String(slidPercent) &&
+        slidShown.text === `${slidPercent}%` &&
+        slidShown.number === String(slidPercent) &&
+        Number(slidShown.drawn) === slid &&
+        slidBack === 1,
+      JSON.stringify({ unfaded, slid, slidShown, slidBack })
+    );
+    await slideTo(0.4);
+    const fadedFrom = Math.round(((await opacityOf()) ?? 1) * 100);
+    await focus(THUMB);
+    for (let i = 0; i < 3; i++) await press(KEYS.ArrowUp);
+    await Bun.sleep(120);
+    const fadedByKeys = await opacityOf();
+    const keysBack = await undoSteps(fadedIs(String(fadedFrom / 100)));
+    await focus(THUMB);
+    await press(MORE_KEYS.End);
+    await Bun.sleep(120);
+    const atEnd = await nodeOf('cart', 'style');
+    const atEndShown = await opacityShown();
+    check(
+      `${tag}: three arrow keys on the slider add three percent as one undo step, and End at 100 takes the field out of the document`,
+      fadedByKeys === (fadedFrom + 3) / 100 &&
+        keysBack === 1 &&
+        !('opacity' in ((atEnd as object | undefined) ?? {})) &&
+        atEndShown.now === '100' &&
+        atEndShown.drawn === null,
+      JSON.stringify({ fadedFrom, fadedByKeys, keysBack, atEnd, atEndShown })
+    );
+    await evaluate(`${STORE}.undo()`);
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(80);
+    const cleanAgain = (await opacityOf()) === undefined;
+    await typeInto(PERCENT, '25');
+    await press(KEYS.Enter);
+    await Bun.sleep(120);
+    const typedOpacity = await opacityOf();
+    const typedShown = await opacityShown();
+    await select('cart', 'paid');
+    const differing = await evaluate<{
+      mixed: boolean;
+      text: string | null;
+      placeholder: string;
+      number: string;
+    }>(`(() => {
+      const at = document.querySelector(${js(field('opacity'))});
+      const input = document.querySelector(${js(PERCENT)});
+      return {
+        mixed: at.hasAttribute('data-mixed'),
+        text: document.querySelector(${js(THUMB)}).getAttribute('aria-valuetext'),
+        placeholder: input.placeholder,
+        number: input.value,
+      };
+    })()`);
+    await select('cart');
+    await typeInto(PERCENT, '100');
+    await press(KEYS.Enter);
+    await Bun.sleep(120);
+    const typedFull = await nodeOf('cart', 'style');
+    check(
+      `${tag}: a percent typed beside the slider is set as a fraction and drawn, two nodes that differ read ${w.mixed}, and 100 typed takes the field out again`,
+      cleanAgain &&
+        typedOpacity === 0.25 &&
+        typedShown.now === '25' &&
+        typedShown.drawn === '0.25' &&
+        differing.mixed &&
+        differing.text === w.mixed &&
+        differing.placeholder === w.mixed &&
+        differing.number === '' &&
+        !('opacity' in ((typedFull as object | undefined) ?? {})),
+      JSON.stringify({
+        cleanAgain,
+        typedOpacity,
+        typedShown,
+        differing,
+        typedFull,
+      })
+    );
+    await evaluate(`${STORE}.undo()`);
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(80);
+
+    // The shadow the node casts: None for a node that names none, a shadow
+    // chosen from the list by pointer and by keys, each one undo step, the
+    // canvas drawing it through a filter in the same picture, and None
+    // taking the field out of the document. A frame is offered one and a
+    // line selected alone is not.
+    {
+      const L = state.rtl ? EDITOR_LABELS_AR : EDITOR_LABELS;
+      const TRIGGER = `${field('shadow')} button`;
+      const shadowOf = (): Promise<string | undefined> =>
+        nodeOf('cart', 'style?.shadow') as Promise<string | undefined>;
+      const castIs = (value: string): string =>
+        `doc.nodes.find(n => n.id === 'cart').style?.shadow === ${value}`;
+      /** The row as the page shows it, with the node as the canvas draws
+       *  it: its shadow's name, and whether its filter is in its own
+       *  picture. */
+      const shadowShown = (): Promise<{
+        row: string | null;
+        drawn: string | null;
+        filter: boolean;
+      }> =>
+        evaluate(`(() => {
+          const row = document.querySelector(${js(TRIGGER)});
+          const g = document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"]`)});
+          const url = /^url\\(#(.+)\\)$/.exec(g?.getAttribute('filter') ?? '');
+          const svg = g?.closest('svg');
+          const target = url && svg ? svg.querySelector('[id="' + url[1] + '"]') : null;
+          return {
+            row: row ? row.textContent.trim() : null,
+            drawn: g?.getAttribute('data-drawsmith-shadow') ?? null,
+            filter: !!target && target.tagName.toLowerCase() === 'filter',
+          };
+        })()`);
+      /** Opens the list by pointer and picks the item that reads `text`. */
+      const pick = async (text: string): Promise<string[]> => {
+        await click(await centreOf(TRIGGER));
+        await need("!!document.querySelector('[data-slot=select-item]')", 3000);
+        const items = await evaluate<string[]>(
+          "[...document.querySelectorAll('[data-slot=select-item]')].map(i => i.textContent.trim())"
+        );
+        await click(
+          await evaluate<Point>(`(() => {
+            const item = [...document.querySelectorAll('[data-slot=select-item]')].find(i => i.textContent.trim() === ${js(text)});
+            const r = item.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          })()`)
+        );
+        await Bun.sleep(200);
+        return items;
+      };
+      await select('cart');
+      const plain = await shadowShown();
+      const offered = await pick(L.shadows.high);
+      const high = await shadowOf();
+      const highShown = await shadowShown();
+      await picture(`shadow-${tag}`);
+      const highBack = await undoSteps(castIs('undefined'));
+      check(
+        `${tag}: the shadow row reads ${L.noShadow} for a node that names none, offers the theme's shadows, and one picked by pointer is drawn through a filter in the same picture as one undo step`,
+        plain.row === L.noShadow &&
+          plain.drawn === null &&
+          JSON.stringify(offered) ===
+            JSON.stringify([L.noShadow, L.shadows.low, L.shadows.high]) &&
+          high === 'high' &&
+          highShown.row === L.shadows.high &&
+          highShown.drawn === 'high' &&
+          highShown.filter &&
+          highBack === 1,
+        JSON.stringify({ plain, offered, high, highShown, highBack })
+      );
+      await select('cart');
+      await focus(TRIGGER);
+      await press(KEYS.ArrowDown);
+      await need("!!document.querySelector('[data-slot=select-item]')", 3000);
+      await Bun.sleep(150);
+      await press(KEYS.ArrowDown);
+      await Bun.sleep(80);
+      await press(KEYS.Enter);
+      await Bun.sleep(200);
+      const byKeys = await shadowOf();
+      const byKeysShown = await shadowShown();
+      await pick(L.noShadow);
+      const cleared = await nodeOf('cart', 'style');
+      const clearedShown = await shadowShown();
+      await evaluate(`${STORE}.undo()`);
+      await Bun.sleep(150);
+      const restored = await shadowOf();
+      const restoredShown = await shadowShown();
+      const keysBack = await undoSteps(castIs('undefined'));
+      check(
+        `${tag}: a shadow chosen by keys is set and drawn, None takes the field out of the document and the drawing, and undo brings it back, each one step`,
+        byKeys === 'low' &&
+          byKeysShown.drawn === 'low' &&
+          byKeysShown.filter &&
+          !('shadow' in ((cleared as object | undefined) ?? {})) &&
+          clearedShown.row === L.noShadow &&
+          clearedShown.drawn === null &&
+          restored === 'low' &&
+          restoredShown.drawn === 'low' &&
+          restoredShown.filter &&
+          keysBack === 1,
+        JSON.stringify({
+          byKeys,
+          byKeysShown,
+          cleared,
+          clearedShown,
+          restored,
+          restoredShown,
+          keysBack,
+        })
+      );
+      await select('storefront');
+      const onFrame = await exists(field('shadow'));
+      const line = await docValue<string>(
+        "doc.edges.find(e => e.from === 'cart' && e.to === 'checkout').id"
+      );
+      await select(line);
+      const onLine = await exists(field('shadow'));
+      const lineSelected = await exists(field('opacity'));
+      check(
+        `${tag}: a frame is offered a shadow and a line selected alone is not`,
+        onFrame && lineSelected && !onLine,
+        JSON.stringify({ onFrame, lineSelected, onLine })
+      );
+      await settle();
+    }
 
     // Two nodes that differ: mixed values, never written back by moving
     // through the fields.
@@ -2142,6 +2411,171 @@ try {
     scale: 1,
     mobile: false,
   });
+
+  // The element list's menu and the four ways of arranging: a right click
+  // on a row opens the canvas's menu for that row's element, selecting it
+  // first, or for the whole selection when the row is part of it; a row
+  // of the menu acts on it; Escape gives focus back to the list; Shift+F10
+  // opens it for the row the keys are on. And the inspector's Arrange
+  // section offers all the way to the front, one step forward, one step
+  // backward and all the way to the back, each off only when it would
+  // change nothing.
+  console.log('\n-- the element list menu and arrange');
+  {
+    const tag = 'list menu';
+    check(`${tag}: the editor is drawn`, await load(''));
+    const row = (id: string) => `${TREE} [role=treeitem][data-id="${id}"]`;
+    const MENU = '[data-slot=context-menu-content]';
+    const selection = () =>
+      evaluate<string[]>(`[...${STORE}.getState().selection]`);
+    const menuRows = () =>
+      evaluate<string[]>(
+        `[...document.querySelectorAll('${MENU} [role=menuitem]')].map(el => el.dataset.command ?? el.dataset.action ?? '')`
+      );
+    const rightClick = async (at: Point): Promise<boolean> => {
+      await browser.mouse('move', at);
+      await browser.mouse('down', at, { button: 'right', clickCount: 1 });
+      await browser.mouse('up', at, { button: 'right', clickCount: 1 });
+      return until(`!!document.querySelector('${MENU}')`, 2000);
+    };
+    const shut = () => until(`!document.querySelector('${MENU}')`, 2000);
+    await select('cart');
+    const opened = await rightClick(await centreOf(row('ship')));
+    const rows = await menuRows();
+    const picked = await selection();
+    await picture('list-menu-1-on-a-row');
+    check(
+      `${tag}: a right click on a row selects its element and opens the canvas's menu for it`,
+      opened &&
+        picked.join() === 'ship' &&
+        ['duplicate', 'bringForward', 'sendBackward', 'deleteElements'].every(
+          r => rows.includes(r)
+        ),
+      `${picked} / ${rows.join(' | ')}`
+    );
+    const before = await evaluate<number>(
+      `${STORE}.getState().doc.nodes.length`
+    );
+    await click(await centreOf(`${MENU} [data-command=duplicate]`));
+    await shut();
+    await Bun.sleep(200);
+    check(
+      `${tag}: a row of that menu acts on the element`,
+      (await evaluate<number>(`${STORE}.getState().doc.nodes.length`)) ===
+        before + 1
+    );
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(200);
+
+    // Part of a selection: the selection stays, and Escape gives focus
+    // back to the list.
+    await select('cart', 'ship');
+    await focus(TREE);
+    const again = await rightClick(await centreOf(row('ship')));
+    const both = await selection();
+    await press(KEYS.Escape);
+    const closed = await shut();
+    await Bun.sleep(120);
+    const backToTree = await evaluate<boolean>(
+      "document.activeElement?.getAttribute('role') === 'tree'"
+    );
+    check(
+      `${tag}: on a row that is part of the selection the menu is the selection's, and Escape gives focus back to the list`,
+      again &&
+        ['cart', 'ship'].every(id => both.includes(id)) &&
+        both.length === 2 &&
+        closed &&
+        backToTree,
+      `${both} / closed ${closed} / tree ${backToTree}`
+    );
+
+    // By key, for the row the keys are on.
+    await click(await centreOf(row('email')));
+    await focus(TREE);
+    await press(KEYS.F10, SHIFT);
+    const byKey = await until(`!!document.querySelector('${MENU}')`, 2000);
+    const keyed = await selection();
+    await press(KEYS.Escape);
+    await shut();
+    check(
+      `${tag}: Shift+F10 in the list opens the menu for the row the keys are on`,
+      byKey && keyed.join() === 'email',
+      `${byKey} / ${keyed}`
+    );
+
+    // Arrange: two nodes one over the other, clear of everything else.
+    const bounds = await evaluate<{ x: number; y: number; h: number }>(
+      `(() => { const b = ${SESSION}.getGeometry().bounds; return { x: b.x, y: b.y, h: b.h }; })()`
+    );
+    const under = {
+      id: 'under',
+      label: 'Under',
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y + bounds.h + 80),
+    };
+    const over = { ...under, id: 'over', label: 'Over', x: under.x + 40 };
+    await evaluate(
+      `${STORE}.apply([{ op: 'add', node: ${js(under)} }, { op: 'add', node: ${js(over)} }], { source: 'user' })`
+    );
+    await need(
+      `(${SESSION}?.getGeometry()?.nodes ?? []).some(n => n.id === 'over')`
+    );
+    await select('over');
+    const ORDER = [
+      'bringToFront',
+      'bringForward',
+      'sendBackward',
+      'sendToBack',
+    ] as const;
+    const button = (name: string) =>
+      `[data-section=arrange] [data-command=${name}]`;
+    /** Each arrange button as `name:on` or `name:off`, with its name. */
+    const buttons = () =>
+      evaluate<{ state: string; label: string }[]>(
+        `${js(ORDER.map(button))}.map(sel => { const b = document.querySelector(sel); return { state: !b ? 'missing' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on', label: b?.getAttribute('aria-label') ?? '' }; })`
+      );
+    const atFront = await buttons();
+    await picture('arrange-1-four-buttons');
+    check(
+      `${tag}: Arrange offers the four, named by how far each goes, and at the front only the two that send back are on`,
+      atFront.map(b => b.state).join() === 'off,off,on,on' &&
+        atFront.map(b => b.label).join('|') ===
+          ORDER.map(name => DEFAULT_LABELS.commands[name]).join('|'),
+      JSON.stringify(atFront)
+    );
+    await click(await centreOf(button('sendBackward')));
+    await Bun.sleep(200);
+    const order = await evaluate<string[]>(
+      `${STORE}.getState().doc.nodes.map(n => n.id).filter(id => id === 'under' || id === 'over')`
+    );
+    const behind = await buttons();
+    check(
+      `${tag}: one step backward passes the node it overlaps, and then the two that bring forward are on`,
+      order.join() === 'over,under' &&
+        behind[0]?.state === 'on' &&
+        behind[1]?.state === 'on',
+      `${order} / ${JSON.stringify(behind)}`
+    );
+    await click(await centreOf(button('bringToFront')));
+    await Bun.sleep(200);
+    const front = await buttons();
+    check(
+      `${tag}: all the way to the front puts it back, and that button is off again`,
+      front.map(b => b.state).join() === 'off,off,on,on',
+      JSON.stringify(front)
+    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
+    check(
+      `${tag}: axe finds no violations with the four buttons shown`,
+      violations.length === 0,
+      violations.join('; ')
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
 
   // A line's label place: the inspector's row says Automatic, or Set with
   // a Reset button that gives it back; the line's menu offers Reset label

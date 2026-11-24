@@ -61,13 +61,15 @@ Reading Mermaid keeps the ids written before the brackets, and names the rest `n
 
 ## Writing it back
 
-A board has no kind of its own, so `toMermaid` writes one only when you name the type:
+A board has no kind of its own. A document read from a board says so in its `notation`, and `toMermaid(doc)` writes it back as one. For a document made any other way you name the type:
 
 ```ts
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 
 const { text, warnings } = toMermaid(doc, { type: 'kanban' });
 ```
+
+A board that was edited until it holds something a board cannot say that a flowchart can is written as a flowchart, with a `written-as` warning. Naming the type writes the board anyway.
 
 Each top-level group is a column. Its first member is the header and the others are its cards, in the order the hidden lines chain them (else the order of the nodes). A card's text is its first line, a second line is its ticket and a last line starting with `@` is its assignee. A card's colour is written as a priority when it is one of the four priority colours. When every card with a ticket has a link and the links share one form, that form is written as `ticketBaseUrl` in the front matter. A node in no group is written as a column of its own. Reading the text again gives the same document for everything the board can hold, which the corpus tests check.
 

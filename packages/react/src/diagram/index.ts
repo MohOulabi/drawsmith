@@ -1,14 +1,17 @@
 /* CULL_ABOVE, SCENE_STYLE, SceneNode, the far-away drawing's names, the
-   viewport, the theme's keys and the colour mode attribute are here for the
+   theme's keys and the colour mode attribute are here for the
    editing entry, which reaches them through the package's name so a page
    that views and edits loads one copy; they are not for hosts. Each is
    tagged @internal, which leaves it out of the declaration files. */
 export type { Colors } from '@drawsmith/core/svg';
 export {
-  createViewport,
-  fitView,
-  lowestZoom,
-} from '../editor/viewport';
+  createMarks,
+  isMark,
+  isMarkStore,
+  type MarkOptions,
+  type MarkStore,
+  type Marks,
+} from '@drawsmith/dom';
 export type {
   ContentState,
   ContentUnder,
@@ -48,18 +51,12 @@ export {
   farSizes,
 } from './far';
 export { FarItems, type FarWant, useFarDrawing } from './far-layer';
-export { keyedTheme, themeScope, viewerThemeKey } from './input-key';
-export {
-  createMarks,
-  isMark,
-  isMarkStore,
-  type MarkOptions,
-  type MarkStore,
-  type Marks,
-} from './marks';
+export { themeScope, viewerThemeKey } from './input-key';
 export { MarkContext, MarkedGroup, useMarkOf } from './marks-view';
 export {
+  groupProps,
   type ItemGroup,
+  idSafe,
   SCENE_STYLE,
   type SceneFocus,
   SceneItems,
@@ -67,6 +64,7 @@ export {
   SceneNode,
   SceneSvg,
   type SceneSvgProps,
+  ShadowDefs,
 } from './scene';
 export { useColorModeAttribute } from './theme';
 export {

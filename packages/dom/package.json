@@ -1,0 +1,66 @@
+{
+  "name": "@drawsmith/dom",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drawsmith in a page with no framework: the viewport and the mark store, and the editing session with its keys, clipboard, labels, element tree and snapping.",
+  "license": "MIT",
+  "author": "Mohammed AlOulabi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohOulabi/drawsmith.git",
+    "directory": "packages/dom"
+  },
+  "homepage": "https://github.com/MohOulabi/drawsmith#readme",
+  "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./edit": {
+      "import": {
+        "types": "./dist/edit.d.ts",
+        "default": "./dist/edit.js"
+      },
+      "require": {
+        "types": "./dist/edit.d.cts",
+        "default": "./dist/edit.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "bunup",
+    "dev": "bunup --watch",
+    "test": "vitest run --passWithNoTests",
+    "type-check": "tsc --build",
+    "check:package": "publint && attw --pack . --profile node16",
+    "demo:viewport": "bun scripts/viewport/build-demo.ts",
+    "check:viewport": "bun scripts/viewport/check.ts"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "bunup": "^0.16.32",
+    "happy-dom": "^21.0.4",
+    "publint": "^0.3.25",
+    "vitest": "^4.1.10"
+  }
+}

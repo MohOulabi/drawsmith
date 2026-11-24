@@ -5,7 +5,8 @@
     {
       "path": "../core"
     },
-    { "path": "./scripts/viewport" },
-    { "path": "./scripts/snap" }
+    /* Only the tests read the built-in icons. */
+    { "path": "../icons" },
+    { "path": "../dom" }
   ]
 }

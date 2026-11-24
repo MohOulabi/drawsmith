@@ -25,6 +25,23 @@ export type Command = (typeof COMMANDS)[number];
 export const COLORS = ['light', 'dark', 'system', 'page'] as const;
 export type ColorsName = (typeof COLORS)[number];
 
+/** The Mermaid types `convert --type` takes, as `toMermaid` names them. */
+export const MERMAID_TYPES = [
+  'flowchart',
+  'sequence',
+  'class',
+  'er',
+  'state',
+  'mindmap',
+  'architecture',
+  'requirement',
+  'timeline',
+  'c4',
+  'journey',
+  'kanban',
+] as const;
+export type MermaidTypeName = (typeof MERMAID_TYPES)[number];
+
 export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 export type DirectionName = (typeof DIRECTIONS)[number];
 
@@ -34,6 +51,8 @@ export interface CommonOptions {
   quiet: boolean;
   json: boolean;
   verbose: boolean;
+  /** Modules exporting a pack, as given, in order. */
+  packs: string[];
 }
 
 export interface RenderOptions extends CommonOptions {
@@ -59,6 +78,9 @@ export interface RenderOptions extends CommonOptions {
 export interface ConvertOptions extends CommonOptions {
   command: 'convert';
   to: 'mermaid' | 'json';
+  /** The Mermaid type to write, for `--to mermaid`. Absent: the type each
+   *  document was read from, or the one chosen for it. */
+  type?: MermaidTypeName;
   out?: string;
   strict: boolean;
 }
@@ -105,6 +127,7 @@ const COMMON: Record<string, OptionSpec> = {
   json: { type: 'boolean' },
   verbose: { type: 'boolean' },
   version: { type: 'boolean', short: 'v' },
+  pack: { type: 'string', multiple: true },
 };
 
 const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
@@ -125,6 +148,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
   },
   convert: {
     to: { type: 'string' },
+    type: { type: 'string' },
     out: { type: 'string', short: 'o' },
     strict: { type: 'boolean' },
   },
@@ -259,11 +283,14 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
     throw new UsageError(
       `Name at least one file or pattern. See drawsmith ${command} --help.`
     );
+  const packs = (values.pack as string[] | undefined) ?? [];
+  if (packs.includes('')) throw new UsageError('--pack needs a module.');
   const common: CommonOptions = {
     files: positionals,
     quiet: flag('quiet'),
     json: flag('json'),
     verbose: flag('verbose'),
+    packs,
   };
   const out = str('out');
   if (out === '') throw new UsageError('--out needs a folder.');
@@ -326,10 +353,18 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       const to = str('to');
       if (to === undefined)
         throw new UsageError('convert needs --to mermaid or --to json.');
+      const type = str('type');
+      if (type !== undefined && to === 'json')
+        throw new UsageError(
+          '--type names a Mermaid type, so it goes with --to mermaid.'
+        );
       return {
         command,
         ...common,
         to: oneOf(to, ['mermaid', 'json'], '--to'),
+        ...(type !== undefined
+          ? { type: oneOf(type, MERMAID_TYPES, '--type') }
+          : {}),
         ...(out !== undefined ? { out } : {}),
         strict: flag('strict'),
       };

@@ -1,6 +1,11 @@
 import type { FontSet } from '@drawsmith/core/font-set';
-import { DEFAULT_THEME, scopedThemeCss, type Theme } from '@drawsmith/core/svg';
-import { keyedTheme, themeScope, viewerThemeKey } from '@drawsmith/react';
+import {
+  DEFAULT_THEME,
+  fontSetTheme,
+  scopedThemeCss,
+  type Theme,
+} from '@drawsmith/core/svg';
+import { themeScope, viewerThemeKey } from '@drawsmith/react';
 import { useMemo } from 'react';
 
 /** A host's own theme on an element: the value for its
@@ -30,7 +35,8 @@ export function useThemeScope(
   return useMemo(() => {
     const key = viewerThemeKey(theme, fontSet);
     if (!key) return undefined;
-    const own = keyedTheme(theme ?? DEFAULT_THEME, fontSet);
+    const base = theme ?? DEFAULT_THEME;
+    const own = fontSet ? fontSetTheme(fontSet, base) : base;
     return { key, css: scopedThemeCss(own, themeScope(key)) };
   }, [theme, keys]);
 }

@@ -14,7 +14,13 @@
     "paths": {}
   },
   "include": [".", "../corpus/scripts"],
-  /* The registry's test imports its React source, which is checked with
-     the registry's own settings in tsconfig.registry.json. */
-  "exclude": ["registry-editor.test.ts"]
+  /* The registry's tests import its React source, and the site's layout
+     examples their packages by their published names; all are checked with
+     the settings in tsconfig.registry.json. */
+  "exclude": [
+    "registry-editor.test.ts",
+    "registry-icon-picker.test.tsx",
+    "site-layout-example.test.ts",
+    "site-layout-recipes.test.ts"
+  ]
 }

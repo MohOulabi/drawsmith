@@ -20,8 +20,8 @@ import {
   type RunOptions,
   reconnect,
 } from '@drawsmith/core/edit';
+import { type EndSetting, endFields, endSetting } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
-import { type EndSetting, endFields, endSetting } from '../editor/session/ends';
 import { useRootContext, useStoreSelector } from './context';
 
 /** One end of the selected line, as `useEdgeEnds` gives it. */

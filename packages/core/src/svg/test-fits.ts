@@ -84,8 +84,13 @@ export function fitProblems(doc: DiagramDoc, m: Measured): string[] {
       for (const w of text.label.widths) over('line', w, room);
     } else {
       const c = contentBox(def, node, size.w, size.h, pad, text.iconRoom);
-      for (const w of text.label.widths) over('line', w, c.w);
-      over('block height', h, c.h);
+      /* An icon that is one block with the words takes its room from
+         theirs: beside them, or above them. */
+      const part = text.figure || def.name === 'icon' ? undefined : text.icon;
+      const beside = part && part.place !== 'above' ? part.size + part.gap : 0;
+      const above = part && part.place === 'above' ? part.size + part.gap : 0;
+      for (const w of text.label.widths) over('line', w, c.w - beside);
+      over('block height', h, c.h - above);
     }
   }
   return out;

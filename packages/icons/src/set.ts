@@ -6,6 +6,9 @@ export interface IconSetOptions {
    *  `{ disk: 'storage' }`. An alias whose name is not in the set is
    *  ignored. */
   aliases?: Readonly<Record<string, string>>;
+  /** What an icon picker shows for the set. Absent: the set has no label
+   *  and a picker names it as it likes. */
+  label?: string;
 }
 
 /**
@@ -15,7 +18,8 @@ export interface IconSetOptions {
  *   const icons = createIconSet([serverIcon, databaseIcon]);
  *
  * Only the icons imported are bundled. Later icons replace earlier ones of
- * the same name.
+ * the same name. A picker is offered each icon once, under its own name and
+ * in the order given; aliases are drawn and not offered.
  */
 export function createIconSet(
   icons: readonly BuiltinIcon[],
@@ -27,8 +31,11 @@ export function createIconSet(
     const icon = map.get(name);
     if (icon && !map.has(alias)) map.set(alias, icon);
   }
+  const names = [...new Set(icons.map(icon => icon.name))];
   return {
     has: name => map.has(name),
     get: name => map.get(name),
+    label: options.label,
+    names: () => names,
   };
 }

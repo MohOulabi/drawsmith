@@ -8,13 +8,13 @@
 
 import type { DiagramStore, EditorGrid } from '@drawsmith/core/edit';
 import { editorGrid } from '@drawsmith/core/edit';
+import type { Viewport } from '@drawsmith/dom';
 import {
   type ReactElement,
   type Ref,
   useMemo,
   useSyncExternalStore,
 } from 'react';
-import type { Viewport } from '../editor/viewport';
 
 /** Cells smaller than this on screen, in pixels, are not drawn; the grid
  *  is drawn whole from twice this. */

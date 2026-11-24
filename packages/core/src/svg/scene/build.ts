@@ -1,7 +1,7 @@
 import { holds } from '../../geometry/rect';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import { backdropIds } from '../../model/backdrop';
-import { layoutOf } from '../../model/layout-of';
+import { laidOutAs, layoutOf } from '../../model/layout-of';
 import { docTree, treeDepths } from '../../model/tree-doc';
 import type {
   ArrowHead,
@@ -15,6 +15,7 @@ import type {
   Point,
   Routing,
 } from '../../model/types';
+import type { DefaultLayout } from '../../parts/layouts';
 import { headScale, headsOf } from '../../shapes/heads';
 import {
   flattenPath,
@@ -34,12 +35,13 @@ import { fmt, fmtPoint, round2 } from '../format';
 import { writePath } from '../glyph-path';
 import { contentBox, fitsOutline, nodePadding } from '../measure/fit';
 import { firstFamily, isFontKey, quotedFamily } from '../measure/fonts';
-import type {
-  EdgeText,
-  GroupText,
-  Measured,
-  NodeIcon,
-  NodeText,
+import {
+  type EdgeText,
+  type GroupText,
+  iconBlock,
+  type Measured,
+  type NodeIcon,
+  type NodeText,
 } from '../measure/measure';
 import type { TextBlock, TextFont } from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
@@ -62,9 +64,16 @@ import {
   midpoint,
 } from './edge-path';
 import { rectPath } from './rect';
+import { sceneShadow, settleShadows, shadowReach } from './shadow';
 import { taperedPath } from './taper';
 import { applySceneTransform, type SceneTransform } from './transform';
-import type { Scene, SceneElement, SceneItem, SceneText } from './types';
+import type {
+  Scene,
+  SceneElement,
+  SceneItem,
+  SceneShadow,
+  SceneText,
+} from './types';
 
 /** What the scene reads besides the document, its sizes and its geometry. */
 export interface BuildSceneOptions {
@@ -76,6 +85,9 @@ export interface BuildSceneOptions {
   /** The host's own drawing, applied to everything built: see
    *  `SceneTransform`. */
   transformScene?: SceneTransform;
+  /** The layout of a document that names none; see
+   *  `DrawingOptions.defaultLayout`. Give every step the same. */
+  defaultLayout?: DefaultLayout | undefined;
 }
 
 const KIND_TITLES: Record<string, string> = {
@@ -282,10 +294,74 @@ interface Surface {
   fill?: string;
   /** Backdrops: the outline, in canvas units. */
   outline?: OutlinePolygon[];
-  /** Backdrops with a translucent hex fill: the fill without its alpha,
-   *  how much of it covers what is beneath, in per cent, and the ink text
-   *  on the fill takes (as a node's own label on it does), if any. */
+  /** A fill that lets what is beneath show through, because its hex
+   *  colour has alpha or its element is drawn below full opacity: the fill
+   *  without either, how much of it covers what is beneath, in per cent,
+   *  and the ink text on the fill takes (as a node's own label on it
+   *  does), if any. */
   blend?: { color: string; percent: number; ink?: string };
+}
+
+/** An element's own opacity as a scene writes it, on an item or on a part
+ *  of one: nothing at all for an element drawn in full. */
+function atOpacity(
+  opacity: number | undefined
+): { opacity?: number } | undefined {
+  return opacity !== undefined && opacity < 1 ? { opacity } : undefined;
+}
+
+/**
+ * The theme's shadow an element names, as its item carries it, or
+ * undefined when it names none or the theme draws none of that name. The
+ * drawing's extent takes in how far the shadow reaches past `box`.
+ */
+function cast(
+  ctx: Ctx,
+  name: string | undefined,
+  box: Rect
+): { shadow: SceneShadow } | undefined {
+  const shadow = sceneShadow(ctx.theme, name);
+  if (!shadow) return undefined;
+  const reach = shadowReach(shadow);
+  grow(ctx.extent, {
+    x: box.x - reach.left,
+    y: box.y - reach.top,
+    w: box.w + reach.left + reach.right,
+    h: box.h + reach.top + reach.bottom,
+  });
+  return { shadow };
+}
+
+/**
+ * `surface` as it is drawn when its element is at `opacity`: its fill
+ * mixed over what is beneath by that share, so a label backing or a hollow
+ * head over a faded frame, band or backdrop takes the colour seen there
+ * and not the fill at full strength. The ink that reads on the fill is kept
+ * while the fill covers three quarters or more; below that the colour seen
+ * is nearer the ground than the fill, and the theme's own ink reads
+ * better.
+ */
+function fadedSurface(
+  ctx: Ctx,
+  surface: Surface,
+  opacity: number | undefined
+): Surface {
+  if (!atOpacity(opacity)) return surface;
+  const { fill, blend, ...rest } = surface;
+  const color = blend?.color ?? fill;
+  const percent =
+    Math.round((blend?.percent ?? 100) * (opacity as number) * 10) / 10;
+  if (color === undefined || percent <= 0) return rest;
+  const ink =
+    percent < 75
+      ? undefined
+      : blend
+        ? blend.ink
+        : inkBehind(ctx, color, '') || undefined;
+  return {
+    ...rest,
+    blend: { color, percent, ...(ink !== undefined && { ink }) },
+  };
 }
 
 /**
@@ -303,11 +379,12 @@ function behind(ctx: Ctx, p: Point, q: Point = p): string {
 function beneath(ctx: Ctx, end: number, p: Point, q: Point): string {
   for (let i = end - 1; i >= 0; i--) {
     const s = ctx.surfaces[i] as Surface;
-    if (!s.outline) {
-      if (holds(s.rect, p)) return s.fill ?? ctx.background;
+    if (
+      s.outline
+        ? !holds(s.rect, q) || !insideOutline(s.outline, q)
+        : !holds(s.rect, p)
+    )
       continue;
-    }
-    if (!holds(s.rect, q) || !insideOutline(s.outline, q)) continue;
     if (s.blend) {
       const mixed = `color-mix(in srgb, ${s.blend.color} ${s.blend.percent}%, ${beneath(ctx, i, p, q)})`;
       if (s.blend.ink !== undefined) ctx.mixedInk.set(mixed, s.blend.ink);
@@ -388,12 +465,15 @@ function backdropSurfaces(
         { x: box.x, y: box.y + box.h },
       ],
     ];
-  if (paint === 'body') return [{ ...body, outline }];
-  if (paint === 'ink' || paint === 'solid')
-    return [{ rect: box, outline, fill: ctx.node.solid(color) }];
-  return parts
-    .map(d => ({ ...body, outline: placedOutline(d, box) }))
-    .filter(sf => sf.outline.length > 0);
+  const surfaces: Surface[] =
+    paint === 'body'
+      ? [{ ...body, outline }]
+      : paint === 'ink' || paint === 'solid'
+        ? [{ rect: box, outline, fill: ctx.node.solid(color) }]
+        : parts
+            .map(d => ({ ...body, outline: placedOutline(d, box) }))
+            .filter(sf => sf.outline.length > 0);
+  return surfaces.map(sf => fadedSurface(ctx, sf, style.opacity));
 }
 
 /** A point a little way from `a` towards `b`: where a hollow arrowhead at
@@ -478,8 +558,10 @@ function frameItem(
     ? ctx.frame.solid(style.fill)
     : ctx.frame.faint(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
-  ctx.surfaces.push({ rect: box, fill });
+  const faded = atOpacity(style.opacity);
+  ctx.surfaces.push(fadedSurface(ctx, { rect: box, fill }, style.opacity));
   grow(ctx.extent, box);
+  const shadow = cast(ctx, style.shadow, box);
   const elements: SceneElement[] = [
     {
       type: 'path',
@@ -513,9 +595,15 @@ function frameItem(
     const top = box.y + Math.round(inset * 0.6);
     /* The title is drawn above the edges, on a backing of the frame's own
        fill, so an edge that crosses it passes under it rather than through
-       the letters. */
+       the letters. Over a faded frame the backing is the frame's fill as
+       seen there, itself opaque, and only the words fade: a backing faded
+       with them would lie over the frame a second time as a darker patch,
+       and let the edge through. */
     const pad = th.titlePad;
     const left = title.rtl ? x - title.w : x;
+    const backing = faded
+      ? behind(ctx, { x: left + title.w / 2, y: top + title.h / 2 })
+      : fill;
     const titleItem: SceneItem = {
       kind: 'group',
       id: group.id,
@@ -530,7 +618,7 @@ function frameItem(
             round2(title.h),
             ctx.theme.edge.labelRadius
           ),
-          fill,
+          fill: backing,
           stroke: 'none',
         },
         ...lines(
@@ -538,16 +626,38 @@ function frameItem(
           x,
           top,
           anchorFor(title.rtl ? 'right' : 'left', title.rtl),
-          titleColor(ctx, style, color)
+          /* On a faded fill the author named, the ink for that fill
+             only while it still reads there, and the theme's ink below
+             that: the frame's own colour was not chosen to read on it. */
+          faded && !style.textColor && style.fill
+            ? inkBehind(ctx, backing, INK)
+            : titleColor(ctx, style, color),
+          faded
         ),
       ],
     };
     return [
-      { kind: 'group', id: group.id, part: 'frame', elements },
+      {
+        kind: 'group',
+        id: group.id,
+        part: 'frame',
+        ...faded,
+        ...shadow,
+        elements,
+      },
       titleItem,
     ];
   }
-  return [{ kind: 'group', id: group.id, part: 'frame', elements }];
+  return [
+    {
+      kind: 'group',
+      id: group.id,
+      part: 'frame',
+      ...faded,
+      ...shadow,
+      elements,
+    },
+  ];
 }
 
 function collapsedItem(
@@ -573,7 +683,9 @@ function collapsedItem(
   /* A second card peeking out behind the box says it holds more. */
   const off = th.stackOffset;
   const elements: SceneElement[] = [outline(off), outline(0)];
-  grow(ctx.extent, { ...box, w: box.w + off, h: box.h + off });
+  const stack = { ...box, w: box.w + off, h: box.h + off };
+  grow(ctx.extent, stack);
+  const shadow = cast(ctx, style.shadow, stack);
   const title = text?.title;
   if (title)
     elements.push(
@@ -585,7 +697,14 @@ function collapsedItem(
         titleColor(ctx, style, color)
       )
     );
-  return { kind: 'group', id: group.id, part: 'collapsed', elements };
+  return {
+    kind: 'group',
+    id: group.id,
+    part: 'collapsed',
+    ...atOpacity(style.opacity),
+    ...shadow,
+    elements,
+  };
 }
 
 /** The width of a mind map's branch where it leaves a node `depth` levels
@@ -670,6 +789,7 @@ function edgeItems(
         kind: 'edge',
         id: edge.id,
         part: 'edge',
+        ...atOpacity(style.opacity),
         elements: [
           {
             type: 'path',
@@ -738,7 +858,13 @@ function edgeItems(
     ),
   ];
   return [
-    { kind: 'edge', id: edge.id, part: 'edge', elements },
+    {
+      kind: 'edge',
+      id: edge.id,
+      part: 'edge',
+      ...atOpacity(style.opacity),
+      elements,
+    },
     ...labelItems(ctx, edge, path, text, points, scale),
   ];
 }
@@ -803,7 +929,9 @@ function labelItems(
         style.textColor
           ? ctx.edge.solid(style.textColor)
           : inkBehind(ctx, backing, INK),
-        LABEL
+        /* The words fade with the line; the backing does not, or the line
+           would show through them. */
+        { ...LABEL, ...atOpacity(style.opacity) }
       )
     );
   }
@@ -831,6 +959,25 @@ function isFragment(
   const name =
     node.compartments !== undefined ? 'rect' : (text?.shape ?? node.shape);
   return text !== undefined && ctx.shapes.get(name).name === 'fragment';
+}
+
+/** A node's own item: the one that carries its link and its shadow, at
+ *  the node's own opacity as every item of an element is. */
+function nodePart(
+  ctx: Ctx,
+  node: DiagramNode,
+  box: Rect,
+  elements: SceneElement[]
+): SceneItem {
+  return {
+    kind: 'node',
+    id: node.id,
+    part: 'node',
+    ...(node.link !== undefined && { href: node.link }),
+    ...atOpacity(node.style?.opacity),
+    ...cast(ctx, node.style?.shadow, box),
+    elements,
+  };
 }
 
 function nodeItem(
@@ -900,7 +1047,13 @@ function nodeItem(
   if (def.name === 'lifeline') {
     const stem = stemElements(ctx, node, box, stroke, bottom);
     if (stem.length)
-      under = { kind: 'node', id: node.id, part: 'stem', elements: stem };
+      under = {
+        kind: 'node',
+        id: node.id,
+        part: 'stem',
+        ...atOpacity(style.opacity),
+        elements: stem,
+      };
   }
   elements.push(shape);
   if (underline) {
@@ -1031,8 +1184,22 @@ function nodeItem(
         h: label.h,
       });
     } else {
-      const blockH = label.h + (text.stereotype?.h ?? 0);
-      const c = contentBox(def, node, box.w, box.h, pad, text.iconRoom, blockH);
+      /* The words, and with an icon the block of both: the glyph above the
+         words or beside them. The block is what the alignment places. */
+      const part = actor ? undefined : text.icon;
+      const worded = label.lines.some(l => l !== '') || !!text.stereotype;
+      const wordsH = worded ? label.h + (text.stereotype?.h ?? 0) : 0;
+      const wordsW = worded ? Math.max(label.w, text.stereotype?.w ?? 0) : 0;
+      const block = iconBlock(part, { w: wordsW, h: wordsH });
+      const c = contentBox(
+        def,
+        node,
+        box.w,
+        box.h,
+        pad,
+        text.iconRoom,
+        part ? block.h : label.h + (text.stereotype?.h ?? 0)
+      );
       const left = box.x + c.x;
       /* Text inside a curved or slanted outline is always centred: only
          there does it have the room it was fitted to. A text element's
@@ -1052,23 +1219,55 @@ function nodeItem(
             : text.iconRoom > 0 || underline
               ? 'bottom'
               : 'middle'));
+      const blockH = part ? block.h : label.h + (text.stereotype?.h ?? 0);
       let top = box.y + c.y;
       if (valign === 'middle') top += (c.h - blockH) / 2;
       else if (valign === 'bottom') top += c.h - blockH;
-      const x =
+      let x =
         align === 'left'
           ? left
           : align === 'right'
             ? left + c.w
             : left + c.w / 2;
-      if (text.icon && !actor) {
-        /* The glyph above the label, on the same side as the label. */
-        const size = text.icon.size;
-        const gx =
-          align === 'left' ? left : align === 'right' ? x - size : x - size / 2;
-        elements.push(
-          glyphElement(text.icon, gx, box.y + text.icon.y, iconColor)
-        );
+      if (part) {
+        const size = part.size;
+        // The block's left edge, where the alignment puts it.
+        const bx =
+          align === 'left'
+            ? left
+            : align === 'right'
+              ? left + c.w - block.w
+              : left + (c.w - block.w) / 2;
+        if (part.place === 'above') {
+          const gx =
+            align === 'left'
+              ? bx
+              : align === 'right'
+                ? bx + block.w - size
+                : bx + (block.w - size) / 2;
+          elements.push(glyphElement(part, gx, top, iconColor));
+          top += size + part.gap;
+        } else {
+          /* Beside the words, on the side they are read from for `before`:
+             the left of left-to-right words, the right of the others. */
+          const atLeft = (part.place === 'before') !== label.rtl;
+          elements.push(
+            glyphElement(
+              part,
+              atLeft ? bx : bx + block.w - size,
+              top + (block.h - size) / 2,
+              iconColor
+            )
+          );
+          const from = atLeft ? bx + size + part.gap : bx;
+          x =
+            align === 'left'
+              ? from
+              : align === 'right'
+                ? from + wordsW
+                : from + wordsW / 2;
+          top += (block.h - wordsH) / 2;
+        }
       }
       if (text.stereotype) {
         elements.push(
@@ -1113,7 +1312,7 @@ function nodeItem(
   if (actor || underline)
     for (const el of shape.children)
       if (el.type !== 'g') delete el['data-drawsmith-piece'];
-  const item: SceneItem = { kind: 'node', id: node.id, part: 'node', elements };
+  const item = nodePart(ctx, node, box, elements);
   return under ? { item, under } : { item };
 }
 
@@ -1384,11 +1583,13 @@ function fragmentDrawing(
     const fill = style.fill
       ? ctx.node.solid(style.fill)
       : ctx.node.faint(color);
-    ctx.surfaces.push({ rect: box, fill });
+    ctx.surfaces.push(fadedSurface(ctx, { rect: box, fill }, style.opacity));
     const item: SceneItem = {
       kind: 'node',
       id: node.id,
       part: 'band',
+      ...atOpacity(style.opacity),
+      ...cast(ctx, style.shadow, box),
       elements: [outline(fill)],
     };
     return { item };
@@ -1465,7 +1666,7 @@ function fragmentDrawing(
     const l = text.branches?.[i];
     if (l) elements.push(...backed(ctx, l, px(8), y + 2, pin(side, l), MUTED));
   });
-  return { item: { kind: 'node', id: node.id, part: 'node', elements } };
+  return { item: nodePart(ctx, node, box, elements) };
 }
 
 /**
@@ -1484,14 +1685,17 @@ export function buildScene(
 ): Scene {
   const scene = draw(doc, measured, geometry, options, undefined);
   const t = options.transformScene;
-  return t
+  const theme = options.theme ?? DEFAULT_THEME;
+  const out = t
     ? applySceneTransform(scene, t, {
         doc,
         geometry,
-        theme: options.theme ?? DEFAULT_THEME,
+        theme,
         partial: false,
       })
     : scene;
+  const items = settleShadows(out.items, theme);
+  return items === out.items ? out : { ...out, items };
 }
 
 /**
@@ -1514,23 +1718,28 @@ export function buildSceneItems(
     item => item.id !== undefined && ids.has(item.id)
   );
   const t = options.transformScene;
-  return t
-    ? applySceneTransform({ ...scene, items }, t, {
-        doc,
-        geometry,
-        theme: options.theme ?? DEFAULT_THEME,
-        partial: true,
-      }).items
-    : items;
+  const theme = options.theme ?? DEFAULT_THEME;
+  return settleShadows(
+    t
+      ? applySceneTransform({ ...scene, items }, t, {
+          doc,
+          geometry,
+          theme,
+          partial: true,
+        }).items
+      : items,
+    theme
+  );
 }
 
 function draw(
-  doc: DiagramDoc,
+  given: DiagramDoc,
   measured: Measured,
   geometry: Geometry,
   options: BuildSceneOptions,
   want: ReadonlySet<Id> | undefined
 ): Scene {
+  const doc = laidOutAs(given, options);
   const theme = options.theme ?? DEFAULT_THEME;
   const vis = visibility(doc);
   const nodesById = new Map<Id, DiagramNode>();

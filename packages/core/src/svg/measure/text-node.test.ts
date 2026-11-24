@@ -45,7 +45,7 @@ describe('a text element is sized by its words', () => {
     expect(size.h).toBe(Math.ceil(label.h + PAD - 0.001));
   });
 
-  it('wraps at a width the author set, its height following its lines', () => {
+  it('wraps at a width the author set and keeps a height it was given', () => {
     const words = 'A caption that wraps where its width says';
     const { size, label } = sized({
       id: 't',
@@ -57,8 +57,11 @@ describe('a text element is sized by its words', () => {
     expect(size.w).toBe(120);
     expect(label.w).toBeLessThanOrEqual(120 - PAD);
     expect(label.lines.length).toBeGreaterThan(1);
-    // A height in the document is not read: the words decide it.
-    expect(size.h).toBe(Math.ceil(label.h + PAD - 0.001));
+    // A height the author set is kept while the words fit in it.
+    expect(size.h).toBe(300);
+    // One too small for the words gives way to them.
+    const short = sized({ id: 't', shape: 'text', label: words, w: 120, h: 5 });
+    expect(short.size.h).toBe(Math.ceil(short.label.h + PAD - 0.001));
   });
 
   it('is never narrower than its longest word', () => {

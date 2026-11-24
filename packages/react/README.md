@@ -30,7 +30,7 @@ Production builds with Vite, webpack or Turbopack need nothing.
 
 ### Your own shapes and layouts
 
-Shapes and layouts of your own are plain lists, given under the same names to everything that draws: `Diagram`, `useDiagramScene`, `drawDiagram`, the server entry, `Canvas`, `EditorRoot` and `renderDiagram` alike. Every option that draws (`theme`, `fontSet`, `icons`, `shapes`, `layouts`, `transformScene`, `nodeSize`, `stackLeaves`) has one type, `DrawingOptions` in `@drawsmith/core/svg`, and the editors add `rules` and `commands` (`EditingOptions` in `@drawsmith/core/edit`).
+Shapes and layouts of your own are plain lists, given under the same names to everything that draws: `Diagram`, `useDiagramScene`, `drawDiagram`, the server entry, `Canvas`, `EditorRoot` and `renderDiagram` alike. Every option that draws (`theme`, `fontSet`, `icons`, `shapes`, `layouts`, `defaultLayout`, `transformScene`, `nodeSize`, `stackLeaves`) has one type, `DrawingOptions` in `@drawsmith/core/svg`, and the editors add `rules` and `commands` (`EditingOptions` in `@drawsmith/core/edit`).
 
 ```tsx
 const shapes = [{ name: 'custom:hex', size: { w: 120, h: 60 }, outline: hexPath }];
@@ -38,6 +38,8 @@ const layouts = [{ name: 'custom:column', run: columnLayout }];
 
 <Diagram doc={doc} shapes={shapes} layouts={layouts} />;
 ```
+
+A layout is given the sizes of everything and the drawing before, and returns a place for every node. It may also return routes for the lines it draws itself, and say in `editing` what an editor may offer. `defaultLayout='custom:column'` gives it to every document that names no layout, with the document left as it is.
 
 Names are `custom:<name>`; the built-in shapes and commands are always there. Keep each array the same between renders: it is checked and made ready once, and a new one draws again. A list that cannot be used (a definition that is not valid, a built-in name, a name twice) does not draw, and the message names each problem. Nothing is registered anywhere, so two diagrams or editors on a page never share what they were given.
 
@@ -107,12 +109,14 @@ What a modifier does while a pointer drags, as people know it from Figma, draw.i
 
 | Held | On a move | On a resize | On a bend, an end or a node being placed | On a click | On the selection rectangle |
 | --- | --- | --- | --- | --- | --- |
-| Nothing | Snaps into line and into even spacing, and joins the frame it is dropped in | Snaps the moving edges | Snaps | Selects | Takes what lies wholly inside, nodes and lines |
+| Nothing | Snaps into line and into even spacing, and joins the frame it is dropped in | Snaps the moving edges, and takes the width or height of a box in its row or column | Snaps | Selects | Takes what lies wholly inside, nodes and lines |
 | Shift | Keeps to one axis, the one the pointer went further along | Keeps the proportions | | Adds to the selection or takes out | Adds to the selection |
 | Cmd | Exactly where it is put: no snapping, no grid, no change of frame | No snapping, no grid | No snapping, no grid, no frame joined | | |
 | Alt | Drags copies and leaves the originals, as one undo step | Sizes from the centre | | On a selected element, selects the one beneath it | Takes everything it touches |
 
-A press on a line only selects it. A click on a frame's body, where no member is, selects the frame; a drag there draws the selection rectangle, and a frame is moved by its border or its title. A drag from a node's connection point draws a line; a click on one does nothing unless an extension answers it (see Behaviours by choice). Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
+A press on a line only selects it. A click on a frame's body, where no member is, selects the frame. A drag there draws the selection rectangle while the frame is not selected, so what it holds can be boxed, and moves the frame with everything in it once it is selected, as a drag from its border or its title always does. A drag from a node's connection point draws a line; a click on one does nothing unless an extension answers it (see Behaviours by choice). Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
+
+`snapping` on `EditorRoot` or `Canvas` chooses what the first row does: `{ distance, align, spacing, sameSize }`, with `distance` in screen pixels (6 when absent) and each switch on unless false, or `false` for what the Cmd row does on every drag, the grid included. It is compared by what it says and reaches a running editor in place. Every guide that holds is drawn, all of one kind as one path that carries `data-drawsmith-guide` (`align`, `gap` or `size`).
 
 ### Behaviours by choice
 
@@ -130,9 +134,11 @@ const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
 It is an ordinary extension: it listens with `onPortClick(listener, { ghost: true })` and answers each `PortClickRequest` by performing `addConnectedNode`. A host answers a click its own way (a picker, say) with the same `onPortClick`. The context menu (`onContextMenu`), a double click on empty canvas (`onDoubleClick`) and a line dropped on empty canvas (`onNewNodeRequest`) are raised the same way, only while someone listens.
 
+An extension is given the element, the store and a small context: `toCanvas`, `visibleRect`, `perform`, `geometry`, `layoutContext` (what the session measures and lays out with now, which is what `addBeside` and `attachClipboard` take) and `onPortClick`. The clipboard is an extension built on that context too. It is the one that is on without being asked for, attached by the session after the host's own, and `createEditor`'s `clipboard: false` is the one way to turn it off, for a host that passes a clipboard of its own in `extensions`.
+
 ### What a person may do
 
-`EditorRoot`, `Canvas` and `createEditor` take what a person may do, under the names `createDiagramStore` takes it, and write it into the store, which holds it for every key, pointer, hook and control:
+`EditorRoot` and `Canvas` (and `createEditor` in `@drawsmith/dom/edit`, the session with no framework) take what a person may do, under the names `createDiagramStore` takes it, and write it into the store, which holds it for every key, pointer, hook and control:
 
 ```tsx
 <EditorRoot defaultDoc={doc} abilities={{ move: false, delete: false }}>
@@ -140,14 +146,14 @@ It is an ordinary extension: it listens with `onPortClick(listener, { ghost: tru
 </EditorRoot>
 ```
 
-- `abilities`: five switches, each on unless given as `false`. `move` (dragging, the arrow keys, bends, align and distribute, Tidy up and Auto layout), `resize` (the handles), `connect` (connection points, moving an edge's ends, Alt+C), `editText` (the text field, by double click, Enter, F2 or typing) and `delete` (Delete, Backspace and cut). With a switch off its gesture does not start and the commands it governs (`ABILITY_COMMANDS` in `@drawsmith/core/edit`) give no ops, so `useCommand`, `useCommands` and every control built on them turn off by themselves. A press with `move` off still selects.
+- `abilities`: five switches, each on unless given as `false`. `move` (dragging, the arrow keys, bends, align and distribute, Tidy up and Auto layout), `resize` (the handles), `connect` (connection points, moving an edge's ends, Alt+C), `editText` (the text field, by double click, Enter, F2 or typing) and `delete` (Delete, Backspace and cut). With a switch off its gesture does not start and the commands it governs (`ABILITY_COMMANDS` in `@drawsmith/core/edit`) give no ops, so `useCommand`, `useCommands` and every control built on them turn off by themselves. A press with `move` off still selects. A command of the host's own names the switches it needs in its entry's `needs` (`{ name: 'custom:acme/stack', run, needs: ['move'] }`) and is then refused the same way with the same reason. One that names none runs under every switch and is kept only by `readOnly`.
 - `readOnly`: every ability off, and nothing a person does changes the document: no command gives ops (a host's included), undo and redo do nothing, and paste, cut, import and drop change nothing. Selecting, panning, zooming, the selection rectangle, copying and the context menu still work.
 
 `useAbilities()` says what is allowed now, for a control that is not a command (a text field in a panel, say). A changed prop reaches a running editor in place. Inside an `EditorRoot`, give them to the root: it holds the store every canvas inside shares. A locked element is one no ability applies to. A program's own edits go round all of it: `applyOps`, `store.apply`, or `store.run` with `ignorePolicy`.
 
 ### Which connections are allowed
 
-`canConnect` on `EditorRoot` (or `Canvas`, or `createEditor`, or the store) is asked about each connection a person would make: while an edge is dragged, for the node under the pointer and every point the end may snap to, at most once each a frame; on the drop; when an end of an edge is moved; and by `connect`, `reconnect` and `connectSelected` (Alt+C) run as commands, so `useCommand('connectSelected').enabled` tells the truth. It gets both ends (a node and the side or port offered, none for the body), which end is being dragged, the edge when an end is moved, and the document, and answers `true`, `false`, or `{ allowed: false, reason }`.
+`canConnect` on `EditorRoot` (or `Canvas`, or the store) is asked about each connection a person would make: while an edge is dragged, for the node under the pointer and every point the end may snap to, at most once each a frame; on the drop; when an end of an edge is moved; and by `connect`, `reconnect` and `connectSelected` (Alt+C) run as commands, so `useCommand('connectSelected').enabled` tells the truth. It gets both ends (a node and the side or port offered, none for the body), which end is being dragged, the edge when an end is moved, and the document, and answers `true`, `false`, or `{ allowed: false, reason }`.
 
 ```tsx
 const canConnect: CanConnect = ({ from, to, doc }) =>

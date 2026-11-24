@@ -20,6 +20,7 @@ describe('the PNG format an export dialog takes', () => {
         colorMode: 'light',
         background: true,
         scale: 1,
+        inputs: {},
       })
     ).rejects.toThrow('Nothing here.');
   });

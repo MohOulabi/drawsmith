@@ -152,6 +152,15 @@ const SAMPLES: Record<string, Sample> = {
   setCollapsed: { args: { ids: ['g'], collapsed: true } },
   setFrame: { args: { ids: ['g'], frame: false } },
   setDirection: { args: { direction: 'LR' } },
+  setDocIcon: {
+    args: {
+      ids: ['a'],
+      icon: {
+        viewBox: [0, 0, 24, 24],
+        paths: [{ d: 'M2 2h20v20H2z', paint: 'fill' }],
+      },
+    },
+  },
   setGrid: { args: { grid: 'dots' } },
   setGridSize: { args: { size: 20 } },
   setGroup: { args: { ids: ['a'], group: 'g' } },

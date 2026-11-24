@@ -11,9 +11,13 @@ import {
   kindSelection,
   type StoreState,
 } from '@drawsmith/core/edit';
+import {
+  ariaKeys,
+  formatKeys,
+  type SessionActionName,
+  type SessionKeyActionName,
+} from '@drawsmith/dom/edit';
 import { useEffect, useMemo, useRef } from 'react';
-import { ariaKeys, formatKeys } from '../editor/keys';
-import type { SessionActionName, SessionKeyActionName } from '../editor/labels';
 import { type Shortcut, useRootContext, useStoreSelector } from './context';
 import { useEditorSession, useEditorValue } from './use-editor';
 

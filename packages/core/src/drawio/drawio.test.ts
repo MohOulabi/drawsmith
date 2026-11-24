@@ -58,6 +58,8 @@ describe('every fixture', () => {
     '%s reads to a valid document that coerceDoc keeps',
     async name => {
       const { doc } = await readOk(name);
+      // Every document says where it was read from.
+      expect(doc.notation).toEqual({ name: 'drawio' });
       expect(validateDoc(doc).ok).toBe(true);
       const coerced = coerceDoc(doc);
       expect(coerced.notes).toEqual([]);

@@ -7,13 +7,23 @@ import { SITE } from '~/lib/site';
 /** The repository's root, from the site's folder. */
 const ROOT = join(process.cwd(), '..');
 
+/** Whether a line is the one `marker` names: one holding it, or, for a
+ *  marker starting with `^`, one starting with the rest. */
+function marks(line: string, marker: string): boolean {
+  return marker.startsWith('^')
+    ? line.startsWith(marker.slice(1))
+    : line.includes(marker);
+}
+
 /** The lines of `text` from the first holding `from` to the first after it
- *  holding `to`, with their common indent taken off. */
+ *  holding `to` (a marker starting with `^` names a line that starts with
+ *  the rest, such as `^}` for the end of a function), with their common
+ *  indent taken off. */
 export function excerpt(text: string, from: string, to: string): string {
   const lines = text.split('\n');
-  const start = lines.findIndex(l => l.includes(from));
+  const start = lines.findIndex(l => marks(l, from));
   if (start < 0) throw new Error(`no line holds ${JSON.stringify(from)}`);
-  const end = lines.findIndex((l, i) => i >= start && l.includes(to));
+  const end = lines.findIndex((l, i) => i >= start && marks(l, to));
   if (end < 0) throw new Error(`no line after it holds ${JSON.stringify(to)}`);
   const part = lines.slice(start, end + 1);
   const indent = Math.min(
@@ -46,9 +56,15 @@ export async function Source({
     SITE_URL_TOKEN,
     SITE.url
   );
+  // A file of the site's own examples is named as the reader would have
+  // it in their app, by its name alone; it is linked on GitHub beside the
+  // example that runs it.
+  const title = file.startsWith('site/examples/')
+    ? file.slice('site/examples/'.length)
+    : file;
   return highlightCode(
     code,
     lang ?? file.slice(file.lastIndexOf('.') + 1),
-    file
+    title
   );
 }

@@ -44,13 +44,15 @@ Each of these comes with a warning that has a code and a line and column.
 
 ## Writing it back
 
-`toMermaid(doc, { type: 'requirement' })` from `@drawsmith/core/mermaid/write` writes the document as a requirement diagram. The type has to be named, since the document's kind does not say it.
+A document read from a requirement diagram says so in its `notation`, and `toMermaid(doc)` from `@drawsmith/core/mermaid/write` writes it back as one. A document made any other way has nothing that says it is a requirement diagram, so you name the type:
 
 ```ts
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 
 const { text, warnings } = toMermaid(doc, { type: 'requirement' });
 ```
+
+A document read from a requirement diagram and then edited until it holds something one cannot say that a flowchart can is written as a flowchart, with a `written-as` warning. Naming the type writes the requirement diagram anyway.
 
 - Each box is a block whose kind comes from its stereotype. A box with no stereotype a requirement has is written as an element, or as a requirement when its rows are a requirement's, with an `approximate` warning.
 - Rows the import writes go back to their fields, and any other row written `name: value` becomes a field of that name.

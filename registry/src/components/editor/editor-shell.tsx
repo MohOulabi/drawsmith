@@ -495,6 +495,28 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   }, [findAsked]);
   useKeyAction(FIND_ACTION, startFind);
 
+  // A node that is its icon is added to have its icon chosen next, so the
+  // panels column, where the icon picker is, opens if it is shut.
+  const newest = React.useSyncExternalStore(
+    store.subscribe,
+    () => store.getState().history.undo[0],
+    () => undefined
+  );
+  const lastStep = React.useRef(newest);
+  React.useEffect(() => {
+    if (newest === lastStep.current) return;
+    lastStep.current = newest;
+    if (newest?.name.command !== 'addNode' || !hasPanels || panelsShown) return;
+    const { doc, selection } = store.getState();
+    const added =
+      selection.length === 1
+        ? doc.nodes.find(n => n.id === selection[0])
+        : undefined;
+    if (added?.shape !== 'icon') return;
+    if (narrow) setOver('panels');
+    else setCollapsed(was => ({ ...was, panels: false }));
+  }, [newest, store, hasPanels, panelsShown, narrow]);
+
   const toggle = (side: 'lists' | 'panels') => {
     if (narrow) setOver(was => (was === side ? null : side));
     else setCollapsed(was => ({ ...was, [side]: !was[side] }));
@@ -860,12 +882,14 @@ const ROOT_PROPS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  defaultLayout: true,
   transformScene: true,
   nodeSize: true,
   stackLeaves: true,
   rules: true,
   commands: true,
   extensions: true,
+  snapping: true,
 } satisfies Record<
   Exclude<keyof EditorRootProps, 'children' | 'bindings' | 'theme'>,
   true

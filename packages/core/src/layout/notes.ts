@@ -30,16 +30,23 @@ export const LAYOUT_CODES = [
    *  whole subtree. Its frame was fitted round its members where the tree
    *  put them, so it may cover other nodes. */
   'tree-group-not-subtree',
-  /** The document asked for a `custom:<name>` layout that is not in the
-   *  layout registry given, or no registry was given. It was laid out
-   *  layered instead. */
+  /** The document asked for a `custom:<name>` layout, or the host's
+   *  default named one, that is not among the layouts given. It was laid
+   *  out layered instead. */
   'custom-layout-missing',
   /** A custom layout engine threw, or returned something that is not a
    *  document. It was laid out layered instead. */
   'custom-layout-failed',
-  /** A custom layout engine left some visible nodes without a position. It
-   *  was laid out layered instead. */
+  /** A custom layout engine left some laid-out nodes without a position.
+   *  It was laid out layered instead. */
   'custom-layout-incomplete',
+  /** Something a custom layout engine said about its own result (the
+   *  `notes` it returned). The message is the engine's. */
+  'custom-layout-note',
+  /** A custom layout engine gave routes of its own that cannot be drawn:
+   *  fewer than two points, or a point that is not a number. The edge
+   *  router drew those lines instead. */
+  'custom-route-unusable',
   /** A graph document where some visible nodes had a place and some did
    *  not: the nodes without one were placed beside their neighbours, and
    *  nodes kept from an earlier layout may have moved to make room. The
@@ -77,6 +84,25 @@ export const LAYOUT_CODES = [
    *  slants it, which can draw wider than measured. One note per family
    *  and face, with its first element as `id`; `measure` gives these. */
   'font-face-missing',
+  /** Sizing, before layout: a node names an icon that no icon set given
+   *  draws (no set was given, none has the name, or the glyph it gives
+   *  cannot be drawn), so the node is drawn as if it named none. One note
+   *  per icon name, with the first node that names it as `id`; `measure`
+   *  gives these. An actor's `user` is never reported, since it has a
+   *  figure of the engine's own. */
+  'icon-not-drawn',
+  /** Sizing, before layout: a node names a `custom:<name>` shape that no
+   *  shape definition given draws (none was given, or none has the name),
+   *  so the node is drawn as a rectangle. One note per shape name, with
+   *  the first node that names it as `id`; `measure` gives these. */
+  'shape-not-drawn',
+  /** Sizing, before layout: a node or a group names a shadow
+   *  (`style.shadow`) that the theme does not draw: it defines none of
+   *  that name, gives it no colour, or gives it numbers that cannot be
+   *  drawn. The element is drawn without a shadow. One note per name,
+   *  with the first element that names it as `id`; `measure` gives
+   *  these. */
+  'shadow-not-drawn',
   /** Sizing, before layout: an element sets a field this release reads and
    *  keeps but does not draw yet, so the drawing leaves it out. One note
    *  per element and field, with the element as `id` (none for the

@@ -36,6 +36,7 @@ import type {
 } from '../../geometry/types';
 import { radialShape } from '../../model/tree-doc';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../../model/types';
+import type { LayoutEngine } from '../../parts/layouts';
 import { clipEnds, outlinesFor } from '../../routing/clip-ends';
 import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
 import type { ShapeRegistry } from '../../shapes/registry';
@@ -44,6 +45,7 @@ import {
   frameInsets,
   frameMinWidth,
   type Prepared,
+  prepare,
 } from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
 import { fitFrames } from '../positioned';
@@ -87,6 +89,45 @@ interface Placed {
 }
 
 const NO_PADS: Pads = [0, 0, 0, 0];
+
+/**
+ * The radial layout as a layout engine, on the terms a host's own has: it
+ * reads the document, the sizes and the drawing before, and returns a
+ * place for every node, a route for every line it draws and its notes.
+ * The caller fits the frames round where their members fell, so the
+ * bounds a group carries from an earlier drawing are taken off.
+ * @internal
+ */
+export const radialLayout: LayoutEngine = {
+  name: 'radial',
+  async run(doc, o) {
+    const notes: LayoutNote[] = [];
+    // What sizing left out is the caller's to note, not this layout's.
+    const p = prepare(doc, o.sizes, o.shapes, []);
+    const laid = layoutRadial(doc, p, o.shapes, notes, o.previous);
+    const at = new Map(laid.nodes.map(b => [b.id, b]));
+    return {
+      doc: {
+        ...doc,
+        nodes: doc.nodes.map(n => {
+          const b = at.get(n.id);
+          return b ? { ...n, x: b.x, y: b.y } : n;
+        }),
+        ...(doc.groups
+          ? {
+              groups: doc.groups.map(
+                ({ x: _x, y: _y, w: _w, h: _h, ...g }) => g
+              ),
+            }
+          : {}),
+      },
+      edges: laid.edges,
+      // The caller fits the frames again round the places given, and
+      // notes those it cannot draw.
+      notes: notes.filter(n => n.code !== 'empty-group'),
+    };
+  },
+};
 
 /** Geometry for a radial document, before rounding. With `previous`, the
  *  drawing on screen, a tree whose root is drawn there grows from it and

@@ -153,6 +153,17 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   setBackground: [PICTURE, [], { color: '#ff0000' }],
   setCollapsed: [PICTURE, [], { ids: ['g'], collapsed: true }],
   setDirection: [PICTURE, [], { direction: 'LR' }],
+  setDocIcon: [
+    PICTURE,
+    [],
+    {
+      ids: ['a'],
+      icon: {
+        viewBox: [0, 0, 24, 24],
+        paths: [{ d: 'M2 2h20v20H2z', paint: 'fill' }],
+      },
+    },
+  ],
   setGrid: [PICTURE, [], { grid: 'dots' }],
   setGridSize: [PICTURE, [], { size: 20 }],
   setFrame: [PICTURE, [], { ids: ['g'], frame: false }],

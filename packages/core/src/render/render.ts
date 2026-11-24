@@ -309,11 +309,13 @@ async function prepare(
     ...(theme ? { theme } : {}),
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
   });
   const laid = await layoutDoc(doc, measured.sizes, {
     shapes,
     worker: false,
     ...(options.layouts ? { layouts: options.layouts } : {}),
+    ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
     ...(options.routes ? { routes: options.routes } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }
@@ -339,6 +341,9 @@ async function prepare(
     buildScene(doc, measured, laid.geometry, {
       shapes,
       ...(theme ? { theme } : {}),
+      ...(options.defaultLayout
+        ? { defaultLayout: options.defaultLayout }
+        : {}),
       ...(options.transformScene
         ? { transformScene: options.transformScene }
         : {}),

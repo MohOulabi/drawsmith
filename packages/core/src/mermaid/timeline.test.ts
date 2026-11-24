@@ -32,6 +32,7 @@ describe('timelines', () => {
     expect(r.type).toBe('timeline');
     expect(r.doc).toEqual({
       version: 1,
+      notation: { name: 'mermaid', type: 'timeline' },
       kind: 'free',
       layout: 'tree',
       nodes: [
@@ -250,9 +251,13 @@ describe('timelines written back', () => {
   it('is written as a timeline without being told, when the import made it', () => {
     const first = expectValidDoc(fromMermaid('timeline\n  a : b'));
     expect(toMermaid(first).type).toBe('timeline');
+    // A document that does not say where it was read from is known by its
+    // form.
+    const { notation: _, ...plain } = first;
+    expect(toMermaid(plain).type).toBe('timeline');
     // Another form of tree needs the type named.
     const other: DiagramDoc = {
-      ...first,
+      ...plain,
       edges: first.edges.map(e => ({ ...e, dash: false })),
     };
     expect(toMermaid(other).type).toBe('flowchart');

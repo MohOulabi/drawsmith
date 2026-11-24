@@ -3,7 +3,7 @@
 
 import type { Rect } from '../geometry/types';
 import { docTree, isTreeDoc } from '../model/tree-doc';
-import type { DiagramDoc, Id } from '../model/types';
+import type { Id } from '../model/types';
 import type { Op } from '../ops/types';
 import type { TargetArgs } from './elements';
 import {
@@ -14,7 +14,7 @@ import {
   parentOf,
   targets,
 } from './model';
-import type { Command, CommandResult } from './types';
+import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
@@ -92,7 +92,7 @@ export const setCollapsed: Command<SetCollapsedArgs> = (ctx, args) => {
     return found?.kind === 'group' && found.el.frame !== false;
   };
   const ids = targets(ctx, args.ids);
-  const branches = foldable(ctx.doc, ids);
+  const branches = foldable(ctx, ids);
   if (branches.length > 0) {
     const folded = (id: Id) => {
       const found = lookup(ctx.doc, id);
@@ -134,8 +134,9 @@ export const setCollapsed: Command<SetCollapsedArgs> = (ctx, args) => {
 
 /** The nodes among `ids` that fold in a tree document: those with
  *  children. */
-function foldable(doc: DiagramDoc, ids: readonly Id[]): Id[] {
-  if (!isTreeDoc(doc)) return [];
+function foldable(ctx: CommandContext, ids: readonly Id[]): Id[] {
+  const doc = ctx.doc;
+  if (!isTreeDoc(doc, ctx)) return [];
   const tree = docTree(doc);
   return ids.filter(
     id =>

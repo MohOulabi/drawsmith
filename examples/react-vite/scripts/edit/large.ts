@@ -7,9 +7,10 @@
 //   bun scripts/edit/large.ts --engine webkit
 
 import { CTRL } from '@drawsmith/checks/browser';
+import { pngIntoPage } from '@drawsmith/checks/pictures';
 import type { DiagramDoc, Geometry } from '@drawsmith/core';
 import { edgesThroughNodes } from '../../../../packages/core/src/routing/test-checks.ts';
-import { carryPath } from '../../../../packages/react/src/editor/session/carry.ts';
+import { carryPath } from '../../../../packages/dom/src/session/carry.ts';
 import { type EditPage, runAlone } from './page.ts';
 
 /** Editing a large diagram above the routing limit. */
@@ -144,6 +145,122 @@ export async function run(page: EditPage): Promise<void> {
         `${undone.ms.toFixed(1)} ms`
       );
     } else check('a free spot to move a node of the large diagram to', false);
+    // A shadowed node, dragged, in the canvas's own writer of items: the
+    // one that moves an item by a transform on its group. Safari's engine
+    // draws nothing for an item whose filter is not in the page, so the
+    // node's filter must be there at every step, and its body drawn.
+    if (one && best) {
+      await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
+      await evaluate(
+        `${ED()}.perform({ type: 'command', name: 'styleSelection', args: { style: { shadow: 'high' } } })`
+      );
+      await settle();
+      const NODE = `document.querySelector('.edit-canvas svg [data-drawsmith-kind="node"][data-drawsmith-id=${JSON.stringify(id)}]')`;
+      const state = `(() => {
+        const g = ${NODE};
+        if (!g) return { drawn: false };
+        const ref = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
+        const f = ref ? document.getElementById(ref) : null;
+        const r = g.querySelector('.drawsmith-shape path').getBoundingClientRect();
+        const svg = g.closest('svg').getBoundingClientRect();
+        // Whether what is on top at a point of the node's body is the node.
+        const inside = document.elementFromPoint(r.left + r.width / 2, r.top + 3);
+        return {
+          drawn: true,
+          shadow: g.getAttribute('data-drawsmith-shadow'),
+          resolves: !!f && f.localName === 'filter' && f.closest('svg') === g.closest('svg'),
+          moved: g.hasAttribute('transform'),
+          filters: g.closest('svg').querySelectorAll('filter').length,
+          shows: getComputedStyle(g).filter !== 'none',
+          box: { x: r.left, y: r.top, width: r.width, height: r.height },
+          onScreen: r.right > svg.left && r.left < svg.right && r.bottom > svg.top && r.top < svg.bottom,
+          hit: !!inside && g.contains(inside),
+        };
+      })()`;
+      interface Cast {
+        drawn: boolean;
+        shadow?: string | null;
+        resolves?: boolean;
+        moved?: boolean;
+        filters?: number;
+        shows?: boolean;
+        box?: { x: number; y: number; width: number; height: number };
+        onScreen?: boolean;
+        hit?: boolean;
+      }
+      const still = await evaluate<Cast>(state);
+      check(
+        'at 2,000 nodes a node given a shadow names a filter that is in its svg',
+        still.drawn &&
+          still.shadow === 'high' &&
+          still.resolves === true &&
+          still.shows === true,
+        JSON.stringify(still)
+      );
+      const from = await centerOf(id);
+      const to = { x: from.x + 60, y: from.y + 40 };
+      const during: Cast[] = [];
+      await drag(from, to, 12, {
+        modifiers: LMOD,
+        hold: true,
+        each: async () => {
+          during.push(await evaluate<Cast>(state));
+        },
+      });
+      const held = await evaluate<Cast>(state);
+      // The node's own body, read from the page while it is held: the
+      // outline's colour along its top edge, which the ground does not have.
+      let body: number[] = [];
+      let ground: number[] = [];
+      if (held.box) {
+        const clip = {
+          x: Math.floor(held.box.x) - 12,
+          y: Math.floor(held.box.y) - 12,
+          width: Math.ceil(held.box.width) + 24,
+          height: Math.ceil(held.box.height) + 24,
+        };
+        await pngIntoPage(
+          evaluate,
+          'heldPixels',
+          await page.browser.screenshot(clip, 1)
+        );
+        const read = await evaluate<{
+          body: number[];
+          ground: number[];
+        }>(`(() => {
+          const image = window.heldPixels;
+          const k = image.width / ${clip.width};
+          const at = (x, y) => [...image.data.slice((Math.round(y * k) * image.width + Math.round(x * k)) * 4, (Math.round(y * k) * image.width + Math.round(x * k)) * 4 + 3)];
+          return { body: at(12 + ${held.box.width / 2}, 12 + ${Math.min(8, held.box.height / 4)}), ground: at(1, 1) };
+        })()`);
+        body = read.body;
+        ground = read.ground;
+      }
+      await mouse('mouseReleased', to, LMOD);
+      await Bun.sleep(600);
+      await settle();
+      const dropped = await evaluate<Cast>(state);
+      const steps = [...during, held];
+      check(
+        'a shadowed node dragged at 2,000 nodes keeps a filter that is in its svg at every step, and after the drop',
+        steps.length > 3 &&
+          steps.every(
+            s => s.drawn && s.resolves === true && s.shadow === 'high'
+          ) &&
+          steps.some(s => s.moved === true) &&
+          dropped.resolves === true,
+        `${steps.length} steps, ${steps.filter(s => !s.resolves).length} unresolved, moved by a transform in ${steps.filter(s => s.moved).length}; after: ${JSON.stringify(dropped)}`
+      );
+      check(
+        'and the dragged node itself is drawn: its body is not the ground',
+        body.length === 3 &&
+          Math.max(...body.map((v, i) => Math.abs(v - (ground[i] ?? 0)))) >= 4,
+        `body ${body.join(' ')}, ground ${ground.join(' ')}`
+      );
+      await shot('16-large-shadow');
+      await evaluate(`${STORE()}.undo(); ${STORE()}.undo();`);
+      await settle();
+    }
     // A node added beside another in the large diagram, by key: drawn by
     // the paths a diagram that large uses, with its line, in one step.
     {

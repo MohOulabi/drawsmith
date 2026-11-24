@@ -18,6 +18,7 @@ import type { Rect } from '../geometry/types';
 import { editingOf } from '../model/editing';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
+import type { HostLayouts } from '../parts/layouts';
 import { boxOf, type DrawnBoxes } from './boxes';
 import { isLocked } from './model';
 import type { CommandContext } from './types';
@@ -40,6 +41,10 @@ export interface BendChangeOptions {
   /** Whether a line is locked, and keeps its bends whatever moves.
    *  Absent: no line is. */
   isLocked?: (id: Id) => boolean;
+  /** What the host says about layout, which decides whether bends are
+   *  kept (`editingOf`): a command context or a store's state. Absent: the
+   *  engine's own choice of layout. */
+  host?: HostLayouts;
 }
 
 /**
@@ -61,7 +66,7 @@ export function bendChangeOps(
 ): Op[] {
   const ops: Op[] = [];
   if (moved.size === 0) return ops;
-  const keeps = editingOf(doc).bends;
+  const keeps = editingOf(doc, options.host).bends;
   for (const e of doc.edges) {
     if (!e.waypoints || options.isLocked?.(e.id)) continue;
     const a = moved.get(e.from);
@@ -93,5 +98,6 @@ export function bendOps(
 ): Op[] {
   return bendChangeOps(ctx.doc, moved, id => boxOf(ctx.doc, boxes, id), {
     isLocked: id => isLocked(ctx, id),
+    host: ctx,
   });
 }

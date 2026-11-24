@@ -26,7 +26,36 @@ describe('readGlyph', () => {
     expect(r.glyph.viewBox).toEqual(BOX);
     const ds = r.glyph.paths.map(p => p.d).join(' ');
     expect(ds).toMatch(/^M4 2h16a2 2 0 0 1 2 2/);
-    expect(r.glyph.paths.map(p => p.paint)).toEqual(['fill', 'stroke', 'fill']);
+    /* The circle overlaps the rectangle, so the two fills stay apart. */
+    expect(r.glyph.paths.map(p => p.paint)).toEqual([
+      'fill',
+      'fill',
+      'stroke',
+      'fill',
+    ]);
+  });
+
+  it('starts every joined piece with an absolute move', () => {
+    const r = readGlyph(
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="M1 1h2"/></svg>',
+      { mode: 'mono' }
+    );
+    expect(r.ok && r.glyph.paths.map(p => p.d)).toEqual([
+      'M18 16l4 -4 -4 -4M6 8l-4 4 4 4M1 1h2',
+    ]);
+  });
+
+  it('joins fills only where they cannot overlap', () => {
+    const apart = readGlyph(
+      '<svg viewBox="0 0 24 24"><rect x="1" y="1" width="4" height="4"/><rect x="10" y="10" width="4" height="4"/></svg>',
+      { mode: 'mono' }
+    );
+    expect(apart.ok && apart.glyph.paths.length).toBe(1);
+    const over = readGlyph(
+      '<svg viewBox="0 0 24 24"><rect x="1" y="1" width="8" height="8"/><rect x="4" y="4" width="8" height="8"/></svg>',
+      { mode: 'mono' }
+    );
+    expect(over.ok && over.glyph.paths.length).toBe(2);
   });
 
   it('applies transforms to the points', () => {

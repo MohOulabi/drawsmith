@@ -6,24 +6,30 @@ import type {
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  DocIcon,
   EdgeStyle,
   FragmentBranch,
   GroupStyle,
+  IconPath,
   MessageRange,
   NodeStyle,
+  Notation,
   Padding,
   Point,
 } from '../model/types';
 import {
+  DocIconSchema,
   DocSchema,
   EdgeSchema,
   EdgeStyleSchema,
   FragmentBranchSchema,
   GroupSchema,
   GroupStyleSchema,
+  IconPathSchema,
   MessageRangeSchema,
   NodeSchema,
   NodeStyleSchema,
+  NotationSchema,
   PaddingSchema,
   PointSchema,
 } from './schemas';
@@ -36,6 +42,7 @@ const DOC: Record<keyof DiagramDoc, true> = {
   $schema: true,
   version: true,
   kind: true,
+  notation: true,
   direction: true,
   layout: true,
   oneSided: true,
@@ -43,6 +50,7 @@ const DOC: Record<keyof DiagramDoc, true> = {
   nodes: true,
   edges: true,
   groups: true,
+  icons: true,
   meta: true,
 };
 const NODE: Record<keyof DiagramNode, true> = {
@@ -125,6 +133,8 @@ const NODE_STYLE: Record<keyof NodeStyle, true> = {
   textColor: true,
   strokeWidth: true,
   radius: true,
+  opacity: true,
+  shadow: true,
   padding: true,
   align: true,
   valign: true,
@@ -134,10 +144,12 @@ const NODE_STYLE: Record<keyof NodeStyle, true> = {
   iconColor: true,
   iconSize: true,
   iconGap: true,
+  iconPlace: true,
 };
 const EDGE_STYLE: Record<keyof EdgeStyle, true> = {
   color: true,
   strokeWidth: true,
+  opacity: true,
   textColor: true,
   font: true,
   fontSize: true,
@@ -149,6 +161,8 @@ const GROUP_STYLE: Record<keyof GroupStyle, true> = {
   textColor: true,
   strokeWidth: true,
   radius: true,
+  opacity: true,
+  shadow: true,
   font: true,
   fontSize: true,
   fontWeight: true,
@@ -162,6 +176,24 @@ const PADDING: Record<keyof Padding, true> = {
 const POINT: Record<keyof Point, true> = { x: true, y: true };
 const RANGE: Record<keyof MessageRange, true> = { from: true, to: true };
 const BRANCH: Record<keyof FragmentBranch, true> = { at: true, label: true };
+const DOC_ICON: Record<keyof DocIcon, true> = {
+  id: true,
+  viewBox: true,
+  paths: true,
+  colors: true,
+};
+const NOTATION: Record<keyof Notation, true> = {
+  name: true,
+  type: true,
+  variant: true,
+};
+const ICON_PATH: Record<keyof IconPath, true> = {
+  d: true,
+  paint: true,
+  strokeWidth: true,
+  fillRule: true,
+  color: true,
+};
 
 /** Every object type in the document: its name, its keys, its schema. */
 export const OBJECT_TYPES: readonly [string, readonly string[], unknown][] = [
@@ -176,6 +208,9 @@ export const OBJECT_TYPES: readonly [string, readonly string[], unknown][] = [
   ['Point', Object.keys(POINT), PointSchema],
   ['MessageRange', Object.keys(RANGE), MessageRangeSchema],
   ['FragmentBranch', Object.keys(BRANCH), FragmentBranchSchema],
+  ['DocIcon', Object.keys(DOC_ICON), DocIconSchema],
+  ['IconPath', Object.keys(ICON_PATH), IconPathSchema],
+  ['Notation', Object.keys(NOTATION), NotationSchema],
 ];
 
 /** The keys of a zod object schema, in declared order. */

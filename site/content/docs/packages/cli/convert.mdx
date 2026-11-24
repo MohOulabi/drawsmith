@@ -10,6 +10,14 @@ drawsmith convert 'diagrams/*.mmd' --to json --out docs
 drawsmith convert links.drawio --to mermaid
 ```
 
-`--to json` turns Mermaid into documents (`flow.mmd` gives `flow.drawsmith.json`) and `--to mermaid` documents into Mermaid. It reads draw.io files too (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`), the first page with every node placed. `render`, `check` and `layout` do not read draw.io files: convert one first.
+`--to json` turns Mermaid into documents (`flow.mmd` gives `flow.drawsmith.json`) and `--to mermaid` documents into Mermaid. A document made from Mermaid remembers the type it was read from, so a timeline, a kanban board or a C4 diagram goes there and back as what it was. `--type` writes every document as the type you name:
+
+```sh
+drawsmith convert flow.drawsmith.json --to mermaid --type state
+```
+
+The type is one of `flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `architecture`, `requirement`, `timeline`, `c4`, `journey` and `kanban`. What the named type cannot hold is printed as a warning, as always. `--type` with `--to json`, or a type that is not in the list, is a usage mistake and the command stops with exit code 2.
+
+It reads draw.io files too (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`), the first page with every node placed. `render`, `check` and `layout` do not read draw.io files: convert one first.
 
 <ReadmeTable file='packages/cli/README.md' after='### `drawsmith convert <files...> --to mermaid|json`' />

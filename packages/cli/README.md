@@ -50,6 +50,8 @@ A README that shows the right picture in each mode:
 </picture>
 ```
 
+Icons are drawn from the built-in set of `@drawsmith/icons`, which is installed with the command. A node that names an icon the set does not have is drawn without one, with an `icon-not-drawn` warning. Icons of your own are given with `--pack` (see Packs), or from code (see From code).
+
 Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, Cyrillic and the symbols Fustat lacks). An SVG shown as an image cannot load fonts, so it draws with Fustat if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
 **PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--fallback-font` (Noto Sans CJK, for example).
@@ -58,11 +60,14 @@ Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, 
 
 `--to json` turns Mermaid into Drawsmith documents (`flow.mmd` gives `flow.drawsmith.json`); `--to mermaid` turns documents into Mermaid (`flow.drawsmith.json` gives `flow.mmd`). Mermaid cannot hold everything a document can, such as positions, sizes or nodes a sequence diagram has no place for, so whatever is left out is printed as a warning naming the element.
 
+A document made from Mermaid remembers the type it was read from, so a timeline, a kanban board or a C4 diagram goes back as what it was. `--type` writes every document as the type you name instead.
+
 It also reads draw.io files (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`): `--to json` writes the first page as a document with every node placed (`flow.drawio` gives `flow.drawsmith.json`), and `--to mermaid` writes it as Mermaid through the document. Whatever the document cannot hold of the page is printed as a warning naming the cell. `render`, `check` and `layout` do not read draw.io files; convert one first.
 
 | Option | Meaning |
 | --- | --- |
 | `--to <format>` | `mermaid` or `json`. Required. |
+| `--type <type>` | With `--to mermaid`, the Mermaid type to write: `flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `architecture`, `requirement`, `timeline`, `c4`, `journey` or `kanban`. Without it each document is written as the type it was read from, or the one chosen from what it holds. With `--to json`, or with a type not in this list, the command stops with exit code 2. |
 | `-o, --out <folder>` | Where to write, as for `render`. Without it a single input goes to standard output; several inputs need a folder. |
 | `--strict` | As for `render`. |
 
@@ -95,11 +100,46 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 
 | Option | Meaning |
 | --- | --- |
+| `--pack <module>` | A module whose default export, or `pack` export, is a pack: an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`. `render` draws with its shapes, layouts and icons, `layout` lays out with them, `check` runs its rules, and `convert --to mermaid` writes each of its shapes as its stand-in. Repeatable: the packs are joined in the order given. See Packs below. |
 | `-h, --help` | Help for the tool, or for one command (`drawsmith render --help`). |
 | `-q, --quiet` | Print only problems. |
 | `--json` | Print one JSON object describing the run on standard output, and nothing else. Not allowed when a diagram is written to standard output. |
 | `--verbose` | Also print notes (things that change nothing drawn), and a stack trace if something unexpected fails. |
 | `-v, --version` | Print the version. |
+
+## Packs
+
+A node whose shape is `custom:<name>` is drawn as a plain rectangle, with a `shape-not-drawn` warning, until the command is given the shape's definition. `--pack` gives it one, with the layouts, rules and icons that go with it:
+
+```js
+// diagrams/pack.mjs
+export default {
+  shapes: [
+    {
+      name: 'custom:service',
+      size: { w: 160, h: 64 },
+      standIn: 'rounded',
+      outline: (w, h) => `M0,0 H${w} V${h} H0 Z`,
+      parts: w => [
+        { type: 'path', d: `M0,0 H${w} V10 H0 Z`, paint: 'solid', opacity: 0.25 },
+      ],
+    },
+  ],
+};
+```
+
+```sh
+drawsmith render 'docs/**/*.drawsmith.json' --out docs/img --pack diagrams/pack.mjs
+```
+
+- The path is read from the folder the command runs in. The pack is the module's default export, or its export named `pack`.
+- The flag may repeat. The packs are joined as `combinePacks` joins them, in the order given, after any lists given to `run` from code. Two definitions of one kind with one name are refused, naming both.
+- A pack's icons are drawn first and the built-in icons after them, so a pack adds names and may replace a built-in one.
+- A module that cannot be loaded, that exports no pack, or whose definitions cannot be used is a usage mistake (exit code 2). Nothing is read or written.
+
+**The module is imported and run.** It runs with the rights of whoever runs the command, as any script would. Name only a file you trust, and never a path taken from a document, a diagram or a request.
+
+Which modules load depends on what runs the command. JavaScript loads everywhere: `.mjs`, `.cjs`, and `.js` read as its nearest `package.json` says. TypeScript (`.ts`, `.mts`) loads under Bun, and under a Node that strips types without a flag (22.18 and later), where it may hold only types that can be erased. On an older Node, give JavaScript.
 
 ## Files and patterns
 
@@ -207,7 +247,7 @@ jobs:
 
 `run(argv, io)` runs a command line and gives its exit code, without exiting; `io` stands in for the working folder, the streams and the environment. To draw one diagram in code, use `renderDiagram` from `@drawsmith/core/render`, which this command draws with.
 
-`run(argv, io, options)` takes what a command line cannot: the drawing options `renderDiagram` takes (your own `shapes` and `layouts`, `icons`, `nodeSize`, `stackLeaves`, `transformScene`, a `theme` or a `fontSet`), which `render` draws with and `layout` lays out with (a `--theme` file wins over `theme`), the `marks` `render` draws (a `--marks` file wins over them), and your own `rules`, which `check` runs over every file it reads. A rule's findings are errors among the file's problems, at the place its path names, with the rule's name after the message:
+`run(argv, io, options)` takes what a command line cannot: the drawing options `renderDiagram` takes (your own `shapes` and `layouts`, `defaultLayout`, `icons`, `nodeSize`, `stackLeaves`, `transformScene`, a `theme` or a `fontSet`), which `render` draws with and `layout` lays out with (a `--theme` file wins over `theme`, and `icons` replaces the built-in set), the `marks` `render` draws (a `--marks` file wins over them), and your own `rules`, which `check` runs over every file it reads. A rule's findings are errors among the file's problems, at the place its path names, with the rule's name after the message:
 
 ```
 services.json:5:5: error: nodes[0]: api has no owner. (custom:owner) [no-owner]

@@ -1,4 +1,9 @@
-import { DEFAULT_THEME, type Theme, themeVariables } from '@drawsmith/core/svg';
+import {
+  DEFAULT_THEME,
+  shadowVariables,
+  type Theme,
+  themeVariables,
+} from '@drawsmith/core/svg';
 import { needsMixing, parseColor, writeColor } from './color';
 import {
   type Declaration,
@@ -317,6 +322,7 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
   );
   for (const c of el.children)
     if (c.kind === 'element') visit(c, ctx, settings);
+  if (el.name === 'filter') plainShadows(el);
   // after the children, so the tspans made here keep the family given
   if (el.name === 'text' && ctx.family.startsWith(BUNDLED_STACK)) {
     el.children = el.children.flatMap(c =>
@@ -324,6 +330,63 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
     );
     if (ctx.italic && attr(el, 'transform') === undefined) slant(el);
   }
+}
+
+function element(
+  name: string,
+  attrs: [string, string | undefined][]
+): XmlElement {
+  const el: XmlElement = { kind: 'element', name, attrs: [], children: [] };
+  for (const [k, v] of attrs) setAttr(el, k, v);
+  return el;
+}
+
+/**
+ * Writes each `feDropShadow` of a filter as the older primitives that
+ * draw the same shadow: a blur, an offset, a flood cut to the blurred
+ * shape, and the input laid over it. A strict renderer knows these where
+ * it may not know `feDropShadow`, and resvg, which does, gets the shadow's
+ * colour wrong whenever the filter is told to work in the colours as
+ * written. A drop shadow that reads the result before it by default, and
+ * is not the filter's first primitive, is left as it is.
+ */
+function plainShadows(filter: XmlElement): void {
+  let made = 0;
+  filter.children = filter.children.flatMap((c, i) => {
+    if (c.kind !== 'element' || c.name !== 'feDropShadow') return [c];
+    const from = attr(c, 'in');
+    if (from === undefined && i > 0) return [c];
+    const space: [string, string | undefined] = [
+      'color-interpolation-filters',
+      attr(c, 'color-interpolation-filters'),
+    ];
+    const moved = `drawsmith-shadow-${made++}`;
+    const merge = element('feMerge', [space, ['result', attr(c, 'result')]]);
+    merge.children = [
+      element('feMergeNode', []),
+      element('feMergeNode', [['in', from ?? 'SourceGraphic']]),
+    ];
+    return [
+      element('feGaussianBlur', [
+        ['in', from],
+        ['stdDeviation', attr(c, 'stdDeviation') ?? '2'],
+        space,
+      ]),
+      element('feOffset', [
+        ['dx', attr(c, 'dx') ?? '2'],
+        ['dy', attr(c, 'dy') ?? '2'],
+        ['result', moved],
+        space,
+      ]),
+      element('feFlood', [
+        ['flood-color', attr(c, 'flood-color')],
+        ['flood-opacity', attr(c, 'flood-opacity')],
+        space,
+      ]),
+      element('feComposite', [['in2', moved], ['operator', 'in'], space]),
+      merge,
+    ];
+  });
 }
 
 /** How far a browser leans the upright face it draws for an italic it has
@@ -387,7 +450,12 @@ export function flattenSvg(
 
   const styles: string[] = [];
   collectStyles([root], styles);
-  const page = new Map(themeVariables(theme, colorMode));
+  /* An SVG that takes its colours from the page names the theme's
+     shadows too, which are variables of their own. */
+  const page = new Map([
+    ...themeVariables(theme, colorMode),
+    ...shadowVariables(theme, colorMode),
+  ]);
   const host = new Map(Object.entries(options.variables ?? {}));
   const rules = new Map(rootRuleVars(styles, root, colorMode));
   const scope: Scope = {

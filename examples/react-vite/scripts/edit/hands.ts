@@ -557,8 +557,8 @@ export async function run(page: EditPage): Promise<void> {
       (await evaluate<unknown>(`${ED()}.getOverlay().field`)) === null &&
         (await selected()).join() === 'F'
     );
-    // By finger: a tap takes the frame, a long press then a drag draws
-    // the rectangle from inside it.
+    // By finger: a tap takes the frame, and with it not selected a long
+    // press then a drag draws the rectangle from inside it.
     let fingerId = 100;
     const finger = async (kind: 'start' | 'move' | 'end', points: Point[]) => {
       const fingers: Finger[] = points.map((p, i) => ({
@@ -575,6 +575,9 @@ export async function run(page: EditPage): Promise<void> {
     await finger('end', []);
     await settle();
     const tapped = (await selected()).join();
+    // Selected, the frame's body would move it: the rectangle starts
+    // from a frame that is not selected.
+    await evaluate(`${STORE()}.clearSelection()`);
     await Bun.sleep(400);
     fingerId += 2;
     const fromIn = inBody;
@@ -593,7 +596,7 @@ export async function run(page: EditPage): Promise<void> {
     await finger('end', []);
     await settle();
     check(
-      'by finger, a tap on a frame’s body selects it, and a long press there starts the rectangle',
+      'by finger, a tap on a frame’s body selects it, and a long press on one that is not selected starts the rectangle',
       tapped === 'F' && (await selected()).join() === 'c',
       `${tapped} then ${(await selected()).join()}`
     );
@@ -643,8 +646,8 @@ export async function run(page: EditPage): Promise<void> {
     await evaluate(`${STORE()}.select(['F'])`);
     await settle();
     check(
-      'a frame fitted round what it holds has no handles: frames of a fixed size are later work',
-      (await handle('se')) === null
+      'a frame fitted round what it holds has its handles too',
+      (await handle('se')) !== null
     );
     await load();
     // A typed 0, 1, + or − with one node selected opens its text: the

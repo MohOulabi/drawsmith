@@ -1,0 +1,85 @@
+---
+title: An editor with no framework
+description: Start an editing session on one svg element with createEditor, draw the scene and the overlay it hands out, follow its view, change its options while it runs, and stop it.
+packages: ['@drawsmith/dom']
+runs: In the browser
+---
+
+`createEditor(svg, { store })` starts an editing session on an `<svg>` element. The session owns everything a person does: selecting, moving, resizing, connecting, the keyboard, copy and paste, undo. It does not draw. It hands out a scene and an overlay, and your page draws them.
+
+<Example name='dom-editor' />
+
+## The document and its store
+
+The session edits a store, which holds the document and its history. `createDiagramStore` is in `@drawsmith/core/edit`, and it needs a valid document, which `coerceDoc` makes from any JSON:
+
+<Source file='site/examples/dom-editor.ts' from='export function startEditor' to='const session' />
+
+Keep the store. `store.getState().doc` is the document to save, `store.subscribe` tells you when it changes, and `store.undo()` and `store.redo()` are the history ([The store](/docs/packages/core/store)).
+
+## Drawing what the session hands out
+
+The session gives three things to draw.
+
+- `session.getScene()` is the picture, as plain records. It is a new object only when something in it changed, so comparing it with the last one tells you whether to draw again.
+- `session.getOverlay()` is what goes over the picture: the outlines of what is selected, the resize handles, the selection rectangle, the snapping guides and more.
+- `session.viewport` is pan, zoom and fit. Its `get()` gives `x`, `y` and `zoom`, which you apply to the group that holds everything as `translate(x y) scale(zoom)`.
+
+`session.subscribe` calls you when the scene or the overlay changes, and `session.viewport.subscribe` when the view does, at most once a frame. The whole file of the example above is this:
+
+<Source file='site/examples/dom-editor.ts' />
+
+The example draws the picture with `renderSvg` from `@drawsmith/core/svg`, the simplest way that is right. It writes the whole picture again on each change, which is fine for a small diagram. A binding for a framework draws the scene's items one by one and keeps the ones that did not change, as the React canvas does.
+
+## What the example leaves out
+
+The overlay holds more than the example draws. Each of these is a field of [`Overlay`](/docs/packages/dom/reference#api-overlay), with the numbers to draw it from.
+
+- `field` is the text field over an element whose text is being edited. Without it a double click on a step opens nothing.
+- `connect` is the connection points of the element under the pointer and the line being drawn from one.
+- `guides` are what to draw where a dragged or resized box snapped. Each has a `kind`: `align` is a line through every box it lines up with, `gap` is a marker across each of a run of equal gaps, and `size` marks the resized box and the boxes whose width or height it took. Draw nothing for a kind your page does not know, since more may come.
+- `hover`, `drop`, `ghost`, `bends` and `hint` are the smaller helps a person sees while pointing and dragging.
+
+## Changing a running session
+
+An option that changes later reaches the session in place. The selection, the history and the view are kept, and no new session is started.
+
+- `session.setTheme(theme)` and `session.setFontSet(fontSet)` draw again with another look.
+- `session.setLabels(labels)` changes the words.
+- `session.setMarks(marks)` replaces the marks, and `session.marks` is the store to change one at a time.
+- `session.setCanConnect` changes the rule for connections. The rest of what a person may do is held by the store, which `store.setPolicy` changes.
+- `session.setDefinitions` replaces your own shapes, layouts, rules, commands and extensions.
+- `session.setSnapping` takes another choice about snapping. It applies from the next pointer move, to a drag in progress as well.
+
+An extension is code attached to the session, such as `connectedCopy`, which adds a connected copy of a step when one of its connection points is clicked. `createEditor` takes the list, and `setDefinitions` changes it:
+
+<Source file='site/examples/editor-without-react.ts' />
+
+## Snapping
+
+While a person drags, a box lines up with the edges and centres of the boxes that stay, takes the gap its neighbours keep, and while it is resized takes the width or height of a box in its own row or column. Every guide that holds is in the overlay, so a box set under one of the same width shows its left edge, its centre and its right edge in line at once. Holding Cmd, or Ctrl off Apple platforms, turns all of it off for as long as the key is down.
+
+`createEditor` takes `snapping` to choose for every drag:
+
+```ts
+import { createEditor } from '@drawsmith/dom/edit';
+
+const session = createEditor(svg, {
+  store,
+  snapping: { distance: 8, sameSize: false },
+});
+
+// Later, with the session running.
+session.setSnapping(false);
+```
+
+- `distance` is how far a snap reaches, in screen pixels, so it feels the same at every zoom. It is 6 when you leave it out and is kept between 1 and 32.
+- `align` lines up edges with edges and centres with centres.
+- `spacing` matches the gaps between neighbours.
+- `sameSize` gives a resized box the width or height of a box in its row or column. It is not used when several boxes are resized together.
+
+Each switch is on unless you set it to `false`. `snapping: false` turns everything off, the grid included, exactly as the held key does. An application that wants the grid and nothing else sets the three switches to `false` and leaves the grid to the document.
+
+## Stopping
+
+`session.destroy()` releases every listener, timer and worker, and cancels a drag in progress. Call it when the element leaves the page. The store and its document stay yours.

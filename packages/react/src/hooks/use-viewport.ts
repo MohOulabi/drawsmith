@@ -3,10 +3,10 @@
    when the zoom changes, never while the canvas is panned; every frame of
    the view is a subscription outside React, for a minimap. */
 
-import type { Id, Point } from '@drawsmith/core';
+import type { Id, Point, Rect } from '@drawsmith/core';
+import type { Viewport } from '@drawsmith/dom';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { EditorSession } from '../editor/session';
-import type { Rect, Viewport } from '../editor/viewport';
 import { useEditorSession } from './use-editor';
 
 /** How much one step of `zoomIn` or `zoomOut` zooms. */

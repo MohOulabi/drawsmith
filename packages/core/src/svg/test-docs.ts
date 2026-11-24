@@ -16,6 +16,8 @@ export interface Sample {
   sequence?: boolean;
   /** Drawn with the icon set of this name in `TEST_ICON_SETS`. */
   icons?: string;
+  /** Drawn with the shapes of this name in `TEST_SHAPE_SETS`. */
+  shapes?: string;
 }
 
 function shapes(): Sample {
@@ -601,6 +603,216 @@ function actorHeads(): Sample {
   return { ...messages(), name: 'sequence-icons', icons: 'test' };
 }
 
+/**
+ * The words a scene item carries beyond its elements, each used once: a
+ * link, and opacity on a node, an edge and a frame. Every output is held to
+ * this one document, and `scene-words.losses.ts` beside it lists what each
+ * does not keep. Every node is placed, so each layout draws the same
+ * picture: one node lies over another to show that a faded node is faded
+ * as one picture, a faded line has a label whose backing stays whole, a
+ * faded frame has a title and a label over it, and one line is straight
+ * with no heads.
+ *
+ * The third row and the second frame are the shadows. A small node, 40
+ * by 14, has the high one, which reaches twice its height below it: the
+ * case a filter region counted in shares of the box cuts first. A node
+ * has the low one and is faded. An icon the document carries has its
+ * label under it and the low one, so words on the canvas cast too. A
+ * node names a shadow the theme lacks, which draws none and is reported.
+ * A frame with the high one stands at the right and bottom edge of the
+ * picture, which must grow to hold it, around a member with none.
+ */
+export function sceneWords(): Sample {
+  const box = { w: 150, h: 56 };
+  return {
+    name: 'scene-words',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      icons: [
+        {
+          id: 'disc',
+          viewBox: [0, 0, 24, 24],
+          paths: [
+            { d: 'M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2Z', paint: 'fill' },
+          ],
+        },
+      ],
+      groups: [
+        {
+          id: 'faded',
+          label: 'A faded frame',
+          style: { color: 'indigo', fill: 'sky', opacity: 0.5 },
+        },
+        {
+          id: 'cast',
+          label: 'A frame that casts',
+          style: { shadow: 'high' },
+        },
+      ],
+      nodes: [
+        {
+          id: 'linked',
+          label: 'Linked',
+          link: 'https://example.com/docs?page=1&tab=2',
+          x: 40,
+          y: 40,
+          ...box,
+        },
+        {
+          id: 'under',
+          label: 'Under',
+          x: 320,
+          y: 24,
+          ...box,
+          style: { color: 'amber', fill: 'amber' },
+        },
+        {
+          id: 'over',
+          label: 'Over',
+          x: 400,
+          y: 56,
+          ...box,
+          style: { color: 'teal', opacity: 0.4 },
+        },
+        { id: 'plain', label: 'Plain', x: 700, y: 56, ...box },
+        {
+          id: 'inside',
+          label: 'Inside',
+          group: 'faded',
+          x: 40,
+          y: 260,
+          ...box,
+        },
+        {
+          id: 'beside',
+          label: 'Beside',
+          group: 'faded',
+          x: 420,
+          y: 260,
+          ...box,
+        },
+        {
+          id: 'low-faded',
+          label: 'Low, faded',
+          x: 40,
+          y: 136,
+          ...box,
+          style: { shadow: 'low', opacity: 0.5 },
+        },
+        {
+          id: 'small',
+          label: '',
+          x: 280,
+          y: 150,
+          w: 40,
+          h: 14,
+          style: { shadow: 'high' },
+        },
+        {
+          id: 'glyph',
+          label: 'Under it',
+          shape: 'icon',
+          icon: 'doc:disc',
+          x: 420,
+          y: 130,
+          style: { shadow: 'low' },
+        },
+        {
+          id: 'unknown',
+          label: 'Not in the theme',
+          x: 560,
+          y: 136,
+          ...box,
+          style: { shadow: 'nowhere' },
+        },
+        {
+          id: 'held',
+          label: 'Held',
+          group: 'cast',
+          x: 740,
+          y: 280,
+          ...box,
+        },
+      ],
+      edges: [
+        {
+          id: 'half',
+          from: 'linked',
+          to: 'under',
+          label: 'half',
+          style: { opacity: 0.5 },
+        },
+        {
+          id: 'bare',
+          from: 'over',
+          to: 'plain',
+          routing: 'straight',
+          fromHead: 'none',
+          toHead: 'none',
+        },
+        { id: 'across', from: 'inside', to: 'beside', label: 'over the frame' },
+      ],
+    },
+  };
+}
+
+/**
+ * A host's shape in its two states: `custom:fixture-card`, which the
+ * `card` shapes define with two parts at an opacity of their own, and
+ * `custom:not-given`, which nothing defines. Drawn with the `card`
+ * shapes, the first two nodes are cards, one of them faded as a whole on
+ * top of its parts' own opacity, and the third is the rectangle a shape
+ * with no definition is drawn as, which sizing says with one
+ * `shape-not-drawn` note. Every node is placed, so each layout draws the
+ * same picture. Every output that draws shapes is held to it beside
+ * `sceneWords`, and `scene-words.losses.ts` says what each keeps of it.
+ */
+export function hostShapes(): Sample {
+  return {
+    name: 'host-shapes',
+    shapes: 'card',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        {
+          id: 'card',
+          label: 'Card',
+          shape: 'custom:fixture-card',
+          x: 40,
+          y: 40,
+          w: 150,
+          h: 72,
+        },
+        {
+          id: 'faint',
+          label: 'Faint',
+          shape: 'custom:fixture-card',
+          x: 280,
+          y: 40,
+          w: 150,
+          h: 72,
+          style: { color: 'teal', opacity: 0.5 },
+        },
+        {
+          id: 'stray',
+          label: 'Stray',
+          shape: 'custom:not-given',
+          x: 520,
+          y: 48,
+          w: 150,
+          h: 56,
+        },
+      ],
+      edges: [
+        { id: 'first', from: 'card', to: 'faint' },
+        { id: 'second', from: 'faint', to: 'stray' },
+      ],
+    },
+  };
+}
+
 /** Every sample. */
 export function samples(): Sample[] {
   return [
@@ -616,5 +828,7 @@ export function samples(): Sample[] {
     icons(),
     hostIcons(),
     actorHeads(),
+    sceneWords(),
+    hostShapes(),
   ];
 }

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import { createTheme, renderSvg, type Scene } from '@drawsmith/core/svg';
+import type { MarkStore } from '@drawsmith/dom';
+import type { EditorSession } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderNode } from '../diagram/content';
-import type { MarkStore } from '../diagram/marks';
-import type { EditorSession } from '../editor/session';
 import { useMark, useMarks } from '../hooks';
 import { EditorRoot } from '../parts';
 import { Canvas, type CanvasHandle } from './canvas';

@@ -60,21 +60,43 @@ describe('SceneSvg', () => {
   });
 
   it('wraps a node with a safe link in an anchor, and no other', async () => {
-    const s = await scene('flowchart LR\n  a --> b --> c');
+    const built = await scene('flowchart LR\n  a --> b --> c');
     const links = new Map([
       ['a', 'https://example.com/a'],
       ['b', 'javascript:alert(1)'],
     ]);
-    const { container } = render(<SceneSvg scene={s} links={links} />);
+    const s = {
+      ...built,
+      items: built.items.map(i => {
+        const href = i.part === 'node' && i.id ? links.get(i.id) : undefined;
+        return href === undefined ? i : { ...i, href };
+      }),
+    };
+    const { container } = render(<SceneSvg scene={s} />);
     const anchors = [...container.querySelectorAll('a')];
     expect(anchors.map(a => a.getAttribute('href'))).toEqual([
       'https://example.com/a',
     ]);
-    expect(
-      anchors[0]
-        ?.closest('[data-drawsmith-kind]')
-        ?.getAttribute('data-drawsmith-id')
-    ).toBe('a');
+    const group = anchors[0]?.closest('[data-drawsmith-kind]');
+    expect(group?.getAttribute('data-drawsmith-id')).toBe('a');
+    // The link is the group's one child, so a stylesheet finds it there.
+    expect(anchors[0]?.parentElement).toBe(group);
+    expect(group?.children).toHaveLength(1);
+  });
+
+  it('draws the same picture with nothing to follow when told to', async () => {
+    const built = await scene('flowchart LR\n  a --> b');
+    const s = {
+      ...built,
+      items: built.items.map(i =>
+        i.id === 'a' ? { ...i, href: 'https://example.com/a' } : i
+      ),
+    };
+    const { container } = render(<SceneSvg scene={s} withLinks={false} />);
+    expect(container.querySelector('a')).toBeNull();
+    const a = container.querySelector('[data-drawsmith-id="a"]');
+    expect(a?.textContent).toBe('a');
+    expect(a?.getAttribute('style')).toBeNull();
   });
 });
 

@@ -116,7 +116,7 @@ async function convertOne(
     text =
       options.to === 'json'
         ? stableJson(imported.doc)
-        : await mermaidText(imported.doc, ctx, problems);
+        : await mermaidText(imported.doc, options, ctx, problems);
   } else {
     const json = readJson(source.text);
     if (!json.ok) return failed(input, [json.problem]);
@@ -136,7 +136,7 @@ async function convertOne(
       );
     if (coerced.notes.some(n => n.code === 'invalid-input'))
       return failed(input, problems);
-    text = await mermaidText(coerced.doc, ctx, problems);
+    text = await mermaidText(coerced.doc, options, ctx, problems);
   }
 
   const path =
@@ -166,14 +166,15 @@ async function convertOne(
  *  `problems`. */
 async function mermaidText(
   doc: DiagramDoc,
+  options: ConvertOptions,
   ctx: Context,
   problems: Problem[]
 ): Promise<string> {
   const { toMermaid } = await import('@drawsmith/core/mermaid/write');
-  const written = toMermaid(
-    doc,
-    ctx.options.shapes ? { shapes: ctx.options.shapes } : {}
-  );
+  const written = toMermaid(doc, {
+    ...(options.type ? { type: options.type } : {}),
+    ...(ctx.options.shapes ? { shapes: ctx.options.shapes } : {}),
+  });
   for (const w of written.warnings)
     problems.push({
       severity: 'warning',

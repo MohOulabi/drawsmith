@@ -1,0 +1,122 @@
+/* The content drawn inside nodes. The box it is laid out in is the node's
+   own, so each piece fills it. The --drawsmith-* variables are the
+   diagram's colours, in light and dark alike. */
+.card,
+.queue,
+.avatar {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  font: 13px / 1.3 var(--drawsmith-font);
+  color: var(--drawsmith-ink);
+}
+.card b,
+.queue b {
+  font-weight: 600;
+}
+.card span,
+.queue span,
+.avatar span {
+  color: var(--drawsmith-muted);
+  font-size: 12px;
+}
+.card i {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  background: var(--drawsmith-rose-soft);
+  color: var(--drawsmith-rose-ink);
+}
+.card i[data-healthy='true'] {
+  background: var(--drawsmith-emerald-soft);
+  color: var(--drawsmith-emerald-ink);
+}
+.avatar {
+  align-items: center;
+  text-align: center;
+  padding: 4px;
+}
+.avatar b {
+  font-size: 18px;
+  font-weight: 700;
+}
+.queue {
+  border-left: 4px solid var(--drawsmith-amber);
+}
+.vote {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--drawsmith-edge);
+  border-radius: 6px;
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.card[data-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--drawsmith-selection);
+  border-radius: 6px;
+}
+.card[data-hovered='true'] {
+  background: var(--drawsmith-sky-faint);
+  border-radius: 6px;
+}
+.edge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--drawsmith-indigo-soft);
+  color: var(--drawsmith-indigo-ink);
+  font: 600 11px / 1 var(--drawsmith-font);
+  white-space: nowrap;
+}
+.end-count {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font: 600 11px / 1 var(--drawsmith-font);
+  color: var(--drawsmith-muted);
+}
+.frame-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  font: 600 12px / 1 var(--drawsmith-font);
+  color: var(--drawsmith-ink);
+}
+.frame-title span {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--drawsmith-teal-soft);
+  color: var(--drawsmith-teal-ink);
+  font-weight: 500;
+}
+/* The node's box made visible, with a small label centred in it, which
+   stays inside a diamond, an ellipse or a cylinder too. */
+.box-shown {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--drawsmith-muted);
+  font: 600 12px / 1 var(--drawsmith-font);
+  color: var(--drawsmith-ink);
+}
+.frame-title span {
+  white-space: nowrap;
+}

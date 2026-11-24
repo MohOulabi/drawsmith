@@ -60,7 +60,11 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/react':
     'Diagram, useDiagramScene, drawDiagram and the scene drawn',
   '@drawsmith/react/edit':
-    'Canvas, EditorRoot, the editing hooks and the session',
+    'Canvas, EditorRoot, the editing hooks, and the session’s names a React host uses',
+  '@drawsmith/dom':
+    'The mark store and the viewport’s types, with no framework',
+  '@drawsmith/dom/edit':
+    'createEditor, the editing session on one svg, with its keys, clipboard, labels, element tree and snapping',
   '@drawsmith/react/server': 'ServerDiagram, prepareDiagram and StaticDiagram',
   '@drawsmith/markdown': 'remarkDrawsmith and rehypeDrawsmith',
   '@drawsmith/export': 'flattenSvg: an SVG any renderer draws',
@@ -71,6 +75,7 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/cli/font': 'buildFontModule, as drawsmith font add',
   '@drawsmith/icons': 'Sixty icons, one module each',
   '@drawsmith/icons/all': 'Every built-in icon, with Mermaid’s names',
+  '@drawsmith/icons/svg': 'Icon sets from your own SVG files',
   '@drawsmith/icons/iconify': 'Icon sets from Iconify JSON',
   '@drawsmith/icons/cloud': 'AWS, Azure and Google Cloud icon files',
 };
@@ -81,6 +86,8 @@ export const PACKAGE_LINES: Record<string, string> = {
     'The engine: the document, Mermaid in and out, layout, routing and the SVG string. No React and no DOM, so it runs in Node, Bun, workers and browsers.',
   '@drawsmith/react':
     'The viewer, the editing surface and its hooks, and drawing on a React server.',
+  '@drawsmith/dom':
+    'Editing and viewing with no framework: the session a page without React starts, and what a binding for another framework is built on.',
   '@drawsmith/markdown':
     'Draws fenced Mermaid and Drawsmith blocks in Markdown as inline SVG when a site is built.',
   '@drawsmith/export':
@@ -92,7 +99,7 @@ export const PACKAGE_LINES: Record<string, string> = {
 };
 
 /** The packages the page lists, in order: the engine, then outward. */
-const ORDER = ['core', 'react', 'markdown', 'export', 'cli', 'icons'];
+const ORDER = ['core', 'react', 'dom', 'markdown', 'export', 'cli', 'icons'];
 
 interface Budget {
   entry: string;

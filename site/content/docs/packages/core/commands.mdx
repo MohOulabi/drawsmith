@@ -9,7 +9,26 @@ A command is a named change to a document. The editor runs one for every key, me
 
 A command never changes a document that its switch forbids. The five switches, `move`, `resize`, `connect`, `editText` and `delete`, are given as `abilities` to `EditorRoot`, `Canvas` or the store, and `readOnly` turns every command off, your own included. A command that acts on the selection takes no arguments to do so. [Build your own editor](/docs/use-cases/own-editor) shows the hooks that run them, and [Restrict what people may do](/docs/packages/react-edit/policy) shows the switches.
 
+`autoLayout` and `autoLayoutSelection` lay out with the layout the document gets, which is a layout of your own when you give one, dagre or your own ELK included ([Auto layout in an editor](/docs/packages/core/layouts-of-your-own#auto-layout-in-an-editor)).
+
 Commands of your own are named `custom:<name>` and given as `commands` beside these ([Keyboard shortcuts of your own](/docs/packages/react-edit/keys-and-bindings) binds one to a key).
+
+## Commands of your own
+
+The switches cannot see inside a command of yours, so it says what it needs. `needs` is a list of the switches that must be on for it to run: any of `move`, `resize`, `connect`, `editText` and `delete`.
+
+```ts
+import type { CommandEntry } from '@drawsmith/core/edit';
+
+export const COMMANDS: readonly CommandEntry[] = [
+  { name: 'custom:acme/stack', label: 'Stack', run: stack, needs: ['move'] },
+  { name: 'custom:acme/tag', label: 'Tag', run: tag },
+];
+```
+
+While a switch it needs is off, a command of yours is refused as a built-in command that switch governs is, for the same reason: it gives no ops, a control built on `useCommand` turns off by itself, and a key bound to it does nothing. A command that needs several runs only when all of them are on.
+
+A command with no `needs` is governed by no switch. It runs whatever the switches say and only `readOnly` stops it, which is how every command of your own behaved before `needs` existed. So give `needs` to each command that moves, resizes, connects, rewrites text or deletes. `canConnect` is not asked about a command of your own, since nothing but the command knows which lines it would make.
 
 ## Every command
 

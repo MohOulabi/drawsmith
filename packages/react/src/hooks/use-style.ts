@@ -16,7 +16,12 @@ import {
   styleReach,
   styleSelection,
 } from '@drawsmith/core/edit';
-import { DEFAULT_THEME, type TextRole, type Theme } from '@drawsmith/core/svg';
+import {
+  DEFAULT_THEME,
+  shadowLooks,
+  type TextRole,
+  type Theme,
+} from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
@@ -54,6 +59,10 @@ export interface StyleValue {
    *  `paletteNames` (the `EditorRoot`'s theme, else the default one), else
    *  the key itself, so a colour picker can say "Madder" for `rose`. */
   readonly paletteNames: Readonly<Record<PaletteKey, string>>;
+  /** The names of the shadows the theme draws (the `EditorRoot`'s theme,
+   *  else the default one), in the theme's order: what `style.shadow` may
+   *  be set to. */
+  readonly shadows: readonly string[];
   /** Styles the selection as one undo step; `null` clears a field.
    *  `options` are the store's run options: `{ merge: true, ifVersion }`
    *  folds a change into the step before it, as a run of arrow-key steps
@@ -67,6 +76,7 @@ const SHARED = [
   'color',
   'textColor',
   'strokeWidth',
+  'opacity',
   'font',
   'fontSize',
   'fontWeight',
@@ -75,8 +85,8 @@ const SHARED = [
 /** The fields under `style` each kind takes, as `styleSelection` writes
  *  them. */
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'padding'],
-  group: [...SHARED, 'fill', 'radius'],
+  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding'],
+  group: [...SHARED, 'fill', 'radius', 'shadow'],
   edge: SHARED,
 } as const;
 
@@ -113,6 +123,9 @@ export function styleOf(doc: DiagramDoc, ids: readonly Id[]): StyleValues {
       take('icon', el.icon);
       take('align', style.align);
       take('valign', style.valign);
+      take('iconColor', style.iconColor);
+      take('iconSize', style.iconSize);
+      take('iconPlace', style.iconPlace);
       take('link', el.link);
     } else if (found.kind === 'edge') {
       const message = el.variant === 'message';
@@ -147,7 +160,8 @@ function sameSlice(a: StyleSlice, b: StyleSlice): boolean {
 export function useStyle(): StyleValue {
   const { store, theme } = useRootContext('useStyle');
   const slice = useStoreSelector(store, selectStyle, [], sameSlice);
-  const given = (theme ?? DEFAULT_THEME).paletteNames;
+  const drawn = theme ?? DEFAULT_THEME;
+  const given = drawn.paletteNames;
   const paletteNames = useMemo(
     () =>
       Object.fromEntries(PALETTE_KEYS.map(k => [k, given?.[k] ?? k])) as Record<
@@ -156,15 +170,20 @@ export function useStyle(): StyleValue {
       >,
     [given]
   );
+  const shadows = useMemo(
+    () => shadowLooks(drawn).map(([name]) => name),
+    [drawn]
+  );
   return useMemo(
     () => ({
       ...slice,
       palette: PALETTE_KEYS,
       paletteNames,
+      shadows,
       setStyle: (patch: StylePatch, options?: RunOptions) =>
         store.run(styleSelection, { style: patch }, options),
     }),
-    [slice, store, paletteNames]
+    [slice, store, paletteNames, shadows]
   );
 }
 
@@ -175,6 +194,8 @@ export interface StyleDefaults {
   readonly fontWeight?: number;
   readonly strokeWidth?: number;
   readonly radius?: number;
+  /** The side of a node's icon drawn with its label. */
+  readonly iconSize?: number;
 }
 
 /** The kinds of text and outline a style change reaches. A node with
@@ -201,6 +222,7 @@ function defaultsOf(kind: Drawn, theme: Theme): StyleDefaults {
   return {
     ...text(kind === 'box' ? theme.compartment.title : theme.node),
     strokeWidth: theme.node.strokeWidth,
+    iconSize: theme.node.iconSize,
   };
 }
 

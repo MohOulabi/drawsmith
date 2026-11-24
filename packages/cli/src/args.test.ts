@@ -1,5 +1,12 @@
+import { MERMAID_WRITE_TYPES } from '@drawsmith/core/mermaid/write';
 import { describe, expect, it } from 'vitest';
-import { helpText, parseColors, parseCommandLine, UsageError } from './args';
+import {
+  helpText,
+  MERMAID_TYPES,
+  parseColors,
+  parseCommandLine,
+  UsageError,
+} from './args';
 import { CHECK_HELP, RENDER_HELP, TOOL_HELP } from './help';
 
 function usage(argv: string[]): string {
@@ -11,6 +18,12 @@ function usage(argv: string[]): string {
   }
   throw new Error(`${argv.join(' ')} was read without a usage error`);
 }
+
+describe('the Mermaid types --type takes', () => {
+  it('are the ones toMermaid writes', () => {
+    expect([...MERMAID_TYPES]).toEqual([...MERMAID_WRITE_TYPES]);
+  });
+});
 
 describe('parseCommandLine', () => {
   it('reads render with every option', () => {
@@ -37,6 +50,7 @@ describe('parseCommandLine', () => {
       quiet: true,
       json: false,
       verbose: false,
+      packs: [],
       out: 'img',
       colors: ['light', 'dark'],
       background: false,
@@ -105,6 +119,12 @@ describe('parseCommandLine', () => {
     expect(
       parseCommandLine(['convert', 'a.mmd', '--to', 'json'])
     ).toMatchObject({ command: 'convert', to: 'json', strict: false });
+    expect(
+      parseCommandLine(['convert', 'a.json', '--to', 'mermaid', '--type', 'c4'])
+    ).toMatchObject({ command: 'convert', to: 'mermaid', type: 'c4' });
+    expect(
+      parseCommandLine(['convert', 'a.json', '--to', 'mermaid'])
+    ).not.toHaveProperty('type');
     expect(parseCommandLine(['check', 'a.json', '--json'])).toMatchObject({
       command: 'check',
       json: true,
@@ -163,6 +183,14 @@ describe('parseCommandLine', () => {
     );
     expect(usage(['convert', 'a.mmd', '--to', 'svg'])).toBe(
       '--to must be one of mermaid, json, not "svg".'
+    );
+    expect(
+      usage(['convert', 'a.json', '--to', 'mermaid', '--type', 'gantt'])
+    ).toBe(
+      '--type must be one of flowchart, sequence, class, er, state, mindmap, architecture, requirement, timeline, c4, journey, kanban, not "gantt".'
+    );
+    expect(usage(['convert', 'a.mmd', '--to', 'json', '--type', 'state'])).toBe(
+      '--type names a Mermaid type, so it goes with --to mermaid.'
     );
     expect(usage(['layout', 'a.json', '--write', '--out', 'x'])).toBe(
       'Give --write or --out, not both.'

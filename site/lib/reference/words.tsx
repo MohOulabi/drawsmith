@@ -4,8 +4,18 @@ import { plainly } from './ids';
 
 export { plainly, refId } from './ids';
 
-/** Text with `code` and **bold**, as React. */
-export function Words({ text }: { text: string }): ReactNode {
+/** Where a code name links to, if anywhere. */
+export type LinkName = (code: string) => string | undefined;
+
+/** Text with `code` and **bold**, as React, each code name that `link`
+ *  knows made a link to its entry. */
+export function Words({
+  text,
+  link,
+}: {
+  text: string;
+  link?: LinkName | undefined;
+}): ReactNode {
   const out: ReactNode[] = [];
   const parts = plainly(text).split(/(`[^`]*`|\*\*[^*]+\*\*)/);
   // Pieces are keyed by their place in the text, which never changes.
@@ -13,9 +23,19 @@ export function Words({ text }: { text: string }): ReactNode {
   for (const part of parts) {
     place += part.length;
     if (!part) continue;
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 1)
-      out.push(<code key={place}>{part.slice(1, -1)}</code>);
-    else if (part.startsWith('**') && part.endsWith('**'))
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 1) {
+      const code = part.slice(1, -1);
+      const href = link?.(code);
+      out.push(
+        href ? (
+          <a key={place} href={href}>
+            <code>{code}</code>
+          </a>
+        ) : (
+          <code key={place}>{code}</code>
+        )
+      );
+    } else if (part.startsWith('**') && part.endsWith('**'))
       out.push(<b key={place}>{part.slice(2, -2)}</b>);
     else out.push(part);
   }
@@ -24,7 +44,13 @@ export function Words({ text }: { text: string }): ReactNode {
 
 /** Text of several paragraphs and lists, as a description in the JSON
  *  Schema holds it, as React. */
-export function Paragraphs({ text }: { text: string }): ReactNode {
+export function Paragraphs({
+  text,
+  link,
+}: {
+  text: string;
+  link?: LinkName | undefined;
+}): ReactNode {
   const blocks = text.split(/\n\s*\n/).filter(b => b.trim());
   return blocks.map(block => {
     const lines = block.split('\n');
@@ -37,7 +63,7 @@ export function Paragraphs({ text }: { text: string }): ReactNode {
         <ul key={block}>
           {items.map(item => (
             <li key={item}>
-              <Words text={item} />
+              <Words text={item} link={link} />
             </li>
           ))}
         </ul>
@@ -45,7 +71,7 @@ export function Paragraphs({ text }: { text: string }): ReactNode {
     }
     return (
       <p key={block}>
-        <Words text={block} />
+        <Words text={block} link={link} />
       </p>
     );
   });

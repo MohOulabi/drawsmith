@@ -25,6 +25,13 @@ type Extra = Omit<ShapeDefinition, 'name' | 'size' | 'outline'>;
 const RADIUS =
   'rect round lifeline bar predefined internalStorage component callout';
 
+/** The shapes that draw no icon with their label: words alone, the parts
+ *  of a sequence diagram, and the figures whose label is drawn under
+ *  them. (A lifeline whose icon is `user` is an actor, which is its own
+ *  figure.) */
+const NO_ICON =
+  'text lifeline fragment final bar or summing lollipop socket boundary control entityCircle hourglass';
+
 /** Where each run of built-ins in one palette category starts: the catalogue
  *  lists them in runs, `basic` first. */
 const RUNS: Readonly<Record<string, string>> = {
@@ -51,6 +58,7 @@ function def(
     outline,
     ...(label && { label }),
     ...(RADIUS.split(' ').includes(name) && { radius: true }),
+    ...(NO_ICON.split(' ').includes(name) && { icon: false }),
     category: run,
     ...extra,
   };

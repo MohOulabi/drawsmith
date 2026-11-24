@@ -4,13 +4,21 @@ import { NoteIcon } from '@/components/icons/note';
 import { readPackages } from '~/lib/packages';
 import type { DocsPage } from '~/lib/source';
 import {
+  ApiEntries,
+  ApiIndex,
+  ApiInternal,
+  Part,
+  Signature,
+  TypeText,
+} from './api';
+import {
   CodeBlock,
   CodeBlockTab,
   CodeBlockTabs,
   CodeBlockTabsList,
   CodeBlockTabsTrigger,
 } from './code-block';
-import { Example, RenderedInScript } from './example';
+import { Example, Files, RenderedInScript } from './example';
 import {
   CommandReference,
   FormatReference,
@@ -171,7 +179,14 @@ export function mdxComponents(): PageComponents {
     CodeBlockTab,
     Note,
     Example,
+    Files,
     RenderedInScript,
+    Signature,
+    ApiEntries,
+    ApiIndex,
+    ApiInternal,
+    Part,
+    TypeText,
     Source,
     PackageTable,
     Roadmap,
